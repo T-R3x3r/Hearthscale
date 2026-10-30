@@ -40,8 +40,10 @@ A model needs more memory than the size of its file. See [how the Server plans a
 The free memory, or the limits in Model defaults, did not allow the context you set. The Server then loaded the model with the longest context that fit. **Memory decisions** shows the context the model got, and whether free memory or a limit held it back. Free some memory or raise the limits and load the model again, or set a shorter context.
 :::
 
-:::accordion{title="An image, transcription or speech job is refused"}
+:::accordion{title="A media job is refused"}
 The Server plans each media job before it starts. If the job does not fit, the Server refuses it with the same kind of message as a refused load. If a job needs more memory while it runs than the computer can give it, the Server stops it. Close other programs, ask for a smaller picture or a shorter piece, or choose a smaller model. See [media jobs beside chat models](/docs/server/models/memory#media).
+
+Before a job starts, the files it reads go to the Server's disk. If the disk has no room for a file, the Server refuses it and the message says how much room is left. Free up space on the Server's computer, or send a smaller file.
 :::
 
 :::accordion{title="A model keeps unloading"}
@@ -66,6 +68,10 @@ Check that the Server is running, that both computers are online, and that the c
 Give the Server a moment to start, then read its log. Another program using port 7283 or an unavailable keychain can prevent the Server from starting. A runtime startup failure is logged and prevents that runtime from serving models. Do not start a second Server to work around a busy port.
 
 If the window shows "The dashboard and server are incompatible.", update both to the same version, quit the older Server and choose **Retry connection**.
+:::
+
+:::accordion{title="Hearthscale says the Server is older"}
+The **Server** button at the bottom of Hearthscale's rail shows a dot, and its name says that the Server is older than Hearthscale. Another Server runs on this computer at an older version, such as one you installed on its own or with `hearthd`. Update it, then start it again.
 :::
 
 ## Data folder and logs {#data}

@@ -54,8 +54,8 @@ Users approve these effects when enabling the app. The
 lists which APIs require each flag.
 
 Flags apply during active tool calls, not activation, timers or work continuing
-after a call ends. OAuth token refresh and logout can reach the service from
-any function.
+after a call ends. The refresh of a sign-in's token, such as in
+`ctx.accounts.credential`, can reach the service from any function.
 
 Read-only, non-outbound calls run without review. Other calls follow
 [permission levels](/docs/developers/apps/permissions#levels), with lasting

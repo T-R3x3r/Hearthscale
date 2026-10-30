@@ -17,7 +17,7 @@ use **Search settings**. **Ctrl+W** closes the tab.
 | [Keybindings](/docs/app/settings/keyboard)    | Keyboard shortcuts.                                               |
 | [Providers](/docs/app/extend/models)          | Providers and default models.                                     |
 | [Permissions](/docs/app/settings/permissions) | Sandbox, permission levels and grants.                            |
-| [Connectors](/docs/app/extend/connectors)     | Tool servers and their attached apps.                             |
+| [Connectors](/docs/app/extend/connectors)     | Tool servers, accounts and the apps they attach to.               |
 | [Memory](/docs/app/settings/memory)           | Notes kept between conversations.                                 |
 | [Skills](/docs/app/extend/skills)             | Available instructions.                                           |
 | [Sensors](/docs/app/settings/sensors)         | What apps hear, see and type, the switch that stops it, the log.  |

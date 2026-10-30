@@ -22,8 +22,9 @@ line:
 | `input.controller`      | `ctx.controllers.list`, `on`, `rumble`        | Reads your game controllers, also while you use other apps, and makes them rumble                               |
 | `system.state`          | `ctx.system.state`, `on`                      | Reads whether you use the computer and its lock, power, network, screens and colours, and hears your media keys |
 
-While an app captures or acts, a red dot on the tray icon (and on Windows
-on the taskbar button) shows it, the tray icon names it, and every use
+While an app captures or acts, a red dot on the tray icon shows it, as does
+one on the taskbar button on Windows and a badge on the Dock icon on macOS.
+The tray icon names the app and what it uses, and every use
 goes into a log the user reads in **Settings → Sensors**. A one-shot
 `ctx.desktop.context()` and each action show on the tray icon for a few
 seconds. The user can stop all sensors and actions at once: then
@@ -72,6 +73,11 @@ the app stops it, the user stops all sensors, or the window that captures
 closes. A capture that ends without the app stopping it, also when its device
 stops, sends `ended` with the reason.
 
+A backend can run several captures at once, such as the microphone and the
+sound of a call, each with its own id. Each part names its `capture`, so
+keep the two apart, such as one [transcription
+stream](/docs/developers/apps/models#listen) for each.
+
 `echo: true` on the microphone turns on Chromium's echo cancellation for
 all sound the computer plays (`echoCancellation: "all"`), so that the other
 side of a call from the speakers stays out of the microphone. Noise
@@ -94,8 +100,10 @@ the desktop's Explorer, cannot be captured. It needs Windows 10 version
 2004 or later; macOS and Linux refuse it with the reason. The capture ends
 with `ended` when the program ends.
 
-For a view or a web page that hears the microphone itself, declare
-`microphone` in the manifest's `permissions` instead.
+A view or a web page that hears the microphone itself, with
+`getUserMedia`, gets the device's own sound, at the rate and channels the
+browser gives, such as for music. Declare `microphone` in the manifest's
+`permissions` for it instead; see [Use devices](/docs/developers/views/context#devices).
 
 ### Keep the whole recording {#keep}
 

@@ -5,7 +5,7 @@ description: Approve or deny model installation requests from apps on other comp
 
 An app on an approved computer can ask this Server to install a model and its runtime. The request waits at the top of **My models**, under **Requests from other computers**.
 
-Each request shows the app, the requesting computer, the model, the runtime, the download size and the disk space needed. Choose **Approve** to install it, or **Deny** to refuse. Nothing downloads before you answer, and an unanswered request expires one hour after it was prepared.
+Each request shows the app and the kind of model it asks for, the requesting computer, the model, the runtime, the download size and the disk space needed. Choose **Approve** to install it, or **Deny** to refuse. Nothing downloads before you answer, and an unanswered request expires one hour after it was prepared.
 
 Requests identify apps that aren't from the Marketplace. An approved computer can use models and request installations, but installation requires approval on the Server's computer.
 

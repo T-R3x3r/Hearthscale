@@ -150,7 +150,7 @@ environment process: files true, network true, children true, listen true
 hello-hearthscale@0.1.0: enabled, available
 provider hearthd: hearthd, ready, 20 cards
 chat: recommended (Qwen3 4B)
-embedding: recommended (nomic embed text v1.5)
+embedding: recommended (Qwen3 Embedding 0.6B)
 …
 utility: recommended (Qwen3 4B)
 engine hearthd 0.1.0: llama.cpp b11981 running, …; log …

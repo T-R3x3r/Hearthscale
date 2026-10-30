@@ -1,6 +1,6 @@
 ---
 title: Use connectors
-description: Connect an MCP server and choose which apps can use its tools.
+description: Connect an MCP server, choose which apps can use its tools, and give apps your accounts.
 ---
 
 Connectors give apps tools from MCP servers. Install one, then choose which
@@ -59,6 +59,36 @@ addresses. Other connectors use HTTPS without reaching your local network.
 **Sign out** deletes the token and requests revocation where supported.
 Settings reports unconfirmed revocation. Without a window, use
 `hearthscale connector login <id>` and follow the terminal prompts.
+
+## Accounts {#accounts}
+
+Some apps use an account of yours, such as a mail server, iCloud or
+Fastmail. Hearthscale keeps the account, and you choose which apps may use
+it. An app you give an account reaches that account's servers with the
+password you entered or with its own sign-in. An app asks for an account on
+a card, at every permission level, after you click in the app:
+
+- Choose **Use** and an account you already added, or **Add another
+  account**.
+- For a new account, fill in its form, such as your email address, your
+  password and the servers, and choose **Add**. Passwords stay in the system
+  keychain.
+- An account that signs in through a browser opens its sign-in page. The
+  app gets its own access there, for what it asks and nothing more.
+
+Under **Accounts**, each account has a switch for each app that uses its
+kind. Move the pointer onto the question mark to see its kind and its
+servers. Switch an app off to take the account away from it. If an app's
+sign-in ended, its row shows **Sign in again**. **Remove** takes the
+account from every app, ends its sign-ins and deletes its passwords from the
+keychain, after you confirm.
+
+Removing an app takes its accounts off it, and the accounts stay under
+**Accounts** until you remove them. When the app or another one asks for an
+account of the same kind, its card offers them. An app's sign-in for an
+account stays with what the app
+[left behind](/docs/app/settings/permissions#left-behind) until you delete
+that.
 
 ## Connectors and headless apps {#headless}
 

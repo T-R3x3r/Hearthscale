@@ -51,7 +51,7 @@ Speech, and transcription with whisper.cpp or sherpa-onnx, run on the processor.
 
 ## Music {#music}
 
-Download a music model in Explore and install the music runtime in **Runtime**. Then send the style in `instructions` and the lyrics in `input` to `POST /v1/audio/speech`:
+Download a Diffusers music model in Explore and install the Diffusers runtime in **Runtime**. Then send the style in `instructions` and the lyrics in `input` to `POST /v1/audio/speech`:
 
 ```json
 {
@@ -64,7 +64,7 @@ Download a music model in Explore and install the music runtime in **Runtime**. 
 
 `duration` is an upper limit, from 1 to 300 seconds. Keep the request open until it completes. The response is stereo WAV audio. Put each lyrics section tag, such as `[verse]`, on its own line, with its lyrics on the lines after it.
 
-:::callout{type="info" title="What music generation needs"}
+:::callout{type="info" title="What Diffusers music needs"}
 An NVIDIA graphics card with bfloat16 support. Server uses its own worker to run the model. It doesn't run code from the model's repository on your computer.
 :::
 

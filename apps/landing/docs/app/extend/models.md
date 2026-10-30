@@ -36,6 +36,13 @@ library and **Loaded** for memory usage.
 A model needs memory for both weights and context; download size alone is
 not its memory requirement. See [Find models](/docs/server/models/explore).
 
+An app can ask to install a model it needs, also one it found on Hugging
+Face. It asks only after you click in it, on a card at every permission
+level that names the model and the room it takes on disk. Choose **Install**
+to start the download, or **Not now**. The download shows in the Server's
+window. On a Server of another computer, the model installs once the person
+there approves it too.
+
 ## Use Ollama or LM Studio {#runtimes}
 
 Installed runtimes appear under **Runtimes on this computer**. Start their
@@ -88,9 +95,14 @@ model** until you choose one:
 | Image, speech, transcription, music | The corresponding generation or transcription task.         |
 | Embedding                           | Text vectors for search.                                    |
 | Rerank                              | Ordering search results by how well they answer the query.  |
+| Separation, upscale and other kinds | The jobs of that kind that apps and agents ask for.         |
+
+Chat and Utility always show. Each other role shows once a provider lists a
+model of its kind or an app needs one.
 
 ## If a model is unavailable
 
 Check provider status, credentials and context settings. For local models,
-also check **Runtime** and **My models** in the Server. See
+also check **Runtime** and **My models** in the Server. If **This device**
+says the Server here is older than Hearthscale, update the Server. See
 [Server troubleshooting](/docs/server/troubleshooting) for failed downloads or loads.

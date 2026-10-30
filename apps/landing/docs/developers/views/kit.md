@@ -199,6 +199,20 @@ The diagram and chart libraries add several megabytes to your view's bundle.
 
 `Popover` opens a small panel beside an element, such as a form for one row. It takes the focus and keeps it inside, and it closes on Escape, on a click outside and when the window loses the focus. Mark the control that should take the focus first with `data-autofocus`.
 
+## Show pictures and set a value {#pictures}
+
+```tsx
+<Lightbox
+  items={pictures.map((p) => ({ src: p.url, name: p.name, onSave: () => save(p) }))}
+  start={index}
+  onClose={() => setIndex(null)}
+/>
+<PictureCompare before={{ src: original, name: 'Before' }} after={{ src: larger, name: 'After' }} />
+<Slider label="Strength" value={strength} onChange={setStrength} step={0.05} shown={`${Math.round(strength * 100)}%`} />
+```
+
+`Lightbox` shows pictures over the window, one at a time. A click or the wheel zooms, a drag pans, the arrow keys step through `items`, and Escape closes it. `onSave` and `onOpen` add their buttons. `PictureCompare` lays two pictures of the same size over each other, split by a line the user drags or moves with the arrow keys. A `src` is any address the view loads, such as a `blob:` address of an asset's bytes. `Slider` sets a number from `min` to `max`, 0 to 1 unless you name them, and shows `shown` after its track.
+
 ## Preview a view outside Hearthscale {#previews-outside-hearthscale}
 
 For a standalone preview or component story, import both stylesheets. Use the same root classes and background as a hosted view:

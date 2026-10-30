@@ -38,6 +38,8 @@ If this computer has no runtime build for the model, the button is **Install run
 
 Some repositories are open only to Hugging Face accounts with access. Choose **Hugging Face access token** below the results, enter your token and choose **Save token**. Server keeps the token in the system keychain on Windows and macOS, and on Linux in a file that only your user can read. It never shows the token again.
 
+The token goes only with the searches of this window and of `hearthd`. An app that searches through the Server, on this computer or another one, finds public repositories only. An install of a gated model that an app asks for still uses your token.
+
 ## If no download is offered
 
 :::accordion{title="The model has no file Server can run"}
@@ -56,7 +58,7 @@ Server offers only files it can run. An original repository may hold weights in 
 | Transcription            | Whisper GGML for whisper.cpp, Whisper ONNX for sherpa-onnx, or NeMo speech GGUF      |
 | Speaker diarization      | Sortformer GGUF for NeMo-Speech.cpp                                                  |
 | Speech synthesis         | Kokoro or VITS voices, and the curated speech packs                                  |
-| Music generation         | audio.cpp music GGUF, or Diffusers text-to-audio pipelines the music runtime lists   |
+| Music generation         | audio.cpp music GGUF, or text-to-audio pipelines the Diffusers runtime lists         |
 | Stem separation          | audio.cpp separation GGUF                                                            |
 
 A file extension alone is not enough. Server checks the repository's task, tags and files.

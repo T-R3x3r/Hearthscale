@@ -28,6 +28,8 @@ Server does not support every route offered by other providers. If your applicat
 
 Set `stream` to `true` to receive the answer as server-sent events. Tool calls need a model that supports tools. Your application runs the tools. The model's saved settings apply when the request omits a supported generation or prompt option.
 
+Pictures for a model that reads them go in the request as base64 `image_url` parts, so a chat request's body, its pictures included, holds at most 50 MiB. Every other route reads a JSON body of at most 2 MiB.
+
 | Option                 | What it does                                                    |
 | ---------------------- | --------------------------------------------------------------- |
 | `response_format`      | A JSON schema the answer must follow, or a JSON object.         |
@@ -37,6 +39,9 @@ Set `stream` to `true` to receive the answer as server-sent events. Tool calls n
 | `chat_template_kwargs` | Chat template values, such as `enable_thinking`.                |
 | `reasoning_effort`     | `"none"` turns thinking off for a model that reasons.           |
 | `context_tokens`       | The minimum context length, in tokens, to load for the request. |
+| `priority`             | `"batch"` for a request no person waits on. See below.          |
+
+A `"batch"` request waits until no request without it runs on the model, and batch requests run one at a time on each model. A request without it starts at once, also while a batch request runs. Use it for work your application does on its own, so a person's request never waits for it.
 
 With `context_tokens`, the Server loads the model with at least that much context, with part of it in system memory if graphics memory is short. If the computer cannot hold that context, the Server refuses the request with a message that says why. A model already loaded with less context is loaded again once it is idle.
 

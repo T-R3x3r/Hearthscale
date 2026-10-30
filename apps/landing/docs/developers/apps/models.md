@@ -235,6 +235,12 @@ first. `task` is one of these; any other word is refused:
 | `rerank`        | Reranking models in GGUF.                   |
 | `all`           | Every format a runtime of the Server reads. |
 
+Separation and diarization models have no task word of their own: search
+`all` with a name, or read a repository you know with `repository`, such as
+`audio-cpp/audio.cpp-gguf`, which holds a folder for each audio.cpp music
+and separation model. Upscale models come only from the Server's own list:
+read them with `list({ kind: 'upscale', state: 'absent' })`.
+
 `repository(server, repo)` lists one repository, `<owner>/<name>`, as the
 Server reads it: `{ repo, model, files, candidates, capabilities }`.
 `model` describes the repository as `discover` does, and `files` counts
@@ -406,6 +412,9 @@ spoken; other models send each segment once it ends. A segment that fails
 sends `error` with its `index` and the reason. A stream that fails sends
 `error` with the reason, then `done`. `close()` drops the stream at
 once. The streams of an app close when its backend stops.
+
+Open one stream for each source, such as the microphone and the sound of a
+call: streams run side by side, each with its own segments.
 
 `words` lists names and terms the speech holds, such as people, companies
 and jargon, so the model writes them as you spell them. Only some models

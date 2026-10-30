@@ -29,7 +29,9 @@ user's theme and fonts. Theme changes apply automatically.
 
 Leave `@modelcontextprotocol/ext-apps` external; Hearthscale provides version
 1.7.5. Bundle everything else, including styles and small images. The inline
-module has no URL for resolving package files. See the
+module has no URL for resolving package files: put larger files, such as
+sounds or an AudioWorklet module, in `assets/` and
+[load them by their address](/docs/developers/views/context#assets). See the
 [React build example](/docs/developers/views/kit#draw-with-react).
 
 `hearthscale dev` and `pack` copy view files without building them. The frame
@@ -110,6 +112,7 @@ five seconds:
 - `sessions/create` with a message, `sessions/send`, `sessions/delete`,
   `sessions/projects/delete`, `roots/request`, `surfaces/open`,
   `openai/files/open`, `peers/create` and `peers/join`.
+- `models/discover`, `models/repository` and `models/install`.
 - Web methods that print, open tabs, clear data, or change passwords,
   downloads or browser settings.
 
@@ -149,8 +152,11 @@ text and assets. See [Tool results](/docs/developers/apps/tools#answer-a-useful-
 
 `resources/read` accepts:
 
-- `hearthscale-asset://<id>`: base64 bytes and media type. Result views can
-  read their conversation's assets; tab views, their app's assets.
+- `hearthscale-asset://<id>`: base64 bytes and media type, the whole asset
+  in one answer. Result views can read their conversation's assets; tab
+  views, their app's assets. For a long song, a recording or a video,
+  [stream the asset](/docs/developers/views/context#asset-bytes) instead,
+  whole or by range.
 - Files opened in the app or selected by the user. See [Files](/docs/developers/apps/files).
 - Resources served by the app's MCP servers.
 

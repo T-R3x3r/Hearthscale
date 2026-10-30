@@ -143,6 +143,13 @@ The card uses the tool's title and the view's action label. See
 Folder picks, OAuth sign-ins and questions need user input at every level.
 They grant no unrelated access.
 
+So do the cards that only a user's click or key press in your app can
+raise: a [model to install](/docs/developers/apps/models#install), an
+[account to add](/docs/developers/apps/accounts), a [server the user
+names](/docs/developers/apps/environment#hosts-the-user-names) and a
+[device a view opens](/docs/developers/views/devices#pick). Outside such a
+call, the request is refused.
+
 For a handoff, declare a kind under `asks`, then call `ctx.ask({ kind, text })`
 inside a conversation tool call. It returns `allow: true` for **Done** and
 `false` for other dismissals. Calls outside a conversation turn are refused.

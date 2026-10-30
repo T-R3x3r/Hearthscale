@@ -57,16 +57,16 @@ schema of the model that runs the job, and refuses one that does not match.
 An embedding takes `{ texts }`, from 1 to 256 texts, on every embedding
 model. The inputs of the first other kinds:
 
-| Kind            | Input                                                                                                                                                                                                                                       | Outputs                                                       |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| `image`         | `prompt`, and where the model reads them `negativePrompt`, `width`, `height`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `count` (1 to 4), `image` with `strength`, `mask`, and [`references`](#references) with `imageGuidance`. | `image-1.png` and on; `data.seeds`, the seed of each picture. |
-| `music`         | `prompt`, and where the model reads them `seconds`, `lyrics`, `seed`, `steps`, `guidance`, a source `audio`, and the other options the model names.                                                                                         | `music.wav`, or `music-1.wav` and on for more than one.       |
-| `speech`        | `text`, and where the model reads them `voice` and `speed`.                                                                                                                                                                                 | `speech.wav`.                                                 |
-| `transcription` | `audio`, and where the model reads them `language` and `words`, the [names and terms to expect](/docs/server/api/media#transcription-words).                                                                                                | `transcript.txt`; `data.segments`, its timed stretches.       |
-| `separation`    | `audio`, a 44.1 kHz recording, and `stems`, the names of the stems to keep; every stem without it.                                                                                                                                          | One WAV per stem, such as `vocals.wav`.                       |
-| `upscale`       | `image`.                                                                                                                                                                                                                                    | `image.png`.                                                  |
-| `diarization`   | `audio`.                                                                                                                                                                                                                                    | No file; `data.turns`, each `{ start, end, speaker }`.        |
-| `embedding`     | `texts`.                                                                                                                                                                                                                                    | `embeddings.json`, one vector per text, in order.             |
+| Kind            | Input                                                                                                                                                                                                                                       | Outputs                                                                         |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `image`         | `prompt`, and where the model reads them `negativePrompt`, `width`, `height`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `count` (1 to 4), `image` with `strength`, `mask`, and [`references`](#references) with `imageGuidance`. | `image-1.png` and on; `data.seeds`, the seed of each picture.                   |
+| `music`         | `prompt`, and where the model reads them `seconds`, `lyrics`, `seed`, `steps`, `guidance`, a source `audio`, and the other options the model names.                                                                                         | `music.wav`, or `music-1.wav` and on for more than one.                         |
+| `speech`        | `text`, and where the model reads them `voice` and `speed`.                                                                                                                                                                                 | `speech.wav`.                                                                   |
+| `transcription` | `audio`, and where the model reads them `language` and `words`, the [names and terms to expect](/docs/server/api/media#transcription-words).                                                                                                | `transcript.txt`; `data.segments`, each `{ start, end, text }`.                 |
+| `separation`    | `audio`, a 44.1 kHz recording, and `stems`, the names of the stems to keep; every stem without it.                                                                                                                                          | One WAV per stem, such as `vocals.wav`.                                         |
+| `upscale`       | `image`.                                                                                                                                                                                                                                    | `image.png`.                                                                    |
+| `diarization`   | `audio`.                                                                                                                                                                                                                                    | No file; `data.turns`, each `{ start, end, speaker }`, speakers counted from 1. |
+| `embedding`     | `texts`.                                                                                                                                                                                                                                    | `embeddings.json`, one vector per text, in order.                               |
 
 A field of `"format": "asset"` takes the id of an asset your app holds, or
 a conversation of your app holds, such as a picture to change or a
@@ -85,6 +85,24 @@ travels. The Server refuses a file its disk has no room for, and a job
 that needs more memory than the Server's computer has fails with the
 reason. How each engine hears a long recording is in
 [Long recordings](/docs/server/api/media#long).
+
+### Draw a picture again, or a part of it {#pictures}
+
+```javascript
+const job = await ctx.jobs.submit({
+  kind: 'image',
+  input: { prompt: 'A red door', image: photo, mask: doorMask, strength: 0.9, count: 2 },
+});
+// done.data.seeds: [1734554122, 1734554123]
+```
+
+Each picture comes back with its seed in `data.seeds`. Send that `seed`
+with the same input to draw the same picture again; without a seed, the
+Server draws one. `count` draws that many pictures, each with the next
+seed. `image` starts from a picture, and `strength`, from 0 to 1, sets how
+far the job moves from it. `mask` needs `image`: a picture whose white
+part is drawn anew. An `upscale` job takes one `image` and returns it
+larger.
 
 ### Make a picture from pictures {#references}
 
@@ -119,6 +137,39 @@ them. Hearthscale cannot tell an edit model from a text-to-image model of
 the same family by its files, so let the user pick the model, or name an
 edit model's card. A complete Stable Diffusion 1.x, 2.x or XL checkpoint
 reads no references, and its schema has none.
+
+### Make music {#music}
+
+Music models differ more than other kinds, so read each one's schema
+before you offer an action:
+
+- `prompt` describes the music. Where its `description` says so, the model
+  reads it as comma-separated tags, such as `lo-fi, piano, 80 bpm`.
+- `seconds` is from 1 to 300, where the model takes a length.
+- `lyrics`, `seed`, `steps` and `guidance` are there where the model takes
+  them.
+- `audio` is there where the model changes or continues a recording. Its
+  `description` states the longest source the model takes, and a longer
+  one is refused with that limit.
+- Every other field is the model's own option, by its name in camel case,
+  with the `enum`, bounds, `default` and `description` the model states.
+  ACE-Step 1.5, for example, has `route`, its mode, such as `text2music`,
+  `repaint`, `cover` or `lego`, with `repaintingStart` and `repaintingEnd`
+  for the stretch it redoes, and `bpm` and `keyscale`.
+
+Offer only the actions the schema of the chosen model has: a field it
+does not list is refused.
+
+### Who said what, and stems {#recordings}
+
+A transcript and its speakers are two jobs on one recording: a
+`transcription` job for `data.segments` and a `diarization` job for
+`data.turns`. Give each segment the speaker whose turn overlaps it most.
+
+A `separation` job writes one WAV for each stem it keeps, such as
+`vocals.wav` and `drums.wav`. Name `stems` to keep some of them. A stem
+the model does not write fails the job, and the reason names the stems
+it writes.
 
 ## Follow a job {#follow-it}
 
@@ -211,3 +262,7 @@ Declare `jobs` for `hearthscale/jobs/submit`, `get` and `cancel`. A view
 names `kind`, `input` and `model`; its outputs are assets of the app.
 Changes arrive as `hearthscale/jobs/progress`. View-submitted jobs belong to
 the app.
+
+A view shows a picture or plays a song or a recording straight from its
+asset's address, streamed and by range, instead of reading it whole in
+base64: see [Stream an asset](/docs/developers/views/context#asset-bytes).

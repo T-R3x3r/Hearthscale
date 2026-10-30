@@ -48,7 +48,7 @@ hearthd models unload     # pick a model to unload
 
 Leave out the model to pick it from a list. In a script, name it: `hearthd models load hearthscale/qwen3-4b`.
 
-`models load` takes a language model: a chat, utility, vision, embedding or rerank model. A model you load stays in memory until you unload it. Image, music, speech and transcription models start for each job, so they need no load.
+`models load` takes a language model: a chat, utility, vision, embedding or rerank model. A model you load stays in memory until you unload it. Image, upscaling, music, separation, speech, transcription and diarization models start for each job, so they need no load.
 
 :::figure{caption="Picking a model to load."}
 ![hearthd models load: a list of installed models with their role, size and state, the first one chosen.](/docs/images/cli-models-pick.png)

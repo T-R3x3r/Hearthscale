@@ -79,6 +79,11 @@ When several apps support a type, **Always use this app for** saves your
 choice. Change it in [Settings → General](/docs/app/settings#files).
 Disabling or removing that app clears the choice.
 
+An app can also give one of its files to another app to open, after you
+click in it. The other app may read that one file only while the first app
+still has access to it. A file from the first app's own data becomes a copy
+that the other app keeps.
+
 Below **Bypass all permissions**, apps refuse files in credential or
 browser-profile folders. The system option refuses them at every level.
 

@@ -46,6 +46,18 @@ const decoder = new Worker(URL.createObjectURL(code), { type: 'module' });
 
 The daemon streams each file from the disk and answers byte ranges, so an `<audio>` element seeks in a long file without loading it whole. A worker must come from the view's own origin, so start it from the bytes of its file as a `blob:` address, as above, and bundle the worker into that one file. A view reaches only its own app's assets, also while **Keep app views offline** is on.
 
+## Stream an asset {#asset-bytes}
+
+An asset, such as a job's song, a recording or an upload, streams from the address in the host context's `hearthscale/assetBytes`, followed by the asset's id:
+
+```javascript
+const bytes = app.getHostContext()['hearthscale/assetBytes'].url;
+player.src = bytes + job.outputs[0].asset;
+const head = await fetch(bytes + recording, { headers: { Range: 'bytes=0-65535' } });
+```
+
+Use the address as the source of an `<img>`, `<audio>` or `<video>`, or with `fetch`. It needs no token. It answers the whole asset, or one byte range with `206` and `Content-Range`, and `416` for a range that starts past the end. Its answers name `Accept-Ranges: bytes`, and the browser may cache them. A view reaches the assets that `resources/read` of `hearthscale-asset://<id>` reaches: a result view its conversation's, and a tab view its app's. Any other asset answers `404` with the reason. The address works only while the view is open.
+
 ## Read your app's data folder {#app-files}
 
 Your backend keeps files in its data folder, the `data` mount. A view reads
@@ -159,10 +171,24 @@ For a streamed completion with the full request, call `hearthscale/models/comple
 
 ## Save, pick and upload files {#files-the-view-hands-over-and-files-it-asks-for}
 
-| Request                       | What it does                                                                                                                                                                                 |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ui/download-file`            | Saves the bytes the view sends, as an embedded resource, where the user picks in the system's save dialog. Needs a click.                                                                    |
-| `hearthscale/ui/select-files` | Lets the user pick files in the system's dialog, at every level. Filter by extension (`.png`), media type (`image/png`) or family (`image/*`). Needs a click.                                |
-| `hearthscale/ui/upload-file`  | Stores a `Blob` as an asset of the view's conversation, or else of its app, as far as the disk has room. The view reads it back as `hearthscale-asset://<asset>` and passes it to its tools. |
+| Request                       | What it does                                                                                                                                                                                                                                                                                                   |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ui/download-file`            | Saves the bytes the view sends, as an embedded resource, where the user picks in the system's save dialog. Needs a click. See [Save a file](#save).                                                                                                                                                            |
+| `hearthscale/ui/select-files` | Lets the user pick files in the system's dialog, at every level. Filter by extension (`.png`), media type (`image/png`) or family (`image/*`). Needs a click.                                                                                                                                                  |
+| `hearthscale/ui/upload-file`  | Stores a `Blob` as an asset of the view's conversation, or else of its app. The bytes stream to the store, so a file can be as large as the [room assets have](/docs/developers/apps/storage#keep-blobs-as-assets) allows. The view reads it back as `hearthscale-asset://<asset>` and passes it to its tools. |
 
 `select-files` returns the files, and the view reads them with `resources/read`. Picking files is a handoff that only the user can make, so the picker shows at every permission level. It grants the view the picked files and nothing else.
+
+### Save a file {#save}
+
+```javascript
+const bytes = app.getHostContext()['hearthscale/assetBytes'].url;
+const song = await (await fetch(bytes + mix.asset)).blob();
+const { isError } = await call('ui/download-file', {
+  contents: [
+    { type: 'resource', resource: { uri: 'file:///song.wav', mimeType: 'audio/wav', blob: song } },
+  ],
+});
+```
+
+The file takes the last part of `uri` as its name. `blob` may be a `Blob`, which streams into the file the user picks, so a file of any size saves. The text and base64 forms of MCP Apps work too, up to 64 MiB; a larger one is refused with "a file handed over as text or in base64 holds at most 64 MiB; a larger one goes as a Blob". The answer is `{ isError: true }` when the user cancels the dialog or the file cannot be written. Send the request with `app.request`, as `call` does in [the view bridge](/docs/developers/reference/bridge), because the MCP Apps types take `blob` as a string.

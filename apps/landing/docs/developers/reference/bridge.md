@@ -39,7 +39,7 @@ same `call`, typed: each method's params in, its result out.
 | `ui/message`                        | Sends a message as the user. Click to send. See [Send a message](/docs/developers/views/context#messages).                                                                             |
 | `ui/open-link`                      | Opens an `https:` address or a `hearthscale:` link. Click.                                                                                                                             |
 | `ui/request-display-mode`           | Moves a result's view into a tab and back. See [Show a tool result in a view](/docs/developers/views/display#result).                                                                  |
-| `ui/download-file`                  | Saves the bytes the view sends. Click.                                                                                                                                                 |
+| `ui/download-file`                  | Saves the bytes the view sends: a `Blob`, or text or base64 of at most 64 MiB. See [Save a file](/docs/developers/views/context#save). Click.                                          |
 | `sampling/createMessage`            | A text completion on the app's chat model, with `models` in `uses`.                                                                                                                    |
 | `ui/notifications/request-teardown` | Closes a view over other programs or at the tray icon. See [Views over other programs](/docs/developers/views/display#overlay).                                                        |
 | `openai/resources/write`            | Replaces an opened file's bytes, with `ifMatch` against its `etag`. See [Open files and links](/docs/developers/apps/files).                                                           |
@@ -60,6 +60,9 @@ way the person reads them. Additional host-context keys are:
 - `hearthscale/appearance`: theme stylesheet.
 - `hearthscale/assets`: `{ url }`, the address of the app's own files under
   `assets/`.
+- `hearthscale/assetBytes`: `{ url }`, the address an asset streams from,
+  whole or by range, followed by its id. See
+  [Stream an asset](/docs/developers/views/context#asset-bytes).
 - `hearthscale/data`: `{ path }`, the app's data folder, which `fs/list`,
   `fs/read` and `fs/raw` read.
 - `hearthscale/settings`: declared app settings.

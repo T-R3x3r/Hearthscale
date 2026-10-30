@@ -111,10 +111,12 @@ a tool requires `mutating`.
 Returned assets belong to the calling conversation and appear in its transcript.
 Save user-facing files in a folder the user granted.
 
-Assets can use the free space of the disk down to 500 MB. Your app, and each
+Assets can use the free space of the disk down to 500 MiB. Your app, and each
 of its conversations, holds at most a quarter of the room assets have: the
-bytes they already hold and the free space above those 500 MB. A `put` past
-either limit fails with an error that says so. The app's settings page shows
+bytes they already hold and the free space above those 500 MiB. A `put`, an
+`import` or a view's upload past either limit fails with an error that says
+so, before a byte is kept. An upload that sends nothing for a minute fails
+too. The app's settings page shows
 the space it uses: its data folder, with its database, and the assets it
 holds itself.
 

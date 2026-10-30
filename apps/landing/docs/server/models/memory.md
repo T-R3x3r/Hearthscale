@@ -34,9 +34,10 @@ or folder, so it can be ready when you send.
 Before loading, the Server estimates memory for the model, runtime and prompt
 cache at the requested context length. It reserves at least 2 GB and 10% of
 system memory for other programs. On Windows, the load must also fit what
-the system can still commit. This includes part of what a page file that
-Windows manages can still grow by: no more than the computer's RAM, and
-never into the last tenth of the disk (at most 32 GB).
+the system can still commit. This includes what the page files can still
+grow by, up to their largest size: no more than the computer's RAM in all,
+and never into the free space each disk keeps for other files, a tenth of
+the disk and at most 32 GiB.
 
 To make a model fit, the Server can unload idle models, put more of the model
 in system memory, wait for busy models or shorten the context. It never goes

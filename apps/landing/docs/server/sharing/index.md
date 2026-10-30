@@ -37,7 +37,7 @@ Either way, the Server still asks whether the computer may use its models. Signi
 
 ## What is shared {#shared}
 
-An approved computer can list the Server's models and send them requests. Its prompts reach the Server. It cannot reach the Server's files, commands, credentials or settings; tools always run on the computer that hosts the app.
+An approved computer can list the Server's models and send them requests. Its apps can also search Explore through the Server, without your Hugging Face token, and ask it to [install a model](/docs/server/sharing/requests). Its prompts reach the Server. It cannot reach the Server's files, commands, credentials or settings; tools always run on the computer that hosts the app.
 
 :::callout{type="info" title="If the Server does not appear"}
 On the same network, check that the Server is running and that the network lets the two computers see each other. Through an account, check that the Server's **Account** page shows it linked. If it is listed but does not answer, check that it is on, connected and running.

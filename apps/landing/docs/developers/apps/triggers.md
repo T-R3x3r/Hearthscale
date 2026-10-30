@@ -1,6 +1,6 @@
 ---
 title: Start the app from a hotkey, a time, a folder or an event
-description: Name the events that start your app's backend, a hotkey, a tray item, an alarm, a folder change, a program, a device, another app's event or a call from a script, and hand what they bring to an agent.
+description: Name the events that start your app's backend, a hotkey, a tray item, an alarm, a folder change, a program, a device, another app's event or a call from a script, offer the next step in a notification, and hand what they bring to an agent.
 ---
 
 A trigger starts the app's backend when it is not running and calls the
@@ -86,6 +86,48 @@ same keys on Windows and Linux.
 A hotkey with `"hold": true` fires `pressed` when the keys go down and
 `released` when they come up, for push-to-talk. Any other hotkey fires only
 `pressed`.
+
+#### Show the keys of a hotkey {#hotkey-keys}
+
+The user can change a hotkey's keys at any time, so read them before you
+show them. A backend with a hotkey trigger has `ctx.triggers.hotkeys`.
+Views cannot read triggers, so give the view an app-only tool:
+
+```json title="app.json"
+"tools": [
+  {
+    "name": "hotkey_keys",
+    "description": "The keys of the app's hotkeys now.",
+    "input": { "type": "object", "properties": {} },
+    "mutating": false,
+    "outbound": false,
+    "visibility": ["app"]
+  }
+]
+```
+
+```javascript title="backend.js"
+tools: {
+  async hotkey_keys() {
+    return { hotkeys: await ctx.triggers.hotkeys.list() };
+  },
+},
+```
+
+```javascript title="views/notes.js"
+const { structuredContent } = await app.callServerTool({ name: 'hotkey_keys', arguments: {} });
+const { keys } = structuredContent.hotkeys.find((h) => h.name === 'new-note');
+hint.textContent = keys
+  ? `Press ${keys.replace('CommandOrControl', isMac ? 'Cmd' : 'Ctrl')}`
+  : 'Set keys for this hotkey in the app settings';
+```
+
+`list()` answers each hotkey trigger as `{ name, keys?, takenBy? }`.
+`keys` are the keys that fire it now: the user's, or else the ones the
+manifest names. `keys` is absent when no keys are set, or when another
+app's hotkey holds them; then `takenBy` names that app.
+`ctx.triggers.hotkeys.on('change', fn)` calls `fn` with the whole list
+each time the keys of any of your app's hotkeys move.
 
 ### Programs, devices and the computer {#events}
 
@@ -268,6 +310,36 @@ curl -X POST "http://127.0.0.1:$port/inbound/<secret>" -d '{"message":"Build don
 
 [Attach to the daemon](/docs/developers/reference/client#attach) describes
 the file's other fields.
+
+## Offer a step in a notification {#notify}
+
+A trigger that fires while the user works elsewhere can offer the next step
+in a system notification. It needs `notifications` in `uses`.
+
+```javascript
+ctx.triggers.on('meeting', async ({ inUse }) => {
+  if (!inUse) return;
+  await ctx.notify({
+    title: 'A call started',
+    body: 'Take notes of this call?',
+    open: { surface: 'notes', path: '/new' },
+    actions: [{ title: 'Take notes', id: 'start' }],
+  });
+});
+ctx.notifications.on('action', ({ id }) => {
+  if (id === 'start') void startNotes();
+});
+```
+
+A press on the notification opens `open`: a surface your app places in the
+rail or a tab, at `path` inside a view, which starts with `/` and reaches the
+view as its [deep link](/docs/developers/apps/files#links). It can open
+`session`, a conversation of your app, instead, but not both. `actions` adds
+up to two buttons, each with a title of 1 to 40 characters: `{ title, id }`
+calls `notifications.on('action')` with the `id`, and starts the backend when
+it is stopped; `{ title, url }` opens an `https:` address. Buttons show on
+Windows and macOS. On Linux the notification has none, and a press opens
+`open` or `session` as before, so name the place of the main step there too.
 
 ## Hand off to an agent {#handoff}
 

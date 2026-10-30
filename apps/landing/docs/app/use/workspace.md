@@ -20,6 +20,12 @@ At the bottom, **System** opens the Server, Help and docs, Account and
 Settings buttons. An **Update** button appears when an update is available.
 The last button opens the **Marketplace**.
 
+A dot beside **System** shows that something waits for you. A dot on
+**Server** means a runtime has a newer build you have not seen, or the Server
+is older than Hearthscale. Move the pointer onto **Server** to see which, and
+choose it to open the Server, on its **Runtime** page for a newer build. See
+[Runtimes](/docs/server/runtime).
+
 :::figure{caption="The buttons above System, unfolded: Server, Help and docs, Account and Settings."}
 ![The lower part of the rail with the buttons unfolded above the system button: Server, Help and docs with its tip, Account and Settings, and Marketplace below.](/docs/images/ladder-light.jpg)
 :::

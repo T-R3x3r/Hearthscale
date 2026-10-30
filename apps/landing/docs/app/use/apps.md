@@ -1,6 +1,6 @@
 ---
 title: Apps
-description: Install and set up apps, use their screens in a conversation, and work with another computer in a room.
+description: Install and set up apps, choose the keys that start them, use their screens in a conversation, and work with another computer in a room.
 ---
 
 Apps provide screens, agents, tools, skills or connections to services. Ash,
@@ -45,15 +45,19 @@ supported, offers **Open in a tab** and **Open over the chat**. Choose **Back
 to the chat**, close the tab, or press **Escape** from the overlay to return
 it. The screen keeps its state.
 
-Screens reach only approved network addresses. Any context they add appears
-as a [composer chip](/docs/app/use/composer#app-context). They cannot cover
+Screens reach only approved network addresses. They use the microphone, the
+camera, your location, the clipboard or a device only when the app named it
+when you enabled the app. Any context they add appears as a
+[composer chip](/docs/app/use/composer#app-context). They cannot cover
 approval requests or read keystrokes in your own terminal.
 
 ## Change an app's settings {#configure}
 
 Open **Settings → Apps** or **App settings** from the rail menu. Depending on
-the app, its page includes models, permissions, sign-ins, rooms, connectors,
-headless apps, file readers and conversation storage. Changes save automatically.
+the app, its page includes models, permissions, sign-ins, triggers, rooms,
+connectors, headless apps, file readers and conversation storage.
+**Environment** shows the space the app uses for its data and files. Changes
+save automatically.
 
 :::figure{caption="The top of Ash's settings page: its model, and its information with the list of what you agreed Ash may do."}
 ![Ash's settings page in a Settings tab, with Disable at the top, the Chat model row, and the Information section with the state, the kind, the version and the list of what you agreed Ash may do.](/docs/images/app-settings-page-light.jpg)
@@ -67,6 +71,34 @@ headless apps, file readers and conversation storage. Changes save automatically
   other retained data appears under
   [Left behind](/docs/app/settings/permissions#left-behind).
 - A development app shows **Linked from** and **Unlink** instead of Remove.
+
+## What starts an app {#triggers}
+
+An app can start when something happens: you press its hotkey in any
+program, a time it set comes, files change in a folder it can reach,
+another program starts or uses your microphone or camera, you connect a
+device, the computer changes state, such as when it locks or sleeps, or
+another app tells of an event. Its listing names each one. **Triggers** on
+its settings page lists them with **Active** or **Not active**. Move the
+pointer onto the question mark to see why one is not active.
+
+To change a hotkey, click its keys beside **Keys for** and the hotkey's
+name, then press the new keys. They need at least one of Ctrl, Alt, Shift,
+or the Windows or Command key. While you record, no app's hotkey fires.
+**Escape** or a click elsewhere cancels. **Reset** returns to the keys the
+app came with. A hotkey that shows **Not set** works once you set its keys.
+If another app holds the same keys, the question mark names it.
+
+## Notifications and the tray {#tray}
+
+Click an app's notification to open the place in the app, or the
+conversation, that it names. On Windows and macOS, a notification can carry
+up to two buttons, which open a web page or tell the app what you chose.
+
+An app can add items to the menu of the Hearthscale icon in the tray, each
+with the app's name first. An item can start the app, or open a small panel
+of the app at the tray icon. Notes and panels that an app shows over your
+other programs are listed in [Sensors and actions](/docs/app/settings/sensors).
 
 ## Headless apps {#headless}
 

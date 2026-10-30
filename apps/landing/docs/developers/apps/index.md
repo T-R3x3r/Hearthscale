@@ -16,7 +16,7 @@ the user to approve access before running code.
 | `prompt/`              | The agent's instructions, in the files the manifest names.                                                     |
 | `skills/`              | Skills the app's agent reads, one folder each.                                                                 |
 | `icon.svg`, `icon.png` | The app icon.                                                                                                  |
-| `assets/`              | Pictures the manifest names, such as an icon for each colour scheme, surface icons and onboarding pictures.    |
+| `assets/`              | Pictures the manifest names, such as surface icons, and the files your views read, such as sounds or data.     |
 | MCP server folder      | A bundled [MCP server](/docs/developers/apps/mcp), such as `dist/`, with the files it reads next to its entry. |
 
 Only the manifest is required. Apps using MCP tools or only core agent tools
@@ -47,8 +47,10 @@ on Marketplace entries. They cover:
 
 - Environment, hosts, lifetime and `uses`.
 - Agent requirements, roots and core tools; direct model requirements.
-- Tools and their effects; shared tools and shared skill contents.
-- Devices, remote MCP addresses, mentions, recommendations, formats and asks.
+- Tools and their effects; shared tools, events and shared skill contents.
+- Accounts and the kinds of account a package adds; triggers.
+- Devices, view permissions, remote MCP addresses, mentions,
+  recommendations, formats and asks.
 
 Titles, descriptions and surfaces are not consent facts. Added access stops
 the app in `needs-review` until accepted. Same or reduced access applies immediately.

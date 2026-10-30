@@ -82,6 +82,8 @@ For a transcription model, set a language, or leave the field empty to detect it
 
 **Low GPU memory** and **CPU offloading** both need the whole model in system memory. If you leave the mode at its default, the Server picks the mode that fits the graphics memory the job gets: **Keep on GPU** if every part fits, **CPU offloading** if the largest part fits, and **Low GPU memory** otherwise. At the default, a job that runs [one at a time](/docs/server/models/memory#media) uses **Low GPU memory**.
 
+For an audio.cpp music model, **Memory mode** is greyed out, because its runtime places the model itself. So is a setting that the model does not take.
+
 ## Try a model {#try}
 
-**Try model** runs a short test using your saved settings: a chat reply, an embedding, a document ranking, an image, speech, a transcription of a WAV file or a short piece of music. A vision model also takes a picture. Save your changes before you try them.
+**Try model** runs a short test using your saved settings: a chat reply, an embedding, a document ranking, an image, speech, a transcription of a WAV file, a short piece of music, the stems of a WAV file, a larger copy of a picture, or the speakers of a WAV file. A vision model also takes a picture. Save your changes before you try them.

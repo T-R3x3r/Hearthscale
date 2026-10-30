@@ -16,7 +16,7 @@ Type `hearthd` with no command to open the dashboard. It shows the Server on one
 | **Overview**     | The machine, its runtimes, the models in memory, your account, and the computers connected.           |
 | **Explore**      | What trends on the Hugging Face Hub, your searches, and whether a Hugging Face token is saved.        |
 | **My models**    | The models on this computer, and requests from other computers.                                       |
-| **Runtime**      | The runtime builds this computer holds.                                                               |
+| **Runtime**      | The runtime builds this computer holds, and the newer build of each.                                  |
 | **API & access** | The local API address, this computer's endpoint id, the computers that reach the Server, and its log. |
 | **Account**      | Whether this computer is linked to your Hearthscale account.                                          |
 

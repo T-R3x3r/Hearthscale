@@ -37,7 +37,7 @@ The build in use reads every model of its runtime before the model loads. A mode
 
 A runtime card shows **Unused** if it has an installed build, no model or installation plan uses it, and it isn't a default runtime for this computer. The label shows how much disk space the build uses, so you can decide whether to remove it.
 
-The music runtime also installs its own copy of Python and CUDA packages, which total several gigabytes. This leaves your system's Python unchanged.
+The Diffusers runtime also installs its own copy of Python and CUDA packages, which total several gigabytes. This leaves your system's Python unchanged.
 
 ## Updates {#updates}
 
