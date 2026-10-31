@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AppRecord, OpenedFile, Session, WorkspaceTab } from '@hearthscale/contract';
 import type { Direction, TabDrop, TabName, WorkspaceLayout } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
-import { onRail, railSurface, type PlatformState } from '../platform.ts';
+import { appTabTitle, onRail, railSurface, type PlatformState } from '../platform.ts';
 import { shellsOf } from '../slotShells.ts';
 import { record, tabKind } from '../telemetry.ts';
 import {
@@ -75,19 +75,26 @@ function keep(state: WorkspaceState): void {
 
 /** What the platform is told of a tab: an app's own tab as its rail
  *  surface, a surface's tab as the surface of that id the app places in a
- *  tab; every other tab is the shell's own and is not told. */
-function reported(tab: Tab, apps: AppRecord[]): WorkspaceTab | null {
+ *  tab, each with the title its tab shows; every other tab is the shell's
+ *  own and is not told. */
+function reported(tab: Tab, apps: AppRecord[], sessions: Session[]): WorkspaceTab | null {
   if (tab.kind === 'app') {
     const record = apps.find((a) => a.id === tab.app);
     const surface = record && railSurface(record)?.id;
-    return surface ? { app: tab.app, surface, ...(tab.session && { session: tab.session }) } : null;
+    if (!surface) return null;
+    return {
+      app: tab.app,
+      surface,
+      title: appTabTitle(tab, record, sessions),
+      ...(tab.session && { session: tab.session }),
+    };
   }
   if (tab.kind === 'surface') {
-    const { app, surface } = tab;
+    const { app, surface, title } = tab;
     const placed = apps
       .find((a) => a.id === app)
       ?.manifest.surfaces?.some((s) => s.id === surface && s.placements.includes('tab'));
-    return placed ? { app, surface } : null;
+    return placed ? { app, surface, title } : null;
   }
   return null;
 }
@@ -535,7 +542,9 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
   report.current = () => {
     const layout = layoutRef.current;
     if (!layout || !instance) return;
-    const body = reportOf(stateRef.current, layout.readingOrder(), (tab) => reported(tab, apps));
+    const body = reportOf(stateRef.current, layout.readingOrder(), (tab) =>
+      reported(tab, apps, sessions),
+    );
     if (!body) return;
     const said = `${instance}:${JSON.stringify(body)}`;
     if (sent.current === said) return;
@@ -544,7 +553,7 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
       sent.current = null;
     });
   };
-  useEffect(() => report.current(), [state, apps, instance]);
+  useEffect(() => report.current(), [state, apps, sessions, instance]);
 
   /** Opens a surface an app's manifest places in the rail or a tab, beside
    *  the tile that shows the conversation `near`, else beside the focused

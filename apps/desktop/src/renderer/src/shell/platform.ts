@@ -52,6 +52,21 @@ export function appTitle(app: AppRecord): string {
   return railSurface(app)?.title ?? app.manifest.name;
 }
 
+/** The title an app's own tab shows: the one its view gave it, else its
+ *  conversation's, else "New conversation" for an app that is only a
+ *  chat and the app's name for any other. */
+export function appTabTitle(
+  tab: { app: string; session: string | null; title?: string },
+  record: AppRecord | undefined,
+  sessions: Session[],
+): string {
+  const session = tab.session ? sessions.find((s) => s.id === tab.session) : undefined;
+  const chat = record?.manifest.agent !== undefined && !railSurface(record);
+  return (
+    tab.title ?? session?.title ?? (chat ? 'New conversation' : record ? appTitle(record) : tab.app)
+  );
+}
+
 /** The kind of a file as a surface's `opens` names it: the extension of
  *  its name with its dot, in lower case; null for a name with none. */
 export function kindOf(path: string): string | null {

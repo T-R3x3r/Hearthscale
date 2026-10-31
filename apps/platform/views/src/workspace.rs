@@ -33,6 +33,10 @@ use crate::{Emit, Shared};
 /// A window holds one to four tiles.
 const MAX_TILES: usize = 4;
 
+/// The most of a tab's title an agent reads, as many characters as a view
+/// may give its tab.
+const TITLE_CHARS: usize = 200;
+
 /// A surface a tile may show: one its manifest places in the rail or in a
 /// tab.
 fn tabbed(surface: &SurfaceDeclaration) -> bool {
@@ -139,20 +143,23 @@ impl Workspaces {
             .cloned()
     }
 
-    /// One tab as an agent reads it: the app's name, the surface's title,
-    /// and the ids `workspace_open` takes. An app removed since the report
-    /// is named by its id.
+    /// One tab as an agent reads it: the app's name, the title the tab
+    /// shows on one line, and the ids `workspace_open` takes. An app
+    /// removed since the report is named by its id.
     fn tab_words(&self, tab: &WorkspaceTab) -> String {
         let manifest = self.catalogue.manifest(&tab.app);
-        let title = manifest
-            .as_ref()
-            .and_then(|m| m.surfaces.iter().flatten().find(|s| s.id() == tab.surface))
-            .map(title_of)
-            .unwrap_or(&tab.surface);
         let name = manifest
             .as_ref()
             .map(|m| m.name.as_str())
             .unwrap_or(&tab.app);
+        let title: String = tab
+            .title
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .take(TITLE_CHARS)
+            .collect();
         format!(
             "{name}, \"{title}\" (app {}, surface {})",
             tab.app, tab.surface
@@ -237,12 +244,16 @@ impl Workspaces {
 
     fn tab_of(&self, value: &Value, number: usize) -> Result<WorkspaceTab, Refusal> {
         let named = |o: &Map<String, Value>, key: &str| o.get(key)?.as_str().map(str::to_string);
-        let Some((object, app, surface)) = value
-            .as_object()
-            .and_then(|o| Some((o, named(o, "app")?, named(o, "surface")?)))
-        else {
+        let Some((object, app, surface, title)) = value.as_object().and_then(|o| {
+            Some((
+                o,
+                named(o, "app")?,
+                named(o, "surface")?,
+                named(o, "title")?,
+            ))
+        }) else {
             return Err(invalid(format!(
-                "tile {number}: a tab is {{ app, surface, session? }}"
+                "tile {number}: a tab is {{ app, surface, title, session? }}"
             )));
         };
         let Some(manifest) = self.catalogue.manifest(&app) else {
@@ -260,6 +271,7 @@ impl Workspaces {
             return Ok(WorkspaceTab {
                 app,
                 surface,
+                title,
                 session: None,
             });
         };
@@ -280,6 +292,7 @@ impl Workspaces {
         Ok(WorkspaceTab {
             app,
             surface,
+            title,
             session: Some(session.to_string()),
         })
     }

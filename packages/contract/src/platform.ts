@@ -2496,11 +2496,13 @@ export interface WorkspaceTile {
 }
 /**
  * One tab of a tile that shows an app: the app, the surface by the id
- * its manifest declares, and the conversation it shows, if any.
+ * its manifest declares, the title the tab shows, and the conversation
+ * it shows, if any.
  */
 export interface WorkspaceTab {
   app: string;
   surface: string;
+  title: string;
   session?: string;
 }
 /**

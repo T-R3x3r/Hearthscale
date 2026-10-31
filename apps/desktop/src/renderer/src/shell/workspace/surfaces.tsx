@@ -30,7 +30,7 @@ import { DocsView } from '../docs/DocsView.tsx';
 import { EnableCard } from '../EnableCard.tsx';
 import { MarketView } from '../market/MarketView.tsx';
 import { TabModal } from '../modals.tsx';
-import { appTitle, railSurface } from '../platform.ts';
+import { appTabTitle, appTitle, railSurface } from '../platform.ts';
 import { appOfPage } from '../settings/corePages.tsx';
 import { SettingsView } from '../settings/SettingsView.tsx';
 import { ViewTab } from '../slots.tsx';
@@ -106,13 +106,10 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
       };
     }
     if (tab.kind === 'app') {
-      const name = record ? appTitle(record) : tab.app;
-      const session = tab.session ? sessions.find((s) => s.id === tab.session) : undefined;
-      const chat = record?.manifest.agent !== undefined && !railSurface(record);
       return {
-        app: name,
+        app: record ? appTitle(record) : tab.app,
         mark: tabMark(tab.icon, record),
-        title: tab.title ?? session?.title ?? (chat ? 'New conversation' : name),
+        title: appTabTitle(tab, record, sessions),
         surface: tab.id,
       };
     }

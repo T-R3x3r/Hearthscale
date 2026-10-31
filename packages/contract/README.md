@@ -259,8 +259,9 @@ A window reports its tiles with `PUT /workspace` (`WorkspaceReport`) each
 time they change; the platform frames each report as `workspace.changed`.
 The harness tells the agent, in one fenced block with the source
 `workspace` in the turn block, which apps are open in which tile of the
-window that shows the conversation, which tab is in front in each, which
-tile has focus, and which tab is the conversation itself, with the tools
+window that shows the conversation, each tab by the title it shows, which
+tab is in front in each, which tile has focus, and which tab is the
+conversation itself, with the tools
 those apps and the headless apps offer an agent that has `tool_call`. A
 turn carries the block only when those apps or their tools changed since
 the last block, and `turn.started` keeps it, so later requests send it

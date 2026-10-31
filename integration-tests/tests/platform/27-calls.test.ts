@@ -847,7 +847,9 @@ test('ctx.surfaces.show opens the app’s view at a path beside the conversation
     error: 'No window shows this conversation, so nothing can open beside it.',
   });
   await daemon.client.workspace.report({
-    tiles: [{ tabs: [{ app: 'reach', surface: 'page', session: session.id }], active: 0 }],
+    tiles: [
+      { tabs: [{ app: 'reach', surface: 'page', title: 'Page', session: session.id }], active: 0 },
+    ],
     focus: 0,
   });
   let shown: Outcome | undefined;
