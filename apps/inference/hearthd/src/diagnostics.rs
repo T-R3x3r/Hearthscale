@@ -165,8 +165,9 @@ pub fn relay(engine: &str, mut reader: impl std::io::Read, mut each: impl FnMut(
     String::from_utf8_lossy(&tail).into_owned()
 }
 
-/// The line of a process's output that says why it failed: the first one
-/// naming an error, else the last one with any text.
+/// The line of a process's output that says why it failed: the last one
+/// naming an error or a failure, in any case, else the last one with any
+/// text.
 pub fn reason(output: &str) -> &str {
     let lines = || {
         output
@@ -175,7 +176,10 @@ pub fn reason(output: &str) -> &str {
             .filter(|line| !line.is_empty())
     };
     lines()
-        .find(|line| line.contains("error"))
+        .rfind(|line| {
+            let lower = line.to_ascii_lowercase();
+            lower.contains("error") || lower.contains("fail")
+        })
         .or_else(|| lines().next_back())
         .unwrap_or_default()
 }

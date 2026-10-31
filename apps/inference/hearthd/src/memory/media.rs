@@ -26,7 +26,10 @@
 //! bytes the build's files hold on disk are in system memory as well, and
 //! it commits what it holds. Such a job is refused only where it would not
 //! fit with all its weights on the device either, so a model is never
-//! refused before a job of it has been measured.
+//! refused before a job of it has been measured. A runtime that puts all
+//! of a job on one backend keeps nothing in system memory beside the
+//! device: where the device does not give such a job all it needs, the job
+//! computes on the processor instead.
 //!
 //! One job cannot show which part of what it held grows with its request,
 //! so the growth past the sizes measured comes only from two sizes: the
@@ -143,6 +146,9 @@ pub struct Inputs<'a> {
     /// The graphics device a job of a kind that computes on one uses; none
     /// runs it on the CPU.
     pub device: Option<&'a str>,
+    /// The runtime puts all of a job on one backend, so a job the device
+    /// does not give all it needs there computes on the processor.
+    pub whole: bool,
 }
 
 /// What a job takes for its request, in MiB.
@@ -175,24 +181,58 @@ impl Planned {
     }
 }
 
-/// Plans a job: whole, or for an image whose way of drawing is not settled
-/// and whose whole picture does not get all its graphics memory now, in
-/// tiles where that loads or waits.
+/// Plans a job: on the device, or for a runtime that puts all of a job on
+/// one backend and does not get all it needs on the device now, on the
+/// processor where that loads or waits.
 pub fn plan(request: &Request, inputs: &Inputs, name: &str) -> Planned {
+    let on_device = placed(request, inputs, name);
+    if !inputs.whole
+        || on_device.need.devices.is_empty()
+        || all_given(&on_device)
+        || matches!(on_device.decision, Decision::Wait { .. })
+    {
+        return on_device;
+    }
+    let on_processor = placed(
+        request,
+        &Inputs {
+            device: None,
+            ..*inputs
+        },
+        name,
+    );
+    if matches!(
+        on_processor.decision,
+        Decision::Load { .. } | Decision::Wait { .. }
+    ) {
+        on_processor
+    } else {
+        on_device
+    }
+}
+
+/// Whether the broker loads a plan with all it needs on each device.
+fn all_given(planned: &Planned) -> bool {
+    match &planned.decision {
+        Decision::Load { budget, .. } => planned
+            .need
+            .devices
+            .iter()
+            .all(|(device, mib)| budget.get(device).copied().unwrap_or(0) >= *mib),
+        _ => false,
+    }
+}
+
+/// Plans a job where its inputs place it: whole, or for an image whose way
+/// of drawing is not settled and whose whole picture does not get all its
+/// graphics memory now, in tiles where that loads or waits.
+fn placed(request: &Request, inputs: &Inputs, name: &str) -> Planned {
     let at = |tiled: bool| at(request, tiled, inputs, name);
     match request.tiled {
         Some(tiled) => at(tiled),
         None => {
             let whole = at(false);
-            let all_given = match &whole.decision {
-                Decision::Load { budget, .. } => whole
-                    .need
-                    .devices
-                    .iter()
-                    .all(|(device, mib)| budget.get(device).copied().unwrap_or(0) >= *mib),
-                _ => false,
-            };
-            if all_given {
+            if all_given(&whole) {
                 return whole;
             }
             let tiled = at(true);

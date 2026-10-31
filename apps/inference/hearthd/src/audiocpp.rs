@@ -751,7 +751,8 @@ pub const RUN: crate::engines::Required = crate::engines::Required {
 };
 
 /// Runs a job of the family under the memory broker's grant: one
-/// `audiocpp_cli` on the selected build's backend, held to the grant's
+/// `audiocpp_cli` on the selected build's backend, or on the processor
+/// where the plan holds the job in system memory, held to the grant's
 /// ceiling of memory, writing its WAV files into the job's folder.
 /// A music job's outputs are `music.wav`, or `music-<n>.wav` where it
 /// writes more than one; a separation's are `<stem>.wav`, the stems it
@@ -784,6 +785,12 @@ pub async fn run(
         (exe, framework)
     };
     let label = state.label(&model);
+    // audiocpp_cli puts every part of a job on its one backend, so a job
+    // the plan holds in system memory computes on the processor.
+    let backend = match grant.planned.graphics_mib {
+        Some(_) => backend(&framework),
+        None => "cpu",
+    };
     let ceiling = grant.ceiling.clone();
     let state = state.clone();
     let id = id.to_owned();
@@ -827,7 +834,7 @@ pub async fn run(
             })
             .args(["--family", &spec.family, "--model"])
             .arg(&weights)
-            .args(["--backend", backend(&framework), "--request-sequence"])
+            .args(["--backend", backend, "--request-sequence"])
             .arg(&requests)
             .arg("--out-dir")
             .arg(&written);

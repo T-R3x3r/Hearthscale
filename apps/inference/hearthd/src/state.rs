@@ -2237,6 +2237,7 @@ impl AppState {
             main_mib: library::main_mib(model),
             weights_of: &weights_of,
             device: device.as_deref(),
+            whole: model.engine == crate::audiocpp::ENGINE,
         };
         let planned = crate::memory::media::plan(request, &inputs, subject);
         let memory = crate::memory::media::memory(subject, request, &planned, snapshot, &limits);
