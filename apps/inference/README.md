@@ -232,7 +232,9 @@ a job of its size meets as it starts, `ready` where it starts now or after
 the busy holders finish, and the sweeper says `catalog/changed` whenever a
 row's `ready` changes, as the memory other programs hold moves. The budget reaches the engine as that model's own `fit-target`,
 stated in the build's view of free memory. A smaller model does not push
-out a larger one used within two minutes. The sweeper unloads an idle model
+out a larger one used within two minutes where it can load beside it, in
+part in system memory; where it cannot, the larger one unloads and the
+smaller takes what the card then gives. The sweeper unloads an idle model
 whose process lost graphics memory to the driver since it loaded: Windows
 moves memory off a full card without an error, and the model then runs
 several times slower. `GET /local/memory` is the dashboard's Memory view.

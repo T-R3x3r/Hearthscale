@@ -375,10 +375,28 @@ pub fn decide(
     if let Some(chosen) = pools.enough(need, &best, &required, &all) {
         return pools.load(need, best, chosen, None);
     }
+    // The card cannot take the whole load even once every idle model has
+    // gone: the load takes what is left of it then.
+    let mut idle_gone = required.clone();
+    idle_gone.extend(all.iter().map(|h| h.id.as_str()));
+    let smaller = pools.within_devices(need, &best, &idle_gone);
+    let kept: u64 = smaller.values().sum();
+    if kept * SHRINK_FLOOR.1 >= full * SHRINK_FLOOR.0 || busy.is_empty() {
+        if let Some(chosen) = pools.enough(need, &smaller, &required, &all) {
+            let held = holders
+                .iter()
+                .any(|h| (h.busy || h.pinned) && pools.frees(h, &short));
+            let cause = if held {
+                "other models in use hold the rest"
+            } else {
+                "other programs use the rest"
+            };
+            return pools.load(need, smaller, chosen, Some(cause));
+        }
+    }
     // Busy models and jobs hold the rest: the load waits for them where it
     // fits once they finish and every idle model has gone.
-    let mut gone = required;
-    gone.extend(all.iter().map(|h| h.id.as_str()));
+    let mut gone = idle_gone;
     gone.extend(busy.iter().filter(|h| !h.pinned).map(|h| h.id.as_str()));
     let budget = pools.within_devices(need, &best, &gone);
     if !busy.is_empty() && pools.fits(need, &budget, &gone) {
