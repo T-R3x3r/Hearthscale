@@ -25,7 +25,10 @@ use windows::Win32::Media::MediaFoundation::{
 use windows::Win32::System::Com::{
     CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
 };
-use windows::core::{Interface, Ref, implement};
+use windows::Win32::System::LibraryLoader::{
+    GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
+};
+use windows::core::{Interface, Ref, implement, s, w};
 
 use super::{is_own, program_path};
 use crate::protocol::{InUseDevice, fire};
@@ -166,9 +169,28 @@ fn endpoint_capturing(endpoints: &IMMDeviceCollection, index: u32) -> windows::c
     Ok(false)
 }
 
+/// Whether Windows carries Media Foundation and its monitor of sensor
+/// activity, which the helper binds at their first call.
+fn media_foundation() -> bool {
+    unsafe {
+        LoadLibraryExW(w!("mfplat.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32).is_ok()
+            && LoadLibraryExW(w!("mfsensorgroup.dll"), None, LOAD_LIBRARY_SEARCH_SYSTEM32)
+                .is_ok_and(|library| {
+                    GetProcAddress(library, s!("MFCreateSensorActivityMonitor")).is_some()
+                })
+    }
+}
+
 /// Starts Media Foundation's monitor of sensor activity, on a thread that
 /// keeps it for the life of the helper; answers once it runs.
 fn camera() -> Result<(), String> {
+    if !media_foundation() {
+        return Err(
+            "The camera's activity could not be read: this Windows has no Media \
+                    Foundation, which the Media Feature Pack adds."
+                .to_owned(),
+        );
+    }
     let (started, result) = mpsc::channel();
     thread::spawn(move || {
         let monitor = unsafe {
