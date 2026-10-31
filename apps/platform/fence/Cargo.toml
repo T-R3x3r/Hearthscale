@@ -20,7 +20,8 @@ base64 = "0.22.1"
 bytes = "1.11.0"
 regex = "1.13.1"
 url.workspace = true
-hyper = { version = "1.11.1", features = ["client", "server", "http1"] }
+sha2.workspace = true
+hyper ={ version = "1.11.1", features = ["client", "server", "http1"] }
 hyper-util = { version = "0.1.21", features = ["tokio"] }
 http-body-util = "0.1.5"
 rustls = { version = "0.23.45", default-features = false, features = ["ring", "std", "tls12"] }
@@ -32,7 +33,6 @@ tauri-winres = "0.3"
 
 [target.'cfg(windows)'.dependencies]
 srt-win = { path = "../../srt-win" }
-sha2.workspace = true
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Threading"] }
 
 [target.'cfg(unix)'.dependencies]
