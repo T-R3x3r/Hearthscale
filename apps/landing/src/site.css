@@ -640,7 +640,7 @@ button.site-glass-link:disabled {
   display: flex;
   flex-direction: column;
   gap: 96px;
-  padding: 40px 0 120px;
+  padding: 40px 0 0;
 }
 
 .site-row {
@@ -805,6 +805,12 @@ button.site-glass-link:disabled {
   gap: 10px;
   width: min(600px, calc(100% - 48px));
   padding: 140px 0 180px;
+}
+
+/* After the front page's rows, the FAQ keeps the gap the rows keep between
+   them. */
+.site-rows + .site-faq {
+  padding-top: 96px;
 }
 
 .site-faq-list {
