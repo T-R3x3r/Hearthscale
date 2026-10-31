@@ -943,62 +943,62 @@ export const HOME_FAQ: Question[] = [
   {
     question: 'What is Hearthscale?',
     answer:
-      'Hearthscale is a free app for Windows and Linux that runs AI models on your own computer. Install apps from the Marketplace to chat, take meeting notes, make music, create pictures and more. You don’t need to know anything about AI to use it.',
+      'Hearthscale is a free app for Windows and Linux that runs AI models on your own computer. Install apps to chat, take meeting notes, make music, create pictures and more. You don’t need to know anything about AI.',
   },
   {
     question: 'Is Hearthscale secure?',
     answer:
-      'Yes. Hearthscale Server is the part of Hearthscale that runs AI models. It can run on the computer you work on, or on a more powerful one, such as a PC with a strong graphics card, that your other computers connect to. When both are on the same computer, the connection never leaves it. Between computers, it is end-to-end encrypted with iroh, the open-source network library Hearthscale uses, so only those two computers can read it, even when it travels through a relay on the internet. Each computer has its own key, and the Server accepts only the computers you approve. It sends back the model’s answers only, never access to its files, commands or credentials.',
+      'Yes. Hearthscale Server runs your AI models, on the computer you work on or on a more powerful one that your other computers connect to. Between computers, the connection is end-to-end encrypted with iroh, an open-source network library, so only those two computers can read it. The Server accepts only the computers you approve and never gives them access to its files.',
   },
   {
     question: 'What do I need to run it?',
     answer:
-      'A 64-bit computer with Windows 10 or 11, or Linux. A graphics card makes models faster, but you don’t need one: models can also run on the processor and in system memory. Before you download a model, the Server shows whether it fits your computer.',
+      'A 64-bit computer with Windows 10 or 11, or Linux. A graphics card makes models faster, but you don’t need one. The Server shows whether a model fits your computer before you download it.',
   },
   {
     question: 'Can I run any model?',
     answer:
-      'Yes, as long as a runtime of Hearthscale Server can run it. Find chat, vision, picture, speech, transcription and music models on Hugging Face from the Server’s Explore page, or import a GGUF file you already have. You can also connect Ollama, LM Studio or a cloud service you already use.',
+      'Yes, as long as a runtime of Hearthscale Server can run it. Search Hugging Face from the Server, or import a GGUF file you already have. You can also connect Ollama, LM Studio or a cloud service.',
   },
   {
     question: 'Is Hearthscale tied to one runtime?',
     answer:
-      'No. Hearthscale Server comes with several runtimes, such as llama.cpp for chat models, stable-diffusion.cpp for pictures and whisper.cpp for transcription, and installs the builds that suit your computer. New runtimes come with updates, so Hearthscale can run more kinds of models over time.',
+      'No. Hearthscale Server comes with several, such as llama.cpp, stable-diffusion.cpp and whisper.cpp, and installs the builds that suit your computer. New runtimes come with updates.',
   },
   {
     question: 'What does Hearthscale Server do?',
     answer:
-      'It runs your models. Apps never run a model themselves: they name the models they need, and the Server downloads them, loads them into memory and answers every request, so all your apps share the same models. The Server comes with Hearthscale, and you can also install it on its own.',
+      'It runs the models for all your apps. Apps name the models they need, and the Server downloads, loads and runs them. It comes with Hearthscale and also installs on its own.',
   },
   {
     question: 'Can the Server run on another computer?',
     answer:
-      'Yes. Run Hearthscale Server on your most capable computer, and your other computers can use its models. On the same network, this works without an account or the internet. The Server asks you before each new computer connects, and it never gives that computer access to its files.',
+      'Yes. Run it on your most capable computer, and your other computers can use its models. On the same network, you need no account and no internet. The Server asks you before each new computer connects.',
   },
   {
     question: 'Does my data leave my computer?',
     answer:
-      'With local models, your conversations, prompts and files stay on your computer, and we never see them. By default, Hearthscale sends us usage data, such as which features you use and how models run. You can turn it off in Settings → Privacy. A browsing task or a connector sends what it needs to the sites and services it uses.',
+      'With local models, your conversations and files stay on your computer, and we never see them. By default, Hearthscale sends us usage data, which you can turn off in Settings → Privacy. Browsing and connectors send what they need to the services they use.',
   },
   {
     question: 'Is Hearthscale free?',
     answer:
-      'Yes. Hearthscale and its own apps are free, and you don’t need an account. The Supporter plan is optional. Organisations that use Hearthscale at work for the long term need a licence.',
+      'Yes. Hearthscale and its own apps are free, with no account needed. The Supporter plan is optional, and organisations that use Hearthscale at work for the long term need a licence.',
   },
   {
     question: 'Which apps can I use?',
     answer:
-      'You install the apps you want from the Marketplace. Hearthscale’s own apps are free: Ash, an AI assistant that works with your files, and the Browser, Files, Diff, Terminal, Schedules and Artifacts. Other developers publish more apps, connectors and themes.',
+      'You install the apps you want from the Marketplace. Hearthscale’s own apps are free: Ash, an AI assistant for your files, and the Browser, Files, Diff, Terminal, Schedules and Artifacts.',
   },
   {
     question: 'What do the permission levels do?',
     answer:
-      'Each app works at the level you choose. On Supervised, the default, an app asks before it does anything you haven’t allowed. On Auto, a model reviews those actions and refuses the ones it doesn’t approve. On Full access, they run without review, and the sandbox still applies. Bypass all permissions turns every check off for one app, after a warning.',
+      'On Supervised, the default, an app asks before it does anything you haven’t allowed. On Auto, a model reviews those actions and refuses the ones it doesn’t approve. On Full access, they run without review. Bypass all permissions turns every check off for one app, after a warning.',
   },
   {
     question: 'Can I build apps for Hearthscale?',
     answer:
-      'Yes. The developer docs and the SDK on npm show you how to build apps, connectors and themes, and you publish them to the Marketplace from GitHub. An app made with OpenAI’s Apps SDK runs in Hearthscale too. For your own programs, Hearthscale Server has an OpenAI-compatible API.',
+      'Yes. Build apps, connectors and themes with the developer docs and the SDK on npm, and publish them from GitHub. Apps made with OpenAI’s Apps SDK run too, and the Server has an OpenAI-compatible API.',
   },
 ];
 
