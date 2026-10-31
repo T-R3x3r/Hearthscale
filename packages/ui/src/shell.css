@@ -7657,6 +7657,14 @@ a.hs-docs-card:hover {
   gap: calc(var(--space) * 2.5);
   margin-bottom: calc(var(--space) * 4.5);
   padding: calc(var(--space) * 2) 0;
+  transition: opacity var(--dur) var(--ease-out);
+}
+
+/* Carried up and away where the screen's content ends, the bar has left
+   the host's glass and fades rather than pass over what is below it. */
+.hs-market-bar[data-away='true'] {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .hs-market-bar,

@@ -363,13 +363,16 @@ export function MarketBrowse({
     sizes.observe(element);
     let was = false;
     // Where the bar sticks, on screen: its `top` is a layout length, and
-    // the box on screen tells the zoom the host draws it at.
+    // the box on screen tells the zoom the host draws it at. It is stuck
+    // only while it stands there: where the screen's content ends, the
+    // scroll carries it up and away, and `data-away` marks it.
     const read = () => {
       const rect = element.getBoundingClientRect();
       const style = getComputedStyle(element);
       const zoom = rect.height / parseFloat(style.height);
       const place = scrollportTop(element) + parseFloat(style.top) * zoom;
-      const now = rect.top - place < zoom;
+      element.dataset.away = String(rect.top - place <= -zoom);
+      const now = Math.abs(rect.top - place) < zoom;
       if (now === was) return;
       was = now;
       onStuck?.(now);

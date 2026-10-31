@@ -2858,9 +2858,10 @@ button.site-glass-link:disabled {
   font-size: clamp(18px, calc(2.1vw / var(--z)), 28px);
 }
 
-/* The bar stands above the nav, so its controls take the pointer where
-   the nav's plate covers it. */
-.site-store .hs-market-bar {
+/* The bar joined to the nav stands above it, so its controls take the
+   pointer where the nav's plate covers it; a bar that is not joined passes
+   under the nav. */
+.site-nav[data-joined='true'] ~ main .site-store .hs-market-bar {
   z-index: 60;
 }
 
