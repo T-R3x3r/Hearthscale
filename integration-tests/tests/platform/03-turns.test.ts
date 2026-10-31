@@ -456,11 +456,11 @@ test('bad calls are answered with their refusal and the turn goes on', async () 
     { text: 'refused: there is no tool named "nope"', dispatched: false },
     { text: 'refused: the arguments are not valid JSON', dispatched: false },
     { text: 'refused: the arguments are not a JSON object', dispatched: false },
-    { text: '"../outside.txt" leaves the root "workspace"', dispatched: false, floor: true },
+    { text: '"../outside.txt" leaves the root "workspace"', dispatched: false, path: true },
     {
       text: '"nowhere" is not a root this session reaches (the roots are: workspace)',
       dispatched: false,
-      floor: true,
+      path: true,
     },
     { text: '"content" is required', dispatched: true },
     {
@@ -481,10 +481,10 @@ test('bad calls are answered with their refusal and the turn goes on', async () 
     assert.equal(result.outcome, 'failed');
     assert.equal(dispatched.has(call.id), want[i]!.dispatched, `call ${i} dispatched`);
     const decisions = ofType(entries, 'consent.decision').filter((d) => d.callId === call.id);
-    if (want[i]!.floor) {
+    if (want[i]!.path) {
       assert.deepEqual(
         decisions.map((d) => ({ decision: d.decision, decidedBy: d.decidedBy, reason: d.reason })),
-        [{ decision: 'refused', decidedBy: 'floor', reason: want[i]!.text }],
+        [{ decision: 'refused', decidedBy: 'path', reason: want[i]!.text }],
       );
     }
   });

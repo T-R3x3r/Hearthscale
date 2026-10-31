@@ -13,7 +13,7 @@ use toolkit::js;
 use toolkit::walk::{glob_to_regex, relative_to, walk_root};
 
 use crate::dispatch::ToolRun;
-use crate::roots::resolve_for_body;
+use crate::roots::{nothing_at, resolve_for_body};
 use crate::tools::find::{base_name, deny_below};
 use crate::tools::write::file_target;
 use crate::tools::{
@@ -53,12 +53,10 @@ impl Body for Grep {
     }
 
     async fn run(&self, args: &Args, run: &ToolRun) -> Outcome {
-        let (root, start) = resolve_for_body(
-            &run.roots,
-            &string_arg(args, "root", true)?,
-            &string_arg(args, "path", false)?,
-        )?;
-        let start = Path::new(&start);
+        let asked = string_arg(args, "path", false)?;
+        let (root, target) =
+            resolve_for_body(&run.roots, &string_arg(args, "root", true)?, &asked)?;
+        let start = Path::new(&target);
         let raw = string_arg(args, "pattern", true)?;
         let source = if flag(args, "literal") {
             escaped(&raw)
@@ -84,7 +82,13 @@ impl Body for Grep {
 
         let walk = walk_root(start, &deny_below(run, start));
         let single = !std::fs::metadata(start)
-            .map_err(|e| toolkit::files::node_words(&e, "stat", start))?
+            .map_err(|e| {
+                if e.kind() == std::io::ErrorKind::NotFound {
+                    nothing_at(&root, &target, &asked)
+                } else {
+                    toolkit::files::node_words(&e, "stat", start)
+                }
+            })?
             .is_dir();
         let candidates: Vec<String> = if single {
             vec![start.to_string_lossy().into_owned()]

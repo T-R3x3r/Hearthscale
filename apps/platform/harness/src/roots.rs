@@ -51,6 +51,22 @@ fn path_key(path: &str) -> String {
     sha256(&resolved(Path::new(path)))[..8].to_string()
 }
 
+/// The last part of a path, or none for a drive or the root of the file
+/// system.
+fn base_name(path: &str) -> Option<String> {
+    Path::new(path)
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+}
+
+/// The name the person knows a granted or attached folder by, which its
+/// handle does not carry.
+fn folder_name(root: &SessionRoot) -> Option<String> {
+    (root.kind == RootKind::Folder)
+        .then(|| base_name(&root.path))
+        .flatten()
+}
+
 /// The handle a granted or attached folder gets: stable for one path.
 pub fn folder_handle(path: &str) -> String {
     format!("folder-{}", path_key(path))
@@ -246,9 +262,12 @@ fn placed(roots: &[SessionRoot], written: Option<&SessionRoot>, target: &Path) -
 /// or the reason in words it cannot be resolved. An absolute path is taken
 /// as it is: inside a root it resolves there, outside every root it is
 /// answered as outside, for the policy to decide. A relative path that
-/// climbs out of its root is refused before any file is touched. A file
-/// root holds its one file, named by its base name, "." or "". A path
-/// whose real path leaves the root it names is placed by its real path.
+/// climbs out of its root is refused before any file is touched, and so is
+/// one that names nothing and starts with the root's handle or its folder's
+/// name where the root holds nothing of that name, with the path it means.
+/// A file root holds its one file, named by its base name, "." or "". A
+/// path whose real path leaves the root it names is placed by its real
+/// path.
 pub fn resolve_in(roots: &[SessionRoot], handle: &str, path: &str) -> Target {
     let expanded = match path.strip_prefix('~') {
         Some(rest) => joined(&home(), rest).to_string_lossy().into_owned(),
@@ -262,7 +281,10 @@ pub fn resolve_in(roots: &[SessionRoot], handle: &str, path: &str) -> Target {
     let Some(root) = roots.iter().find(|r| r.handle == handle) else {
         let known = roots
             .iter()
-            .map(|r| r.handle.as_str())
+            .map(|r| match folder_name(r) {
+                Some(name) => format!("{} for the folder \"{name}\"", r.handle),
+                None => r.handle.clone(),
+            })
             .collect::<Vec<_>>()
             .join(", ");
         let known = if known.is_empty() {
@@ -276,10 +298,7 @@ pub fn resolve_in(roots: &[SessionRoot], handle: &str, path: &str) -> Target {
     };
     if root.kind == RootKind::File {
         let file = Path::new(&root.path);
-        let name = file
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
+        let name = base_name(&root.path).unwrap_or_default();
         return match in_one_file(file, path) {
             Some(file) => placed(roots, Some(root), &file),
             None => Target::Refused(format!(
@@ -294,9 +313,13 @@ pub fn resolve_in(roots: &[SessionRoot], handle: &str, path: &str) -> Target {
     let mut parts = path.split(['/', '\\']);
     let first = parts.next().unwrap_or("");
     let rest: Vec<&str> = parts.collect();
-    if first == handle && !rest.is_empty() && !target.exists() {
+    if names_root(root, first)
+        && !rest.is_empty()
+        && !target.exists()
+        && !Path::new(&root.path).join(first).exists()
+    {
         return Target::Refused(format!(
-            "\"{path}\" starts with the root name; paths are relative to the root \"{handle}\": use \"{}\"",
+            "\"{path}\" starts with the root itself; paths are relative to the root \"{handle}\": use \"{}\"",
             rest.join("/")
         ));
     }
@@ -306,12 +329,24 @@ pub fn resolve_in(roots: &[SessionRoot], handle: &str, path: &str) -> Target {
     placed(roots, Some(root), &target)
 }
 
+/// Whether one part of a relative path names the root it is taken in: by
+/// its handle, or by its folder's name in any case.
+fn names_root(root: &SessionRoot, part: &str) -> bool {
+    part == root.handle
+        || folder_name(root).is_some_and(|name| name.to_lowercase() == part.to_lowercase())
+}
+
 /// A body's words for a path that names nothing. A relative path was taken
-/// inside its root, which a model that meant a file elsewhere needs to
-/// hear.
+/// inside its root, which a model that meant a file elsewhere, or the root
+/// itself, needs to hear.
 pub fn nothing_at(root: &SessionRoot, path: &str, asked: &str) -> String {
     let within = if is_absolute(asked) || asked.starts_with('~') {
         String::new()
+    } else if names_root(root, asked.trim_end_matches(['/', '\\'])) {
+        format!(
+            " The path was taken inside the root \"{}\" ({}), and \"{asked}\" is that root itself, whose path is \"\".",
+            root.handle, root.path
+        )
     } else {
         format!(
             " The path was taken inside the root \"{}\" ({}); name a file anywhere else by its absolute path.",
@@ -354,7 +389,8 @@ pub fn write_refusal(root: &SessionRoot) -> Option<String> {
 
 /// The roots as the prompt lists them for the model. Skill roots are named
 /// by the skills index instead; a file root says which one file it holds
-/// and the path that names it.
+/// and the path that names it, and a granted or attached folder says its
+/// name.
 pub fn root_words(roots: &[SessionRoot]) -> String {
     let listed: Vec<&SessionRoot> = roots.iter().filter(|r| r.kind != RootKind::Skill).collect();
     if listed.is_empty() {
@@ -369,12 +405,14 @@ pub fn root_words(roots: &[SessionRoot]) -> String {
                 "read only"
             };
             if r.kind == RootKind::File {
-                let name = Path::new(&r.path)
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
+                let name = base_name(&r.path).unwrap_or_default();
                 format!(
                     "- {}: the one file {} ({mode}); its path is \"{name}\"",
+                    r.handle, r.path
+                )
+            } else if let Some(name) = folder_name(r) {
+                format!(
+                    "- {}: the folder \"{name}\" at {} ({mode})",
                     r.handle, r.path
                 )
             } else {

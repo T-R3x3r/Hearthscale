@@ -95,6 +95,7 @@ function decisionWords(decision: WorkEntry['decision']): string | null {
     person: 'Declined by you',
     review: 'Refused by the review',
     floor: 'Refused: this is never allowed',
+    path: 'Not run',
   };
   const words = refused[decision.by] ?? 'Refused';
   return decision.reason ? `${words}: ${decision.reason}` : words;

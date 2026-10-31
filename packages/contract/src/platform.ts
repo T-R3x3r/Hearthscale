@@ -471,10 +471,12 @@ export type SourceKind = 'app' | 'connector';
 export type ToolOutcome = 'completed' | 'failed' | 'cancelled' | 'skipped' | 'unknown';
 export type Decision = 'run' | 'refused';
 /**
- * Who or what let a call run, or refused it.
+ * Who or what let a call run, or refused it. A call whose arguments name
+ * no path the tool takes is refused by its path, in words that say how to
+ * name one.
  */
 export type DecisionBy =
-  'level' | 'silent' | 'grant' | 'fence' | 'judge' | 'review' | 'person' | 'floor';
+  'level' | 'silent' | 'grant' | 'fence' | 'judge' | 'review' | 'person' | 'floor' | 'path';
 export type Risk = 'low' | 'high' | 'too_destructive';
 export type Authorisation = 'explicitly_no' | 'neutral' | 'explicitly_yes';
 /**

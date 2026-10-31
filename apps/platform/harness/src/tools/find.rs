@@ -16,7 +16,7 @@ use toolkit::walk::{
 };
 
 use crate::dispatch::ToolRun;
-use crate::roots::resolve_for_body;
+use crate::roots::{nothing_at, resolve_for_body};
 use crate::tools::write::file_target;
 use crate::tools::{Answer, Args, Body, Outcome, Tool, definition, number_arg, string_arg};
 
@@ -48,12 +48,13 @@ impl Body for Find {
     }
 
     async fn run(&self, args: &Args, run: &ToolRun) -> Outcome {
-        let (root, start) = resolve_for_body(
-            &run.roots,
-            &string_arg(args, "root", true)?,
-            &string_arg(args, "path", false)?,
-        )?;
-        let start = Path::new(&start);
+        let asked = string_arg(args, "path", false)?;
+        let (root, target) =
+            resolve_for_body(&run.roots, &string_arg(args, "root", true)?, &asked)?;
+        let start = Path::new(&target);
+        if !start.exists() {
+            return Err(nothing_at(&root, &target, &asked).into());
+        }
         let query = js::trim(&string_arg(args, "query", true)?).to_string();
         let walk = walk_root(start, &deny_below(run, start));
         let limit = number_arg(args, "limit")?

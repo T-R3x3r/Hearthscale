@@ -974,8 +974,8 @@ test('an agent reads a skill’s files through its root, and nothing beyond it',
   const decisions = ofType(turn.fresh, 'consent.decision');
   assert.deepEqual(
     decisions.map((d) => ({ callId: d.callId, decision: d.decision, decidedBy: d.decidedBy })),
-    [{ callId: results[4]!.result.callId, decision: 'refused', decidedBy: 'floor' }],
-    'reads inside a skill root run silently; the climb out is refused by the floor',
+    [{ callId: results[4]!.result.callId, decision: 'refused', decidedBy: 'path' }],
+    'reads inside a skill root run silently; the climb out is refused for its path',
   );
 });
 

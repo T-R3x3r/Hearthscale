@@ -549,7 +549,9 @@ pub enum ToolOutcome {
     Unknown,
 }
 
-/// Who or what let a call run, or refused it.
+/// Who or what let a call run, or refused it. A call whose arguments name
+/// no path the tool takes is refused by its path, in words that say how to
+/// name one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum DecisionBy {
@@ -561,6 +563,7 @@ pub enum DecisionBy {
     Review,
     Person,
     Floor,
+    Path,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

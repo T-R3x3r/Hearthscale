@@ -232,7 +232,7 @@ export function workEntriesOf(path: Entry[], all: Entry[], live: WorkLive): Map<
     const runsOn = background.get(call.id);
     const status = ((): WorkStatus => {
       if (runsOn) return runsOn.end?.status ?? 'running';
-      if (decision?.decision === 'refused') return 'declined';
+      if (decision?.decision === 'refused' && decision.decidedBy !== 'path') return 'declined';
       if (result) {
         if (result.outcome === 'completed') return result.isError ? 'failed' : 'completed';
         return result.outcome === 'cancelled' ? 'stopped' : result.outcome;

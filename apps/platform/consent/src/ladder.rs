@@ -708,7 +708,7 @@ impl Policy for Ladder {
     async fn gate(&self, input: GateInput) -> Gate {
         let level = self.level(&input.app);
         let target = match &input.target {
-            Target::Refused(words) => return refused(DecisionBy::Floor, words.clone()),
+            Target::Refused(words) => return refused(DecisionBy::Path, words.clone()),
             Target::Outside(path) => return self.outside_roots(&input, path, level).await,
             Target::Inside { root, path } => Some((root, path.as_str())),
             Target::None => None,

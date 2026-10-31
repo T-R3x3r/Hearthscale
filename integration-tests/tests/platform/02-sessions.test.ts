@@ -1088,7 +1088,7 @@ test('the harness view is the prompt the next turn sends, layer by layer', async
     const widened = await client().sessions.harness(s.id);
     assert.equal(
       widened.layers.find((l) => l.name === 'roots')!.text,
-      `The folders your file tools reach, each by the root handle you pass as "root":\n- workspace: ${ws} (read and write)\n- folder-${pathHash(extra)}: ${extra} (read only)`,
+      `The folders your file tools reach, each by the root handle you pass as "root":\n- workspace: ${ws} (read and write)\n- folder-${pathHash(extra)}: the folder "harness-extra" at ${extra} (read only)`,
     );
     assert.notEqual(widened.prefixHash, next.prefixHash);
   } finally {
