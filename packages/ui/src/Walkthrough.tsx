@@ -174,13 +174,16 @@ export function Walkthrough({
             {shown > 0 && <SettingsButton label="Back" onClick={() => onIndex(shown - 1)} />}
             {card.aside && <SettingsButton label={card.aside.label} onClick={card.aside.onPress} />}
           </span>
+          {/* A dot goes back to its card. The forward press is the one way
+              on, since a card can hold it. */}
           <span className="hs-walk-dots">
             {cards.map((each, n) => (
               <i
                 key={each.title}
                 className="hs-walk-dot"
                 data-sel={n === shown ? 'true' : undefined}
-                onClick={() => onIndex(n)}
+                data-back={n < shown ? 'true' : undefined}
+                {...(n < shown && { onClick: () => onIndex(n) })}
               />
             ))}
           </span>

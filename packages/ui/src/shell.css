@@ -4329,6 +4329,9 @@ span.hs-chip[data-tone]:hover {
   border-radius: var(--r-round);
   background: var(--dim);
   opacity: 0.5;
+}
+
+.hs-walk-dot[data-back='true'] {
   cursor: pointer;
 }
 
