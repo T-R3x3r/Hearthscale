@@ -1042,8 +1042,15 @@ fn gguf_role(name: &str, repo: &str, metadata: &SearchRow) -> Option<&'static st
     if name.contains("embed") || repo.contains("embed") || architecture == Some("bert") {
         return None;
     }
+    // A multimodal model whose GGUF llama.cpp runs answers in text.
     match task {
-        Some("text-generation" | "image-text-to-text" | "text2text-generation") => Some("chat"),
+        Some(
+            "text-generation"
+            | "image-text-to-text"
+            | "audio-text-to-text"
+            | "any-to-any"
+            | "text2text-generation",
+        ) => Some("chat"),
         Some(_) => None,
         None => architecture
             .filter(|value| !value.is_empty())
