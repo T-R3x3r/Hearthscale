@@ -25,11 +25,18 @@ function painted(): Promise<void> {
   });
 }
 
+/** The pages whose built HTML is only a loading state: what they show
+ *  depends on the visitor's session, which only their script reads. */
+const WAITING = new Set(['account', 'publishing', 'link']);
+
 // A built page arrives with its HTML already in place and reveals it at
 // once. The script that hydrates it loads once the page has loaded, that
 // reveal has played and the browser has painted it, so neither the
 // script's download nor its work competes with what the reader first sees.
+// A page that only shows its loading state starts its script at once,
+// since the reader waits for it.
 const root = document.getElementById('root')!;
 const start = () => void import('./mount.tsx').then(({ mount }) => mount(root));
-if (root.firstElementChild) void Promise.all([reveal(), loaded()]).then(painted).then(start);
-else start();
+if (root.firstElementChild && !WAITING.has(root.dataset.page ?? '')) {
+  void Promise.all([reveal(), loaded()]).then(painted).then(start);
+} else start();
