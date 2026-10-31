@@ -1044,14 +1044,17 @@ async fn file(
     }
 }
 
-/// The kit a view loads: the design system's sheets and fonts, and the
-/// MCP Apps SDK's browser build.
+/// The kit a view loads: the design system's sheets, fonts and marks, and
+/// the MCP Apps SDK's browser build.
 async fn kit_file(
     State(kit): State<Arc<PathBuf>>,
     Path(name): Path<String>,
     headers: HeaderMap,
 ) -> Response {
-    let served = name.ends_with(".css") || name.ends_with(".woff2") || name == "mcp-apps.js";
+    let served = name.ends_with(".css")
+        || name.ends_with(".woff2")
+        || name.ends_with(".svg")
+        || name == "mcp-apps.js";
     let bytes = served.then(|| file_under(&kit, &name)).flatten();
     let Some(bytes) = bytes else {
         return refused(ErrorCode::NotFound, "no such file");

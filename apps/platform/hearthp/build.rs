@@ -1,6 +1,6 @@
 //! Places beside the executable what it serves and runs:
 //!
-//! - the kit every view loads, as `ui/`: the sheets and fonts of the app
+//! - the kit every view loads, as `ui/`: the sheets, fonts and marks of the app
 //!   UI kit's build, `packages/app-ui/dist`, the same files the package
 //!   publishes, and the MCP Apps SDK's browser build without its logging,
 //!   which that build writes for the host, as `ui/mcp-apps.js`. The kit is
@@ -109,8 +109,8 @@ fn stage_kit(profile: &Path) {
     }
 }
 
-/// Copies every sheet and font under `folder` into `kit`, keeping its path
-/// below `root`.
+/// Copies every sheet, font and mark under `folder` into `kit`, keeping its
+/// path below `root`.
 fn copy_kit(root: &Path, folder: &Path, kit: &Path) -> std::io::Result<()> {
     for entry in fs::read_dir(folder)? {
         let path = entry?.path();
@@ -119,7 +119,7 @@ fn copy_kit(root: &Path, folder: &Path, kit: &Path) -> std::io::Result<()> {
             continue;
         }
         let name = path.to_string_lossy();
-        if !(name.ends_with(".css") || name.ends_with(".woff2")) {
+        if !(name.ends_with(".css") || name.ends_with(".woff2") || name.ends_with(".svg")) {
             continue;
         }
         let relative = path.strip_prefix(root).expect("a file lies under its root");

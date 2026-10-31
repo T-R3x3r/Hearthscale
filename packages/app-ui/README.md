@@ -153,7 +153,7 @@ from the font's sheet. It does not build `@hearthscale/ui`:
 `pnpm --filter @hearthscale/app-ui... build` builds both, the design system
 first. The parts come from the design system's `kit` entry
 (`packages/ui/src/kit.ts`): a part is added there, never copied here. The
-platform's build stages the sheets and fonts of this `dist/` beside the
+platform's build stages the sheets, fonts and marks of this `dist/` beside the
 daemon, with the MCP Apps SDK's browser build as `mcp-apps.js`, which the
 build writes to `dist/host/` without the SDK's `console.debug` of every
 message and the package does not publish, and the

@@ -387,7 +387,7 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
 - A room's endpoint waits up to five seconds for its relay before the
   ticket reads its address: a ticket made with no internet names only this
   machine's own addresses, which reach it on the same network alone.
-- The kit every view loads (`/ui/*`: the app UI kit's sheets and fonts,
+- The kit every view loads (`/ui/*`: the app UI kit's sheets, fonts and marks,
   and the MCP Apps SDK's browser build) is served from `ui/` beside the
   binary. `hearthp`'s build script copies it there from
   `packages/app-ui/dist` and the SDK's package, so the workspace's

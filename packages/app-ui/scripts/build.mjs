@@ -5,8 +5,8 @@
  *   ES modules that share the code they have in common through chunks,
  *   with React and every library the parts use left to the app's bundler;
  * - `index.d.ts`, `markdown.d.ts` and `editor.d.ts`: their types;
- * - `ui.css` and `fonts/`: the design system's stylesheet, with its
- *   tokens and `hs-*` classes, and the faces it names;
+ * - `ui.css`, `fonts/` and `brand/`: the design system's stylesheet, with
+ *   its tokens and `hs-*` classes, and the faces and brand marks it names;
  * - `remixicon/`: the Remix Icon font and its `ri-*` classes from the
  *   `remixicon` package, with the font's licence;
  * - `TOKENS.md` and `CLASSES.md`: the references of the tokens and the
@@ -16,7 +16,7 @@
  *   the platform serves it for a view's import of the SDK. The console
  *   keeps every value it is given while the view lives, and the messages
  *   carry whole views.
- * The platform serves the sheets and fonts of this folder to every view
+ * The platform serves the sheets, fonts and marks of this folder to every view
  * as `/ui/*`, so a view and a preview draw from the same files.
  */
 import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -87,6 +87,7 @@ await types.close();
 
 cpSync(join(DESIGN, 'ui.css'), join(DIST, 'ui.css'));
 cpSync(join(DESIGN, 'fonts'), join(DIST, 'fonts'), { recursive: true });
+cpSync(join(DESIGN, 'brand'), join(DIST, 'brand'), { recursive: true });
 
 // The package's sheet lists the font in six formats. Every browser a view
 // runs in reads the WOFF2 file, the one format carried here, so the sheet
