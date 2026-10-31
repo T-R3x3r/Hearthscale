@@ -349,11 +349,8 @@ person's decision or on a step outside the repository.
 
 ## Accounts and payments
 
-- **Paid plans, entitlements, seats and billing.** The prices are stated on
-  the site; the plan button leads nowhere, and nothing charges them.
-- **Paid apps, and the headless apps bundled with them.** Allowed as a
-  listing fact (`payment`); no purchase or entitlement check is written. It
-  stands on the entitlements of the paid plans.
+- **Paid plans, seats, billing and paid apps.** Planned in
+  [`payment/PLAN.md`](payment/PLAN.md).
 - **Cloud models through the Server; a first-party Hearthscale cloud
   endpoint; per-model options such as reasoning effort beyond what a
   manifest asks.** Cloud providers are reached only from the platform.

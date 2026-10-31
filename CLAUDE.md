@@ -10,7 +10,8 @@ Hearthscale is local AI for people who know nothing about AI: three programs
 and keeps every conversation, and the `hearthd` inference Server — in two
 downloads, any of which may run on a different machine. `main` carries the
 product. [`docs/BACKLOG.md`](docs/BACKLOG.md) is the one list of what is not
-built, and the only planning document.
+built; [`docs/payment/PLAN.md`](docs/payment/PLAN.md), the plan of the next
+thing to build, is the one other planning document.
 
 Two workflows: `.github/workflows/deploy.yml` ships the site and the api only
 when it is dispatched by hand — a push to `main` deploys nothing — and
@@ -228,7 +229,8 @@ tools/         Person-run scripts: release/ (the version stamp, the resources
                mock-posthog.mjs (a stand-in for PostHog's capture and query
                API, for local runs of the usage events, the website's
                analytics and the usage dashboard).
-docs/          BACKLOG.md, the one list of what is not built.
+docs/          BACKLOG.md, the one list of what is not built, and
+               payment/PLAN.md, the plan of the payments.
 integration-tests/  The integration tests of the daemon and the desktop client
                (rule 4), run against the built programs.
 web/brand/     Brand assets and the scripts that regenerate them.
@@ -317,5 +319,6 @@ TAURI_CONFIG='{"build":{"devUrl":"http://localhost:5173"}}' cargo run --features
   `packages/ui`, add it there rather than inlining styles in an app. The
   `hs-*` class names in `packages/ui/CLASSES.md` are public API that themes
   select on; renaming one is a break.
-- **Something not built goes into `docs/BACKLOG.md`**, one line, standalone.
-  Nothing else in `docs/` is created.
+- **Something not built goes into `docs/BACKLOG.md`**, one line, standalone,
+  or, for the payments, into `docs/payment/PLAN.md`. Nothing else in `docs/`
+  is created.
