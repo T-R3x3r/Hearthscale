@@ -405,9 +405,13 @@ fn classify(engine: &str, tag: &str, name: &str) -> Option<(&'static str, &'stat
             if !version(release) {
                 return None;
             }
+            // A Windows build with the C++ runtime linked in (MT) loads
+            // only system libraries; an MD build needs the Visual C++
+            // runtime installed, and stops on a computer whose copy is
+            // missing or of the wrong architecture.
             match tail {
-                "win-x64-shared-MD-Release.tar.bz2" => Some(("win32", "x64", "cpu".into())),
-                "win-arm64-shared-MD-Release.tar.bz2" => Some(("win32", "arm64", "cpu".into())),
+                "win-x64-shared-MT-Release.tar.bz2" => Some(("win32", "x64", "cpu".into())),
+                "win-arm64-shared-MT-Release.tar.bz2" => Some(("win32", "arm64", "cpu".into())),
                 "osx-arm64-shared.tar.bz2" => Some(("darwin", "arm64", "cpu".into())),
                 "linux-x64-shared.tar.bz2" => Some(("linux", "x64", "cpu".into())),
                 _ => None,

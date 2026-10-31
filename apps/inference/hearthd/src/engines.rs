@@ -1357,14 +1357,16 @@ pub async fn survey(spec: &EngineSpec) -> Survey {
 }
 
 /// Why a probe run ended in failure, read off its exit code: a library the
-/// loader could not find, an instruction the CPU lacks, a driver the
-/// backend refused, or something else.
+/// loader could not find or load, an instruction the CPU lacks, a driver
+/// the backend refused, or something else.
 fn crashed(output: &std::process::Output) -> Survey {
     let stderr = String::from_utf8_lossy(&output.stderr);
     let code = output.status.code().unwrap_or(-1);
     let state = match code {
-        // STATUS_DLL_NOT_FOUND, STATUS_ENTRYPOINT_NOT_FOUND
-        -1073741515 | -1073741511 | 127 => Compat::MissingLibraries,
+        // STATUS_DLL_NOT_FOUND, STATUS_ENTRYPOINT_NOT_FOUND, and
+        // STATUS_INVALID_IMAGE_FORMAT: the only copy of a library found
+        // is damaged or built for another architecture.
+        -1073741515 | -1073741511 | -1073741701 | 127 => Compat::MissingLibraries,
         // STATUS_ILLEGAL_INSTRUCTION
         -1073741795 | 132 => Compat::InvalidCpuInstructionSetExtensions,
         _ if stderr.to_lowercase().contains("driver") => Compat::GpuDriverUnsupported,

@@ -337,9 +337,9 @@
       "path": "sherpa-onnx-v1.13.8-win32-x64-cpu",
       "assets": [
         {
-          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-win-x64-shared-MD-Release.tar.bz2",
-          "sha256": "3e971a04b2e0ba4dfa53d381a006367ce8c9f5f09b4ae00043e9845c2baded22",
-          "bytes": 20494724
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-win-x64-shared-MT-Release.tar.bz2",
+          "sha256": "6dffdc715a4465b989446a6105265d2cb345e7101591a17d35534b6758f6e8df",
+          "bytes": 24805859
         }
       ],
       "shape": "job"
@@ -363,9 +363,9 @@
       "path": "sherpa-onnx-v1.13.8-win32-arm64-cpu",
       "assets": [
         {
-          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-win-arm64-shared-MD-Release.tar.bz2",
-          "sha256": "40fd749779c41e357c4a1382b071970999d4828ceb50b133b1643878ca08ead8",
-          "bytes": 19715599
+          "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.8/sherpa-onnx-v1.13.8-win-arm64-shared-MT-Release.tar.bz2",
+          "sha256": "455ea18dc44aea188b4f7976037dea3d77e3f8d7afe0760f34244a7a0db53c4c",
+          "bytes": 23341583
         }
       ],
       "shape": "job"

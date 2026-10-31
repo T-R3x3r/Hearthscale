@@ -19,6 +19,20 @@ static CHILDREN: std::sync::Mutex<()> = std::sync::Mutex::new(());
 #[cfg(windows)]
 const NO_WINDOW: u32 = windows_sys::Win32::System::Threading::CREATE_NO_WINDOW;
 
+/// A Windows child inherits its parent's error mode. With critical errors
+/// failed, a child whose libraries do not load ends with the loader's
+/// status, which the survey reads, instead of raising a system dialog that
+/// holds it until someone answers.
+#[cfg(windows)]
+pub fn fail_critical_errors() {
+    use windows_sys::Win32::System::Diagnostics::Debug::{
+        GetErrorMode, SetErrorMode, SEM_FAILCRITICALERRORS,
+    };
+    unsafe {
+        SetErrorMode(GetErrorMode() | SEM_FAILCRITICALERRORS);
+    }
+}
+
 fn file() -> PathBuf {
     crate::paths::data_dir().join("children.json")
 }
