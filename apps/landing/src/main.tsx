@@ -2,6 +2,15 @@ import '@hearthscale/ui/ui.css';
 import './site.css';
 import { reveal } from './reveal.ts';
 
+/** Marks on the root whether the page has scrolled past its top, where the
+ *  nav takes its glass. This script runs at once, so the nav follows the
+ *  scroll before the page's own script has loaded. */
+function markScrolled(): void {
+  document.documentElement.dataset.scrolled = String(scrollY > 40);
+}
+markScrolled();
+addEventListener('scroll', markScrolled, { passive: true });
+
 /** Resolves once the page has loaded: its pictures and fonts are in. */
 function loaded(): Promise<void> {
   if (document.readyState === 'complete') return Promise.resolve();

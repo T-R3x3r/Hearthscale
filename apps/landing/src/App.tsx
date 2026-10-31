@@ -301,14 +301,7 @@ function Nav({
   ink: { nav: Ink; bar: Ink };
   bar: RefObject<HTMLElement | null>;
 }) {
-  const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const read = () => setScrolled(window.scrollY > 40);
-    read();
-    window.addEventListener('scroll', read, { passive: true });
-    return () => window.removeEventListener('scroll', read);
-  }, []);
   useEffect(() => {
     if (!open) return;
     const close = () => setOpen(false);
@@ -328,7 +321,6 @@ function Nav({
       className="site-nav"
       data-ink={ink.nav ?? undefined}
       data-bar-ink={ink.bar ?? undefined}
-      data-scrolled={scrolled || open}
       data-joined={joined}
       data-open={open}
       onClick={(e) => e.stopPropagation()}

@@ -300,17 +300,22 @@
     box-shadow 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.site-nav[data-scrolled='true'] {
+/* The nav takes its glass once the page has scrolled past its top, which
+   the root marks, and while its menu is open. */
+:root[data-scrolled='true'] .site-nav,
+.site-nav[data-open='true'] {
   --nav-h: 56px;
   padding: 12px 12px;
 }
 
-.site-nav[data-scrolled='true'] .site-nav-bar {
+:root[data-scrolled='true'] .site-nav .site-nav-bar,
+.site-nav[data-open='true'] .site-nav-bar {
   max-width: 1264px;
   padding: 0 14px 0 4px;
 }
 
-.site-nav[data-scrolled='true'] .site-nav-bar::before {
+:root[data-scrolled='true'] .site-nav .site-nav-bar::before,
+.site-nav[data-open='true'] .site-nav-bar::before {
   border-color: var(--tipline);
   border-radius: var(--r-card);
   background: var(--tipbg);
@@ -322,7 +327,8 @@
 /* The light popup fill is near opaque so dialog text can sit over page
    text; the bar floats over headings and pictures, so on the site it lets
    more through. */
-.site[data-theme='light'] .site-nav[data-scrolled='true'] .site-nav-bar::before {
+:root[data-scrolled='true'] .site[data-theme='light'] .site-nav .site-nav-bar::before,
+.site[data-theme='light'] .site-nav[data-open='true'] .site-nav-bar::before {
   background: rgb(var(--tiprgb) / 0.7);
 }
 
