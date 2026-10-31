@@ -413,14 +413,24 @@ const SLIDES: Slide[] = [
     alt: 'Music studio with a song made from a description, split into its drums and its other parts on their own tracks',
   },
   {
+    name: 'side-by-side',
+    app: 'Ash and the Browser',
+    line: [
+      'Put up to four apps side by side: click Split, or drag a tab to an edge. Ash works with the apps beside it; here it reads the Browser’s page with ',
+      { brand: 'qwen', name: 'Qwen3.5' },
+      '.',
+    ],
+    alt: 'Ash and the Browser side by side: asked "where are these from? could I make them at home?", Ash answers from the Wikipedia page on pastel de nata that the Browser beside it shows',
+  },
+  {
     name: 'meeting-notes',
     app: 'Meeting notes',
     line: [
       'Turn every meeting into a transcript and clear notes. Pick the models Meeting notes listens and writes with, such as ',
       { brand: 'nvidia', name: 'Nemotron 3.5 ASR' },
-      ' and ',
-      { brand: 'google', name: 'Gemma 4' },
-      '.',
+      ' to listen and ',
+      { brand: 'qwen', name: 'Qwen3.8 27B' },
+      ' to write.',
     ],
     alt: 'Meeting notes with the notes of a café opening meeting, written from its recording, beside the transcript of Tom and Anna',
   },
@@ -440,23 +450,17 @@ const SLIDES: Slide[] = [
     name: 'ash',
     app: 'Ash',
     line: [
-      'Chat, plan and get work done on your files with Ash. It works with whatever chat model you prefer, ',
-      { brand: 'qwen', name: 'Qwen3.5' },
+      'Chat, plan and get work done on your files with Ash. It works with any chat model you choose: ',
+      { brand: 'qwen', name: 'Qwen3.8 27B' },
       ' and ',
       { brand: 'google', name: 'Gemma 4' },
-      ' included.',
-    ],
-    alt: 'Ash with an opening-day checklist it made from the notes in the Café opening folder, beside its projects and conversations',
-  },
-  {
-    name: 'side-by-side',
-    app: 'Ash and the Browser',
-    line: [
-      'Put up to four apps side by side: click Split, or drag a tab to an edge. Ash works with the apps beside it; here it reads the Browser’s page with ',
-      { brand: 'qwen', name: 'Qwen3.5' },
+      ' on a PC with a graphics card, or ',
+      { brand: 'deepseek', name: 'DeepSeek V4 Flash' },
+      ' on an ',
+      { brand: 'nvidia', name: 'RTX Spark' },
       '.',
     ],
-    alt: 'Ash and the Browser side by side: asked "where are these from? could I make them at home?", Ash answers from the Wikipedia page on pastel de nata that the Browser beside it shows',
+    alt: 'Ash with an opening-day checklist it made from the notes in the Café opening folder, beside its projects and conversations',
   },
 ];
 
