@@ -37,7 +37,7 @@ The runner:
 
 A match shows **Verified** on the listing's **Build of** tile, whose label includes the date. The listing identifies the source repository, or says it is private, and gives the verification date.
 
-A mismatch or an unreadable source repository adds a warning under **The source** in the scan results, without blocking the listing. For a mismatch, the warning names up to five differing files. While a run is in progress, choose **Read the outcome** on the dashboard to fetch its result.
+A mismatch or an unreadable source repository adds a warning under **The source** in the scan results, without blocking the listing. For a mismatch, the warning names up to five differing files. While a run is in progress, choose **Read the outcome** on the dashboard to fetch its result. When the verifier itself changes, every listed version that did not verify is checked again.
 
 ## If the build does not match {#mismatch}
 

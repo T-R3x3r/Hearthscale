@@ -100,6 +100,12 @@ async function outcomeOf(id: string, tag: string): Promise<Outcome | null> {
   return (await response.json()) as Outcome;
 }
 
+/** Whether the verify repository holds no outcome for a version: GitHub
+ *  answers that it has no such file, rather than failing to answer. */
+async function outcomeGone(id: string, tag: string): Promise<boolean> {
+  return (await verifyApi(outcomePath(id, tag), { method: 'HEAD' })).status === 404;
+}
+
 /** The row's entry as it stands, with its verified mark taken off: a
  *  build that did not match, or a source no longer linked, leaves the
  *  release scanned only. */
@@ -162,7 +168,10 @@ export async function readVerifications(): Promise<void> {
 
 /** Starts a run for every listed version that has none: a source is
  *  linked, no run is in flight, and the version carries neither a mark
- *  nor an outcome on its scan, as after a dispatch that failed. */
+ *  nor an outcome on its scan, as after a dispatch that failed. A version
+ *  that did not verify runs again once the verify repository no longer
+ *  holds its outcome, which it clears for every such version when the
+ *  verifier changes. */
 async function startMissedRuns(): Promise<void> {
   const rows = await getDb()!
     .select()
@@ -177,9 +186,12 @@ async function startMissedRuns(): Promise<void> {
   for (const row of rows) {
     const entry = row.entry as PublishedEntry | null;
     if (!entry || entry.source.verified) continue;
-    const scan = await scanOf(row.id, entry.version);
-    if (scan?.findings.some((f) => f.section === 'source')) continue;
     try {
+      const scan = await scanOf(row.id, entry.version);
+      const noted = scan?.findings.find((f) => f.section === 'source');
+      if (noted && (noted.level === 'pass' || !(await outcomeGone(row.id, entry.version)))) {
+        continue;
+      }
       await dispatchVerify(row);
     } catch (e) {
       console.error(`[market] starting the verification of ${row.id}:`, e);
