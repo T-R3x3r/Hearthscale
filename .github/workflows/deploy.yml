@@ -184,7 +184,7 @@ jobs:
               caddy: {
                 image: $caddy_image,
                 ports: { "80": "HTTP" },
-                environment: { SITE_UPSTREAM: "localhost:3001" }
+                environment: { SITE_UPSTREAM: "localhost:3001", SITE_DOMAIN: "hearthscale.com" }
               },
               app: {
                 image: $app_image,
