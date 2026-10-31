@@ -131,12 +131,14 @@
 }
 
 /* The stable layer. Only a live surface is seen and takes the pointer; a
-   warm one keeps its last box, or a desktop size if it never had one. */
+   warm one keeps its last box, or a desktop size if it never had one. The
+   layer and each surface clip and never scroll: a scroll into view inside
+   a surface would otherwise move the surfaces off their tiles. */
 .hs-surfaces {
   position: absolute;
   inset: 0;
   z-index: 1;
-  overflow: hidden;
+  overflow: clip;
   pointer-events: none;
 }
 
@@ -150,7 +152,7 @@
   /* stylelint-enable declaration-property-value-disallowed-list */
   display: flex;
   border-radius: calc(var(--r-tile) - var(--bw));
-  overflow: hidden;
+  overflow: clip;
   visibility: hidden;
   content-visibility: hidden;
 }
