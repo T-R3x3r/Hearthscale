@@ -108,6 +108,11 @@ the change.
   envelope, the batch, the answer, the numbers and the state are mirrored
   by hand in `apps/inference/hearthd`, as the reports are. A change to an
   event changes every side that sends it in the same commit.
+- **Install reports** (`src/install-reports.ts`): the report of a failed
+  installation that the Windows installer sends to
+  `POST /api/install-reports` when the person presses Send report, which
+  the api checks and stores. It is mirrored by hand in `apps/installer`, so
+  a change to it changes both sides in the same commit.
 
 These are values and functions, which a JSON Schema document cannot carry,
 and the inference half, which `hearthd` owns.

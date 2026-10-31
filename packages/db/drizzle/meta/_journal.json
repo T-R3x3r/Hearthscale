@@ -183,6 +183,13 @@
       "when": 1793023240753,
       "tag": "0025_passkey",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1793486903691,
+      "tag": "0026_install_report",
+      "breakpoints": true
     }
   ]
 }

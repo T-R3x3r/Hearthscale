@@ -184,6 +184,8 @@ export const ChevronRightGlyph = remix('chevron-right', 'arrow-right-s-line');
 export const ChevronDownGlyph = remix('chevron-down', 'arrow-down-s-line');
 /** Local device model. @category Icons */
 export const LaptopGlyph = remix('laptop', 'cpu-line');
+/** A report of a failed installation. @category Icons */
+export const ReportGlyph = remix('report', 'file-warning-line');
 /** A model on another machine the user owns. @category Icons */
 export const NetworkGlyph = remix('network', 'server-line');
 /** A computer paired to drive this one. @category Icons */

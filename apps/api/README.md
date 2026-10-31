@@ -22,7 +22,10 @@ publisher's GitHub releases (`GITHUB_TOKEN`), an hourly count of how many
 times GitHub served each entry's zips over every release, the scan that
 withholds a failing version, and build verification in `GITHUB_VERIFY_REPO` through
 the GitHub App (`GITHUB_APP_SLUG`, `GITHUB_VERIFY_TOKEN`). `/api/reports`
-stores the Servers' weekly performance reports, one row per model.
+stores the Servers' weekly performance reports, one row per model, and
+`/api/install-reports` the report the Windows installer sends of a failed
+installation when the person presses Send report, one row per report,
+answering 201.
 `/api/market` answers each entry with that count as `downloads` and the
 mean and count of the accounts' ratings as `rating`; a signed-in account
 gives an entry one to five stars through `/api/market/<id>/rating`, and
@@ -54,7 +57,7 @@ routes list accounts and roles for `ADMIN_EMAILS`. Social sign-in reads the
 
 The usage dashboard is every request for `admin.` + `PUBLIC_URL`'s host
 (`admin.hearthscale.com`), and that host gets nothing else but the
-stylesheet under `/ui`: seven pages the api draws from
+stylesheet under `/ui`: eight pages the api draws from
 `@hearthscale/ui/server` (`src/routes/dashboard.tsx`, one module per page
 in `src/dashboard/`), for admins only. Each page reads PostHog's query API
 with HogQL (`POSTHOG_APP_HOST`, `POSTHOG_PROJECT_ID`,
@@ -71,6 +74,8 @@ scan, and the installs and removals PostHog counted where it can read
 them; its buttons are forms that post to `/marketplace/<id>/<verb>`
 (feature, unfeature, scan, remove after a page that asks, restore), which
 refuse a post whose `Origin` is not the dashboard's (`src/market/admin.ts`).
+The Install reports page lists the newest 100 install reports from
+Postgres, each whole at `/install-reports/<id>`.
 A visitor with no session goes to the site's `/account`, which
 returns to the dashboard after the sign-in: the session cookie reaches the
 dashboard only through `SITE_DOMAIN`, so without it the dashboard says so

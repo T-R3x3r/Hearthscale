@@ -1,6 +1,7 @@
 export {
   account,
   docsFeedback,
+  installReport,
   linkedDevice,
   marketEntry,
   marketRating,

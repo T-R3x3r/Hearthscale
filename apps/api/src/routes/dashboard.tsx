@@ -11,6 +11,7 @@ import {
   MarketGlyph,
   NetworkGlyph,
   PersonGlyph,
+  ReportGlyph,
   TrashGlyph,
   type DashboardFrameProps,
   type DashboardPage,
@@ -21,6 +22,7 @@ import { admitAdmin, type AdminRefusal } from '../auth/admin.js';
 import { config, missingPostHogQuery } from '../config.js';
 import { getDb } from '../db/client.js';
 import { accounts } from '../dashboard/accounts.js';
+import { installReportDetails, installReports } from '../dashboard/install-reports.js';
 import { installations } from '../dashboard/installations.js';
 import { marketplace } from '../dashboard/marketplace.js';
 import {
@@ -44,8 +46,8 @@ import { htmlPage, PAGE_POLICY } from '../page.js';
  * dashboard's host (`config.dashboardOrigin`) and to admins alone: a caller
  * with no session goes to the site's sign-in, which returns here, and a
  * signed-in account that is not an admin is refused. Each page reads
- * PostHog with HogQL through the personal key, which stays in the api, and
- * the accounts from the database.
+ * PostHog with HogQL through the personal key, which stays in the api, or
+ * the database: the accounts, the listings and the install reports.
  */
 export const dashboardRouter: Router = Router({ strict: true });
 
@@ -71,6 +73,13 @@ const PAGES: {
     icon: <LaptopGlyph size={14} />,
     needsUsage: true,
     read: installations,
+  },
+  {
+    path: '/install-reports',
+    name: 'Install reports',
+    icon: <ReportGlyph size={14} />,
+    needsUsage: false,
+    read: installReports,
   },
   {
     path: '/accounts',
@@ -219,6 +228,26 @@ for (const page of PAGES) {
     );
   });
 }
+
+/** One install report in full. */
+dashboardRouter.get('/install-reports/:id', async (req, res) => {
+  const id = String(req.params.id);
+  const shown = await installReportDetails(id);
+  if (!shown) {
+    return res
+      .status(404)
+      .send(notice('Not found', `There is no install report ${id}.`, LINKS, '/install-reports'));
+  }
+  return res.send(
+    dashboardPage({
+      home: '/',
+      pages: LINKS,
+      current: '/install-reports',
+      title: shown.title,
+      children: shown.body,
+    }),
+  );
+});
 
 // ---- The Marketplace's changes -------------------------------------------
 

@@ -1,5 +1,6 @@
 import type {
   ApiEvent,
+  InstallReport,
   ReportAnswers,
   ReportDevice,
   ReportJobs,
@@ -397,6 +398,33 @@ export const modelPerformance = hs.table(
   (table) => [
     index('model_performance_model_idx').on(table.model),
     index('model_performance_week_idx').on(table.week),
+  ],
+);
+
+// ---------- Install reports ----------
+
+/**
+ * One report of a failed installation, which the person sent from the
+ * installer's failure card: when it came, the fields the dashboard lists
+ * it by, and the whole report. No column names the sender, and no row is
+ * deleted on its own.
+ */
+export const installReport = hs.table(
+  'install_report',
+  {
+    id: text('id').primaryKey(),
+    receivedAt: timestamp('received_at', { withTimezone: true }).notNull().defaultNow(),
+    product: text('product').notNull().$type<InstallReport['product']>(),
+    /** The installer's version. */
+    installer: text('installer').notNull(),
+    release: text('release'),
+    stage: text('stage').notNull(),
+    message: text('message').notNull(),
+    report: jsonb('report').notNull().$type<InstallReport>(),
+  },
+  (table) => [
+    check('install_report_product_valid', sql`${table.product} in ('hearthscale', 'server')`),
+    index('install_report_received_idx').on(table.receivedAt),
   ],
 );
 

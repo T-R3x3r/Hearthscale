@@ -20,6 +20,7 @@ import { directoryRouter } from './routes/directory.js';
 import { signInRouter } from './routes/sign-in.js';
 import { docsFeedbackRouter } from './routes/docs-feedback.js';
 import { reportsRouter } from './routes/reports.js';
+import { installReportsRouter } from './routes/install-reports.js';
 import { telemetryRouter } from './routes/telemetry.js';
 import { enterpriseRouter } from './routes/enterprise.js';
 import { marketRouter } from './routes/market.js';
@@ -88,6 +89,7 @@ export function createApp(): Express {
   app.use('/api', enterpriseRouter);
   app.use('/api', docsFeedbackRouter);
   app.use('/api', reportsRouter);
+  app.use('/api', installReportsRouter);
   app.use('/api', telemetryRouter);
   app.use('/api', marketRouter);
 

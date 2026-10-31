@@ -3,7 +3,7 @@
  * (`hearthd`) and every requester, the platform's types, generated from
  * its Rust contract, the values and checks beside them, the app manifest's
  * rules, the view bridge, the Marketplace's rules, the performance
- * reports and the usage events.
+ * reports, the install reports and the usage events.
  *
  * Versioned, and versioned loudly: a peer speaking another major version is
  * told so in the handshake response; it must never fail as if it had never
@@ -48,4 +48,5 @@ export * from './file-kinds.ts';
 export * from './compaction.ts';
 export * from './schemas.ts';
 export * from './reports.ts';
+export * from './install-reports.ts';
 export * from './telemetry.ts';

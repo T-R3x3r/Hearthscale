@@ -1,8 +1,8 @@
 # `@hearthscale/db`
 
 The Postgres schema behind `apps/api` — accounts, the device directory, the
-marketplace, the performance reports and the api's own usage events — plus
-the pool factory and the migrator.
+marketplace, the performance and install reports and the api's own usage
+events — plus the pool factory and the migrator.
 
 ## Tables
 
@@ -21,6 +21,7 @@ migrations — without it `drizzle-kit` would offer to drop their tables.
 | `docs_feedback`                                         | api         | the documentation's good/bad votes and their notes                                                                                    |
 | `model_performance`                                     | api         | one row per model of a performance report; no report id, address or time                                                              |
 | `report_nonce`                                          | api         | the nonces of reports taken, to store a repeat once; deleted after 30 days                                                            |
+| `install_report`                                        | api         | one row per report a person sent from a failed installation, whole, with its time; no sender or address; not deleted on its own       |
 | `usage_id`                                              | api         | one random id per account that its usage events carry; deleted with the account                                                       |
 | `telemetry_outbox`                                      | api         | the api's own usage events until PostHog takes them; deleted after 30 days or with the account                                        |
 
