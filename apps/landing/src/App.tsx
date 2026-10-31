@@ -946,9 +946,9 @@ export const HOME_FAQ: Question[] = [
       'Hearthscale is a free app for Windows and Linux that runs AI models on your own computer. Install apps from the Marketplace to chat, take meeting notes, make music, create pictures and more. You don’t need to know anything about AI to use it.',
   },
   {
-    question: 'Is Hearthscale secure enough for company data?',
+    question: 'Is Hearthscale secure?',
     answer:
-      'Yes. With local models, prompts, files and answers stay on computers you own and never reach us. When one computer uses the models of another, the connection is end-to-end encrypted with iroh, the open-source network library Hearthscale uses, so only those two computers can read it, even through a relay. Each computer has its own key, and a Server accepts only the computers you approve. It sends back model output only, never access to its files, commands or credentials.',
+      'Yes. When one computer uses the models of another, the connection is end-to-end encrypted with iroh, the open-source network library Hearthscale uses, so only those two computers can read it, even through a relay. Each computer has its own key, and a Server accepts only the computers you approve. It sends back model output only, never access to its files, commands or credentials.',
   },
   {
     question: 'What do I need to run it?',
