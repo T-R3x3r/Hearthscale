@@ -4,7 +4,7 @@
  * of paragraphs and lists, closed by the contact section the page draws
  * with its link.
  */
-export const LEGAL_UPDATED = '26 October 2026';
+export const LEGAL_UPDATED = '31 October 2026';
 
 export const OPERATOR = 'Simon Ole Wagenfuehrer';
 export const CONTACT_URL = 'https://x.com/HearthscaleAI';
@@ -223,7 +223,7 @@ export const TERMS: LegalText = {
     {
       heading: 'License',
       body: [
-        'Hearthscale is free for personal use on any number of your own devices, and free to try at work. Long-term use within an organization requires an Enterprise license, as described on the pricing page. Hearthscale is proprietary software: you may not sell, sublicense or redistribute it, or present it as your own.',
+        'Hearthscale is free for personal use on any number of your own devices. During early access, it is also free for use within an organization, and no license is required. An Enterprise license will be required for long-term use within an organization only once a future version of these Terms says so. Hearthscale is proprietary software: you may not sell, sublicense or redistribute it, or present it as your own.',
       ],
     },
     {
@@ -267,7 +267,7 @@ export const TERMS: LegalText = {
     {
       heading: 'Paid Plans and Licenses',
       body: [
-        'The Supporter plan and the Enterprise license are billed monthly or yearly as described on the pricing page. You may cancel at any time; a cancelled plan remains active until the end of the paid period.',
+        'During early access, the Supporter plan and the Enterprise license are not offered, and nothing is charged. When they are offered, a future version of these Terms will set them out, and they will be billed monthly or yearly as described on the pricing page.',
       ],
     },
     {

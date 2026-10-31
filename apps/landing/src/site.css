@@ -535,7 +535,7 @@
 }
 
 .site-glass-link:hover,
-.site-plan .hs-button[data-variant='secondary']:hover {
+.site-plan .hs-button[data-variant='secondary']:hover:not(:disabled) {
   background: var(--btnhov);
 }
 

@@ -891,7 +891,6 @@ function Plan({
   name,
   price,
   unit,
-  action,
   points,
   delay,
   control,
@@ -899,7 +898,6 @@ function Plan({
   name: string;
   price: string;
   unit: string;
-  action: string;
   points: string[];
   delay: string;
   control?: ReactNode;
@@ -918,8 +916,8 @@ function Plan({
         <span className="site-plan-currency">USD</span>
       </p>
       <p className="site-plan-unit">{unit}</p>
-      <Button size="md" fullWidth>
-        {action}
+      <Button size="md" fullWidth disabled>
+        Coming soon
       </Button>
       <ul className="site-list">
         {points.map((point) => (
@@ -987,7 +985,7 @@ export const HOME_FAQ: Question[] = [
   {
     question: 'Is Hearthscale free?',
     answer:
-      'Yes. Hearthscale and its own apps are free, with no account needed. The Supporter plan is optional, and organisations that use Hearthscale at work for the long term need a licence.',
+      'Yes. Hearthscale and its own apps are free, with no account needed. Early access is free for everyone; the optional Supporter plan and the Enterprise licence for organisations come later.',
   },
   {
     question: 'Which apps can I use?',
@@ -1011,7 +1009,7 @@ export const PRICING_FAQ: Question[] = [
   {
     question: 'Do I have to pay for commercial use?',
     answer:
-      'Personal use is free, and so is trying Hearthscale out at work. Using it at work for the long term needs an Enterprise licence: 20 USD per user a month, or 200 USD per user a year.',
+      'Not during early access: Hearthscale is free for everyone, at work too. When the Enterprise licence comes, using Hearthscale at work for the long term will need it: 20 USD per user a month, or 200 USD per user a year.',
   },
   {
     question: 'What does the Supporter plan get me?',
@@ -1099,14 +1097,13 @@ function Pricing() {
           className="site-note site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          Optional plans and licences fund the independent development of Hearthscale.
+          Early access is free. The Supporter plan and the Enterprise licence come later.
         </p>
         <div className="site-plan-grid">
           <Plan
             name="Supporter"
             price="5"
             unit="Per month"
-            action="Support Hearthscale"
             points={[
               'Funds independent development',
               'Early access to new releases',
@@ -1118,7 +1115,6 @@ function Pricing() {
             name="Enterprise"
             price={billing === 'yearly' ? '200' : '20'}
             unit={billing === 'yearly' ? 'Per user, per year' : 'Per user, per month'}
-            action="Get a licence"
             points={[
               'Required for commercial use',
               'Become a featured organisation',
@@ -1473,8 +1469,8 @@ function Enterprise() {
         >
           <h2 className="site-plan-name">Supporting organisations</h2>
           <p className="site-note">
-            Organisations keep Hearthscale 100% user-supported. Trying it at work is free; using it
-            for the long term needs an Enterprise licence.
+            Organisations keep Hearthscale 100% user-supported. Early access is free, at work too;
+            the Enterprise licence comes later.
             <br />
             20 USD per user a month, or 200 USD per user a year.
           </p>
