@@ -150,14 +150,26 @@ fn at_context(
     // A slot keeps a checkpoint at least every `spacing` tokens of its
     // context, and the task it serves adds up to three of its own: at its
     // start, at its last message and near its end. Each saves the slot's
-    // own state.
-    let checkpoints = (estimate.state_mib > 0).then(|| {
+    // own state. A checkpoint only spares reading a prompt again, so where
+    // the plan sets the count and memory is short, the slot keeps fewer,
+    // down to the one at its last message, before the context shortens.
+    let mut checkpoints = (estimate.state_mib > 0).then(|| {
         inputs
             .checkpoints
             .unwrap_or_else(|| tokens.div_ceil(inputs.spacing.max(1)) + 3)
     });
-    need.growth_mib = checkpoints.map_or(0, |count| estimate.state_mib * u64::from(count));
-    let decision = decide(inputs.snapshot, inputs.limits, inputs.holders, &need, name);
+    let weigh = |need: &mut Need, count: Option<u32>| {
+        need.growth_mib = count.map_or(0, |count| estimate.state_mib * u64::from(count));
+        decide(inputs.snapshot, inputs.limits, inputs.holders, need, name)
+    };
+    let mut decision = weigh(&mut need, checkpoints);
+    while inputs.checkpoints.is_none()
+        && checkpoints.is_some_and(|count| count > 1)
+        && !matches!(decision, Decision::Load { .. } | Decision::Wait { .. })
+    {
+        checkpoints = checkpoints.map(|count| count - 1);
+        decision = weigh(&mut need, checkpoints);
+    }
     Planned {
         estimate,
         context: tokens,
