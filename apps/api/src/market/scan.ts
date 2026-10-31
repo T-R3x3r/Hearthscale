@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir, totalmem } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -100,11 +100,14 @@ interface ScanResult {
   entry: PublishedEntry | null;
 }
 
-/** The heap one scan may use, in MB: half the memory this process may use
- *  (its container's limit, or the machine's memory where none is set), so
- *  the api keeps the other half while a scan's syntax trees, which take
- *  tens of times the size of the code they read, fill the worker. */
-const scanHeapMb = () => Math.floor((process.constrainedMemory() || totalmem()) / 2 / 2 ** 20);
+/** The heap one scan may use, in MB: half the memory still free to this
+ *  process when the scan starts (within its container's limit where one is
+ *  set), so the api and its neighbours keep the other half while a scan's
+ *  syntax trees, which take tens of times the size of the code they read,
+ *  fill the worker. `process.constrainedMemory()` is no measure here: with
+ *  no limit set, Linux answers the largest 64-bit number, and a heap limit
+ *  derived from it stops the whole process inside V8. */
+const scanHeapMb = () => Math.floor(process.availableMemory() / 2 / 2 ** 20);
 
 /** The scan of one asset, run in a worker thread with `scanHeapMb` of
  *  heap, one scan at a time, so a package whose code is too large to read
