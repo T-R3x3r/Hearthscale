@@ -7861,36 +7861,111 @@ a.hs-docs-card:hover {
   }
 }
 
-/* The featured strip: one cover across the width at a time, scrolled
-   sideways so a touch swipes it, with its turns at the sides under the
-   pointer and its dots at the foot. The words stand on a veil that blurs
-   the cover under them. */
-.hs-market-feature {
+/* A carousel: one slide across the width at a time, scrolled sideways so a
+   touch swipes it, with its turns at the sides under the pointer and its
+   dots at the foot. */
+.hs-carousel {
   position: relative;
+}
+
+.hs-carousel-track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+}
+
+.hs-carousel-track::-webkit-scrollbar {
+  display: none;
+}
+
+.hs-carousel-track > * {
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+}
+
+.hs-carousel-dots {
+  position: absolute;
+  bottom: calc(var(--space) * 4);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space) * 2);
+  padding: calc(var(--space) * 2) calc(var(--space) * 3);
+  border-radius: var(--r-pill);
+  background: var(--glass-on-dark);
+  backdrop-filter: var(--blur-glass);
+  -webkit-backdrop-filter: var(--blur-glass);
+  translate: -50% 0;
+}
+
+.hs-carousel-dots button {
+  width: calc(var(--space) * 1.75);
+  height: calc(var(--space) * 1.75);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: var(--scrim-ink);
+  opacity: 0.4;
+  cursor: pointer;
+  transition:
+    width var(--dur) var(--ease-out),
+    opacity var(--dur) var(--ease-out);
+}
+
+.hs-carousel-dots button[aria-current] {
+  width: calc(var(--space) * 5);
+  opacity: 1;
+}
+
+/* An arrow that turns a carousel or a strip of pictures, in the glass of
+   the ground under it, shown while the pointer is over them. */
+.hs-shell .hs-glass-turn {
+  position: absolute;
+  top: 50%;
+  display: grid;
+  place-items: center;
+  width: calc(var(--space) * 10);
+  height: calc(var(--space) * 10);
+  padding: 0;
+  translate: 0 -50%;
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity var(--dur) var(--ease-out);
+}
+
+.hs-market-shots-wrap:hover .hs-glass-turn,
+.hs-carousel:hover .hs-glass-turn,
+.hs-glass-turn:focus-visible {
+  opacity: 1;
+}
+
+.hs-glass-turn[data-side='start'] {
+  left: calc(var(--space) * 4);
+}
+
+.hs-glass-turn[data-side='end'] {
+  right: calc(var(--space) * 4);
+}
+
+/* The featured listings: covers on the card's corners. The words stand on
+   a veil that blurs the cover under them. */
+.hs-market-feature {
   overflow: hidden;
   border-radius: var(--r-card);
   isolation: isolate;
   box-shadow: var(--shadow-pop);
 }
 
-/* The strip clips to the card's corners itself: a cover drawn on a layer of
+/* The track clips to the card's corners itself: a cover drawn on a layer of
    its own is not cut by the corners of the box around the scroller. */
-.hs-market-feature-track {
-  display: flex;
-  overflow-x: auto;
+.hs-market-feature .hs-carousel-track {
   clip-path: inset(0 round var(--r-card));
-  scroll-snap-type: x mandatory;
-  overscroll-behavior-x: contain;
-}
-
-.hs-market-feature-track::-webkit-scrollbar {
-  display: none;
 }
 
 .hs-market-feature-card {
   position: relative;
   display: flex;
-  flex: 0 0 100%;
   align-items: flex-end;
   aspect-ratio: var(--market-cover-ratio);
   min-height: calc(var(--space) * 100);
@@ -7901,7 +7976,6 @@ a.hs-docs-card:hover {
   font: inherit;
   text-align: left;
   text-decoration: none;
-  scroll-snap-align: start;
   isolation: isolate;
 }
 
@@ -7984,40 +8058,6 @@ a.hs-docs-card:hover {
 .hs-market-feature .hs-market-view {
   padding: calc(var(--space) * 2.25) calc(var(--space) * 5.5);
   font-size: var(--fs-md);
-}
-
-.hs-market-feature-dots {
-  position: absolute;
-  bottom: calc(var(--space) * 4);
-  left: 50%;
-  display: flex;
-  align-items: center;
-  gap: calc(var(--space) * 2);
-  padding: calc(var(--space) * 2) calc(var(--space) * 3);
-  border-radius: var(--r-pill);
-  background: var(--glass-on-dark);
-  backdrop-filter: var(--blur-glass);
-  -webkit-backdrop-filter: var(--blur-glass);
-  translate: -50% 0;
-}
-
-.hs-market-feature-dots button {
-  width: calc(var(--space) * 1.75);
-  height: calc(var(--space) * 1.75);
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-pill);
-  background: var(--scrim-ink);
-  opacity: 0.4;
-  cursor: pointer;
-  transition:
-    width var(--dur) var(--ease-out),
-    opacity var(--dur) var(--ease-out);
-}
-
-.hs-market-feature-dots button[aria-current] {
-  width: calc(var(--space) * 5);
-  opacity: 1;
 }
 
 /* On a narrow screen the cover stands taller, and the action goes under
@@ -8457,36 +8497,6 @@ a.hs-docs-card:hover {
   .hs-market-shots img {
     height: calc(var(--space) * 65);
   }
-}
-
-/* An arrow that turns a strip of pictures, in the glass of the ground
-   under it, shown while the pointer is over the strip. */
-.hs-shell .hs-market-turn {
-  position: absolute;
-  top: 50%;
-  display: grid;
-  place-items: center;
-  width: calc(var(--space) * 10);
-  height: calc(var(--space) * 10);
-  padding: 0;
-  translate: 0 -50%;
-  opacity: 0;
-  cursor: pointer;
-  transition: opacity var(--dur) var(--ease-out);
-}
-
-.hs-market-shots-wrap:hover .hs-market-turn,
-.hs-market-feature:hover .hs-market-turn,
-.hs-market-turn:focus-visible {
-  opacity: 1;
-}
-
-.hs-market-turn[data-side='start'] {
-  left: calc(var(--space) * 4);
-}
-
-.hs-market-turn[data-side='end'] {
-  right: calc(var(--space) * 4);
 }
 
 .hs-market-part {

@@ -139,6 +139,9 @@ capability variant retains `.hs-model-capabilities` / `.hs-model-capability`.
 | `hs-hovink`, `hs-hovmut`                            | hover that brightens ink only / mutes                                  |
 | `hs-boxact`, `hs-boxsel`                            | the active plate, the selected plate                                   |
 | `hs-glassbtn`                                       | a glass button                                                         |
+| `hs-glass-turn`                                     | an arrow over pictures that turns a carousel or a strip of pictures    |
+| `hs-carousel`, `hs-carousel-track`                  | a carousel, one slide across its width at a time, and its track        |
+| `hs-carousel-dots`                                  | the dots at a carousel's foot, one per slide                           |
 | `hs-inktext`, `hs-inkmut`, `hs-inkdim`, `hs-inkbad` | the ink an element rests at, so a hover or selection rule can reach it |
 
 ## Transcript

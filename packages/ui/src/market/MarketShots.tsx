@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Lightbox } from '../Lightbox.js';
-import { GlassTurn } from './GlassTurn.js';
+import { GlassTurn } from '../GlassTurn.js';
 import { useEdges } from './edges.js';
 
 /**

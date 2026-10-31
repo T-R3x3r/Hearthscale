@@ -1,12 +1,12 @@
 import { useRef, type DependencyList } from 'react';
-import { useAdaptiveGlass } from '../adaptive.js';
-import { ChevronLeftGlyph, ChevronRightGlyph } from '../shell-icons.js';
+import { useAdaptiveGlass } from './adaptive.js';
+import { ChevronLeftGlyph, ChevronRightGlyph } from './shell-icons.js';
 
 /**
  * An arrow over a picture that turns a strip of pictures one way: a glass
  * button in the glass of the ground under it, read again whenever `deps`
  * change, shown while the pointer is over the strip.
- * @category Market
+ * @category Media
  */
 export function GlassTurn({
   side,
@@ -25,7 +25,7 @@ export function GlassTurn({
     <button
       ref={ref}
       type="button"
-      className="hs-market-turn hs-glassbtn"
+      className="hs-glass-turn hs-glassbtn"
       data-side={side}
       aria-label={label}
       onClick={onClick}

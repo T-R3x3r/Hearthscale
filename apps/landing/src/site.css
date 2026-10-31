@@ -473,6 +473,15 @@
   margin-top: 72px;
 }
 
+/* The line under the hero's picture: what the app does, and with which models. */
+.site-hero-fine {
+  margin: 48px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--mut);
+  text-align: center;
+}
+
 .site-get {
   display: flex;
   flex-direction: column;
@@ -540,18 +549,18 @@ button.site-glass-link:disabled {
 
 /* ── Screenshots ───────────────────────────────────────────────────────── */
 
-.site-shot {
+/* The hero's carousel: one framed picture of an app at work at a time. */
+.site-hero-carousel {
   border-radius: var(--r-card);
   border: var(--bw) solid rgba(255, 255, 255, 0.12);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.1),
     0 24px 60px rgba(0, 0, 0, 0.28),
     0 6px 18px rgba(0, 0, 0, 0.2);
-  overflow: hidden;
   background: var(--win);
 }
 
-.site[data-theme='light'] .site-shot {
+.site[data-theme='light'] .site-hero-carousel {
   border-color: rgba(20, 20, 30, 0.12);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.6),
@@ -559,10 +568,31 @@ button.site-glass-link:disabled {
     0 6px 18px rgba(20, 20, 30, 0.1);
 }
 
-.site-shot img {
+.site-hero-carousel img {
   display: block;
   width: 100%;
   height: auto;
+}
+
+/* The track clips to the frame's corners itself: a picture drawn on a layer
+   of its own is not cut by the corners of the box around the scroller. */
+.site-hero-carousel .hs-carousel-track {
+  clip-path: inset(0 round var(--r-card));
+}
+
+/* The dots sit on the page under the frame, so they cover no part of the
+   app in the picture. */
+.site-hero-carousel .hs-carousel-dots {
+  top: calc(100% + 20px);
+  bottom: auto;
+  padding: 0;
+  background: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+
+.site-hero-carousel .hs-carousel-dots button {
+  background: var(--text);
 }
 
 /* ── The statement ─────────────────────────────────────────────────────── */

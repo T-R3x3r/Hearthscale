@@ -7,6 +7,7 @@ import {
   BrandMark,
   SignInMethod,
   Button,
+  Carousel,
   CheckGlyph,
   ChevronDownGlyph,
   Chip,
@@ -389,7 +390,48 @@ function Nav({
   );
 }
 
+/**
+ * A picture of the front page's carousel: an app at work, one capture per
+ * colour scheme, the words for a reader who cannot see it, and the line
+ * under it that says what the app does and with which local models.
+ */
+interface Slide {
+  name: string;
+  app: string;
+  line: string;
+  alt: string;
+}
+
+const SLIDES: Slide[] = [
+  {
+    name: 'music-studio',
+    app: 'Music studio',
+    line: 'Create music and custom songs in Music studio with MiniMax Music 3, ACE-Step 1.5, Stable Audio 3 and more.',
+    alt: 'Music studio with a song made from a description, split into its drums and its other parts on their own tracks',
+  },
+  {
+    name: 'meeting-notes',
+    app: 'Meeting notes',
+    line: 'Get transcripts and clear notes of every meeting in Meeting notes with Nemotron 3.5 ASR, Qwen3.8 and more.',
+    alt: 'Meeting notes with the notes of a café opening meeting, written from its recording, beside the transcript of Tom and Anna',
+  },
+  {
+    name: 'image-studio',
+    app: 'Image studio',
+    line: 'Create and edit pictures in Image studio with FLUX.3 Image Klein, Qwen-Image 2.1 and more.',
+    alt: 'Image studio with a picture of the Harbour Street Café made from a description, and the other pictures of the day',
+  },
+  {
+    name: 'ash',
+    app: 'Ash',
+    line: 'Chat, plan and get work done on your files with Ash, using Qwen3.8, Gemma 4 and more.',
+    alt: 'Ash after it wrote an opening-day checklist from the files in a folder, saying what is left before the inspection',
+  },
+];
+
 function Hero({ scheme, os }: { scheme: Scheme; os: Os | null }) {
+  const [shown, setShown] = useState(0);
+  const slide = SLIDES[shown]!;
   return (
     <section className="site-hero site-reveal">
       <div className="site-wrap site-hero-copy">
@@ -412,16 +454,26 @@ function Hero({ scheme, os }: { scheme: Scheme; os: Os | null }) {
         className="site-wrap site-hero-shot site-reveal-item site-reveal-far"
         style={{ '--delay': '0.35s' } as React.CSSProperties}
       >
-        <div className="site-shot">
-          <img
-            src={scheme === 'light' ? '/shots/chat-light.png' : '/shots/chat-dark.png'}
-            data-src-light="/shots/chat-light.png"
-            data-src-dark="/shots/chat-dark.png"
-            width={2040}
-            height={1290}
-            alt="The Hearthscale desktop app: the rail of apps on the left, Ash's projects and conversations beside it, and Ash answering a question about dinner from what is in the fridge"
-          />
-        </div>
+        <Carousel
+          label="Apps at work"
+          names={SLIDES.map((s) => s.app)}
+          className="site-hero-carousel"
+          onShow={setShown}
+        >
+          {SLIDES.map((s, i) => (
+            <img
+              key={s.name}
+              src={`/shots/hero-${s.name}-${scheme}.webp`}
+              data-src-light={`/shots/hero-${s.name}-light.webp`}
+              data-src-dark={`/shots/hero-${s.name}-dark.webp`}
+              width={2560}
+              height={1600}
+              alt={s.alt}
+              loading={i === 0 ? undefined : 'lazy'}
+            />
+          ))}
+        </Carousel>
+        <p className="site-hero-fine">{slide.line}</p>
       </div>
     </section>
   );
@@ -547,7 +599,7 @@ function Rows({ scheme }: { scheme: Scheme }) {
               name: 'apps',
               width: 1900,
               height: 1500,
-              alt: 'The Marketplace in the Hearthscale app: Ash on a large cover, and the apps listed under it',
+              alt: 'The Marketplace in the Hearthscale app: Music studio on a large cover, and the apps listed under it',
             }}
             place={{ x: '9%', y: '12%', w: '128%' }}
           />
@@ -610,8 +662,8 @@ function Rows({ scheme }: { scheme: Scheme }) {
             }
             shot={{
               name: 'asks',
-              width: 1200,
-              height: 520,
+              width: 1644,
+              height: 816,
               alt: 'A request on the composer: Ash asks to change a file, with the change below and the answers Not now and Allow once',
             }}
             place={{ x: '9%', y: '30%', w: '128%' }}
@@ -644,7 +696,7 @@ function Rows({ scheme }: { scheme: Scheme }) {
             shot={{
               name: 'yours',
               width: 1600,
-              height: 1600,
+              height: 1700,
               alt: 'The Appearance settings: the colour scheme, the themes Hearthscale, Compact and Cupertino, and the colourways',
             }}
             place={{ x: '-12%', y: '12%', w: '104%' }}

@@ -318,6 +318,7 @@ export { MarketDetail, companionsWord } from './market/MarketDetail.js';
 export { MarketMark } from './market/MarketMark.js';
 export { colourLuminance, luminanceBehind } from './adaptive.js';
 export { SchemedImage } from './SchemedImage.js';
+export { Carousel } from './Carousel.js';
 export { MarketOpenInClient } from './market/MarketOpenInClient.js';
 export { MarketRate } from './market/MarketRate.js';
 export { KIND_SEGMENTS, browsePath, entryAt, entryHref, filtersAt } from './market/address.js';
