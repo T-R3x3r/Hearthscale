@@ -943,7 +943,7 @@ export const HOME_FAQ: Question[] = [
   {
     question: 'What is Hearthscale?',
     answer:
-      'Hearthscale is a free app for Windows and Linux that runs AI models on your own computer. Install apps to chat, take meeting notes, make music, create pictures and more. You don’t need to know anything about AI.',
+      'Hearthscale is a free app for Windows and Linux that runs AI models on your own computer, and macOS is coming soon. Install apps to chat, take meeting notes, make music, create pictures and more. You don’t need to know anything about AI.',
   },
   {
     question: 'Is Hearthscale secure?',
