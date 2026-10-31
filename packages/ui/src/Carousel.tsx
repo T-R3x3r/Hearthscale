@@ -56,12 +56,17 @@ export function Carousel({
   useEffect(() => {
     onShow?.(shown);
   }, [shown]);
+  // A slide turns only where the carousel is seen: not in a hidden window,
+  // nor in a tab or surface that keeps it unseen.
   useEffect(() => {
     if (held || reducedMotion || names.length < 2) return;
-    const timer = setTimeout(() => {
-      if (!document.hidden) go(shown + 1);
+    const element = track.current!;
+    const timer = setInterval(() => {
+      if (!document.hidden && element.checkVisibility({ visibilityProperty: true })) {
+        go(shown + 1);
+      }
     }, DWELL_MS);
-    return () => clearTimeout(timer);
+    return () => clearInterval(timer);
   }, [held, reducedMotion, shown, names.length]);
   return (
     <section
