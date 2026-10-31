@@ -206,8 +206,10 @@ const IDLE_POLLS: u32 = 20;
 /// reporting the row in flight, and ends once every selected row is on
 /// disk and the text engine runs. A first boot selects this machine's
 /// default rows; a Server data root kept from an earlier install keeps the
-/// person's own selection, and only that is fetched. A selected row the
-/// survey finds unusable ends the set-up: this machine has no engine.
+/// person's own selection, and only that is fetched. A text engine the
+/// survey finds unusable ends the set-up: this machine has nothing to chat
+/// on. A build of another family that cannot run here stays on the
+/// Server's Runtime page, in its row's words, and the set-up goes on.
 pub fn wait_engines(
     d: &Daemon,
     mut report: impl FnMut(Option<EngineProgress>),
@@ -250,14 +252,16 @@ pub fn wait_engines(
             sleep(Duration::from_millis(250));
             continue;
         }
-        if let Some(row) = chosen.iter().find(|r| r["status"]["state"] != "compatible") {
+        let text_engine = text(&doc["selected"]["llama.cpp"]);
+        if let Some(row) =
+            row_named(&doc, &text_engine).filter(|r| r["status"]["state"] != "compatible")
+        {
             return Err(never(format!(
-                "The {} engine cannot run on this computer: {}.",
+                "The {} text engine cannot run on this computer: {}.",
                 text(&row["gpu"]["framework"]),
-                reason(row)
+                reason(&row)
             )));
         }
-        let text_engine = text(&doc["selected"]["llama.cpp"]);
         return match wait_text_engine(d, &text_engine)? {
             None => Ok(()),
             Some(reason) => Err(again(reason)),
