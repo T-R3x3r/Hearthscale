@@ -7890,8 +7890,7 @@ a.hs-docs-card:hover {
   left: 50%;
   display: flex;
   align-items: center;
-  gap: calc(var(--space) * 2);
-  padding: calc(var(--space) * 2) calc(var(--space) * 3);
+  padding: 0 var(--space);
   border-radius: var(--r-pill);
   background: var(--glass-on-dark);
   backdrop-filter: var(--blur-glass);
@@ -7899,21 +7898,38 @@ a.hs-docs-card:hover {
   translate: -50% 0;
 }
 
+/* Each dot is pressed on a target 24 px tall and at least as wide, the
+   least WCAG's target size takes, with the same space around every dot. */
 .hs-carousel-dots button {
-  width: calc(var(--space) * 1.75);
-  height: calc(var(--space) * 1.75);
+  display: grid;
+  place-items: center;
+  width: calc(var(--space) * 6);
+  height: calc(var(--space) * 6);
   padding: 0;
   border: 0;
   border-radius: var(--r-pill);
+  background: none;
+  cursor: pointer;
+  transition: width var(--dur) var(--ease-out);
+}
+
+.hs-carousel-dots button::before {
+  width: calc(var(--space) * 1.75);
+  height: calc(var(--space) * 1.75);
+  border-radius: var(--r-pill);
   background: var(--scrim-ink);
   opacity: 0.4;
-  cursor: pointer;
+  content: '';
   transition:
     width var(--dur) var(--ease-out),
     opacity var(--dur) var(--ease-out);
 }
 
 .hs-carousel-dots button[aria-current] {
+  width: calc(var(--space) * 9.25);
+}
+
+.hs-carousel-dots button[aria-current]::before {
   width: calc(var(--space) * 5);
   opacity: 1;
 }

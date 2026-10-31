@@ -603,7 +603,7 @@ button.site-glass-link:disabled {
 /* The dots sit on the page under the frame, so they cover no part of the
    app in the picture. */
 .site-hero-carousel .hs-carousel-dots {
-  top: calc(100% + 20px);
+  top: calc(100% + 11.5px);
   bottom: auto;
   padding: 0;
   background: none;
@@ -611,7 +611,7 @@ button.site-glass-link:disabled {
   -webkit-backdrop-filter: none;
 }
 
-.site-hero-carousel .hs-carousel-dots button {
+.site-hero-carousel .hs-carousel-dots button::before {
   background: var(--text);
 }
 
