@@ -40,7 +40,7 @@ A model you [use in place](/docs/server/models/import#in-place) also shows **una
 | Paused                                           | Choose **Resume download** or **Resume import**.                     |
 | **Download interrupted**, **Import interrupted** | Read the reason, then choose **Retry download** or **Retry import**. |
 
-Paused downloads keep their partial files. Downloads interrupted by a Server shutdown resume on startup.
+Paused downloads keep their partial files. Downloads interrupted by a Server shutdown resume on startup. When the network drops during a download, the Server tries again on its own and continues from where it stopped; after five minutes with no data, the download shows as interrupted.
 
 **Unused** means no app or download of yours needs the model. You can delete it.
 
