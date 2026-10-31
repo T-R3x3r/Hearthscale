@@ -49,6 +49,7 @@ const SOURCES = {
   xai: 'lobe:xai',
   cohere: 'lobe:cohere-color',
   stability: 'lobe:stability-color',
+  bfl: 'lobe:bfl',
   liquid: 'lobe:liquid',
   yi: 'lobe:yi-color',
   internlm: 'lobe:internlm-color',

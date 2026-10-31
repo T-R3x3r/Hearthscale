@@ -2,7 +2,7 @@ import { Account } from './Account';
 import { DeviceLink } from './DeviceLink';
 import { api, field } from './api';
 import { track } from './analytics.ts';
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import {
   BrandMark,
   SignInMethod,
@@ -390,6 +390,12 @@ function Nav({
   );
 }
 
+/** A model the line under a picture names: its maker's mark and its name. */
+interface Model {
+  brand: Brand;
+  name: string;
+}
+
 /**
  * A picture of the front page's carousel: an app at work, one capture per
  * colour scheme, the words for a reader who cannot see it, and the line
@@ -398,7 +404,7 @@ function Nav({
 interface Slide {
   name: string;
   app: string;
-  line: string;
+  line: (string | Model)[];
   alt: string;
 }
 
@@ -406,26 +412,62 @@ const SLIDES: Slide[] = [
   {
     name: 'music-studio',
     app: 'Music studio',
-    line: 'Create music and custom songs in Music studio with MiniMax Music 3, ACE-Step 1.5, Stable Audio 3 and more.',
+    line: [
+      'Create music and custom songs in Music studio with ',
+      { brand: 'minimax', name: 'MiniMax Music 3' },
+      ', ',
+      { brand: 'stepfun', name: 'ACE-Step 1.5' },
+      ' and ',
+      { brand: 'stability', name: 'Stable Audio 3' },
+      '.',
+    ],
     alt: 'Music studio with a song made from a description, split into its drums and its other parts on their own tracks',
   },
   {
     name: 'meeting-notes',
     app: 'Meeting notes',
-    line: 'Get transcripts and clear notes of every meeting in Meeting notes with Nemotron 3.5 ASR, Qwen3.8 and more.',
+    line: [
+      'Get a transcript and clear notes of every meeting in Meeting notes, with ',
+      { brand: 'nvidia', name: 'Nemotron 3.5 ASR' },
+      ' for the words and ',
+      { brand: 'google', name: 'Gemma 4' },
+      ' for the notes.',
+    ],
     alt: 'Meeting notes with the notes of a café opening meeting, written from its recording, beside the transcript of Tom and Anna',
   },
   {
     name: 'image-studio',
     app: 'Image studio',
-    line: 'Create and edit pictures in Image studio with FLUX.3 Image Klein, Qwen-Image 2.1 and more.',
+    line: [
+      'Create and edit pictures in Image studio with ',
+      { brand: 'bfl', name: 'FLUX.3 Image Klein' },
+      ', ',
+      { brand: 'qwen', name: 'Qwen-Image 2.1' },
+      ' and more.',
+    ],
     alt: 'Image studio with a picture of the Harbour Street Café made from a description, and the other pictures of the day',
   },
   {
     name: 'ash',
     app: 'Ash',
-    line: 'Chat, plan and get work done on your files with Ash, using Qwen3.8, Gemma 4 and more.',
-    alt: 'Ash after it wrote an opening-day checklist from the files in a folder, saying what is left before the inspection',
+    line: [
+      'Chat, plan and get work done on your files with Ash, on ',
+      { brand: 'qwen', name: 'Qwen3.5' },
+      ', ',
+      { brand: 'google', name: 'Gemma 4' },
+      ' or any other chat model you install.',
+    ],
+    alt: 'Ash after it wrote an opening-day checklist from the files in a folder, beside its projects and conversations',
+  },
+  {
+    name: 'side-by-side',
+    app: 'Ash and the Browser',
+    line: [
+      'Put up to four apps side by side: click Split, or drag a tab to an edge. Here Ash reads the page open in the Browser beside it, on ',
+      { brand: 'qwen', name: 'Qwen3.5' },
+      '.',
+    ],
+    alt: 'Ash and the Browser side by side: Ash says where pastel de nata comes from and what it takes to bake, from the Wikipedia page the Browser beside it shows',
   },
 ];
 
@@ -473,7 +515,20 @@ function Hero({ scheme, os }: { scheme: Scheme; os: Os | null }) {
             />
           ))}
         </Carousel>
-        <p className="site-hero-fine">{slide.line}</p>
+        <p className="site-hero-fine">
+          {slide.line.map((part, i) => (
+            <Fragment key={i}>
+              {typeof part === 'string' ? (
+                part
+              ) : (
+                <span className="site-hero-model">
+                  <BrandMark brand={part.brand} size={14} />
+                  {part.name}
+                </span>
+              )}
+            </Fragment>
+          ))}
+        </p>
       </div>
     </section>
   );
@@ -662,9 +717,9 @@ function Rows({ scheme }: { scheme: Scheme }) {
             }
             shot={{
               name: 'asks',
-              width: 1644,
-              height: 816,
-              alt: 'A request on the composer: Ash asks to change a file, with the change below and the answers Not now and Allow once',
+              width: 1636,
+              height: 638,
+              alt: 'A request on the composer: the sandbox holds a command of Ash that wants to reach pypi.org, pip install markdown-pdf, with the answers Not now and Allow',
             }}
             place={{ x: '9%', y: '30%', w: '128%' }}
           />

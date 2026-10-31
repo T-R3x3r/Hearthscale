@@ -480,6 +480,20 @@
   line-height: 1.4;
   color: var(--mut);
   text-align: center;
+  text-wrap: balance;
+}
+
+/* A model the line names: its maker's mark before its name. It flows as
+   text, so a mark that follows it stays on its line. */
+.site-hero-model {
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.site-hero-model .hs-brand-mark {
+  display: inline-block;
+  margin-right: 5px;
+  vertical-align: -2px;
 }
 
 .site-get {
@@ -572,6 +586,12 @@ button.site-glass-link:disabled {
   display: block;
   width: 100%;
   height: auto;
+}
+
+/* A carousel on the site shows its dots, never a scroll bar, in every
+   browser. */
+.hs-carousel-track {
+  scrollbar-width: none;
 }
 
 /* The track clips to the frame's corners itself: a picture drawn on a layer
