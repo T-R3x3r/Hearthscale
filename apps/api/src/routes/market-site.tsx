@@ -19,7 +19,7 @@ import {
 } from '@hearthscale/ui/server';
 import { PAYMENT_LABELS, perScheme, recommendsOf, type MarketEntry } from '@hearthscale/contract';
 import { listedEntries, listedEntry, listedVersions } from './market.js';
-import { ORIGIN, markdownLink, prefersMarkdown } from './site.js';
+import { ORIGIN, pageLinks, prefersMarkdown } from './site.js';
 
 /**
  * The Marketplace's pages on the site, rendered on every request from the
@@ -148,7 +148,7 @@ export function marketSiteRouter(dist: string): Router {
     res.setHeader('Vary', 'Accept');
     if (req.path.endsWith('.md') || prefersMarkdown(req.get('accept'))) {
       res.type('text/markdown');
-      res.send(browseMarkdown(entries, filters.kind, title, description));
+      res.send(browseMarkdown(entries, filters.kind, { title, description, path }));
       return;
     }
     const slot = renderToString(
@@ -161,7 +161,7 @@ export function marketSiteRouter(dist: string): Router {
       />,
     );
     res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Link', markdownLink(`${ORIGIN}${path}.md`));
+    res.setHeader('Link', pageLinks(`${ORIGIN}${path}.md`));
     res.type('html');
     const listed =
       filters.kind === 'all'
@@ -231,7 +231,7 @@ export function marketSiteRouter(dist: string): Router {
       />,
     );
     res.setHeader('Cache-Control', 'no-cache');
-    res.setHeader('Link', markdownLink(`${ORIGIN}${entryHref(entry)}.md`));
+    res.setHeader('Link', pageLinks(`${ORIGIN}${entryHref(entry)}.md`));
     res.type('html');
     return res.send(
       fill(
@@ -263,20 +263,28 @@ export function marketSiteRouter(dist: string): Router {
       .join('\n');
     res.type('text/plain');
     res.send(
-      `${llms.trimEnd()}\n\n## API\n\n- [OpenAPI description](${ORIGIN}/openapi.json): the public catalogue routes, \`GET /api/market\`, \`GET /api/market/{id}\` and \`GET /api/market/{id}/versions\`.\n\n## Marketplace\n\nEvery page below is also plain Markdown at its address with \`.md\` appended.\n\n- [Marketplace - Hearthscale](${ORIGIN}/marketplace): Apps, connectors and themes for Hearthscale.\n${kinds}\n\n### Entries\n\n${rows}\n`,
+      `${llms.trimEnd()}\n\n## API\n\n- [OpenAPI description](${ORIGIN}/openapi.json): the public catalogue routes, \`GET /api/market\`, \`GET /api/market/{id}\` and \`GET /api/market/{id}/versions\`.\n- [API catalog](${ORIGIN}/.well-known/api-catalog): the same api as an RFC 9727 linkset.\n\n## Marketplace\n\nEvery page below is also plain Markdown at its address with \`.md\` appended.\n\n- [Marketplace - Hearthscale](${ORIGIN}/marketplace): Apps, connectors and themes for Hearthscale.\n${kinds}\n\n### Entries\n\n${rows}\n`,
     );
   });
 
-  // The sitemap the build wrote, with every entry appended.
+  // The sitemap the build wrote, with every page of the store appended,
+  // each dated the day the newest entry it lists was updated.
   router.get('/sitemap.xml', async (_req, res) => {
     const entries = await listedEntries();
+    const url = (path: string, listed: MarketEntry[]) => {
+      const newest = listed.reduce((at, e) => (e.updatedAt > at ? e.updatedAt : at), '');
+      const lastmod = newest && `<lastmod>${newest.slice(0, 10)}</lastmod>`;
+      return `<url><loc>${ORIGIN}${path}</loc>${lastmod}</url>`;
+    };
     const urls = [
-      `<url><loc>${ORIGIN}/marketplace</loc></url>`,
-      ...KIND_SEGMENTS.map((k) => `<url><loc>${ORIGIN}/marketplace/${k}</loc></url>`),
-      ...entries.map(
-        (e) =>
-          `<url><loc>${ORIGIN}${entryHref(e)}</loc><lastmod>${e.updatedAt.slice(0, 10)}</lastmod></url>`,
+      url('/marketplace', entries),
+      ...KIND_SEGMENTS.map((k) =>
+        url(
+          `/marketplace/${k}`,
+          entries.filter((e) => entryHref(e).startsWith(`/marketplace/${k}/`)),
+        ),
       ),
+      ...entries.map((e) => url(entryHref(e), [e])),
     ].join('\n  ');
     res.type('application/xml');
     res.send(sitemap.replace('</urlset>', `  ${urls}\n</urlset>`));
@@ -304,6 +312,25 @@ function breadcrumbs(entry: MarketEntry): unknown {
   };
 }
 
+/** The front matter that opens every Markdown page of the store: its
+ *  title, description, address and the day it last changed. */
+function frontMatter(page: {
+  title: string;
+  description: string;
+  path: string;
+  updatedAt: string;
+}): string[] {
+  return [
+    '---',
+    `title: ${JSON.stringify(page.title)}`,
+    `description: ${JSON.stringify(page.description)}`,
+    `canonical: ${ORIGIN}${page.path}`,
+    `last-updated: ${page.updatedAt.slice(0, 10)}`,
+    '---',
+    '',
+  ];
+}
+
 /** One line of a listing in Markdown. */
 function line(e: MarketEntry): string {
   const facts = [
@@ -319,8 +346,7 @@ function line(e: MarketEntry): string {
 function browseMarkdown(
   entries: MarketEntry[],
   kind: (typeof MARKET_KINDS)[number]['id'],
-  title: string,
-  description: string,
+  { title, description, path }: { title: string; description: string; path: string },
 ): string {
   const sections =
     kind === 'all'
@@ -334,7 +360,10 @@ function browseMarkdown(
             rows: entries.filter((e) => listingKind(e.kind) === kind),
           },
         ];
+  const listed = sections.flatMap(({ rows }) => rows);
+  const updatedAt = listed.reduce((at, e) => (e.updatedAt > at ? e.updatedAt : at), '');
   return [
+    ...(updatedAt ? frontMatter({ title, description, path, updatedAt }) : []),
     `# ${title}`,
     '',
     `> ${description}`,
@@ -354,7 +383,18 @@ function entryMarkdown(
   entries: MarketEntry[],
   versions: { version: string; at: string }[],
 ): string {
-  const out: string[] = [`# ${entry.name}`, '', `> ${entry.description}`, ''];
+  const out: string[] = [
+    ...frontMatter({
+      title: `${entry.name} - Hearthscale Marketplace`,
+      description: entry.description,
+      path: entryHref(entry),
+      updatedAt: entry.updatedAt,
+    }),
+    `# ${entry.name}`,
+    '',
+    `> ${entry.description}`,
+    '',
+  ];
   out.push(`${kindLabel(entry.kind)} by ${entry.source.publisher}.`, '');
   out.push(
     `Install: [Open in Hearthscale](hearthscale://install?id=${entry.id}) or [Get Hearthscale](${ORIGIN}/download)`,

@@ -166,7 +166,7 @@ export function MarketControls({
   };
   return (
     <>
-      <div className="hs-market-kinds" role="tablist">
+      <div className="hs-market-kinds" role="group" aria-label="Kind">
         {MARKET_KINDS.map((k) => (
           <Chip
             key={k.id}

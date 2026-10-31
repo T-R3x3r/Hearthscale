@@ -37,9 +37,10 @@ export function MarketRate({
   useEffect(() => {
     void fetch(address, { headers: { accept: 'application/json' } })
       .then(async (r) => {
-        if (r.status === 401) return setOwn({ kind: 'signed-out' });
         if (!r.ok) return setOwn({ kind: 'unread' });
-        const body = (await r.json()) as { stars: number | null; publisher: boolean };
+        const body = (await r.json()) as
+          { signedIn: false } | { signedIn: true; stars: number | null; publisher: boolean };
+        if (!body.signedIn) return setOwn({ kind: 'signed-out' });
         setOwn(body.publisher ? { kind: 'publisher' } : { kind: 'rated', stars: body.stars });
       })
       .catch(() => setOwn({ kind: 'unread' }));

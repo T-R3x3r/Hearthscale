@@ -38,7 +38,12 @@ export function MarketShots({ shots, name }: { shots: string[]; name: string }) 
     <div className="hs-market-shots-wrap">
       <div ref={strip} className="hs-market-shots">
         {shots.map((src, i) => (
-          <button key={src} type="button" onClick={() => setOpen(i)}>
+          <button
+            key={src}
+            type="button"
+            aria-label={`Open screenshot ${i + 1}`}
+            onClick={() => setOpen(i)}
+          >
             <img
               src={src}
               alt=""

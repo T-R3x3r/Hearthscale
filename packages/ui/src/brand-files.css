@@ -1,0 +1,6 @@
+/* The marks of the brands in `BRAND_FILES`, each drawn from its file
+   under `brand/`, which the build copies beside the stylesheet. Written by
+   `scripts/brand-marks.mjs`; not edited by hand. */
+.hs-brand-mark[data-brand='linux'] {
+  background: url('./brand/linux-tux.svg') center / contain no-repeat;
+}

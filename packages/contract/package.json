@@ -27,6 +27,7 @@
   "devDependencies": {
     "typescript": "^5.6.3"
   },
+  "sideEffects": false,
   "files": [
     "src",
     "dist"

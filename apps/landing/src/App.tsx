@@ -1,8 +1,17 @@
-import { Account } from './Account';
-import { DeviceLink } from './DeviceLink';
 import { api, field } from './api';
 import { track } from './analytics.ts';
-import { Fragment, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { pictureSet } from './pictures.ts';
+import { reveal } from './reveal.ts';
+import {
+  Fragment,
+  Suspense,
+  lazy,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import {
   BrandMark,
   SignInMethod,
@@ -40,11 +49,34 @@ import {
   type LegalText,
 } from './legal.tsx';
 import { GrainGradient, MeshGradient, StaticMeshGradient, Warp } from '@hearthscale/ui/shaders';
-import { Docs } from './docs/Docs.tsx';
-import { Publishing } from './Publishing.tsx';
-import { Marketplace, MarketplaceEntry } from './Marketplace.tsx';
 import { NotFound } from './NotFound.tsx';
 import { KIND_SEGMENTS, entryAt } from '@hearthscale/ui';
+
+/** The modules of the pages that only their own addresses load: the
+ *  documentation, the account, the Marketplace and the device link. */
+const MODULES = {
+  docs: () => import('./docs/Docs.tsx'),
+  account: () => import('./Account.tsx'),
+  publishing: () => import('./Publishing.tsx'),
+  marketplace: () => import('./Marketplace.tsx'),
+  link: () => import('./DeviceLink.tsx'),
+};
+
+const Docs = lazy(() => MODULES.docs().then((m) => ({ default: m.Docs })));
+const Account = lazy(() => MODULES.account().then((m) => ({ default: m.Account })));
+const Publishing = lazy(() => MODULES.publishing().then((m) => ({ default: m.Publishing })));
+const Marketplace = lazy(() => MODULES.marketplace().then((m) => ({ default: m.Marketplace })));
+const MarketplaceEntry = lazy(() =>
+  MODULES.marketplace().then((m) => ({ default: m.MarketplaceEntry })),
+);
+const DeviceLink = lazy(() => MODULES.link().then((m) => ({ default: m.DeviceLink })));
+
+/** Starts loading a page's own module, so that it arrives while the rest
+ *  of the page's script does. */
+export function preload(page: Page): void {
+  const key = page === 'marketplace-entry' ? 'marketplace' : page;
+  if (key in MODULES) void MODULES[key as keyof typeof MODULES]();
+}
 
 /**
  * The page renders twice: once at build time to HTML, so a fetch without
@@ -184,49 +216,6 @@ function MorePlatforms() {
       More platforms
     </a>
   );
-}
-
-/**
- * Reveals every `site-reveal` element the first time it scrolls into view:
- * the stylesheet lifts its items in from below, each on its own delay. What
- * is already on screen at load reveals on the first frame, except a
- * `site-reveal-late` element, which then waits a beat so what came before
- * it lands first. A page opened at an anchor shows everything at once: the
- * reader was sent to one place on it, and nothing should move on arrival.
- */
-function useReveal() {
-  useEffect(() => {
-    if (location.hash) {
-      document.documentElement.classList.add('site-still');
-      document.querySelectorAll<HTMLElement>('.site-reveal').forEach((el) => {
-        el.dataset.revealed = 'true';
-      });
-      document.getElementById(location.hash.slice(1))?.scrollIntoView();
-      return;
-    }
-    const opened = performance.now();
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
-          const el = entry.target as HTMLElement;
-          if (el.classList.contains('site-reveal-late') && performance.now() - opened < 500) {
-            el.style.setProperty('--wait', '2.5s');
-          }
-          el.dataset.revealed = 'true';
-          observer.unobserve(el);
-        }
-      },
-      { threshold: 0.2 },
-    );
-    const frame = requestAnimationFrame(() => {
-      for (const el of document.querySelectorAll('.site-reveal')) observer.observe(el);
-    });
-    return () => {
-      cancelAnimationFrame(frame);
-      observer.disconnect();
-    };
-  }, []);
 }
 
 /** Where along the nav its ground is read, as shares of its width. */
@@ -505,9 +494,12 @@ function Hero({ scheme, os }: { scheme: Scheme; os: Os | null }) {
           {SLIDES.map((s, i) => (
             <img
               key={s.name}
-              src={`/shots/hero-${s.name}-${scheme}.webp`}
-              data-src-light={`/shots/hero-${s.name}-light.webp`}
-              data-src-dark={`/shots/hero-${s.name}-dark.webp`}
+              {...shotSources(
+                `hero-${s.name}`,
+                2560,
+                scheme,
+                '(max-width: 1100px) calc(100vw - 48px), min(1488px, calc(100vw - 58px))',
+              )}
               width={2560}
               height={1600}
               alt={s.alt}
@@ -546,6 +538,37 @@ function Statement() {
   );
 }
 
+/**
+ * The sources of a picture under `/shots` in one colour scheme: the file
+ * and every smaller width of it, for a screen to pick the one it needs at
+ * `sizes`, with both schemes' sources for the inline script in
+ * `index.html` to choose from before the page hydrates.
+ */
+function shotSources(name: string, width: number, scheme: Scheme, sizes: string) {
+  const set = (s: Scheme) => pictureSet(`/shots/${name}-${s}.webp`, width);
+  return {
+    src: `/shots/${name}-${scheme}.webp`,
+    srcSet: set(scheme),
+    sizes,
+    'data-src-light': `/shots/${name}-light.webp`,
+    'data-src-dark': `/shots/${name}-dark.webp`,
+    'data-srcset-light': set('light'),
+    'data-srcset-dark': set('dark'),
+  };
+}
+
+/** The width a row's part of the app is drawn at, `share` of its ground:
+ *  the ground fills the page's column on a narrow screen and half of it,
+ *  less the gap, beside the copy; above 1100px the page is zoomed. */
+function artSizes(share: number): string {
+  const half = share / 2;
+  return [
+    `(max-width: 960px) calc((100vw - 48px) * ${share})`,
+    `(max-width: 1100px) calc((100vw - 88px) * ${half})`,
+    `calc((min(1488px, 100vw - 58px) - 48px) * ${half})`,
+  ].join(', ');
+}
+
 /** A part of the app as a row shows it: one picture per colour scheme, its
  *  size in pixels, and the words for a reader who cannot see it. */
 interface Shot {
@@ -555,11 +578,33 @@ interface Shot {
   alt: string;
 }
 
+/** Whether an element has come within half a screen of the view; once
+ *  it has, it stays true. */
+function useNear(ref: RefObject<HTMLElement | null>): boolean {
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        setNear(true);
+        observer.disconnect();
+      },
+      { rootMargin: '50% 0px' },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+  return near;
+}
+
 /**
  * A row's picture: a still shader in the row's own colours, and over it a
  * part of the app, drawn larger than it is and running off the ground's
  * edge. `place` sets where the part's top left corner sits on the ground
- * and how wide it is drawn, as shares of the ground.
+ * and how wide it is drawn, as shares of the ground. The shader starts once
+ * the row comes near the view, so a page compiles none it does not show.
  */
 function Art({
   scheme,
@@ -572,8 +617,11 @@ function Art({
   shot: Shot;
   place: { x: string; y: string; w: string };
 }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const near = useNear(frame);
   return (
     <div
+      ref={frame}
       className="site-art site-reveal-item site-reveal-far"
       style={
         {
@@ -585,13 +633,11 @@ function Art({
       }
     >
       <div className="site-art-ground" aria-hidden="true">
-        {ground}
+        {near && ground}
       </div>
       <img
         className="site-art-shot"
-        src={`/shots/${shot.name}-${scheme}.webp`}
-        data-src-light={`/shots/${shot.name}-light.webp`}
-        data-src-dark={`/shots/${shot.name}-dark.webp`}
+        {...shotSources(shot.name, shot.width, scheme, artSizes(parseFloat(place.w) / 100))}
         width={shot.width}
         height={shot.height}
         alt={shot.alt}
@@ -885,9 +931,74 @@ function Plan({
   );
 }
 
-/** The pricing questions and their answers, rendered on the page and
- *  written into its structured data by the build. */
-export const FAQ: { question: string; answer: string }[] = [
+/** A question of an FAQ and its answer, rendered on the page and written
+ *  into its structured data by the build. */
+export interface Question {
+  question: string;
+  answer: string;
+}
+
+/** The questions a visitor new to Hearthscale asks, on the front page. */
+export const HOME_FAQ: Question[] = [
+  {
+    question: 'What is Hearthscale?',
+    answer:
+      'Hearthscale is a free app for Windows and Linux that runs AI models on your own computer. Install apps from the Marketplace to chat, take meeting notes, make music, create pictures and more. You don’t need to know anything about AI to use it.',
+  },
+  {
+    question: 'What do I need to run it?',
+    answer:
+      'A 64-bit computer with Windows 10 or 11, or Linux. A graphics card makes models faster, but you don’t need one: models can also run on the processor and in system memory. Before you download a model, the Server shows whether it fits your computer.',
+  },
+  {
+    question: 'Can I run any model?',
+    answer:
+      'Yes, as long as a runtime of Hearthscale Server can run it. Find chat, vision, picture, speech, transcription and music models on Hugging Face from the Server’s Explore page, or import a GGUF file you already have. You can also connect Ollama, LM Studio or a cloud service you already use.',
+  },
+  {
+    question: 'Is Hearthscale tied to one runtime?',
+    answer:
+      'No. Hearthscale Server comes with several runtimes, such as llama.cpp for chat models, stable-diffusion.cpp for pictures and whisper.cpp for transcription, and installs the builds that suit your computer. New runtimes come with updates, so Hearthscale can run more kinds of models over time.',
+  },
+  {
+    question: 'What does Hearthscale Server do?',
+    answer:
+      'It runs your models. Apps never run a model themselves: they name the models they need, and the Server downloads them, loads them into memory and answers every request, so all your apps share the same models. The Server comes with Hearthscale, and you can also install it on its own.',
+  },
+  {
+    question: 'Can the Server run on another computer?',
+    answer:
+      'Yes. Run Hearthscale Server on your most capable computer, and your other computers can use its models. On the same network, this works without an account or the internet. The Server asks you before each new computer connects, and it never gives that computer access to its files.',
+  },
+  {
+    question: 'Does my data leave my computer?',
+    answer:
+      'With local models, your conversations, prompts and files stay on your computer, and we never see them. By default, Hearthscale sends us usage data, such as which features you use and how models run. You can turn it off in Settings → Privacy. A browsing task or a connector sends what it needs to the sites and services it uses.',
+  },
+  {
+    question: 'Is Hearthscale free?',
+    answer:
+      'Yes. Hearthscale and its own apps are free, and you don’t need an account. The Supporter plan is optional. Organisations that use Hearthscale at work for the long term need a licence.',
+  },
+  {
+    question: 'Which apps can I use?',
+    answer:
+      'You install the apps you want from the Marketplace. Hearthscale’s own apps are free: Ash, an AI assistant that works with your files, and the Browser, Files, Diff, Terminal, Schedules and Artifacts. Other developers publish more apps, connectors and themes.',
+  },
+  {
+    question: 'What do the permission levels do?',
+    answer:
+      'Each app works at the level you choose. On Supervised, the default, an app asks before it does anything you haven’t allowed. On Auto, a model reviews those actions and refuses the ones it doesn’t approve. On Full access, they run without review, and the sandbox still applies. Bypass all permissions turns every check off for one app, after a warning.',
+  },
+  {
+    question: 'Can I build apps for Hearthscale?',
+    answer:
+      'Yes. The developer docs and the SDK on npm show you how to build apps, connectors and themes, and you publish them to the Marketplace from GitHub. An app made with OpenAI’s Apps SDK runs in Hearthscale too. For your own programs, Hearthscale Server has an OpenAI-compatible API.',
+  },
+];
+
+/** The pricing questions, on the pricing page. */
+export const PRICING_FAQ: Question[] = [
   {
     question: 'Do I have to pay for commercial use?',
     answer:
@@ -910,7 +1021,7 @@ export const FAQ: { question: string; answer: string }[] = [
   },
 ];
 
-function Faq() {
+function Faq({ note, questions }: { note: string; questions: Question[] }) {
   return (
     <section className="site-wrap site-faq site-reveal">
       <h2 className="site-section-title site-reveal-item">FAQ</h2>
@@ -918,13 +1029,13 @@ function Faq() {
         className="site-note site-reveal-item"
         style={{ '--delay': '0.1s' } as React.CSSProperties}
       >
-        Frequently asked questions about pricing.
+        {note}
       </p>
       <div
         className="site-faq-list site-reveal-item"
         style={{ '--delay': '0.2s' } as React.CSSProperties}
       >
-        {FAQ.map(({ question, answer }) => (
+        {questions.map(({ question, answer }) => (
           <details key={question} className="site-faq-item">
             <summary>
               <span>{question}</span>
@@ -1019,7 +1130,7 @@ function Pricing() {
           />
         </div>
       </section>
-      <Faq />
+      <Faq note="Frequently asked questions about pricing." questions={PRICING_FAQ} />
     </>
   );
 }
@@ -1562,7 +1673,7 @@ function App({
   const [joined, setJoined] = useState(false);
   const nav = useRef<HTMLElement>(null);
   const ink = useInk(nav, scheme);
-  useReveal();
+  useEffect(() => void reveal(), []);
   useEffect(() => {
     if (page !== 'docs') document.title = PAGE_TITLE[page];
   }, [page]);
@@ -1570,7 +1681,9 @@ function App({
     return (
       <>
         <div className="site-grain" aria-hidden="true" />
-        <Docs path={path} scheme={scheme} onScheme={onScheme} />
+        <Suspense>
+          <Docs path={path} scheme={scheme} onScheme={onScheme} />
+        </Suspense>
       </>
     );
   }
@@ -1593,16 +1706,19 @@ function App({
             <Hero scheme={scheme} os={os} />
             <Statement />
             <Rows scheme={scheme} />
+            <Faq note="Frequently asked questions about Hearthscale." questions={HOME_FAQ} />
             <Close os={os} />
           </>
         )}
         {page === 'pricing' && <Pricing />}
         {page === 'download' && <Download />}
-        {page === 'account' && <Account />}
-        {page === 'link' && <DeviceLink path={path} />}
-        {page === 'publishing' && <Publishing />}
-        {page === 'marketplace' && <Marketplace path={path} onStuck={setJoined} />}
-        {page === 'marketplace-entry' && <MarketplaceEntry path={path} />}
+        <Suspense>
+          {page === 'account' && <Account />}
+          {page === 'link' && <DeviceLink path={path} />}
+          {page === 'publishing' && <Publishing />}
+          {page === 'marketplace' && <Marketplace path={path} onStuck={setJoined} />}
+          {page === 'marketplace-entry' && <MarketplaceEntry path={path} />}
+        </Suspense>
         {page === 'enterprise' && <Enterprise />}
         {page === 'privacy' && <Legal text={PRIVACY} />}
         {page === 'terms' && <Legal text={TERMS} />}

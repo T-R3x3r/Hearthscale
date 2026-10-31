@@ -1,5 +1,5 @@
 import { perScheme, type MarketEntry, type Schemed } from '@hearthscale/contract';
-import { BrandMark, brandOfService, type Brand } from '../brand-marks.js';
+import { BrandMark, brandOfService, type InlineBrand } from '../brand-marks.js';
 import { SchemedImage } from '../SchemedImage.js';
 import { UiIcon, type UiIconName } from '../ui-icons.js';
 
@@ -34,7 +34,10 @@ export function MarketMark({ entry, size }: { entry: MarketEntry; size: number }
 /** The service mark a connector wears, by its id or the address of its
  *  remote MCP server, and the listing icon every entry carries; null
  *  where there is none. */
-export function pictureOf(entry: MarketEntry): { brand: Brand | null; icon: Schemed | null } {
+export function pictureOf(entry: MarketEntry): {
+  brand: InlineBrand | null;
+  icon: Schemed | null;
+} {
   const remote =
     entry.kind === 'connector'
       ? entry.facts.find((fact) => fact.startsWith('mcp:'))?.slice('mcp:'.length)

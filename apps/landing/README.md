@@ -10,8 +10,17 @@ catalogue on every request.
 
 Run pnpm --filter @hearthscale/landing dev for the local site on port 5175.
 Run pnpm --filter @hearthscale/landing build for HTML, Markdown twins, the help
-manifest, search content, sitemap and llms files. The build dates pages from
-git history before rendering; a checkout needs its history.
+manifest, search content, sitemap, the llms files and the agent skills index
+of `public/.well-known/agent-skills`. The build dates pages from git history
+before rendering; a checkout needs its history. It also writes every picture
+of `public/shots` and `public/docs/images` at the smaller widths of
+`src/pictures.ts` under `dist/pictures`, which the pages name in `srcset`.
+
+A built page shows its HTML and plays its reveal before its script loads:
+`src/main.tsx` is the small entry, and `src/mount.tsx`, which hydrates the
+page, loads once the reveal has played and the browser has painted it. The
+documentation, the account, the Marketplace and the device link are modules
+of their own, which only their pages load.
 
 ## Analytics
 

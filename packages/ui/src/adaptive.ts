@@ -141,7 +141,9 @@ function gradientColour(image: string): Colour | null {
 
 /** The mean luminance of the part of a picture under `rect`, reading the
  *  picture as `object-fit: cover` draws it; null for a picture that has
- *  not loaded or that a canvas may not read. */
+ *  not loaded or that a canvas may not read. The part is cut out and
+ *  scaled down by `createImageBitmap`, which decodes the picture off the
+ *  main thread. */
 async function pictureLuminance(image: HTMLImageElement, rect: DOMRect): Promise<number | null> {
   if (!image.complete || image.naturalWidth === 0) return null;
   const box = image.getBoundingClientRect();
@@ -162,7 +164,20 @@ async function pictureLuminance(image: HTMLImageElement, rect: DOMRect): Promise
   const context = canvas.getContext('2d');
   if (!context) return null;
   try {
-    context.drawImage(image, sx, sy, sw, sh, 0, 0, 8, 8);
+    const whole = (n: number) => Math.max(1, Math.round(n));
+    const part = await createImageBitmap(
+      image,
+      Math.floor(sx),
+      Math.floor(sy),
+      whole(sw),
+      whole(sh),
+      {
+        resizeWidth: 8,
+        resizeHeight: 8,
+      },
+    );
+    context.drawImage(part, 0, 0, 8, 8);
+    part.close();
     const pixels = context.getImageData(0, 0, 8, 8).data;
     let sum = 0;
     for (let i = 0; i < pixels.length; i += 4) {

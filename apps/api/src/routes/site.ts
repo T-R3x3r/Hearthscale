@@ -2,8 +2,10 @@
  * The site (`apps/landing`, built): its pages, the documentation, the files
  * that describe them, and the rules a fetch-only reader depends on. Every
  * page has one address; its file names redirect there. A request that
- * prefers Markdown gets the page as Markdown. A path that has no file gets
- * the site's own missing-page under a 404 status, never a 200.
+ * prefers Markdown gets the page as Markdown, which is also at the page's
+ * address with `.md` appended. A path that has no file gets the site's own
+ * missing-page under a 404 status, never a 200, and in Markdown a list of
+ * the places to start from.
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -26,10 +28,13 @@ const PAGES = [
 /** The site's public origin, as its absolute addresses name it. */
 export const ORIGIN = 'https://hearthscale.com';
 
-/** The `Link` header that names a page's Markdown twin, beside the
- *  `<link rel="alternate">` in its head. */
-export function markdownLink(url: string): string {
-  return `<${url}>; rel="alternate"; type="text/markdown"`;
+/** The address of a page's Markdown twin. */
+const twinOf = (path: string) => `${ORIGIN}${path === '/' ? '/index' : path}.md`;
+
+/** The `Link` header of a page: its Markdown twin, beside the `<link
+ *  rel="alternate">` in its head, and the api catalog. */
+export function pageLinks(markdownUrl: string): string {
+  return `<${markdownUrl}>; rel="alternate"; type="text/markdown", <${ORIGIN}/.well-known/api-catalog>; rel="api-catalog"`;
 }
 
 /** Whether the Accept header ranks Markdown ahead of HTML. */
@@ -44,6 +49,7 @@ export function prefersMarkdown(accept: string | undefined): boolean {
 export function siteRouter(dist: string): Router {
   const files = [
     '404.html',
+    '404.md',
     'link.html',
     ...PAGES.flatMap(({ file }) => [`${file}.html`, `${file}.md`]),
   ];
@@ -60,9 +66,12 @@ export function siteRouter(dist: string): Router {
     router.get(path, (req, res) => {
       res.setHeader('Vary', 'Accept');
       const markdown = prefersMarkdown(req.get('accept'));
-      if (!markdown) res.setHeader('Link', markdownLink(`${ORIGIN}${path}.md`));
+      if (!markdown) res.setHeader('Link', pageLinks(twinOf(path)));
       res.sendFile(join(dist, `${file}.${markdown ? 'md' : 'html'}`));
     });
+    router.get(new URL(twinOf(path)).pathname, (_req, res) =>
+      res.sendFile(join(dist, `${file}.md`)),
+    );
     const aliases = path === '/' ? ['/index.html'] : [`${path}/`, `${path}.html`];
     for (const alias of aliases) router.get(alias, (_req, res) => res.redirect(301, path));
   }
@@ -90,15 +99,23 @@ export function siteRouter(dist: string): Router {
     if (!existsSync(file)) return next();
     res.setHeader('Vary', 'Accept');
     const markdown = prefersMarkdown(req.get('accept'));
-    if (!markdown) res.setHeader('Link', markdownLink(`${ORIGIN}/docs/${req.params[0]}.md`));
+    if (!markdown) res.setHeader('Link', pageLinks(`${ORIGIN}/docs/${req.params[0]}.md`));
     res.sendFile(markdown ? file.replace(/\.html$/, '.md') : file);
   });
 
   // Built assets carry a content hash in their name, so they never change
   // under one address and may be cached for good.
   router.use('/assets', express.static(join(dist, 'assets'), { immutable: true, maxAge: '1y' }));
+  // The files agents look for under `/.well-known/`. The static handler
+  // below serves no dot folder, so this one is rooted inside it.
+  router.use('/.well-known', express.static(join(dist, '.well-known'), { redirect: false }));
   router.use(express.static(dist, { index: false, redirect: false }));
 
-  router.use((_req, res) => res.status(404).sendFile(join(dist, '404.html')));
+  router.use((req, res) => {
+    res.status(404).setHeader('Vary', 'Accept');
+    if (!prefersMarkdown(req.get('accept'))) return res.sendFile(join(dist, '404.html'));
+    res.setHeader('X-Robots-Tag', 'noindex');
+    return res.sendFile(join(dist, '404.md'));
+  });
   return router;
 }

@@ -5,8 +5,11 @@ Express serves the site, Better Auth, device linking and the marketplace.
 requires `DATABASE_URL` and `BETTER_AUTH_SECRET`; email sign-in also requires
 `RESEND_API_KEY` and a verified `MAIL_FROM`. `PUBLIC_URL` must be the browser
 origin. Set `FRONTEND_DIST` to the built landing site to serve the site,
-`/account`, `/link/<id>`, `/openapi.json` and the Marketplace's pages,
-which are filled from the live catalogue on every request.
+`/account`, `/link/<id>`, `/openapi.json`, `/.well-known/api-catalog` and
+the Marketplace's pages, which are filled from the live catalogue on every
+request. Every page is also Markdown at its address with `.md` appended,
+and at its own address for a request that ranks `text/markdown` first; a
+missing page answers 404 in either form.
 
 Every page of the site and the Marketplace's pages carry the Content
 Security Policy of `src/csp.ts`: the site's own scripts and its inline
@@ -23,7 +26,10 @@ stores the Servers' weekly performance reports, one row per model.
 `/api/market` answers each entry with that count as `downloads` and the
 mean and count of the accounts' ratings as `rating`; a signed-in account
 gives an entry one to five stars through `/api/market/<id>/rating`, and
-the entry's publisher rates none of their own.
+the entry's publisher rates none of their own. The three public reads,
+`/api/market`, `/api/market/<id>` and `/api/market/<id>/versions`, take
+300 calls a minute from one IP address and name that limit and what is
+left of it in the `RateLimit-Policy` and `RateLimit` fields.
 
 `/api/telemetry` takes batches of usage events from the desktop clients
 and the Servers, checks each against `@hearthscale/contract`'s

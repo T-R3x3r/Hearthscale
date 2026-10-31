@@ -6,11 +6,13 @@
  * `::include{file="…" section="…"}` line takes a section of a Markdown
  * file of the repository, named by its path from the repository's root.
  * Dates come from `docs/last-updated.json`, which `scripts/docs-dates.mjs`
- * writes.
+ * writes. The module also holds the width and height of every picture
+ * under `public/docs/images`.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import sharp from 'sharp';
 import type { Plugin, ViteDevServer } from 'vite';
 import {
   includedFiles,
@@ -24,6 +26,7 @@ import type { DocsNode, DocsPage, DocsRoot } from './src/docs/model.ts';
 const ID = 'virtual:hearthscale-docs';
 const RESOLVED = '\0' + ID;
 const ROOT = fileURLToPath(new URL('./docs/', import.meta.url));
+const PICTURES = fileURLToPath(new URL('./public/docs/images/', import.meta.url));
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
 const ORIGIN = 'https://hearthscale.com';
 
@@ -180,6 +183,19 @@ function readDocs(): DocsRoot[] {
   });
 }
 
+/** The width and height of every picture the pages may show, by its
+ *  address, so a page keeps the room of each before it loads. */
+async function readPictures(): Promise<Record<string, [number, number]>> {
+  const names = readdirSync(PICTURES).filter((name) => /\.(jpe?g|png|webp)$/.test(name));
+  const sizes = await Promise.all(
+    names.map(async (name) => {
+      const { width, height } = await sharp(join(PICTURES, name)).metadata();
+      return [`/docs/images/${name}`, [width, height]] as const;
+    }),
+  );
+  return Object.fromEntries(sizes);
+}
+
 /** The Vite plugin that serves the roots as a module and reloads on change. */
 export function docsPlugin(): Plugin {
   let dev: ViteDevServer | null = null;
@@ -188,11 +204,11 @@ export function docsPlugin(): Plugin {
     resolveId(id) {
       return id === ID ? RESOLVED : null;
     },
-    load(id) {
+    async load(id) {
       if (id !== RESOLVED) return null;
       const roots = readDocs();
       dev?.watcher.add([...included]);
-      return `export const roots = ${JSON.stringify(roots)};\nexport const pages = roots.flatMap((root) => root.pages);`;
+      return `export const roots = ${JSON.stringify(roots)};\nexport const pages = roots.flatMap((root) => root.pages);\nexport const pictures = ${JSON.stringify(await readPictures())};`;
     },
     configureServer(server) {
       dev = server;

@@ -37,6 +37,9 @@
     "./ui.css": "./dist/ui.css",
     "./view-host/*": "./dist/view-host/*"
   },
+  "sideEffects": [
+    "*.css"
+  ],
   "files": [
     "dist"
   ],

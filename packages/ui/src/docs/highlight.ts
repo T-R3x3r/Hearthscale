@@ -4,8 +4,7 @@
  * the page picks one. The highlighter loads once, on the first block that
  * needs it; a language it does not know is left plain.
  */
-import { createHighlighterCore, type HighlighterCore } from 'shiki/core';
-import { createJavaScriptRegexEngine } from 'shiki/engine/javascript';
+import type { HighlighterCore } from 'shiki/core';
 
 const LANGUAGES: Record<string, () => Promise<{ default: unknown }>> = {
   bash: () => import('shiki/dist/langs/bash.mjs'),
@@ -42,14 +41,17 @@ const loaded = new Set<string>();
 export async function highlight(code: string, language: string): Promise<string | null> {
   const load = LANGUAGES[language];
   if (!load) return null;
-  core ??= createHighlighterCore({
-    themes: [
-      import('shiki/dist/themes/github-light.mjs'),
-      import('shiki/dist/themes/github-dark.mjs'),
-    ],
-    langs: [],
-    engine: createJavaScriptRegexEngine(),
-  });
+  core ??= Promise.all([import('shiki/core'), import('shiki/engine/javascript')]).then(
+    ([{ createHighlighterCore }, { createJavaScriptRegexEngine }]) =>
+      createHighlighterCore({
+        themes: [
+          import('shiki/dist/themes/github-light.mjs'),
+          import('shiki/dist/themes/github-dark.mjs'),
+        ],
+        langs: [],
+        engine: createJavaScriptRegexEngine(),
+      }),
+  );
   const highlighter = await core;
   if (!loaded.has(language)) {
     await highlighter.loadLanguage((await load()) as never);

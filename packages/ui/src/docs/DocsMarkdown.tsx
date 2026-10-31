@@ -1,7 +1,6 @@
 import {
   Children,
   isValidElement,
-  useEffect,
   useState,
   type AnchorHTMLAttributes,
   type ComponentPropsWithoutRef,
@@ -11,11 +10,10 @@ import {
 import Markdown, { type Components, type ExtraProps } from 'react-markdown';
 import remarkDirective from 'remark-directive';
 import remarkGfm from 'remark-gfm';
-import { useCopy } from '../copy.js';
-import { ChevronRightGlyph, CopyGlyph, LinkGlyph } from '../shell-icons.js';
+import { ChevronRightGlyph, LinkGlyph } from '../shell-icons.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import { remarkCodeTabs, remarkDocsDirectives, remarkHeadingIds } from './content.js';
-import { highlight } from './highlight.js';
+import { DocsCode } from './DocsCode.js';
 import { DocsIcon } from './icons.js';
 
 /**
@@ -47,6 +45,7 @@ export function DocsMarkdown({
   onNavigate,
   onExternal,
   pictureOf,
+  sourcesOf,
 }: {
   source: string;
   /** Called with a same-site link's address when it is clicked, in place
@@ -58,6 +57,13 @@ export function DocsMarkdown({
   /** Where a picture is read from, by the address the page names; the
    *  link to it at full size keeps that address. */
   pictureOf?: (src: string) => string;
+  /** A picture's width and height, for the page to keep its room before it
+   *  loads, and its smaller sources with the width it is shown at, for a
+   *  screen to load no more of it than it shows; by the address the page
+   *  names. */
+  sourcesOf?: (
+    src: string,
+  ) => { width: number; height: number; srcSet: string; sizes: string } | undefined;
 }) {
   const components: Components = {
     h1: heading(1),
@@ -114,7 +120,11 @@ export function DocsMarkdown({
     img({ node: _node, src, ...rest }) {
       const host = onExternal && { onExternal };
       if (typeof src !== 'string') return <img {...rest} />;
-      const picture = (href: string) => ({ href, src: pictureOf ? pictureOf(href) : href });
+      const picture = (href: string) => ({
+        href,
+        src: pictureOf ? pictureOf(href) : href,
+        ...sourcesOf?.(href),
+      });
       const dark = src.replace(/-light(\.\w+)$/, '-dark$1');
       if (dark === src) return <DocsImage {...rest} {...picture(src)} {...host} />;
       return (
@@ -393,85 +403,5 @@ function Tabs({ children }: { children: ReactNode }) {
         {panels[selected]?.props.children}
       </div>
     </div>
-  );
-}
-
-/**
- * A code block: the code in its language's colours once the highlighter
- * has them, plain until then; a title bar when the fence names one; line
- * numbers on request; and a copy button, in the bar or floating in the
- * corner.
- * @category Docs
- */
-export function DocsCode({
-  code,
-  language,
-  title,
-  firstLine,
-  copy = true,
-}: {
-  code: string;
-  language: string;
-  title?: string;
-  /** The number of the first line, when lines are numbered. */
-  firstLine?: number;
-  copy?: boolean;
-}) {
-  const [html, setHtml] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    setHtml(null);
-    void highlight(code, language).then((out) => {
-      if (live && out) setHtml(out);
-    });
-    return () => {
-      live = false;
-    };
-  }, [code, language]);
-  const button = copy && <CopyButton text={code} />;
-  return (
-    <figure className="hs-docs-code" data-numbered={firstLine !== undefined}>
-      {title && (
-        <div className="hs-docs-code-title">
-          <span>{title}</span>
-          {button}
-        </div>
-      )}
-      <div
-        className="hs-docs-code-body"
-        style={firstLine === undefined ? undefined : { counterReset: `line ${firstLine - 1}` }}
-      >
-        {html ? (
-          <div dangerouslySetInnerHTML={{ __html: html }} />
-        ) : (
-          <pre>
-            <code>
-              {code.split('\n').map((line, i) => (
-                <span key={i}>
-                  <span className="line">{line}</span>
-                  {'\n'}
-                </span>
-              ))}
-            </code>
-          </pre>
-        )}
-        {!title && button}
-      </div>
-    </figure>
-  );
-}
-
-function CopyButton({ text }: { text: string }) {
-  const { copied, copy } = useCopy();
-  return (
-    <button
-      type="button"
-      className="hs-docs-code-copy"
-      aria-label={copied ? 'Copied' : 'Copy'}
-      data-copied={copied}
-      onClick={(e) => copy(text, e.currentTarget)}
-    >
-      {copied ? <DocsIcon name="check-line" size={13} /> : <CopyGlyph size={13} />}
-    </button>
   );
 }

@@ -1,7 +1,10 @@
 import type { CSSProperties } from 'react';
-import { BRAND_SVG } from './brand-svg.js';
+import { BRAND_FILES, BRAND_SVG } from './brand-svg.js';
 
 export type Brand = keyof typeof BRAND_NAMES;
+
+/** A brand whose mark is drawn inline, as markup of its own. */
+export type InlineBrand = keyof typeof BRAND_SVG;
 
 export const BRAND_NAMES = {
   qwen: 'Qwen',
@@ -67,7 +70,8 @@ export const BRAND_NAMES = {
   windows: 'Windows',
 } as const;
 
-/** A brand's logo, square, at `size`. @category Icons */
+/** A brand's logo, square, at `size`: its markup inline, or, for a mark
+ *  vendored whole, its file, which the stylesheet draws. @category Icons */
 export function BrandMark({
   brand,
   size = 16,
@@ -77,15 +81,21 @@ export function BrandMark({
   size?: number;
   style?: CSSProperties;
 }) {
-  return (
-    <span
-      className="hs-brand-mark"
-      role="img"
-      aria-label={BRAND_NAMES[brand]}
-      style={{ width: size, height: size, ...style }}
-      dangerouslySetInnerHTML={{ __html: BRAND_SVG[brand] }}
-    />
+  const props = {
+    className: 'hs-brand-mark',
+    role: 'img',
+    'aria-label': BRAND_NAMES[brand],
+    style: { width: size, height: size, ...style },
+  };
+  return isFileBrand(brand) ? (
+    <span {...props} data-brand={brand} />
+  ) : (
+    <span {...props} dangerouslySetInnerHTML={{ __html: BRAND_SVG[brand] }} />
   );
+}
+
+function isFileBrand(brand: Brand): brand is (typeof BRAND_FILES)[number] {
+  return (BRAND_FILES as readonly Brand[]).includes(brand);
 }
 
 /** The maker a model's name states. Each pattern names a family the maker
@@ -207,7 +217,7 @@ export function brandOfHost(url: string): Brand | null {
 /** The service a connector's id names, or the host its URL reaches. An
  *  id is matched by the words in it, so `github-mcp` and `my-github` both
  *  name GitHub. */
-const SERVICES: [RegExp, Brand][] = [
+const SERVICES: [RegExp, InlineBrand][] = [
   [/github/, 'github'],
   [/gitlab/, 'gitlab'],
   [/notion/, 'notion'],
@@ -238,7 +248,7 @@ const SERVICES: [RegExp, Brand][] = [
   [/anthropic|claude/, 'anthropic'],
 ];
 
-export function brandOfService(id: string, url?: string): Brand | null {
+export function brandOfService(id: string, url?: string): InlineBrand | null {
   const key = id.toLowerCase();
   const hit = SERVICES.find(([pattern]) => pattern.test(key));
   if (hit) return hit[1];

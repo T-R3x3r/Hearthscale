@@ -21,6 +21,7 @@ import {
   unmarked,
 } from '../market/verify.js';
 import { repoName } from '../market/github.js';
+import { readLimit } from '../throttle.js';
 import type { PublishedEntry } from '../market/scan.js';
 
 /**
@@ -36,6 +37,9 @@ marketRouter.use('/market', (_req, res, next) => {
   res.setHeader('Access-Control-Allow-Origin', '*');
   next();
 });
+
+/** The limit the three public reads share, per IP address. */
+const publicRead = readLimit(300);
 
 /** The ratings of the entries named, or of every entry, by id: the mean
  *  to one decimal, and the count. */
@@ -98,7 +102,7 @@ export async function listedVersions(id: string): Promise<{ version: string; at:
     .map((r) => ({ version: r.version, at: r.at.toISOString() }));
 }
 
-marketRouter.get('/market', async (_req, res) => {
+marketRouter.get('/market', publicRead, async (_req, res) => {
   const body = JSON.stringify({ entries: await listedEntries() });
   const etag = `"${createHash('sha256').update(body).digest('hex').slice(0, 32)}"`;
   res.setHeader('ETag', etag);
@@ -278,7 +282,7 @@ for (const [verb, state] of [
   });
 }
 
-marketRouter.get('/market/:id', async (req, res) => {
+marketRouter.get('/market/:id', publicRead, async (req, res) => {
   const entry = await listedEntry(String(req.params.id));
   if (!entry) return res.status(404).json({ ok: false, error: 'No such entry' });
   res.setHeader('Cache-Control', 'no-cache');
@@ -287,7 +291,7 @@ marketRouter.get('/market/:id', async (req, res) => {
 
 /** The versions of a listed entry that passed the scan, newest first,
  *  each with the day it was listed. */
-marketRouter.get('/market/:id/versions', async (req, res) => {
+marketRouter.get('/market/:id/versions', publicRead, async (req, res) => {
   const id = String(req.params.id);
   const entry = await listedEntry(id);
   if (!entry) return res.status(404).json({ ok: false, error: 'No such entry' });
@@ -317,18 +321,28 @@ async function rater(
 }
 
 /** The reader's own stars for an entry, null while they gave none, and
- *  whether they publish it, which leaves it theirs to list, not to rate. */
+ *  whether they publish it, which leaves it theirs to list, not to rate. A
+ *  reader with no session is told so, which is what the page asks to offer
+ *  the sign-in. */
 marketRouter.get('/market/:id/rating', async (req, res) => {
   const id = String(req.params.id);
   const who = await rater(req, id);
-  if ('error' in who) return res.status(who.status).json({ ok: false, error: who.error });
+  res.setHeader('Cache-Control', 'no-store');
+  if ('error' in who) {
+    if (who.status === 401) return res.json({ ok: true, signedIn: false });
+    return res.status(who.status).json({ ok: false, error: who.error });
+  }
   const [own] = await getDb()!
     .select({ stars: marketRating.stars })
     .from(marketRating)
     .where(and(eq(marketRating.entryId, id), eq(marketRating.userId, who.userId)))
     .limit(1);
-  res.setHeader('Cache-Control', 'no-store');
-  return res.json({ ok: true, stars: own?.stars ?? null, publisher: who.publisher });
+  return res.json({
+    ok: true,
+    signedIn: true,
+    stars: own?.stars ?? null,
+    publisher: who.publisher,
+  });
 });
 
 /** Sets the reader's stars, one to five, and answers the entry's rating. */

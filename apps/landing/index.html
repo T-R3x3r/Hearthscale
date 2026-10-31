@@ -51,38 +51,6 @@
     <script>
       document.documentElement.classList.add('js');
     </script>
-    <script type="application/ld+json">
-      {
-        "@context": "https://schema.org",
-        "@graph": [
-          {
-            "@type": "Organization",
-            "@id": "https://hearthscale.com/#organization",
-            "name": "Hearthscale",
-            "url": "https://hearthscale.com/",
-            "logo": "https://hearthscale.com/apple-touch-icon.png"
-          },
-          {
-            "@type": "WebSite",
-            "@id": "https://hearthscale.com/#website",
-            "url": "https://hearthscale.com/",
-            "name": "Hearthscale",
-            "publisher": { "@id": "https://hearthscale.com/#organization" }
-          },
-          {
-            "@type": "SoftwareApplication",
-            "@id": "https://hearthscale.com/#app",
-            "name": "Hearthscale",
-            "url": "https://hearthscale.com/",
-            "description": "The local AI platform, built for everyone, not just developers. Text, voice, image and music models. Free, private, no setup needed.",
-            "applicationCategory": "UtilitiesApplication",
-            "operatingSystem": "Windows, Linux",
-            "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
-            "publisher": { "@id": "https://hearthscale.com/#organization" }
-          }
-        ]
-      }
-    </script>
   </head>
   <body>
     <div id="root"></div>
@@ -103,6 +71,7 @@
               : 'light';
         root.dataset.theme = scheme;
         root.querySelectorAll('img[data-src-light]').forEach(function (shot) {
+          shot.srcset = scheme === 'light' ? shot.dataset.srcsetLight : shot.dataset.srcsetDark;
           shot.src = scheme === 'light' ? shot.dataset.srcLight : shot.dataset.srcDark;
         });
         var ua = navigator.userAgent;

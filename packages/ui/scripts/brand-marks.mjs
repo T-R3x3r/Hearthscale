@@ -4,8 +4,11 @@
  * declares. A `lobe:<file>` entry is read from `@lobehub/icons-static-svg`
  * (MIT), a `simple:<slug>` entry from `simple-icons` (CC0), and a
  * `file:<name>` entry from `brand/<name>.svg`, a mark vendored whole with its
- * own viewBox and its notice in `THIRD-PARTY-NOTICES.md`. A brand is added by
- * naming it in both tables and running this script.
+ * own viewBox and its notice in `THIRD-PARTY-NOTICES.md`. An `image:<name>`
+ * entry is such a vendored mark too large to repeat inline on every page
+ * that shows it: it is named in `BRAND_FILES` instead, and
+ * `src/brand-files.css`, also written here, draws it from its file. A brand
+ * is added by naming it in both tables and running this script.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { format, resolveConfig } from 'prettier';
@@ -24,6 +27,7 @@ const LOBE = join(
 const simple = createRequire(import.meta.url)('simple-icons');
 const BRAND = join(ROOT, 'brand');
 const OUT = join(ROOT, 'src/brand-svg.ts');
+const CSS = join(ROOT, 'src/brand-files.css');
 
 /** Where each brand's logo is read from. */
 const SOURCES = {
@@ -86,7 +90,7 @@ const SOURCES = {
   vercel: 'simple:vercel',
   sentry: 'simple:sentry',
   apple: 'simple:apple',
-  linux: 'file:linux-tux',
+  linux: 'image:linux-tux',
   windows: 'file:windows-tile',
 };
 
@@ -95,8 +99,9 @@ const entries = Object.entries(SOURCES).map(([brand, source]) => {
   return { brand, kind, name };
 });
 
-/** The `<svg>` for one brand: its root attributes and inner markup, with
- *  the title and the sizing of the source stripped, at 100% of its box. */
+/** The `<svg>` for one brand drawn inline: its root attributes and inner
+ *  markup, with the title and the sizing of the source stripped, at 100%
+ *  of its box. */
 function markup({ kind, name }) {
   if (kind === 'file') {
     const svg = readFileSync(join(BRAND, `${name}.svg`), 'utf8');
@@ -134,26 +139,53 @@ function markup({ kind, name }) {
 /** A single-quoted string literal, as the formatter writes them. */
 const quote = (text) => `'${text.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
 
-const lines = entries.map(
-  (e) => `  ${e.brand.includes('-') ? `'${e.brand}'` : e.brand}: ${quote(markup(e))},`,
-);
+const files = entries.filter((e) => e.kind === 'image');
+for (const { name } of files) {
+  if (!/<svg[^>]* viewBox="[^"]*"/.test(readFileSync(join(BRAND, `${name}.svg`), 'utf8'))) {
+    throw new Error(`no svg root with a viewBox in ${name}.svg`);
+  }
+}
+const lines = entries
+  .filter((e) => e.kind !== 'image')
+  .map((e) => `  ${e.brand.includes('-') ? `'${e.brand}'` : e.brand}: ${quote(markup(e))},`);
 
 writeFileSync(
   OUT,
   await format(
     `/**
  * The logo of every brand \`brand-marks.tsx\` names, as the markup of one
- * SVG. Written by \`scripts/brand-marks.mjs\` from the
- * \`@lobehub/icons-static-svg\` (MIT) and \`simple-icons\` (CC0) packages and
- * the files under \`brand/\`; not edited by hand.
+ * SVG, from the \`@lobehub/icons-static-svg\` (MIT) and \`simple-icons\`
+ * (CC0) packages; the brands of the files under \`brand/\` are named in
+ * \`BRAND_FILES\`, and \`brand-files.css\` draws them. Written by
+ * \`scripts/brand-marks.mjs\`; not edited by hand.
  */
 import type { Brand } from './brand-marks.js';
 
-export const BRAND_SVG: Record<Brand, string> = {
+export const BRAND_FILES = [${files.map((e) => quote(e.brand)).join(', ')}] as const;
+
+export const BRAND_SVG: Record<Exclude<Brand, (typeof BRAND_FILES)[number]>, string> = {
 ${lines.join('\n')}
 };
 `,
     { ...(await resolveConfig(OUT)), filepath: OUT },
   ),
 );
-console.log(`brand-svg.ts: ${entries.length} brands`);
+writeFileSync(
+  CSS,
+  await format(
+    `/* The marks of the brands in \`BRAND_FILES\`, each drawn from its file
+   under \`brand/\`, which the build copies beside the stylesheet. Written by
+   \`scripts/brand-marks.mjs\`; not edited by hand. */
+${files
+  .map(
+    (e) =>
+      `.hs-brand-mark[data-brand='${e.brand}'] {\n  background: url('./brand/${e.name}.svg') center / contain no-repeat;\n}`,
+  )
+  .join('\n')}
+`,
+    { ...(await resolveConfig(CSS)), filepath: CSS },
+  ),
+);
+console.log(
+  `brand-svg.ts: ${lines.length} brands inline; brand-files.css: ${files.length} drawn from files`,
+);

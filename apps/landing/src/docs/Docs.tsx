@@ -32,7 +32,8 @@ import {
   type MenuAnchor,
 } from '@hearthscale/ui';
 import { markdownTwin } from '@hearthscale/ui/docs';
-import { pages, roots } from 'virtual:hearthscale-docs';
+import { pages, pictures, roots } from 'virtual:hearthscale-docs';
+import { pictureSet } from '../pictures.ts';
 import type { DocsNode, DocsPage, DocsRoot } from './model.ts';
 
 type Scheme = 'light' | 'dark';
@@ -49,6 +50,19 @@ export function docsPageAt(pathname: string): DocsPage | undefined {
 export function docsTitle(pathname: string): string {
   const page = docsPageAt(pathname);
   return page ? `${page.title} - Hearthscale Docs` : 'Docs - Hearthscale';
+}
+
+/** A picture's size and smaller sources, at the width of the page's column. */
+function sourcesOf(src: string) {
+  const size = pictures[src];
+  if (!size) return undefined;
+  const [width, height] = size;
+  return {
+    width,
+    height,
+    srcSet: pictureSet(src, width),
+    sizes: '(max-width: 860px) calc(100vw - 32px), 836px',
+  };
 }
 
 const PROMPT = (url: string) => `Read ${url}, I want to ask questions about it.`;
@@ -304,7 +318,12 @@ export function Docs({
           <h1 className="docs-title">{current.title}</h1>
           <p className="docs-description">{current.description}</p>
           <Actions page={current} />
-          <DocsMarkdown key={current.slug} source={current.body} onNavigate={go} />
+          <DocsMarkdown
+            key={current.slug}
+            source={current.body}
+            onNavigate={go}
+            sourcesOf={sourcesOf}
+          />
           <div className="docs-foot">
             <DocsUpdated date={current.lastModified} />
             <Feedback key={current.slug} path={current.path} />
