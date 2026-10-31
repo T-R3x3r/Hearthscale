@@ -107,10 +107,9 @@ person's decision or on a step outside the repository.
 - **A library row's source.** A library row names no repository or file,
   so an introduction card offers Download for a Hugging Face file the
   Server already holds; the press installs nothing new.
-- **The labels of Hugging Face installs.** A model installed from Hugging
-  Face takes its label from the repository's name in lower case ("sd
-  turbo", "stable diffusion v1 5"), and a picker lists a catalogue card
-  beside an installed copy of the same model.
+- **A catalogue card beside its installed copy.** A picker lists a
+  catalogue card beside a copy of the same model installed from Hugging
+  Face.
 - **The progress of a long chat request.** A completion that waits behind
   other work, or runs long on a model half on the CPU, gives the app no
   queue position and no progress to show.

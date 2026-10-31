@@ -320,8 +320,13 @@ pub fn label(record: &ModelRecord, library: &[ModelRecord], curated: &[String]) 
     }
 }
 
-/// A model's name without a trailing segment that names its file format,
-/// words split on dashes and underscores.
+/// A model's name as people write it, from a repository's or a file's:
+/// without a trailing segment that names its file format, words split on
+/// dashes and underscores, a word of lower-case letters capitalised, one
+/// of two letters in capitals, a size such as `12b`, `a3b` or `e4b` in
+/// capitals, the instruction-tuned mark `it` after the first word left
+/// out, and a first word the next one repeats, as a publisher's prefix
+/// does, left out.
 pub fn bare_name(name: &str, format: &str) -> String {
     let suffix = format!("-{format}").to_lowercase();
     let bare: String = if name.to_lowercase().ends_with(&suffix) {
@@ -330,20 +335,46 @@ pub fn bare_name(name: &str, format: &str) -> String {
     } else {
         name.to_owned()
     };
-    let mut name = String::with_capacity(bare.len());
-    let mut joined = false;
-    for c in bare.chars() {
-        if c == '-' || c == '_' {
-            if !joined {
-                name.push(' ');
-                joined = true;
-            }
-        } else {
-            name.push(c);
-            joined = false;
-        }
+    let words: Vec<&str> = bare
+        .split(['-', '_', ' '])
+        .filter(|word| !word.is_empty())
+        .collect();
+    words
+        .iter()
+        .enumerate()
+        .filter(|&(index, word)| {
+            let repeated = index == 0
+                && words.get(1).is_some_and(|next| {
+                    next.len() > word.len() && next.to_lowercase().starts_with(&word.to_lowercase())
+                });
+            !repeated && !(index > 0 && word.eq_ignore_ascii_case("it"))
+        })
+        .map(|(_, word)| written(word))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// One word of a model's name as people write it.
+fn written(word: &str) -> String {
+    let lower = word.to_ascii_lowercase();
+    let count = lower.strip_prefix(['a', 'e']).unwrap_or(lower.as_str());
+    let size = count
+        .strip_suffix(['b', 'm', 'k'])
+        .is_some_and(|number| !number.is_empty() && number.parse::<f64>().is_ok());
+    if size {
+        return word.to_ascii_uppercase();
     }
-    name.trim().to_string()
+    if !word.chars().all(|ch| ch.is_ascii_lowercase()) {
+        return word.to_owned();
+    }
+    if word.len() <= 2 {
+        return word.to_ascii_uppercase();
+    }
+    let mut chars = word.chars();
+    chars
+        .next()
+        .map(|first| first.to_ascii_uppercase().to_string() + chars.as_str())
+        .unwrap_or_default()
 }
 
 /// Auxiliary weights a target model's speculative decoding uses; never a
