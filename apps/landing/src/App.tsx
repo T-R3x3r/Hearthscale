@@ -948,7 +948,7 @@ export const HOME_FAQ: Question[] = [
   {
     question: 'Is Hearthscale secure?',
     answer:
-      'Yes. When one computer uses the models of another, the connection is end-to-end encrypted with iroh, the open-source network library Hearthscale uses, so only those two computers can read it, even through a relay. Each computer has its own key, and a Server accepts only the computers you approve. It sends back model output only, never access to its files, commands or credentials.',
+      'Yes. Hearthscale Server is the part of Hearthscale that runs AI models. It can run on the computer you work on, or on a more powerful one, such as a PC with a strong graphics card, that your other computers connect to. When both are on the same computer, the connection never leaves it. Between computers, it is end-to-end encrypted with iroh, the open-source network library Hearthscale uses, so only those two computers can read it, even when it travels through a relay on the internet. Each computer has its own key, and the Server accepts only the computers you approve. It sends back the model’s answers only, never access to its files, commands or credentials.',
   },
   {
     question: 'What do I need to run it?',
