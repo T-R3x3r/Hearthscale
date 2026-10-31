@@ -383,6 +383,15 @@ fn classify(engine: &str, tag: &str, name: &str) -> Option<(&'static str, &'stat
                 "arm64" => "arm64",
                 _ => return None,
             };
+            // A Windows or Linux x64 CPU or Vulkan build other than the
+            // portable one is compiled for the processor of the machine that
+            // built it, and stops with an illegal instruction on many others.
+            // A CUDA build picks its processor code when it starts.
+            let backend = match (platform, arch, backend.strip_suffix("-portable")) {
+                ("win32" | "linux", "x64", Some(portable)) => portable,
+                ("win32" | "linux", "x64", None) if !backend.starts_with("cuda") => return None,
+                _ => backend,
+            };
             if !matches!(backend, "cpu" | "vulkan" | "metal")
                 && !backend.strip_prefix("cuda").is_some_and(version)
             {

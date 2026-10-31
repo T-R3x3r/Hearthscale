@@ -568,12 +568,12 @@
       "formats": ["gguf"],
       "roles": ["music", "separation"],
       "default": true,
-      "path": "audio.cpp-v0.9.3-win32-x64-vulkan",
+      "path": "audio.cpp-v0.9.3-win32-x64-vulkan-portable",
       "assets": [
         {
-          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.3/audio-v0.9.3-bin-windows-x64-vulkan.zip",
-          "sha256": "d1741e16154f99ef96382a36d5e89ccf12fd4fda6ec7dcdcdbd122d82f525c11",
-          "bytes": 82301824
+          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.3/audio-v0.9.3-bin-windows-x64-vulkan-portable.zip",
+          "sha256": "51f8d8ce6cc7789bc9dc3d15f35e05f143aaf2ce1cbecc525a4104bcdde82a42",
+          "bytes": 82088153
         }
       ],
       "shape": "job"
@@ -626,12 +626,12 @@
       "formats": ["gguf"],
       "roles": ["music", "separation"],
       "default": false,
-      "path": "audio.cpp-v0.9.3-win32-x64-cpu",
+      "path": "audio.cpp-v0.9.3-win32-x64-cpu-portable",
       "assets": [
         {
-          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.3/audio-v0.9.3-bin-windows-x64-cpu.zip",
-          "sha256": "3ac66f46395b4e92e4f3bb68b200f0032310bd9922f12d97f10ccdadb02dee4b",
-          "bytes": 30547092
+          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.3/audio-v0.9.3-bin-windows-x64-cpu-portable.zip",
+          "sha256": "f5fa4662b7ec323dbe31d37e224e46159b064836a9005da384551a5248771eeb",
+          "bytes": 30409504
         }
       ],
       "shape": "job"
@@ -678,12 +678,12 @@
       "formats": ["gguf"],
       "roles": ["music", "separation"],
       "default": true,
-      "path": "audio.cpp-v0.9.3-linux-x64-vulkan",
+      "path": "audio.cpp-v0.9.3-linux-x64-vulkan-portable",
       "assets": [
         {
-          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.3/audio-v0.9.3-bin-ubuntu-x64-vulkan.tar.gz",
-          "sha256": "cc824c5446d3dc26f582f6abe94f699812893991503e758110c579d6fe0d93d8",
-          "bytes": 99054053
+          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.3/audio-v0.9.3-bin-ubuntu-x64-vulkan-portable.tar.gz",
+          "sha256": "10ac6b5cb72bc9266e5a600407dbcc2a3eaf87139a3e01c064bf3035d11f81b8",
+          "bytes": 77051422
         }
       ],
       "shape": "job"
@@ -704,12 +704,12 @@
       "formats": ["gguf"],
       "roles": ["music", "separation"],
       "default": false,
-      "path": "audio.cpp-v0.9.3-linux-x64-cpu",
+      "path": "audio.cpp-v0.9.3-linux-x64-cpu-portable",
       "assets": [
         {
-          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.3/audio-v0.9.3-bin-ubuntu-x64-cpu.tar.gz",
-          "sha256": "98d06ba2a5e522f06aec7397c926691c4698137e7649c2436f16f3232320d79b",
-          "bytes": 57691455
+          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.3/audio-v0.9.3-bin-ubuntu-x64-cpu-portable.tar.gz",
+          "sha256": "02156f7a7bd9924902cec26be35087d3806c7e348be344b1ec28cac0c1af3929",
+          "bytes": 63289061
         }
       ],
       "shape": "job"
