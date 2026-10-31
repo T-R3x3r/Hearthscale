@@ -680,12 +680,12 @@ export function Account() {
     );
   }
   return (
-    <section className="site-wrap site-signin site-reveal">
-      <div className="site-reveal-item">
+    <section className="site-wrap site-signin">
+      <div>
         <Mark width={72} height={56} />
       </div>
-      <h1 className="site-tier-title site-reveal-item">{title}</h1>
-      <div className="site-signin-body site-reveal-item">
+      <h1 className="site-tier-title">{title}</h1>
+      <div className="site-signin-body">
         {body}
         {error && (
           <p className="site-form-error" role="alert">
