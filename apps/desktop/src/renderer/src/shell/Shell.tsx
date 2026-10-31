@@ -44,10 +44,10 @@ import { useWorkspace } from './workspace/useWorkspace.ts';
 export function Shell() {
   const platform = usePlatform();
   useCurrentCommands(platform.apps);
-  const walk = useWalk(platform.apps);
   const frame = useFrame();
   const menus = useMenus();
   const workspace = useWorkspace({ platform });
+  const walk = useWalk(platform.apps, workspace.state);
   const pages = usePages({ platform, workspace });
   const sessions = useSessions({ platform, menus, workspace });
   const memory = useMemory({ platform, sessions, workspace });

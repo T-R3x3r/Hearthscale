@@ -340,7 +340,7 @@ export function AppPage({
           <InfoRow
             id="introduction"
             title="Show introduction"
-            sub="The cards this app shows when it is first enabled."
+            sub="The cards this app shows when it is first opened."
             value={<Button onClick={onIntroduction}>Show</Button>}
           />
         )}

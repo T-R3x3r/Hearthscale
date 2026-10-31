@@ -1,12 +1,13 @@
 /**
  * The walkthrough on screen: the client's own first run, then the
- * introduction of an enabled app; and the tour of the window, which the
- * first run's end starts and Settings starts again.
+ * introduction of an enabled app the person opened; and the tour of the
+ * window, which the first run's end starts and Settings starts again.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { AppRecord } from '@hearthscale/contract';
 import { Tour, type TourStop } from '@hearthscale/ui';
 import { useShell } from '../context.ts';
+import { shownTiles, type WorkspaceState } from '../workspace/model.ts';
 import { AppOnboarding, ClientOnboarding } from './Onboarding.tsx';
 
 /** The stops of the tour, in the order a first conversation meets them. */
@@ -38,7 +39,7 @@ const TOUR: TourStop[] = [
   },
 ];
 
-export function useWalk(apps: AppRecord[]) {
+export function useWalk(apps: AppRecord[], workspace: WorkspaceState) {
   /** The walkthrough on screen, and nothing else while one is: the
    *  client's own first run until this install has finished it, then an
    *  app's introduction. */
@@ -46,24 +47,35 @@ export function useWalk(apps: AppRecord[]) {
     window.hearthscale.onboardingSeen().client === true ? null : { app: null },
   );
   /** An app whose introduction was closed before its end: it is offered
-   *  again at the next start, not again in this one. */
+   *  again when the person opens the app after the next start, not again
+   *  in this one. */
   const introDismissed = useRef(new Set<string>());
-  // An enabled app's introduction, from the catalogue as it stands, and a
-  // version the manifest raises shows the new one. The client's own first
+  /** The apps with a surface in front of a tile on screen, as one key. */
+  const opened = shownTiles(workspace)
+    .flatMap((tile) => {
+      const tab = workspace.tabs[tile.active];
+      return tab?.kind === 'app' || tab?.kind === 'surface' ? [tab.app] : [];
+    })
+    .sort()
+    .join(' ');
+  // An enabled app's introduction shows when the person opens the app, and
+  // a version the manifest raises shows the new one. The client's own first
   // run comes first, finished or closed, and one walkthrough is on screen
   // at a time.
   useEffect(() => {
     if (walk) return;
     const seen = window.hearthscale.onboardingSeen();
+    const shown = opened.split(' ');
     const app = apps.find(
       (a) =>
         a.state === 'enabled' &&
+        shown.includes(a.id) &&
         a.manifest.onboarding !== undefined &&
         !introDismissed.current.has(a.id) &&
         Number(seen[a.id] ?? -1) < a.manifest.onboarding.version,
     );
     if (app) setWalk({ app: app.id });
-  }, [apps, walk]);
+  }, [apps, walk, opened]);
   const closeWalk = () => {
     if (walk?.app) introDismissed.current.add(walk.app);
     setWalk(null);

@@ -236,10 +236,11 @@ Hearthscale handles PDF itself and ignores `.pdf` claims.
 
 ## Introduce the app (`onboarding`) {#onboarding}
 
-Cards appear after enablement. They show after Hearthscale's own welcome, once
-the user finishes or closes it. **Done** saves their version; increase it to
-show them again. Unfinished cards reappear at startup. Users can reopen them
-with **Show introduction** in the app's settings. To word the cards, see
+Cards appear the first time the user opens the enabled app. They show after
+Hearthscale's own welcome, once the user finishes or closes it. **Done** saves
+their version; increase it to show them again. Unfinished cards reappear the
+next time the user opens the app after a restart. Users can reopen them with
+**Show introduction** in the app's settings. To word the cards, see
 [The introduction](/docs/developers/views/design#introduction).
 
 | Field     | Value                                                                                    |
