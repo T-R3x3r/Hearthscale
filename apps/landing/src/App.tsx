@@ -457,7 +457,7 @@ const SLIDES: Slide[] = [
       { brand: 'google', name: 'Gemma 4' },
       ' included.',
     ],
-    alt: 'Ash after it wrote an opening-day checklist from the files in a folder, beside its projects and conversations',
+    alt: 'Ash with an opening-day checklist it made from the notes in the Café opening folder, beside its projects and conversations',
   },
   {
     name: 'side-by-side',
@@ -718,10 +718,10 @@ function Rows({ scheme }: { scheme: Scheme }) {
             shot={{
               name: 'asks',
               width: 1636,
-              height: 638,
-              alt: 'A request on the composer: the sandbox holds a command of Ash that wants to reach pypi.org, pip install markdown-pdf, with the answers Not now and Allow',
+              height: 1270,
+              alt: 'Ash asked to turn the menu into a PDF: the sandbox holds its command, which wants to reach pypi.org to install reportlab, with the answers Not now and Allow',
             }}
-            place={{ x: '9%', y: '30%', w: '128%' }}
+            place={{ x: '9%', y: '12%', w: '128%' }}
           />
         }
       >
