@@ -186,10 +186,12 @@ fn transient(error: &anyhow::Error) -> bool {
     error.chain().any(|cause| {
         cause.is::<tokio::time::error::Elapsed>()
             || cause.downcast_ref::<reqwest::Error>().is_some_and(|error| {
+                // A body cut short reaches the stream as a decode error.
                 error.is_timeout()
                     || error.is_connect()
                     || error.is_request()
                     || error.is_body()
+                    || error.is_decode()
                     || error.status().is_some_and(|status| {
                         status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS
                     })

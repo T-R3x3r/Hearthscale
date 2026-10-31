@@ -531,7 +531,8 @@ impl CompanionOption {
 }
 
 /// Every file of a repository a companion role could be filled from, the
-/// ones whose names fit the role first.
+/// ones whose names fit the role first, without the files whose checksums
+/// the Hub hides.
 pub async fn companion_files(
     http: &reqwest::Client,
     reach: Reach,
@@ -541,7 +542,7 @@ pub async fn companion_files(
     let (_, entries) = listing(http, reach, repo).await?;
     let mut files: Vec<(bool, CompanionOption)> = entries
         .iter()
-        .filter(|entry| fills(role, &entry.path))
+        .filter(|entry| !hidden(entry) && fills(role, &entry.path))
         .map(|entry| {
             (
                 suits(role, name_of(&entry.path)),
