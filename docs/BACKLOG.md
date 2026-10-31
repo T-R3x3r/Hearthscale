@@ -1,8 +1,8 @@
 # Backlog
 
 What is not built, one entry each, in the order to build it: first what is
-unsafe or wrong in what ships, then what a release needs, then the
-foundations still planned. The last two sections wait on a person's
+unsafe or wrong in what ships, then the platforms no release builds, then
+the foundations still planned. The last two sections wait on a person's
 decision or on a step outside the repository.
 
 ## Safety
@@ -64,7 +64,7 @@ decision or on a step outside the repository.
   2 MiB at the same time, the parts of the losing write stay in the app
   store, because the store's `set` does not answer the value it replaced.
 
-## The release
+## Other platforms
 
 - **ARM Linux.** No runtime of the engine set has a linux-arm64 build, and
   no leg of `release.yml` builds `hearthd` for ARM Linux.
@@ -108,8 +108,6 @@ decision or on a step outside the repository.
 - **Google and Microsoft accounts.** Each needs Hearthscale's own OAuth
   client, which a person registers in Google Cloud and in Microsoft Entra.
   Gmail's scopes add a yearly security assessment.
-- **Google sign-in on the apex.** The OAuth client's redirect URI for
-  `hearthscale.com` and a verified consent screen are not confirmed.
 - **The GitHub connector.** The device flow is written. It needs a
   registered GitHub App with repository, issue and pull-request permissions.
 - **Windows code signing.** Nothing signs the installers, the client package
@@ -129,9 +127,6 @@ decision or on a step outside the repository.
 - **A second machine.** Pairing, proxying, remote plan approval and rooms are
   tested only on one machine.
 - **Cloud models.** No real OpenAI-compatible API key has been tried.
-- **The live deploy.** The site and the api of `main` are not deployed. The
-  live api answers 404 to the usage events and weekly reports of 0.2.0, and
-  a 0.2.0 that signs in shows "Your computers are not available right now."
 - **A signed DPA with PostHog.** The privacy policy names PostHog Cloud EU as
   processor, and no Art. 28 GDPR agreement is signed (`posthog.com/dpa`).
 - **The controller's identity and the legal notice.** The privacy policy
