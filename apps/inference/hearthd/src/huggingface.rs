@@ -1501,6 +1501,15 @@ fn verifiable(entry: &Entry) -> bool {
         && entry.oid.bytes().all(|byte| byte.is_ascii_hexdigit()))
 }
 
+/// Whether the Hub hid a stored file's checksum, which it does for every
+/// file of a gated repository the caller has no access to.
+fn hidden(entry: &Entry) -> bool {
+    entry
+        .lfs
+        .as_ref()
+        .is_some_and(|lfs| !lfs.oid.bytes().all(|byte| byte.is_ascii_hexdigit()))
+}
+
 async fn asset_sha256(
     http: &reqwest::Client,
     reach: Reach,
@@ -2100,7 +2109,9 @@ async fn family(http: &reqwest::Client, reach: Reach, repo: &str, tags: &[String
 }
 
 /// The files of the family that fill each of the roles, in the family's
-/// order, with verifiable files first within a repository.
+/// order, with verifiable files first within a repository. A file whose
+/// checksum the Hub hides, as it does in a gated repository this caller
+/// cannot read, is left out.
 async fn companion_options(
     http: &reqwest::Client,
     reach: Reach,
@@ -2123,7 +2134,9 @@ async fn companion_options(
         for role in roles {
             let mut found: Vec<CompanionOption> = entries
                 .iter()
-                .filter(|entry| fills(role, &entry.path) && suits(role, name_of(&entry.path)))
+                .filter(|entry| {
+                    !hidden(entry) && fills(role, &entry.path) && suits(role, name_of(&entry.path))
+                })
                 .map(|entry| CompanionOption::new(member, entry))
                 .collect();
             found.sort_by_key(|option| (!option.verifiable, option.path.clone()));
