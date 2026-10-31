@@ -1,6 +1,6 @@
 {
   "name": "@hearthscale/desktop",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": "Hearthscale",
   "private": true,
   "type": "module",
