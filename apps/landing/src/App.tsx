@@ -467,7 +467,7 @@ const SLIDES: Slide[] = [
       { brand: 'qwen', name: 'Qwen3.5' },
       '.',
     ],
-    alt: 'Ash and the Browser side by side: Ash says where pastel de nata comes from and what it takes to bake, from the Wikipedia page the Browser beside it shows',
+    alt: 'Ash and the Browser side by side: asked "where are these from? could I make them at home?", Ash answers from the Wikipedia page on pastel de nata that the Browser beside it shows',
   },
 ];
 
