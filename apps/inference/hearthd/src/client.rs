@@ -65,7 +65,7 @@ async fn loopback_request(
     path: &str,
     body: serde_json::Value,
 ) -> Result<impl futures_util::Stream<Item = Result<Bytes>>> {
-    let client = reqwest::Client::new();
+    let client = reqwest::Client::builder().no_proxy().build()?;
     let url = format!("http://127.0.0.1:{LOOPBACK_PORT}{path}");
     let req = match method {
         "GET" => client.get(url),

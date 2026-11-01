@@ -14,7 +14,11 @@ tools.
 
 `engine-set.json` names one runtime family per major model type, the GitHub
 repository each family's releases come from, and one row per host with the
-asset, its SHA-256 and its shape. Refresh reads each family's upstream and
+asset, its SHA-256 and its shape. A family's rows of one host that are
+`default` are in order of preference: a Windows or Linux x64 family lists
+its Vulkan build, then its CPU build. Only the engine set names defaults; a
+catalogue row and a record that no engine set row is are never one.
+Refresh reads each family's upstream and
 the forks the user added on the family's card (`engines.rs`); a fork is one
 more source of builds, read with the family's release layout and listed in
 the family's dropdown with its source. Installs verify the digest, unpack
@@ -32,7 +36,10 @@ folder and takes the row's name. A record of a native family that no row
 lists takes the name its first release asset reads as in the family's
 release layout (`runtime_catalog::release_name`), as discovery would name
 it. The selection, `wanted` and the plans that named a record follow it
-(`plans::follow_renames`). Of two records of one build, the copy whose
+(`plans::follow_renames`). A record under the name and tag of an engine
+set row of its own repository whose assets differ is an earlier build of
+that row: its folder is removed, and the row, which the selection still
+names, is fetched at start. Of two records of one build, the copy whose
 program is on disk is kept, the selected one first, and the other folder
 removed. Load and every refresh leave out a row whose name or assets a
 listed row has (`add_rows`), so a build is listed once. An installed
@@ -42,8 +49,41 @@ path is a safe segment, and a selection of it dropped. A family with no
 selection takes the build on its disk, the newest by tag where several
 are; only where the record was not read (a first boot, or an
 `engines.json` that does not parse) does a family with nothing on disk
-take the release's default, and the forks the catalogue lists builds of
+take its first default, and the forks the catalogue lists builds of
 are known again.
+
+A first boot fetches each family's selected default, the server families'
+first, and a server family's router starts as soon as its own build is on
+disk, so chat does not wait for a download of another family that is
+slow or fails; a row a request or a plan installs is left to it. Where
+two surveys find a selected default cannot run here (a Vulkan llama.cpp
+build that lists no Vulkan device, a Vulkan audio.cpp or NeMo-Speech.cpp
+program that does not load without `vulkan-1.dll`), the same update that
+stores the survey moves the family to its next default, so
+`GET /local/engines` never shows a selected build that cannot run while
+a later default is still to be tried; the build is removed and the boot
+fetches the next one. A survey that did not finish
+(`ErrorSurveyingHardware`: a probe that timed out or could not start, as
+under an antivirus lock) moves nothing. Only the first boot moves a
+selection: a build a request, a plan or an update installs stays
+selected where it cannot run, and its row says why, as does the row of
+a family on its last default. A family with no selection that needs a
+build takes its first default that no survey found unusable.
+stable-diffusion.cpp's Vulkan build needs no Vulkan device: with none,
+it runs on the CPU.
+
+On Windows, every program of a build but the managed Python runtime's
+runs in the UTF-8 code page (`code_page.rs`): an `application` element
+that declares `activeCodePage` is added to its embedded manifest in
+staging, as the build is installed or updated, and a build in place is
+never rewritten. Without it, whisper.cpp, sherpa-onnx and NeMo-Speech.cpp
+read their command line and paths in the ANSI code page, so they fail
+under a profile whose name has letters such as é or 田, and sherpa-onnx
+speaks "Grüße" as "Gr??e". A program that declares a code page already
+(llama.cpp, audio.cpp) is left as it is, and so is one with bytes past
+its last section, a signature or appended data, which a rewrite of its
+resources would drop. A manifest with an `application` element of its
+own, or no closing `</assembly>`, is left too, with a log line.
 
 One build per family is on disk: the selected build, and a build a plan
 that waits for a decision or installs names (`PlanState::holds_build`).
@@ -97,7 +137,12 @@ Server gives it. sherpa-onnx stays on the newest v1.x: v2.0.0 removed its
 espeak-ng text front end and ignores `--vits-data-dir` and
 `--kokoro-data-dir`, so a voice that reads its text through the
 `espeak-ng-data` it carries speaks nothing right, and v2 takes only a
-lexicon file or phonemes made outside it.
+lexicon file or phonemes made outside it. Its Windows builds are the MT
+ones, which link the C++ runtime in and load only system libraries; an
+MD build needs the Visual C++ runtime installed. Before an x64 CPU or
+Vulkan build is pinned, its programs and libraries are scanned for
+AVX-512 instructions: only a `ggml-cpu-*` variant, which ggml picks for
+the processor at run time, may hold them.
 
 The selected build reads every present model of its family with its fit
 tool (`reads.rs`): at start, after each change of the library or the
@@ -367,7 +412,7 @@ Server's id, so a platform knows which Server a model runs on. While the
 switch is on, the Server records the usage events of
 `packages/contract/src/telemetry.ts`: `server_installed` and
 `server_updated` when the record is read, `server_started` once the
-default runtimes are in (their survey names the graphics devices), a
+text engine's fetch has ended (its survey names the graphics devices), a
 download's and a load's end where they end (a load also where the broker
 refuses it), `model_usage` per model and origin every hour and at quit,
 and `runtime_failed` for a router that does not start or ends on its own
@@ -485,6 +530,13 @@ interactive job. The local
 plane (`/local/*`) is loopback only and needs the install token: runtimes,
 plans, settings, grants, account linking, logs. `diagnostics.rs` keeps a
 1,000-event buffer beside the rotating file log, redacted by default.
+
+`reqwest::Client::new()` reads the manual proxy of Windows' Internet
+settings and sends calls to 127.0.0.1 to it, so every client of a
+loopback address is built with `.no_proxy()`: `AppState::loopback` for
+the routers and resident engines, and `client.rs` for the command
+line's and the shell's calls to the daemon. Calls to the internet
+(`AppState::http`) go through the proxy Windows names.
 
 ## The command line
 

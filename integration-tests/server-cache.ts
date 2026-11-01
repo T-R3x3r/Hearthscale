@@ -150,8 +150,20 @@ async function defaults(server: Server): Promise<RuntimeRow[]> {
     HOUR,
   );
   const runtimes = await server.runtimes();
+  // A family lists its defaults in the order it prefers them; this computer
+  // runs the first.
   const rows = runtimes.engines.filter(
-    (r) => r.default && r.platform === host.platform && r.cpu.arch === host.arch,
+    (r, at, all) =>
+      r.default &&
+      r.platform === host.platform &&
+      r.cpu.arch === host.arch &&
+      all.findIndex(
+        (o) =>
+          o.engine === r.engine &&
+          o.default &&
+          o.platform === host.platform &&
+          o.cpu.arch === host.arch,
+      ) === at,
   );
   for (const row of rows) {
     if (runtimes.selected[row.engine] !== selection(row)) {

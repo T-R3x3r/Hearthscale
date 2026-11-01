@@ -879,7 +879,7 @@ async fn chat(
     };
 
     let upstream = state
-        .http
+        .loopback
         .post(url)
         .header("content-type", "application/json")
         .header("authorization", bearer)

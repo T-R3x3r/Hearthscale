@@ -7,6 +7,8 @@ pub mod audio;
 pub mod audiocpp;
 pub mod client;
 pub mod clock;
+#[cfg(windows)]
+pub mod code_page;
 pub mod contract;
 pub mod daemon;
 pub mod diagnostics;

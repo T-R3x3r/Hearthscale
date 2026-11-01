@@ -260,7 +260,7 @@ async fn upstream(
     state.note_surface(principal, kind, id);
     let (url, bearer) = state.router_target(&model.engine, path).await?;
     let response = state
-        .http
+        .loopback
         .post(url)
         .header("authorization", bearer)
         .json(&body)

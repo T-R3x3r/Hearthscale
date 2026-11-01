@@ -193,7 +193,12 @@ pub struct AppState {
     pub events: Events,
     /// The install's bearer token, which every loopback caller presents.
     pub token: String,
+    /// The client of the services on the internet, through the system's
+    /// proxy where one is set.
     pub http: reqwest::Client,
+    /// The client of the engines this Server runs on loopback, which no
+    /// proxy is asked to carry.
+    pub loopback: reqwest::Client,
     pub endpoint_id: iroh::EndpointId,
     /// Currently connected iroh peers, by endpoint id, with the
     /// connection each holds so a revoked grant can end it at once.
@@ -533,6 +538,7 @@ impl AppState {
             events,
             token,
             http: reqwest::Client::new(),
+            loopback: reqwest::Client::builder().no_proxy().build()?,
             endpoint_id: key.public(),
             peers: std::sync::Mutex::new(HashMap::new()),
             surfaces: std::sync::Mutex::new(HashMap::new()),
@@ -606,10 +612,19 @@ impl AppState {
 
     /// Downloads an engine row into the data root, with the progress on
     /// the row while it runs, and surveys it once every asset has landed;
-    /// a set `cancel` stops the download. The devices are read again when
-    /// the row is the selected text engine, so the recommendation follows.
-    /// Answers whether the row is on disk at the end.
-    pub async fn install_engine(self: &Arc<Self>, spec: EngineSpec, cancel: &AtomicBool) -> bool {
+    /// a set `cancel` stops the download. With `next_default`, a family's
+    /// selected default row that two surveys find cannot run here gives
+    /// its place to the family's next default in the same update that
+    /// stores the survey, and is removed as a build no family selects is.
+    /// The devices are read again when the row is the selected text
+    /// engine, so the recommendation follows. Answers whether the row is
+    /// on disk at the end.
+    pub async fn install_engine(
+        self: &Arc<Self>,
+        spec: EngineSpec,
+        cancel: &AtomicBool,
+        next_default: bool,
+    ) -> bool {
         let name = crate::engines::selection_name(&spec);
         {
             let mut engines = self.engines.lock().unwrap();
@@ -640,14 +655,17 @@ impl AppState {
             }
         })
         .await;
-        let survey = crate::engines::survey(&spec).await;
+        let mut survey = crate::engines::survey(&spec).await;
+        if next_default && crate::engines::cannot_run_here(survey.status.state) {
+            survey = crate::engines::survey(&spec).await;
+        }
         let installed = crate::engines::binary(&spec).exists();
         let installed_bytes = if installed {
             crate::engines::installed_bytes(&spec)
         } else {
             0
         };
-        {
+        let replaced = {
             let mut engines = self.engines.lock().unwrap();
             if let Some(row) = engines
                 .rows
@@ -657,11 +675,19 @@ impl AppState {
                 row.installing = None;
                 row.installed = installed;
                 row.installed_bytes = installed_bytes;
-                row.status = survey.status;
+                row.status = survey.status.clone();
                 row.supported_options = survey.options;
                 row.supported_values = survey.values;
                 row.checkpoint_spacing = survey.checkpoint_spacing;
                 row.install_error = result.as_ref().err().map(|e| format!("{e:#}"));
+            }
+            let replaced = next_default.then(|| engines.next_default(&name)).flatten();
+            if let Some(next) = &replaced {
+                tracing::warn!(
+                    "{name} cannot run here ({:?}); {} takes {next}",
+                    survey.status,
+                    spec.engine
+                );
             }
             if installed
                 && engines
@@ -673,15 +699,19 @@ impl AppState {
             if let Err(e) = engines.save() {
                 tracing::error!("Saving runtime installation failed: {e:#}");
             }
-        }
+            replaced.is_some()
+        };
         match result {
             Ok(()) => tracing::info!("engine {name} installed"),
             Err(e) => tracing::error!("engine {name} install failed: {e:#}"),
         }
+        if replaced {
+            self.retire(&name);
+        }
         self.events.control(ControlEvent::EngineState {
             engines: self.engine_states().await,
         });
-        installed
+        crate::engines::binary(&spec).exists()
     }
 
     pub fn touch(&self, id: &str, f: impl FnOnce(&mut Runtime)) {
@@ -1036,7 +1066,7 @@ impl AppState {
                 &exe,
                 &preset,
                 max_loaded,
-                self.http.clone(),
+                self.loopback.clone(),
                 self.events.control.clone(),
             )
             .await?;
@@ -1227,15 +1257,16 @@ impl AppState {
         }
     }
 
-    /// Starts the router of every server family that has a selected build;
-    /// a family that cannot start is logged and left to the next load.
+    /// Starts the router of every server family whose selected build is on
+    /// disk; a family that cannot start is logged and left to the next
+    /// load.
     pub async fn router_start_all(self: &Arc<Self>) {
         let kinds: Vec<String> = {
             let engines = self.engines.lock().unwrap();
             engines
                 .server_kinds()
                 .into_iter()
-                .filter(|kind| engines.selected_row(kind).is_some())
+                .filter(|kind| engines.selected_row(kind).is_some_and(|row| row.installed))
                 .collect()
         };
         for kind in kinds {
@@ -3706,7 +3737,7 @@ impl AppState {
         tokio::spawn(async move {
             match switch {
                 Some(cancel) => {
-                    let cancelled = if st.install_engine(spec.clone(), &cancel).await {
+                    let cancelled = if st.install_engine(spec.clone(), &cancel, false).await {
                         matches!(st.take_over(&spec, &cancel).await, Err(Ended::Cancelled))
                     } else {
                         cancel.load(Ordering::Relaxed)
@@ -3718,7 +3749,7 @@ impl AppState {
                 }
                 None => {
                     if st
-                        .install_engine(spec.clone(), &AtomicBool::new(false))
+                        .install_engine(spec.clone(), &AtomicBool::new(false), false)
                         .await
                         && st.adopt_runtime(&spec, false).await.is_ok()
                     {
@@ -3741,13 +3772,7 @@ impl AppState {
                 return Ok(());
             }
             engines
-                .rows
-                .iter()
-                .find(|row| {
-                    row.spec.engine == model.engine
-                        && row.spec.is_default
-                        && crate::engines::ensure_host(&row.spec).is_ok()
-                })
+                .default_row(&model.engine)
                 .map(|row| (row.spec.clone(), row.installed))
         };
         let Some((spec, installed)) = default else {

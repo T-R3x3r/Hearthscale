@@ -8,6 +8,8 @@
 //! over iroh the granted endpoint id is the principal and no token is
 //! sent, and only the contract plane is served there.
 
+use std::collections::BTreeSet;
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -20,6 +22,7 @@ use axum::Json;
 use serde_json::json;
 use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 
+use crate::engines::Shape;
 use crate::state::SharedState;
 use crate::{contract, engines, iroh_srv, library, paths, server, settings, state, token};
 
@@ -49,50 +52,62 @@ pub async fn start() -> Result<Daemon> {
         state.retire_unselected();
     }
     // What was started is finished. A first boot has no engine on disk:
-    // this machine's default rows are fetched into the data root first,
-    // and the server families start on them; a build asked for and cut off
-    // part way follows, and becomes its family's build unless a plan
-    // installs it. A model pull cut off part way resumes from the part
-    // files it left. `server_started` names the graphics devices the
-    // selected language runtime lists, so it waits for the default rows.
-    let pending = state.engines.lock().unwrap().pending();
-    let defaults_missing = pending.iter().any(|s| s.is_default);
-    if !defaults_missing {
-        state.router_start_all().await;
-        crate::telemetry::started(&state);
-    }
-    if !pending.is_empty() {
-        let st = state.clone();
-        tokio::spawn(async move {
-            let mut started = !defaults_missing;
-            for spec in pending {
-                let name = engines::selection_name(&spec);
-                if st
-                    .install_engine(spec.clone(), &std::sync::atomic::AtomicBool::new(false))
-                    .await
-                    && !st.held_by_plan(&name)
-                {
-                    // Where the build does not take over, its row says why.
-                    let _ = st.adopt_runtime(&spec, true).await;
-                }
-                if !started
-                    && !st
-                        .engines
-                        .lock()
-                        .unwrap()
-                        .pending()
-                        .iter()
-                        .any(|s| s.is_default)
-                {
-                    started = true;
-                    st.router_start_all().await;
-                }
-            }
-            if defaults_missing {
+    // each family's first default row for this machine is fetched into the
+    // data root, the server families' first, and a row whose survey finds
+    // it cannot run here gives its place to the family's next default,
+    // which is fetched in turn. A server family starts once its own build
+    // is on disk. A build asked for and cut off part way follows, and
+    // becomes its family's build unless a plan installs it. A model pull
+    // cut off part way resumes from the part files it left.
+    // `server_started` names the graphics devices the text engine's build
+    // lists, so it waits for that build's fetch.
+    state.router_start_all().await;
+    let st = state.clone();
+    tokio::spawn(async move {
+        let mut fetched = BTreeSet::new();
+        let mut started = false;
+        loop {
+            // A row a request or a plan installs is left to it.
+            let (next, text_waits) = {
+                let runtimes = st.engines.lock().unwrap();
+                let next = runtimes
+                    .pending()
+                    .into_iter()
+                    .filter(|spec| {
+                        let name = engines::selection_name(spec);
+                        !fetched.contains(&name)
+                            && runtimes
+                                .row(&name)
+                                .is_some_and(|row| row.installing.is_none())
+                    })
+                    .min_by_key(|spec| spec.shape != Shape::Server);
+                let text_waits = runtimes.selected_row("llama.cpp").is_some_and(|row| {
+                    !row.installed && !fetched.contains(&engines::selection_name(&row.spec))
+                });
+                (next, text_waits)
+            };
+            if !started && (!text_waits || next.is_none()) {
+                started = true;
                 crate::telemetry::started(&st);
             }
-        });
-    }
+            let Some(spec) = next else {
+                break;
+            };
+            let name = engines::selection_name(&spec);
+            fetched.insert(name.clone());
+            if st
+                .install_engine(spec.clone(), &AtomicBool::new(false), true)
+                .await
+                && !st.held_by_plan(&name)
+            {
+                // Where the build does not take over, its row says why.
+                let _ = st.adopt_runtime(&spec, true).await;
+            }
+            if spec.shape == Shape::Server {
+                st.router_start_all().await;
+            }
+        }
+    });
     state.resume_downloads()?;
     crate::plans::resume(&state);
     let st = state.clone();

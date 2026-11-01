@@ -469,7 +469,7 @@ async fn start<'a>(state: &'a SharedState, model: &ModelRecord) -> Result<(Engin
     let name = state.label(model);
     let (needs, build) = needs_of(state, model)?;
     let (reserved, need) = reserve(state, model, &name, &needs).await?;
-    let spawned = spawn(&state.http, &binary, &weights, !need.devices.is_empty()).await?;
+    let spawned = spawn(&state.loopback, &binary, &weights, !need.devices.is_empty()).await?;
     let (graphics, system) = spawned.process.held();
     tracing::info!(
         "{} started on {build} in {:.1} s, port {}",
@@ -689,7 +689,7 @@ async fn heard(
         form = form.text("speech_contexts", speech_contexts(words).to_string());
     }
     let answer = state
-        .http
+        .loopback
         .post(engine.url("/v1/audio/transcriptions"))
         .header(reqwest::header::AUTHORIZATION, engine.bearer())
         .multipart(form)

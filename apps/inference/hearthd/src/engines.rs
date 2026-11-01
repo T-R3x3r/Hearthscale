@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
@@ -88,9 +89,12 @@ pub struct EngineSpec {
     pub gpu: Gpu,
     pub formats: Vec<String>,
     pub roles: Vec<String>,
-    /// The row a machine of this architecture takes for the kind when
-    /// nothing names another, fetched on first boot; every other row is a
-    /// pack the user chooses.
+    /// A row a machine of this platform and architecture takes for the
+    /// kind when nothing names another. A family may have several, in the
+    /// engine set's order of preference: a first boot fetches the first,
+    /// and the next where the survey finds the one before it cannot run
+    /// here. Only the release's engine set names defaults; every other row
+    /// is a pack the user chooses.
     #[serde(rename = "default")]
     pub is_default: bool,
     /// The folder name under the engines directory.
@@ -111,7 +115,7 @@ pub enum Compat {
     ErrorSurveyingHardware,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Status {
     pub state: Compat,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -217,17 +221,19 @@ struct Set {
     engines: Vec<EngineSpec>,
 }
 
-fn shipped() -> Set {
-    serde_json::from_str(include_str!("../../engine-set.json")).expect("engine set is valid")
+fn shipped() -> &'static [EngineSpec] {
+    static SHIPPED: LazyLock<Vec<EngineSpec>> = LazyLock::new(|| {
+        serde_json::from_str::<Set>(include_str!("../../engine-set.json"))
+            .expect("engine set is valid")
+            .engines
+    });
+    &SHIPPED
 }
 
 /// The release's first row of a family: what a discovered build shares
 /// with it — the shape, the formats, the roles and the upstream repository.
 pub fn family_template(engine: &str) -> Option<EngineSpec> {
-    shipped()
-        .engines
-        .into_iter()
-        .find(|spec| spec.engine == engine)
+    shipped().iter().find(|spec| spec.engine == engine).cloned()
 }
 
 /// Whether two rows are one build: their release assets, by address and
@@ -262,13 +268,16 @@ struct Listed {
 /// set or the catalogue is, by content, is kept as that row under the
 /// row's name, in the folder it was installed in, and one of a native
 /// family that no row lists takes the name its release asset reads as in
-/// the family's release layout. Of two records of one build, the copy on
+/// the family's release layout. A recorded install under the name and tag
+/// of an engine set row of its repository whose release files differ is
+/// an earlier build of that row: its folder is removed and the row takes
+/// its place, to be fetched. Of two records of one build, the copy on
 /// disk is kept, the selected one first. A recorded install this Server
 /// cannot run is left out and its folder removed. A row of another
 /// architecture stays only while its binary is on disk.
 fn set(installed: Vec<EngineSpec>, selected: &BTreeSet<String>) -> Result<Listed> {
-    let set = shipped();
-    for spec in &set.engines {
+    let shipped = shipped();
+    for spec in shipped {
         valid_spec(spec)?;
     }
     let file = paths::engines_dir().join("runtime-catalog.json");
@@ -287,10 +296,14 @@ fn set(installed: Vec<EngineSpec>, selected: &BTreeSet<String>) -> Result<Listed
         }
     };
     let mut listed: Vec<EngineSpec> = Vec::new();
-    for spec in set.engines.into_iter().chain(
+    for spec in shipped.iter().cloned().chain(
         discovered
             .into_iter()
-            .filter(|spec| valid_spec(spec).is_ok()),
+            .filter(|spec| valid_spec(spec).is_ok())
+            .map(|spec| EngineSpec {
+                is_default: false,
+                ..spec
+            }),
     ) {
         if !listed
             .iter()
@@ -306,15 +319,17 @@ fn set(installed: Vec<EngineSpec>, selected: &BTreeSet<String>) -> Result<Listed
         let name = selection_name(&record);
         if let Err(error) = valid_spec(&record) {
             tracing::error!("{name} is left out, since this Server cannot run it: {error:#}");
-            if safe_path(&record.path) {
-                let folder = paths::engines_dir().join(&record.path);
-                if folder.exists() {
-                    if let Err(error) = remove_runtime_dir(&folder) {
-                        tracing::error!("removing {} failed: {error:#}", folder.display());
-                    }
-                }
-            }
+            remove_recorded(&record);
             dropped.insert(name);
+            continue;
+        }
+        if shipped.iter().any(|row| {
+            row.repo == record.repo && selection_name(row) == name && !same_build(row, &record)
+        }) {
+            tracing::info!(
+                "{name} on disk is an earlier build than the release names; it is fetched again"
+            );
+            remove_recorded(&record);
             continue;
         }
         let spec = match listed.iter().find(|row| same_build(row, &record)) {
@@ -324,6 +339,7 @@ fn set(installed: Vec<EngineSpec>, selected: &BTreeSet<String>) -> Result<Listed
             },
             None => EngineSpec {
                 name: crate::runtime_catalog::release_name(&record).unwrap_or(record.name.clone()),
+                is_default: false,
                 ..record.clone()
             },
         };
@@ -365,9 +381,22 @@ fn set(installed: Vec<EngineSpec>, selected: &BTreeSet<String>) -> Result<Listed
         }
         kept.push(keep);
     }
+    // The rows keep the listed order, which is each family's order of
+    // preference among its defaults: a recorded build stands in the place
+    // of the listed row it is, and one nothing lists follows them.
+    let mut ordered: Vec<EngineSpec> = Vec::new();
+    for spec in listed {
+        match kept.iter().position(|record| {
+            selection_name(record) == selection_name(&spec) || same_build(record, &spec)
+        }) {
+            Some(at) => ordered.push(kept.remove(at)),
+            None => ordered.push(spec),
+        }
+    }
+    ordered.extend(kept);
     let (platform, arch) = host();
     let mut rows: Vec<EngineSpec> = Vec::new();
-    for spec in kept.into_iter().chain(listed) {
+    for spec in ordered {
         if spec.platform == platform
             && (spec.cpu.arch == arch || binary(&spec).is_file())
             && !rows
@@ -382,6 +411,60 @@ fn set(installed: Vec<EngineSpec>, selected: &BTreeSet<String>) -> Result<Listed
         renamed,
         dropped,
     })
+}
+
+/// Removes a recorded install's folder, where its path is one safe
+/// segment under the engines folder.
+fn remove_recorded(record: &EngineSpec) {
+    if !safe_path(&record.path) {
+        return;
+    }
+    let folder = paths::engines_dir().join(&record.path);
+    if folder.exists() {
+        if let Err(error) = remove_runtime_dir(&folder) {
+            tracing::error!("removing {} failed: {error:#}", folder.display());
+        }
+    }
+}
+
+/// A family's default rows for this host, in the engine set's order of
+/// preference.
+fn defaults<'a>(rows: &'a [EngineRow], kind: &str) -> Vec<&'a EngineRow> {
+    shipped()
+        .iter()
+        .filter(|spec| spec.engine == kind && spec.is_default && ensure_host(spec).is_ok())
+        .filter_map(|spec| {
+            rows.iter()
+                .find(|row| selection_name(&row.spec) == selection_name(spec))
+        })
+        .collect()
+}
+
+/// Whether a survey's state says a build cannot run here. A survey that
+/// did not finish, as a probe that timed out or could not start, says
+/// nothing about the build.
+pub fn cannot_run_here(state: Compat) -> bool {
+    !matches!(state, Compat::Compatible | Compat::ErrorSurveyingHardware)
+}
+
+/// Whether a build is on disk and its survey found it cannot run here.
+fn cannot_run(row: &EngineRow) -> bool {
+    row.installed && cannot_run_here(row.status.state)
+}
+
+/// The first of some default rows that no survey found unusable, else the
+/// last of them.
+fn first_usable<'a>(defaults: &[&'a EngineRow]) -> Option<&'a EngineRow> {
+    defaults
+        .iter()
+        .find(|row| !cannot_run(row))
+        .or(defaults.last())
+        .copied()
+}
+
+/// The default row a family takes where it has no build.
+fn default_row<'a>(rows: &'a [EngineRow], kind: &str) -> Option<&'a EngineRow> {
+    first_usable(&defaults(rows, kind))
 }
 
 pub fn ensure_host(spec: &EngineSpec) -> Result<()> {
@@ -541,7 +624,6 @@ pub async fn load() -> Result<(Engines, bool)> {
         wanted,
         mut forks,
     } = persisted.unwrap_or_default();
-    let (_, arch) = host();
     let Listed {
         rows: specs,
         renamed,
@@ -601,11 +683,7 @@ pub async fn load() -> Result<(Engines, bool)> {
                     best
                 }
             });
-        let default = || {
-            rows.iter()
-                .find(|r| r.spec.engine == kind && r.spec.is_default && r.spec.cpu.arch == arch)
-        };
-        if let Some(row) = on_disk.or_else(|| default().filter(|_| !read)) {
+        if let Some(row) = on_disk.or_else(|| default_row(&rows, &kind).filter(|_| !read)) {
             selected.insert(kind, selection_name(&row.spec));
         }
     }
@@ -801,6 +879,33 @@ impl Engines {
         Ok(())
     }
 
+    /// The default row a family takes where it has no build.
+    pub fn default_row(&self, kind: &str) -> Option<&EngineRow> {
+        default_row(&self.rows, kind)
+    }
+
+    /// Moves a family whose selected build is a default row that its
+    /// survey found cannot run here to its next default: the first later
+    /// one in the engine set's order that no survey found unusable, else
+    /// its last. Answers the build it moved to; a family on its last
+    /// default stays there.
+    pub fn next_default(&mut self, name: &str) -> Option<String> {
+        let kind = self.row(name)?.spec.engine.clone();
+        if self.selected.get(&kind).map(String::as_str) != Some(name) {
+            return None;
+        }
+        let defaults = defaults(&self.rows, &kind);
+        let at = defaults
+            .iter()
+            .position(|row| selection_name(&row.spec) == name)?;
+        if !cannot_run(defaults[at]) {
+            return None;
+        }
+        let next = selection_name(&first_usable(&defaults[at + 1..])?.spec);
+        self.selected.insert(kind, next.clone());
+        Some(next)
+    }
+
     /// The shape of a family the set knows.
     pub fn shape_of(&self, kind: &str) -> Option<Shape> {
         self.rows
@@ -859,7 +964,7 @@ impl Engines {
     /// command line, unless the engine set ships the build; a tag of a
     /// shape the releases do not use is never newer.
     pub fn updates(&self) -> Vec<(&EngineRow, &EngineRow)> {
-        let shipped: BTreeSet<String> = shipped().engines.iter().map(selection_name).collect();
+        let shipped: BTreeSet<String> = shipped().iter().map(selection_name).collect();
         self.selected
             .keys()
             .filter_map(|kind| {
@@ -892,9 +997,11 @@ impl Engines {
     /// names. A fork is one more repository of such a family.
     pub fn upstreams() -> BTreeMap<String, String> {
         let mut upstreams = BTreeMap::new();
-        for spec in shipped().engines {
+        for spec in shipped() {
             if crate::runtime_catalog::native(&spec.engine) {
-                upstreams.entry(spec.engine).or_insert(spec.repo);
+                upstreams
+                    .entry(spec.engine.clone())
+                    .or_insert_with(|| spec.repo.clone());
             }
         }
         upstreams
@@ -1286,7 +1393,7 @@ pub async fn survey(spec: &EngineSpec) -> Survey {
         } else {
             match help_of(&program, command.help).await {
                 Ok(help) => published(&help),
-                Err(reason) => return unusable(Compat::MissingLibraries, reason),
+                Err((state, reason)) => return unusable(state, reason),
             }
         };
         missing.extend(
@@ -1424,24 +1531,28 @@ fn required(engine: &str) -> &'static [&'static Required] {
 }
 
 /// What a program prints with these arguments, on both streams.
-async fn help_of(program: &Path, args: &[&str]) -> Result<String, String> {
+async fn help_of(program: &Path, args: &[&str]) -> Result<String, (Compat, String)> {
     let mut command = tokio::process::Command::new(program);
     command
         .args(args)
         .current_dir(program.parent().unwrap_or(Path::new(".")));
     crate::supervise::hidden(&mut command);
     command.kill_on_drop(true);
+    let unfinished = |reason: String| Err((Compat::ErrorSurveyingHardware, reason));
     let output = match tokio::time::timeout(Duration::from_secs(60), command.output()).await {
         Ok(Ok(output)) => output,
-        Ok(Err(e)) => return Err(format!("{} could not start: {e}", program.display())),
-        Err(_) => return Err(format!("{} did not answer within 60 s", program.display())),
+        Ok(Err(e)) => return unfinished(format!("{} could not start: {e}", program.display())),
+        Err(_) => return unfinished(format!("{} did not answer within 60 s", program.display())),
     };
     if !output.status.success() {
-        return Err(format!(
-            "{} {} ended with exit code {}",
-            program.display(),
-            args.join(" "),
-            output.status.code().unwrap_or(-1)
+        return Err((
+            Compat::MissingLibraries,
+            format!(
+                "{} {} ended with exit code {}",
+                program.display(),
+                args.join(" "),
+                output.status.code().unwrap_or(-1)
+            ),
         ));
     }
     Ok(format!(
@@ -1790,6 +1901,13 @@ async fn install_staged(
         if !staging.join("bin").join(asr).is_file() {
             bail!("sherpa-onnx archive does not contain the transcription executable");
         }
+    }
+    // The managed Python runtime reads its command line and paths through
+    // the wide calls, and its programs stay as its installer wrote them.
+    #[cfg(windows)]
+    if spec.engine != "diffusers" {
+        let staging = staging.to_owned();
+        tokio::task::spawn_blocking(move || crate::code_page::utf8(&staging)).await?;
     }
     Ok(())
 }

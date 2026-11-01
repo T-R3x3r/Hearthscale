@@ -5,6 +5,8 @@ description: The programs that run your models, and how to install, switch and u
 
 A runtime is the program that runs a model. On its first start, Server installs a build of each runtime that this computer can run. Open **Runtime** to see and change them.
 
+On Windows and Linux x64, Server first installs the Vulkan build of a runtime that has one. If that build cannot run on this computer, for example because it has no Vulkan driver, Server removes it and installs the runtime's CPU build. The chat runtime starts as soon as its own build is installed, so chat does not wait for the other downloads.
+
 :::figure{caption="Runtime. Each card is one runtime, with the tasks and file formats it runs and the build in use."}
 ![The Runtime page with llama.cpp and stable-diffusion.cpp cards, each Active, with Acceleration, Build and Forks.](/docs/images/server-runtime.jpg)
 :::
@@ -29,7 +31,9 @@ Each runtime uses one build at a time, and every model of that runtime runs on i
 
 To remove the build in use, choose the delete button in the card's header. The runtime then has no build until you install one. The Server refuses to remove a build while that runtime answers a request or runs a job, so finish that work first.
 
-Server knows a build by its release files, not by its name. If a Server update lists a build that you installed under another name, Server keeps the installed copy under the new name and installs nothing again. A build that the Server no longer lists takes the name the Server gives such builds now, and gets update notices.
+Server knows a build by its release files, not by its name. If a Server update lists a build that you installed under another name, Server keeps the installed copy under the new name and installs nothing again. If a Server update lists other release files under the name and release of a build you installed, Server removes the installed copy and installs the build it lists. A build that the Server no longer lists takes the name the Server gives such builds now, and gets update notices.
+
+On Windows, Server sets each runtime program it installs to the UTF-8 code page. Paths and text with letters such as é, ü or 田, for example in your Windows user name, then reach the runtime unchanged. A program that already sets a code page or has a digital signature stays as it is.
 
 If Server cannot read its record of installed runtimes, each runtime uses the build on the disk, the newest where there are several, and that start removes nothing.
 

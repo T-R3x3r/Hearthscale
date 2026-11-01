@@ -342,7 +342,7 @@ async fn replace(
     let from_name = selection_name(from);
     let to_name = selection_name(to);
     let fetched = !engines::binary(to).is_file();
-    if fetched && !state.install_engine(to.clone(), cancel).await {
+    if fetched && !state.install_engine(to.clone(), cancel, false).await {
         let why = state
             .engines
             .lock()

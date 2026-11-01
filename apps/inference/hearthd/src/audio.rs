@@ -1111,12 +1111,8 @@ pub async fn transcribe(
                     "--carry-initial-prompt".to_owned(),
                 ]);
             }
-            // whisper-cli reads its command line in the system's code page
-            // on Windows and its own strings as UTF-8, so its arguments go
-            // in a response file of UTF-8 lines, read from the job's folder.
-            std::fs::write(dir.path().join("arguments.txt"), arguments.join("\n"))?;
             let mut command = audio_command(&engines::companion_binary(&spec, "whisper-cli"));
-            command.current_dir(dir.path()).arg("@arguments.txt");
+            command.current_dir(dir.path()).args(&arguments);
             let output = execute(
                 state,
                 id,

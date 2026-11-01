@@ -262,7 +262,7 @@ fn resolve(
     let base = engines
         .selected_row(kind)
         .filter(|row| engines::ensure_host(&row.spec).is_ok())
-        .or_else(|| family().find(|r| r.spec.is_default))
+        .or_else(|| engines.default_row(kind))
         .ok_or_else(|| {
             fail(
                 "engine_absent",
