@@ -63,6 +63,13 @@ decision or on a step outside the repository.
 - **Whiteboard parts of a lost write.** When two writers save a board above
   2 MiB at the same time, the parts of the losing write stay in the app
   store, because the store's `set` does not answer the value it replaced.
+- **Vulkan job runtimes with no device.** The survey of NeMo-Speech.cpp and
+  audio.cpp runs only `--help`, so where `vulkan-1.dll` loads but no Vulkan
+  device answers, their Vulkan build stays selected and fails at its first
+  job instead of giving way to the CPU build.
+- **Stems on audio.cpp's CPU build.** HTDemucs separating a three-minute
+  song did not end within six minutes on the CPU build, against ten seconds
+  on Vulkan.
 
 ## Other platforms
 
@@ -90,6 +97,9 @@ decision or on a step outside the repository.
   [`payment/PLAN.md`](payment/PLAN.md).
 
 ## Waits on a person's decision
+
+- **How long install reports are kept.** They are kept with no end, and the
+  privacy policy names no period.
 
 - **Search over every app's documents.** Whether an app may search what other
   apps put in the shared index, and the consent line for it.
