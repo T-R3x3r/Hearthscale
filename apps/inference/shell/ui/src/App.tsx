@@ -23,7 +23,13 @@ import {
   SettingsBreadcrumbs,
   SidebarAction,
 } from '@hearthscale/ui';
-import type { CatalogModel, HubTask, InstallPlan, ModelCatalog } from '@hearthscale/contract';
+import type {
+  CatalogModel,
+  HubTask,
+  InstallPlan,
+  ModelCatalog,
+  ModelsFolder,
+} from '@hearthscale/contract';
 import {
   ContractMismatch,
   get,
@@ -98,6 +104,7 @@ export function App() {
   const [plans, setPlans] = useState<InstallPlan[]>([]);
   const [renders, setRenders] = useState<RenderRow[]>([]);
   const [settings, setSettings] = useState<DaemonSettings | null>(null);
+  const [folder, setFolder] = useState<ModelsFolder | null>(null);
   const [page, setPage] = useState<string>('models');
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
   /** The task the Explore page opens at, and how many times a launch
@@ -195,7 +202,7 @@ export function App() {
 
   const refresh = useCallback(async () => {
     try {
-      const [h, m, s, a, e, r, c, i, p] = await Promise.all([
+      const [h, m, s, a, e, r, c, i, p, f] = await Promise.all([
         get<Host>('/local/host'),
         get<ModelCatalog>('/control/models'),
         get<SurfaceRow[]>('/local/surfaces'),
@@ -205,6 +212,7 @@ export function App() {
         get<DaemonSettings>('/local/settings'),
         get<LibraryFiles>('/local/models/installed'),
         get<{ plans: InstallPlan[] }>('/local/plans'),
+        get<ModelsFolder>('/local/models/folder'),
       ]);
       setPlans(p.plans);
       setHost(h);
@@ -219,6 +227,7 @@ export function App() {
       setEngines(e);
       setRenders(r);
       setSettings(c);
+      setFolder(f);
       setConnectionFailure(null);
     } catch (error) {
       setHost(null);
@@ -278,7 +287,7 @@ export function App() {
         </>
       );
     }
-    if (!host || !settings)
+    if (!host || !settings || !folder)
       return (
         <>
           <Waiting
@@ -315,6 +324,7 @@ export function App() {
             importIds={importIds}
             linkedIds={linkedIds}
             visionModel={visionModel}
+            folder={folder}
             onModelSettings={openModelSettings}
             onRuntime={() => navigate('runtime')}
             onChanged={() => void refresh()}

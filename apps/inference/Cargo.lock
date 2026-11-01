@@ -2681,7 +2681,7 @@ dependencies = [
 
 [[package]]
 name = "hearthd"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "axum",
@@ -2708,6 +2708,7 @@ dependencies = [
  "rand 0.9.5",
  "ratatui",
  "reqwest 0.12.28",
+ "rustix",
  "serde",
  "serde_json",
  "sha1 0.10.7",
@@ -2730,7 +2731,7 @@ dependencies = [
 
 [[package]]
 name = "hearthscale-server"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "anyhow",
  "arboard",
@@ -5870,6 +5871,7 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "encoding_rs",
+ "futures-channel",
  "futures-core",
  "futures-util",
  "h2",

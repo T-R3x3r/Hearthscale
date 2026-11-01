@@ -752,7 +752,26 @@ const onboardingCardSchema = z.strictObject({
         file: z.string(),
         projector: z.string().exactOptional(),
         companions: z
-          .array(z.strictObject({ role: z.string(), repo: z.string(), file: z.string() }))
+          .array(
+            z.strictObject({
+              role: z.string(),
+              repo: z.string(),
+              file: z.string(),
+              installed: z
+                .strictObject({
+                  modelId: z.string(),
+                  path: z.string(),
+                  source: z.strictObject({
+                    type: z.string(),
+                    repo: z.string(),
+                    revision: z.string(),
+                  }),
+                  sha256: z.string(),
+                  sizeBytes: z.number(),
+                })
+                .exactOptional(),
+            }),
+          )
           .exactOptional(),
       }),
     ])

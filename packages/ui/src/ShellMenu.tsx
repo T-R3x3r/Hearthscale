@@ -15,6 +15,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type FocusEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from 'react';
@@ -485,6 +486,8 @@ export function useFloatingTips(placement?: TipPlacement) {
     // so no tip stays under a menu its element opens.
     hover: {
       onMouseEnter: (e: ReactMouseEvent<HTMLElement>) => setShown({ key, anchor: e.currentTarget }),
+      onFocus: (e: FocusEvent<HTMLElement>) => setShown({ key, anchor: e.currentTarget }),
+      onBlur: () => setShown(null),
       onMouseLeave: () => setShown(null),
       onMouseDown: () => setShown(null),
     },

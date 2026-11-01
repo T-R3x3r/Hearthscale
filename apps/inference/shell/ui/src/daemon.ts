@@ -89,6 +89,11 @@ export function pickModelFile(projector: boolean): Promise<string | null> {
   return invoke<string | null>('pick_model_file', { projector });
 }
 
+/** A folder the person picks in the system's dialog; null when they close it. */
+export function pickModelsFolder(): Promise<string | null> {
+  return invoke<string | null>('pick_models_folder');
+}
+
 /** The install's one bearer token, which the Local API page offers to copy. */
 export function token(): string {
   return bearer;

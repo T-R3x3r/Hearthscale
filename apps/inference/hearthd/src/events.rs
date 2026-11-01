@@ -20,6 +20,10 @@ pub enum LocalEvent {
     /// changed; readers fetch `/local/telemetry`.
     #[serde(rename = "telemetry/changed")]
     TelemetryChanged,
+    /// The models folder, a move of it, or the words of a move that did
+    /// not finish changed; readers fetch `/local/models/folder`.
+    #[serde(rename = "models/folder")]
+    ModelsFolder,
 }
 
 pub struct Events {

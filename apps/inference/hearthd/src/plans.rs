@@ -52,7 +52,7 @@ pub struct Cost {
     pub store_bytes: u64,
     /// Bytes of the model already on disk that the plan keeps.
     pub reused_bytes: u64,
-    /// Free bytes of the data root when the plan was prepared.
+    /// Free bytes of the models folder's drive when the plan was prepared.
     pub free_bytes: u64,
 }
 
@@ -133,10 +133,7 @@ struct Identity<'a> {
     runtime: &'a str,
     build: &'a str,
     archives: Vec<&'a str>,
-    model: &'a str,
-    repo: &'a str,
-    revision: &'a str,
-    files: Vec<(&'a str, Option<&'a str>)>,
+    model: String,
 }
 
 fn digest(owner: &Owner, target: &str, runtime: &EngineSpec, model: &ModelRecord) -> String {
@@ -146,14 +143,7 @@ fn digest(owner: &Owner, target: &str, runtime: &EngineSpec, model: &ModelRecord
         runtime: &runtime.name,
         build: &runtime.build,
         archives: runtime.assets.iter().map(|a| a.sha256.as_str()).collect(),
-        model: &model.id,
-        repo: &model.source.repo,
-        revision: &model.source.revision,
-        files: model
-            .files
-            .iter()
-            .map(|f| (f.path.as_str(), f.sha256.as_deref()))
-            .collect(),
+        model: library::installation_identity(model),
     };
     let bytes = serde_json::to_vec(&identity).expect("a plan identity serialises");
     hex::encode(Sha256::digest(bytes))
@@ -212,21 +202,44 @@ pub fn follow_renames(renamed: &BTreeMap<String, EngineSpec>) {
     }
 }
 
-/// The bytes a model's files still need: every file not yet on disk,
-/// less what its part file already holds.
-pub fn needed_bytes(model: &ModelRecord) -> u64 {
-    model
-        .files
-        .iter()
-        .filter(|f| !library::file_path(&model.id, f).exists())
-        .map(|f| {
-            let part = library::part_path(f)
-                .and_then(|path| path.metadata().ok())
-                .map(|m| m.len())
-                .unwrap_or(0);
-            f.size_bytes.saturating_sub(part)
-        })
-        .sum()
+#[derive(Default)]
+pub struct Needed {
+    pub fetch: u64,
+    pub storage: u64,
+}
+
+pub fn needed_bytes(model: &ModelRecord) -> Needed {
+    needed_models(std::slice::from_ref(model))
+}
+
+pub fn needed_models(models: &[ModelRecord]) -> Needed {
+    let installed = library::scan();
+    let mut needed = Needed::default();
+    let mut destinations = std::collections::BTreeSet::new();
+    for model in models {
+        let mut model = model.clone();
+        crate::shared_files::prepare(&mut model);
+        for file in model
+            .files
+            .iter()
+            .filter(|f| !library::file_path(&model.id, f).exists())
+        {
+            if !destinations.insert(library::file_path(&model.id, file)) {
+                continue;
+            }
+            if library::reusable_file(&installed, &model.id, file).is_some() {
+                needed.storage += file.size_bytes;
+            } else {
+                let part = library::part_path(file)
+                    .and_then(|path| path.metadata().ok())
+                    .map_or(0, |metadata| metadata.len());
+                let bytes = file.size_bytes.saturating_sub(part);
+                needed.fetch += bytes;
+                needed.storage += bytes;
+            }
+        }
+    }
+    needed
 }
 
 /// A build an owner names for its model: the repository whose release
@@ -382,6 +395,7 @@ fn installing(state: &PlanState) -> bool {
 
 /// One plan, and the requester's own when a requester is named.
 fn get(state: &SharedState, digest: &str, requester: Option<&str>) -> Result<Plan> {
+    refresh_ready(state)?;
     state
         .plans
         .lock()
@@ -394,6 +408,9 @@ fn get(state: &SharedState, digest: &str, requester: Option<&str>) -> Result<Pla
 
 /// Every plan, with open plans past their expiry marked expired.
 pub fn list(state: &SharedState) -> Vec<Plan> {
+    if let Err(error) = refresh_ready(state) {
+        tracing::error!("Checking installed plans failed: {error:#}");
+    }
     let now = unix_now();
     let expired: Vec<String> = state
         .plans
@@ -464,9 +481,11 @@ pub fn prepare(
     state: &SharedState,
     requester: &str,
     owner: Owner,
-    model: ModelRecord,
+    mut model: ModelRecord,
     requested: Option<&RuntimeRef>,
 ) -> Result<Plan> {
+    refresh_ready(state)?;
+    crate::shared_files::prepare(&mut model);
     library::validate(&model)?;
     let (runtime, install, select, verified) = {
         let engines = state.engines.lock().unwrap();
@@ -489,7 +508,7 @@ pub fn prepare(
         }
     }
     let model_total: u64 = model.files.iter().map(|f| f.size_bytes).sum();
-    let model_needed = needed_bytes(&model);
+    let model_needed = needed_bytes(&model).fetch;
     let runtime_bytes = if install {
         engines::fetch_bytes(&runtime)
     } else {
@@ -514,7 +533,7 @@ pub fn prepare(
                 fetch_bytes: model_needed + runtime_bytes,
                 store_bytes: model_total + runtime_bytes,
                 reused_bytes: model_total - model_needed,
-                free_bytes: fs4::available_space(paths::data_dir()).unwrap_or(0),
+                free_bytes: fs4::available_space(paths::models_dir()).unwrap_or(0),
             },
             label,
             model,
@@ -576,12 +595,14 @@ pub async fn approve(state: &SharedState, digest: &str) -> Result<Plan> {
         .lock()
         .unwrap()
         .record_fork(&plan.runtime.engine, &plan.runtime.repo);
-    let started = forked.and_then(|()| {
+    let started = async {
+        forked?;
         if plan.install {
             state.request_engine(plan.runtime.clone(), false)?;
         }
-        state.start_download(plan.model.clone())
-    });
+        state.pull(plan.model.clone()).await
+    }
+    .await;
     if let Err(error) = started {
         let reason = format!("{error:#}");
         transition(state, digest, installing, PlanState::Failed { reason })?;
@@ -704,6 +725,9 @@ pub fn discard(state: &SharedState, digest: &str, requester: Option<&str>) -> Re
 /// downloads and installs resume through their own records; the watcher
 /// follows them again.
 pub fn resume(state: &SharedState) {
+    if let Err(error) = refresh_ready(state) {
+        tracing::error!("Checking installed plans failed: {error:#}");
+    }
     let installing: Vec<String> = state
         .plans
         .lock()
@@ -722,6 +746,35 @@ enum Progress {
     Waiting,
     Done,
     Failed(String),
+}
+
+pub fn refresh_ready(state: &SharedState) -> Result<()> {
+    let downloading: std::collections::BTreeSet<String> = state
+        .runtime
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, runtime)| runtime.downloading.is_some())
+        .map(|(id, _)| id.clone())
+        .collect();
+    let mut plans = state.plans.lock().unwrap();
+    let displaced: Vec<Plan> = plans
+        .values()
+        .filter(|plan| {
+            matches!(plan.state, PlanState::Ready)
+                && (downloading.contains(&plan.model.id) || !library::committed(&plan.model))
+        })
+        .cloned()
+        .collect();
+    for mut plan in displaced {
+        plan.state = PlanState::Failed {
+            reason: "The installed selection changed. Prepare this plan again to reinstall it."
+                .to_owned(),
+        };
+        plan.updated_at = unix_now();
+        write(state, &mut plans, plan)?;
+    }
+    Ok(())
 }
 
 /// Where the runtime's install stands: passed its survey, failed with
@@ -778,24 +831,23 @@ fn model_progress(state: &SharedState, plan: &Plan) -> Progress {
     let Some(model) = state.model(&plan.model.id) else {
         return Progress::Failed(format!("{} left the library", plan.model.id));
     };
-    if library::present(&model) {
+    if library::committed(&plan.model) {
         return Progress::Done;
     }
     let runtime = state.runtime.lock().unwrap();
-    match runtime.get(&model.id) {
-        Some(r) if r.downloading.is_some() => Progress::Waiting,
-        Some(r) => match &r.failed {
-            Some(reason) => Progress::Failed(reason.clone()),
-            None if state.download_paused(&model.id) => {
-                Progress::Failed("The download was paused in My models".to_owned())
-            }
-            None => Progress::Waiting,
-        },
-        None if state.download_paused(&model.id) => {
-            Progress::Failed("The download was paused in My models".to_owned())
+    if let Some(runtime) = runtime.get(&model.id) {
+        if runtime.downloading.is_some() {
+            return Progress::Waiting;
         }
-        None => Progress::Waiting,
+        if let Some(reason) = &runtime.failed {
+            return Progress::Failed(reason.clone());
+        }
     }
+    Progress::Failed(if state.download_paused(&model.id) {
+        "The download was paused in My models".to_owned()
+    } else {
+        "This selection is not installed and its download is not running".to_owned()
+    })
 }
 
 /// Follows a plan's runtime install and model download until both have

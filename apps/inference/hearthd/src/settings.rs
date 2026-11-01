@@ -2,6 +2,8 @@
 //! is the defaults; a PATCH writes the merged set back. A memory setting
 //! left empty is sized by the Server.
 
+use std::path::PathBuf;
+
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
@@ -36,6 +38,9 @@ pub struct Settings {
     pub jit: bool,
     pub verbose_logs: bool,
     pub redact_logs: bool,
+    /// Where the models live; empty is the folder in the data root. Only a
+    /// move of the models (`models_folder`) changes it.
+    pub models_folder: Option<PathBuf>,
 }
 
 /// How the jobs that compute on a graphics device share the computer with
@@ -65,6 +70,7 @@ impl Default for Settings {
             jit: true,
             verbose_logs: false,
             redact_logs: true,
+            models_folder: None,
         }
     }
 }
@@ -129,14 +135,10 @@ pub fn load() -> Result<Settings> {
 /// Writes the settings a person changed from the defaults; a missing key
 /// reads as its default, so a default a later release changes applies.
 pub fn save(settings: &Settings) -> Result<()> {
-    let path = paths::settings_file();
-    let temporary = path.with_extension("json.tmp");
     let defaults = serde_json::to_value(Settings::default())?;
     let mut value = serde_json::to_value(settings)?;
     if let Some(object) = value.as_object_mut() {
         object.retain(|key, v| defaults.get(key) != Some(v));
     }
-    std::fs::write(&temporary, serde_json::to_vec_pretty(&value)?)?;
-    std::fs::rename(temporary, path)?;
-    Ok(())
+    crate::atomic::write_json(&paths::settings_file(), &value)
 }

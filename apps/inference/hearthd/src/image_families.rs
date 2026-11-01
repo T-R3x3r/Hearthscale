@@ -230,6 +230,15 @@ const HEADER_MOST: u64 = 64 << 20;
 
 /// A safetensors header's tensors, each shape turned innermost first.
 fn safetensors_tensors(reader: &mut impl Read) -> Result<Tensors> {
+    let mut tensors = Tensors::default();
+    safetensors(reader, |name, dims| tensors.add(name, dims))?;
+    Ok(tensors)
+}
+
+pub(crate) fn safetensors(
+    reader: &mut impl Read,
+    mut tensor: impl FnMut(&str, &[u64]),
+) -> Result<()> {
     let mut length = [0u8; 8];
     reader.read_exact(&mut length)?;
     let length = u64::from_le_bytes(length);
@@ -241,7 +250,6 @@ fn safetensors_tensors(reader: &mut impl Read) -> Result<Tensors> {
     reader.read_exact(&mut header)?;
     let header: serde_json::Map<String, serde_json::Value> =
         serde_json::from_slice(&header).context("The safetensors header is not JSON")?;
-    let mut tensors = Tensors::default();
     for (name, entry) in header.iter().filter(|(name, _)| *name != "__metadata__") {
         let shape: Vec<u64> = entry["shape"]
             .as_array()
@@ -250,9 +258,9 @@ fn safetensors_tensors(reader: &mut impl Read) -> Result<Tensors> {
             .map(|dim| dim.as_u64().context("A safetensors shape is not counts"))
             .collect::<Result<_>>()?;
         let dims: Vec<u64> = shape.into_iter().rev().collect();
-        tensors.add(name, &dims);
+        tensor(name, &dims);
     }
-    Ok(tensors)
+    Ok(())
 }
 
 /// Why the Server does not run a family it tells apart.

@@ -3084,6 +3084,19 @@ export interface HubCompanion {
   role: string;
   repo: string;
   file: string;
+  installed?: InstalledCompanion;
+}
+export interface InstalledCompanion {
+  modelId: string;
+  path: string;
+  source: InstalledCompanionSource;
+  sha256: string;
+  sizeBytes: number;
+}
+export interface InstalledCompanionSource {
+  type: string;
+  repo: string;
+  revision: string;
 }
 /**
  * A right-click entry of the app's rail button: a call of one of the

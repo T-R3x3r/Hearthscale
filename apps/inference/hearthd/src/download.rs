@@ -23,6 +23,26 @@ pub enum Fetched {
     Cancelled,
 }
 
+pub fn existing(dest: &Path, sha256: &str, cancel: &AtomicBool) -> Result<Option<Fetched>> {
+    if cancel.load(Ordering::Acquire) {
+        return Ok(Some(Fetched::Cancelled));
+    }
+    if !dest.try_exists()? {
+        return Ok(None);
+    }
+    let Some(got) = cancellable_sha256(dest, cancel)? else {
+        return Ok(Some(Fetched::Cancelled));
+    };
+    if cancel.load(Ordering::Acquire) {
+        return Ok(Some(Fetched::Cancelled));
+    }
+    if got.eq_ignore_ascii_case(sha256) {
+        return Ok(Some(Fetched::Landed));
+    }
+    std::fs::remove_file(dest)?;
+    Ok(None)
+}
+
 /// Copies a locally available asset into an independent file, verifying
 /// its published digest before promotion and leaving resumable parts intact.
 pub fn reuse(
@@ -86,21 +106,11 @@ pub async fn fetch(
     cancel: &AtomicBool,
     mut progress: impl FnMut(u64),
 ) -> Result<Fetched> {
-    if cancel.load(Ordering::Relaxed) {
-        return Ok(Fetched::Cancelled);
-    }
-    if dest.exists() {
-        let Some(got) = tokio::task::block_in_place(|| cancellable_sha256(dest, cancel))? else {
-            return Ok(Fetched::Cancelled);
-        };
-        if cancel.load(Ordering::Relaxed) {
-            return Ok(Fetched::Cancelled);
-        }
-        if got == sha256 {
+    if let Some(fetched) = tokio::task::block_in_place(|| existing(dest, sha256, cancel))? {
+        if fetched == Fetched::Landed {
             progress(dest.metadata()?.len());
-            return Ok(Fetched::Landed);
         }
-        std::fs::remove_file(dest)?;
+        return Ok(fetched);
     }
     if let Some(dir) = part.parent() {
         std::fs::create_dir_all(dir)?;

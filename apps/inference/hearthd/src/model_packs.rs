@@ -125,6 +125,7 @@ pub async fn record(client: &reqwest::Client, id: &str) -> Result<ModelRecord> {
         .find(|pack| pack.id == id)
         .context("unknown speech model pack")?;
     Ok(ModelRecord {
+        installation: None,
         id: pack.id,
         name: pack.name,
         publisher: "sherpa-onnx".into(),
@@ -133,6 +134,7 @@ pub async fn record(client: &reqwest::Client, id: &str) -> Result<ModelRecord> {
         format: pack.format,
         quantization: pack.quantization,
         files: vec![ModelFile {
+            shared: false,
             source: None,
             path: pack.filename,
             part: "archive".into(),
@@ -280,6 +282,7 @@ fn expand(
             "resource"
         };
         files.push(ModelFile {
+            shared: false,
             source: None,
             path,
             part: part.into(),

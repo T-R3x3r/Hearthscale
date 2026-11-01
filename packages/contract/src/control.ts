@@ -527,6 +527,23 @@ export interface CompanionOption {
   path: string;
   sizeBytes: number;
   verifiable: boolean;
+  installed?: {
+    modelId: string;
+    path: string;
+    source: { type: string; repo: string; revision: string };
+    sha256: string;
+    sizeBytes: number;
+  };
+  containsVision?: boolean;
+}
+
+/** A companion role of a candidate and the files that fill it. */
+export interface CompanionRole {
+  role: string;
+  label: string;
+  options: CompanionOption[];
+  /** A gated base or encoder repository whose files this caller cannot read. */
+  gated?: string;
 }
 
 /** One file of a repository a pull can name: the whole shard set where it
@@ -548,15 +565,14 @@ export interface HubCandidate {
   verifiable: boolean;
   /** The files the repository supplies beside the weights. */
   components: { role: string; label: string; path: string }[];
-  /** The companion roles the repository does not supply; a pull names a
-   *  file for each, found in the model's family, the first unless the
-   *  person chooses another. */
-  requires: { role: string; label: string; options: CompanionOption[] }[];
+  /** Companion roles whose files the pull selects from compatible installed
+   *  components, the model's family or the encoder's own releases. */
+  requires: CompanionRole[];
   /** The companion roles the model loads where a pull names a file for
-   *  them, which the repository does not supply: `llm_vision`, the vision
+   *  them: `llm_vision`, the vision
    *  part of a language model encoder, for a family that reads reference
    *  pictures through it. */
-  offers: { role: string; label: string; options: CompanionOption[] }[];
+  offers: CompanionRole[];
   /** Whether the repository holds vision projectors beside the file. */
   projector: boolean;
   /** The projectors to choose from where there is more than one, each
@@ -586,4 +602,26 @@ export interface HubListing {
   candidates: HubCandidate[];
   companions: CompanionOption[];
   capabilities: { vision: boolean; tools: boolean; reasoning: boolean; tasks: string[] };
+}
+
+/** `GET /local/models/folder`; POST starts relocation and returns 202.
+ *  Moves carry owned model directories, shared weights and partial downloads.
+ *  A nonempty destination receives a `Hearthscale models` subfolder.
+ *  File operations are refused during relocation or unresolved recovery.
+ *  The `models/folder` event announces changes to this document. */
+export interface ModelsFolder {
+  path: string;
+  moving: { to: string; movedBytes: number; totalBytes: number } | null;
+  error: string | null;
+}
+
+export interface ModelsFolderChange {
+  /** The folder the models move to, by its absolute path. */
+  path: string;
+}
+
+export interface ModelsFolderCheck {
+  path: string;
+  models: string[];
+  runtime?: string;
 }

@@ -639,6 +639,29 @@ pub struct CompanionOption {
     pub path: String,
     pub size_bytes: u64,
     pub verifiable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed: Option<InstalledCompanion>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contains_vision: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InstalledCompanion {
+    pub model_id: String,
+    pub path: String,
+    pub source: InstalledCompanionSource,
+    pub sha256: String,
+    pub size_bytes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct InstalledCompanionSource {
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub repo: String,
+    pub revision: String,
 }
 
 /// A file a repository supplies beside a candidate's weights.
@@ -658,6 +681,8 @@ pub struct HubRequirement {
     pub role: String,
     pub label: String,
     pub options: Vec<CompanionOption>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gated: Option<String>,
 }
 
 /// One vision projector a candidate may load beside it, with the model id
@@ -729,6 +754,8 @@ pub struct HubCompanion {
     pub role: String,
     pub repo: String,
     pub file: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed: Option<InstalledCompanion>,
 }
 
 /// A file of a Hugging Face repository to install on a Hearthscale Server,

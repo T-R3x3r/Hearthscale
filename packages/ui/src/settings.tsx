@@ -438,6 +438,7 @@ export function SettingsButton({
   danger,
   onClick,
   disabled,
+  tip,
 }: {
   label?: string;
   children?: ReactNode;
@@ -450,8 +451,11 @@ export function SettingsButton({
   danger?: boolean;
   disabled?: boolean;
   onClick?: (event: MouseEvent<HTMLElement>) => void;
+  /** Shown on hover: why the button is disabled, or what it needs. */
+  tip?: string;
 }) {
-  return (
+  const { hover, tip: floating } = useFloatingTips()('button', tip);
+  const button = (
     <button
       type={type}
       className={`hs-glassbtn hs-settings-button ${danger ? 'hs-inkbad' : 'hs-inktext'}${strong ? ' hs-hovink' : ''}`}
@@ -464,6 +468,14 @@ export function SettingsButton({
       {label ?? children}
       {trailingIcon}
     </button>
+  );
+  return tip ? (
+    <span className="hs-tipwrap" tabIndex={disabled ? 0 : undefined} aria-label={tip} {...hover}>
+      {button}
+      {floating}
+    </span>
+  ) : (
+    button
   );
 }
 

@@ -1,6 +1,6 @@
 [package]
 name = "hearthd"
-version = "0.2.1"
+version = "0.2.2"
 edition = "2021"
 
 [lib]
@@ -44,7 +44,7 @@ iroh-mdns-address-lookup = "0.4"
 open = "5"
 rand = "0.9"
 ratatui = { version = "0.30", default-features = false, features = ["crossterm", "layout-cache", "underline-color"] }
-reqwest = { version = "0.12", features = ["json", "multipart", "stream"] }
+reqwest = { version = "0.12", features = ["blocking", "json", "multipart", "stream"] }
 serde = { version = "1", features = ["derive"] }
 # A usage event is kept, sent and shown as the bytes it was queued as.
 serde_json = { version = "1", features = ["raw_value"] }
@@ -73,6 +73,9 @@ windows-sys = { version = "0.61", features = ["Wdk_System_SystemInformation", "W
 # Each graphics adapter's name, dedicated memory and LUID, which joins it to
 # its memory counters; the COM interfaces are only in the full bindings.
 windows = { version = "0.62", features = ["Win32_Graphics_Dxgi"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["fs"] }
 
 # NVIDIA devices' free memory; the library loads the driver's NVML at run
 # time, so a computer without it runs as well.

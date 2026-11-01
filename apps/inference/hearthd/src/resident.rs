@@ -352,6 +352,7 @@ impl Residents {
         {
             let _plan = state.residency.lock().await;
             state.admit()?;
+            state.require_installed(&model.id)?;
             if let Some(engine) = slot.take_use() {
                 return Ok(Lease {
                     engine,
@@ -359,7 +360,13 @@ impl Residents {
                 });
             }
         }
-        let (engine, _reserved) = start(state, model).await?;
+        // The files stay held until the engine is placed, where a move
+        // finds it loaded.
+        let _files = crate::models_folder::hold(state)?;
+        let model = state
+            .model(&model.id)
+            .context("The model left the library")?;
+        let (engine, _reserved) = start(state, &model).await?;
         let engine = Arc::new(engine);
         {
             let _plan = state.residency.lock().await;

@@ -1,7 +1,8 @@
 //! The set-up after the package is on disk, driven over the Server this
 //! window starts and holds: its first-boot fetch of the default engines
-//! watched, the survey read into an offer, the pack and the models the
-//! window agreed to downloaded, and the lease ended before the installed
+//! watched, the survey read into an offer, the models moved to the folder
+//! the window chose, the pack and the models it agreed to downloaded, and
+//! the lease ended before the installed
 //! program takes over with a Server of its own.
 
 use std::path::Path;
@@ -208,10 +209,15 @@ impl Daemon {
     }
 
     /// Posts and answers the body; a refusal is the Server's own sentence.
-    fn post(&self, path: &str, body: Value) -> Result<Value, Fail> {
+    pub fn post(&self, path: &str, body: Value) -> Result<Value, Fail> {
+        let timeout = if path == "/local/models/folder/check" {
+            90
+        } else {
+            10
+        };
         let response = ureq::post(&url(path))
             .set("Authorization", &format!("Bearer {}", self.token))
-            .timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(timeout))
             .send_json(body);
         match response {
             Ok(answer) => {
@@ -559,14 +565,59 @@ pub struct Offer {
     pub memory_mib: u64,
     pub pack: Option<Pack>,
     pub models: Vec<Model>,
+    /// The folder the Server keeps its models in, and the space free on
+    /// its drive, in bytes.
+    pub models_folder: String,
+    pub models_free: u64,
+}
+
+/// The Server's `GET /local/models/folder`: the folder its models are in,
+/// the move into another while one runs, and why the last move failed.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ModelsFolder {
+    path: String,
+    moving: Option<Move>,
+    error: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Move {
+    moved_bytes: u64,
+    total_bytes: u64,
+}
+
+fn models_folder(answer: Value) -> Result<ModelsFolder, Fail> {
+    serde_json::from_value(answer)
+        .map_err(|e| again(format!("/local/models/folder answered badly. {e}")))
+}
+
+/// Asks the Server to keep its models in the folder and waits while it
+/// moves the ones on disk there, reporting the bytes moved of the total. A
+/// refusal or a move that fails ends the run with the Server's sentence.
+pub fn move_models(d: &Daemon, path: &str, mut report: impl FnMut(u64, u64)) -> Result<(), Fail> {
+    let mut folder = models_folder(d.post("/local/models/folder", json!({ "path": path }))?)?;
+    loop {
+        if let Some(error) = folder.error {
+            return Err(again(error));
+        }
+        let Some(moving) = folder.moving else {
+            return Ok(());
+        };
+        report(moving.moved_bytes, moving.total_bytes);
+        sleep(Duration::from_millis(250));
+        folder = models_folder(d.get("/local/models/folder")?)?;
+    }
 }
 
 fn present(state: &Value) -> bool {
     matches!(state.as_str(), Some("present" | "resident" | "loading"))
 }
 
-/// Reads the survey, the pack this machine's graphics make earns and the
-/// models the Server recommends for it into one offer.
+/// Reads into one offer the survey, the pack this machine's graphics make
+/// earns, the models the Server recommends for it and the folder they go
+/// into.
 pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
     let host = d.get("/local/host")?;
     let devices: Vec<Device> = host["devices"]
@@ -642,11 +693,20 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
         })
         .collect::<Result<Vec<_>, Fail>>()?;
 
+    let models_folder = models_folder(d.get("/local/models/folder")?)?.path;
+    let models_free = crate::report::free_bytes(Path::new(&models_folder)).map_err(|e| {
+        again(format!(
+            "The free space of {models_folder} could not be read. {e}"
+        ))
+    })?;
+
     Ok(Offer {
         devices,
         memory_mib,
         pack,
         models,
+        models_folder,
+        models_free,
     })
 }
 

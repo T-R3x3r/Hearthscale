@@ -5,6 +5,7 @@ import {
   runtimeName,
   type CatalogModel,
   type CompanionOption,
+  type CompanionRole,
   type HubCandidate,
   type HubListing,
   type InstallPlan,
@@ -25,43 +26,53 @@ import { InstallReview } from '../InstallReview.tsx';
 import { formatLabel, roleLabel, stateLabel, type Host } from '../types.ts';
 
 const OTHER = 'other';
-const optionKey = (option: CompanionOption) => `${option.repo}\n${option.path}`;
+const optionKey = (option: CompanionOption) =>
+  option.installed
+    ? `${option.installed.modelId}\n${option.installed.path}`
+    : `${option.repo}\n${option.path}`;
 const fileName = (path: string) => path.split('/').at(-1) ?? path;
 
 /** A menu entry for a downloadable file: its size, or why it cannot be
  *  taken. */
-function fileEntry(file: { sizeBytes: number; verifiable: boolean }) {
+function fileEntry(file: {
+  sizeBytes: number;
+  verifiable: boolean;
+  installed?: CompanionOption['installed'];
+}) {
   return {
-    sub: file.verifiable ? sizeWords(file.sizeBytes) : 'No verifiable download is published',
+    sub: file.verifiable
+      ? file.installed
+        ? 'Installed'
+        : sizeWords(file.sizeBytes)
+      : 'No verifiable download is published',
     disabled: !file.verifiable,
   };
 }
 
-/** The companion a candidate takes for a role unless the user chooses
- *  another: the verifiable file in the weights' own quantisation, else the
- *  largest verifiable file, since a bigger companion is a more precise one. */
-function defaultCompanion(
-  candidate: HubCandidate,
-  options: CompanionOption[],
-): CompanionOption | undefined {
-  const quant = candidate.quantization.toLowerCase();
-  const usable = options.filter((option) => option.verifiable);
-  return (
-    (quant && usable.find((option) => option.path.toLowerCase().includes(quant))) ||
-    usable.reduce<CompanionOption | undefined>(
-      (best, option) => (best && best.sizeBytes >= option.sizeBytes ? best : option),
-      undefined,
-    )
-  );
-}
+/** The companion a role takes unless the user chooses another: the first
+ *  verifiable file, which the Server orders first for the candidate. */
+const defaultCompanion = (options: CompanionOption[]) =>
+  options.find((option) => option.verifiable);
 
 function defaultCompanions(candidate: HubCandidate): Record<string, CompanionOption> {
-  return Object.fromEntries(
-    candidate.requires.flatMap((need) => {
-      const chosen = defaultCompanion(candidate, need.options);
+  const chosen: Record<string, CompanionOption> = Object.fromEntries(
+    [...candidate.requires, ...candidate.offers].flatMap((need) => {
+      const chosen = defaultCompanion(need.options);
       return chosen ? [[need.role, chosen]] : [];
     }),
   );
+  if (chosen.llm?.containsVision) delete chosen.llm_vision;
+  return chosen;
+}
+
+/** Why the download waits for a companion, and where it is chosen. */
+function missingTip(need: CompanionRole): string {
+  const label = /^[A-Z][a-z]/.test(need.label)
+    ? need.label[0]!.toLowerCase() + need.label.slice(1)
+    : need.label;
+  return need.gated
+    ? `${need.gated} needs a Hugging Face sign-in. Add your access token with Hugging Face access token under the model list, or choose the ${label} below.`
+    : `Choose the ${label} below to download this model.`;
 }
 
 function repoOf(text: string): string | null {
@@ -475,6 +486,7 @@ export function HubDownloads({
                 (needsProjector && !selectedProjector?.verifiable) ||
                 !!missingCompanion
               }
+              tip={missingCompanion && missingTip(missingCompanion)}
               onClick={() => {
                 setDownloading(true);
                 void post<InstallPlan>('/local/plans/prepare', {
@@ -488,6 +500,9 @@ export function HubDownloads({
                         role: need.role,
                         repo: companions[need.role]!.repo,
                         file: companions[need.role]!.path,
+                        ...(companions[need.role]!.installed && {
+                          installed: companions[need.role]!.installed,
+                        }),
                       })),
                   },
                 })
@@ -542,30 +557,41 @@ export function HubDownloads({
               />
             </div>
           )}
-          {[...selected.requires, ...selected.offers].map((need) => (
-            <CompanionPicker
-              key={`${selected.path}:${need.role}`}
-              role={need.role}
-              label={need.label}
-              options={need.options}
-              optional={selected.offers.includes(need)}
-              fallback={
-                selected.offers.includes(need)
-                  ? undefined
-                  : defaultCompanion(selected, need.options)
-              }
-              chosen={companions[need.role]}
-              disabled={downloading}
-              onPick={(chosen) =>
-                setCompanions((current) => {
-                  const next = { ...current };
-                  if (chosen) next[need.role] = chosen;
-                  else delete next[need.role];
-                  return next;
-                })
-              }
-            />
-          ))}
+          {[
+            ...(missingCompanion ? [missingCompanion] : []),
+            ...[...selected.requires, ...selected.offers].filter(
+              (need) => need !== missingCompanion,
+            ),
+          ]
+            .filter((need) => need.role !== 'llm_vision' || !companions.llm?.containsVision)
+            .map((need) => (
+              <CompanionPicker
+                key={`${selected.path}:${need.role}`}
+                role={need.role}
+                label={need.label}
+                options={need.options}
+                optional={selected.offers.includes(need)}
+                fallback={defaultCompanion(need.options)}
+                chosen={companions[need.role]}
+                disabled={downloading}
+                onPick={(chosen) =>
+                  setCompanions((current) => {
+                    const next = { ...current };
+                    if (chosen) next[need.role] = chosen;
+                    else delete next[need.role];
+                    if (need.role === 'llm') {
+                      if (chosen?.containsVision) delete next.llm_vision;
+                      else {
+                        const vision = selected.offers.find((offer) => offer.role === 'llm_vision');
+                        const companion = vision && defaultCompanion(vision.options);
+                        if (companion) next.llm_vision = companion;
+                      }
+                    }
+                    return next;
+                  })
+                }
+              />
+            ))}
           <ModelFit
             {...fitAssets(selected, projector, companions)}
             memoryMib={host.memoryMib}
@@ -596,9 +622,6 @@ export function HubDownloads({
                 : selected.projector
                   ? 'Includes vision projector'
                   : null,
-            missingCompanion
-              ? `Choose the ${missingCompanion.label} this model loads beside its weights`
-              : null,
             isDraftRole(selected.role)
               ? 'Auxiliary weights for a compatible model’s speculative decoding'
               : null,

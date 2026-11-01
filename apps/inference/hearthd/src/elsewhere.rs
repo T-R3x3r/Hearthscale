@@ -299,6 +299,7 @@ pub fn record(found: &Found) -> Result<ModelRecord> {
         .to_owned();
     let id = format!("local/{}", hex::encode(rand::random::<[u8; 12]>()));
     Ok(ModelRecord {
+        installation: None,
         id: id.clone(),
         name: found.name.clone(),
         publisher: found.app.to_owned(),
@@ -312,6 +313,7 @@ pub fn record(found: &Found) -> Result<ModelRecord> {
             .to_owned(),
         capabilities: Capabilities::default(),
         files: vec![ModelFile {
+            shared: false,
             source: None,
             path: filename,
             part: "weights".to_owned(),

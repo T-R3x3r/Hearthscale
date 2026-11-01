@@ -5,7 +5,8 @@
 //! It makes sure Microsoft's Visual C++ runtime is whole, then starts the
 //! Server that folder holds under its own lease, watches the Server fetch
 //! this machine's default engines, reads its survey into an offer the
-//! window answers, downloads the pack and the models agreed to, ends the
+//! window answers, moves the models to the folder the window chose,
+//! downloads the pack and the models agreed to, ends the
 //! lease, starts the program it installed and holds the window until that
 //! program's first window is up. A run that stops can be reported.
 
@@ -132,6 +133,12 @@ enum Step {
     Offering {
         offer: setup::Offer,
     },
+    /// The Server moving the models on disk into the folder the window
+    /// chose: the bytes moved of the total.
+    Moving {
+        moved: u64,
+        total: u64,
+    },
     Pack {
         pack: setup::Pack,
         received: u64,
@@ -164,6 +171,7 @@ impl Step {
             Step::Preparing { .. } => "preparing",
             Step::Surveying => "surveying",
             Step::Offering { .. } => "offering",
+            Step::Moving { .. } => "moving",
             Step::Pack { .. } => "pack",
             Step::Pulling { .. } => "pulling",
             Step::Starting => "starting",
@@ -234,19 +242,53 @@ fn install_folder(named: &Path) -> PathBuf {
 }
 
 /// Opens the system folder dialog over the window, starting at the folder
-/// the field holds or the nearest one above it that exists, and answers
-/// the folder a run installs into for the one taken, or nothing if the
-/// dialog was dismissed.
-#[tauri::command]
-fn pick_directory(window: tauri::Window, current: String) -> Option<String> {
+/// the row holds or the nearest one above it that exists, and answers the
+/// folder taken, or nothing if the dialog was dismissed.
+fn pick_folder(window: &tauri::Window, title: String, current: String) -> Option<PathBuf> {
     let mut start = PathBuf::from(current);
     while !start.is_dir() && start.pop() {}
     rfd::FileDialog::new()
-        .set_title(format!("Install {} to", product::NAME))
+        .set_title(title)
         .set_directory(start)
-        .set_parent(&window)
+        .set_parent(window)
         .pick_folder()
+}
+
+/// The folder a run installs into for the one the folder dialog takes.
+#[tauri::command]
+fn pick_directory(window: tauri::Window, current: String) -> Option<String> {
+    pick_folder(&window, format!("Install {} to", product::NAME), current)
         .map(|path| install_folder(&path).to_string_lossy().into_owned())
+}
+
+/// A folder the models may go into, and the space free on its drive, in
+/// bytes.
+#[derive(serde::Serialize)]
+struct ModelsPlace {
+    path: String,
+    free: u64,
+}
+
+/// The folder the folder dialog takes for the models, with its drive's
+/// free space.
+#[tauri::command]
+fn pick_models_folder(
+    window: tauri::Window,
+    current: String,
+) -> Result<Option<ModelsPlace>, String> {
+    let Some(path) = pick_folder(&window, "Keep the models in".to_string(), current) else {
+        return Ok(None);
+    };
+    let free = report::free_bytes(&path).map_err(|e| {
+        format!(
+            "The free space of {} could not be read. {e} Choose another folder.",
+            path.display()
+        )
+    })?;
+    Ok(Some(ModelsPlace {
+        path: path.to_string_lossy().into_owned(),
+        free,
+    }))
 }
 
 /// Why a run cannot install into the folder, where it cannot: it holds
@@ -292,16 +334,47 @@ static DAEMON: Mutex<Option<Arc<setup::Daemon>>> = Mutex::new(None);
 /// The release the feed named, once its manifest is read.
 static RELEASE: Mutex<Option<String>> = Mutex::new(None);
 
-/// Where the run waits for the window's answer to the offer.
-static ANSWER: Mutex<Option<Sender<Vec<String>>>> = Mutex::new(None);
-
 /// The window's answer to the offer: the ids of the models wanted, which
-/// may be none. The pack is never a question.
-#[tauri::command]
-fn accept(models: Vec<String>) {
-    if let Some(answer) = ANSWER.lock().expect("the answer is reachable").take() {
-        let _ = answer.send(models);
+/// may be none, and the folder the models go into. The pack is never a
+/// question.
+struct Answer {
+    models: Vec<String>,
+    folder: String,
+}
+
+/// Where the run waits for the window's answer to the offer.
+static ANSWER: Mutex<Option<Sender<Answer>>> = Mutex::new(None);
+
+#[tauri::command(async)]
+fn accept(models: Vec<String>, models_folder: String) -> Result<(), String> {
+    #[cfg(not(feature = "preview"))]
+    {
+        let Step::Offering { offer } = step() else {
+            return Err("Setup is not waiting for a selection.".to_string());
+        };
+        let daemon = DAEMON
+            .lock()
+            .unwrap()
+            .clone()
+            .ok_or("The setup Server is unavailable.")?;
+        daemon
+            .post(
+                "/local/models/folder/check",
+                serde_json::json!({
+                    "path": models_folder,
+                    "models": models,
+                    "runtime": offer.pack.as_ref().map(|pack| &pack.selection),
+                }),
+            )
+            .map_err(|failure| failure.message)?;
     }
+    if let Some(answer) = ANSWER.lock().expect("the answer is reachable").take() {
+        let _ = answer.send(Answer {
+            models,
+            folder: models_folder,
+        });
+    }
+    Ok(())
 }
 
 /// Starts the run into the folder the window names: the folder card's
@@ -364,8 +437,8 @@ fn report_lines() -> Result<String, String> {
 }
 
 /// Blocks until the window answers the offer, and answers the offer's
-/// models it chose.
-fn ask(app: &AppHandle, offer: &setup::Offer) -> Result<Vec<setup::Model>, Fail> {
+/// models it chose and the folder they go into.
+fn ask(app: &AppHandle, offer: &setup::Offer) -> Result<(Vec<setup::Model>, String), Fail> {
     let (sender, receiver) = std::sync::mpsc::channel();
     *ANSWER.lock().expect("the answer is reachable") = Some(sender);
     show(
@@ -374,21 +447,24 @@ fn ask(app: &AppHandle, offer: &setup::Offer) -> Result<Vec<setup::Model>, Fail>
             offer: offer.clone(),
         },
     );
-    let ids = receiver.recv().map_err(|_| Fail {
+    let answer = receiver.recv().map_err(|_| Fail {
         message: "The window went away before answering.".to_string(),
         retry: true,
     })?;
-    Ok(offer
+    let models = offer
         .models
         .iter()
-        .filter(|m| ids.contains(&m.id))
+        .filter(|m| answer.models.contains(&m.id))
         .cloned()
-        .collect())
+        .collect();
+    Ok((models, answer.folder))
 }
 
 /// A rehearsal of the run, for working on the window: every step on a
-/// clock, with nothing read, downloaded or installed, and an offer as a
-/// machine with an NVIDIA card would get. It ends in a failure whose Retry
+/// clock, with nothing downloaded, moved or installed, and an offer as a
+/// machine with an NVIDIA card would get, its models in the Server's
+/// folder on this computer's drive. Another folder chosen rehearses a
+/// move. It ends in a failure whose Retry
 /// replays it, so every card can be reached again without restarting the
 /// program.
 #[cfg(feature = "preview")]
@@ -451,6 +527,16 @@ fn run(app: &AppHandle, _directory: &Path) -> Result<(), Fail> {
     show(app, Step::Surveying);
     pause(1500);
 
+    let local = std::env::var("LOCALAPPDATA")
+        .expect("a Windows account has a local application data folder");
+    let models_folder = Path::new(&local)
+        .join(r"Hearthscale\inference\models")
+        .to_string_lossy()
+        .into_owned();
+    let models_free = report::free_bytes(Path::new(&models_folder)).map_err(|e| Fail {
+        message: format!("The free space of {models_folder} could not be read. {e}"),
+        retry: true,
+    })?;
     let offer = Offer {
         devices: vec![Device {
             name: "NVIDIA GeForce RTX 3080".to_string(),
@@ -506,8 +592,24 @@ fn run(app: &AppHandle, _directory: &Path) -> Result<(), Fail> {
                 present: false,
             },
         ],
+        models_folder,
+        models_free,
     };
-    let chosen = ask(app, &offer)?;
+    let (chosen, folder) = ask(app, &offer)?;
+
+    if folder != offer.models_folder {
+        let total = 9_740_000_000;
+        for n in 0..=30 {
+            show(
+                app,
+                Step::Moving {
+                    moved: total * n / 30,
+                    total,
+                },
+            );
+            pause(100);
+        }
+    }
 
     let pack = offer.pack.clone().expect("the rehearsal offers a pack");
     for n in 0..=40 {
@@ -703,8 +805,14 @@ fn set_up(app: &AppHandle, directory: &Path) -> Result<(), Fail> {
 
     show(app, Step::Surveying);
     let offer = setup::survey(&daemon)?;
-    let chosen = ask(app, &offer)?;
+    let (chosen, folder) = ask(app, &offer)?;
 
+    if folder != offer.models_folder {
+        show(app, Step::Moving { moved: 0, total: 0 });
+        setup::move_models(&daemon, &folder, |moved, total| {
+            show(app, Step::Moving { moved, total })
+        })?;
+    }
     if let Some(pack) = &offer.pack {
         show(
             app,
@@ -786,6 +894,7 @@ fn main() {
             step,
             product,
             pick_directory,
+            pick_models_folder,
             check_directory,
             send_report,
             report_lines

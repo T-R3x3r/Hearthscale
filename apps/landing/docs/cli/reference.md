@@ -13,6 +13,7 @@ description: Every hearthd command, and how scripts use them.
 | `hearthd service` `install`, `status`, `uninstall`                         | [Start the Server](/docs/cli/use/serve#service) with your session. |
 | `hearthd models` `list`, `search`, `install`, `import`                     | [Find and install models](/docs/cli/use/models).                   |
 | `hearthd models` `load`, `unload`, `cancel`, `delete`                      | Load, unload, stop a download, delete.                             |
+| `hearthd models folder [<folder>]`                                         | Show the [models folder](/docs/cli/use/models#folder), or move it. |
 | `hearthd runtime` `list`, `install`, `remove`, `check`, `update`, `cancel` | [Runtime builds](/docs/cli/use/runtime).                           |
 | `hearthd access`, or with `allow`, `refuse` or `revoke`                    | [Other computers](/docs/cli/use/access).                           |
 | `hearthd requests` `list`, `approve`, `deny`, `cancel`, `forget`           | [Install requests](/docs/cli/use/access#requests).                 |
@@ -29,7 +30,7 @@ description: Every hearthd command, and how scripts use them.
 
 ## In scripts {#scripts}
 
-- `hearthd status`, `hearthd access`, `models list`, `models search`, `runtime list` and `requests list` take `--json` and print the Server's own data. `telemetry sent` always prints JSON.
+- `hearthd status`, `hearthd access`, `models list`, `models search`, `models folder`, `runtime list` and `requests list` take `--json` and print the Server's own data. `telemetry sent` always prints JSON.
 - `models install`, `models delete` and `runtime remove` ask first. In a script, add `--yes` (or `-y`): without it, the command stops with an error, because no one can answer. `runtime install` and `runtime update` do not ask.
 - A command that picks from a list in a terminal needs the name in a script, such as `hearthd models load hearthscale/qwen3-4b`. A computer in `access` and a request in `requests` can be named by the first characters of their id, as long as only one matches.
 - `hearthd` with no command needs a terminal. In a script, use the commands.

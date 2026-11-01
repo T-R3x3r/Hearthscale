@@ -9772,6 +9772,9 @@ a.hs-docs-card:hover {
   flex-direction: column;
   gap: calc(var(--space) * 3.5);
 }
+.hs-installer-offer > .hs-installer-folder {
+  margin-top: 0;
+}
 .hs-installer-specs {
   display: flex;
   justify-content: center;

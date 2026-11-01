@@ -46,7 +46,18 @@ Paused downloads keep their partial files. Downloads interrupted by a Server shu
 
 ## Delete a model {#delete}
 
-Hover over a model, choose the delete button, then **Delete model**. Finish or cancel active requests first. Deleting a paused download removes its partial files. You can download models again from Explore.
+Hover over a model, choose the delete button, then **Delete model**. Finish or cancel active requests first. Components shared with another model or pending download stay on disk. You can download models again from Explore or import your original files.
+
+## Move your models to another folder {#folder}
+
+Models can take many gigabytes. To keep them on another folder or drive, go to **Models folder** at the bottom of **My models**, choose **Change** and pick a folder. The Server moves every model there, with paused downloads, and shows how far the move is. Other files in the old folder stay where they are.
+
+- Unload every model and let jobs and downloads finish first. The Server refuses the change and names what is in use.
+- Pick a folder that holds no models, outside the Server's data folder and the folder Hearthscale is installed in. If it holds other files, the Server puts the models in a **Hearthscale models** folder inside it. On another drive, it must have room for all your models.
+- While the move runs, nothing loads, runs or downloads a model.
+- If the move stops, the displayed path shows which folder is active. The Server finishes cleanup or restores the original folder when it starts again. If recovery cannot finish, file operations stay blocked; reconnect the drive or close programs using its files, then retry the folder change.
+
+Runtimes, settings and logs stay in the Server's [data folder](/docs/server/troubleshooting#data).
 
 ## Describe images for text models {#pictures}
 

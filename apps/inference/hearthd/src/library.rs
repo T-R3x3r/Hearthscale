@@ -1,6 +1,6 @@
-//! The model library on disk: `<data>/models/<publisher>/<model>/` holds a
-//! model's files beside its `model.json`, which is the row and its
-//! defaults. The release's `catalog.json` in the bundle root names the
+//! Model records and directory-bound assets live in `<models>/<publisher>/<model>/`.
+//! Standalone shared weights live in `<models>/.shared`, addressed by checksum.
+//! The release's `catalog.json` in the bundle root names the
 //! curated set; a curated row whose files have not landed is a row all the
 //! same, so a surface can offer the download.
 
@@ -15,6 +15,8 @@ use crate::paths;
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelFile {
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shared: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub source: Option<Source>,
     pub path: String,
@@ -63,6 +65,8 @@ pub type Defaults = crate::model_settings::ModelSettings;
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelRecord {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installation: Option<Installation>,
     /// `<publisher>/<model>`, which is also the folder path.
     pub id: String,
     pub name: String,
@@ -90,6 +94,60 @@ pub struct ModelRecord {
     pub spec: Option<crate::audiocpp::Spec>,
     #[serde(default)]
     pub added_at: u64,
+}
+
+/// Identities of the approved selection and its verified output, committed with the record.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct Installation {
+    input: String,
+    output: String,
+}
+
+/// The selected assets and provenance, independent of storage placement and metadata enrichment.
+pub fn installation_identity(model: &ModelRecord) -> String {
+    use sha2::{Digest, Sha256};
+    let mut files: Vec<_> = model
+        .files
+        .iter()
+        .map(|file| {
+            (
+                &file.path,
+                &file.part,
+                file.size_bytes,
+                &file.sha256,
+                file.source.as_ref().unwrap_or(&model.source),
+                &file.at,
+            )
+        })
+        .collect();
+    files.sort_by(|a, b| a.0.cmp(b.0));
+    let bytes = serde_json::to_vec(&(
+        &model.id,
+        &model.engine,
+        &model.format,
+        &model.role,
+        &model.source,
+        files,
+    ))
+    .expect("an installation identity serialises");
+    hex::encode(Sha256::digest(bytes))
+}
+
+pub fn committed(model: &ModelRecord) -> bool {
+    std::fs::read(record_file(&model.id))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<ModelRecord>(&bytes).ok())
+        .is_some_and(|installed| {
+            let output = installation_identity(&installed);
+            let input = installation_identity(model);
+            (output == input
+                || installed
+                    .installation
+                    .as_ref()
+                    .is_some_and(|receipt| receipt.input == input && receipt.output == output))
+                && validate(&installed).is_ok()
+                && present(&installed)
+        })
 }
 
 /// The models recommended for one kind of computer: one whose largest
@@ -129,7 +187,13 @@ pub fn dir(id: &str) -> PathBuf {
 }
 
 pub fn file_path(id: &str, file: &ModelFile) -> PathBuf {
-    file.at.clone().unwrap_or_else(|| dir(id).join(&file.path))
+    file.at.clone().unwrap_or_else(|| {
+        if file.shared {
+            crate::shared_files::path(file)
+        } else {
+            dir(id).join(&file.path)
+        }
+    })
 }
 
 pub(crate) fn record_file(id: &str) -> PathBuf {
@@ -167,6 +231,10 @@ pub fn file_url(record: &ModelRecord, file: &ModelFile) -> Result<String> {
                 record.source.repo, record.source.revision, file.path
             ))
         }
+        "local" => bail!(
+            "The local component {} is unavailable. Import its source file again, then retry.",
+            file.path
+        ),
         other => bail!("source type {other} has no download rule"),
     }
 }
@@ -180,6 +248,34 @@ pub fn present(record: &ModelRecord) -> bool {
             .files
             .iter()
             .all(|f| file_path(&record.id, f).exists())
+}
+
+/// A complete installed model's copy of the same checksummed asset.
+pub fn reusable_file(models: &[ModelRecord], id: &str, file: &ModelFile) -> Option<PathBuf> {
+    let digest = file.sha256.as_deref()?;
+    models
+        .iter()
+        .filter(|model| present(model))
+        .flat_map(|model| model.files.iter().map(move |asset| (model, asset)))
+        .filter(|(_, asset)| {
+            asset.size_bytes == file.size_bytes
+                && asset
+                    .sha256
+                    .as_deref()
+                    .is_some_and(|sha| sha.eq_ignore_ascii_case(digest))
+        })
+        .filter_map(|(model, asset)| {
+            let path = file_path(&model.id, asset);
+            if path == file_path(id, file) {
+                return None;
+            }
+            path.metadata()
+                .ok()
+                .filter(|metadata| metadata.is_file() && metadata.len() == file.size_bytes)
+                .map(|_| (asset.at.is_some(), path))
+        })
+        .min_by_key(|(external, _)| *external)
+        .map(|(_, path)| path)
 }
 
 /// Whether a file holds a model's main weights: the weights file, a shard
@@ -431,7 +527,13 @@ fn validate_structure(record: &ModelRecord, checksummed: bool) -> Result<()> {
         bail!("Auxiliary draft models require GGUF language weights without a projector");
     }
     let segments: Vec<_> = record.id.split('/').collect();
-    if segments.len() != 2 || segments.iter().any(|segment| !safe_segment(segment)) {
+    if segments.len() != 2
+        || segments.iter().any(|segment| !safe_segment(segment))
+        || matches!(
+            segments[0].to_ascii_lowercase().as_str(),
+            ".partial" | ".shared"
+        )
+    {
         bail!("invalid model identifier {}", record.id);
     }
     if record.files.is_empty() {
@@ -439,15 +541,30 @@ fn validate_structure(record: &ModelRecord, checksummed: bool) -> Result<()> {
     }
     let mut seen = std::collections::BTreeSet::new();
     for file in &record.files {
+        anyhow::ensure!(
+            !file.shared || crate::shared_files::eligible(record, file),
+            "Invalid shared asset {}",
+            file.path
+        );
         if let Some(source) = &file.source {
-            anyhow::ensure!(
-                source.kind == "huggingface"
-                    && source.repo.split('/').count() == 2
-                    && source.repo.split('/').all(safe_segment)
-                    && source.revision.len() == 40
-                    && source.revision.bytes().all(|byte| byte.is_ascii_hexdigit()),
-                "Invalid component source"
-            );
+            let valid = match source.kind.as_str() {
+                "huggingface" => {
+                    source.repo.split('/').count() == 2
+                        && source.repo.split('/').all(safe_segment)
+                        && source.revision.len() == 40
+                        && source.revision.bytes().all(|byte| byte.is_ascii_hexdigit())
+                }
+                "local" => {
+                    source.repo.is_empty()
+                        && source
+                            .revision
+                            .strip_prefix("local/")
+                            .is_some_and(safe_segment)
+                        && file.sha256.is_some()
+                }
+                _ => false,
+            };
+            anyhow::ensure!(valid, "Invalid component source");
         }
         if file.path.split('/').any(|segment| !safe_segment(segment))
             || !seen.insert(file.path.to_lowercase())
@@ -489,7 +606,17 @@ pub fn safe_segment(segment: &str) -> bool {
 /// GGUF states about itself taken from the file: whether it is a LoRA
 /// adapter, which a listing judges only by the file's name, and its
 /// numbers.
-pub fn write_record(mut record: ModelRecord) -> Result<ModelRecord> {
+pub fn write_record(record: ModelRecord) -> Result<ModelRecord> {
+    commit_record(record, None)
+}
+
+pub(crate) fn install_record(requested: &ModelRecord, record: ModelRecord) -> Result<ModelRecord> {
+    commit_record(record, Some(installation_identity(requested)))
+}
+
+fn commit_record(mut record: ModelRecord, input: Option<String>) -> Result<ModelRecord> {
+    let _storage = crate::shared_files::lock();
+    record.installation = None;
     validate(&record)?;
     if record.format == "gguf" && text_role(&record.role) && weights_path(&record).is_some() {
         let info = gguf_info(&record)?;
@@ -534,22 +661,11 @@ pub fn write_record(mut record: ModelRecord) -> Result<ModelRecord> {
             .unwrap_or(0);
     }
     std::fs::create_dir_all(dir(&record.id))?;
-    use std::io::Write;
-    let destination = record_file(&record.id);
-    let temporary =
-        destination.with_extension(format!("{}.tmp", hex::encode(rand::random::<[u8; 8]>())));
-    let result = (|| -> Result<()> {
-        let mut file = std::fs::File::create(&temporary)?;
-        file.write_all(&serde_json::to_vec_pretty(&record)?)?;
-        file.sync_all()?;
-        drop(file);
-        std::fs::rename(&temporary, destination)?;
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(temporary);
-    }
-    result?;
+    record.installation = input.map(|input| Installation {
+        input,
+        output: installation_identity(&record),
+    });
+    crate::atomic::write_json(&record_file(&record.id), &record)?;
     Ok(record)
 }
 
@@ -588,6 +704,9 @@ pub fn scan() -> Vec<ModelRecord> {
 /// catalogue does not name. A curated row whose files are present but
 /// which has no record yet gets one written.
 pub fn load(catalog: &Catalog) -> Vec<ModelRecord> {
+    if crate::models_folder::available().is_err() {
+        return catalog.models.clone();
+    }
     let on_disk = scan();
     let mut rows: Vec<ModelRecord> = Vec::new();
     for curated in &catalog.models {

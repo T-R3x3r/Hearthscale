@@ -37,18 +37,7 @@ pub fn read() -> Result<HashMap<String, Intent>> {
         }
     }
     let count = intents.len();
-    intents.retain(|_, intent| {
-        let committed = std::fs::read(library::record_file(&intent.model.id))
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<library::ModelRecord>(&bytes).ok());
-        !committed.is_some_and(|record| {
-            record.source.kind == intent.model.source.kind
-                && record.source.repo == intent.model.source.repo
-                && record.source.revision == intent.model.source.revision
-                && library::validate(&record).is_ok()
-                && library::present(&record)
-        })
-    });
+    intents.retain(|_, intent| !library::committed(&intent.model));
     if count != intents.len() {
         write(&intents)?;
     }

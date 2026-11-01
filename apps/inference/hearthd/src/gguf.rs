@@ -22,6 +22,7 @@ pub struct GgufInfo {
     pub causal_attention: Option<bool>,
     pub classifier_outputs: Option<u32>,
     pub context_length: Option<u32>,
+    pub rope_frequency_base: Option<f64>,
     pub tools: bool,
     pub reasoning: bool,
     /// The model's transformer blocks, which `--n-gpu-layers` counts.
@@ -84,6 +85,11 @@ pub fn inspect_files(paths: &[PathBuf]) -> Result<GgufInfo> {
             &combined.context_length,
             &shard.context_length,
             "context length",
+        )?;
+        check_shard_value(
+            &combined.rope_frequency_base,
+            &shard.rope_frequency_base,
+            "position encoding frequency",
         )?;
         check_shard_value(&combined.block_count, &shard.block_count, "block count")?;
         check_shard_value(&combined.expert_count, &shard.expert_count, "expert count")?;
@@ -174,7 +180,10 @@ fn describe_draft(info: &mut GgufInfo) {
         };
 }
 
-fn inspect_reader(r: &mut impl Read, mut tensor: impl FnMut(&str, &[u64])) -> Result<GgufInfo> {
+pub(crate) fn inspect_reader(
+    r: &mut impl Read,
+    mut tensor: impl FnMut(&str, &[u64]),
+) -> Result<GgufInfo> {
     let mut magic = [0u8; 4];
     r.read_exact(&mut magic)?;
     if &magic != b"GGUF" {
@@ -201,6 +210,7 @@ fn inspect_reader(r: &mut impl Read, mut tensor: impl FnMut(&str, &[u64])) -> Re
     let mut causal_attention = None;
     let mut nextn_predict_layers = None;
     let mut context_length = None;
+    let mut rope_frequency_base = None;
     let mut tools = false;
     let mut reasoning = false;
     let mut block_count = None;
@@ -266,6 +276,12 @@ fn inspect_reader(r: &mut impl Read, mut tensor: impl FnMut(&str, &[u64])) -> Re
         } else if key.ends_with(".context_length") {
             context_length = match value {
                 Value::Int(n) => Some(u32::try_from(n).context("invalid GGUF context length")?),
+                _ => None,
+            };
+        } else if key.ends_with(".rope.freq_base") {
+            rope_frequency_base = match value {
+                Value::Float(value) if value.is_finite() && value > 0.0 => Some(value),
+                Value::Int(value) if value > 0 => Some(value as f64),
                 _ => None,
             };
         } else if key.ends_with(".block_count") {
@@ -366,6 +382,7 @@ fn inspect_reader(r: &mut impl Read, mut tensor: impl FnMut(&str, &[u64])) -> Re
         causal_attention,
         classifier_outputs,
         context_length,
+        rope_frequency_base,
         tools,
         reasoning,
         block_count,
@@ -577,6 +594,7 @@ pub(crate) fn embedded(path: &Path, wanted: &str) -> Result<Option<Vec<u8>>> {
 
 enum Value {
     Int(i64),
+    Float(f64),
     Str(String),
     Other,
 }
@@ -588,10 +606,7 @@ fn value_of(r: &mut impl Read, kind: u32) -> Result<Value> {
         3 => Value::Int(i64::from(i16::from_le_bytes(bytes_of::<2>(r)?))),
         4 => Value::Int(i64::from(u32::from_le_bytes(bytes_of::<4>(r)?))),
         5 => Value::Int(i64::from(i32::from_le_bytes(bytes_of::<4>(r)?))),
-        6 => {
-            bytes_of::<4>(r)?;
-            Value::Other
-        }
+        6 => Value::Float(f64::from(f32::from_le_bytes(bytes_of::<4>(r)?))),
         8 => Value::Str(string_of(r)?),
         9 => {
             let kind = u32_of(r)?;
@@ -607,10 +622,7 @@ fn value_of(r: &mut impl Read, kind: u32) -> Result<Value> {
         }
         10 => Value::Int(u64::from_le_bytes(bytes_of::<8>(r)?) as i64),
         11 => Value::Int(i64::from_le_bytes(bytes_of::<8>(r)?)),
-        12 => {
-            bytes_of::<8>(r)?;
-            Value::Other
-        }
+        12 => Value::Float(f64::from_le_bytes(bytes_of::<8>(r)?)),
         other => bail!("GGUF value type {other} is not read"),
     })
 }

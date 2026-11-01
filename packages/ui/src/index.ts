@@ -28,6 +28,7 @@ export { Label, Mono, PageTitle, type PageTitleProps } from './Typography.js';
 export { EndpointId, shortKey } from './EndpointId.js';
 
 export { TextField, type TextFieldProps } from './TextField.js';
+export { FolderPicker } from './FolderPicker.js';
 export { CodeInput, type CodeInputProps } from './CodeInput.js';
 export { Toggle, type ToggleProps } from './Toggle.js';
 export { SegmentedControl, type SegmentedControlProps } from './SegmentedControl.js';

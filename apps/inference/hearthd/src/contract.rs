@@ -414,3 +414,39 @@ pub enum ControlEvent {
         requester: String,
     },
 }
+
+/// `GET /local/models/folder`, and the answer to a change of it: where the
+/// models live, the move to another folder under way, and why the last
+/// move did not finish, until the next change.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelsFolder {
+    pub path: std::path::PathBuf,
+    pub moving: Option<ModelsFolderMove>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ModelsFolderMove {
+    pub to: std::path::PathBuf,
+    pub moved_bytes: u64,
+    pub total_bytes: u64,
+}
+
+/// `POST /local/models/folder`: the folder the models move to, by its
+/// absolute path; where it holds files, they move into a folder of their
+/// own inside it.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelsFolderChange {
+    pub path: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModelsFolderCheck {
+    pub path: String,
+    pub models: Vec<String>,
+    pub runtime: Option<String>,
+}

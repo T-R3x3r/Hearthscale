@@ -59,3 +59,12 @@ A model that the active runtime build cannot read shows as **unavailable**, with
 ## Delete a model
 
 `hearthd models delete` deletes a model and its files after it asks. `hearthd models cancel` stops a download.
+
+## Models folder {#folder}
+
+```sh
+hearthd models folder               # where your models are
+hearthd models folder D:\Models     # move them there
+```
+
+With a folder, `hearthd` moves every model there and shows the move's progress. Unload every model and let jobs and downloads finish first; the command names what is in use. The folder must hold no models and be outside the Server's data folder and the folder Hearthscale is installed in. If it holds other files, the models go into a `Hearthscale models` folder inside it. On another drive, it must have room for all your models. Press **Ctrl+C** to stop watching: the move carries on, and `hearthd models folder` shows it. If the move stops, your models stay in the old folder and the command prints the reason. If the Server stops during the move, it finishes or takes back the move when it starts again.

@@ -805,6 +805,38 @@ pub async fn worker(state: SharedState, lane: Lane) {
             announce(&state, &id);
             continue;
         }
+        let _files = match crate::models_folder::hold(&state) {
+            Ok(hold) => hold,
+            Err(e) => {
+                state.renders.set(&id, failed(&e));
+                announce(&state, &id);
+                continue;
+            }
+        };
+        let admitted = {
+            let _plan = state.residency.lock().await;
+            let model = state
+                .renders
+                .jobs
+                .lock()
+                .unwrap()
+                .get(&id)
+                .map(|job| job.model.clone());
+            match model {
+                Some(model) => state
+                    .require_installed(&model)
+                    .map(|()| state.lease(&model)),
+                None => continue,
+            }
+        };
+        let _use = match admitted {
+            Ok(lease) => lease,
+            Err(error) => {
+                state.renders.set(&id, failed(&error));
+                announce(&state, &id);
+                continue;
+            }
+        };
         if resident(&state, &id) {
             on_engine(&state, &id).await;
             continue;

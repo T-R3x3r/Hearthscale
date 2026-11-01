@@ -6,10 +6,24 @@ installed Server to survey hardware and download the selected models and
 runtime. The `server` feature selects the Server product; `preview` rehearses
 the screens without installing a package.
 
+The offer shows the Server's models folder and its drive's free space. A
+person may choose another folder before the first download, and the chosen
+models must fit that drive. A folder other than the Server's is posted to
+`POST /local/models/folder` as picked before the pack and any pull, and
+the set-up waits while the Server moves the models already on disk there
+(a kept data root may hold some); the Server, not the picker, puts them in
+a `Hearthscale models` folder inside a folder that holds files. Its
+refusal or a failed move ends the run. The
+rehearsal rehearses a move when another folder is chosen.
+
 `ui/` is the React interface on `@hearthscale/ui`. Model offer and download
 events carry the Server catalogue's resolved publisher identity; artwork uses
 the shared `ModelAvatar`, never a model-name or architecture guess. These event
-shapes are mirrored in `src/setup.rs` and `ui/src/App.tsx`.
+shapes are mirrored in `src/setup.rs` and `ui/src/App.tsx`, and
+`src/setup.rs` mirrors the Server's `/local/models/folder` answer by hand.
+Before accepting the selection, Setup asks `/local/models/folder/check`
+to check space for relocation, the selected downloads and the engine pack.
+A refusal leaves the offer open so the person can change it.
 
 Every internet request goes through `src/net.rs`: Windows verifies each
 certificate chain (antivirus programs and companies add their own roots), the

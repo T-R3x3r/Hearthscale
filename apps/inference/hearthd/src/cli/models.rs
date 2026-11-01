@@ -9,7 +9,7 @@ use clap::Subcommand;
 use serde::de::IgnoredAny;
 use serde_json::json;
 
-use hearthd::contract::{CatalogModel, CatalogModelState as State, ModelCatalog};
+use hearthd::contract::{CatalogModel, CatalogModelState as State, ModelCatalog, ModelsFolder};
 use hearthd::huggingface::{Candidate, Found, Listing, ProjectorOption};
 use hearthd::load::LoadConfig;
 use hearthd::plans::{Plan, PlanState};
@@ -89,6 +89,13 @@ pub enum Command {
         #[arg(short = 'y', long)]
         yes: bool,
     },
+    /// Where the models live; with a folder, move them there.
+    Folder {
+        /// The folder to move the models to, by its full path.
+        path: Option<PathBuf>,
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 pub async fn run(command: Command) -> Result<()> {
@@ -133,6 +140,7 @@ pub async fn run(command: Command) -> Result<()> {
             println!("{} {}", out::good("✓"), remove(&id).await?);
             Ok(())
         }
+        Command::Folder { path, json } => folder(path.as_deref(), json).await,
     }
 }
 
@@ -701,4 +709,63 @@ pub async fn cancel(id: &str) -> Result<String> {
 pub async fn remove(id: &str) -> Result<String> {
     delete(&format!("/local/models/{id}")).await?;
     Ok(format!("Deleted {id}"))
+}
+
+/// Prints the models folder, or moves the models to another one and draws
+/// the move until it ends. Leaving early leaves the move running.
+async fn folder(path: Option<&std::path::Path>, json: bool) -> Result<()> {
+    let Some(path) = path else {
+        let folder: ModelsFolder = get("/local/models/folder").await?;
+        if json {
+            return print_json(&folder);
+        }
+        println!("{}", folder.path.display());
+        if let Some(moving) = &folder.moving {
+            println!(
+                "{}",
+                out::dim(&format!(
+                    "Moving to {}: {} of {}",
+                    moving.to.display(),
+                    out::bytes(moving.moved_bytes),
+                    out::bytes(moving.total_bytes)
+                ))
+            );
+        }
+        if let Some(error) = &folder.error {
+            println!("{} {error}", out::warn("!"));
+        }
+        return Ok(());
+    };
+    let to = std::path::absolute(path)?;
+    let mut folder: ModelsFolder = post("/local/models/folder", json!({ "path": to })).await?;
+    let mut meter = Meter::default();
+    while let Some(moving) = &folder.moving {
+        let label = format!("Moving to {}", moving.to.display());
+        if !json {
+            meter.draw(&label, moving.moved_bytes, moving.total_bytes);
+        }
+        tokio::select! {
+            _ = tokio::time::sleep(std::time::Duration::from_millis(700)) => {}
+            _ = tokio::signal::ctrl_c() => {
+                meter.clear();
+                if json { return print_json(&folder); }
+                println!("The move carries on. Watch it with `hearthd models folder`.");
+                return Ok(());
+            }
+        }
+        folder = get("/local/models/folder").await?;
+    }
+    meter.clear();
+    if json {
+        return print_json(&folder);
+    }
+    if let Some(error) = folder.error {
+        bail!("{error}");
+    }
+    println!(
+        "{} The models are in {}.",
+        out::good("✓"),
+        folder.path.display()
+    );
+    Ok(())
 }

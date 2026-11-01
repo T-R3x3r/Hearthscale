@@ -519,7 +519,7 @@ pub fn binary(spec: &EngineSpec) -> PathBuf {
 
 /// Whether a family's archive keeps its tree under one package root,
 /// with its programs in `bin`.
-fn keeps_tree(engine: &str) -> bool {
+pub(crate) fn keeps_tree(engine: &str) -> bool {
     matches!(engine, "sherpa-onnx" | "nemo-speech")
 }
 
@@ -1914,7 +1914,7 @@ async fn install_staged(
 
 /// Where an archive entry lands. A `.` component names no folder, so an
 /// archive whose entries start `./` lands as one that names them bare.
-fn archive_target(path: &Path, dir: &Path, preserve_tree: bool) -> Result<PathBuf> {
+pub(crate) fn archive_target(path: &Path, dir: &Path, preserve_tree: bool) -> Result<PathBuf> {
     let components: Vec<_> = path
         .components()
         .filter(|part| *part != std::path::Component::CurDir)
@@ -1941,6 +1941,13 @@ fn archive_target(path: &Path, dir: &Path, preserve_tree: bool) -> Result<PathBu
 }
 
 fn extract(archive: &Path, dir: &Path, preserve_tree: bool) -> Result<()> {
+    let needed = crate::runtime_storage::unpacked(archive, preserve_tree)?;
+    let free = fs4::available_space(dir)?;
+    anyhow::ensure!(
+        free >= needed,
+        "The runtime needs {} more bytes to unpack; its drive has {free} free",
+        needed
+    );
     let name = archive.to_string_lossy().to_lowercase();
     if name.ends_with(".zip") {
         let mut zip = zip::ZipArchive::new(std::fs::File::open(archive)?)?;
@@ -2037,7 +2044,7 @@ fn extract(archive: &Path, dir: &Path, preserve_tree: bool) -> Result<()> {
     Ok(())
 }
 
-fn safe_link_target(parent: &Path, link: &Path, root: &Path) -> Result<PathBuf> {
+pub(crate) fn safe_link_target(parent: &Path, link: &Path, root: &Path) -> Result<PathBuf> {
     let mut target = parent.to_owned();
     for component in link.components() {
         match component {

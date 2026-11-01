@@ -6,7 +6,7 @@
  * The product's name, the folder offered and the cards after the last
  * come from the crate too: one renderer serves both downloads.
  */
-import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -18,7 +18,7 @@ import {
   CheckGlyph,
   CloseGlyph,
   CopyGlyph,
-  FolderGlyph,
+  FolderPicker,
   GraphicsGlyph,
   MemoryGlyph,
   RestartGlyph,
@@ -74,6 +74,15 @@ interface Offer {
   memoryMib: number;
   pack: Pack | null;
   models: Model[];
+  /** The folder the Server keeps its models in, and the bytes free on its
+   *  drive. */
+  modelsFolder: string;
+  modelsFree: number;
+}
+/** A folder the models may go into, and the bytes free on its drive. */
+interface ModelsPlace {
+  path: string;
+  free: number;
 }
 interface Pull {
   id: string;
@@ -94,6 +103,7 @@ type Step =
   | { stage: 'preparing'; fetch: Fetch | null }
   | { stage: 'surveying' }
   | { stage: 'offering'; offer: Offer }
+  | { stage: 'moving'; moved: number; total: number }
   | { stage: 'pack'; pack: Pack; received: number; total: number; note: string | null }
   | { stage: 'pulling'; models: Pull[] }
   | { stage: 'starting' }
@@ -265,6 +275,8 @@ function Run({ fraction, children }: { fraction: number; children: React.ReactNo
   );
 }
 
+const MODELS_FOLDER_TIP = 'Choose where the models go';
+
 /** What a sent report holds, which the press that sends it names: the
  *  press is the person's consent. */
 const REPORT_TIP =
@@ -358,6 +370,15 @@ export function App() {
   // to begin with, and the ids the window answered with.
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [accepted, setAccepted] = useState<Set<string> | null>(null);
+  // The folder the models go into, the Server's own to begin with; why a
+  // folder picked could not be taken; and whether the answer moves them.
+  const [place, setPlace] = useState<ModelsPlace | null>(null);
+  const [placeProblem, setPlaceProblem] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
+  const selectionLocked = useRef(false);
+  const [moveAsked, setMoveAsked] = useState(false);
+  // The move as the last moving step stood, kept past it.
+  const [lastMove, setLastMove] = useState<{ moved: number; total: number } | null>(null);
   // Why a pack that landed stays unselected, from the step that said so.
   const [packNote, setPackNote] = useState<string | null>(null);
   // The models as the last pulling step listed them, kept past it.
@@ -408,9 +429,18 @@ export function App() {
 
   useEffect(() => {
     if (step.stage === 'offering') {
+      selectionLocked.current = false;
+      setAccepted(null);
       setOffer(step.offer);
       setChosen(new Set(step.offer.models.filter((m) => !m.present).map((m) => m.id)));
+      setPlace({ path: step.offer.modelsFolder, free: step.offer.modelsFree });
+      setPlaceProblem(null);
+      setMoveAsked(false);
+      setLastMove(null);
+      setPackNote(null);
+      setLastPulls(null);
     }
+    if (step.stage === 'moving') setLastMove({ moved: step.moved, total: step.total });
     if (step.stage === 'pack' && step.note) setPackNote(step.note);
     if (step.stage === 'pulling') setLastPulls(step.models);
     if (step.stage !== 'failed') setInstallProgress(installFraction(step));
@@ -421,17 +451,45 @@ export function App() {
     void invoke<string | null>('pick_directory', { current: directory }).then((picked) => {
       if (picked) setDirectory(picked);
     });
-  const answer = (models: Set<string>) => {
-    setAccepted(models);
-    void invoke('accept', { models: [...models] });
+  const browseModels = () => {
+    if (!place || selectionLocked.current) return;
+    void invoke<ModelsPlace | null>('pick_models_folder', { current: place.path }).then(
+      (picked) => {
+        if (!picked || selectionLocked.current) return;
+        setPlace(picked);
+        setPlaceProblem(null);
+      },
+      (cause: unknown) => {
+        if (!selectionLocked.current) setPlaceProblem(String(cause));
+      },
+    );
   };
-  const toggle = (id: string) =>
+  const answer = async (models: Set<string>) => {
+    if (!offer || !place || selectionLocked.current) return;
+    selectionLocked.current = true;
+    setChecking(true);
+    setPlaceProblem(null);
+    try {
+      await invoke('accept', { models: [...models], modelsFolder: place.path });
+      setAccepted(models);
+      setMoveAsked(place.path !== offer.modelsFolder);
+      setIndex(3);
+    } catch (error) {
+      selectionLocked.current = false;
+      setPlaceProblem(String(error));
+    } finally {
+      setChecking(false);
+    }
+  };
+  const toggle = (id: string) => {
+    if (selectionLocked.current) return;
     setChosen((now) => {
       const next = new Set(now);
       if (next.has(id)) next.delete(id);
       else next.add(id);
       return next;
     });
+  };
   const close = () => void getCurrentWindow().close();
 
   const at: Stage = step.stage === 'failed' ? step.at : step.stage;
@@ -463,14 +521,24 @@ export function App() {
     return { stage, state, detail };
   });
 
-  // The set-up's list is the offer's rows: the pack, then the models agreed
-  // to, then the start. A window that reopens mid-run reads the models from
-  // the step that carries them.
+  // The set-up's list is the offer's rows: the move of the models to the
+  // folder chosen, the pack, then the models agreed to, then the start. A
+  // window that reopens mid-run reads the move and the models from the
+  // step that carries them.
   const pack = offer?.pack ?? (step.stage === 'pack' ? step.pack : null);
   const past = (stage: Stage) => {
-    const order: Stage[] = ['pack', 'pulling', 'starting'];
+    const order: Stage[] = ['moving', 'pack', 'pulling', 'starting'];
     return order.indexOf(at) > order.indexOf(stage);
   };
+  const move = step.stage === 'moving' ? { moved: step.moved, total: step.total } : lastMove;
+  const moveState: RowState =
+    step.stage === 'moving'
+      ? 'current'
+      : failedAt('moving')
+        ? 'failed'
+        : past('moving')
+          ? 'done'
+          : 'pending';
   const pulls: Pull[] | null =
     step.stage === 'pulling'
       ? step.models
@@ -499,8 +567,10 @@ export function App() {
         : past('pack')
           ? 'done'
           : 'pending';
-  const setupTotal = (pack?.bytes ?? 0) + (pulls?.reduce((sum, p) => sum + p.bytes, 0) ?? 0);
+  const setupTotal =
+    (move?.total ?? 0) + (pack?.bytes ?? 0) + (pulls?.reduce((sum, p) => sum + p.bytes, 0) ?? 0);
   const setupReceived =
+    (moveState === 'done' ? (move?.total ?? 0) : (move?.moved ?? 0)) +
     (step.stage === 'pack' ? step.received : packState === 'done' ? (pack?.bytes ?? 0) : 0) +
     (pulls?.reduce((sum, p) => sum + p.received, 0) ?? 0);
   useEffect(() => {
@@ -511,9 +581,8 @@ export function App() {
   }, [step, setupTotal, setupReceived]);
 
   const offered = offer ? offer.models.filter((m) => !m.present) : [];
-  const toDownload =
-    (offer?.pack?.bytes ?? 0) +
-    offered.filter((m) => chosen.has(m.id)).reduce((sum, m) => sum + m.bytes, 0);
+  const modelBytes = offered.filter((m) => chosen.has(m.id)).reduce((sum, m) => sum + m.bytes, 0);
+  const toDownload = (offer?.pack?.bytes ?? 0) + modelBytes;
   const allChosen = offered.length > 0 && offered.every((m) => chosen.has(m.id));
   const device = offer?.devices[0];
 
@@ -522,19 +591,7 @@ export function App() {
         {
           title: `Install ${product.name}`,
           text: folderProblem ?? 'Choose the install folder.',
-          // The path is the press: the whole row opens the folder dialog.
-          body: (
-            <span
-              className="hs-glassbtn hs-inktext hs-hovink hs-installer-folder"
-              aria-label="Choose a folder"
-              onClick={browse}
-            >
-              <span className="hs-installer-slot">
-                <FolderGlyph size={16} />
-              </span>
-              <span className="hs-installer-label">{directory}</span>
-            </span>
-          ),
+          body: <FolderPicker path={directory} label="Choose a folder" onPress={browse} />,
           nextLabel: 'Install',
           nextDisabled: directory.trim() === '' || folderProblem !== null,
         },
@@ -562,7 +619,9 @@ export function App() {
         },
         {
           title: 'Your setup',
-          text: `${product.name} picks the best models for your computer. Skip them if another device runs ${product.name} Server for you. Add any model later in the Server settings.`,
+          text:
+            placeProblem ??
+            `${product.name} picks the best models for your computer. Skip them if another device runs ${product.name} Server for you. Add any model later in the Server settings.`,
           body: offer ? (
             <div className="hs-installer-offer">
               <div className="hs-installer-specs">
@@ -572,6 +631,16 @@ export function App() {
                 />
                 <Spec icon={<MemoryGlyph size={14} />} value={mebibytes(offer.memoryMib)} />
               </div>
+              {place && (
+                <FolderPicker
+                  path={place.path}
+                  detail={`${gigabytes(place.free)} free`}
+                  label={MODELS_FOLDER_TIP}
+                  tip={MODELS_FOLDER_TIP}
+                  disabled={checking || accepted !== null || step.stage !== 'offering'}
+                  onPress={browseModels}
+                />
+              )}
               <div className="hs-installer-picks">
                 {offer.pack && (
                   <PickRow
@@ -586,7 +655,7 @@ export function App() {
                   <PickRow
                     key={m.id}
                     checked={m.present || chosen.has(m.id)}
-                    fixed={m.present}
+                    fixed={m.present || checking || accepted !== null || step.stage !== 'offering'}
                     mark={<ModelAvatar identity={m.identity} size={16} />}
                     label={m.name}
                     detail={m.present ? 'on this computer' : gigabytes(m.bytes)}
@@ -596,25 +665,26 @@ export function App() {
                 {offered.length > 1 && (
                   <PickRow
                     checked={allChosen}
+                    fixed={checking || accepted !== null || step.stage !== 'offering'}
                     label="Select all"
                     detail={`${gigabytes(toDownload)} to download`}
-                    onToggle={() =>
-                      setChosen(allChosen ? new Set() : new Set(offered.map((m) => m.id)))
-                    }
+                    onToggle={() => {
+                      if (!selectionLocked.current)
+                        setChosen(allChosen ? new Set() : new Set(offered.map((m) => m.id)));
+                    }}
                   />
                 )}
               </div>
             </div>
           ) : undefined,
-          nextLabel: offered.length > 0 ? 'Download' : 'Continue',
-          nextDisabled: step.stage !== 'offering',
+          nextLabel: checking ? 'Checking…' : offered.length > 0 ? 'Download' : 'Continue',
+          nextDisabled: step.stage !== 'offering' || place === null || checking,
           ...(offered.length > 0 && {
             aside: {
               label: 'Skip',
               onPress: () => {
                 if (step.stage === 'offering') {
-                  answer(new Set());
-                  setIndex(3);
+                  void answer(new Set());
                 }
               },
             },
@@ -625,6 +695,19 @@ export function App() {
           body: (
             <>
               <Run fraction={setupProgress}>
+                {(moveAsked || move) && (
+                  <StageRow
+                    state={moveState}
+                    label="Moving the models"
+                    detail={
+                      move && move.total > 0
+                        ? moveState === 'done'
+                          ? gigabytes(move.total)
+                          : `${gigabytes(move.moved)} of ${gigabytes(move.total)}`
+                        : undefined
+                    }
+                  />
+                )}
                 {pack && (
                   <StageRow
                     state={packState}
@@ -706,7 +789,10 @@ export function App() {
           index={index}
           onIndex={(next) => {
             if (index === 0 && next === 1) begin();
-            if (index === 2 && next === 3 && step.stage === 'offering') answer(chosen);
+            if (index === 2 && next === 3 && step.stage === 'offering') {
+              void answer(chosen);
+              return;
+            }
             setIndex(next);
           }}
           onClose={close}

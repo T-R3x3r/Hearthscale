@@ -3,6 +3,8 @@ import {
   SettingsButton,
   GearGlyph,
   IconButton,
+  InfoRow,
+  Mono,
   ModelAvatar,
   ModelLibraryRow,
   ModelCapabilities,
@@ -14,6 +16,7 @@ import {
   SettingsSection,
   SettingsSelect,
   TrashGlyph,
+  percentWords,
   sizeWords,
 } from '@hearthscale/ui';
 import {
@@ -22,8 +25,9 @@ import {
   runtimeName,
   type CatalogModel,
   type InstallPlan,
+  type ModelsFolder,
 } from '@hearthscale/contract';
-import { del, patch, post } from '../daemon.ts';
+import { del, patch, pickModelsFolder, post } from '../daemon.ts';
 import { ModelImport } from '../ModelImport.tsx';
 import { PlanInbox } from '../PlanInbox.tsx';
 import { formatLabel, isTextRole, roleLabel, stateLabel, type RuntimeUpdate } from '../types.ts';
@@ -37,6 +41,7 @@ export function ModelsPage({
   importIds,
   linkedIds,
   visionModel,
+  folder,
   onModelSettings,
   onRuntime,
   onChanged,
@@ -50,6 +55,7 @@ export function ModelsPage({
   importIds: string[];
   linkedIds: string[];
   visionModel: string | null;
+  folder: ModelsFolder;
   onModelSettings: (id: string) => void;
   /** Opens the Runtime page, where a family's builds are chosen and added. */
   onRuntime: () => void;
@@ -310,6 +316,7 @@ export function ModelsPage({
           </SettingsCard>
         </>
       )}
+      <FolderCard folder={folder} onChanged={onChanged} />
       {importing && (
         <ModelImport
           onClose={() => setImporting(false)}
@@ -353,6 +360,68 @@ export function ModelsPage({
           </div>
         </Modal>
       )}
+    </>
+  );
+}
+
+/** Where the models live, and the move to another folder: Change picks a
+ *  folder in the system's dialog and the Server moves every model there. */
+function FolderCard({ folder, onChanged }: { folder: ModelsFolder; onChanged: () => void }) {
+  const [choosing, setChoosing] = useState(false);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const change = async () => {
+    setChoosing(true);
+    setRefusal(null);
+    try {
+      const path = await pickModelsFolder();
+      if (path) {
+        await post('/local/models/folder', { path });
+        onChanged();
+      }
+    } catch (error) {
+      setRefusal(error instanceof Error ? error.message : String(error));
+    } finally {
+      setChoosing(false);
+    }
+  };
+  const moving = folder.moving;
+  const problem = refusal ?? folder.error;
+  return (
+    <>
+      <SettingsSection>Models folder</SettingsSection>
+      <SettingsCard>
+        <InfoRow
+          title={<Mono>{folder.path}</Mono>}
+          help="Downloads and imports go here. Change moves every model to the folder you choose; nothing loads, runs or downloads until the move ends."
+          value={
+            <SettingsButton
+              label={choosing ? 'Choosing…' : 'Change'}
+              disabled={choosing || moving !== null}
+              onClick={() => void change()}
+            />
+          }
+        />
+        {moving && (
+          <InfoRow
+            title={
+              <>
+                Moving to <Mono>{moving.to}</Mono>
+              </>
+            }
+            value={
+              <span className="hs-model-runtime-progress" role="status">
+                <progress value={moving.movedBytes} max={Math.max(1, moving.totalBytes)} />
+                {percentWords(moving.movedBytes / Math.max(1, moving.totalBytes))}
+              </span>
+            }
+          />
+        )}
+        {problem && (
+          <p className="hs-settings-note hs-model-error" role="alert">
+            {problem}
+          </p>
+        )}
+      </SettingsCard>
     </>
   );
 }

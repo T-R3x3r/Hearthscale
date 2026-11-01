@@ -18,7 +18,7 @@ use crate::library::{Capabilities, Defaults, ModelFile, ModelRecord, Source};
 
 const REVISION: &str = "main";
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Entry {
     #[serde(rename = "type")]
     kind: String,
@@ -31,7 +31,7 @@ struct Entry {
     oid: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 struct Lfs {
     /// The file's sha256, which the repository publishes for LFS content.
     oid: String,
@@ -50,7 +50,7 @@ pub fn stored_token() -> Option<String> {
 }
 
 #[cfg(target_os = "linux")]
-pub fn save_token(token: &str) -> Result<()> {
+fn write_token(token: &str) -> Result<()> {
     use std::os::unix::fs::PermissionsExt;
     let path = crate::paths::data_dir().join("hf-token");
     if token.is_empty() {
@@ -79,7 +79,7 @@ pub fn stored_token() -> Option<String> {
 }
 
 #[cfg(not(target_os = "linux"))]
-pub fn save_token(token: &str) -> Result<()> {
+fn write_token(token: &str) -> Result<()> {
     let entry = entry()?;
     if token.is_empty() {
         return match entry.delete_credential() {
@@ -102,11 +102,19 @@ pub enum Reach {
     Public,
 }
 
+pub fn save_token(token: &str) -> Result<()> {
+    write_token(token)?;
+    let mut cache = SOURCES.lock().unwrap();
+    cache.generation += 1;
+    cache.rows.clear();
+    Ok(())
+}
+
 /// A request to Hugging Face, with the stored token where the read is the
 /// person's and one is stored: a gated repository answers 401 without it,
 /// and a public one is read the same either way.
 fn authorized(http: &reqwest::Client, reach: Reach, url: &str) -> reqwest::RequestBuilder {
-    let request = http.get(url);
+    let request = http.get(url).timeout(std::time::Duration::from_secs(20));
     match (reach, stored_token()) {
         (Reach::Person, Some(token)) => request.bearer_auth(token),
         _ => request,
@@ -299,12 +307,15 @@ async fn listing(
             None => break,
         }
     }
-    anyhow::ensure!(
-        entries
-            .iter()
-            .all(|e| e.path.split('/').all(crate::library::safe_segment)),
-        "repository contains an unsafe asset path"
-    );
+    if let Some(entry) = entries
+        .iter()
+        .find(|entry| !entry.path.split('/').all(crate::library::safe_segment))
+    {
+        return Err(fail(
+            "invalid_request",
+            format!("{repo} contains an unsafe asset path: {}", entry.path),
+        ));
+    }
     Ok((metadata, entries))
 }
 
@@ -315,6 +326,17 @@ pub struct Companion {
     pub role: String,
     pub repo: String,
     pub file: String,
+    pub installed: Option<InstalledCompanion>,
+}
+
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstalledCompanion {
+    pub model_id: String,
+    pub path: String,
+    pub source: Source,
+    pub sha256: String,
+    pub size_bytes: u64,
 }
 
 /// The record one repository file names: the file itself, the shard set it
@@ -328,7 +350,14 @@ pub async fn record(
     selected_projector: Option<&str>,
     companions: &[Companion],
     pipelines: Option<&[String]>,
+    installed: &[ModelRecord],
 ) -> Result<ModelRecord> {
+    if (file.ends_with(".safetensors") || file.ends_with(".ckpt")) && !weights_file(file) {
+        return Err(fail(
+            "invalid_request",
+            "Choose a complete weights file; a numbered tensor shard cannot be loaded on its own",
+        ));
+    }
     let Some((owner, repo_name)) = repo.split_once('/') else {
         return Err(fail(
             "model_unknown",
@@ -353,6 +382,12 @@ pub async fn record(
         return audiocpp_record(http, reach, repo, metadata, &entries, named).await;
     }
     let Some((engine, format, role)) = engine_of(file, repo, &metadata) else {
+        if shard_stem(file).is_some() {
+            return Err(fail(
+                "invalid_request",
+                "Choose a complete weights file; this runtime cannot load a numbered tensor shard",
+            ));
+        }
         return Err(fail(
             "engine_absent",
             format!(
@@ -364,7 +399,7 @@ pub async fn record(
     let shard_set = shard_stem(file);
     let Assets {
         mut members,
-        missing,
+        mut missing,
         offers,
     } = assets(
         http,
@@ -386,9 +421,79 @@ pub async fn record(
     if let Some(projector) = projector {
         members.push((projector, "projector"));
     }
+    let mut sources = if engine == crate::sd::ENGINE {
+        let mut roles: Vec<String> = missing
+            .iter()
+            .chain(&offers)
+            .copied()
+            .chain(
+                members
+                    .iter()
+                    .map(|(_, role)| *role)
+                    .filter(|role| !matches!(*role, "weights" | "diffusion_model")),
+            )
+            .map(str::to_owned)
+            .collect();
+        roles.sort_unstable();
+        roles.dedup();
+        tokio::time::timeout(
+            std::time::Duration::from_secs(60),
+            companion_sources(http, reach, repo, &metadata.hub.tags, &roles),
+        )
+        .await
+        .context("Hugging Face took too long to check this model's companions. Try again.")?
+    } else {
+        Sources::default()
+    };
+    if engine == crate::sd::ENGINE {
+        for role in missing.iter().chain(&offers) {
+            for entry in entries.iter().filter(|entry| {
+                !hidden(entry) && fills(role, &entry.path) && suits(role, name_of(&entry.path))
+            }) {
+                component_source(&mut sources, repo, &metadata.sha, role, entry);
+            }
+        }
+        for (entry, role) in &members {
+            if *role != "weights" && *role != "diffusion_model" {
+                component_source(&mut sources, repo, &metadata.sha, role, entry);
+            }
+        }
+        members.retain(|(_, role)| {
+            if *role != "weights"
+                && *role != "diffusion_model"
+                && companions.iter().any(|companion| companion.role == *role)
+            {
+                missing.push(role);
+                false
+            } else {
+                true
+            }
+        });
+    }
     let mut files = Vec::new();
+    let mut encoder_vision = false;
     for (entry, part) in &members {
+        anyhow::ensure!(
+            checked_encoder(
+                http,
+                reach,
+                repo,
+                &metadata.sha,
+                entry,
+                part,
+                sources.configs.get(*part)
+            )
+            .await?,
+            "{} does not match this model's {}",
+            entry.path,
+            role_label(part)
+        );
+        if *part == "llm" {
+            let header = remote_encoder_header(http, reach, repo, &metadata.sha, entry).await?;
+            encoder_vision |= contains_vision(&header, sources.configs.get(*part));
+        }
         files.push(ModelFile {
+            shared: false,
             source: None,
             path: entry.path.clone(),
             part: part.to_string(),
@@ -407,12 +512,21 @@ pub async fn record(
                 ),
             ));
         };
-        files.push(companion_file(http, reach, companion).await?);
+        let (file, vision) = companion_file(http, reach, companion, &sources, installed).await?;
+        encoder_vision |= vision;
+        files.push(file);
     }
     for role in &offers {
-        if let Some(companion) = companions.iter().find(|c| c.role == *role) {
-            files.push(companion_file(http, reach, companion).await?);
+        if *role == "llm_vision" && encoder_vision {
+            continue;
         }
+        if let Some(companion) = companions.iter().find(|c| c.role == *role) {
+            let (file, _) = companion_file(http, reach, companion, &sources, installed).await?;
+            files.push(file);
+        }
+    }
+    if encoder_vision {
+        files.retain(|file| file.part != "llm_vision");
     }
     if let Some(extra) = companions
         .iter()
@@ -442,6 +556,7 @@ pub async fn record(
     }
     crate::model_identity::persist();
     Ok(ModelRecord {
+        installation: None,
         id: model_id(repo, file, projector.map(|entry| entry.path.as_str()))?,
         name: model_name(repo_name, shard_set.as_deref().unwrap_or(file), format),
         publisher: owner.to_string(),
@@ -478,12 +593,92 @@ async fn companion_file(
     http: &reqwest::Client,
     reach: Reach,
     companion: &Companion,
-) -> Result<ModelFile> {
+    sources: &Sources,
+    installed: &[ModelRecord],
+) -> Result<(ModelFile, bool)> {
+    let config = sources.configs.get(&companion.role);
+    let origin = sources.origins.get(&companion.role).map(String::as_str);
+    let lineage = sources
+        .lineage
+        .get(&companion.role)
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    if !fills(&companion.role, &companion.file) {
+        return Err(fail(
+            "invalid_request",
+            format!(
+                "Choose a complete {} file; {} cannot be loaded on its own",
+                role_label(&companion.role),
+                companion.file
+            ),
+        ));
+    }
+    if let Some(reference) = &companion.installed {
+        let record = installed
+            .iter()
+            .find(|record| record.id == reference.model_id)
+            .filter(|record| crate::library::present(record))
+            .context("The selected installed companion is no longer available")?;
+        let file = record
+            .files
+            .iter()
+            .find(|file| file.path == reference.path)
+            .context("The installed model does not contain the selected companion")?;
+        let source = file.source.as_ref().unwrap_or(&record.source);
+        anyhow::ensure!(
+            reference.source.kind == source.kind
+                && reference.source.repo == source.repo
+                && reference.source.revision == source.revision
+                && file.sha256.as_deref() == Some(reference.sha256.as_str())
+                && reference.size_bytes == file.size_bytes,
+            "The installed companion changed since it was selected; choose it again"
+        );
+        anyhow::ensure!(
+            companion.file == file.path && companion.repo == source.repo && file.at.is_none(),
+            "The installed companion reference does not match its source"
+        );
+        let header = local_encoder_header(record, file)?;
+        if matches!(companion.role.as_str(), "llm" | "llm_vision" | "t5xxl") {
+            anyhow::ensure!(
+                encoder_matches(
+                    &header,
+                    &companion.role,
+                    config,
+                    file.path.ends_with(".gguf")
+                ),
+                "The installed file does not match this model's {}",
+                role_label(&companion.role)
+            );
+            anyhow::ensure!(
+                known_component(sources, &companion.role, file)
+                    || installed_origin(http, reach, source, origin, lineage).await?,
+                "The installed encoder does not declare the selected origin"
+            );
+        } else {
+            anyhow::ensure!(
+                known_component(sources, &companion.role, file)
+                    && (!matches!(companion.role.as_str(), "clip_l" | "clip_g")
+                        || encoder_matches(
+                            &header,
+                            &companion.role,
+                            config,
+                            file.path.ends_with(".gguf")
+                        )),
+                "The installed file does not match this model's {}",
+                role_label(&companion.role)
+            );
+        }
+        let mut chosen = file.clone();
+        chosen.source = Some(source.clone());
+        chosen.part = companion.role.clone();
+        chosen.at = None;
+        return Ok((
+            chosen,
+            companion.role == "llm" && contains_vision(&header, config),
+        ));
+    }
     let (metadata, entries) = listing(http, reach, &companion.repo).await?;
-    let Some(entry) = entries
-        .iter()
-        .find(|e| e.path == companion.file && fills(&companion.role, &e.path))
-    else {
+    let Some(entry) = entries.iter().find(|e| e.path == companion.file) else {
         return Err(fail(
             "invalid_request",
             format!(
@@ -494,18 +689,104 @@ async fn companion_file(
             ),
         ));
     };
-    Ok(ModelFile {
-        source: Some(Source {
-            kind: "huggingface".into(),
-            repo: companion.repo.clone(),
-            revision: metadata.sha.clone(),
-        }),
-        path: entry.path.clone(),
-        part: companion.role.clone(),
-        size_bytes: entry.size,
-        sha256: Some(asset_sha256(http, reach, &companion.repo, &metadata.sha, entry).await?),
-        at: None,
-    })
+    anyhow::ensure!(
+        !matches!(companion.role.as_str(), "llm" | "llm_vision" | "t5xxl")
+            || origin == Some(companion.repo.as_str())
+            || !modified_encoder_release(&metadata.hub, config, origin, lineage),
+        "{} declares modified encoder weights",
+        companion.repo
+    );
+    anyhow::ensure!(
+        checked_encoder(
+            http,
+            reach,
+            &companion.repo,
+            &metadata.sha,
+            entry,
+            &companion.role,
+            config
+        )
+        .await?,
+        "{} does not match this model's {}",
+        companion.file,
+        role_label(&companion.role)
+    );
+    let vision = if companion.role == "llm" {
+        let header =
+            remote_encoder_header(http, reach, &companion.repo, &metadata.sha, entry).await?;
+        contains_vision(&header, config)
+    } else {
+        false
+    };
+    Ok((
+        ModelFile {
+            shared: false,
+            source: Some(Source {
+                kind: "huggingface".into(),
+                repo: companion.repo.clone(),
+                revision: metadata.sha.clone(),
+            }),
+            path: entry.path.clone(),
+            part: companion.role.clone(),
+            size_bytes: entry.size,
+            sha256: Some(asset_sha256(http, reach, &companion.repo, &metadata.sha, entry).await?),
+            at: None,
+        },
+        vision,
+    ))
+}
+
+fn local_encoder_header(record: &ModelRecord, file: &ModelFile) -> Result<EncoderHeader> {
+    use std::io::Read;
+    let input = std::fs::File::open(crate::library::file_path(&record.id, file))?;
+    anyhow::ensure!(
+        file.sha256.is_some() && input.metadata()?.len() == file.size_bytes,
+        "The installed companion has no verified complete file"
+    );
+    let mut reader = std::io::BufReader::new(input.take(16 * 1024 * 1024));
+    if file.path.ends_with(".gguf") {
+        encoder_reader(&mut reader)
+    } else if file.path.ends_with(".safetensors") {
+        safetensors_encoder_reader(&mut reader)
+    } else {
+        anyhow::bail!("The installed companion has no supported tensor header")
+    }
+}
+
+async fn installed_origin(
+    http: &reqwest::Client,
+    reach: Reach,
+    source: &Source,
+    origin: Option<&str>,
+    lineage: &[String],
+) -> Result<bool> {
+    let Some(origin) = origin else {
+        return Ok(false);
+    };
+    if source.kind != "huggingface" {
+        return Ok(false);
+    }
+    if source.repo == origin {
+        return Ok(true);
+    }
+    let row: SearchRow = authorized(
+        http,
+        reach,
+        &format!(
+            "https://huggingface.co/api/models/{}/revision/{}",
+            source.repo, source.revision
+        ),
+    )
+    .send()
+    .await?
+    .error_for_status()?
+    .json()
+    .await?;
+    Ok(!modified_encoder(&row.tags, lineage)
+        && row
+            .tags
+            .iter()
+            .any(|tag| tag.eq_ignore_ascii_case(&format!("base_model:quantized:{origin}"))))
 }
 
 /// A file that can fill a companion role: where it is, how big it is,
@@ -517,6 +798,10 @@ pub struct CompanionOption {
     pub path: String,
     pub size_bytes: u64,
     pub verifiable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub installed: Option<InstalledCompanion>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contains_vision: Option<bool>,
 }
 
 impl CompanionOption {
@@ -526,6 +811,8 @@ impl CompanionOption {
             path: entry.path.clone(),
             size_bytes: entry.size,
             verifiable: verifiable(entry),
+            installed: None,
+            contains_vision: None,
         }
     }
 }
@@ -632,6 +919,9 @@ fn engine_of(
     ) || metadata.hub.tags.iter().any(|tag| {
         tag == "stable-diffusion" || (tag == "diffusers" && metadata.hub.pipeline_tag.is_none())
     });
+    if image && path.ends_with(".gguf") && !weights_file(path) {
+        return None;
+    }
     // NeMo's converter names a speech recognition GGUF's architecture
     // `asr`, and a speaker diarization GGUF's `sortformer`.
     let architecture = architecture(metadata);
@@ -649,15 +939,19 @@ fn engine_of(
             Some(("nemo-speech", "gguf", "diarization"))
         }
         "gguf" => gguf_role(&name, &repo, &metadata.hub).map(|role| ("llama.cpp", "gguf", role)),
-        "safetensors" | "ckpt" if image && !path.contains('/') && !companion => Some((
-            "stable-diffusion.cpp",
-            if path.ends_with(".ckpt") {
-                "ckpt"
-            } else {
-                "safetensors"
-            },
-            "image",
-        )),
+        "safetensors" | "ckpt"
+            if image && !path.contains('/') && !companion && weights_file(path) =>
+        {
+            Some((
+                "stable-diffusion.cpp",
+                if path.ends_with(".ckpt") {
+                    "ckpt"
+                } else {
+                    "safetensors"
+                },
+                "image",
+            ))
+        }
         "bin"
             if name.starts_with("ggml-")
                 && (repo.contains("whisper")
@@ -816,6 +1110,7 @@ async fn audiocpp_record(
             .find(|entry| entry.path == *path)
             .with_context(|| format!("model requires missing asset {path}"))?;
         files.push(ModelFile {
+            shared: false,
             source: None,
             path: path.clone(),
             part: part.to_owned(),
@@ -837,6 +1132,7 @@ async fn audiocpp_record(
     crate::model_identity::persist();
     let canonical = carried.canonical(index);
     Ok(ModelRecord {
+        installation: None,
         id: model_id(repo, canonical, None)?,
         name: carried
             .name
@@ -1093,7 +1389,7 @@ pub fn role_label(role: &str) -> &'static str {
 }
 
 /// The companion roles a file's name can claim; a language-model encoder
-/// has no naming convention and is always chosen by hand.
+/// has no naming convention and is found through its configuration.
 const COMPANION_ROLES: [&str; 4] = ["vae", "clip_l", "clip_g", "t5xxl"];
 
 /// Whether a file's name says it fills a companion role.
@@ -1122,10 +1418,13 @@ fn fills(role: &str, path: &str) -> bool {
 /// The file a tokenizer companion is.
 const TOKENIZER: &str = "tokenizer.json";
 
-/// Whether a file holds weights in a format sd-cli reads.
+/// Whether a file holds standalone weights in a format sd-cli reads.
 fn weights_file(path: &str) -> bool {
     let name = path.to_ascii_lowercase();
-    name.ends_with(".safetensors") || name.ends_with(".gguf") || name.ends_with(".ckpt")
+    let Some((stem, extension)) = name.rsplit_once('.') else {
+        return false;
+    };
+    matches!(extension, "safetensors" | "gguf" | "ckpt") && numbered_shard_stem(stem).is_none()
 }
 
 /// `pipelines` is what the selected Python runtime exports, where one is
@@ -1253,9 +1552,18 @@ async fn modular_pipeline_assets<'a>(
     Ok(chosen)
 }
 
-/// What `read` finds in the start of a repository's GGUF or safetensors
-/// file, fetched in bounded byte ranges that grow while the part it reads
-/// runs past them.
+#[derive(Debug)]
+struct InvalidHeader;
+
+impl std::fmt::Display for InvalidHeader {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("The model file has no supported complete header")
+    }
+}
+
+impl std::error::Error for InvalidHeader {}
+
+/// What `read` finds in a bounded prefix of a GGUF or safetensors file.
 async fn header_prefix<T>(
     http: &reqwest::Client,
     reach: Reach,
@@ -1264,7 +1572,11 @@ async fn header_prefix<T>(
     entry: &Entry,
     read: fn(&[u8]) -> Result<T>,
 ) -> Result<T> {
-    anyhow::ensure!(entry.size >= 24, "The file is too short to hold a header");
+    if entry.size < 24 {
+        return Err(
+            anyhow::anyhow!("The file is too short to hold a header").context(InvalidHeader)
+        );
+    }
     let path = entry
         .path
         .split('/')
@@ -1272,7 +1584,7 @@ async fn header_prefix<T>(
         .collect::<Vec<_>>()
         .join("/");
     let url = format!("https://huggingface.co/{repo}/resolve/{revision}/{path}");
-    let limit = entry.size.min(4 * 1024 * 1024) as usize;
+    let limit = entry.size.min(16 * 1024 * 1024) as usize;
     let mut target = limit.min(256 * 1024);
     let mut prefix = Vec::new();
     loop {
@@ -1319,13 +1631,15 @@ async fn header_prefix<T>(
                         .is_some_and(|error| error.kind() == std::io::ErrorKind::UnexpectedEof)
                 }) =>
             {
-                anyhow::ensure!(
-                    target < limit,
-                    "The file's header is incomplete or exceeds the 4 MiB inspection limit"
-                );
-                target = (target * 4).min(limit);
+                if target >= limit {
+                    return Err(anyhow::anyhow!(
+                        "The file's header is incomplete or exceeds the 16 MiB inspection limit"
+                    )
+                    .context(InvalidHeader));
+                }
+                target = (target * if target < 4 * 1024 * 1024 { 4 } else { 2 }).min(limit);
             }
-            Err(error) => return Err(error),
+            Err(error) => return Err(error.context(InvalidHeader)),
         }
     }
 }
@@ -1449,12 +1763,12 @@ fn assets_with_family<'a>(
             let found: Vec<_> = siblings
                 .iter()
                 .copied()
-                .filter(|entry| suits(role, name_of(&entry.path)))
+                .filter(|entry| fills(role, &entry.path) && suits(role, name_of(&entry.path)))
                 .collect();
             match found.as_slice() {
+                _ if !required => offers.push(role),
                 [one] => members.push((one, role)),
-                _ if required => missing.push(role),
-                _ => offers.push(role),
+                _ => missing.push(role),
             }
         }
         return Ok(Assets {
@@ -1937,6 +2251,23 @@ pub async fn related(
     relation: &str,
     cursor: Option<&str>,
 ) -> Result<Related> {
+    let (rows, next) = relation_rows(http, reach, repo, relation, cursor).await?;
+    Ok(Related {
+        models: describe_rows(http, reach, rows).await,
+        next,
+    })
+}
+
+/// The repositories whose card names `repo` as their base model in the
+/// relation, the most downloaded first, a page of 30 with the cursor of
+/// the next.
+async fn relation_rows(
+    http: &reqwest::Client,
+    reach: Reach,
+    repo: &str,
+    relation: &str,
+    cursor: Option<&str>,
+) -> Result<(Vec<SearchRow>, Option<String>)> {
     anyhow::ensure!(
         ["quantized", "finetune", "adapter", "merge"].contains(&relation),
         "Unknown model relationship"
@@ -1973,17 +2304,12 @@ pub async fn related(
                 .map(|(_, value)| value.into_owned())
         });
     let rows = response.json::<Vec<SearchRow>>().await?;
-    Ok(Related {
-        models: describe_rows(
-            http,
-            reach,
-            rows.into_iter()
-                .filter(|row| row.tags.iter().any(|t| t.eq_ignore_ascii_case(&tag)))
-                .collect(),
-        )
-        .await,
+    Ok((
+        rows.into_iter()
+            .filter(|row| row.tags.iter().any(|t| t.eq_ignore_ascii_case(&tag)))
+            .collect(),
         next,
-    })
+    ))
 }
 
 /// A repository's model card, as the markdown after its front matter.
@@ -2076,6 +2402,7 @@ fn requirement(role: &str) -> Requirement {
         role: role.to_owned(),
         label: role_label(role).to_owned(),
         options: Vec::new(),
+        gated: None,
     }
 }
 
@@ -2083,55 +2410,1253 @@ fn requirement(role: &str) -> Requirement {
 pub struct Requirement {
     pub role: String,
     pub label: String,
-    /// Files that fill the role, found in the model's family; the first
-    /// is the one a pull takes unless the user chooses another.
+    /// Files that fill the role, found in the model's family and, for a
+    /// language model or T5 encoder, among the encoder's own releases; the
+    /// first is the one a pull takes unless the user chooses another.
     pub options: Vec<CompanionOption>,
+    /// A base or encoder repository whose files this caller cannot read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gated: Option<String>,
+}
+
+/// How many quantisations of a base model the companions are looked for in.
+const QUANTIZED_RELATIVES: usize = 7;
+/// How many repackagings of a base model as single files
+/// (`diffusion-single-file`) the companions are looked for in.
+const SINGLE_FILE_RELATIVES: usize = 4;
+/// How many GGUF quantisations of an encoder's own model its weights are
+/// looked for in.
+const ENCODER_RELEASES: usize = 4;
+/// How many repositories of one search an encoder's configuration is
+/// compared with.
+const ENCODER_SEARCH: usize = 10;
+/// How long completed companion discovery is kept.
+const SOURCES_KEPT: std::time::Duration = std::time::Duration::from_secs(60 * 60);
+
+/// Where the companion roles of one model may be filled from.
+#[derive(Clone, Default)]
+struct Sources {
+    options: HashMap<String, Vec<CompanionOption>>,
+    files: HashMap<(String, String), (String, Entry)>,
+    configs: HashMap<String, serde_json::Value>,
+    origins: HashMap<String, String>,
+    lineage: HashMap<String, Vec<String>>,
+    /// The inaccessible base or encoder repository for each role.
+    gated: HashMap<String, String>,
+}
+
+#[derive(Default)]
+struct SourceCache {
+    generation: u64,
+    rows: HashMap<String, (std::time::Instant, Sources)>,
+}
+
+static SOURCES: std::sync::LazyLock<std::sync::Mutex<SourceCache>> =
+    std::sync::LazyLock::new(Default::default);
+
+#[derive(Default)]
+struct EncoderHeader {
+    architecture: String,
+    embedding: Vec<u64>,
+    feed_forward: Vec<u64>,
+    blocks: u64,
+    vision_width: Option<u64>,
+    vision_channels: Option<u64>,
+    vision_output: Option<u64>,
+    vision_blocks: u64,
+    context: Option<u32>,
+    rope_frequency_base: Option<f64>,
+    standalone: bool,
+    clip: bool,
+}
+
+fn clip_tensor(header: &mut EncoderHeader, name: &str, shape: &[u64]) {
+    let name = name
+        .strip_prefix("text_model.")
+        .or_else(|| name.split_once(".text_model.").map(|(_, name)| name))
+        .unwrap_or_else(|| name.strip_prefix("model.").unwrap_or(name));
+    if matches!(
+        name,
+        "embeddings.token_embedding.weight" | "token_embedding.weight"
+    ) {
+        header.clip = true;
+        header.embedding = shape.to_vec();
+    }
+    if matches!(
+        name,
+        "encoder.layers.0.mlp.fc1.weight" | "transformer.resblocks.0.mlp.c_fc.weight"
+    ) {
+        header.feed_forward = shape.to_vec();
+    }
+    if let Some(index) = name
+        .strip_prefix("encoder.layers.")
+        .or_else(|| name.strip_prefix("transformer.resblocks."))
+        .and_then(|tail| tail.split('.').next())
+        .and_then(|index| index.parse::<u64>().ok())
+    {
+        header.blocks = header.blocks.max(index.saturating_add(1));
+    }
+}
+
+fn encoder_header(bytes: &[u8]) -> Result<EncoderHeader> {
+    encoder_reader(&mut std::io::Cursor::new(bytes))
+}
+
+fn encoder_reader(reader: &mut impl std::io::Read) -> Result<EncoderHeader> {
+    let mut header = EncoderHeader::default();
+    let info = crate::gguf::inspect_reader(reader, |name, shape| {
+        clip_tensor(&mut header, name, shape);
+        match name {
+            "token_embd.weight" => header.embedding = shape.to_vec(),
+            "blk.0.ffn_up.weight" | "enc.blk.0.ffn_up.weight" => {
+                header.feed_forward = shape.to_vec();
+            }
+            "v.patch_embd.weight" => {
+                header.vision_width = shape.last().copied();
+                header.vision_channels = shape.iter().rev().nth(1).copied();
+            }
+            "mm.2.weight" => header.vision_output = shape.last().copied(),
+            _ => {}
+        }
+        for (prefix, count) in [
+            ("blk.", &mut header.blocks),
+            ("v.blk.", &mut header.vision_blocks),
+        ] {
+            if let Some(index) = name
+                .strip_prefix("enc.")
+                .unwrap_or(name)
+                .strip_prefix(prefix)
+                .and_then(|tail| tail.split('.').next())
+                .and_then(|index| index.parse::<u64>().ok())
+            {
+                *count = (*count).max(index.saturating_add(1));
+            }
+        }
+    })?;
+    header.architecture = info.architecture;
+    header.context = info.context_length;
+    header.rope_frequency_base = info.rope_frequency_base;
+    header.standalone = info.params > 0
+        && info.split_count.unwrap_or(1) == 1
+        && info.adapter_type.is_none()
+        && info.general_type.as_deref() != Some("adapter")
+        && info.draft_type.is_none();
+    Ok(header)
+}
+
+fn safetensors_encoder_header(bytes: &[u8]) -> Result<EncoderHeader> {
+    safetensors_encoder_reader(&mut std::io::Cursor::new(bytes))
+}
+
+fn safetensors_encoder_reader(reader: &mut impl std::io::Read) -> Result<EncoderHeader> {
+    let mut header = EncoderHeader::default();
+    crate::image_families::safetensors(reader, |name, shape| {
+        clip_tensor(&mut header, name, shape);
+        let name = name
+            .strip_prefix("model.language_model.")
+            .or_else(|| name.strip_prefix("model."))
+            .unwrap_or(name);
+        match name {
+            "embed_tokens.weight" | "shared.weight" | "encoder.embed_tokens.weight" => {
+                header.embedding = shape.to_vec()
+            }
+            "layers.0.mlp.up_proj.weight"
+            | "encoder.block.0.layer.1.DenseReluDense.wi_1.weight"
+            | "encoder.block.0.layer.1.DenseReluDense.wi.weight" => {
+                header.feed_forward = shape.to_vec()
+            }
+            "visual.patch_embed.proj.weight" => {
+                header.vision_width = shape.last().copied();
+                header.vision_channels = shape.iter().rev().nth(1).copied();
+            }
+            "visual.merger.mlp.2.weight" | "visual.merger.linear_fc2.weight" => {
+                header.vision_output = shape.last().copied()
+            }
+            _ => {}
+        }
+        for (prefix, count) in [
+            ("layers.", &mut header.blocks),
+            ("visual.blocks.", &mut header.vision_blocks),
+        ] {
+            if let Some(index) = name
+                .strip_prefix(prefix)
+                .and_then(|tail| tail.split('.').next())
+                .and_then(|index| index.parse::<u64>().ok())
+            {
+                *count = (*count).max(index.saturating_add(1));
+            }
+        }
+        if let Some(index) = name
+            .strip_prefix("encoder.block.")
+            .and_then(|tail| tail.split('.').next())
+            .and_then(|index| index.parse::<u64>().ok())
+        {
+            header.architecture = "t5encoder".to_owned();
+            header.blocks = header.blocks.max(index.saturating_add(1));
+        }
+    })?;
+    header.standalone = header.blocks > 0 || header.vision_blocks > 0;
+    Ok(header)
+}
+
+type HeaderCache = HashMap<String, (std::time::Instant, std::sync::Arc<EncoderHeader>)>;
+static ENCODER_HEADERS: std::sync::LazyLock<std::sync::Mutex<HeaderCache>> =
+    std::sync::LazyLock::new(Default::default);
+
+async fn remote_encoder_header(
+    http: &reqwest::Client,
+    reach: Reach,
+    repo: &str,
+    revision: &str,
+    entry: &Entry,
+) -> Result<std::sync::Arc<EncoderHeader>> {
+    let gguf = entry.path.ends_with(".gguf");
+    let key = format!(
+        "{}\n{repo}\n{revision}\n{}",
+        reach == Reach::Person,
+        entry.path
+    );
+    let kept = ENCODER_HEADERS
+        .lock()
+        .unwrap()
+        .get(&key)
+        .map(|(_, header)| header.clone());
+    let header = match kept {
+        Some(header) => header,
+        None => {
+            let header = std::sync::Arc::new(
+                header_prefix(
+                    http,
+                    reach,
+                    repo,
+                    revision,
+                    entry,
+                    if gguf {
+                        encoder_header
+                    } else {
+                        safetensors_encoder_header
+                    },
+                )
+                .await?,
+            );
+            let mut cache = ENCODER_HEADERS.lock().unwrap();
+            cache.retain(|_, (at, _)| at.elapsed() < SOURCES_KEPT);
+            if cache.len() >= 512 {
+                if let Some(oldest) = cache
+                    .iter()
+                    .min_by_key(|(_, (at, _))| *at)
+                    .map(|(key, _)| key.clone())
+                {
+                    cache.remove(&oldest);
+                }
+            }
+            cache.insert(key, (std::time::Instant::now(), header.clone()));
+            header
+        }
+    };
+    Ok(header)
+}
+
+async fn checked_encoder(
+    http: &reqwest::Client,
+    reach: Reach,
+    repo: &str,
+    revision: &str,
+    entry: &Entry,
+    role: &str,
+    config: Option<&serde_json::Value>,
+) -> Result<bool> {
+    if !matches!(role, "llm" | "llm_vision" | "t5xxl" | "clip_l" | "clip_g") {
+        return Ok(true);
+    }
+    if !entry.path.ends_with(".gguf") && !entry.path.ends_with(".safetensors") {
+        return Ok(false);
+    }
+    let header = remote_encoder_header(http, reach, repo, revision, entry).await?;
+    Ok(encoder_matches(
+        &header,
+        role,
+        config,
+        entry.path.ends_with(".gguf"),
+    ))
+}
+
+fn encoder_matches(
+    header: &EncoderHeader,
+    role: &str,
+    config: Option<&serde_json::Value>,
+    gguf: bool,
+) -> bool {
+    if !header.standalone {
+        return false;
+    }
+    if matches!(role, "clip_l" | "clip_g") {
+        return header.clip
+            && header.blocks > 0
+            && header.embedding.first() == Some(&if role == "clip_l" { 768 } else { 1280 })
+            && config.is_none_or(|config| {
+                let Some(text) = text_fields(config) else {
+                    return false;
+                };
+                let text = serde_json::Value::Object(text);
+                text["num_hidden_layers"].as_u64() == Some(header.blocks)
+                    && text["intermediate_size"]
+                        .as_u64()
+                        .is_none_or(|width| header.feed_forward.get(1) == Some(&width))
+            });
+    }
+    if role == "llm_vision" {
+        return (!gguf || header.architecture == "clip")
+            && (!gguf || header.embedding.is_empty())
+            && contains_vision(header, config);
+    }
+    if header.embedding.len() != 2
+        || header.blocks == 0
+        || (role == "t5xxl") != (header.architecture == "t5encoder")
+        || header.architecture == "clip"
+    {
+        return false;
+    }
+    config.is_none_or(|config| {
+        let Some(text) = text_fields(config) else {
+            return false;
+        };
+        let text = serde_json::Value::Object(text);
+        (!gguf || encoder_architecture(config).as_deref() == Some(header.architecture.as_str()))
+            && text["hidden_size"]
+                .as_u64()
+                .or_else(|| text["d_model"].as_u64())
+                == Some(header.embedding[0])
+            && text["vocab_size"].as_u64() == Some(header.embedding[1])
+            && text["num_hidden_layers"]
+                .as_u64()
+                .or_else(|| text["num_layers"].as_u64())
+                == Some(header.blocks)
+            && text["intermediate_size"]
+                .as_u64()
+                .or_else(|| text["d_ff"].as_u64())
+                .is_none_or(|width| header.feed_forward.get(1) == Some(&width))
+            && text["max_position_embeddings"]
+                .as_u64()
+                .is_none_or(|context| !gguf || header.context.map(u64::from) == Some(context))
+            && text["rope_theta"]
+                .as_f64()
+                .or_else(|| text["rope_parameters"]["rope_theta"].as_f64())
+                .is_none_or(|frequency| !gguf || header.rope_frequency_base == Some(frequency))
+    })
+}
+
+fn contains_vision(header: &EncoderHeader, config: Option<&serde_json::Value>) -> bool {
+    header.vision_width.is_some()
+        && header.vision_blocks > 0
+        && config.is_none_or(|config| {
+            let Some(text) = text_fields(config) else {
+                return false;
+            };
+            let vision = &config["vision_config"];
+            vision["hidden_size"].as_u64() == header.vision_width
+                && vision["in_channels"]
+                    .as_u64()
+                    .is_none_or(|channels| header.vision_channels == Some(channels))
+                && vision["out_hidden_size"]
+                    .as_u64()
+                    .or_else(|| text.get("hidden_size").and_then(serde_json::Value::as_u64))
+                    .is_some_and(|width| header.vision_output == Some(width))
+                && vision["depth"]
+                    .as_u64()
+                    .or_else(|| vision["num_hidden_layers"].as_u64())
+                    == Some(header.vision_blocks)
+        })
+}
+
+fn denied<T>(read: &Result<T>) -> bool {
+    read.as_ref()
+        .err()
+        .and_then(|error| error.downcast_ref::<reqwest::Error>())
+        .and_then(|error| error.status())
+        .is_some_and(|status| matches!(status.as_u16(), 401 | 403))
+}
+
+fn discovered<T>(read: Result<T>, complete: &mut bool) -> Option<T> {
+    match read {
+        Ok(value) => Some(value),
+        Err(error) => {
+            let status = error
+                .downcast_ref::<reqwest::Error>()
+                .and_then(|e| e.status());
+            if crate::fail::code(&error) != "invalid_request"
+                && !matches!(status.map(|s| s.as_u16()), Some(401 | 403 | 404))
+            {
+                *complete = false;
+                tracing::debug!("Reading companion metadata: {error:#}");
+            }
+            None
+        }
+    }
+}
+
+fn base_model<'a>(repo: &'a str, tags: &'a [String]) -> &'a str {
+    tags.iter()
+        .filter_map(|tag| tag.strip_prefix("base_model:"))
+        .find(|name| !name.contains(':'))
+        .unwrap_or(repo)
 }
 
 /// The repositories a model's companions are looked for in: the base
-/// model its card names, then the most downloaded quantisations of that
-/// base, since a family that shares one set of weights shares their
-/// companions. The model's own repository is not among them.
-async fn family(http: &reqwest::Client, reach: Reach, repo: &str, tags: &[String]) -> Vec<String> {
-    let Some(base) = tags
-        .iter()
-        .filter_map(|t| t.strip_prefix("base_model:"))
-        .find(|rest| !rest.contains(':'))
-    else {
-        return Vec::new();
-    };
-    let mut repos = vec![base.to_owned()];
-    if let Ok(related) = related(http, reach, base, "quantized", None).await {
-        repos.extend(related.models.into_iter().map(|found| found.repo));
+/// model its card names, or the repository itself where it names none,
+/// then the base's most downloaded quantisations and its repackagings as
+/// single files, since a family that shares one set of weights shares
+/// their companions. Answers the repositories: the base
+/// first, then the relatives, the most downloaded first.
+async fn family(
+    http: &reqwest::Client,
+    reach: Reach,
+    base: &str,
+    complete: &mut bool,
+) -> Vec<String> {
+    let (quantized, finetuned) = futures_util::future::join(
+        relation_rows(http, reach, base, "quantized", None),
+        relation_rows(http, reach, base, "finetune", None),
+    )
+    .await;
+    let mut relatives = Vec::new();
+    if let Some((rows, _)) = discovered(quantized, complete) {
+        relatives.extend(rows.into_iter().take(QUANTIZED_RELATIVES));
     }
-    repos.retain(|candidate| candidate != repo);
-    repos.truncate(8);
+    if let Some((rows, _)) = discovered(finetuned, complete) {
+        relatives.extend(
+            rows.into_iter()
+                .filter(|row| row.tags.iter().any(|tag| tag == "diffusion-single-file"))
+                .take(SINGLE_FILE_RELATIVES),
+        );
+    }
+    relatives.sort_by_key(|row| std::cmp::Reverse(row.downloads));
+    let mut repos = vec![base.to_owned()];
+    repos.extend(relatives.into_iter().map(|row| row.id));
+    let mut seen = std::collections::HashSet::new();
+    repos.retain(|member| seen.insert(member.clone()));
     repos
 }
 
-/// The files of the family that fill each of the roles, in the family's
-/// order, with verifiable files first within a repository. A file whose
-/// checksum the Hub hides, as it does in a gated repository this caller
-/// cannot read, is left out.
-async fn companion_options(
+/// One part of a Diffusers pipeline a companion role takes: the folder its
+/// files lie in within the family's repositories, and the configuration
+/// that folder publishes.
+struct Part {
+    repo: String,
+    role: &'static str,
+    folder: String,
+    config: Option<serde_json::Value>,
+}
+
+/// Local components declared by a standard or modular pipeline index. Modular
+/// loading specifications describe components, not an executable image runtime.
+async fn pipeline_parts(
+    http: &reqwest::Client,
+    reach: Reach,
+    base: &str,
+    listed: &[(String, String, Vec<Entry>)],
+    complete: &mut bool,
+) -> Vec<Part> {
+    for (repo, revision, entries) in listed {
+        let Some(entry) = ["modular_model_index.json", "model_index.json"]
+            .iter()
+            .find_map(|path| {
+                entries
+                    .iter()
+                    .find(|entry| entry.path == *path && verifiable(entry))
+            })
+        else {
+            continue;
+        };
+        let Some(index) = discovered(
+            asset_json(http, reach, repo, revision, entry).await,
+            complete,
+        ) else {
+            continue;
+        };
+        let Some(index) = index.as_object() else {
+            continue;
+        };
+        if !index
+            .get("_class_name")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|class| class.ends_with("Pipeline"))
+        {
+            continue;
+        }
+        let mut parts = Vec::new();
+        let mut consistent = true;
+        for (name, value) in index.iter().filter(|(key, _)| !key.starts_with('_')) {
+            let (Some(library), Some(class)) = (value[0].as_str(), value[1].as_str()) else {
+                continue;
+            };
+            let folder = match value.get(2) {
+                Some(spec) if spec.is_object() => {
+                    if spec["pretrained_model_name_or_path"]
+                        .as_str()
+                        .is_none_or(|source| source != repo && source != base)
+                    {
+                        continue;
+                    }
+                    if spec
+                        .get("type_hint")
+                        .is_some_and(|hint| hint != &serde_json::json!([library, class]))
+                    {
+                        continue;
+                    }
+                    let Some(folder) = spec["subfolder"].as_str() else {
+                        continue;
+                    };
+                    folder
+                }
+                None if entry.path == "model_index.json" => name.as_str(),
+                _ => continue,
+            };
+            if folder.is_empty()
+                || !folder.split('/').all(crate::library::safe_segment)
+                || !entries.iter().any(|entry| folder_of(&entry.path) == folder)
+            {
+                continue;
+            }
+            let config_path = format!("{folder}/config.json");
+            let config = match entries.iter().find(|entry| entry.path == config_path) {
+                Some(entry) => discovered(
+                    asset_json(http, reach, repo, revision, entry).await,
+                    complete,
+                ),
+                None => None,
+            };
+            if let Some(role) = part_role(library, class, config.as_ref()) {
+                if role == "llm"
+                    && config.as_ref().is_some_and(|config| {
+                        config["architectures"]
+                            .as_array()
+                            .is_some_and(|architectures| {
+                                !architectures
+                                    .iter()
+                                    .any(|architecture| architecture.as_str() == Some(class))
+                            })
+                    })
+                {
+                    tracing::warn!(
+                        repo,
+                        folder,
+                        class,
+                        "Pipeline component class conflicts with its configuration"
+                    );
+                    consistent = false;
+                    break;
+                }
+                if role != "tokenizer" && parts.iter().any(|part: &Part| part.role == role) {
+                    tracing::warn!(
+                        repo,
+                        role,
+                        "Pipeline declares multiple components for one companion role"
+                    );
+                    consistent = false;
+                    break;
+                }
+                parts.push(Part {
+                    repo: repo.clone(),
+                    role,
+                    folder: folder.to_owned(),
+                    config,
+                });
+            }
+        }
+        if consistent && !parts.is_empty() {
+            return parts;
+        }
+    }
+    Vec::new()
+}
+
+/// The companion role a pipeline part fills, in sd-cli's vocabulary, by
+/// the library and class the index names it with, and for a CLIP text
+/// encoder by the width its configuration states.
+fn part_role(
+    library: &str,
+    class: &str,
+    config: Option<&serde_json::Value>,
+) -> Option<&'static str> {
+    match library {
+        "diffusers" if class.starts_with("Autoencoder") => Some("vae"),
+        "transformers" if class.contains("Tokenizer") || class.contains("Processor") => {
+            Some("tokenizer")
+        }
+        "transformers" if class.starts_with("CLIPTextModel") => {
+            match config?["hidden_size"].as_u64()? {
+                768 => Some("clip_l"),
+                1280 => Some("clip_g"),
+                _ => None,
+            }
+        }
+        "transformers" if class.starts_with("T5") || class.starts_with("UMT5") => Some("t5xxl"),
+        "transformers"
+            if config.is_some_and(|c| {
+                c["vocab_size"].as_u64().is_some()
+                    || c["text_config"]["vocab_size"].as_u64().is_some()
+            }) =>
+        {
+            Some("llm")
+        }
+        _ => None,
+    }
+}
+
+/// The one file a part's folder holds for its role, which is all sd-cli
+/// reads for a role: its tokenizer's JSON, or its weights where they are
+/// one file rather than a set of shards.
+fn part_file<'a>(part: &Part, entries: &'a [Entry]) -> Option<&'a Entry> {
+    let inside: Vec<&Entry> = entries
+        .iter()
+        .filter(|entry| folder_of(&entry.path) == part.folder && !hidden(entry))
+        .collect();
+    if part.role == "tokenizer" {
+        return inside
+            .into_iter()
+            .find(|entry| name_of(&entry.path) == TOKENIZER);
+    }
+    if inside
+        .iter()
+        .any(|entry| entry.path.ends_with(".index.json"))
+    {
+        return None;
+    }
+    match inside
+        .into_iter()
+        .filter(|entry| weights_file(&entry.path))
+        .collect::<Vec<_>>()
+        .as_slice()
+    {
+        [one] => Some(one),
+        _ => None,
+    }
+}
+
+/// Whether a part's folder in a repository holds plain weights: its
+/// configuration is published and names no `quantization_config`, which
+/// marks weights packed by a Python quantisation library that sd-cli does
+/// not read.
+async fn plain_part(
+    http: &reqwest::Client,
+    reach: Reach,
+    repo: &str,
+    revision: &str,
+    part: &Part,
+    entries: &[Entry],
+    complete: &mut bool,
+) -> bool {
+    if repo == part.repo {
+        return part
+            .config
+            .as_ref()
+            .is_some_and(|config| config.get("quantization_config").is_none());
+    }
+    let path = format!("{}/config.json", part.folder);
+    let Some(entry) = entries.iter().find(|entry| entry.path == path) else {
+        return false;
+    };
+    discovered(
+        asset_json(http, reach, repo, revision, entry).await,
+        complete,
+    )
+    .is_some_and(|config| {
+        config.get("quantization_config").is_none()
+            && part
+                .config
+                .as_ref()
+                .is_some_and(|expected| same_part(expected, &config))
+    })
+}
+
+fn same_part(left: &serde_json::Value, right: &serde_json::Value) -> bool {
+    let fields = |value: &serde_json::Value| -> Option<serde_json::Map<String, serde_json::Value>> {
+        Some(
+            value
+                .as_object()?
+                .iter()
+                .filter(|(key, _)| {
+                    (!key.starts_with('_') || key.as_str() == "_class_name")
+                        && !matches!(
+                            key.as_str(),
+                            "torch_dtype" | "dtype" | "transformers_version"
+                        )
+                })
+                .map(|(key, value)| (key.clone(), value.clone()))
+                .collect(),
+        )
+    };
+    matches!((fields(left), fields(right)), (Some(a), Some(b)) if !a.is_empty() && a == b)
+}
+
+async fn asset_json(
+    http: &reqwest::Client,
+    reach: Reach,
+    repo: &str,
+    revision: &str,
+    entry: &Entry,
+) -> Result<serde_json::Value> {
+    serde_json::from_slice(&asset_bytes(http, reach, repo, revision, entry).await?)
+        .context("Reading a pipeline configuration")
+}
+
+/// Whether two configurations have the same model type, dimensions and
+/// position encoding, including their text and vision models.
+fn same_model(left: &serde_json::Value, right: &serde_json::Value) -> bool {
+    right.get("quantization_config").is_none()
+        && left["model_type"].is_string()
+        && left["model_type"] == right["model_type"]
+        && matches!((text_fields(left), text_fields(right)), (Some(a), Some(b)) if !a.is_empty() && a == b)
+        && matches!(
+            (model_fields(&left["vision_config"]), model_fields(&right["vision_config"])),
+            (Some(a), Some(b)) if a == b
+        )
+}
+
+fn text_fields(config: &serde_json::Value) -> Option<serde_json::Map<String, serde_json::Value>> {
+    let mut fields = model_fields(config)?;
+    if let Some(text) = config.get("text_config") {
+        for (key, value) in model_fields(text)? {
+            if fields.get(&key).is_some_and(|root| root != &value) {
+                return None;
+            }
+            fields.insert(key, value);
+        }
+    }
+    Some(fields)
+}
+
+fn model_fields(config: &serde_json::Value) -> Option<serde_json::Map<String, serde_json::Value>> {
+    const KEYS: [&str; 26] = [
+        "hidden_size",
+        "num_hidden_layers",
+        "intermediate_size",
+        "num_attention_heads",
+        "num_key_value_heads",
+        "vocab_size",
+        "d_model",
+        "num_layers",
+        "d_ff",
+        "max_position_embeddings",
+        "rope_theta",
+        "rope_scaling",
+        "rope_parameters",
+        "head_dim",
+        "hidden_act",
+        "rms_norm_eps",
+        "tie_word_embeddings",
+        "attention_bias",
+        "depth",
+        "num_heads",
+        "out_hidden_size",
+        "patch_size",
+        "spatial_merge_size",
+        "temporal_patch_size",
+        "num_position_embeddings",
+        "deepstack_visual_indexes",
+    ];
+    let mut fields = serde_json::Map::new();
+    for key in KEYS {
+        let Some(mut value) = config.get(key).cloned() else {
+            continue;
+        };
+        if key == "rope_scaling" {
+            if let Some(rope) = value.as_object_mut() {
+                let kind = |value: &serde_json::Value| match value.as_str() {
+                    Some("mrope")
+                        if rope
+                            .get("mrope_section")
+                            .is_some_and(serde_json::Value::is_array) =>
+                    {
+                        serde_json::json!("default")
+                    }
+                    _ => value.clone(),
+                };
+                let legacy = rope.get("type").map(kind);
+                let current = rope.get("rope_type").map(kind);
+                if matches!((&legacy, &current), (Some(a), Some(b)) if a != b) {
+                    return None;
+                }
+                if let Some(kind) = current.or(legacy) {
+                    rope.remove("type");
+                    rope.insert("rope_type".to_owned(), kind);
+                }
+            }
+        }
+        fields.insert(key.to_owned(), value);
+    }
+    Some(fields)
+}
+
+/// A repository's own configuration, read at its newest revision.
+async fn repo_config(
+    http: &reqwest::Client,
+    reach: Reach,
+    repo: &str,
+) -> Result<serde_json::Value> {
+    authorized(
+        http,
+        reach,
+        &format!("https://huggingface.co/{repo}/resolve/{REVISION}/config.json"),
+    )
+    .timeout(std::time::Duration::from_secs(8))
+    .send()
+    .await?
+    .error_for_status()?
+    .json()
+    .await
+    .context("Reading a model's configuration")
+}
+
+/// A declared encoder origin takes precedence, then compatible releases from
+/// the image base's publisher, then global matches, ordered by downloads.
+async fn encoder_origin(
+    http: &reqwest::Client,
+    reach: Reach,
+    publisher: &str,
+    config: &serde_json::Value,
+    complete: &mut bool,
+    gated: &mut Option<String>,
+) -> Option<String> {
+    if let Some(named) = config["_name_or_path"].as_str().filter(|named| {
+        named.split('/').count() == 2 && named.split('/').all(crate::library::safe_segment)
+    }) {
+        let read = repo_config(http, reach, named).await;
+        if denied(&read) {
+            *gated = Some(named.to_owned());
+        }
+        if discovered(read, complete).is_some_and(|origin| same_model(config, &origin)) {
+            return Some(named.to_owned());
+        }
+    }
+    let model_type = config["model_type"].as_str()?;
+    let architecture = config["architectures"][0].as_str()?;
+    for author in [Some(publisher), None] {
+        let mut url =
+            reqwest::Url::parse("https://huggingface.co/api/models").expect("the Hub URL is valid");
+        url.query_pairs_mut()
+            .append_pair("filter", model_type)
+            .append_pair("sort", "downloads")
+            .append_pair("direction", "-1")
+            .append_pair("limit", "30")
+            .append_pair("expand[]", "config")
+            .append_pair("expand[]", "tags");
+        if let Some(author) = author {
+            url.query_pairs_mut().append_pair("author", author);
+        }
+        let read: Result<Vec<SearchRow>> = async {
+            Ok(authorized(http, reach, url.as_str())
+                .send()
+                .await?
+                .error_for_status()?
+                .json()
+                .await?)
+        }
+        .await;
+        let Some(rows) = discovered(read, complete) else {
+            continue;
+        };
+        for row in rows
+            .into_iter()
+            .filter(|row| {
+                row.config["model_type"].as_str() == Some(model_type)
+                    && row.config["architectures"][0].as_str() == Some(architecture)
+                    && !adapter_encoder(&row.tags)
+                    && !row
+                        .tags
+                        .iter()
+                        .any(|tag| tag.starts_with("base_model:quantized:"))
+            })
+            .take(ENCODER_SEARCH)
+        {
+            if discovered(repo_config(http, reach, &row.id).await, complete)
+                .is_some_and(|origin| same_model(config, &origin))
+            {
+                return Some(row.id);
+            }
+        }
+    }
+    None
+}
+
+fn adapter_encoder(tags: &[String]) -> bool {
+    tags.iter().any(|tag| {
+        matches!(tag.as_str(), "lora" | "qlora" | "peft")
+            || ["base_model:adapter:", "base_model:merge:"]
+                .iter()
+                .any(|prefix| tag.starts_with(prefix))
+    })
+}
+
+fn modified_encoder(tags: &[String], lineage: &[String]) -> bool {
+    adapter_encoder(tags)
+        || tags.iter().any(|tag| {
+            tag.starts_with("base_model:finetune:")
+                && !lineage
+                    .iter()
+                    .any(|ancestor| ancestor.eq_ignore_ascii_case(tag))
+        })
+}
+
+fn modified_encoder_release(
+    row: &SearchRow,
+    config: Option<&serde_json::Value>,
+    origin: Option<&str>,
+    lineage: &[String],
+) -> bool {
+    let image = matches!(
+        row.pipeline_tag.as_deref(),
+        Some("text-to-image" | "image-to-image")
+    ) || row.tags.iter().any(|tag| {
+        matches!(
+            tag.as_str(),
+            "diffusers" | "diffusion-single-file" | "stable-diffusion"
+        )
+    });
+    modified_encoder(&row.tags, lineage)
+        && (!image
+            || config.is_some_and(|config| {
+                row.gguf
+                    .as_ref()
+                    .and_then(|gguf| gguf.architecture.as_ref())
+                    == encoder_architecture(config).as_ref()
+                    || row.config["model_type"] == config["model_type"]
+            })
+            || origin.is_some_and(|origin| {
+                row.tags.iter().any(|tag| {
+                    [
+                        "base_model:finetune:",
+                        "base_model:adapter:",
+                        "base_model:merge:",
+                    ]
+                    .iter()
+                    .any(|prefix| tag.eq_ignore_ascii_case(&format!("{prefix}{origin}")))
+                })
+            }))
+}
+
+fn encoder_architecture(config: &serde_json::Value) -> Option<String> {
+    Some(match config["model_type"].as_str()? {
+        "t5" | "umt5" => "t5encoder".to_owned(),
+        "qwen2_5_vl" => "qwen2vl".to_owned(),
+        other => other.replace('_', ""),
+    })
+}
+
+/// The listings of an encoder's own releases: its origin and the origin's
+/// most downloaded GGUF quantisations.
+async fn encoder_releases(
+    http: &reqwest::Client,
+    reach: Reach,
+    origin: &str,
+    config: &serde_json::Value,
+    complete: &mut bool,
+    gated: &mut Option<String>,
+    lineage: &mut Vec<String>,
+) -> Vec<(String, String, Vec<Entry>)> {
+    let (original, related) = futures_util::future::join(
+        listing(http, reach, origin),
+        relation_rows(http, reach, origin, "quantized", None),
+    )
+    .await;
+    let mut listed = Vec::new();
+    let mut total = None;
+    if denied(&original) {
+        *gated = Some(origin.to_owned());
+    }
+    if let Some((metadata, entries)) = discovered(original, complete) {
+        *lineage = metadata
+            .hub
+            .tags
+            .iter()
+            .filter(|tag| tag.starts_with("base_model:finetune:"))
+            .cloned()
+            .collect();
+        total = metadata.hub.safetensors["total"].as_u64();
+        if entries.iter().any(hidden) {
+            *gated = Some(origin.to_owned());
+        }
+        listed.push((origin.to_owned(), metadata.sha, entries));
+    }
+    let mut repos = Vec::new();
+    if let Some((rows, _)) = discovered(related, complete) {
+        repos.extend(
+            rows.into_iter()
+                .filter(|row| encoder_release(row, config, total, lineage))
+                .take(ENCODER_RELEASES)
+                .map(|row| row.id),
+        );
+    }
+    let listings =
+        futures_util::future::join_all(repos.iter().map(|repo| listing(http, reach, repo))).await;
+    for (repo, read) in repos.into_iter().zip(listings) {
+        if let Some((metadata, entries)) = discovered(read, complete) {
+            listed.push((repo, metadata.sha, entries));
+        }
+    }
+    listed
+}
+
+fn encoder_release(
+    row: &SearchRow,
+    config: &serde_json::Value,
+    total: Option<u64>,
+    lineage: &[String],
+) -> bool {
+    let Some(gguf) = row.gguf.as_ref() else {
+        return false;
+    };
+    let Some(model_type) = config["model_type"].as_str() else {
+        return false;
+    };
+    let architecture = encoder_architecture(config);
+    // Encoder-only T5 and multimodal GGUFs exclude weights counted by the origin.
+    let comparable = config.get("vision_config").is_none() && !matches!(model_type, "t5" | "umt5");
+    !modified_encoder(&row.tags, lineage)
+        && gguf.architecture == architecture
+        && gguf
+            .total
+            .is_some_and(|params| params > 0 && (!comparable || total == Some(params)))
+}
+
+/// Whether a file of an encoder's own release fills a role: a GGUF of its
+/// vision part for the vision projector, else a whole GGUF of its weights,
+/// or the origin's own weights where they are one file.
+fn release_fills(role: &str, entry: &Entry, origin: bool) -> bool {
+    if !fills(role, &entry.path) {
+        return false;
+    }
+    let gguf = entry.path.ends_with(".gguf");
+    match role {
+        "llm_vision" => gguf && filename_segment(&entry.path, "mmproj"),
+        _ => {
+            (gguf && !auxiliary_gguf(&entry.path)) || (origin && entry.path == "model.safetensors")
+        }
+    }
+}
+
+/// Adds a file to a role's options once.
+fn offer(options: &mut HashMap<String, Vec<CompanionOption>>, role: &str, option: CompanionOption) {
+    let list = options.entry(role.to_owned()).or_default();
+    if !list
+        .iter()
+        .any(|known| known.repo == option.repo && known.path == option.path)
+    {
+        list.push(option);
+    }
+}
+
+fn component_source(sources: &mut Sources, repo: &str, revision: &str, role: &str, entry: &Entry) {
+    sources.files.insert(
+        (repo.to_owned(), entry.path.clone()),
+        (revision.to_owned(), entry.clone()),
+    );
+    offer(
+        &mut sources.options,
+        role,
+        CompanionOption::new(repo, entry),
+    );
+}
+
+fn known_component(sources: &Sources, role: &str, file: &ModelFile) -> bool {
+    sources.options.get(role).is_some_and(|options| {
+        options.iter().any(|option| {
+            sources
+                .files
+                .get(&(option.repo.clone(), option.path.clone()))
+                .is_some_and(|(_, entry)| {
+                    entry.size == file.size_bytes
+                        && entry
+                            .lfs
+                            .as_ref()
+                            .is_some_and(|lfs| file.sha256.as_deref() == Some(lfs.oid.as_str()))
+                })
+        })
+    })
+}
+
+async fn prefer_installed(
+    http: &reqwest::Client,
+    reach: Reach,
+    sources: &mut Sources,
+    roles: &[String],
+    installed: &[ModelRecord],
+) {
+    if roles.is_empty() {
+        return;
+    }
+    let mut provenance = HashMap::new();
+    for record in installed
+        .iter()
+        .filter(|record| crate::library::present(record))
+    {
+        for file in &record.files {
+            if file.at.is_some()
+                || file.sha256.is_none()
+                || !(file.path.ends_with(".gguf") || file.path.ends_with(".safetensors"))
+                || !weights_file(&file.path)
+                || !(matches!(
+                    file.part.as_str(),
+                    "llm" | "llm_vision" | "t5xxl" | "clip_l" | "clip_g" | "vae"
+                ) || (record.engine == "llama.cpp"
+                    && matches!(file.part.as_str(), "weights" | "projector")))
+            {
+                continue;
+            }
+            let source = file.source.as_ref().unwrap_or(&record.source);
+            let header = match local_encoder_header(record, file) {
+                Ok(header) => header,
+                Err(error) => {
+                    tracing::debug!(model = %record.id, path = %file.path, "Reading an installed companion: {error:#}");
+                    continue;
+                }
+            };
+            for role in roles {
+                let known = known_component(sources, role, file);
+                if matches!(role.as_str(), "llm" | "llm_vision" | "t5xxl") {
+                    let config = sources.configs.get(role);
+                    if config.is_none() && !known {
+                        continue;
+                    }
+                    if !encoder_matches(&header, role, config, file.path.ends_with(".gguf")) {
+                        continue;
+                    }
+                    if !known {
+                        let origin = sources.origins.get(role).map(String::as_str);
+                        let lineage = sources
+                            .lineage
+                            .get(role)
+                            .map(Vec::as_slice)
+                            .unwrap_or_default();
+                        let key = (
+                            source.repo.clone(),
+                            source.revision.clone(),
+                            origin.map(str::to_owned),
+                        );
+                        let compatible = match provenance.get(&key) {
+                            Some(compatible) => *compatible,
+                            None => {
+                                let compatible = match installed_origin(
+                                    http, reach, source, origin, lineage,
+                                )
+                                .await
+                                {
+                                    Ok(compatible) => compatible,
+                                    Err(error) => {
+                                        tracing::debug!(model = %record.id, path = %file.path, "Reading an installed encoder's origin: {error:#}");
+                                        continue;
+                                    }
+                                };
+                                provenance.insert(key, compatible);
+                                compatible
+                            }
+                        };
+                        if !compatible {
+                            continue;
+                        }
+                    }
+                } else if !known
+                    || (matches!(role.as_str(), "clip_l" | "clip_g")
+                        && !encoder_matches(
+                            &header,
+                            role,
+                            sources.configs.get(role),
+                            file.path.ends_with(".gguf"),
+                        ))
+                {
+                    continue;
+                }
+                sources.options.entry(role.clone()).or_default().insert(
+                    0,
+                    CompanionOption {
+                        repo: source.repo.clone(),
+                        path: file.path.clone(),
+                        size_bytes: file.size_bytes,
+                        verifiable: true,
+                        installed: Some(InstalledCompanion {
+                            model_id: record.id.clone(),
+                            path: file.path.clone(),
+                            source: source.clone(),
+                            sha256: file
+                                .sha256
+                                .clone()
+                                .expect("installed companion has a checksum"),
+                            size_bytes: file.size_bytes,
+                        }),
+                        contains_vision: (role == "llm")
+                            .then_some(contains_vision(&header, sources.configs.get(role))),
+                    },
+                );
+            }
+        }
+    }
+}
+
+/// The files that fill each of the roles, in order of preference: the
+/// family's files whose names say what they are, then the single files
+/// the pipeline's parts keep in their folders, then, for a language model
+/// or T5 encoder, the weights and vision projectors of the encoder's own
+/// releases. A file whose checksum the Hub hides, as it does in a gated
+/// repository this caller cannot read, is left out. A gated base is named
+/// when a role is unresolved. Transient failures are never cached.
+async fn companion_sources(
     http: &reqwest::Client,
     reach: Reach,
     repo: &str,
     tags: &[String],
     roles: &[String],
-) -> HashMap<String, Vec<CompanionOption>> {
-    let mut options: HashMap<String, Vec<CompanionOption>> = HashMap::new();
+) -> Sources {
     if roles.is_empty() {
-        return options;
+        return Sources::default();
     }
-    let repos = family(http, reach, repo, tags).await;
+    let base = base_model(repo, tags);
+    let key = format!("{}\n{base}\n{}", reach == Reach::Person, roles.join(","));
+    let generation = {
+        let cache = SOURCES.lock().unwrap();
+        if let Some((_, kept)) = cache
+            .rows
+            .get(&key)
+            .filter(|(at, _)| at.elapsed() < SOURCES_KEPT)
+        {
+            return kept.clone();
+        }
+        cache.generation
+    };
+    let mut complete = true;
+    let repos = family(http, reach, base, &mut complete).await;
     let listings =
         futures_util::future::join_all(repos.iter().map(|member| listing(http, reach, member)))
             .await;
-    for (member, listed) in repos.iter().zip(listings) {
-        let Ok((_, entries)) = listed else {
-            continue;
-        };
+    let mut listed = Vec::new();
+    let mut gated = HashMap::new();
+    for (member, read) in repos.into_iter().zip(listings) {
+        if member == base
+            && (denied(&read)
+                || read
+                    .as_ref()
+                    .is_ok_and(|(_, entries)| entries.iter().any(hidden)))
+        {
+            for role in roles {
+                gated.insert(role.clone(), member.clone());
+            }
+        }
+        if let Some((metadata, entries)) = discovered(read, &mut complete) {
+            listed.push((member, metadata.sha, entries));
+        }
+    }
+    let mut files = HashMap::new();
+    let mut configs = HashMap::new();
+    let mut origins = HashMap::new();
+    let mut lineage = HashMap::new();
+    let mut options: HashMap<String, Vec<CompanionOption>> = HashMap::new();
+    for (member, revision, entries) in &listed {
+        for entry in entries {
+            files.insert(
+                (member.clone(), entry.path.clone()),
+                (revision.clone(), entry.clone()),
+            );
+        }
         for role in roles {
             let mut found: Vec<CompanionOption> = entries
                 .iter()
@@ -2141,10 +3666,228 @@ async fn companion_options(
                 .map(|entry| CompanionOption::new(member, entry))
                 .collect();
             found.sort_by_key(|option| (!option.verifiable, option.path.clone()));
-            options.entry(role.clone()).or_default().extend(found);
+            for option in found {
+                offer(&mut options, role, option);
+            }
         }
     }
-    options
+    let parts = pipeline_parts(http, reach, base, &listed, &mut complete).await;
+    for part in &parts {
+        if let Some(config) = &part.config {
+            configs.insert(part.role.to_owned(), config.clone());
+            if part.role == "llm" && config.get("vision_config").is_some() {
+                configs.insert("llm_vision".to_owned(), config.clone());
+            }
+        }
+    }
+    for part in parts
+        .iter()
+        .filter(|part| roles.iter().any(|role| role == part.role))
+    {
+        for (member, revision, entries) in &listed {
+            let Some(entry) = part_file(part, entries) else {
+                continue;
+            };
+            if part.role == "tokenizer"
+                || plain_part(http, reach, member, revision, part, entries, &mut complete).await
+            {
+                offer(&mut options, part.role, CompanionOption::new(member, entry));
+            }
+        }
+    }
+    for part in parts
+        .iter()
+        .filter(|part| matches!(part.role, "llm" | "t5xxl"))
+    {
+        let wanted: Vec<&String> = roles
+            .iter()
+            .filter(|role| *role == part.role || (part.role == "llm" && *role == "llm_vision"))
+            .collect();
+        let Some(config) = part.config.as_ref().filter(|_| !wanted.is_empty()) else {
+            continue;
+        };
+        let mut encoder_gated = None;
+        let origin = encoder_origin(
+            http,
+            reach,
+            base.split('/').next().unwrap_or(base),
+            config,
+            &mut complete,
+            &mut encoder_gated,
+        )
+        .await;
+        tracing::debug!(repo = %part.repo, role = part.role, origin = ?origin, "Resolved pipeline encoder origin");
+        if let Some(origin) = &origin {
+            for role in &wanted {
+                origins.insert((*role).clone(), origin.clone());
+            }
+        }
+        let mut training = Vec::new();
+        let releases = match origin.as_ref() {
+            Some(origin) => {
+                encoder_releases(
+                    http,
+                    reach,
+                    origin,
+                    config,
+                    &mut complete,
+                    &mut encoder_gated,
+                    &mut training,
+                )
+                .await
+            }
+            None => Vec::new(),
+        };
+        for role in &wanted {
+            lineage.insert((*role).clone(), training.clone());
+        }
+        if let Some(repo) = encoder_gated {
+            for role in &wanted {
+                gated.insert((*role).clone(), repo.clone());
+            }
+        }
+        for (member, revision, entries) in releases {
+            for role in &wanted {
+                for entry in entries.iter().filter(|entry| {
+                    !hidden(entry) && release_fills(role, entry, Some(&member) == origin.as_ref())
+                }) {
+                    files.insert(
+                        (member.clone(), entry.path.clone()),
+                        (revision.clone(), entry.clone()),
+                    );
+                    offer(&mut options, role, CompanionOption::new(&member, entry));
+                }
+            }
+        }
+    }
+    let offered: std::collections::HashSet<_> = options
+        .values()
+        .flatten()
+        .map(|option| (option.repo.clone(), option.path.clone()))
+        .collect();
+    files.retain(|key, _| offered.contains(key));
+    let sources = Sources {
+        options,
+        files,
+        configs,
+        origins,
+        lineage,
+        gated,
+    };
+    if complete
+        && sources.gated.keys().all(|role| {
+            sources
+                .options
+                .get(role)
+                .is_some_and(|options| options.iter().any(|option| option.verifiable))
+        })
+    {
+        let mut kept = SOURCES.lock().unwrap();
+        if kept.generation == generation {
+            kept.rows.retain(|_, (at, _)| at.elapsed() < SOURCES_KEPT);
+            kept.rows
+                .insert(key, (std::time::Instant::now(), sources.clone()));
+        }
+    }
+    sources
+}
+
+/// A role's options for one candidate, the one a pull takes unless the
+/// person chooses another first: the verifiable file in the candidate's
+/// own quantisation, else, of the first repository that publishes a
+/// verifiable file, the largest no larger than the candidate's own
+/// weights, since a companion larger than the model it serves is rarely
+/// worth its memory, else that repository's smallest.
+fn ordered(options: &[CompanionOption], quantization: &str, size: u64) -> Vec<CompanionOption> {
+    let usable = || {
+        options
+            .iter()
+            .enumerate()
+            .filter(|(_, option)| option.verifiable)
+    };
+    let quant = quantization.to_ascii_lowercase();
+    let chosen = usable()
+        .find(|(_, option)| {
+            option.installed.is_some()
+                && !quant.is_empty()
+                && name_of(&option.path).to_ascii_lowercase().contains(&quant)
+        })
+        .or_else(|| usable().find(|(_, option)| option.installed.is_some()))
+        .or_else(|| {
+            usable().find(|(_, option)| {
+                !quant.is_empty() && name_of(&option.path).to_ascii_lowercase().contains(&quant)
+            })
+        })
+        .or_else(|| {
+            let (_, first) = usable().next()?;
+            let same = || usable().filter(|(_, option)| option.repo == first.repo);
+            same()
+                .filter(|(_, option)| option.size_bytes <= size)
+                .max_by_key(|(_, option)| option.size_bytes)
+                .or_else(|| same().min_by_key(|(_, option)| option.size_bytes))
+        })
+        .map(|(index, _)| index);
+    let mut ordered = options.to_vec();
+    if let Some(index) = chosen {
+        let option = ordered.remove(index);
+        ordered.insert(0, option);
+    }
+    ordered
+}
+
+async fn nominate(
+    http: &reqwest::Client,
+    reach: Reach,
+    sources: &Sources,
+    role: &str,
+    quantization: &str,
+    size: u64,
+) -> Result<Vec<CompanionOption>> {
+    let mut options = ordered(
+        sources
+            .options
+            .get(role)
+            .map(Vec::as_slice)
+            .unwrap_or_default(),
+        quantization,
+        size,
+    );
+    while let Some(option) = options.first().filter(|option| option.verifiable) {
+        if option.installed.is_some() {
+            break;
+        }
+        let (revision, entry) = &sources.files[&(option.repo.clone(), option.path.clone())];
+        let checked = checked_encoder(
+            http,
+            reach,
+            &option.repo,
+            revision,
+            entry,
+            role,
+            sources.configs.get(role),
+        )
+        .await;
+        let matches = match checked {
+            Ok(matches) => matches,
+            Err(error) if error.downcast_ref::<InvalidHeader>().is_some() => {
+                tracing::warn!(repo = %option.repo, path = %option.path, "Skipping companion: {error:#}");
+                false
+            }
+            Err(error) => return Err(error),
+        };
+        if matches {
+            if role == "llm" {
+                let header =
+                    remote_encoder_header(http, reach, &option.repo, revision, entry).await?;
+                options[0].contains_vision =
+                    Some(contains_vision(&header, sources.configs.get(role)));
+            }
+            break;
+        }
+        options.remove(0);
+        options = ordered(&options, quantization, size);
+    }
+    Ok(options)
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -2184,6 +3927,7 @@ pub async fn candidates(
     reach: Reach,
     repo: &str,
     pipelines: Option<&[String]>,
+    installed: &[ModelRecord],
 ) -> Result<Listing> {
     let (metadata, entries) = listing(http, reach, repo).await?;
     let (_, repo_name) = repo
@@ -2285,17 +4029,115 @@ pub async fn candidates(
             .iter()
             .flat_map(|candidate| candidate.requires.iter().chain(&candidate.offers))
             .map(|need| need.role.clone())
+            .chain(
+                candidates
+                    .iter()
+                    .filter(|candidate| candidate.engine == crate::sd::ENGINE)
+                    .flat_map(|candidate| &candidate.components)
+                    .filter(|part| part.role != "projector")
+                    .map(|part| part.role.clone()),
+            )
             .collect();
         roles.sort_unstable();
         roles.dedup();
         roles
     };
-    let options = companion_options(http, reach, repo, &metadata.hub.tags, &roles).await;
-    for candidate in &mut candidates {
-        for need in candidate.requires.iter_mut().chain(&mut candidate.offers) {
-            need.options = options.get(&need.role).cloned().unwrap_or_default();
+    tokio::time::timeout(std::time::Duration::from_secs(60), async {
+        let mut sources = companion_sources(http, reach, repo, &metadata.hub.tags, &roles).await;
+        for role in &roles {
+            for entry in entries.iter().filter(|entry| {
+                !hidden(entry) && fills(role, &entry.path) && suits(role, name_of(&entry.path))
+            }) {
+                component_source(&mut sources, repo, &metadata.sha, role, entry);
+            }
         }
-    }
+        for component in candidates
+            .iter()
+            .filter(|candidate| candidate.engine == crate::sd::ENGINE)
+            .flat_map(|candidate| &candidate.components)
+        {
+            if let Some(entry) = entries.iter().find(|entry| entry.path == component.path) {
+                component_source(&mut sources, repo, &metadata.sha, &component.role, entry);
+            }
+        }
+        prefer_installed(http, reach, &mut sources, &roles, installed).await;
+        for candidate in candidates
+            .iter_mut()
+            .filter(|candidate| candidate.engine == crate::sd::ENGINE)
+        {
+            candidate.components.retain(|component| {
+                if sources
+                    .options
+                    .get(&component.role)
+                    .is_some_and(|options| options.iter().any(|option| option.installed.is_some()))
+                {
+                    candidate.requires.push(requirement(&component.role));
+                    if let Some(entry) = entries.iter().find(|entry| entry.path == component.path) {
+                        candidate.size_bytes -= entry.size;
+                    }
+                    false
+                } else {
+                    true
+                }
+            });
+            for need in candidate.requires.iter_mut().chain(&mut candidate.offers) {
+                need.options = nominate(
+                    http,
+                    reach,
+                    &sources,
+                    &need.role,
+                    &candidate.quantization,
+                    candidate.size_bytes,
+                )
+                .await?;
+                need.gated = if need.options.iter().any(|option| option.verifiable) {
+                    None
+                } else {
+                    sources.gated.get(&need.role).cloned()
+                };
+            }
+            let mut encoder_vision = false;
+            for component in &candidate.components {
+                if let Some(entry) = entries.iter().find(|entry| entry.path == component.path) {
+                    let checked = checked_encoder(
+                        http,
+                        reach,
+                        repo,
+                        &metadata.sha,
+                        entry,
+                        &component.role,
+                        sources.configs.get(&component.role),
+                    )
+                    .await;
+                    let reason = match checked {
+                        Ok(true) => None,
+                        Ok(false) => Some(format!(
+                            "{} does not match this model's {}",
+                            component.path, component.label
+                        )),
+                        Err(error) if error.downcast_ref::<InvalidHeader>().is_some() => {
+                            Some(format!("{}: {error:#}", component.path))
+                        }
+                        Err(error) => return Err(error),
+                    };
+                    if let Some(reason) = reason {
+                        candidate.verifiable = false;
+                        candidate.reason = Some(reason);
+                    } else if component.role == "llm" {
+                        let header =
+                            remote_encoder_header(http, reach, repo, &metadata.sha, entry).await?;
+                        encoder_vision |= contains_vision(&header, sources.configs.get("llm"));
+                    }
+                }
+            }
+            if encoder_vision {
+                candidate.offers.retain(|need| need.role != "llm_vision");
+            }
+        }
+        Ok::<(), anyhow::Error>(())
+    })
+    .await
+    .context("Hugging Face took too long to find this model's companions. Try again.")??;
     let (vision, tools, reasoning) = features(
         metadata.hub.gguf.as_ref(),
         &metadata.hub.config,
@@ -2376,7 +4218,10 @@ fn auxiliary_gguf(path: &str) -> bool {
 
 /// The name a shard set shares, for a file named `…-00001-of-000NN.gguf`.
 fn shard_stem(path: &str) -> Option<String> {
-    let stem = path.strip_suffix(".gguf")?;
+    numbered_shard_stem(path.strip_suffix(".gguf")?)
+}
+
+fn numbered_shard_stem(stem: &str) -> Option<String> {
     let (rest, total) = stem.rsplit_once('-')?;
     let (rest, of) = rest.rsplit_once('-')?;
     let (head, index) = rest.rsplit_once('-')?;
@@ -2400,6 +4245,7 @@ fn projector_choices<'a>(entries: &'a [Entry], file: &str) -> Vec<&'a Entry> {
                 && e.path.rsplit_once('/').map(|(dir, _)| dir).unwrap_or("") == folder
                 && filename_segment(&e.path, "mmproj")
                 && e.path.ends_with(".gguf")
+                && weights_file(&e.path)
         })
         .collect()
 }

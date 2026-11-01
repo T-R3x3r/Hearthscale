@@ -274,6 +274,7 @@ pub fn prepare(request: Request) -> Result<(ModelRecord, Sources)> {
         );
         let (size, modified_nanos) = snapshot(&path)?;
         files.push(ModelFile {
+            shared: false,
             source: None,
             path: filename.clone(),
             part: part.to_owned(),
@@ -289,6 +290,7 @@ pub fn prepare(request: Request) -> Result<(ModelRecord, Sources)> {
         });
     }
     let model = ModelRecord {
+        installation: None,
         id: id.clone(),
         name,
         publisher: "Local files".to_owned(),

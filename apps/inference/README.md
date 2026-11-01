@@ -200,6 +200,10 @@ lists for `--model-args`, read at its survey; the runtime sets
 `__index_timestep_zero__` marker, so the Server states no family value for
 it.
 
+Image weights and companion files must be standalone: numbered shards
+are excluded from their file lists and refused on pull. A language model's
+GGUF shard set is downloaded together and checked for complete numbering.
+
 A stable-diffusion.cpp image model's schema offers `references` by how it
 loads, not by its family (`sd.rs`): an edit model and the text-to-image
 model of its family (FLUX.1 Kontext and dev, Qwen-Image-Edit and
@@ -455,15 +459,62 @@ reaches the requester that made the plan.
 
 ## Models
 
-Each installed model has `<data>/models/<publisher>/<model>/model.json`;
-overrides live in `model-settings.json`, download state in
-`download-intents.json`; a pending download of a catalogue row pulls the
-row the catalogue names at start, at its revision. Explore reads Hugging Face tasks, variants and
+Each installed model has `<models>/<publisher>/<model>/model.json`, where
+`<models>` is `<data>/models` or the folder the settings' `modelsFolder`
+names, and its part files are in `<models>/.partial`. Only
+`POST /local/models/folder` (`models_folder.rs`) changes it, by moving
+the models: only `.partial`, `.shared` and model directories with a `model.json` or
+download intent, renamed on one volume (volume GUID paths compared), copied
+and then removed across volumes, with the setting written (synced) once
+every file is in place. A folder that holds files gets a `Hearthscale
+models` folder inside it; a folder inside the data root, the models
+folder or a program folder an uninstall removes is refused. A move holds
+the folder's gate for writing; loads, engine starts until the engine is
+placed, router presets, jobs, downloads, deletes and links hold it for
+reading, so a move is refused while any runs and each of them is refused
+while a move runs. `models-move.json` records a move until every step
+succeeded; the next start, and the next change, take back a move that
+ended before the setting changed, or remove the sources one left after
+it. An unresolved journal blocks model file operations and another move;
+retrying a folder change retries recovery. An unavailable chosen folder
+is never recreated on startup. Standalone text and image weights use `.shared`,
+addressed by checksum and format; directory-bound assets retain their layout.
+Records and download intents own shared files. Reuse verifies a copy before
+atomically changing its existing owner's record; redundant owned copies are
+removed under the exclusive file gate once no model is loaded or active.
+Cleanup stops on unreadable ownership records. Deleting
+one model keeps shared files referenced by another model or pending download.
+Installer acceptance checks moved bytes, selected downloads and the engine
+pack's archive and unpacked files on their respective drives before setup proceeds.
+Overrides live in `model-settings.json`, download state in
+`download-intents.json`; pending downloads keep their approved revisions and
+components across restarts. Explore reads Hugging Face tasks, variants and
 lineage (`model_identity.rs` resolves publisher artwork from declared
 lineage, never from a name). Downloads pin a commit and verify digests;
-multi-file models need their complete companions. `local_import.rs` imports
-GGUF files from disk through a native picker, copying and hashing into
-managed storage.
+multi-file models need their complete companions.
+
+Image companions come from the model's declared family and pipeline index;
+encoder configurations identify compatible releases, preferring a declared
+origin, then the image base's publisher, then global matches by downloads.
+Flat and nested text fields and the documented Transformers RoPE type names
+are compared semantically; missing dimensions are not supplied.
+Modified derivatives of that encoder are excluded. Default encoder files and
+manually selected files are checked against their tensor headers; successful
+header reads are cached by repository commit and path. sd-cli requires
+standalone files, so sharded and
+Python-quantized parts are excluded. Discovery shares a one-hour cache by base
+and roles, cleared whenever the access token is saved; transient failures and
+unresolved gated repositories are not cached. Metadata requests and discovery
+have deadlines. A missing companion's Download tooltip names the selection
+needed, or the relevant gated base or encoder whose access is missing.
+Compatible installed components are preferred, including alternatives to a
+repository's bundled files. Their recorded checksum, size and pinned source
+are preserved and checked again at pull; a changed selection is refused.
+Local imports need an exact published component checksum to
+establish origin. Download selects the optional vision projector too, unless
+the chosen text encoder's tensors already contain the matching vision model.
+`local_import.rs` imports GGUF files through a native picker, copying and
+hashing into managed storage.
 
 `elsewhere.rs` lists the GGUF language models other apps keep: LM Studio,
 Ollama, Msty, Jan, GPT4All, the llama.cpp cache, and the Hugging Face hub

@@ -164,6 +164,14 @@ pub fn local_router(state: SharedState) -> Router {
         .route("/local/models/link", post(local_models_link))
         .route("/local/models/cancel", post(local_models_cancel))
         .route(
+            "/local/models/folder",
+            get(local_models_folder).post(local_models_folder_change),
+        )
+        .route(
+            "/local/models/folder/check",
+            post(local_models_folder_check),
+        )
+        .route(
             "/local/models/{publisher}/{model}",
             delete(local_models_delete),
         )
@@ -487,12 +495,8 @@ async fn local_models_import(
             Ok(Err(e)) => return error(StatusCode::BAD_REQUEST, e),
             Err(e) => return error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
         };
-    let _plan = state.residency.lock().await;
-    if let Err(e) = crate::state::ensure_space(&model, 0) {
-        return refuse(e);
-    }
     let id = model.id.clone();
-    match state.import(model, sources) {
+    match state.import(model, sources).await {
         Ok(()) => (StatusCode::ACCEPTED, Json(Imported { id })).into_response(),
         Err(e) => refuse(e),
     }
@@ -648,6 +652,7 @@ async fn requested_model(
             hf.projector.as_deref(),
             &hf.companions,
             pipelines(state).as_deref(),
+            &state.models(),
         )
         .await
         .map_err(refuse)?,
@@ -714,13 +719,12 @@ async fn local_model_pack_pull(
 }
 
 async fn start_model_pull(state: &SharedState, model: crate::library::ModelRecord) -> Response {
-    let _plan = state.residency.lock().await;
     let id = model.id.clone();
-    let present = crate::library::present(&model);
-    if let Err(e) = state
-        .runtime_for(&model)
-        .and_then(|()| state.start_download(model))
-    {
+    let present = crate::library::committed(&model);
+    if let Err(e) = state.runtime_for(&model) {
+        return refuse(e);
+    }
+    if let Err(e) = state.pull(model).await {
         return refuse(e);
     }
     let status = if present {
@@ -729,6 +733,49 @@ async fn start_model_pull(state: &SharedState, model: crate::library::ModelRecor
         StatusCode::ACCEPTED
     };
     row_of(state, &id, status).await
+}
+
+async fn local_models_folder(State(state): State<SharedState>) -> Response {
+    Json(crate::models_folder::document(&state)).into_response()
+}
+
+async fn local_models_folder_check(
+    State(state): State<SharedState>,
+    Json(selection): Json<crate::contract::ModelsFolderCheck>,
+) -> Response {
+    match tokio::task::spawn_blocking(move || crate::models_folder::check(&state, selection)).await
+    {
+        Ok(Ok(())) => Json(serde_json::json!({})).into_response(),
+        Ok(Err(e)) => error(
+            StatusCode::BAD_REQUEST,
+            fail("invalid_request", e.to_string()),
+        ),
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
+    }
+}
+
+/// Moves the models to another folder: 202 once the move is under way,
+/// and 400 with the reason a person can act on where it cannot start.
+async fn local_models_folder_change(
+    State(state): State<SharedState>,
+    body: Result<
+        Json<crate::contract::ModelsFolderChange>,
+        axum::extract::rejection::JsonRejection,
+    >,
+) -> Response {
+    let Json(change) = match body {
+        Ok(body) => body,
+        Err(rejection) => {
+            return error(
+                StatusCode::BAD_REQUEST,
+                fail("invalid_request", rejection.body_text()),
+            )
+        }
+    };
+    match crate::models_folder::change(&state, &change.path).await {
+        Ok(folder) => (StatusCode::ACCEPTED, Json(folder)).into_response(),
+        Err(e) => error(StatusCode::BAD_REQUEST, e),
+    }
 }
 
 /// Stops a running download. Its part files stay, so the next pull of the
@@ -2079,6 +2126,15 @@ async fn local_settings_patch(
             );
         };
         for (k, v) in fields {
+            if k == "modelsFolder" {
+                return error(
+                    StatusCode::BAD_REQUEST,
+                    fail(
+                        "invalid_request",
+                        "The models folder changes through /local/models/folder, which moves the models",
+                    ),
+                );
+            }
             if !object.contains_key(k) {
                 return error(
                     StatusCode::BAD_REQUEST,
@@ -2129,11 +2185,19 @@ async fn local_settings_patch(
             ),
         );
     }
-    if let Err(e) = crate::settings::save(&merged) {
-        return error(StatusCode::INTERNAL_SERVER_ERROR, e);
-    }
+    let merged = {
+        let mut current = state.settings.write().unwrap();
+        let merged = crate::settings::Settings {
+            models_folder: current.models_folder.clone(),
+            ..merged
+        };
+        if let Err(e) = crate::settings::save(&merged) {
+            return error(StatusCode::INTERNAL_SERVER_ERROR, e);
+        }
+        *current = merged.clone();
+        merged
+    };
     crate::diagnostics::configure(merged.verbose_logs, merged.redact_logs);
-    *state.settings.write().unwrap() = merged.clone();
     if restart {
         let running: Vec<String> = state.routers.lock().await.keys().cloned().collect();
         for kind in running {
@@ -2245,8 +2309,14 @@ fn pipelines(state: &SharedState) -> Option<Vec<String>> {
 /// would write, whether its checksum is published and the companion files
 /// it needs beside it.
 async fn discover_repo(state: &SharedState, reach: Reach, repo: &str) -> Response {
-    match crate::huggingface::candidates(&state.http, reach, repo, pipelines(state).as_deref())
-        .await
+    match crate::huggingface::candidates(
+        &state.http,
+        reach,
+        repo,
+        pipelines(state).as_deref(),
+        &state.models(),
+    )
+    .await
     {
         Ok(listing) => Json(listing).into_response(),
         Err(e) => refuse(e),

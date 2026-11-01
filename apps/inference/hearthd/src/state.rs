@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 
 use crate::clock::unix_now;
 use crate::contract::{
@@ -217,6 +217,8 @@ pub struct AppState {
     stopping: AtomicBool,
     /// Fired by /local/quit; whoever runs the daemon shuts down on it.
     pub quit: tokio::sync::Notify,
+    /// Where the models live, and a move of them to another folder.
+    pub folder: crate::models_folder::Folder,
     /// The device keypair; account linking signs with it.
     pub key: iroh::SecretKey,
     /// Approval-page URL while a link flow is in flight.
@@ -432,24 +434,39 @@ impl Drop for Lease {
     }
 }
 
-/// Refuses a pull the data root has no room for: every file not yet on
-/// disk, less the bytes its part file already holds, plus the runtime
-/// archives fetched beside it, must fit. A local import copies every
-/// file, so all of them must.
+/// Refuses a pull there is no room for: every file not yet on disk, less
+/// the bytes its part file already holds, must fit in the models folder,
+/// and the runtime archives fetched beside it in the data root, on one
+/// drive together where both are on one. A local import copies every
+/// file, so all of them must fit.
 pub fn ensure_space(model: &ModelRecord, runtime_bytes: u64) -> Result<()> {
-    let needed = runtime_bytes
-        + if model.source.kind == "local" {
-            model.files.iter().map(|file| file.size_bytes).sum()
-        } else {
-            crate::plans::needed_bytes(model)
-        };
-    match fs4::available_space(crate::paths::data_dir()) {
-        Ok(free) if free < needed => Err(fail(
-            "disk_full",
-            format!("{} needs {needed} bytes; {free} free", model.id),
-        )),
-        _ => Ok(()),
+    let model_bytes = if model.source.kind == "local" {
+        model.files.iter().map(|file| file.size_bytes).sum()
+    } else {
+        crate::plans::needed_bytes(model).storage
+    };
+    let (models, data) = (crate::paths::models_dir(), crate::paths::data_dir());
+    let needs = if crate::models_folder::same_volume(&models, &data) {
+        vec![(models, model_bytes + runtime_bytes)]
+    } else {
+        vec![(models, model_bytes), (data, runtime_bytes)]
+    };
+    for (folder, needed) in needs {
+        match fs4::available_space(&folder) {
+            Ok(free) if free < needed => {
+                return Err(fail(
+                    "disk_full",
+                    format!(
+                        "{} needs {needed} bytes in {}; {free} free",
+                        model.id,
+                        folder.display()
+                    ),
+                ))
+            }
+            _ => {}
+        }
     }
+    Ok(())
 }
 
 /// The library rows with every pending download's row in place of, or
@@ -476,14 +493,7 @@ impl AppState {
         token: String,
         key: iroh::SecretKey,
     ) -> Result<SharedState> {
-        let mut download_intents = crate::download_intents::read()?;
-        // A pending download of a catalogue row pulls the row the catalogue
-        // names now, at its revision.
-        for intent in download_intents.values_mut() {
-            if let Some(row) = catalog.models.iter().find(|row| row.id == intent.model.id) {
-                intent.model = row.clone();
-            }
-        }
+        let download_intents = crate::download_intents::read()?;
         let models = with_intents(models, &download_intents);
         let runtime: HashMap<String, Runtime> = download_intents
             .values()
@@ -548,6 +558,7 @@ impl AppState {
             plans: std::sync::Mutex::new(crate::plans::read_all()),
             stopping: AtomicBool::new(false),
             quit: tokio::sync::Notify::new(),
+            folder: crate::models_folder::Folder::default(),
             key,
             linking: std::sync::Mutex::new(None),
         }))
@@ -741,8 +752,10 @@ impl AppState {
     /// The preset the library and these settings state. A model the
     /// router holds keeps the settings it was loaded with, so a preset
     /// written for another model does not restate it; `over` carries the
-    /// section of the one model a load is about to ask for.
+    /// section of the one model a load is about to ask for. The chat
+    /// templates it writes sit in the models' folders, so it holds them.
     fn preset_text(&self, kind: &str, over: Option<&Section>) -> Result<String> {
+        let _files = crate::models_folder::hold(self)?;
         let runtime = self.runtime.lock().unwrap();
         let library = self.models();
         let sections: Vec<Section> = library
@@ -1790,14 +1803,29 @@ impl AppState {
         model: &ModelRecord,
         request: &LoadConfig,
     ) -> Result<Attempt> {
+        let _load = self.loads.lock().await;
+        let _files = crate::models_folder::hold(self)?;
+        let plan = self.residency.lock().await;
+        self.require_installed(&model.id)?;
+        let current = self
+            .model(&model.id)
+            .context("The model left the library")?;
+        let model = &current;
         let id = model.id.as_str();
         let label = self.label(model);
         let kind = model.engine.clone();
-        let _load = self.loads.lock().await;
-        let plan = self.residency.lock().await;
         self.admit()?;
         let settings = self.resolved_settings(model);
         let config = settings.load.with(request);
+        for dependency in [
+            config.draft_model.as_deref(),
+            config.lora_adapter.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            self.require_installed(dependency)?;
+        }
         let prompt = settings.prompt;
         let least = self
             .runtime
@@ -2981,6 +3009,7 @@ impl AppState {
         {
             let _plan = self.residency.lock().await;
             self.admit()?;
+            self.require_installed(id)?;
             // The router reports a load done before the plan has checked
             // it and recorded it resident.
             // A resident instance serves a request whose context it holds,
@@ -3014,6 +3043,26 @@ impl AppState {
         }
         let (_, lease) = self.ensure_loaded(id, &LoadConfig::default()).await?;
         Ok(lease)
+    }
+
+    pub fn require_installed(&self, id: &str) -> Result<()> {
+        let downloading = self
+            .runtime
+            .lock()
+            .unwrap()
+            .get(id)
+            .is_some_and(|runtime| runtime.downloading.is_some());
+        if downloading
+            || self
+                .model(id)
+                .is_none_or(|model| !library::committed(&model))
+        {
+            return Err(fail(
+                "model_unavailable",
+                format!("{id} has no completed installation of this selection"),
+            ));
+        }
+        Ok(())
     }
 
     /// Counts one request on a model and answers the lease that balances
@@ -3232,25 +3281,6 @@ impl AppState {
                 Some((id, at_load.saturating_sub(now)))
             })
             .collect()
-    }
-
-    /// Starts a model's download unless it is on disk or under way, once
-    /// the data root has room for what it still needs.
-    pub fn start_download(self: &Arc<Self>, model: ModelRecord) -> Result<()> {
-        if library::present(&model) {
-            return Ok(());
-        }
-        if self
-            .runtime
-            .lock()
-            .unwrap()
-            .get(&model.id)
-            .is_some_and(|r| r.downloading.is_some())
-        {
-            return Ok(());
-        }
-        ensure_space(&model, 0)?;
-        self.pull(model)
     }
 
     /// Makes an installed build its family's build, and starts the
@@ -3796,34 +3826,41 @@ impl AppState {
 
     /// Starts a pull and answers at once; progress rides the residency
     /// frame.
-    pub fn pull(self: &Arc<Self>, model: ModelRecord) -> Result<()> {
+    pub async fn pull(self: &Arc<Self>, model: ModelRecord) -> Result<()> {
         let local = self
             .download_intents
             .lock()
             .unwrap()
             .get(&model.id)
             .and_then(|intent| intent.local.clone());
-        self.start_pull(model, local)
+        self.start_pull(model, local).await
     }
 
-    pub fn import(
+    pub async fn import(
         self: &Arc<Self>,
         model: ModelRecord,
         sources: crate::local_import::Sources,
     ) -> Result<()> {
-        self.start_pull(model, Some(sources))
+        self.start_pull(model, Some(sources)).await
     }
 
-    fn start_pull(
+    async fn start_pull(
         self: &Arc<Self>,
-        model: ModelRecord,
+        mut model: ModelRecord,
         local: Option<crate::local_import::Sources>,
     ) -> Result<()> {
-        let Some(cancel) = self.begin_pull(&model, local.as_ref())? else {
+        if local.is_none() {
+            crate::shared_files::prepare(&mut model);
+        }
+        let Some((cancel, hold)) = self.begin_pull(&model, local.as_ref()).await? else {
             return Ok(());
         };
         let st = self.clone();
-        tokio::spawn(async move { st.pull_reserved(model, cancel, local).await });
+        tokio::spawn(async move {
+            st.pull_reserved(model, cancel, local).await;
+            drop(hold);
+            st.collect_idle_shared().await;
+        });
         Ok(())
     }
 
@@ -3836,7 +3873,7 @@ impl AppState {
             .collect()
     }
 
-    pub fn resume_downloads(self: &Arc<Self>) -> Result<()> {
+    pub async fn resume_downloads(self: &Arc<Self>) -> Result<()> {
         let models: Vec<ModelRecord> = self
             .download_intents
             .lock()
@@ -3847,38 +3884,70 @@ impl AppState {
             .collect();
         for model in models {
             tracing::info!("{}: resuming interrupted download", model.id);
-            self.pull(model)?;
+            self.pull(model).await?;
         }
         Ok(())
     }
 
-    fn begin_pull(
+    async fn begin_pull(
         &self,
         model: &ModelRecord,
         local: Option<&crate::local_import::Sources>,
-    ) -> Result<Option<Arc<AtomicBool>>> {
+    ) -> Result<Option<(Arc<AtomicBool>, crate::models_folder::Hold)>> {
         if let Some(local) = local {
             local.validate(model)?;
         } else {
-            if model.source.kind == "local" {
-                return Err(fail("model_unavailable", "The source for this local import is unavailable. Choose the original file again"));
-            }
-            if crate::elsewhere::linked(model) {
-                return Err(fail("model_unavailable", crate::elsewhere::gone(model)));
-            }
             library::validate(model)?;
         }
         let total: u64 = model.files.iter().map(|f| f.size_bytes).sum();
         let cancel = Arc::new(AtomicBool::new(false));
+        let hold = crate::models_folder::hold(self)?;
+        let _plan = self.residency.lock().await;
         {
             let mut runtime = self.runtime.lock().unwrap();
             if self.stopping.load(Ordering::Acquire) {
                 return Err(fail("no_capacity", "The inference server is shutting down"));
             }
-            let r = runtime.entry(model.id.clone()).or_default();
-            if r.downloading.is_some() {
+            if runtime
+                .get(&model.id)
+                .is_some_and(|entry| entry.downloading.is_some())
+            {
+                let same = self
+                    .download_intents
+                    .lock()
+                    .unwrap()
+                    .get(&model.id)
+                    .is_some_and(|intent| {
+                        library::installation_identity(&intent.model)
+                            == library::installation_identity(model)
+                    });
+                anyhow::ensure!(same, "Another selection of this model is downloading. Wait for it to finish or cancel it first.");
                 return Ok(None);
             }
+            if local.is_none() && library::committed(model) {
+                return Ok(None);
+            }
+            if local.is_none() {
+                if model.source.kind == "local" {
+                    return Err(fail("model_unavailable", "The source for this local import is unavailable. Choose the original file again"));
+                }
+                if crate::elsewhere::linked(model) {
+                    return Err(fail("model_unavailable", crate::elsewhere::gone(model)));
+                }
+            }
+            if self.residents.busy(&model.id)
+                || self.residents.instance(&model.id).is_some()
+                || runtime.iter().any(|(id, entry)| {
+                    (id == &model.id && (entry.active > 0 || entry.loaded_config.is_some()))
+                        || entry.loaded_config.as_ref().is_some_and(|config| {
+                            config.draft_model.as_deref() == Some(&model.id)
+                                || config.lora_adapter.as_deref() == Some(&model.id)
+                        })
+                })
+            {
+                return Err(fail("no_capacity", "These weights are loaded or in use. Unload the models using them before replacing this installation."));
+            }
+            ensure_space(model, 0)?;
             self.update_download_intent(
                 &model.id,
                 Some(crate::download_intents::Intent {
@@ -3888,6 +3957,7 @@ impl AppState {
                     local: local.cloned(),
                 }),
             )?;
+            let r = runtime.entry(model.id.clone()).or_default();
             r.downloading = Some((0, total));
             r.failed = None;
             r.last_frame = None;
@@ -3904,7 +3974,7 @@ impl AppState {
             load: None,
             waiting: None,
         });
-        Ok(Some(cancel))
+        Ok(Some((cancel, hold)))
     }
 
     fn update_download_intent(
@@ -3912,6 +3982,7 @@ impl AppState {
         id: &str,
         intent: Option<crate::download_intents::Intent>,
     ) -> Result<()> {
+        let _storage = crate::shared_files::lock();
         let mut stored = self.download_intents.lock().unwrap();
         let mut next = stored.clone();
         match intent {
@@ -3945,6 +4016,7 @@ impl AppState {
         cancel: Arc<AtomicBool>,
         local: Option<crate::local_import::Sources>,
     ) {
+        let requested = model.clone();
         let total: u64 = model.files.iter().map(|f| f.size_bytes).sum();
         let id = model.id.clone();
         let began = Instant::now();
@@ -3986,7 +4058,7 @@ impl AppState {
         }
         let finished = model.clone();
         let (state, failure, error_kind) = match ended {
-            Ok(Fetched::Landed) => match library::write_record(model) {
+            Ok(Fetched::Landed) => match library::install_record(&requested, model) {
                 Ok(record) => {
                     self.put(record);
                     if let Err(error) = self.update_download_intent(&id, None) {
@@ -4025,6 +4097,9 @@ impl AppState {
             r.cancel = None;
             r.failed = failure.clone();
         });
+        if let Err(error) = crate::plans::refresh_ready(self) {
+            tracing::error!("Checking installed plans failed: {error:#}");
+        }
         // The router reads the new section on the next load, which is
         // where the re-read's cost is already weighed against what is
         // running; a finished download unloads nothing by itself.
@@ -4068,7 +4143,6 @@ impl AppState {
         let id = &model.id;
         let mut done_before = 0u64;
         for file in &model.files {
-            let url = library::file_url(model, file)?;
             let dest = library::file_path(id, file);
             let part = library::part_path(file).expect("download assets were validated");
             let sha256 = file
@@ -4082,52 +4156,46 @@ impl AppState {
                 lock = asset.lock() => lock,
             };
             let report = |got: u64| self.pull_progress(id, done_before + got, total);
-            let reusable = if dest.exists() {
-                None
-            } else {
-                self.models()
-                    .iter()
-                    .filter(|other| &other.id != id && library::present(other))
-                    .flat_map(|other| other.files.iter().map(move |asset| (other, asset)))
-                    .find(|(_, asset)| {
-                        asset.sha256 == file.sha256 && asset.size_bytes == file.size_bytes
-                    })
-                    .map(|(other, asset)| library::file_path(&other.id, asset))
-            };
-            if let Some(source) = reusable {
-                match tokio::task::block_in_place(|| {
-                    crate::download::reuse(&source, &dest, sha256, cancel, report)
-                }) {
-                    Ok(Fetched::Landed) => {
-                        tracing::info!("{id}: reused local asset {}", file.path);
-                        done_before += file.size_bytes;
-                        continue;
+            let installed = library::scan();
+            let fetched = match tokio::task::block_in_place(|| {
+                crate::download::existing(&dest, sha256, cancel)
+            })? {
+                Some(fetched) => fetched,
+                None => match library::reusable_file(&installed, id, file) {
+                    Some(source) => tokio::task::block_in_place(|| {
+                        crate::download::reuse(&source, &dest, sha256, cancel, report)
+                    })?,
+                    None => {
+                        let url = library::file_url(model, file)?;
+                        let bearer = (file.source.as_ref().unwrap_or(&model.source).kind
+                            == "huggingface")
+                            .then(crate::huggingface::stored_token)
+                            .flatten();
+                        crate::download::fetch(
+                            &self.http,
+                            &url,
+                            &dest,
+                            &part,
+                            sha256,
+                            bearer.as_deref(),
+                            cancel,
+                            report,
+                        )
+                        .await?
                     }
-                    Ok(Fetched::Cancelled) => return Ok(Fetched::Cancelled),
-                    Err(error) => {
-                        tracing::warn!("Local asset reuse for {id} was unavailable: {error:#}")
-                    }
-                }
-            }
-            let bearer = if model.source.kind == "huggingface" {
-                crate::huggingface::stored_token()
-            } else {
-                None
+                },
             };
-            let fetched = crate::download::fetch(
-                &self.http,
-                &url,
-                &dest,
-                &part,
-                sha256,
-                bearer.as_deref(),
-                cancel,
-                report,
-            )
-            .await?;
             if fetched == Fetched::Cancelled {
                 return Ok(Fetched::Cancelled);
             }
+            tokio::task::block_in_place(|| crate::shared_files::share_owners(&installed, file))?;
+            if file.shared {
+                self.reload_library()?;
+            }
+            if part.try_exists()? {
+                std::fs::remove_file(&part)?;
+            }
+            report(file.size_bytes);
             done_before += file.size_bytes;
         }
         Ok(Fetched::Landed)
@@ -4179,6 +4247,7 @@ impl AppState {
     /// the library again. A curated model goes back to being an offer the
     /// catalogue names; a discovered one leaves the library.
     pub async fn delete(self: &Arc<Self>, id: &str) -> Result<()> {
+        let _files = crate::models_folder::hold(self)?;
         let _plan = self.residency.lock().await;
         let loaded_parent = self
             .runtime
@@ -4264,13 +4333,37 @@ impl AppState {
             }
         }
         self.residents.stop_idle(|model| model == id);
-        let dir = library::dir(id);
-        if dir.exists() {
-            std::fs::remove_dir_all(&dir)?;
+        let mut hashes: Vec<_> = model
+            .files
+            .iter()
+            .filter_map(|file| file.sha256.as_ref().map(|sha| sha.to_ascii_lowercase()))
+            .collect();
+        hashes.sort();
+        hashes.dedup();
+        let mut assets = Vec::new();
+        for hash in hashes {
+            assets.push(self.asset_download(&hash).lock_owned().await);
         }
-        if let Some(publisher) = dir.parent() {
-            // The publisher folder goes when it holds no more models.
-            let _ = std::fs::remove_dir(publisher);
+        let runtime = self.runtime.lock().unwrap();
+        if runtime
+            .get(id)
+            .is_some_and(|entry| entry.downloading.is_some() || entry.active > 0)
+        {
+            return Err(fail(
+                "no_capacity",
+                "This model is in use. Finish its work before deleting it.",
+            ));
+        }
+        let dir = library::dir(id);
+        {
+            let _storage = crate::shared_files::lock();
+            if dir.exists() {
+                std::fs::remove_dir_all(&dir)?;
+            }
+            if let Some(publisher) = dir.parent() {
+                // The publisher folder goes when it holds no more models.
+                let _ = std::fs::remove_dir(publisher);
+            }
         }
         for file in &model.files {
             if model.source.kind == "local" {
@@ -4304,6 +4397,7 @@ impl AppState {
             }
         }
         self.update_download_intent(id, None)?;
+        drop(runtime);
         crate::plans::forget_model(self, id);
         self.reload_library()?;
         self.touch(id, |r| {
@@ -4326,6 +4420,7 @@ impl AppState {
     /// Adds a model another app keeps to the library, run where it lies;
     /// answers its row. A file the library runs already is refused.
     pub fn link(&self, path: &std::path::Path) -> Result<ModelRecord> {
+        let _files = crate::models_folder::hold(self)?;
         let found = crate::elsewhere::at(path, &self.models())?.ok_or_else(|| {
             anyhow::anyhow!("No app on this computer keeps a language model at that path")
         })?;
@@ -4350,7 +4445,7 @@ impl AppState {
 
     /// The library rows, read again from the release's catalogue and the
     /// records on disk.
-    fn reload_library(&self) -> Result<()> {
+    pub(crate) fn reload_library(&self) -> Result<()> {
         let catalog = library::catalog()?;
         let models = with_intents(
             library::load(&catalog),
@@ -4358,6 +4453,26 @@ impl AppState {
         );
         *self.models.write().unwrap() = models;
         Ok(())
+    }
+
+    pub(crate) async fn collect_idle_shared(&self) {
+        if let Some(_idle) = crate::models_folder::idle(self).await {
+            self.collect_shared();
+        }
+    }
+
+    pub(crate) fn collect_shared(&self) {
+        let _storage = crate::shared_files::lock();
+        let intents: Vec<_> = self
+            .download_intents
+            .lock()
+            .unwrap()
+            .values()
+            .map(|intent| intent.model.clone())
+            .collect();
+        if let Err(error) = crate::shared_files::collect(&intents) {
+            tracing::warn!("Shared model file cleanup postponed: {error:#}");
+        }
     }
 
     /// One row of the catalogue document, which is what a pull answers

@@ -253,11 +253,11 @@ fn memory_mib() -> u64 {
     status.ullTotalPhys >> 20
 }
 
-/// The space free to this account on the drive that holds the Server's
-/// data.
-fn free_disk_mib() -> Option<u64> {
-    let folder = std::env::var("LOCALAPPDATA").ok()?;
-    let wide: Vec<u16> = folder.encode_utf16().chain(Some(0)).collect();
+/// The space free to this account, in bytes, on the drive that holds the
+/// folder, read at the nearest folder of its path that exists.
+pub(crate) fn free_bytes(folder: &Path) -> std::io::Result<u64> {
+    let existing = folder.ancestors().find(|a| a.is_dir()).unwrap_or(folder);
+    let wide: Vec<u16> = existing.as_os_str().encode_wide().chain(Some(0)).collect();
     let mut free = 0u64;
     let read = unsafe {
         GetDiskFreeSpaceExW(
@@ -267,7 +267,18 @@ fn free_disk_mib() -> Option<u64> {
             std::ptr::null_mut(),
         )
     };
-    (read != 0).then_some(free >> 20)
+    if read == 0 {
+        Err(std::io::Error::last_os_error())
+    } else {
+        Ok(free)
+    }
+}
+
+/// The space free to this account on the drive that holds the Server's
+/// data.
+fn free_disk_mib() -> Option<u64> {
+    let folder = std::env::var_os("LOCALAPPDATA")?;
+    free_bytes(Path::new(&folder)).ok().map(|free| free >> 20)
 }
 
 /// Each hardware graphics adapter DXGI lists, with the version of the

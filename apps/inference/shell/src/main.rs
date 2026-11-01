@@ -91,6 +91,16 @@ fn pick_model_file(window: tauri::Window, projector: bool) -> Option<String> {
         .map(|path| path.to_string_lossy().into_owned())
 }
 
+#[tauri::command]
+fn pick_models_folder(window: tauri::Window) -> Option<String> {
+    rfd::FileDialog::new()
+        .set_title("Choose a folder for the models")
+        .set_directory(hearthd::paths::models_dir())
+        .set_parent(&window)
+        .pick_folder()
+        .map(|path| path.to_string_lossy().into_owned())
+}
+
 fn main() {
     if let Err(e) = hearthd::paths::ensure_dirs().and_then(|_| hearthd::log::init(false)) {
         rfd::MessageDialog::new()
@@ -127,6 +137,7 @@ fn main() {
             inference_token,
             take_shown,
             pick_model_file,
+            pick_models_folder,
             lifecycle::server_status,
             lifecycle::start_server,
             lifecycle::shutdown_server

@@ -1374,6 +1374,9 @@
         },
         "file": {
           "type": "string"
+        },
+        "installed": {
+          "$ref": "#/definitions/InstalledCompanion"
         }
       },
       "additionalProperties": false,
@@ -1381,6 +1384,55 @@
         "role",
         "repo",
         "file"
+      ]
+    },
+    "InstalledCompanion": {
+      "type": "object",
+      "properties": {
+        "modelId": {
+          "type": "string"
+        },
+        "path": {
+          "type": "string"
+        },
+        "source": {
+          "$ref": "#/definitions/InstalledCompanionSource"
+        },
+        "sha256": {
+          "type": "string"
+        },
+        "sizeBytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "modelId",
+        "path",
+        "source",
+        "sha256",
+        "sizeBytes"
+      ]
+    },
+    "InstalledCompanionSource": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "repo": {
+          "type": "string"
+        },
+        "revision": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "repo",
+        "revision"
       ]
     },
     "SurfaceDeclaration": {

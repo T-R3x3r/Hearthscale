@@ -40,10 +40,18 @@ pub async fn start() -> Result<Daemon> {
     let key = iroh_srv::secret_key()?;
     let token = token::token().context("the install's bearer token")?;
     let settings = settings::load()?;
+    paths::set_models_dir(settings.models_folder.clone());
+    crate::models_folder::initialize();
     let (engines, recorded) = engines::load().await?;
     let catalog = library::catalog().context("the release's catalogue")?;
     let models = library::load(&catalog);
     let state = state::AppState::new(&catalog, models, engines, settings, token, key.clone())?;
+    if crate::models_folder::available().is_ok() {
+        if let Err(error) = crate::shared_files::discard_interrupted_copies() {
+            tracing::warn!("Removing interrupted shared copies: {error:#}");
+        }
+        state.collect_shared();
+    }
 
     // A family keeps one build on disk: before any family starts, a build
     // no family selects and no waiting or installing plan names is removed;
@@ -108,13 +116,14 @@ pub async fn start() -> Result<Daemon> {
             }
         }
     });
-    state.resume_downloads()?;
+    state.resume_downloads().await?;
     crate::plans::resume(&state);
     let st = state.clone();
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(15)).await;
             st.sweep().await;
+            st.collect_idle_shared().await;
         }
     });
     tokio::spawn(crate::render::worker(

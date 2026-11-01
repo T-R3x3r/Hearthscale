@@ -7,6 +7,7 @@
 //! executable and is never written.
 
 use std::path::PathBuf;
+use std::sync::RwLock;
 
 /// The person's home folder as the system names it, `USERPROFILE` on
 /// Windows and `HOME` elsewhere; none where it names none.
@@ -53,13 +54,41 @@ pub fn platform_discovery_file() -> PathBuf {
     root_dir().join("platform").join("hearthp.json")
 }
 
-pub fn models_dir() -> PathBuf {
+/// The folder the person chose for the models, while one is chosen.
+static MODELS_FOLDER: RwLock<Option<PathBuf>> = RwLock::new(None);
+
+/// The models folder of a Server whose settings name none.
+pub fn default_models_dir() -> PathBuf {
     data_dir().join("models")
+}
+
+/// Where the models live: the folder the settings name, else the default.
+pub fn models_dir() -> PathBuf {
+    MODELS_FOLDER
+        .read()
+        .unwrap()
+        .clone()
+        .unwrap_or_else(default_models_dir)
+}
+
+/// Points every model path at the folder the settings name.
+pub fn set_models_dir(folder: Option<PathBuf>) {
+    *MODELS_FOLDER.write().unwrap() = folder;
+}
+
+/// The record of a move of the models folder under way, which the next
+/// start reads where the move did not end.
+pub fn models_move_file() -> PathBuf {
+    data_dir().join("models-move.json")
 }
 
 /// Where a download lands before its hash is checked.
 pub fn partial_dir() -> PathBuf {
     models_dir().join(".partial")
+}
+
+pub fn shared_files_dir() -> PathBuf {
+    models_dir().join(".shared")
 }
 
 pub fn settings_file() -> PathBuf {
@@ -191,7 +220,7 @@ pub fn knocks_file() -> PathBuf {
 }
 
 pub fn ensure_dirs() -> std::io::Result<()> {
-    std::fs::create_dir_all(partial_dir())?;
+    std::fs::create_dir_all(data_dir())?;
     std::fs::create_dir_all(engines_dir())?;
     std::fs::create_dir_all(plans_dir())?;
     Ok(())
