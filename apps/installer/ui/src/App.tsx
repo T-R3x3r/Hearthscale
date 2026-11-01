@@ -17,13 +17,16 @@ import {
   CheckedGlyph,
   CheckGlyph,
   CloseGlyph,
+  CopyGlyph,
   FolderGlyph,
   GraphicsGlyph,
   MemoryGlyph,
   RestartGlyph,
+  SendGlyph,
   SettingsButton,
   UncheckedGlyph,
   Walkthrough,
+  useFloatingTips,
   type Brand,
   type WalkthroughCard,
 } from '@hearthscale/ui';
@@ -40,7 +43,9 @@ const INSTALL = [
 ] as const;
 type InstallStage = (typeof INSTALL)[number];
 
-interface EngineProgress {
+/** A download in flight: what it brings, and its bytes so far. The total
+ *  is 0 where the source names no size. */
+interface Fetch {
   name: string;
   received: number;
   total: number;
@@ -85,8 +90,8 @@ type Step =
   | { stage: 'resolving' }
   | { stage: 'downloading'; received: number; total: number }
   | { stage: 'verifying' }
-  | { stage: 'installing' }
-  | { stage: 'preparing'; engine: EngineProgress | null }
+  | { stage: 'installing'; fetch: Fetch | null }
+  | { stage: 'preparing'; fetch: Fetch | null }
   | { stage: 'surveying' }
   | { stage: 'offering'; offer: Offer }
   | { stage: 'pack'; pack: Pack; received: number; total: number; note: string | null }
@@ -113,6 +118,11 @@ const installWords = (name: string): Record<InstallStage, string> => ({
 });
 
 const megabytes = (bytes: number) => (bytes / 1_000_000).toFixed(1);
+/** A fetch's name, and its bytes while it downloads. */
+const fetchWords = (fetch: Fetch) =>
+  fetch.total > 0 && fetch.received < fetch.total
+    ? `${fetch.name}, ${megabytes(fetch.received)} of ${megabytes(fetch.total)} MB`
+    : fetch.name;
 const gigabytes = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;
 const mebibytes = (mib: number) => `${Math.round(mib / 1024)} GB`;
 
@@ -140,7 +150,7 @@ const installFraction = (step: Step): number => {
     case 'preparing':
       return (
         0.74 +
-        0.2 * (step.engine && step.engine.total > 0 ? step.engine.received / step.engine.total : 0)
+        0.2 * (step.fetch && step.fetch.total > 0 ? step.fetch.received / step.fetch.total : 0)
       );
     case 'surveying':
       return 0.96;
@@ -255,8 +265,14 @@ function Run({ fraction, children }: { fraction: number; children: React.ReactNo
   );
 }
 
-/** A failure's sentence and, where starting again could end differently,
- *  its Retry. */
+/** What a sent report holds, which the press that sends it names: the
+ *  press is the person's consent. */
+const REPORT_TIP =
+  "Sends Hearthscale this failure with this computer's Windows version and settings, antivirus, processor, memory, free space, graphics and runtime libraries. It names no person and no file.";
+
+/** A failure's sentence; its Retry, where starting again could end
+ *  differently; and the failure's report, sent to Hearthscale or copied
+ *  as lines. A report that could not be sent or copied says why. */
 function Stopped({
   message,
   retry,
@@ -266,17 +282,62 @@ function Stopped({
   retry: boolean;
   onRetry: () => void;
 }) {
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const { hover, tip } = useFloatingTips()('report', sent ? undefined : REPORT_TIP);
+  const send = () => {
+    setSending(true);
+    setProblem(null);
+    void invoke('send_report')
+      .then(
+        () => setSent(true),
+        (cause: unknown) => setProblem(String(cause)),
+      )
+      .finally(() => setSending(false));
+  };
+  const copy = () => {
+    setProblem(null);
+    void invoke<string>('report_lines').then(
+      (lines) =>
+        navigator.clipboard.writeText(lines).then(
+          () => setCopied(true),
+          () => setProblem('The details could not be put on the clipboard.'),
+        ),
+      (cause: unknown) => setProblem(String(cause)),
+    );
+  };
   return (
     <div className="hs-installer-stopped">
       <span className="hs-installer-stopped-text">{message}</span>
-      {retry && (
-        <span>
+      <div className="hs-installer-stopped-actions">
+        {retry && (
           <SettingsButton
             label="Retry"
             strong
             icon={<RestartGlyph size={14} />}
             onClick={onRetry}
           />
+        )}
+        <span className="hs-tipwrap" {...hover}>
+          <SettingsButton
+            label={sent ? 'Report sent' : 'Send report'}
+            icon={sent ? <CheckGlyph size={14} /> : <SendGlyph size={14} />}
+            disabled={sending || sent}
+            onClick={send}
+          />
+          {tip}
+        </span>
+        <SettingsButton
+          label={copied ? 'Details copied' : 'Copy details'}
+          icon={copied ? <CheckGlyph size={14} /> : <CopyGlyph size={14} />}
+          onClick={copy}
+        />
+      </div>
+      {problem && (
+        <span className="hs-installer-stopped-text" data-tone="bad" role="alert">
+          {problem}
         </span>
       )}
     </div>
@@ -287,6 +348,9 @@ export function App() {
   const [step, setStep] = useState<Step>({ stage: 'ready' });
   const [product, setProduct] = useState<Product | null>(null);
   const [directory, setDirectory] = useState('');
+  // Why the run cannot install into the folder; undefined while the check
+  // is under way.
+  const [folderProblem, setFolderProblem] = useState<string | null | undefined>(undefined);
   const [index, setIndex] = useState(0);
   // The offer, once the survey has made one, and the window's answer to it.
   const [offer, setOffer] = useState<Offer | null>(null);
@@ -308,6 +372,18 @@ export function App() {
       setDirectory(read.directory);
     });
   }, []);
+
+  useEffect(() => {
+    if (directory === '') return;
+    let live = true;
+    setFolderProblem(undefined);
+    void invoke<string | null>('check_directory', { directory }).then((problem) => {
+      if (live) setFolderProblem(problem);
+    });
+    return () => {
+      live = false;
+    };
+  }, [directory]);
 
   useEffect(() => {
     let heard = false;
@@ -380,8 +456,9 @@ export function App() {
     const detail =
       stage === 'downloading' && step.stage === 'downloading'
         ? `${megabytes(step.received)} of ${megabytes(step.total)} MB`
-        : stage === 'preparing' && step.stage === 'preparing' && step.engine
-          ? `${step.engine.name}, ${megabytes(step.engine.received)} of ${megabytes(step.engine.total)} MB`
+        : (stage === 'installing' && step.stage === 'installing' && step.fetch) ||
+            (stage === 'preparing' && step.stage === 'preparing' && step.fetch)
+          ? fetchWords(step.fetch)
           : undefined;
     return { stage, state, detail };
   });
@@ -444,7 +521,7 @@ export function App() {
     ? [
         {
           title: `Install ${product.name}`,
-          text: 'Choose the install folder.',
+          text: folderProblem ?? 'Choose the install folder.',
           // The path is the press: the whole row opens the folder dialog.
           body: (
             <span
@@ -459,7 +536,7 @@ export function App() {
             </span>
           ),
           nextLabel: 'Install',
-          nextDisabled: directory.trim() === '',
+          nextDisabled: directory.trim() === '' || folderProblem !== null,
         },
         {
           title: `Installing ${product.name}`,

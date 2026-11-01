@@ -77,8 +77,10 @@ export function createApp(): Express {
 
   // JSON body parsing for the product routes. Mounted here rather than
   // globally so the static-site path stays untouched. A full batch of usage
-  // events is larger than any other body.
+  // events is larger than any other body, then an install report at the
+  // bounds of its lists.
   app.use('/api/telemetry', express.json({ limit: '512kb' }));
+  app.use('/api/install-reports', express.json({ limit: '256kb' }));
   app.use('/api', express.json({ limit: '64kb' }));
 
   app.use('/api', healthRouter);

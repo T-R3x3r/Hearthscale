@@ -9745,6 +9745,14 @@ a.hs-docs-card:hover {
   line-height: 1.5;
   color: var(--mut);
 }
+.hs-installer-stopped-text[data-tone='bad'] {
+  color: var(--bad);
+}
+.hs-installer-stopped-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--space) * 2);
+}
 .hs-installer-folder {
   margin-top: calc(var(--space) * 4);
   min-height: calc(var(--space) * 10);

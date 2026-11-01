@@ -18,7 +18,8 @@ const throttled = perMinute();
 
 const text = z.string().max(500);
 const whole = z.int().min(0);
-const list = <T extends z.ZodType>(item: T) => z.array(item).max(64);
+/** At these bounds a report stays under its route's 256 kB body limit. */
+const list = <T extends z.ZodType>(item: T, most = 16) => z.array(item).max(most);
 const library = z.enum(['64-bit', '32-bit', 'arm64', 'damaged', 'missing']);
 
 const report = z.strictObject({
@@ -35,6 +36,12 @@ const report = z.strictObject({
     memoryMib: whole,
     freeDiskMib: whole.nullable(),
     gpus: list(z.strictObject({ name: text, driver: text.nullable() })),
+    codePage: whole,
+    profileAscii: z.boolean(),
+    antivirus: list(text),
+    smartAppControl: z.enum(['on', 'evaluation', 'off']).nullable(),
+    proxy: z.boolean(),
+    elevated: z.boolean(),
   }),
   vcRuntime: text.nullable(),
   libraries: list(
@@ -54,6 +61,7 @@ const report = z.strictObject({
       reason: text.nullable(),
       installError: text.nullable(),
     }),
+    32,
   ),
 }) satisfies z.ZodType<InstallReport>;
 

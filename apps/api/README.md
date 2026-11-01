@@ -74,8 +74,20 @@ scan, and the installs and removals PostHog counted where it can read
 them; its buttons are forms that post to `/marketplace/<id>/<verb>`
 (feature, unfeature, scan, remove after a page that asks, restore), which
 refuse a post whose `Origin` is not the dashboard's (`src/market/admin.ts`).
-The Install reports page lists the newest 100 install reports from
-Postgres, each whole at `/install-reports/<id>`.
+The Install reports page groups the install reports by stage and sentence,
+the most frequent failure first, then lists the newest 100, each whole at
+`/install-reports/<id>`. Each report is also one jsonb value in
+`hearthscale.install_report.report`, so a question the page does not ask is
+one query, for example the reports where a runtime library on the path is
+32-bit, or those of one antivirus product:
+
+```sql
+select received_at, stage, message from hearthscale.install_report
+where report @> '{"libraries": [{"path": [{"state": "32-bit"}]}]}';
+select received_at, stage, message from hearthscale.install_report
+where report->'system'->'antivirus' ? 'Avast Antivirus';
+```
+
 A visitor with no session goes to the site's `/account`, which
 returns to the dashboard after the sign-in: the session cookie reaches the
 dashboard only through `SITE_DOMAIN`, so without it the dashboard says so

@@ -2,11 +2,12 @@
 //! program as its payload. The window takes the install folder first; then
 //! the run reads the release manifest, downloads the payload with progress
 //! on the window, checks its digest and runs it silently into that folder.
-//! It then starts the Server that folder holds under its own lease, watches
-//! the Server fetch this machine's default engines, reads its survey into
-//! an offer the window answers, downloads the pack and the models agreed
-//! to, ends the lease, starts the program it installed and holds the window
-//! until that program's first window is up.
+//! It makes sure Microsoft's Visual C++ runtime is whole, then starts the
+//! Server that folder holds under its own lease, watches the Server fetch
+//! this machine's default engines, reads its survey into an offer the
+//! window answers, downloads the pack and the models agreed to, ends the
+//! lease, starts the program it installed and holds the window until that
+//! program's first window is up. A run that stops can be reported.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -14,12 +15,18 @@
 mod feed;
 #[cfg(not(feature = "preview"))]
 mod handover;
-// The preview rehearses the set-up with this module's shapes and none of
-// its calls.
+mod net;
+mod report;
+// The preview rehearses the set-up with these modules' shapes and none of
+// their calls.
 #[cfg_attr(feature = "preview", allow(dead_code))]
 mod setup;
+mod signature;
+#[cfg_attr(feature = "preview", allow(dead_code))]
+mod vc_runtime;
 mod webview2;
 
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 #[cfg(not(feature = "preview"))]
@@ -29,7 +36,7 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
 
-use setup::Fail;
+use setup::{Fail, Fetch};
 
 /// One card of a download's own list: its title and the line under it.
 #[derive(serde::Serialize, Clone, Copy)]
@@ -48,10 +55,10 @@ mod product {
     pub const NAME: &str = "Hearthscale";
     /// The folder under `%LOCALAPPDATA%` the window offers first: where
     /// electron-builder's package installs per user when nothing names
-    /// another.
+    /// another. Its last part is the folder made for the program inside a
+    /// folder the person picks.
     pub const FOLDER: &str = r"Programs\Hearthscale";
     /// The executable inside the install folder.
-    #[cfg(not(feature = "preview"))]
     pub const PROGRAM: &str = "Hearthscale.exe";
     /// The Server inside the install folder, which the client carries and
     /// the set-up drives before the client has ever run.
@@ -67,9 +74,10 @@ mod product {
     pub const NAME: &str = "Hearthscale Server";
     /// The folder under `%LOCALAPPDATA%` the window offers first: where
     /// Tauri's NSIS package installs per user when nothing names another.
+    /// It is also the folder made for the program inside a folder the
+    /// person picks.
     pub const FOLDER: &str = "Hearthscale Server";
     /// The executable inside the install folder: the crate's name.
-    #[cfg(not(feature = "preview"))]
     pub const PROGRAM: &str = "hearthscale-server.exe";
     /// The Server is the program itself.
     #[cfg(not(feature = "preview"))]
@@ -108,10 +116,16 @@ enum Step {
         total: u64,
     },
     Verifying,
-    Installing,
-    /// The Server starting and fetching this machine's default engines.
+    /// The package running, then Microsoft's Visual C++ runtime fetched
+    /// and installed where this computer lacks part of it.
+    Installing {
+        fetch: Option<Fetch>,
+    },
+    /// The Server starting and fetching this machine's default engines,
+    /// and the Visual C++ runtime repaired where the text engine's
+    /// libraries did not load.
     Preparing {
-        engine: Option<setup::EngineProgress>,
+        fetch: Option<Fetch>,
     },
     Surveying,
     /// The window's turn: the offer waits for its answer.
@@ -146,7 +160,7 @@ impl Step {
             Step::Resolving => "resolving",
             Step::Downloading { .. } => "downloading",
             Step::Verifying => "verifying",
-            Step::Installing => "installing",
+            Step::Installing { .. } => "installing",
             Step::Preparing { .. } => "preparing",
             Step::Surveying => "surveying",
             Step::Offering { .. } => "offering",
@@ -188,27 +202,80 @@ fn product() -> Product {
         .expect("a Windows account has a local application data folder");
     Product {
         name: product::NAME,
-        directory: std::path::Path::new(&local)
-            .join(product::FOLDER)
+        directory: install_folder(&Path::new(&local).join(product::FOLDER))
             .to_string_lossy()
             .into_owned(),
         steps: product::STEPS,
     }
 }
 
+/// Whether a run may own the folder: it does not exist yet, or it is no
+/// drive's root and is empty or holds this product's program. The
+/// uninstaller removes its folder whole.
+fn ours(folder: &Path) -> bool {
+    !folder.exists()
+        || (folder.parent().is_some()
+            && (folder.join(product::PROGRAM).is_file()
+                || std::fs::read_dir(folder).is_ok_and(|mut entries| entries.next().is_none())))
+}
+
+/// The folder a run installs into for a folder the person names: that
+/// folder where a run may own it, else the product's own folder inside it.
+fn install_folder(named: &Path) -> PathBuf {
+    if ours(named) {
+        named.to_path_buf()
+    } else {
+        named.join(
+            Path::new(product::FOLDER)
+                .file_name()
+                .expect("the product folder has a name"),
+        )
+    }
+}
+
 /// Opens the system folder dialog over the window, starting at the folder
 /// the field holds or the nearest one above it that exists, and answers
-/// the folder taken, or nothing if the dialog was dismissed.
+/// the folder a run installs into for the one taken, or nothing if the
+/// dialog was dismissed.
 #[tauri::command]
 fn pick_directory(window: tauri::Window, current: String) -> Option<String> {
-    let mut start = std::path::PathBuf::from(current);
+    let mut start = PathBuf::from(current);
     while !start.is_dir() && start.pop() {}
     rfd::FileDialog::new()
         .set_title(format!("Install {} to", product::NAME))
         .set_directory(start)
         .set_parent(&window)
         .pick_folder()
-        .map(|path| path.to_string_lossy().into_owned())
+        .map(|path| install_folder(&path).to_string_lossy().into_owned())
+}
+
+/// Why a run cannot install into the folder, where it cannot: it holds
+/// files of another program, or a file written into it, with each folder
+/// missing on the way, cannot be. What the check made is removed again.
+#[tauri::command]
+fn check_directory(directory: String) -> Option<String> {
+    let folder = Path::new(&directory);
+    if !ours(folder) {
+        return Some(format!(
+            "{} holds other files, and uninstalling {} removes its whole folder. Choose another folder.",
+            folder.display(),
+            product::NAME
+        ));
+    }
+    let made = folder.ancestors().take_while(|a| !a.exists()).last();
+    let probe = folder.join(".hearthscale-setup");
+    let written = std::fs::create_dir_all(folder)
+        .and_then(|()| std::fs::write(&probe, b""))
+        .and_then(|()| std::fs::remove_file(&probe));
+    if let Some(made) = made {
+        let _ = std::fs::remove_dir_all(made);
+    }
+    written.err().map(|e| {
+        format!(
+            "Setup cannot write to {}: {e} Choose another folder.",
+            folder.display()
+        )
+    })
 }
 
 static RUNNING: AtomicBool = AtomicBool::new(false);
@@ -221,6 +288,9 @@ static INSTALLED: AtomicBool = AtomicBool::new(false);
 /// The Server the set-up holds, kept across a run started again.
 #[cfg(not(feature = "preview"))]
 static DAEMON: Mutex<Option<Arc<setup::Daemon>>> = Mutex::new(None);
+
+/// The release the feed named, once its manifest is read.
+static RELEASE: Mutex<Option<String>> = Mutex::new(None);
 
 /// Where the run waits for the window's answer to the offer.
 static ANSWER: Mutex<Option<Sender<Vec<String>>>> = Mutex::new(None);
@@ -243,7 +313,7 @@ fn begin(app: AppHandle, directory: String) {
         return;
     }
     std::thread::spawn(move || {
-        if let Err(fail) = run(&app, std::path::Path::new(&directory)) {
+        if let Err(fail) = run(&app, Path::new(&directory)) {
             let at = step().name();
             show(
                 &app,
@@ -256,6 +326,41 @@ fn begin(app: AppHandle, directory: String) {
         }
         RUNNING.store(false, Ordering::SeqCst);
     });
+}
+
+fn failure_report() -> Result<report::Report, String> {
+    let Step::Failed { message, at, .. } = step() else {
+        return Err("Setup has no failure to report.".to_string());
+    };
+    let release = RELEASE.lock().expect("the release is readable").clone();
+    Ok(report::collect(at, &message, release, held_engines()))
+}
+
+/// The held Server's runtimes, where it answers.
+#[cfg(not(feature = "preview"))]
+fn held_engines() -> Option<serde_json::Value> {
+    let daemon = DAEMON.lock().expect("the daemon is reachable").clone()?;
+    daemon.get("/local/engines").ok()
+}
+
+/// A rehearsal holds no Server.
+#[cfg(feature = "preview")]
+fn held_engines() -> Option<serde_json::Value> {
+    None
+}
+
+/// Sends the report of the failure the window shows. The press that calls
+/// it is the person's consent, and its tooltip says what it sends.
+#[tauri::command(async)]
+fn send_report() -> Result<(), String> {
+    report::send(&failure_report()?)
+}
+
+/// The report of the failure the window shows, as lines a person can
+/// read.
+#[tauri::command(async)]
+fn report_lines() -> Result<String, String> {
+    Ok(report::lines(&failure_report()?))
 }
 
 /// Blocks until the window answers the offer, and answers the offer's
@@ -287,8 +392,8 @@ fn ask(app: &AppHandle, offer: &setup::Offer) -> Result<Vec<setup::Model>, Fail>
 /// replays it, so every card can be reached again without restarting the
 /// program.
 #[cfg(feature = "preview")]
-fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
-    use setup::{Device, EngineProgress, Model, ModelIdentity, Offer, Pack, Pull};
+fn run(app: &AppHandle, _directory: &Path) -> Result<(), Fail> {
+    use setup::{Device, Model, ModelIdentity, Offer, Pack, Pull};
     use std::thread::sleep;
     use std::time::Duration;
     let pause = |ms: u64| sleep(Duration::from_millis(ms));
@@ -308,17 +413,32 @@ fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
     }
     show(app, Step::Verifying);
     pause(1200);
-    show(app, Step::Installing);
+    show(app, Step::Installing { fetch: None });
     pause(2000);
-    show(app, Step::Preparing { engine: None });
+    let redist = 25_485_632;
+    for n in 0..=20 {
+        show(
+            app,
+            Step::Installing {
+                fetch: Some(Fetch {
+                    name: vc_runtime::NAME.to_string(),
+                    received: redist * n / 20,
+                    total: redist,
+                }),
+            },
+        );
+        pause(100);
+    }
+    pause(1500);
+    show(app, Step::Preparing { fetch: None });
     pause(1200);
     let engine = 35_227_898;
     for n in 0..=25 {
         show(
             app,
             Step::Preparing {
-                engine: Some(EngineProgress {
-                    name: "Vulkan".to_string(),
+                fetch: Some(Fetch {
+                    name: "llama.cpp".to_string(),
                     received: engine * n / 25,
                     total: engine,
                 }),
@@ -326,7 +446,7 @@ fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
         );
         pause(100);
     }
-    show(app, Step::Preparing { engine: None });
+    show(app, Step::Preparing { fetch: None });
     pause(1000);
     show(app, Step::Surveying);
     pause(1500);
@@ -437,7 +557,7 @@ fn run(app: &AppHandle, _directory: &std::path::Path) -> Result<(), Fail> {
 }
 
 #[cfg(not(feature = "preview"))]
-fn run(app: &AppHandle, directory: &std::path::Path) -> Result<(), Fail> {
+fn run(app: &AppHandle, directory: &Path) -> Result<(), Fail> {
     if !INSTALLED.load(Ordering::SeqCst) {
         install_package(app, directory)?;
         INSTALLED.store(true, Ordering::SeqCst);
@@ -446,13 +566,14 @@ fn run(app: &AppHandle, directory: &std::path::Path) -> Result<(), Fail> {
 }
 
 #[cfg(not(feature = "preview"))]
-fn install_package(app: &AppHandle, directory: &std::path::Path) -> Result<(), Fail> {
+fn install_package(app: &AppHandle, directory: &Path) -> Result<(), Fail> {
     let origin = feed();
     show(app, Step::Resolving);
     let payload = feed::manifest(origin, product::MANIFEST).map_err(|e| Fail {
         message: format!("The {} release could not be reached. {e}", product::NAME),
         retry: true,
     })?;
+    *RELEASE.lock().expect("the release is readable") = Some(payload.version.clone());
 
     let downloads = std::env::temp_dir().join("Hearthscale Setup");
     std::fs::create_dir_all(&downloads).map_err(|e| Fail {
@@ -478,7 +599,7 @@ fn install_package(app: &AppHandle, directory: &std::path::Path) -> Result<(), F
         );
     })
     .map_err(|e| Fail {
-        message: format!("The download stopped. {e}"),
+        message: format!("The download stopped: {e}. Retry continues it."),
         retry: true,
     })?;
 
@@ -487,38 +608,98 @@ fn install_package(app: &AppHandle, directory: &std::path::Path) -> Result<(), F
         let _ = std::fs::remove_file(&file);
         return Err(Fail {
             message: format!(
-                "{} is damaged: it does not match the checksum the release publishes. Nothing was installed.",
+                "{} did not match the checksum the release publishes, so it was deleted. Nothing was installed.",
                 payload.name
             ),
-            retry: false,
+            retry: true,
         });
     }
 
-    show(app, Step::Installing);
+    show(app, Step::Installing { fetch: None });
     handover::install(&file, directory).map_err(|e| Fail {
         message: format!("{} could not be installed. {e}", payload.name),
         retry: true,
     })
 }
 
-/// The Server the set-up holds: the one a run before this one started, if
-/// it is still up, else a new one from the install folder.
 #[cfg(not(feature = "preview"))]
-fn daemon(directory: &std::path::Path) -> Result<Arc<setup::Daemon>, Fail> {
-    let mut held = DAEMON.lock().expect("the daemon is reachable");
-    if let Some(daemon) = held.as_ref().filter(|d| d.alive()) {
-        return Ok(daemon.clone());
-    }
+fn hold(directory: &Path) -> Result<Arc<setup::Daemon>, Fail> {
     let started = Arc::new(setup::start(&directory.join(product::SERVER))?);
-    *held = Some(started.clone());
+    *DAEMON.lock().expect("the daemon is reachable") = Some(started.clone());
     Ok(started)
 }
 
 #[cfg(not(feature = "preview"))]
-fn set_up(app: &AppHandle, directory: &std::path::Path) -> Result<(), Fail> {
-    show(app, Step::Preparing { engine: None });
-    let daemon = daemon(directory)?;
-    setup::wait_engines(&daemon, |engine| show(app, Step::Preparing { engine }))?;
+fn release(daemon: &setup::Daemon) {
+    daemon.stop();
+    *DAEMON.lock().expect("the daemon is reachable") = None;
+}
+
+/// Installs or repairs Microsoft's Visual C++ runtime, showing its
+/// download and its run as the fetch of the step `at` makes, and answers
+/// whether Windows replaces some of its files only when it restarts.
+#[cfg(not(feature = "preview"))]
+fn visual_cpp(app: &AppHandle, at: impl Fn(Option<Fetch>) -> Step) -> Result<bool, Fail> {
+    let window = app
+        .get_webview_window("main")
+        .and_then(|w| w.hwnd().ok())
+        .map_or(0, |hwnd| hwnd.0 as isize);
+    vc_runtime::install(window, |received, total| {
+        show(
+            app,
+            at(Some(Fetch {
+                name: vc_runtime::NAME.to_string(),
+                received,
+                total,
+            })),
+        )
+    })
+}
+
+#[cfg(not(feature = "preview"))]
+fn set_up(app: &AppHandle, directory: &Path) -> Result<(), Fail> {
+    if vc_runtime::missing().is_some() {
+        show(app, Step::Installing { fetch: None });
+        visual_cpp(app, |fetch| Step::Installing { fetch })?;
+    }
+    show(app, Step::Preparing { fetch: None });
+    // A Server a run before this one started is still up: it fetched its
+    // defaults once, so the downloads that failed are asked for again.
+    let earlier = DAEMON
+        .lock()
+        .expect("the daemon is reachable")
+        .clone()
+        .filter(|d| d.alive());
+    let mut daemon = match earlier {
+        Some(daemon) => {
+            setup::refetch(&daemon)?;
+            daemon
+        }
+        None => hold(directory)?,
+    };
+    // A text engine whose libraries did not load gets one repair of the
+    // Visual C++ runtime and a Server started again, which surveys it anew.
+    let mut repaired = false;
+    loop {
+        match setup::wait_engines(&daemon, |fetch| show(app, Step::Preparing { fetch }))? {
+            setup::Engines::Ready => break,
+            setup::Engines::MissingLibraries(_) if !repaired => {
+                if visual_cpp(app, |fetch| Step::Preparing { fetch })? {
+                    return Err(setup::never(vc_runtime::RESTART.to_string()));
+                }
+                show(app, Step::Preparing { fetch: None });
+                release(&daemon);
+                daemon = hold(directory)?;
+                setup::restore_defaults(&daemon, |fetch| show(app, Step::Preparing { fetch }))?;
+                repaired = true;
+            }
+            setup::Engines::MissingLibraries(reason) => {
+                return Err(setup::never(format!(
+                    "The text engine, llama.cpp, cannot run on this computer: {reason}."
+                )))
+            }
+        }
+    }
 
     show(app, Step::Surveying);
     let offer = setup::survey(&daemon)?;
@@ -568,8 +749,7 @@ fn set_up(app: &AppHandle, directory: &std::path::Path) -> Result<(), Fail> {
     }
 
     show(app, Step::Starting);
-    daemon.stop();
-    *DAEMON.lock().expect("the daemon is reachable") = None;
+    release(&daemon);
     handover::hand_over(&directory.join(product::PROGRAM)).map_err(|e| Fail {
         message: format!("{} was installed but did not start. {e}", product::NAME),
         retry: true,
@@ -591,12 +771,24 @@ fn main() {
     }
 
     tauri::Builder::default()
+        // Two Setups would share one download folder and one Server: a
+        // second start brings the first window forward and ends.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.unminimize();
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
+        }))
         .invoke_handler(tauri::generate_handler![
             begin,
             accept,
             step,
             product,
-            pick_directory
+            pick_directory,
+            check_directory,
+            send_report,
+            report_lines
         ])
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {

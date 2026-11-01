@@ -52,7 +52,7 @@ export const PRIVACY: LegalText = {
         'When an installation of Hearthscale or Hearthscale Server fails, the installer offers Send report. Only when you press it does the installer send us one report of the failure. We use the reports to find and fix what stops an installation. A report holds:',
         [
           'Which product was being installed, the installer’s version, the release it installs, the step that failed and the message the installer showed',
-          'Your system: the Windows version, the processor’s architecture and model, the system memory, the free disk space, and each graphics device with its driver version',
+          'Your system: the Windows version, the processor’s architecture and model, the system memory, the free disk space, each graphics device with its driver version, the code page Windows uses for text, whether your user folder is named in English letters only (never the name itself), the antivirus products Windows lists, whether Smart App Control is on, whether a proxy is set, and whether the installer runs as administrator',
           'The version of the Visual C++ runtime on your computer, and for each library file the runtimes need, whether it is in the Windows system folder and in the folders of your system path, and whether each copy is 64-bit, 32-bit, Arm64 or damaged',
           'If Hearthscale Server answered the installer, each of its runtimes: its name and build, whether it is selected and installed, its state, and why it cannot run or did not install',
         ],

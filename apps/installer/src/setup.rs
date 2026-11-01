@@ -5,14 +5,18 @@
 //! program takes over with a Server of its own.
 
 use std::path::Path;
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::Mutex;
 use std::thread::sleep;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use serde_json::{json, Value};
 
-const BASE: &str = "http://127.0.0.1:7283";
+const PORT: u16 = 7283;
+
+fn url(path: &str) -> String {
+    format!("http://127.0.0.1:{PORT}{path}")
+}
 
 /// The end of a run the window names: the sentence it shows, and whether
 /// starting again could end differently.
@@ -23,14 +27,14 @@ pub struct Fail {
     pub retry: bool,
 }
 
-fn again(message: String) -> Fail {
+pub(crate) fn again(message: String) -> Fail {
     Fail {
         message,
         retry: true,
     }
 }
 
-fn never(message: String) -> Fail {
+pub(crate) fn never(message: String) -> Fail {
     Fail {
         message,
         retry: false,
@@ -44,21 +48,107 @@ pub struct Daemon {
     token: String,
 }
 
-/// The machine's architecture as the engine set spells it.
-fn arch() -> &'static str {
-    match std::env::consts::ARCH {
-        "x86_64" => "x64",
-        "aarch64" => "arm64",
-        other => other,
+/// The architecture of the engine rows the installed Server runs, as the
+/// engine set spells it: the Server's own, which is this program's.
+const ARCH: &str = "x64";
+
+/// The longest the set-up waits for a Server to open its port: a Server
+/// whose data root holds runtimes surveys each one before it does.
+const OPENING: Duration = Duration::from_secs(600);
+
+/// The install's bearer token, which the Server mints as it starts.
+fn token() -> Result<String, keyring::Error> {
+    keyring::Entry::new("hearthscale", "inference-token").and_then(|entry| entry.get_password())
+}
+
+/// What the Server's port answers.
+#[derive(PartialEq)]
+enum Port {
+    /// Nothing listens on it.
+    Free,
+    /// hearthd's own health, read with the install's token.
+    Health,
+    /// hearthd refusing a request without its token.
+    Refused,
+    /// Another program.
+    Other,
+}
+
+fn port(token: Option<&str>) -> Port {
+    let mut request = ureq::get(&url("/control/health")).timeout(Duration::from_secs(2));
+    if let Some(token) = token {
+        request = request.set("Authorization", &format!("Bearer {token}"));
+    }
+    let (status, text) = match request.call() {
+        Ok(answer) => (answer.status(), answer.into_string().unwrap_or_default()),
+        Err(ureq::Error::Status(code, answer)) => (code, answer.into_string().unwrap_or_default()),
+        Err(ureq::Error::Transport(e)) if e.kind() == ureq::ErrorKind::ConnectionFailed => {
+            return Port::Free
+        }
+        Err(_) => return Port::Other,
+    };
+    let body: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    match status {
+        200 if body["version"].is_string() && body["runtimeUpdates"].is_array() => Port::Health,
+        401 if body["error"]["code"] == "not_approved" => Port::Refused,
+        _ => Port::Other,
     }
 }
 
-/// Starts the Server hidden, waits for its port to answer, and reads the
-/// install's bearer token — the Server mints it as it starts, so the read
-/// follows the port.
+/// The sentence that names what holds the Server's port, where something
+/// does.
+fn held() -> Option<String> {
+    match port(token().ok().as_deref()) {
+        Port::Free => None,
+        Port::Health | Port::Refused => Some(
+            "Hearthscale Server is already running on this computer. Quit Hearthscale and Hearthscale Server, then press Retry."
+                .to_string(),
+        ),
+        Port::Other => Some(format!(
+            "Another program uses port {PORT}, which Hearthscale Server needs. Close that program, then press Retry."
+        )),
+    }
+}
+
+/// The sentence for a Server that ended before it opened its port: its
+/// exit status, and the last line its log gained since it started.
+fn stopped(status: ExitStatus, began: SystemTime) -> String {
+    let log = std::env::var_os("LOCALAPPDATA")
+        .map(|local| Path::new(&local).join(r"Hearthscale\inference\logs\hearthd.log"));
+    let last = log
+        .filter(|log| {
+            std::fs::metadata(log)
+                .and_then(|m| m.modified())
+                .is_ok_and(|at| at >= began)
+        })
+        .and_then(|log| std::fs::read_to_string(log).ok())
+        .and_then(|text| {
+            text.lines().last().map(|line| {
+                // A line reads `<time>  <level> <module>: <message>`.
+                line.split_once(": ")
+                    .map_or(line, |(_, message)| message)
+                    .trim()
+                    .to_owned()
+            })
+        });
+    match last {
+        Some(line) => format!("Hearthscale Server stopped before it was ready ({status}): {line}"),
+        None if status.success() => "Hearthscale Server closed before it was ready. If Hearthscale or Hearthscale Server is open, quit it, then press Retry.".to_string(),
+        None => format!("Hearthscale Server stopped before it was ready ({status})."),
+    }
+}
+
+/// Starts the Server hidden and waits, for as long as it lives and up to
+/// ten minutes, for its port to answer with its own health. The bearer
+/// token is read on each try: the Server mints it as it starts. A port
+/// that something else already holds ends the start before it begins.
 pub fn start(program: &Path) -> Result<Daemon, Fail> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    if let Some(holder) = held() {
+        return Err(again(holder));
+    }
+    let began = SystemTime::now();
     let mut child = Command::new(program)
         .arg("--no-tray")
         .stdin(Stdio::piped())
@@ -67,36 +157,32 @@ pub fn start(program: &Path) -> Result<Daemon, Fail> {
         .creation_flags(CREATE_NO_WINDOW)
         .spawn()
         .map_err(|e| again(format!("{} did not start. {e}", program.display())))?;
-    let began = Instant::now();
+    let waited = Instant::now();
     loop {
         if let Ok(Some(status)) = child.try_wait() {
-            return Err(again(format!(
-                "The engine exited with {status} before answering."
-            )));
+            return Err(again(held().unwrap_or_else(|| stopped(status, began))));
         }
-        match ureq::get(&format!("{BASE}/control/health"))
-            .timeout(Duration::from_secs(2))
-            .call()
-        {
-            Ok(_) | Err(ureq::Error::Status(_, _)) => break,
-            Err(e) if began.elapsed() > Duration::from_secs(60) => {
-                let _ = child.kill();
-                return Err(again(format!("The engine did not answer on its port. {e}")));
+        let token = token();
+        if let Ok(token) = &token {
+            if port(Some(token)) == Port::Health {
+                return Ok(Daemon {
+                    child: Mutex::new(child),
+                    token: token.clone(),
+                });
             }
-            Err(_) => sleep(Duration::from_millis(300)),
         }
+        if waited.elapsed() > OPENING {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(again(match token {
+                Err(e) => format!(
+                    "The install's token could not be read from the Windows Credential Manager. {e}"
+                ),
+                Ok(_) => "Hearthscale Server did not open its port within ten minutes.".to_string(),
+            }));
+        }
+        sleep(Duration::from_millis(300));
     }
-    let token = keyring::Entry::new("hearthscale", "inference-token")
-        .and_then(|entry| entry.get_password())
-        .map_err(|e| {
-            again(format!(
-                "The install's token could not be read from the keychain. {e}"
-            ))
-        })?;
-    Ok(Daemon {
-        child: Mutex::new(child),
-        token,
-    })
 }
 
 impl Daemon {
@@ -110,48 +196,40 @@ impl Daemon {
         )
     }
 
-    fn get(&self, path: &str) -> Result<Value, Fail> {
-        let text = ureq::get(&format!("{BASE}{path}"))
+    pub(crate) fn get(&self, path: &str) -> Result<Value, Fail> {
+        let text = ureq::get(&url(path))
             .set("Authorization", &format!("Bearer {}", self.token))
             .timeout(Duration::from_secs(10))
             .call()
-            .map_err(|e| again(format!("The engine did not answer {path}. {e}")))?
+            .map_err(|e| again(format!("Hearthscale Server did not answer {path}. {e}")))?
             .into_string()
             .map_err(|e| again(e.to_string()))?;
         serde_json::from_str(&text).map_err(|e| again(format!("{path} answered badly. {e}")))
     }
 
-    /// Posts and answers the body, or the engine's own error sentence.
+    /// Posts and answers the body; a refusal is the Server's own sentence.
     fn post(&self, path: &str, body: Value) -> Result<Value, Fail> {
-        self.post_answer(path, body)?.map_err(again)
-    }
-
-    /// Posts and answers the body or the engine's own refusal of the
-    /// request, a 400, in its sentence; any other error, and a request the
-    /// engine did not answer, is the failure.
-    fn post_answer(&self, path: &str, body: Value) -> Result<Result<Value, String>, Fail> {
-        let response = ureq::post(&format!("{BASE}{path}"))
+        let response = ureq::post(&url(path))
             .set("Authorization", &format!("Bearer {}", self.token))
             .timeout(Duration::from_secs(10))
             .send_json(body);
         match response {
             Ok(answer) => {
                 let text = answer.into_string().map_err(|e| again(e.to_string()))?;
-                Ok(Ok(serde_json::from_str(&text).unwrap_or(Value::Null)))
+                Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
             }
             Err(ureq::Error::Status(code, answer)) => {
                 let text = answer.into_string().unwrap_or_default();
-                let message = serde_json::from_str::<Value>(&text)
-                    .ok()
-                    .and_then(|v| v["error"]["message"].as_str().map(str::to_owned))
-                    .unwrap_or_else(|| format!("HTTP {code}"));
-                if code == 400 {
-                    Ok(Err(message))
-                } else {
-                    Err(again(message))
-                }
+                Err(again(
+                    serde_json::from_str::<Value>(&text)
+                        .ok()
+                        .and_then(|v| v["error"]["message"].as_str().map(str::to_owned))
+                        .unwrap_or_else(|| format!("HTTP {code}")),
+                ))
             }
-            Err(e) => Err(again(format!("The engine did not answer {path}. {e}"))),
+            Err(e) => Err(again(format!(
+                "Hearthscale Server did not answer {path}. {e}"
+            ))),
         }
     }
 
@@ -173,10 +251,11 @@ impl Daemon {
     }
 }
 
-/// An engine row's fetch in flight.
+/// A download in flight: what it brings, and its bytes so far. The total
+/// is 0 where the source names no size.
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct EngineProgress {
+pub struct Fetch {
     pub name: String,
     pub received: u64,
     pub total: u64,
@@ -197,83 +276,210 @@ fn reason(row: &Value) -> String {
     }
 }
 
+/// A row as a selection names it, `<name>@<build>`.
+fn selection(row: &Value) -> String {
+    format!("{}@{}", text(&row["name"]), text(&row["build"]))
+}
+
 /// The polls, four a second, the set-up allows an engine row to sit neither
 /// fetching nor on disk before it reads the fetch as failed: the Server
 /// surveys one row before it starts the next.
 const IDLE_POLLS: u32 = 20;
 
-/// Waits for the Server to fetch the engine it selected for each kind,
-/// reporting the row in flight, and ends once every selected row is on
-/// disk and the text engine runs. A first boot selects this machine's
-/// default rows; a Server data root kept from an earlier install keeps the
-/// person's own selection, and only that is fetched. A text engine the
-/// survey finds unusable ends the set-up: this machine has nothing to chat
-/// on. A build of another family that cannot run here stays on the
-/// Server's Runtime page, in its row's words, and the set-up goes on.
-pub fn wait_engines(
-    d: &Daemon,
-    mut report: impl FnMut(Option<EngineProgress>),
-) -> Result<(), Fail> {
+/// The polls, four a second, the set-up waits for a selected row the Server
+/// has not tried while no selected row downloads, before it reads the row
+/// as never fetched: between two rows the Server starts the runtime of the
+/// row it fetched.
+const UNTRIED_POLLS: u32 = 240;
+
+/// Where a selected runtime stands.
+#[derive(PartialEq)]
+enum Standing {
+    Fetching,
+    /// Not on disk, and no download of it has ended.
+    Untried,
+    /// Its download failed, in the row's words.
+    Failed(String),
+    /// On disk, and its survey finds it cannot run here.
+    Unusable,
+    Usable,
+}
+
+fn standing(row: &Value) -> Standing {
+    if row["installing"].is_object() {
+        Standing::Fetching
+    } else if row["installed"] == true {
+        if row["status"]["state"] == "compatible" {
+            Standing::Usable
+        } else {
+            Standing::Unusable
+        }
+    } else if let Some(error) = row["installError"].as_str() {
+        Standing::Failed(error.to_owned())
+    } else {
+        Standing::Untried
+    }
+}
+
+/// The rows the Server selects, one per family, as `(family, row)`.
+fn selected(doc: &Value) -> Vec<(String, Value)> {
+    doc["selected"]
+        .as_object()
+        .map(|kinds| {
+            kinds
+                .iter()
+                .filter_map(|(kind, name)| Some((kind.clone(), row_named(doc, name.as_str()?)?)))
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// How the selected runtimes stand once none is on its way.
+pub enum Engines {
+    /// The text engine runs, and every other family is on disk or skipped.
+    Ready,
+    /// The text engine's build cannot load a library it needs: the row's
+    /// words.
+    MissingLibraries(String),
+}
+
+/// Waits for the Server to fetch the runtime it selected for each family,
+/// following the selection as a first boot moves it to the next default
+/// row. Only the text engine ends the set-up where it cannot be fetched
+/// or run: this machine then has nothing to chat on. Another family that
+/// fails stays on the Server's Runtime page.
+pub fn wait_engines(d: &Daemon, mut report: impl FnMut(Option<Fetch>)) -> Result<Engines, Fail> {
     let mut idle = 0u32;
     loop {
         let doc = d.get("/local/engines")?;
-        let selected: Vec<&str> = doc["selected"]
-            .as_object()
-            .map(|kinds| kinds.values().filter_map(Value::as_str).collect())
-            .unwrap_or_default();
-        let all = rows(&doc);
-        let chosen: Vec<&Value> = all
+        let chosen = selected(&doc);
+        if let Some((kind, row)) = chosen
             .iter()
-            .filter(|r| {
-                let name = format!("{}@{}", text(&r["name"]), text(&r["build"]));
-                selected.contains(&name.as_str())
-            })
-            .collect();
-        if let Some(row) = chosen.iter().find(|r| r["installing"].is_object()) {
+            .find(|(_, row)| standing(row) == Standing::Fetching)
+        {
             idle = 0;
-            report(Some(EngineProgress {
-                name: text(&row["gpu"]["framework"]),
+            report(Some(Fetch {
+                name: kind.clone(),
                 received: row["installing"]["receivedBytes"].as_u64().unwrap_or(0),
                 total: row["installing"]["totalBytes"].as_u64().unwrap_or(0),
             }));
             sleep(Duration::from_millis(250));
             continue;
         }
-        if let Some(row) = chosen.iter().find(|r| r["installed"] != true) {
-            idle += 1;
-            if idle > IDLE_POLLS {
+        let Some((_, text_row)) = chosen.iter().find(|(kind, _)| kind == "llama.cpp") else {
+            return Err(never(
+                "This release has no text engine for this computer.".to_string(),
+            ));
+        };
+        let text_standing = standing(text_row);
+        match &text_standing {
+            Standing::Failed(error) => {
                 return Err(again(format!(
-                    "The {} engine could not be fetched. {}",
-                    text(&row["gpu"]["framework"]),
-                    reason(row)
-                )));
+                    "The text engine, llama.cpp, could not be downloaded. {error}"
+                )))
             }
-            report(None);
-            sleep(Duration::from_millis(250));
-            continue;
+            Standing::Unusable if text_row["status"]["state"] != "missingLibraries" => {
+                return Err(never(format!(
+                    "The text engine, llama.cpp, cannot run on this computer: {}.",
+                    reason(text_row)
+                )))
+            }
+            _ => {}
         }
-        let text_engine = text(&doc["selected"]["llama.cpp"]);
-        if let Some(row) =
-            row_named(&doc, &text_engine).filter(|r| r["status"]["state"] != "compatible")
+        if chosen
+            .iter()
+            .any(|(_, row)| standing(row) == Standing::Untried)
         {
-            return Err(never(format!(
-                "The {} text engine cannot run on this computer: {}.",
-                text(&row["gpu"]["framework"]),
-                reason(&row)
-            )));
+            idle += 1;
+            if idle <= UNTRIED_POLLS {
+                report(None);
+                sleep(Duration::from_millis(250));
+                continue;
+            }
+            if text_standing == Standing::Untried {
+                return Err(again(
+                    "Hearthscale Server did not download the text engine, llama.cpp.".to_string(),
+                ));
+            }
         }
-        return match wait_text_engine(d, &text_engine)? {
-            None => Ok(()),
+        if text_standing == Standing::Unusable {
+            return Ok(Engines::MissingLibraries(reason(text_row)));
+        }
+        return match wait_text_engine(d, &selection(text_row))? {
+            None => Ok(Engines::Ready),
             Some(reason) => Err(again(reason)),
         };
     }
 }
 
+/// Asks the Server again for each selected runtime whose download failed:
+/// the Server fetches its defaults once per start, so a run started again
+/// over the same Server asks for them. The text engine's refusal ends the
+/// run; another family's stays on the Server's Runtime page.
+pub fn refetch(d: &Daemon) -> Result<(), Fail> {
+    let doc = d.get("/local/engines")?;
+    for (kind, row) in selected(&doc) {
+        if !matches!(standing(&row), Standing::Failed(_)) {
+            continue;
+        }
+        let asked = d.post("/local/engines/install", json!({ "name": selection(&row) }));
+        if kind == "llama.cpp" {
+            asked.map_err(|e| {
+                again(format!(
+                    "The text engine, llama.cpp, could not be downloaded. {}",
+                    e.message
+                ))
+            })?;
+        }
+    }
+    Ok(())
+}
+
 /// The row a selection names, `<name>@<build>`.
-fn row_named(doc: &Value, selection: &str) -> Option<Value> {
-    rows(doc)
-        .into_iter()
-        .find(|r| format!("{}@{}", text(&r["name"]), text(&r["build"])) == selection)
+fn row_named(doc: &Value, name: &str) -> Option<Value> {
+    rows(doc).into_iter().find(|r| selection(r) == name)
+}
+
+/// Asks the Server for each family's first default row for this machine
+/// where the family selects another, and waits until each switch asked
+/// for has ended. A first boot whose runtime could not load its libraries
+/// moved the family on and removed the first row, which a repaired runtime
+/// lets run; where it still cannot, the family keeps the row it has.
+pub fn restore_defaults(d: &Daemon, mut report: impl FnMut(Option<Fetch>)) -> Result<(), Fail> {
+    let doc = d.get("/local/engines")?;
+    let all = rows(&doc);
+    let mut asked = Vec::new();
+    for (kind, row) in selected(&doc) {
+        let first = all.iter().find(|r| {
+            r["engine"] == kind.as_str() && r["default"] == true && r["cpu"]["arch"] == ARCH
+        });
+        if let Some(first) = first
+            .map(selection)
+            .filter(|first| *first != selection(&row))
+        {
+            d.post("/local/engines/install", json!({ "name": first }))?;
+            asked.push((kind, first));
+        }
+    }
+    loop {
+        let doc = d.get("/local/engines")?;
+        let Some((kind, name)) = asked
+            .iter()
+            .find(|(kind, _)| doc["switches"].get(kind).is_some())
+        else {
+            return Ok(());
+        };
+        report(
+            row_named(&doc, name)
+                .filter(|row| row["installing"].is_object())
+                .map(|row| Fetch {
+                    name: kind.clone(),
+                    received: row["installing"]["receivedBytes"].as_u64().unwrap_or(0),
+                    total: row["installing"]["totalBytes"].as_u64().unwrap_or(0),
+                }),
+        );
+        sleep(Duration::from_millis(250));
+    }
 }
 
 /// Waits for the text engine's process to be up on the build a selection
@@ -388,7 +594,7 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
     // person's choice: no pack replaces it.
     let held = engines["selected"]["llama.cpp"].as_str();
     let accelerated = rows(&engines).iter().any(|row| {
-        held == Some(format!("{}@{}", text(&row["name"]), text(&row["build"])).as_str())
+        held == Some(selection(row).as_str())
             && row["installed"] == true
             && row["gpu"]["make"].as_str().is_some_and(carried)
     });
@@ -397,12 +603,12 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
         let fits = !accelerated
             && row["default"] == false
             && row["engine"] == "llama.cpp"
-            && row["cpu"]["arch"] == arch()
+            && row["cpu"]["arch"] == ARCH
             && row["installed"] != true
             && carried(&make);
         fits.then(|| Pack {
             name: text(&row["name"]),
-            selection: format!("{}@{}", text(&row["name"]), text(&row["build"])),
+            selection: selection(&row),
             framework: text(&row["gpu"]["framework"]),
             make,
             bytes: row["fetchBytes"].as_u64().unwrap_or(0),
@@ -444,15 +650,9 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
     })
 }
 
-/// Installs the pack as the text engine: the Server downloads it, surveys
-/// it and, where it runs here, makes it the text engine in place of the
-/// build it had and removes that build. The set-up waits for the engine to
-/// run on it. A pack the Server does not put to use, as when its survey
-/// finds it unusable, a downloaded model's settings name an option the
-/// build lacks or its runtime does not start, leaves the build the Server
-/// had, and the answer carries the reason the pack's row gives. A text
-/// engine that does not run on the pack in time is a failure a retry
-/// installs again.
+/// Installs the pack as the text engine and waits for the engine to run
+/// on it. A pack the Server does not put to use leaves the build it had,
+/// and the answer is the reason the pack's row gives.
 pub fn install_pack(
     d: &Daemon,
     pack: &Pack,

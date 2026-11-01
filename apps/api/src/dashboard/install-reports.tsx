@@ -1,6 +1,6 @@
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import { Bento, DashboardActions } from '@hearthscale/ui/server';
-import type { InstallReport, LibraryState } from '@hearthscale/contract';
+import type { InstallReport, InstallSystem, LibraryState } from '@hearthscale/contract';
 import { installReport } from '@hearthscale/db';
 import { getDb } from '../db/client.js';
 import { Table, count, type Page } from './parts.js';
@@ -8,10 +8,21 @@ import { Table, count, type Page } from './parts.js';
 /** How many reports the list shows, the newest first. */
 const NEWEST = 100;
 
+/** How many failures the grouped list shows, the most frequent first. */
+const PROBLEMS = 30;
+
 const PRODUCTS: Record<InstallReport['product'], string> = {
   hearthscale: 'Hearthscale',
   server: 'Hearthscale Server',
 };
+
+const SMART_APP_CONTROL: Record<NonNullable<InstallSystem['smartAppControl']> | 'absent', string> =
+  {
+    on: 'On',
+    evaluation: 'Evaluation',
+    off: 'Off',
+    absent: 'Not on this Windows',
+  };
 
 const LIBRARY_STATES: Record<LibraryState, string> = {
   '64-bit': '64-bit',
@@ -35,10 +46,24 @@ const FACTS = [{ label: 'Fact' }, { label: 'Value' }];
 const facts = (pairs: [string, string][]) =>
   pairs.map(([fact, value]) => ({ key: fact, cells: [fact, value] }));
 
-/** The newest reports of failed installations, each with what failed and
- *  the address of the whole report. */
+/** The reports of failed installations: the failures grouped by their
+ *  stage and sentence, the most frequent first, then the newest reports,
+ *  each with the address of the whole report. */
 export async function installReports(): Promise<Page> {
-  const rows = await getDb()!
+  const db = getDb()!;
+  const problems = await db
+    .select({
+      stage: installReport.stage,
+      message: installReport.message,
+      reports: sql<number>`count(*)::int`,
+      last: sql`max(${installReport.receivedAt})`.mapWith(installReport.receivedAt),
+      newest: sql<string>`(array_agg(${installReport.id} order by ${installReport.receivedAt} desc))[1]`,
+    })
+    .from(installReport)
+    .groupBy(installReport.stage, installReport.message)
+    .orderBy(sql`count(*) desc`, sql`max(${installReport.receivedAt}) desc`)
+    .limit(PROBLEMS);
+  const rows = await db
     .select({
       id: installReport.id,
       receivedAt: installReport.receivedAt,
@@ -55,6 +80,32 @@ export async function installReports(): Promise<Page> {
     title: 'Install reports',
     body: (
       <Bento>
+        <Table
+          title="Problems"
+          label={`The ${PROBLEMS} most frequent failures, each a stage and its sentence`}
+          columns={[
+            { label: 'Reports' },
+            { label: 'Last received' },
+            { label: 'Stage' },
+            { label: 'Message' },
+            { label: 'Actions' },
+          ]}
+          rows={problems.map((problem) => ({
+            key: problem.newest,
+            cells: [
+              count(problem.reports),
+              minute(problem.last),
+              problem.stage,
+              problem.message,
+              <DashboardActions
+                actions={[
+                  { label: 'Newest', action: `/install-reports/${problem.newest}`, opens: true },
+                ]}
+              />,
+            ],
+          }))}
+          empty="No failed installation has been reported"
+        />
         <Table
           title="Newest reports"
           label={`The newest ${NEWEST} reports of failed installations`}
@@ -128,6 +179,12 @@ export async function installReportDetails(id: string): Promise<Page | null> {
             ['Memory', mebibytes(system.memoryMib)],
             ['Free disk', system.freeDiskMib === null ? 'Not read' : mebibytes(system.freeDiskMib)],
             ['Visual C++ runtime', report.vcRuntime ?? 'None registered'],
+            ['Code page', String(system.codePage)],
+            ['Profile folder in ASCII', yesNo(system.profileAscii)],
+            ['Antivirus', system.antivirus.join(', ') || 'None listed'],
+            ['Smart App Control', SMART_APP_CONTROL[system.smartAppControl ?? 'absent']],
+            ['Proxy', yesNo(system.proxy)],
+            ['Run as administrator', yesNo(system.elevated)],
           ])}
           empty=""
         />

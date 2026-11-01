@@ -344,7 +344,8 @@ and add these:
 | `hs-installer-stage`                                                                      | one stage of a run; `data-state` is `done`, `current`, `pending` or `failed`              |
 | `hs-installer-slot`, `hs-installer-dot`                                                   | a mark's slot at the start of a row; the dot of the current or a waiting stage            |
 | `hs-installer-label`, `hs-installer-detail`                                               | a row's words, and the quiet detail at its end                                            |
-| `hs-installer-stopped`, `hs-installer-stopped-text`                                       | a stopped run's sentence and its Retry; the sentence                                      |
+| `hs-installer-stopped`, `hs-installer-stopped-text`                                       | a stopped run's sentence and its presses; a sentence, `data-tone="bad"` for a failed one  |
+| `hs-installer-stopped-actions`                                                            | a stopped run's presses: Retry and the failure's report                                   |
 | `hs-installer-folder`                                                                     | the install folder, a glass press that opens the folder dialog                            |
 | `hs-installer-offer`, `hs-installer-specs`, `hs-installer-spec`, `hs-installer-spec-mark` | the set-up's offer, the machine's facts, one fact, its mark                               |
 | `hs-installer-picks`, `hs-installer-pick`, `hs-installer-tick`                            | the receipt's rows, one row (`data-ticked`, `data-fixed`), its tick box                   |

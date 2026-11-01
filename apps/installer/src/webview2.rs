@@ -1,8 +1,6 @@
 //! The WebView2 runtime, which is this window's own runtime and therefore
 //! the one thing checked before the window exists.
 
-use std::fs::File;
-use std::io::copy;
 use std::process::Command;
 
 use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
@@ -32,22 +30,22 @@ fn version(root: isize, path: &str) -> bool {
         .is_some_and(|pv| !pv.is_empty() && pv != "0.0.0.0")
 }
 
-/// Runs Microsoft's bootstrapper and returns once the runtime is installed.
+/// Runs Microsoft's bootstrapper, once its signature is checked, and
+/// returns once the runtime is installed. The bootstrapper is deleted
+/// after its run, so the next start downloads it again.
 pub fn install() -> Result<(), String> {
     let setup = std::env::temp_dir().join("MicrosoftEdgeWebview2Setup.exe");
-    let mut source = ureq::get(SETUP)
-        .call()
-        .map_err(|e| e.to_string())?
-        .into_reader();
-    copy(
-        &mut source,
-        &mut File::create(&setup).map_err(|e| e.to_string())?,
-    )
-    .map_err(|e| e.to_string())?;
-    let status = Command::new(&setup)
-        .args(["/silent", "/install"])
-        .status()
-        .map_err(|e| e.to_string())?;
+    crate::net::download(SETUP, &setup, |_, _| {})?;
+    let status = crate::signature::microsoft(&setup)
+        .map_err(|e| format!("its installer was deleted because {e}"))
+        .and_then(|_held| {
+            Command::new(&setup)
+                .args(["/silent", "/install"])
+                .status()
+                .map_err(|e| e.to_string())
+        });
+    let _ = std::fs::remove_file(&setup);
+    let status = status?;
     if !status.success() {
         return Err(format!("the runtime installer exited with {status}"));
     }

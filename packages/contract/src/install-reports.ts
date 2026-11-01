@@ -4,8 +4,9 @@
  * presses Send report on its failure card. A report names no person and no
  * file. The installer mirrors these types by hand, and the api's
  * `POST /api/install-reports` takes them. A string with no bound of its own
- * below holds at most 500 characters, a list at most 64 entries, and every
- * number is a whole number of at least 0.
+ * below holds at most 500 characters (counted in UTF-16 units), a list at
+ * most 16 entries and the runtimes at most 32, and every number is a whole
+ * number of at least 0.
  */
 
 export const INSTALL_REPORT_FORMAT = 1;
@@ -39,9 +40,22 @@ export interface InstallSystem {
   /** The processor's model name. */
   cpu: string;
   memoryMib: number;
-  /** Where it was read. */
+  /** Of the drive that holds the data folder, where it was read. */
   freeDiskMib: number | null;
   gpus: InstallGpu[];
+  /** The ANSI code page, which programs that read paths in it depend on. */
+  codePage: number;
+  /** Whether the user's profile folder is named in ASCII only; the name
+   *  itself is never sent. */
+  profileAscii: boolean;
+  /** The antivirus products Windows Security Center lists. */
+  antivirus: string[];
+  /** Smart App Control, where this Windows has it. */
+  smartAppControl: 'on' | 'evaluation' | 'off' | null;
+  /** Whether an internet proxy is set for the user. */
+  proxy: boolean;
+  /** Whether the installer runs with an administrator token. */
+  elevated: boolean;
 }
 
 export interface InstallGpu {
