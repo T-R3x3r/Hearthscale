@@ -2681,7 +2681,7 @@ dependencies = [
 
 [[package]]
 name = "hearthd"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "axum",
@@ -2730,7 +2730,7 @@ dependencies = [
 
 [[package]]
 name = "hearthscale-server"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "arboard",
