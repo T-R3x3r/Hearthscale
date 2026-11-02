@@ -471,10 +471,12 @@ export function useFloatingTips(placement?: TipPlacement) {
   const [hide] = useState(() => () => setShown(null));
   return (key: string, text: string | undefined, more?: TipMore) => ({
     // A press closes the tip until the pointer leaves, so no tip stays
-    // under a menu its element opens.
+    // under a menu its element opens; only keyboard focus opens it again.
     hover: {
       onMouseEnter: (e: ReactMouseEvent<HTMLElement>) => setShown({ key, anchor: e.currentTarget }),
-      onFocus: (e: FocusEvent<HTMLElement>) => setShown({ key, anchor: e.currentTarget }),
+      onFocus: (e: FocusEvent<HTMLElement>) => {
+        if (e.target.matches(':focus-visible')) setShown({ key, anchor: e.currentTarget });
+      },
       onBlur: () => setShown(null),
       onMouseLeave: () => setShown(null),
       onMouseDown: () => setShown(null),

@@ -46,15 +46,15 @@ const USES_WORDS: Record<Uses, string> = {
   index: 'Makes its documents searchable on this computer, with your models',
   'capture.microphone': 'Uses your microphone',
   'capture.system-sound': 'Listens to the sound your computer plays',
-  'capture.program-sound': 'Listens to the sound your other apps play',
+  'capture.program-sound': 'Listens to the sound your other programs play',
   'capture.screen': 'Sees your screen',
-  'capture.window': 'Sees the windows of your other apps',
+  'capture.window': 'Sees the windows of your other programs',
   'capture.camera': 'Uses your camera',
-  'desktop.context': 'Reads which app you are using, the text you select and your clipboard',
-  'desktop.actions': 'Types into your other apps',
-  'desktop.overlay': 'Shows notes and panels over your other apps',
+  'desktop.context': 'Reads which program you are using, the text you select and your clipboard',
+  'desktop.actions': 'Types into your other programs',
+  'desktop.overlay': 'Shows notes and panels over your other programs',
   'input.controller':
-    'Reads your game controllers, even while you use other apps, and makes them rumble',
+    'Reads your game controllers, even while you use other programs, and makes them rumble',
   'system.state':
     'Reads when you are away, and your computer’s lock, power, network, displays, light or dark mode and media keys',
 };
@@ -222,7 +222,7 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
   for (const port of values('listen')) {
     lines.push(`Accepts connections from other programs on this computer, on port ${port}`);
   }
-  for (const url of values('mcp')) lines.push(`Uses tools from ${url}`);
+  for (const url of values('mcp')) lines.push(`Sends requests to the tools at ${url}`);
   for (const url of values('mcp-sign-in')) lines.push(`Signs you in at ${url}`);
   if (values('lifetime').includes('service')) lines.push('Keeps running in the background');
   lines.push(...inOrder(PERMISSION_WORDS, values('permission')));
@@ -351,8 +351,8 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
     const pressed = keys === '-' ? 'keys you choose' : keys;
     lines.push(
       hold === 'hold'
-        ? `Starts when you hold ${pressed} in any app, and knows when you let go`
-        : `Starts when you press ${pressed} in any app`,
+        ? `Starts when you hold ${pressed} in any program, and knows when you let go`
+        : `Starts when you press ${pressed} in any program`,
     );
   }
   for (const title of values('tray', triggers)) lines.push(`Adds ${quoted([title])} to the tray`);
@@ -399,7 +399,7 @@ function drawnLines(manifest: Manifest): string[] {
   const pages = [...new Set((manifest.surfaces ?? []).map((s) => s.title))];
   if (pages.length === 0) return [];
   return [
-    `Shows its own ${noun('page', pages)} ${quoted(pages)}, which can look like part of Hearthscale`,
+    `Shows its own ${noun('page', pages)} ${quoted(pages)}, which ${pages.length === 1 ? 'runs' : 'run'} its code and can look like part of Hearthscale`,
   ];
 }
 

@@ -1288,8 +1288,12 @@
     min-width: 0;
     overflow: hidden;
     white-space: nowrap;
-    animation: hsCut linear both;
-    animation-timeline: scroll(self inline);
+  }
+  @supports (animation-timeline: scroll()) {
+    .hs-cut {
+      animation: hsCut linear both;
+      animation-timeline: scroll(self inline);
+    }
   }
   @keyframes hsCut {
     from,
