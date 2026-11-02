@@ -14,8 +14,72 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use anyhow::{bail, Result};
+use serde::{Deserialize, Serialize};
 
+use crate::fail::fail;
 use crate::library::{self, ModelRecord};
+
+/// The strongest an adapter applies, either way: at 1 it applies as it
+/// learned, at a negative weight against it.
+pub const MOST_WEIGHT: f64 = 2.0;
+
+/// An adapter a model draws or writes with, by its library id, and how
+/// strongly it applies.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Applied {
+    pub adapter: String,
+    #[serde(default = "full")]
+    pub weight: f64,
+}
+
+fn full() -> f64 {
+    1.0
+}
+
+/// The present adapters a list names for a model, each once and each one
+/// that fits it, with their weights in range.
+pub fn resolve<'a>(
+    applied: &[Applied],
+    model: &ModelRecord,
+    library: &'a [ModelRecord],
+) -> Result<Vec<(&'a ModelRecord, f64)>> {
+    let mut found = Vec::with_capacity(applied.len());
+    for (index, named) in applied.iter().enumerate() {
+        if applied[..index]
+            .iter()
+            .any(|before| before.adapter == named.adapter)
+        {
+            return Err(fail(
+                "invalid_config",
+                format!("{} is named twice", named.adapter),
+            ));
+        }
+        if !named.weight.is_finite() || named.weight.abs() > MOST_WEIGHT {
+            return Err(fail(
+                "invalid_config",
+                format!("A LoRA adapter's weight is from -{MOST_WEIGHT} to {MOST_WEIGHT}"),
+            ));
+        }
+        let adapter = library
+            .iter()
+            .find(|m| m.id == named.adapter && library::is_adapter(m) && library::present(m))
+            .ok_or_else(|| {
+                fail(
+                    "invalid_config",
+                    format!("{} is not an installed LoRA adapter", named.adapter),
+                )
+            })?;
+        if !fits(adapter, model)? {
+            return Err(fail(
+                "invalid_config",
+                format!("{} does not fit {}", adapter.name, model.name),
+            ));
+        }
+        found.push((adapter, named.weight));
+    }
+    Ok(found)
+}
 
 /// The input and output sizes of every layer an adapter changes.
 pub type Changes = Vec<(u64, u64)>;

@@ -532,9 +532,14 @@ A LoRA adapter is a row of role `adapter`: a GGUF whose `general.type` is
 `adapter` and `adapter.type` is `lora`. Import takes one, and the Hub
 listing names a file one by its own name (a `lora` segment and no
 `merged`); `write_record` checks the file's metadata either way. An adapter
-never loads, pins or serves on its own: a model's load settings name it
-(`loraAdapter`, the preset key `lora`), its architecture must be the
-model's, and it cannot be deleted while a model's settings name it.
+never loads, pins or serves on its own: a model's load settings name
+adapters in `loras`, each with a weight from -2 to 2, its architecture
+must be the model's, and it cannot be deleted while a model's settings
+name it. The preset key `lora` lists the files split at commas, since the
+engine's weighted list `--lora-scaled` takes no path with a drive's
+colon; each chat request carries the weights of the adapters the resident
+model loaded with as `lora`, by their order, unless the request names its
+own. A weight changes with the next load, as every load setting does.
 
 An image model's LoRA adapter is a row of role `adapter` on
 stable-diffusion.cpp: a safetensors file of an image repository whose
@@ -548,7 +553,8 @@ weight; the Server writes `--lora-model-dir` (the models folder) and one
 `<lora:path:weight>` tag per adapter, the path below that folder, since
 sd-cli's tag takes no drive letter, and refuses a prompt that holds
 `<lora:` itself. The engine skips a tensor whose name it does not convert
-and says so in its output: a diffusers LoRA of FLUX.2 applies in part.
+and says so in its output: a LoRA whose names it converts only in part
+applies only in part.
 
 The Server marks a runtime **Unused** when it is installed,
 recommended by no default row and named by no model record and no plan.

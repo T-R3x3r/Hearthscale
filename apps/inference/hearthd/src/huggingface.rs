@@ -613,6 +613,22 @@ fn triggers(card: &serde_json::Value) -> Vec<String> {
         .collect()
 }
 
+/// The installed language models of the architecture a language model's
+/// adapter states, by id.
+fn speaking(architecture: &str, installed: &[ModelRecord]) -> Vec<String> {
+    installed
+        .iter()
+        .filter(|model| {
+            model.engine == "llama.cpp"
+                && !crate::library::is_auxiliary(model)
+                && crate::library::present(model)
+                && crate::library::gguf_info(model)
+                    .is_ok_and(|info| info.architecture == architecture)
+        })
+        .map(|model| model.id.clone())
+        .collect()
+}
+
 /// The installed image models an adapter's changes fit, by id.
 fn fitting(changes: &[(u64, u64)], installed: &[ModelRecord]) -> Vec<String> {
     installed
@@ -4063,10 +4079,11 @@ pub async fn candidates(
             ),
         };
         let role = if adapter.is_some() { "adapter" } else { role };
-        let fits = adapter
-            .as_deref()
-            .map(|changes| fitting(changes, installed))
-            .unwrap_or_default();
+        let fits = match (&adapter, architecture(&metadata)) {
+            (Some(changes), _) => fitting(changes, installed),
+            (None, Some(named)) if role == "adapter" => speaking(named, installed),
+            _ => Vec::new(),
+        };
         let projectors = if engine == "llama.cpp" && matches!(role, "chat" | "utility" | "vision") {
             projector_choices(&entries, &entry.path)
         } else {

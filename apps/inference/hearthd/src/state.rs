@@ -279,6 +279,15 @@ pub enum Admission {
     Wait(String),
 }
 
+/// Whether a load config names the adapter among its LoRA adapters.
+fn uses_lora(config: &LoadConfig, adapter: &str) -> bool {
+    config
+        .loras
+        .iter()
+        .flatten()
+        .any(|lora| lora.adapter == adapter)
+}
+
 /// A grant the broker holds for a running media job or a starting engine.
 struct Held {
     holder: Holder,
@@ -1823,12 +1832,10 @@ impl AppState {
         self.admit()?;
         let settings = self.resolved_settings(model);
         let config = settings.load.with(request);
-        for dependency in [
-            config.draft_model.as_deref(),
-            config.lora_adapter.as_deref(),
-        ]
-        .into_iter()
-        .flatten()
+        for dependency in config
+            .draft_model
+            .iter()
+            .chain(config.loras.iter().flatten().map(|lora| &lora.adapter))
         {
             self.require_installed(dependency)?;
         }
@@ -3053,6 +3060,17 @@ impl AppState {
         Ok(lease)
     }
 
+    /// The LoRA adapters a resident model loaded with, in their order.
+    pub fn loaded_loras(&self, id: &str) -> Vec<crate::loras::Applied> {
+        self.runtime
+            .lock()
+            .unwrap()
+            .get(id)
+            .and_then(|r| r.loaded_config.as_ref())
+            .and_then(|config| config.loras.clone())
+            .unwrap_or_default()
+    }
+
     pub fn require_installed(&self, id: &str) -> Result<()> {
         let downloading = self
             .runtime
@@ -3949,7 +3967,7 @@ impl AppState {
                     (id == &model.id && (entry.active > 0 || entry.loaded_config.is_some()))
                         || entry.loaded_config.as_ref().is_some_and(|config| {
                             config.draft_model.as_deref() == Some(&model.id)
-                                || config.lora_adapter.as_deref() == Some(&model.id)
+                                || uses_lora(config, &model.id)
                         })
                 })
             {
@@ -4267,8 +4285,7 @@ impl AppState {
                     .loaded_config
                     .as_ref()
                     .is_some_and(|config| {
-                        config.draft_model.as_deref() == Some(id)
-                            || config.lora_adapter.as_deref() == Some(id)
+                        config.draft_model.as_deref() == Some(id) || uses_lora(config, id)
                     })
                     .then(|| parent.clone())
             });
@@ -4292,7 +4309,7 @@ impl AppState {
         if let Some(parent) = self
             .models()
             .iter()
-            .find(|model| self.resolved_settings(model).load.lora_adapter.as_deref() == Some(id))
+            .find(|model| uses_lora(&self.resolved_settings(model).load, id))
         {
             return Err(fail(
                 "no_capacity",

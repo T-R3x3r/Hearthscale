@@ -38,10 +38,6 @@ const MOST_REFERENCES: u32 = 10;
 /// no strength.
 const STRENGTH: f64 = 0.75;
 
-/// The strongest an adapter applies, either way: at 1 it applies as it
-/// learned, at a negative weight against it.
-const ADAPTER_WEIGHT: f64 = 2.0;
-
 /// The words with which a prompt names an adapter to the engine, which
 /// only the Server writes.
 const ADAPTER_TAG: &str = "<lora:";
@@ -155,7 +151,7 @@ pub fn input(
                         ),
                         (
                             "weight".to_owned(),
-                            json!({ "type": "number", "minimum": -ADAPTER_WEIGHT, "maximum": ADAPTER_WEIGHT, "default": 1, "description": "How strongly the adapter applies: 1 as it learned, 0 not at all, below 0 against it." }),
+                            json!({ "type": "number", "minimum": -crate::loras::MOST_WEIGHT, "maximum": crate::loras::MOST_WEIGHT, "default": 1, "description": "How strongly the adapter applies: 1 as it learned, 0 not at all, below 0 against it." }),
                         ),
                     ]
                     .into_iter()
@@ -217,15 +213,7 @@ struct ImageJob {
     mask: Option<Asset>,
     references: Option<Vec<Asset>>,
     image_guidance: Option<f64>,
-    loras: Option<Vec<AdapterJob>>,
-}
-
-/// One adapter of an image job's input.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct AdapterJob {
-    adapter: String,
-    weight: Option<f64>,
+    loras: Option<Vec<crate::loras::Applied>>,
 }
 
 /// An adapter a job's model draws with: its weights' path below the
@@ -239,37 +227,22 @@ pub struct Adapter {
 
 /// The adapters a job names, each an installed adapter that fits the
 /// job's model.
-fn adapters(state: &SharedState, model: &ModelRecord, job: &[AdapterJob]) -> Result<Vec<Adapter>> {
+fn adapters(
+    model: &ModelRecord,
+    job: &[crate::loras::Applied],
+    library: &[ModelRecord],
+) -> Result<Vec<Adapter>> {
     let root = crate::paths::models_dir();
-    job.iter()
-        .map(|named| {
-            let adapter = state
-                .model(&named.adapter)
-                .filter(|adapter| {
-                    crate::library::is_adapter(adapter) && crate::library::present(adapter)
-                })
-                .ok_or_else(|| {
-                    fail(
-                        "invalid_request",
-                        format!("{} is not an installed LoRA adapter", named.adapter),
-                    )
-                })?;
-            if !crate::loras::fits(&adapter, model)? {
-                return Err(fail(
-                    "invalid_request",
-                    format!(
-                        "{} does not fit {}",
-                        state.label(&adapter),
-                        state.label(model)
-                    ),
-                ));
-            }
-            let path = crate::library::weights_path(&adapter)
+    crate::loras::resolve(job, model, library)
+        .map_err(|error| fail("invalid_request", format!("{error:#}")))?
+        .into_iter()
+        .map(|(adapter, weight)| {
+            let path = crate::library::weights_path(adapter)
                 .ok_or_else(|| fail("invalid_request", "The LoRA adapter has no weights file"))?;
             let below = path.strip_prefix(&root).map_err(|_| {
                 fail(
                     "invalid_request",
-                    format!("{} lies outside the models folder", state.label(&adapter)),
+                    format!("{} lies outside the models folder", adapter.id),
                 )
             })?;
             let name = below
@@ -279,7 +252,7 @@ fn adapters(state: &SharedState, model: &ModelRecord, job: &[AdapterJob]) -> Res
                 .join("/");
             Ok(Adapter {
                 name,
-                weight: named.weight.unwrap_or(1.0),
+                weight,
                 size_bytes: adapter.files.iter().map(|file| file.size_bytes).sum(),
             })
         })
@@ -333,7 +306,11 @@ async fn submit(
             format!("A prompt cannot hold {ADAPTER_TAG}; name LoRA adapters in loras"),
         ));
     }
-    let loras = adapters(state, &model, job.loras.as_deref().unwrap_or_default())?;
+    let loras = adapters(
+        &model,
+        job.loras.as_deref().unwrap_or_default(),
+        &state.models(),
+    )?;
     let (options, values) = {
         let engines = state.engines.lock().unwrap();
         engines.selected_binary(ENGINE)?;
