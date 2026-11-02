@@ -67,6 +67,7 @@ export function discoverTask(kind: ModelKind): DiscoverTask | null {
     case 'music':
     case 'embedding':
     case 'rerank':
+    case 'adapter':
       return kind;
     default:
       return null;

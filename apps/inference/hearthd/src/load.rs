@@ -158,9 +158,9 @@ pub struct LoadConfig {
     pub draft_min_tokens: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub draft_gpu_layers: Option<u32>,
-    /// The LoRA adapter the model loads with, by its library id.
+    /// The LoRA adapters the model loads with, each with its weight.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub lora_adapter: Option<String>,
+    pub loras: Option<Vec<crate::loras::Applied>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fit: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -231,10 +231,7 @@ impl LoadConfig {
             draft_max_tokens: over.draft_max_tokens.or(self.draft_max_tokens),
             draft_min_tokens: over.draft_min_tokens.or(self.draft_min_tokens),
             draft_gpu_layers: over.draft_gpu_layers.or(self.draft_gpu_layers),
-            lora_adapter: over
-                .lora_adapter
-                .clone()
-                .or_else(|| self.lora_adapter.clone()),
+            loras: over.loras.clone().or_else(|| self.loras.clone()),
             fit: over.fit.or(self.fit),
             context_checkpoints: over.context_checkpoints.or(self.context_checkpoints),
             context_shift: over.context_shift.or(self.context_shift),
@@ -585,7 +582,7 @@ const FIELDS: &[Field] = &[
         plain(c.offload_projector)
     }),
     field("draftModel", "spec-draft-model", draft_model_path),
-    field("loraAdapter", "lora", lora_adapter_path),
+    field("loras", "lora", lora_paths),
     plain_field("draftMaxTokens", "spec-draft-n-max", |c| {
         plain(c.draft_max_tokens)
     }),
@@ -618,7 +615,7 @@ const GENERATIVE_ONLY: &[&str] = &[
     "draftMinTokens",
     "draftGpuLayers",
     "contextShift",
-    "loraAdapter",
+    "loras",
 ];
 
 /// The weights file of the draft model a config names, once the draft is
@@ -690,39 +687,37 @@ fn draft_model_path(
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
-/// The weights file of the LoRA adapter a config names, once it is a
-/// present adapter of the model's own architecture.
-fn lora_adapter_path(
+/// The weights files of the LoRA adapters a config names, in its order,
+/// each a present adapter that fits the model. The engine reads the list
+/// split at commas; the weights reach it with each request, since its
+/// weighted list takes no path with a drive's colon.
+fn lora_paths(
     config: &LoadConfig,
     model: &ModelRecord,
     library: &[ModelRecord],
 ) -> Result<Option<String>> {
-    let Some(id) = &config.lora_adapter else {
+    let Some(applied) = config.loras.as_deref().filter(|list| !list.is_empty()) else {
         return Ok(None);
     };
-    let adapter = library
-        .iter()
-        .find(|m| &m.id == id && library::is_adapter(m) && library::present(m))
-        .ok_or_else(|| {
-            fail(
-                "invalid_config",
-                "The LoRA adapter must be an installed adapter",
-            )
-        })?;
-    let base = library::gguf_info(model)?;
-    let own = library::gguf_info(adapter)?;
-    if own.architecture != base.architecture {
-        return Err(fail(
-            "invalid_config",
-            format!(
-                "This LoRA adapter is for {} models, and this model is {}",
-                own.architecture, base.architecture
-            ),
-        ));
-    }
-    let path = library::weights_path(adapter)
-        .ok_or_else(|| fail("invalid_config", "The LoRA adapter has no weights file"))?;
-    Ok(Some(path.to_string_lossy().into_owned()))
+    let paths = crate::loras::resolve(applied, model, library)?
+        .into_iter()
+        .map(|(adapter, _)| {
+            let path = library::weights_path(adapter)
+                .ok_or_else(|| fail("invalid_config", "The LoRA adapter has no weights file"))?
+                .to_string_lossy()
+                .into_owned();
+            if path.contains(',') {
+                return Err(fail(
+                    "invalid_config",
+                    format!(
+                        "The runtime cannot load a LoRA adapter from a path with a comma: {path}"
+                    ),
+                ));
+            }
+            Ok(path)
+        })
+        .collect::<Result<Vec<_>>>()?;
+    Ok(Some(paths.join(",")))
 }
 
 /// Why context shifting is refused for a model with a projector, as the

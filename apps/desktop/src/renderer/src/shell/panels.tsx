@@ -527,6 +527,7 @@ export function usePanels({
           .saved,
       openLink: (url, from) => chatLive.current.openLink(url, from),
       openSettings: (app) => chatLive.current.openSettings(appPage(app)),
+      openExplore: (task) => window.hearthscale.showServer({ explore: task }),
       publishers: daemonUrl ? `${daemonUrl}${PUBLISHERS_PATH}` : '',
       extensions,
       appearance: viewAppearance,

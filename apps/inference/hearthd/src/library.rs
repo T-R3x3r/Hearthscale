@@ -92,6 +92,10 @@ pub struct ModelRecord {
     /// What the model spec in an audio.cpp model's GGUF header states.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spec: Option<crate::audiocpp::Spec>,
+    /// An adapter's trigger words, which a prompt holds to bring out what
+    /// it learned, as its repository's card states them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub triggers: Vec<String>,
     #[serde(default)]
     pub added_at: u64,
 }

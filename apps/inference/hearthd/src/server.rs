@@ -910,6 +910,23 @@ async fn chat(
         Ok(lease) => lease,
         Err(e) => return refuse(e),
     };
+    // The engine holds the LoRA adapters the model loaded with in their
+    // order and takes their weights with each request, by that order.
+    let loras = state.loaded_loras(&model);
+    if !loras.is_empty() {
+        req.as_object_mut()
+            .expect("model field requires an object")
+            .entry("lora")
+            .or_insert_with(|| {
+                serde_json::Value::Array(
+                    loras
+                        .iter()
+                        .enumerate()
+                        .map(|(id, lora)| serde_json::json!({ "id": id, "scale": lora.weight }))
+                        .collect(),
+                )
+            });
+    }
     let (principal, kind) = principal_of(&peer);
     state.note_surface(principal, kind, &model);
     let origin = if peer.is_some() {

@@ -109,9 +109,9 @@ struct Kept {
     data: Option<Map<String, Value>>,
 }
 
-/// What `each_asset` runs on an asset id and the media type its field
-/// takes, answering what goes in the id's place.
-type EachAsset<'a> = dyn FnMut(&str, Option<&str>) -> Result<Value, String> + 'a;
+/// What `each_field` runs on a field's value and the field's schema,
+/// answering what goes in the value's place.
+type EachField<'a> = dyn FnMut(&str, &Value) -> Result<Value, String> + 'a;
 
 /// The latest preview a job shows, and the owners whose reference to it
 /// the job added, which go when a newer preview or the job's end takes
@@ -170,15 +170,19 @@ fn fits(wanted: &str, media_type: &str) -> bool {
     }
 }
 
-/// Puts what `each` answers in the place of every asset id an input names
-/// in a field of format `asset`, alone or as the items of an array, at any
-/// depth of the schema's properties; `each` takes the id and the media
-/// type the field takes.
-fn each_asset(schema: &Value, value: &mut Value, each: &mut EachAsset<'_>) -> Result<(), String> {
-    if schema.get("format").and_then(Value::as_str) == Some("asset") {
+/// Puts what `each` answers in the place of every id an input names in a
+/// field of `format`, alone or as the items of an array, at any depth of
+/// the schema's properties: `asset` for an asset id, `model` for a card
+/// id; `each` takes the id and the field's schema.
+fn each_field(
+    format: &str,
+    schema: &Value,
+    value: &mut Value,
+    each: &mut EachField<'_>,
+) -> Result<(), String> {
+    if schema.get("format").and_then(Value::as_str) == Some(format) {
         if let Some(id) = value.as_str() {
-            let media = schema.get("contentMediaType").and_then(Value::as_str);
-            *value = each(id, media)?;
+            *value = each(id, schema)?;
         }
         return Ok(());
     }
@@ -188,13 +192,13 @@ fn each_asset(schema: &Value, value: &mut Value, each: &mut EachAsset<'_>) -> Re
     ) {
         for (name, field) in fields.iter_mut() {
             if let Some(inner) = properties.get(name) {
-                each_asset(inner, field, each)?;
+                each_field(format, inner, field, each)?;
             }
         }
     }
     if let (Some(items), Some(values)) = (schema.get("items"), value.as_array_mut()) {
         for item in values {
-            each_asset(items, item, each)?;
+            each_field(format, items, item, each)?;
         }
     }
     Ok(())
@@ -323,8 +327,9 @@ impl Jobs {
     }
 
     /// Refuses in words an input the card's schema for the kind does not
-    /// take, and an asset field that names an asset the app does not hold
-    /// or one whose media type the field does not take.
+    /// take, an asset field that names an asset the app does not hold or
+    /// one whose media type the field does not take, and a model field
+    /// that names a card of another provider.
     pub fn check(
         &self,
         card: &ModelCard,
@@ -337,27 +342,35 @@ impl Jobs {
         if let Some(problem) = schema_problem(schema, &value, "the input") {
             return Err(problem);
         }
-        each_asset(
-            &Value::Object(schema.clone()),
-            &mut value,
-            &mut |id, wanted| {
-                if !store::assets::app_holds(&self.assets, &self.store, app, id) {
-                    return Err(format!("this app holds no asset {id}"));
-                }
-                let media_type = self
-                    .assets
-                    .get(id)
-                    .map_err(|e| e.to_string())?
-                    .ok_or_else(|| format!("no asset {id}"))?
-                    .media_type;
-                match wanted {
-                    Some(wanted) if !fits(wanted, &media_type) => Err(format!(
-                        "the asset {id} is {media_type}, and the field takes {wanted}"
-                    )),
-                    _ => Ok(Value::Null),
-                }
-            },
-        )
+        let schema = Value::Object(schema.clone());
+        each_field("model", &schema, &mut value, &mut |id, _| {
+            if id.starts_with(&format!("{}/", card.provider)) {
+                Ok(Value::Null)
+            } else {
+                Err(format!(
+                    "{id} is not a model of {}, which runs this job",
+                    card.provider
+                ))
+            }
+        })?;
+        each_field("asset", &schema, &mut value, &mut |id, field| {
+            let wanted = field.get("contentMediaType").and_then(Value::as_str);
+            if !store::assets::app_holds(&self.assets, &self.store, app, id) {
+                return Err(format!("this app holds no asset {id}"));
+            }
+            let media_type = self
+                .assets
+                .get(id)
+                .map_err(|e| e.to_string())?
+                .ok_or_else(|| format!("no asset {id}"))?
+                .media_type;
+            match wanted {
+                Some(wanted) if !fits(wanted, &media_type) => Err(format!(
+                    "the asset {id} is {media_type}, and the field takes {wanted}"
+                )),
+                _ => Ok(Value::Null),
+            }
+        })
     }
 
     /// Submits one checked job on a card and answers it queued; the work
@@ -523,8 +536,13 @@ impl Jobs {
         }
         let schema = Value::Object(Self::schema_of(card, &job.kind)?.clone());
         let mut input = Value::Object(input);
+        each_field("model", &schema, &mut input, &mut |id, _| {
+            id.get(card.provider.len() + 1..)
+                .map(|model| Value::String(model.to_string()))
+                .ok_or_else(|| format!("{id} is not a model of {}", card.provider))
+        })?;
         let mut named: Vec<String> = Vec::new();
-        each_asset(&schema, &mut input, &mut |id, _| {
+        each_field("asset", &schema, &mut input, &mut |id, _| {
             if !named.iter().any(|known| known == id) {
                 named.push(id.to_string());
             }
@@ -542,7 +560,7 @@ impl Jobs {
                 }
             }
         }
-        each_asset(&schema, &mut input, &mut |id, _| {
+        each_field("asset", &schema, &mut input, &mut |id, _| {
             let upload = uploads
                 .get(id)
                 .ok_or_else(|| format!("asset {id} was not uploaded"))?;

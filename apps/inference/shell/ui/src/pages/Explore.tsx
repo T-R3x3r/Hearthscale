@@ -564,6 +564,7 @@ export function ExplorePage({
                   { value: 'speech', label: 'Speech synthesis' },
                   { value: 'music', label: 'Music generation' },
                   { value: 'speech-packs', label: 'Speech packs' },
+                  { value: 'adapter', label: 'LoRA adapters' },
                   { value: 'draft', label: 'Draft weights' },
                 ]}
                 onPick={setTask}

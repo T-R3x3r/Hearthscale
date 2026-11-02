@@ -17,11 +17,11 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use authority::secrets::{KeychainStore, iroh_secret};
 use contract::app::{AgentDefinition, ModelKind};
 use contract::models::{
-    AppCards, AppEffective, AppEffectiveModel, CHAT, CardState, CatalogModelState, CompletionDelta,
-    Effective, EffectiveModel, HubListing, HubRepository, HubSearch, InstallTarget, ModelCard,
-    ModelDownload, ModelEvent, ModelList, ModelServer, ModelSource, ModelsAnswer, PairedInstall,
-    PlanState, Priority, ProviderKind, ProviderStatus, ProviderSummary, Recommended, RemoteServer,
-    Roles, UTILITY,
+    ADAPTER, AppCards, AppEffective, AppEffectiveModel, CHAT, CardState, CatalogModelState,
+    CompletionDelta, Effective, EffectiveModel, HubListing, HubRepository, HubSearch,
+    InstallTarget, ModelCard, ModelDownload, ModelEvent, ModelList, ModelServer, ModelSource,
+    ModelsAnswer, PairedInstall, PlanState, Priority, ProviderKind, ProviderStatus,
+    ProviderSummary, Recommended, RemoteServer, Roles, UTILITY,
 };
 use contract::session::{AskFacts, AskOption, ModelLocation, Usage};
 use futures_util::future::join_all;
@@ -941,12 +941,18 @@ impl Inner {
             .collect()
     }
 
-    /// The kinds the catalogue's answer names, each once: chat, every kind
-    /// a card answers on, a role names, a person gave an app a card of, or
-    /// an enabled app's agent or manifest needs.
+    /// The kinds the catalogue's answer names a choice of, each once: chat,
+    /// every kind a card answers on but an adapter's, which a job names
+    /// rather than a choice, and every kind a role names, a person gave an
+    /// app a card of, or an enabled app's agent or manifest needs.
     fn kinds(&self, enabled: &[EnabledApp]) -> Vec<String> {
         let mut kinds: IndexSet<String> = IndexSet::from([CHAT.to_string()]);
-        kinds.extend(self.cards().map(|card| card.kind.as_str().to_string()));
+        kinds.extend(
+            self.cards()
+                .map(|card| card.kind.as_str())
+                .filter(|kind| *kind != ADAPTER)
+                .map(str::to_string),
+        );
         kinds.extend(
             self.file
                 .roles
@@ -1648,6 +1654,7 @@ impl Registry {
             .filter(|card| task.is_none_or(|task| card.tasks.iter().flatten().any(|t| t == task)))
             .collect();
         let kinds = match kind {
+            Some(ADAPTER) => Vec::new(),
             Some(kind) => vec![kind.to_string()],
             None => inner.kinds(std::slice::from_ref(app)),
         };
@@ -2935,6 +2942,13 @@ impl Registry {
         listing
             .candidates
             .retain(|candidate| role_kind(&candidate.role).is_some());
+        for candidate in &mut listing.candidates {
+            if let Some(fits) = &mut candidate.fits {
+                for id in fits {
+                    *id = format!("{server}/{id}");
+                }
+            }
+        }
         Ok(listing)
     }
 

@@ -30,7 +30,14 @@ import {
 import { del, patch, pickModelsFolder, post } from '../daemon.ts';
 import { ModelImport } from '../ModelImport.tsx';
 import { PlanInbox } from '../PlanInbox.tsx';
-import { formatLabel, isTextRole, roleLabel, stateLabel, type RuntimeUpdate } from '../types.ts';
+import {
+  fitsWords,
+  formatLabel,
+  isTextRole,
+  roleLabel,
+  stateLabel,
+  type RuntimeUpdate,
+} from '../types.ts';
 
 export function ModelsPage({
   models,
@@ -164,6 +171,9 @@ export function ModelsPage({
                 <span>{roleLabel(model.role)}</span>
                 <span>{model.quantization || formatLabel(model.format)}</span>
                 {model.sizeBytes > 0 && <span>{sizeWords(model.sizeBytes)}</span>}
+                {model.role === 'adapter' && model.state === 'present' && (
+                  <span>Fits {fitsWords(model.fits, models)}</span>
+                )}
                 <ModelCapabilities capabilities={model.capabilities} />
                 {model.memory && <ModelMemory plan={model.memory} />}
               </>

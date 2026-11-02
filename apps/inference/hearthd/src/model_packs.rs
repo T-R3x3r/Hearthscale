@@ -152,6 +152,7 @@ pub async fn record(client: &reqwest::Client, id: &str) -> Result<ModelRecord> {
         capabilities: Capabilities::default(),
         defaults: Defaults::default(),
         spec: None,
+        triggers: Vec::new(),
         added_at: 0,
     })
 }

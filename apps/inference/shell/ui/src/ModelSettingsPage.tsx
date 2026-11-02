@@ -536,10 +536,25 @@ export function ModelSettingsPage({
   );
   const draftEnabled = speculativeMode === 'draft-simple' || isDraftRole(speculativeMode);
   const adapterOptions = models.filter(
-    (entry) => entry.role === 'adapter' && installedIds.includes(entry.id),
+    (entry) =>
+      entry.role === 'adapter' &&
+      installedIds.includes(entry.id) &&
+      !!entry.fits?.includes(model.id),
   );
   const effectiveDraftModel = settings?.load?.draftModel ?? document?.catalog.load?.draftModel;
-  const effectiveLoraAdapter = settings?.load?.loraAdapter ?? document?.catalog.load?.loraAdapter;
+  const loras = settings?.load?.loras ?? [];
+  /** The weight a LoRA adapter's row shows, empty where the model loads
+   *  without it, and the change of it. */
+  const loraWeight = (id: string) => loras.find((lora) => lora.adapter === id)?.weight ?? 1;
+  const setLora = (id: string, weight: number | undefined) => {
+    const next =
+      weight === undefined
+        ? loras.filter((lora) => lora.adapter !== id)
+        : loras.some((lora) => lora.adapter === id)
+          ? loras.map((lora) => (lora.adapter === id ? { ...lora, weight } : lora))
+          : [...loras, { adapter: id, weight }];
+    set('load', 'loras', next.length ? next : undefined);
+  };
   const languageUnavailable = document?.unavailableSettings['audio.language'];
   const contextShiftUnavailable = document?.unavailableValues['load.contextShift']?.['true'];
   const estimateText =
@@ -778,22 +793,50 @@ export function ModelSettingsPage({
                             </>
                           )}
                       </SettingsCard>
-                      {(adapterOptions.length > 0 || effectiveLoraAdapter) && (
+                      {(adapterOptions.length > 0 || loras.length > 0) && (
                         <>
-                          <SettingsSection>LoRA adapter</SettingsSection>
+                          <SettingsSection>LoRA adapters</SettingsSection>
                           <SettingsCard>
-                            {choice(
-                              'load',
-                              'loraAdapter',
-                              'Adapter',
-                              adapterOptions.map((entry) => ({
-                                value: entry.id,
-                                label: [entry.name, entry.quantization].filter(Boolean).join(' '),
+                            {[
+                              ...adapterOptions.map((entry) => ({
+                                id: entry.id,
+                                label: entry.label,
                               })),
-                              'The model loads with this LoRA adapter applied. The adapter must be made for this model’s architecture.',
-                              false,
-                              'None',
-                            )}
+                              ...loras
+                                .filter(
+                                  (lora) => !adapterOptions.some((e) => e.id === lora.adapter),
+                                )
+                                .map((lora) => ({ id: lora.adapter, label: lora.adapter })),
+                            ].map(({ id, label }) => {
+                              const on = loras.some((lora) => lora.adapter === id);
+                              return (
+                                <InfoRow
+                                  key={id}
+                                  title={label}
+                                  help="How strongly the adapter applies: 1 as it learned, 0 not at all, below 0 against it. Empty: the model loads without it."
+                                  value={
+                                    <SettingsInput
+                                      aria-label={`Weight of ${label}`}
+                                      type="number"
+                                      min={-2}
+                                      max={2}
+                                      step={0.05}
+                                      placeholder="Off"
+                                      disabled={pending}
+                                      value={on ? loraWeight(id) : ''}
+                                      onChange={(event) =>
+                                        setLora(
+                                          id,
+                                          event.target.value === ''
+                                            ? undefined
+                                            : Number(event.target.value),
+                                        )
+                                      }
+                                    />
+                                  }
+                                />
+                              );
+                            })}
                           </SettingsCard>
                         </>
                       )}

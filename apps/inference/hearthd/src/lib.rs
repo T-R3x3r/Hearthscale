@@ -31,6 +31,7 @@ pub mod link;
 pub mod load;
 pub mod local_import;
 pub mod log;
+pub mod loras;
 pub mod managed_python;
 pub mod measurements;
 pub mod memory;
