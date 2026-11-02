@@ -17,8 +17,10 @@ Two workflows: `.github/workflows/deploy.yml` ships the site and the api only
 when it is dispatched by hand — a push to `main` deploys nothing — and
 `.github/workflows/release.yml` builds and publishes a release when a
 `v*.*.*` tag is pushed, or when it is dispatched by hand with a version and
-the share of installs its update reaches first. **Neither runs tests.**
-Nothing is checked automatically; run the commands below yourself.
+the share of installs its update reaches first. Its Windows leg runs on a
+self-hosted runner, which `tools/release/runner.ps1` installs, and waits
+while that runner is offline. **Neither workflow runs tests.** Nothing is
+checked automatically; run the commands below yourself.
 
 ## Code principles
 
@@ -223,7 +225,8 @@ packages/
 tools/         Person-run scripts: release/ (the version stamp, the resources
                staging, the catalogue staging, the Windows package, the mock
                update server, a local release rehearsal, the staged
-               rollout, the check of the engine's time-zone data),
+               rollout, the check of the engine's time-zone data, the
+               setup of the Windows release runner),
                mock-engine.mjs (a stand-in OpenAI-compatible endpoint for the
                failure paths of compaction and of a stream cut short) and
                mock-posthog.mjs (a stand-in for PostHog's capture and query

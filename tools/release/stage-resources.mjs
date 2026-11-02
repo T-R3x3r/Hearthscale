@@ -5,8 +5,8 @@
 //
 //   node tools/release/stage-resources.mjs
 //
-// The programs are copied out of the Cargo target directories, which a
-// release job sets outside the checkout, so no `extraResources` entry can
+// The programs are copied out of the Cargo target directories, which
+// `CARGO_TARGET_DIR` can move anywhere, so no `extraResources` entry can
 // name a fixed source for them.
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
