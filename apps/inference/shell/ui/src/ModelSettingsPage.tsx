@@ -542,7 +542,7 @@ export function ModelSettingsPage({
       !!entry.fits?.includes(model.id),
   );
   const effectiveDraftModel = settings?.load?.draftModel ?? document?.catalog.load?.draftModel;
-  const loras = settings?.load?.loras ?? [];
+  const loras = settings?.load?.loras ?? document?.catalog.load?.loras ?? [];
   /** The weight a LoRA adapter's row shows, empty where the model loads
    *  without it, and the change of it. */
   const loraWeight = (id: string) => loras.find((lora) => lora.adapter === id)?.weight ?? 1;
@@ -553,7 +553,7 @@ export function ModelSettingsPage({
         : loras.some((lora) => lora.adapter === id)
           ? loras.map((lora) => (lora.adapter === id ? { ...lora, weight } : lora))
           : [...loras, { adapter: id, weight }];
-    set('load', 'loras', next.length ? next : undefined);
+    set('load', 'loras', next.length || document?.catalog.load?.loras?.length ? next : undefined);
   };
   const languageUnavailable = document?.unavailableSettings['audio.language'];
   const contextShiftUnavailable = document?.unavailableValues['load.contextShift']?.['true'];
