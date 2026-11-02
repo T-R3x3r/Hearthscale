@@ -590,7 +590,8 @@ export interface HubCandidate {
   /** The task the model serves, as `CatalogRole` names it. */
   role: string;
   format: string;
-  /** For an adapter, the installed models it fits, by id. */
+  /** For an adapter, the installed models it fits: by model id where a
+   *  Server answers, by card id where the platform answers. */
   fits?: string[];
   /** Why the file cannot be pulled, in the Server's words. */
   reason?: string;
