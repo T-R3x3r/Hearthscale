@@ -1720,7 +1720,8 @@ button.site-glass-link:disabled {
   pointer-events: none;
 }
 
-.docs-drawer-close {
+.docs-drawer-close,
+.docs-scrim {
   display: none;
 }
 
@@ -2391,6 +2392,10 @@ button.site-glass-link:disabled {
     background: rgba(0, 0, 0, 0.45);
   }
 
+  .docs[data-drawer='true'] .docs-scrim {
+    display: block;
+  }
+
   .docs-article {
     padding: 24px 16px 48px;
   }
@@ -2548,6 +2553,10 @@ button.site-glass-link:disabled {
     background: none;
     color: var(--text);
     cursor: pointer;
+  }
+  .site-nav[data-open='true'] .site-nav-menu-open,
+  .site-nav:not([data-open='true']) .site-nav-menu-close {
+    display: none;
   }
   .site-nav-sheet {
     display: grid;

@@ -33,6 +33,7 @@ import {
 } from '@hearthscale/ui';
 import { markdownTwin } from '@hearthscale/ui/docs';
 import { pages, pictures, roots } from 'virtual:hearthscale-docs';
+import { setDrawer } from '../menus.ts';
 import { pictureSet } from '../pictures.ts';
 import type { DocsNode, DocsPage, DocsRoot } from './model.ts';
 
@@ -117,7 +118,6 @@ export function Docs({
 }) {
   const [current, setCurrent] = useState<DocsPage>(() => docsPageAt(path) ?? roots[0]!.pages[0]!);
   const [query, setQuery] = useState('');
-  const [drawer, setDrawer] = useState(false);
   const [folded, setFolded] = useState(false);
   const [searching, setSearching] = useState(false);
   const root = rootOf(current);
@@ -220,15 +220,9 @@ export function Docs({
   const home = root.pages[0]!;
 
   return (
-    <div
-      ref={shell}
-      className="docs"
-      data-drawer={drawer}
-      data-folded={folded}
-      data-hovered={folded && hover.hovered}
-    >
+    <div ref={shell} className="docs" data-folded={folded} data-hovered={folded && hover.hovered}>
       <div className="docs-topbar">
-        <IconButton size="sm" aria-label="Open the chapters" onClick={() => setDrawer(true)}>
+        <IconButton size="sm" className="docs-drawer-open" aria-label="Open the chapters">
           <DocsIcon name="align-left" size={15} />
         </IconButton>
         <a href="/" className="docs-brand" aria-label="Hearthscale">
@@ -238,7 +232,7 @@ export function Docs({
           <SearchGlyph size={15} />
         </IconButton>
       </div>
-      {drawer && <div className="docs-scrim" onClick={() => setDrawer(false)} />}
+      <div className="docs-scrim" />
       <div className="docs-side" aria-hidden="true">
         <div className="site-field docs-field">
           <div className="site-tint" />
@@ -260,12 +254,7 @@ export function Docs({
               >
                 {folded ? <SideWideGlyph size={22} /> : <SideNarrowGlyph size={22} />}
               </IconButton>
-              <IconButton
-                size="sm"
-                className="docs-drawer-close"
-                aria-label="Close the chapters"
-                onClick={() => setDrawer(false)}
-              >
+              <IconButton size="sm" className="docs-drawer-close" aria-label="Close the chapters">
                 <CloseGlyph size={14} />
               </IconButton>
             </div>

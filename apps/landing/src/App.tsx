@@ -289,7 +289,7 @@ function useInk(nav: RefObject<HTMLElement | null>, scheme: Scheme): { nav: Ink;
 }
 
 /** The nav. On a narrow screen the links and the account sit in a sheet
- *  a menu button opens; Escape or a press outside closes it. */
+ *  under a menu button; `menus.ts` opens and closes it. */
 function Nav({
   page,
   joined,
@@ -301,20 +301,6 @@ function Nav({
   ink: { nav: Ink; bar: Ink };
   bar: RefObject<HTMLElement | null>;
 }) {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    const close = () => setOpen(false);
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
-    };
-    document.addEventListener('click', close);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('click', close);
-      document.removeEventListener('keydown', onKey);
-    };
-  }, [open]);
   return (
     <header
       ref={bar}
@@ -322,8 +308,6 @@ function Nav({
       data-ink={ink.nav ?? undefined}
       data-bar-ink={ink.bar ?? undefined}
       data-joined={joined}
-      data-open={open}
-      onClick={(e) => e.stopPropagation()}
     >
       <div className="site-nav-bar">
         <a href="/" className="site-nav-brand" aria-label="Hearthscale">
@@ -332,11 +316,11 @@ function Nav({
         <button
           type="button"
           className="site-nav-menu"
-          aria-label={open ? 'Close the menu' : 'Open the menu'}
-          aria-expanded={open}
-          onClick={() => setOpen((o) => !o)}
+          aria-label="Open the menu"
+          aria-expanded={false}
         >
-          {open ? <CloseGlyph size={16} /> : <MenuGlyph size={18} />}
+          <MenuGlyph size={18} className="site-nav-menu-open" />
+          <CloseGlyph size={16} className="site-nav-menu-close" />
         </button>
         <div className="site-nav-sheet">
           <div className="site-nav-sheet-box">

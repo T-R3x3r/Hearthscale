@@ -1,5 +1,6 @@
 import '@hearthscale/ui/ui.css';
 import './site.css';
+import { startMenus } from './menus.ts';
 import { reveal } from './reveal.ts';
 
 /** Marks on the root whether the page has scrolled past its top, where the
@@ -13,6 +14,7 @@ function markScrolled(): void {
 }
 markScrolled();
 addEventListener('scroll', markScrolled, { passive: true });
+startMenus();
 
 /** Resolves once the page has loaded: its pictures and fonts are in. */
 function loaded(): Promise<void> {
