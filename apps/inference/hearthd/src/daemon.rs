@@ -160,8 +160,6 @@ pub async fn start() -> Result<Daemon> {
     let endpoint = iroh_srv::bind(key).await?;
     tracing::info!("endpoint id: {}", endpoint.id());
 
-    // The local plane carries the bound endpoint, which reads the models
-    // of the account's other Servers as this Server.
     let router = server::router(state.clone());
     let cors = CorsLayer::new()
         .allow_origin(AllowOrigin::list([

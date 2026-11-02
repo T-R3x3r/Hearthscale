@@ -574,7 +574,7 @@ pub async fn record(
         },
         max_context_length: None,
         params: None,
-        // The repository's tasks describe the model an adapter adapts.
+        // An adapter repository's tasks describe its base model.
         capabilities: if role == "adapter" {
             Capabilities::default()
         } else {
@@ -599,7 +599,6 @@ pub async fn record(
     })
 }
 
-/// The trigger words a repository's card states for the adapter it holds.
 fn triggers(card: &serde_json::Value) -> Vec<String> {
     let words = &card["instance_prompt"];
     words
@@ -613,8 +612,6 @@ fn triggers(card: &serde_json::Value) -> Vec<String> {
         .collect()
 }
 
-/// The installed language models of the architecture a language model's
-/// adapter states, by id.
 fn speaking(architecture: &str, installed: &[ModelRecord]) -> Vec<String> {
     installed
         .iter()
@@ -628,7 +625,6 @@ fn speaking(architecture: &str, installed: &[ModelRecord]) -> Vec<String> {
         .collect()
 }
 
-/// The installed image models an adapter's changes fit, by id.
 fn fitting(changes: &[(u64, u64)], installed: &[ModelRecord]) -> Vec<String> {
     installed
         .iter()
@@ -983,8 +979,7 @@ fn engine_of(
     // NeMo's converter names a speech recognition GGUF's architecture
     // `asr`, and a speaker diarization GGUF's `sortformer`.
     let architecture = architecture(metadata);
-    // A safetensors file's header tells an adapter from a model; a GGUF
-    // beside an image model's weights is told by its name.
+    // A safetensors adapter is told by its header, a GGUF one by its name.
     let companion_role = COMPANION_ROLES.iter().any(|role| suits(role, &name));
     let companion = companion_role
         || ["lora", "mmproj"]
@@ -1426,8 +1421,6 @@ struct Assets<'a> {
     members: Vec<(&'a Entry, &'static str)>,
     missing: Vec<&'static str>,
     offers: Vec<&'static str>,
-    /// The layers the file changes, where it holds an image model's
-    /// adapter rather than a model.
     adapter: Option<crate::loras::Changes>,
 }
 
@@ -1544,14 +1537,11 @@ async fn assets<'a>(
     assets_with_family(named, entries, engine, repo, family)
 }
 
-/// What an image runtime's weights file holds.
 enum Layout {
     Model(&'static crate::image_families::Family),
     Adapter(crate::loras::Changes),
 }
 
-/// The layout of a safetensors header, read from its start: an adapter's
-/// changes where it holds an adapter, else its model's family.
 fn layout_of_safetensors(bytes: &[u8]) -> Result<Layout> {
     match crate::loras::of_safetensors(bytes)? {
         Some(changes) => Ok(Layout::Adapter(changes)),
@@ -2493,7 +2483,6 @@ pub struct Candidate {
     pub projector_options: Vec<ProjectorOption>,
     pub role: String,
     pub format: String,
-    /// For an adapter, the installed models it fits, by id.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fits: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]

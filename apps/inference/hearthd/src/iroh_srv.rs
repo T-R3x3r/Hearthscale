@@ -1,20 +1,7 @@
 //! The iroh transport: the identical contract router served over iroh.
-//! Each accepted bi-stream carries one HTTP/1.1 connection. A peer is let
-//! in when it holds a standing grant or is a device of this Server's
-//! account (`link::standing`), which writes no grant and leaves no knock.
-//! Any other peer is refused the moment it dials and its knock is
-//! recorded; the knock raises its request for whichever surface answers it
-//! when it becomes pending, and the peer connects on its next dial after
-//! the grant is written. While this Server is linked, a dial raises its
-//! request only once a read of the directory that began after the dial
-//! finds the peer off the account; where that read fails, the request
-//! joins the list and raises nothing. A dial of a former account peer
-//! (`link::Account::listed_before`) is refused with no knock at all. A
-//! peer that connects on `KNOCK_ALPN` asks again under the name
-//! it sends on one unidirectional stream: its knock becomes pending and
-//! raises its request, at most once per `ASK_SPACING`, a refusal at most
-//! once per `RESET_SPACING`, and the connection closes. Each stream of an
-//! admitted connection checks again that the peer is allowed.
+//! Each accepted bi-stream carries one HTTP/1.1 connection. Only a peer
+//! with a standing grant or on the account is let in, and each stream
+//! checks that again; any other dial is refused and leaves a knock.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -40,20 +27,15 @@ use crate::link::{self, Standing};
 use crate::state::SharedState;
 use crate::{grants, knocks, paths};
 
-/// The least time between two requests one peer raises by asking again.
 const ASK_SPACING: Duration = Duration::from_secs(30);
 
-/// The least time between two asks of one peer that each make its refusal
-/// pending again.
+/// The least time between two asks that each reopen a peer's refusal.
 const RESET_SPACING: Duration = Duration::from_secs(600);
 
-/// How long an asking peer has to send its computer's name.
 const NAME_WITHIN: Duration = Duration::from_secs(2);
 
-/// The most bytes of an asking peer's name that are read.
 const NAME_BYTES: usize = 256;
 
-/// The most characters of an asking peer's name that are kept.
 const NAME_CHARS: usize = 64;
 
 /// The device keypair, created on first run. The public half is the
@@ -146,21 +128,15 @@ pub async fn serve(endpoint: Endpoint, router: Router, state: SharedState) {
     }
 }
 
-/// When each peer's asks last counted, which spaces the requests they
-/// raise.
 #[derive(Default)]
 pub struct Asks(std::sync::Mutex<HashMap<String, Asked>>);
 
 struct Asked {
     counted: Instant,
-    /// When an ask of the peer last made its refusal pending again.
     reset: Option<Instant>,
 }
 
 impl Asks {
-    /// Whether a peer's ask counts now, recorded where it does: no ask of
-    /// the peer counted within `ASK_SPACING` and, for a refused peer, none
-    /// made a refusal pending again within `RESET_SPACING`.
     fn counts(&self, peer: &str, refused: bool) -> bool {
         let mut asks = self.0.lock().unwrap();
         asks.retain(|_, asked| {
@@ -191,8 +167,6 @@ async fn serve_connection(conn: Connection, router: Router, state: SharedState) 
     let dial = Instant::now();
     let remote = conn.remote_id();
     let peer = remote.to_string();
-    // None for a granted peer; else whether the peer is off the account,
-    // and whether that is confirmed.
     let off = if grants::is_granted(&remote) {
         None
     } else {
@@ -284,12 +258,6 @@ async fn serve_connection(conn: Connection, router: Router, state: SharedState) 
     tracing::info!("peer {remote} disconnected");
 }
 
-/// Raises the request of a knock that became pending: at once where the
-/// peer is confirmed off the account, else once a read of the directory
-/// that began after the dial says so. A peer that read finds on the
-/// account loses its record instead. Where that read fails while this
-/// Server stays linked, the request of an `ask` is raised and that of a
-/// dial only joins the list.
 fn raise(state: &SharedState, knock: Knock, dial: Instant, confirmed: bool, ask: bool) {
     if confirmed {
         state.events.local(LocalEvent::PeerKnock { knock });
@@ -319,10 +287,6 @@ fn raise(state: &SharedState, knock: Knock, dial: Instant, confirmed: bool, ask:
     });
 }
 
-/// The name an asking peer sends for its computer on one unidirectional
-/// stream, read from its first `NAME_BYTES` bytes: Unicode letters and
-/// digits, spaces and `-_.'()` alone, each run of spaces one, cut to
-/// `NAME_CHARS` characters; none when it sends none within `NAME_WITHIN`.
 async fn name_of(conn: &Connection) -> Option<String> {
     let read = async {
         let mut stream = conn.accept_uni().await.ok()?;

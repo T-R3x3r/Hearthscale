@@ -92,7 +92,6 @@ pub async fn run(command: Option<Command>, json: bool) -> Result<()> {
 pub struct Computer {
     pub id: String,
     connected_at: Option<u64>,
-    /// Connected as a device of the Server's account.
     account: bool,
     pub allowed: bool,
     knock: Option<Knock>,

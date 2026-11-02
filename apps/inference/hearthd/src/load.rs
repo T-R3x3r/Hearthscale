@@ -158,7 +158,6 @@ pub struct LoadConfig {
     pub draft_min_tokens: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub draft_gpu_layers: Option<u32>,
-    /// The LoRA adapters the model loads with, each with its weight.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub loras: Option<Vec<crate::loras::Applied>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -687,10 +686,8 @@ fn draft_model_path(
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 
-/// The weights files of the LoRA adapters a config names, in its order,
-/// each a present adapter that fits the model. The engine reads the list
-/// split at commas; the weights reach it with each request, since its
-/// weighted list takes no path with a drive's colon.
+/// llama.cpp splits `--lora` at commas; the weights go with each request,
+/// as its `FILE:SCALE` form breaks on a drive's colon.
 fn lora_paths(
     config: &LoadConfig,
     model: &ModelRecord,

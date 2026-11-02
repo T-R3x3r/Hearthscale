@@ -16,8 +16,7 @@ pub const LOOPBACK_PORT: u16 = 7283;
 /// ALPN for the identical protocol served over iroh streams.
 pub const IROH_ALPN: &[u8] = b"hearthscale/contract/5";
 
-/// ALPN of a peer that asks again to be let in: the Server raises its
-/// request and closes the connection, which carries nothing else.
+/// A peer asking again to be let in; the connection carries nothing else.
 pub const KNOCK_ALPN: &[u8] = b"hearthscale/knock/1";
 
 /// `POST /v1/audio/transcriptions/streams` opens a transcription stream on
@@ -332,11 +331,10 @@ pub struct CatalogModel {
     pub memory: Option<MemoryPlan>,
     /// The kinds of media job the model runs, by kind.
     pub jobs: std::collections::BTreeMap<String, JobSpec>,
-    /// For a present adapter, the present models it fits, by id.
+    /// Adapters only: the ids of the present models it fits.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub fits: Vec<String>,
-    /// For an adapter, the words a prompt holds to bring out what it
-    /// learned.
+    /// Adapters only: the trigger words a prompt holds.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub triggers: Vec<String>,
 }

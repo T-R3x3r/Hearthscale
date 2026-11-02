@@ -280,8 +280,6 @@ pub fn defaults<'a>(
     }
 }
 
-/// A field that names another model of the Server, by its id; on the
-/// app's side, the id of its card.
 pub fn model(description: &str) -> Value {
     json!({
         "type": "string",

@@ -915,8 +915,7 @@ async fn chat(
         Ok(lease) => lease,
         Err(e) => return refuse(e),
     };
-    // The engine holds the LoRA adapters the model loaded with in their
-    // order and takes their weights with each request, by that order.
+    // llama.cpp takes each request's adapter weights by the order of the load.
     let loras = state.loaded_loras(&model);
     if !loras.is_empty() {
         req.as_object_mut()
@@ -2441,11 +2440,7 @@ async fn local_hf_token(Json(body): Json<HfToken>) -> Response {
     }
 }
 
-/// Who uses this engine: this machine's platform, every granted peer and
-/// every peer connected as a device of the account, each with the models
-/// it asked for that are resident now, by label. A grant that has asked
-/// for nothing is a row all the same, because it is the row its revoke
-/// sits on; an account peer, with its name on the account, has no revoke.
+/// A grant that asked for nothing still has a row: its revoke sits on it.
 async fn local_surfaces(State(state): State<SharedState>) -> Response {
     let resident = state.resident_ids().await;
     let models = state.models();
@@ -2610,8 +2605,6 @@ async fn local_revoke(State(state): State<SharedState>, Json(g): Json<GrantRef>)
     }
 }
 
-/// A computer connected over iroh now, since when, in Unix seconds, and
-/// whether it is a device of this Server's account.
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Connection {
@@ -2644,12 +2637,6 @@ async fn local_quit(State(state): State<SharedState>) -> Response {
     StatusCode::NO_CONTENT.into_response()
 }
 
-/// Whether this computer is linked to an account, the page a link in
-/// progress waits to be approved at, the account service the Server uses,
-/// the platform that approved its link as a companion (none for a link
-/// approved in the browser), whether a companion link waits, and the
-/// Server's key's signature over `hearthscale-local:<challenge>` where the
-/// request named a challenge.
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Account {
     pub linked: bool,
@@ -2701,9 +2688,6 @@ pub struct LinkPage {
     pub url: String,
 }
 
-/// Starts a link a person approves in the browser, whose page opens there
-/// and lands in `linking`. A link already waiting at its page opens it
-/// again; a companion link that waits ends.
 async fn local_link(State(state): State<SharedState>) -> Response {
     match crate::link::in_browser(&state).await {
         Ok(Some(url)) => Json(LinkPage { url }).into_response(),
@@ -2712,24 +2696,17 @@ async fn local_link(State(state): State<SharedState>) -> Response {
     }
 }
 
-/// The platform of this computer, which approves a companion link.
 #[derive(serde::Deserialize)]
 struct Partner {
     partner: String,
 }
 
-/// A link the platform of this computer approves.
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CompanionLink {
     pub link_id: String,
 }
 
-/// Starts a link that names the platform of this computer, by its
-/// endpoint id, as the partner that approves it, and answers its id; a
-/// companion link of that partner already waiting answers its own. A
-/// Server linked with no partner or another one stays linked with its
-/// token until the link completes; one linked with this partner refuses.
 async fn local_link_companion(
     State(state): State<SharedState>,
     Json(body): Json<Partner>,
@@ -2758,14 +2735,11 @@ async fn local_link_companion(
     }
 }
 
-/// Ends the companion link that waits, if one does.
 async fn local_link_companion_end(State(state): State<SharedState>) -> Response {
     crate::link::end_companion(&state).await;
     StatusCode::NO_CONTENT.into_response()
 }
 
-/// The link of this computer's platform to approve, and the endpoint id
-/// that link joins.
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Joining {
@@ -2773,8 +2747,6 @@ struct Joining {
     endpoint_id: String,
 }
 
-/// Approves the companion link of this computer's platform with this
-/// Server's token and key; a refusal carries the account service's status.
 async fn local_link_approve(
     State(state): State<SharedState>,
     Json(link): Json<Joining>,
@@ -2803,8 +2775,6 @@ async fn local_link_approve(
     }
 }
 
-/// Unlinks this Server; where the account service could not remove its
-/// row, the Server stays linked and answers why.
 async fn local_unlink(State(state): State<SharedState>) -> Response {
     match crate::link::unlink(&state).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
@@ -2812,8 +2782,6 @@ async fn local_unlink(State(state): State<SharedState>) -> Response {
     }
 }
 
-/// `?kept=1` answers the directory as last read instead of reading the
-/// account service again.
 #[derive(serde::Deserialize)]
 struct DirectoryQuery {
     kept: Option<u8>,

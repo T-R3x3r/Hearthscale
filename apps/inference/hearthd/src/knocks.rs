@@ -1,12 +1,6 @@
-//! Knocks: the ungranted peers that dialled this device, recorded in
-//! `knocks.json` beside the grants. Nothing is granted by itself; the one
-//! answer to one knock writes the standing grant or records the refusal,
-//! and the peer connects on its next dial. A knock becomes pending at a
-//! peer's first dial, at its first dial after its grant was revoked, and
-//! when the peer asks again over `KNOCK_ALPN`, which a refusal does not
-//! stop. A peer let in by the account has no record. Past `KEPT` records,
-//! the pending record seen longest ago goes, until `KEPT` remain or no
-//! other pending record does; approvals and refusals always stay.
+//! Knocks: the ungranted peers that dialled this device, kept in
+//! `knocks.json` beside the grants. Nothing is granted by itself, and
+//! only pending records give way past `KEPT`.
 
 use std::sync::Mutex;
 
@@ -15,7 +9,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::paths;
 
-/// The most records the file keeps.
 const KEPT: usize = 50;
 
 /// Held across every read, change and write of the file.
@@ -25,7 +18,6 @@ static FILE: Mutex<()> = Mutex::new(());
 #[serde(rename_all = "camelCase")]
 pub struct Knock {
     pub endpoint_id: String,
-    /// The name the peer gave its computer when it last asked again.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     /// Unix seconds.
@@ -49,10 +41,7 @@ fn read() -> Vec<Knock> {
         .unwrap_or_default()
 }
 
-/// Changes a peer's record, made pending at its first change, where
-/// `edit`, which learns whether the record is new, answers true, and
-/// answers the record as it then stands; none where `edit` changed
-/// nothing.
+/// `edit` learns whether the record is new and answers whether it changed it.
 fn change(endpoint_id: &str, edit: impl FnOnce(&mut Knock, bool) -> bool) -> Result<Option<Knock>> {
     let _file = FILE.lock().unwrap();
     let mut knocks = read();
@@ -89,9 +78,6 @@ fn change(endpoint_id: &str, edit: impl FnOnce(&mut Knock, bool) -> bool) -> Res
     Ok(Some(knock))
 }
 
-/// Records one dial from an ungranted peer and answers its record, with
-/// whether the dial made it pending: the peer's first dial, or its first
-/// since the approval it held was revoked. A refusal stands.
 pub fn record(endpoint_id: &str) -> Result<(Knock, bool)> {
     let mut raised = false;
     let knock = change(endpoint_id, |knock, new| {
@@ -106,10 +92,6 @@ pub fn record(endpoint_id: &str) -> Result<(Knock, bool)> {
     Ok((knock.expect("a dial changes the record"), raised))
 }
 
-/// A peer that asks again, with the name it gave its computer: its knock
-/// is pending, a refusal included, where `counts`, which reads the record
-/// as it stands, lets the ask count. Answers the pending record; none
-/// where the ask did not count.
 pub fn ask(
     endpoint_id: &str,
     name: Option<String>,
@@ -141,7 +123,6 @@ pub fn answer(endpoint_id: &str, approve: bool) -> Result<Knock> {
     Ok(knock.expect("an answer changes the record"))
 }
 
-/// Removes a peer's record, where it has one.
 pub fn forget(endpoint_id: &str) -> Result<()> {
     let _file = FILE.lock().unwrap();
     let mut knocks = read();

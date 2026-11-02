@@ -221,10 +221,7 @@ pub struct AppState {
     pub folder: crate::models_folder::Folder,
     /// The device keypair; account linking signs with it.
     pub key: iroh::SecretKey,
-    /// The link to an account in flight, and the account's directory.
     pub account: crate::link::Account,
-    /// When each peer's asks to be let in last counted, which spaces the
-    /// requests they raise.
     pub asks: crate::iroh_srv::Asks,
 }
 
@@ -248,7 +245,6 @@ pub enum Ended {
     Failed(String),
 }
 
-/// One allowed peer's live connections.
 pub struct PeerLink {
     /// Unix seconds the peer connected.
     pub since: u64,
@@ -282,7 +278,6 @@ pub enum Admission {
     Wait(String),
 }
 
-/// Whether a load config names the adapter among its LoRA adapters.
 fn uses_lora(config: &LoadConfig, adapter: &str) -> bool {
     config
         .loras
@@ -386,8 +381,6 @@ fn last_loads(models: &[ModelRecord]) -> HashMap<String, (f64, u64)> {
     loads
 }
 
-/// What a load's plan weighs of the model itself and the LoRA adapters
-/// its config names under that config.
 fn shape(model: &ModelRecord, config: &LoadConfig, library: &[ModelRecord]) -> crate::fit::Load {
     let adapters_bytes: u64 = config
         .loras
@@ -3079,7 +3072,6 @@ impl AppState {
         Ok(lease)
     }
 
-    /// The LoRA adapters a resident model loaded with, in their order.
     pub fn loaded_loras(&self, id: &str) -> Vec<crate::loras::Applied> {
         self.runtime
             .lock()

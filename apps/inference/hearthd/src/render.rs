@@ -417,7 +417,6 @@ pub struct ImageInput {
     pub vae_tiling: bool,
     /// The runtime's model arguments, by key.
     pub model_args: std::collections::BTreeMap<String, String>,
-    /// The adapters the model draws with.
     pub loras: Vec<crate::sd::Adapter>,
 }
 

@@ -44,8 +44,6 @@ async fn show() -> Result<()> {
     let listing: Listing = get("/local/directory").await?;
     println!("Linked to {}.", listing.account.name);
     println!();
-    // A computer is a pair of partners, named by the lower of the two
-    // endpoint ids, or a device with no partner alone.
     let computer = |device: &DirectoryDevice| -> String {
         match &device.partner {
             Some(partner) if *partner < device.endpoint_id => partner.clone(),

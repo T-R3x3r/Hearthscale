@@ -2,24 +2,9 @@
 //! it. The device proves key possession by signing the link nonce; the
 //! resulting token is directory-scoped and lives beside the device key.
 //!
-//! A link is approved in a browser, or by the other program of this
-//! computer, the platform, which the link names as its partner and which
-//! approves it with its own token and a signature of its key
-//! (`approve-device`): a companion link opens no page. The account service
-//! then records the two programs as partners, and the token record keeps
-//! the partner. A Server linked with no partner or with another one takes
-//! a companion link all the same, and keeps its token until that link
-//! completes and replaces it.
-//!
-//! While linked, the Server reads the account's directory every five
-//! minutes and keeps the latest answer, in memory and in `directory.json`
-//! with the SHA-256 of the token it was read with, so a Server that starts
-//! with no internet keeps it. A kept directory counts only while that hash
-//! is the current token's: every device on it is let in over iroh with no
-//! grant, and after each read the connections of peers neither granted nor
-//! on it close. An endpoint id that leaves the kept directory, by a read
-//! that no longer lists it or by an unlink or a 401, is a former account
-//! peer for `FORMER`.
+//! A kept directory counts only while it was read with the current token,
+//! whose SHA-256 it keeps: its devices are let in over iroh with no grant.
+//! An endpoint id that leaves it is refused with no knock for `FORMER`.
 
 use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
@@ -40,21 +25,14 @@ use crate::state::SharedState;
 /// The account service, unless `HEARTHSCALE_API` names a local one.
 const API: &str = "https://hearthscale.com";
 
-/// How often a linked Server reads its directory.
 const HEARTBEAT: Duration = Duration::from_secs(300);
 
-/// The least time between two reads of the directory that a peer missing
-/// from the kept one starts.
 const REREAD: Duration = Duration::from_secs(10);
 
-/// How long a read of the directory waits for the service.
 const DIRECTORY_ANSWER: Duration = Duration::from_secs(10);
 
-/// How long another Server of the account has to answer its models.
 const MODELS_ANSWER: Duration = Duration::from_secs(5);
 
-/// How long an endpoint id that left the kept directory stays a former
-/// account peer.
 const FORMER: Duration = Duration::from_secs(600);
 
 pub fn api_base() -> String {
@@ -69,13 +47,10 @@ fn directory_file() -> std::path::PathBuf {
     paths::data_dir().join("directory.json")
 }
 
-/// The lowercase hex SHA-256 of a token, which a kept directory carries
-/// in place of the token it was read with.
 fn digest(token: &str) -> String {
     hex::encode(Sha256::digest(token.as_bytes()))
 }
 
-/// The kept directory as `directory.json` holds it.
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct KeptDirectory {
@@ -92,8 +67,6 @@ pub struct StoredToken {
     /// events, once the directory has named it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub account_id: Option<String>,
-    /// The endpoint id of the platform that approved the link as a
-    /// companion; none for a link approved in the browser.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub partner: Option<String>,
 }
@@ -140,14 +113,10 @@ pub struct DirectoryDevice {
     pub name: String,
     #[serde(rename = "self")]
     pub is_self: bool,
-    /// The endpoint id of the other program of the device's computer, where
-    /// the two are partners on the account.
+    /// The other program of the same computer, where the two are partners.
     pub partner: Option<String>,
 }
 
-/// The directory as `GET /local/directory` answers it: each Server of the
-/// account with whether it answered and the models it serves, and each
-/// platform with whether it is connected to this Server.
 #[derive(Serialize, Deserialize)]
 pub struct Listing {
     pub account: DirectoryAccount,
@@ -158,21 +127,15 @@ pub struct Listing {
 pub struct ListedDevice {
     #[serde(flatten)]
     pub device: DirectoryDevice,
-    /// On an `inference` device, whether it answered its models over iroh;
-    /// this Server always does.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub online: Option<bool>,
-    /// On a `platform` device, whether it holds a connection to this Server
-    /// now.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connected: Option<bool>,
-    /// On an `inference` device, the models it serves; null where it did
-    /// not answer.
+    /// Null where the Server did not answer.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub models: Option<Option<Vec<ServedModel>>>,
 }
 
-/// A model a Server of the account serves.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct ServedModel {
     pub id: String,
@@ -180,73 +143,50 @@ pub struct ServedModel {
     pub identity: ModelIdentity,
 }
 
-/// Who approves a link that waits.
 enum Approver {
-    /// A person, at this page.
     Browser(String),
-    /// The platform of this computer, by its endpoint id.
     Partner(String),
 }
 
-/// A link waiting for its approval, and the task that polls it.
 struct Waiting {
     link_id: String,
     approver: Approver,
     poll: tokio::task::AbortHandle,
 }
 
-/// What asking for a companion link found.
 pub enum Companion {
-    /// Linked already, with this partner.
     Linked,
-    /// A link waits for its approval in the browser, which a companion
-    /// link does not end.
     BrowserWaits,
-    /// The id of the companion link that waits.
     Waits(String),
 }
 
-/// What the account service answered an approval of a companion link.
 pub enum Approval {
     Approved,
     NotLinked,
     Refused { status: u16, words: String },
 }
 
-/// Where a peer that is neither granted nor kept on the account stands.
 pub enum Standing {
     OnAccount,
-    /// Off the account; `confirmed` where this Server is not linked or a
-    /// read of the directory that began after the dial says so.
+    /// `confirmed`: not linked, or a directory read begun after the dial says so.
     Off {
         confirmed: bool,
     },
 }
 
-/// The account side of the daemon's state.
 #[derive(Default)]
 pub struct Account {
-    /// The latest directory, with the SHA-256 of the token it was read
-    /// with; `directory.json` holds the same.
+    /// The token's SHA-256, and the directory read with it.
     kept: std::sync::Mutex<Option<(String, Directory)>>,
-    /// When the latest read of the directory began.
     read_at: std::sync::Mutex<Option<Instant>>,
-    /// When the latest read of the directory that answered began.
     answered_at: std::sync::Mutex<Option<Instant>>,
-    /// Serialises the reads a peer missing from the kept directory starts.
     rereads: tokio::sync::Mutex<()>,
-    /// The link in flight.
     linking: std::sync::Mutex<Option<Waiting>>,
-    /// Serialises the starts of links.
     starts: tokio::sync::Mutex<()>,
-    /// The endpoint ids that left the kept directory, each with when it
-    /// left.
     former: std::sync::Mutex<HashMap<String, Instant>>,
 }
 
 impl Account {
-    /// The account side as the Server starts: the directory `directory.json`
-    /// kept, where it reads.
     pub fn load() -> Self {
         let kept = std::fs::read_to_string(directory_file())
             .ok()
@@ -258,7 +198,6 @@ impl Account {
         }
     }
 
-    /// The page a link in flight is approved at.
     pub fn approval_page(&self) -> Option<String> {
         match &*self.linking.lock().unwrap() {
             Some(Waiting {
@@ -269,7 +208,6 @@ impl Account {
         }
     }
 
-    /// Whether a companion link waits for its approval.
     pub fn companion_waits(&self) -> bool {
         matches!(
             &*self.linking.lock().unwrap(),
@@ -280,7 +218,6 @@ impl Account {
         )
     }
 
-    /// Whether an endpoint id left the kept directory within `FORMER`.
     pub fn listed_before(&self, endpoint_id: &str) -> bool {
         self.former
             .lock()
@@ -289,8 +226,6 @@ impl Account {
             .is_some_and(|left| left.elapsed() < FORMER)
     }
 
-    /// Makes former account peers of the endpoint ids of `left` that
-    /// `listed` does not hold, and no longer of those it holds.
     fn left(&self, left: &Directory, listed: Option<&Directory>) {
         let now = Instant::now();
         let listed: HashSet<&str> = listed
@@ -311,8 +246,6 @@ impl Account {
         }
     }
 
-    /// The device of an endpoint id on the kept directory, where it was
-    /// read with the token this Server holds now.
     pub fn device(&self, endpoint_id: &str) -> Option<DirectoryDevice> {
         let hash = digest(&stored_token()?.token);
         let kept = self.kept.lock().unwrap();
@@ -327,8 +260,6 @@ impl Account {
             .cloned()
     }
 
-    /// The kept directory, where it was read with the token this Server
-    /// holds now.
     fn current(&self) -> Option<Directory> {
         let hash = digest(&stored_token()?.token);
         let kept = self.kept.lock().unwrap();
@@ -340,8 +271,6 @@ impl Account {
         self.device(endpoint_id).is_some()
     }
 
-    /// Whether a read of the directory that began at or after `at` has
-    /// answered.
     fn answered_since(&self, at: Instant) -> bool {
         self.answered_at
             .lock()
@@ -349,7 +278,6 @@ impl Account {
             .is_some_and(|answered| answered >= at)
     }
 
-    /// How long until `REREAD` lets another read begin.
     fn until_reread(&self) -> Duration {
         self.read_at
             .lock()
@@ -359,10 +287,6 @@ impl Account {
     }
 }
 
-/// Starts a link a person approves at a page this opens in the browser,
-/// and answers the page; none where this Server is linked. A link that
-/// waits in the browser opens its page again; a companion link that waits
-/// ends.
 pub async fn in_browser(state: &SharedState) -> Result<Option<String>> {
     let _turn = state.account.starts.lock().await;
     if stored_token().is_some() {
@@ -384,11 +308,8 @@ pub async fn in_browser(state: &SharedState) -> Result<Option<String>> {
     Ok(Some(page))
 }
 
-/// Starts a link the platform of this computer, `partner`, approves, and
-/// answers its id; none where this Server is linked with that partner. A
-/// Server linked with no partner or another one keeps its token until the
-/// link completes. A companion link of the same partner that waits is
-/// answered as it is; one of another partner ends.
+/// A Server linked with no partner or another keeps its token until the
+/// companion link completes.
 pub async fn as_companion(state: &SharedState, partner: &str) -> Result<Companion> {
     let _turn = state.account.starts.lock().await;
     if stored_token().is_some_and(|stored| stored.partner.as_deref() == Some(partner)) {
@@ -418,16 +339,13 @@ pub async fn as_companion(state: &SharedState, partner: &str) -> Result<Companio
     Ok(Companion::Waits(link_id))
 }
 
-/// Ends the link that waits, if one does: its poll stops, and the account
-/// service lets it expire.
+/// The account service lets an abandoned link expire.
 fn end_waiting(state: &SharedState) {
     if let Some(waiting) = state.account.linking.lock().unwrap().take() {
         waiting.poll.abort();
     }
 }
 
-/// Ends the companion link that waits, if one does; a link that waits in
-/// the browser stays.
 pub async fn end_companion(state: &SharedState) {
     let _turn = state.account.starts.lock().await;
     if state.account.companion_waits() {
@@ -435,9 +353,7 @@ pub async fn end_companion(state: &SharedState) {
     }
 }
 
-/// The signature of this Server's key over `hearthscale-local:<challenge>`,
-/// in base64, which proves to a program on loopback that it reached this
-/// Server; none where the challenge is not 64 lowercase hex digits.
+/// Proves to a loopback caller that it reached this Server.
 pub fn prove(state: &SharedState, challenge: &str) -> Option<String> {
     let hex = challenge.len() == 64
         && challenge
@@ -450,9 +366,6 @@ pub fn prove(state: &SharedState, challenge: &str) -> Option<String> {
     Some(data_encoding::BASE64.encode(&state.key.sign(message.as_bytes()).to_bytes()))
 }
 
-/// Asks the account service for a link, naming the partner that approves
-/// it where one does, and answers the link with the verifier of its
-/// challenge.
 async fn start(state: &SharedState, partner: Option<&str>) -> Result<(StartResponse, String)> {
     let mut verifier_bytes = [0u8; 32];
     rand::rng().fill_bytes(&mut verifier_bytes);
@@ -481,8 +394,6 @@ async fn start(state: &SharedState, partner: Option<&str>) -> Result<(StartRespo
     Ok((start, verifier))
 }
 
-/// Keeps a started link as the one that waits, polled to its end in the
-/// background.
 fn wait(state: &SharedState, start: StartResponse, verifier: String, approver: Approver) {
     let base = api_base();
     let link_id = start.link_id.clone();
@@ -512,9 +423,6 @@ fn wait(state: &SharedState, start: StartResponse, verifier: String, approver: A
     });
 }
 
-/// Polls a started link until it is approved, then keeps its token, in
-/// place of the one this Server held, with the partner that approved it
-/// where one did, and reads the directory.
 async fn complete(
     state: &SharedState,
     base: &str,
@@ -563,9 +471,6 @@ async fn complete(
     bail!("link timed out; the approval page expired")
 }
 
-/// Approves the companion link of this computer's platform, which joins
-/// `endpoint_id`, with this Server's token and a signature of its key over
-/// `hearthscale-approve:<linkId>:<endpointId>`. A 401 forgets the token.
 pub async fn approve(state: &SharedState, link_id: &str, endpoint_id: &str) -> Result<Approval> {
     let Some(stored) = stored_token() else {
         return Ok(Approval::NotLinked);
@@ -598,7 +503,6 @@ pub async fn approve(state: &SharedState, link_id: &str, endpoint_id: &str) -> R
     })
 }
 
-/// The words of an answer of the account service that is no success.
 async fn words_of(resp: reqwest::Response) -> String {
     let status = resp.status();
     let body: serde_json::Value = resp.json().await.unwrap_or_default();
@@ -627,10 +531,6 @@ fn keep_account(token: &str, account_id: String) -> Result<()> {
     Ok(())
 }
 
-/// Forgets the token the service no longer knows, unless another replaced
-/// it since, and a kept directory that was not read with the token that
-/// stands then, whose devices become former account peers, and closes the
-/// connections that held on the account alone.
 fn forget(state: &SharedState, token: &str) {
     if stored_token().is_some_and(|stored| stored.token == token) {
         let _ = std::fs::remove_file(token_file());
@@ -650,15 +550,12 @@ fn forget(state: &SharedState, token: &str) {
     close_unallowed(state);
 }
 
-/// Whether a peer may use this Server now: it holds a standing grant or is
-/// on the kept directory. Reads no network.
+/// Reads no network.
 pub fn allowed(state: &SharedState, peer: &str) -> bool {
     iroh::EndpointId::from_str(peer).is_ok_and(|id| crate::grants::is_granted(&id))
         || state.account.lists(peer)
 }
 
-/// Closes every connection of each peer that holds no grant and is not on
-/// the kept directory.
 fn close_unallowed(state: &SharedState) {
     let connected: Vec<String> = state.peers.lock().unwrap().keys().cloned().collect();
     for peer in connected {
@@ -669,13 +566,7 @@ fn close_unallowed(state: &SharedState) {
     }
 }
 
-/// Reads the account's device list with the stored token and keeps it with
-/// the account's usage id, in memory and in `directory.json`, unless that
-/// token was forgotten or replaced while the directory answered. The
-/// devices the read no longer lists become former account peers. A 401
-/// means the device was unlinked remotely: the stale token and the kept
-/// directory are forgotten on the spot. Either way the connections of
-/// peers no longer allowed close.
+/// A 401 means the device was unlinked remotely.
 pub async fn read(state: &SharedState) -> Result<Directory> {
     let Some(stored) = stored_token() else {
         bail!("not linked");
@@ -723,7 +614,6 @@ pub async fn read(state: &SharedState) -> Result<Directory> {
     Ok(directory)
 }
 
-/// Reads the directory every `HEARTBEAT` while this Server is linked.
 pub async fn heartbeat(state: SharedState) {
     loop {
         if stored_token().is_some() {
@@ -735,9 +625,6 @@ pub async fn heartbeat(state: SharedState) {
     }
 }
 
-/// Where a peer that dialled at `dial` stands with this Server's account:
-/// on the kept directory, or on the directory read again first where
-/// `REREAD` lets a read begin now.
 pub async fn standing(state: &SharedState, peer: &str, dial: Instant) -> Standing {
     if state.account.lists(peer) {
         return Standing::OnAccount;
@@ -759,9 +646,7 @@ pub async fn standing(state: &SharedState, peer: &str, dial: Instant) -> Standin
     }
 }
 
-/// Whether a peer that dialled at `dial` is on the account by a read of
-/// the directory that began after the dial, made once `REREAD` lets it
-/// begin; `None` where that read fails while this Server stays linked.
+/// `None` where the read fails while this Server stays linked.
 pub async fn confirm(state: &SharedState, peer: &str, dial: Instant) -> Option<bool> {
     loop {
         tokio::time::sleep(state.account.until_reread()).await;
@@ -786,11 +671,6 @@ pub async fn confirm(state: &SharedState, peer: &str, dial: Instant) -> Option<b
     Some(state.account.lists(peer))
 }
 
-/// The directory, read now or, with `kept`, as last read where one is
-/// kept, each Server with the models it serves: this Server's from its own
-/// catalogue, every other's asked over iroh from `endpoint`, the Server's
-/// own, all at once. A Server is online where it answered, and a platform
-/// connected where it holds a connection here.
 pub async fn listing(
     state: &SharedState,
     endpoint: &iroh::Endpoint,
@@ -854,8 +734,7 @@ pub async fn listing(
     })
 }
 
-/// Whether a catalogue row is a model on the machine that serves requests:
-/// not the image describer, a draft or an adapter.
+/// `vision` is the image describer, which serves no requests.
 fn serves(role: &str, state: CatalogModelState) -> bool {
     matches!(
         state,
@@ -864,7 +743,6 @@ fn serves(role: &str, state: CatalogModelState) -> bool {
         && !role.starts_with("draft-")
 }
 
-/// The part of another Server's catalogue row its models are read from.
 #[derive(Deserialize)]
 struct Row {
     id: String,
@@ -879,8 +757,6 @@ struct Rows {
     models: Vec<Row>,
 }
 
-/// The models another Server serves, from its `/control/models`; none
-/// where it does not answer within `MODELS_ANSWER`.
 async fn models_of(endpoint: &iroh::Endpoint, endpoint_id: &str) -> Option<Vec<ServedModel>> {
     let read = async {
         let id = iroh::EndpointId::from_str(endpoint_id)?;
@@ -926,10 +802,6 @@ async fn models_of(endpoint: &iroh::Endpoint, endpoint_id: &str) -> Option<Vec<S
     }
 }
 
-/// Unlinks this Server: its row leaves the account, and the token, the
-/// kept directory, a companion link that waits and the connections that
-/// held on the account alone go. The token goes too where the service no
-/// longer knows it (401); any other failure keeps it and answers why.
 pub async fn unlink(state: &SharedState) -> Result<()> {
     let Some(stored) = stored_token() else {
         return Ok(());

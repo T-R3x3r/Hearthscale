@@ -9,8 +9,7 @@ use iroh::EndpointId;
 
 use crate::paths;
 
-/// Held around each change of the file, so two changes at once never lose
-/// one another.
+/// Held across each read-modify-write of the file.
 static FILE: Mutex<()> = Mutex::new(());
 
 pub fn list() -> Vec<String> {

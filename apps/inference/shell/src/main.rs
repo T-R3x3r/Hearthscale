@@ -26,7 +26,6 @@ const TRAY_QUIET: Duration = Duration::from_secs(15);
 const OPEN_LABEL: &str = "Open Hearthscale Server";
 const QUIT_LABEL: &str = "Quit Hearthscale Server";
 
-/// The least time between two raises of the window by requests.
 const RAISE_SPACING: Duration = Duration::from_secs(60);
 
 /// The install's bearer token, for the dashboard's requests to the daemon
@@ -36,9 +35,7 @@ fn inference_token() -> Result<String, String> {
     hearthd::token::token().map_err(|e| e.to_string())
 }
 
-/// Where the window was asked to open: one model's settings, the Runtime
-/// page, the Explore page at one Discover task, or the cards of the
-/// waiting requests to use this Server.
+/// Where the window was asked to open.
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Shown {
@@ -218,10 +215,8 @@ fn show_window(app: &AppHandle) {
     }
 }
 
-/// Hides the window and its page, and lets the window go from above other
-/// windows. WebView2 counts the page of a hidden window as seen, and the
-/// page then keeps drawing and reading the daemon; a hidden page is hidden
-/// to the document too, which stops both.
+/// Hides the webview too: WebView2 keeps a hidden window's page drawing
+/// and reading the daemon.
 fn hide_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.set_always_on_top(false);
@@ -230,9 +225,6 @@ fn hide_window(app: &AppHandle) {
     }
 }
 
-/// A request a knock raises opens the window in front at the cards of the
-/// waiting requests, at most once per `RAISE_SPACING`; a request within
-/// it only joins the list the window shows.
 async fn raise_requests(app: AppHandle, state: hearthd::state::SharedState) {
     let mut rx = state.events.local.subscribe();
     let mut raised: Option<Instant> = None;
@@ -253,8 +245,6 @@ async fn raise_requests(app: AppHandle, state: hearthd::state::SharedState) {
     }
 }
 
-/// Keeps the window above other windows while the cards of the waiting
-/// requests show, and lets it go when they close.
 #[tauri::command]
 fn keep_on_top(window: tauri::WebviewWindow, on: bool) -> Result<(), String> {
     window.set_always_on_top(on).map_err(|e| e.to_string())

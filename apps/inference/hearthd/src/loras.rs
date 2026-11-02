@@ -1,12 +1,7 @@
-//! LoRA adapters and the models each fits. A language model's adapter fits
-//! the models of the architecture its GGUF metadata names. An image
-//! model's adapter is told apart from a model, and matched to the models
-//! it fits, by its tensors' shapes alone, never by a name: each layer it
-//! changes takes an input of one size and gives an output of another, and
-//! it fits a model that holds a weight of the same input size whose output
-//! is a whole multiple of the adapter's, since a model may hold several
-//! layers an adapter changes one by one, such as an attention's query, key
-//! and value, as one fused weight.
+//! LoRA adapters and the models each fits. An image adapter fits by its
+//! tensor shapes alone: a model fits where it holds, for each changed layer,
+//! a weight of the same input size whose output is a whole multiple of the
+//! layer's, since query, key and value may be one fused weight.
 
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
@@ -19,12 +14,8 @@ use serde::{Deserialize, Serialize};
 use crate::fail::fail;
 use crate::library::{self, ModelRecord};
 
-/// The strongest an adapter applies, either way: at 1 it applies as it
-/// learned, at a negative weight against it.
 pub const MOST_WEIGHT: f64 = 2.0;
 
-/// An adapter a model draws or writes with, by its library id, and how
-/// strongly it applies.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Applied {
@@ -37,8 +28,6 @@ fn full() -> f64 {
     1.0
 }
 
-/// The present adapters a list names for a model, each weights file once
-/// and each one that fits it, with their weights in range.
 pub fn resolve<'a>(
     applied: &[Applied],
     model: &ModelRecord,
@@ -89,12 +78,10 @@ pub fn resolve<'a>(
     Ok(found)
 }
 
-/// The input and output sizes of every layer an adapter changes.
+/// The (input, output) size of each changed layer.
 pub type Changes = Vec<(u64, u64)>;
 
-/// The suffixes of the two halves of one changed layer, the half that
-/// takes the layer's input first: kohya's, PEFT's and diffusers', and
-/// LyCORIS's LoHa.
+/// (input half, output half) suffixes: kohya, PEFT, diffusers, LyCORIS LoHa.
 const HALVES: [(&str, &str); 5] = [
     (".lora_down.weight", ".lora_up.weight"),
     (".lora_A.weight", ".lora_B.weight"),
@@ -103,9 +90,7 @@ const HALVES: [(&str, &str); 5] = [
     (".hada_w1_b", ".hada_w1_a"),
 ];
 
-/// The layers a tensor directory changes, each tensor's dimensions
-/// innermost first; none where it holds no adapter. A changed layer with
-/// a dimension of 0 refuses the file.
+/// Tensor dimensions are innermost first.
 fn changes_of(tensors: &HashMap<String, Vec<u64>>) -> Result<Option<Changes>> {
     let mut changes = Changes::new();
     for (name, input) in tensors {
@@ -150,20 +135,15 @@ fn directory(path: &Path) -> Result<HashMap<String, Vec<u64>>> {
     }
 }
 
-/// The layers a safetensors header changes, read from its start; none
-/// where the file holds a model.
 pub fn of_safetensors(bytes: &[u8]) -> Result<Option<Changes>> {
     changes_of(&safetensors_directory(&mut std::io::Cursor::new(bytes))?)
 }
 
-/// The input sizes of a model's weights, each with the output sizes of its
-/// weights of that input.
+/// Input size to the output sizes of the weights of that input.
 type Shapes = HashMap<u64, HashSet<u64>>;
 
-/// What was read of the files on disk, by path and length.
 type Kept<T> = Mutex<HashMap<(PathBuf, u64), T>>;
 
-/// What `make` reads of a file, read once for each length the file has.
 fn cached<T: Clone>(kept: &Kept<T>, path: &Path, make: impl FnOnce() -> Result<T>) -> Result<T> {
     let key = (path.to_owned(), std::fs::metadata(path)?.len());
     if let Some(found) = kept.lock().unwrap().get(&key) {
@@ -174,8 +154,6 @@ fn cached<T: Clone>(kept: &Kept<T>, path: &Path, make: impl FnOnce() -> Result<T
     Ok(made)
 }
 
-/// The layers an adapter's weights on disk change; none where the file
-/// holds a model.
 pub fn of_file(path: &Path) -> Result<Option<Arc<Changes>>> {
     static KEPT: OnceLock<Kept<Option<Arc<Changes>>>> = OnceLock::new();
     cached(KEPT.get_or_init(Default::default), path, || {
@@ -197,8 +175,6 @@ fn shapes_of(path: &Path) -> Result<Arc<Shapes>> {
     })
 }
 
-/// The architecture a GGUF model's or adapter's metadata names, read once
-/// for each length its first weights file has.
 pub fn architecture(record: &ModelRecord) -> Result<String> {
     static KEPT: OnceLock<Kept<String>> = OnceLock::new();
     let path = library::weights_path(record)
@@ -208,8 +184,6 @@ pub fn architecture(record: &ModelRecord) -> Result<String> {
     })
 }
 
-/// Whether a model's files hold a weight for every layer an adapter
-/// changes.
 pub fn shapes_fit(changes: &[(u64, u64)], model: &ModelRecord) -> Result<bool> {
     let all = model
         .files
@@ -227,7 +201,6 @@ pub fn shapes_fit(changes: &[(u64, u64)], model: &ModelRecord) -> Result<bool> {
     }))
 }
 
-/// Whether a present adapter fits a present model.
 pub fn fits(adapter: &ModelRecord, model: &ModelRecord) -> Result<bool> {
     if model.engine != adapter.engine || library::is_auxiliary(model) {
         return Ok(false);
@@ -248,7 +221,6 @@ pub fn fits(adapter: &ModelRecord, model: &ModelRecord) -> Result<bool> {
     Ok(architecture(adapter)? == architecture(model)?)
 }
 
-/// The present models a present adapter fits, by id.
 pub fn fitting(adapter: &ModelRecord, models: &[ModelRecord]) -> Vec<String> {
     models
         .iter()

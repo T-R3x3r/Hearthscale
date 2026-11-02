@@ -11,12 +11,9 @@ use crate::knocks::Knock;
 #[derive(Clone, Serialize)]
 #[serde(tag = "type")]
 pub enum LocalEvent {
-    /// A pending knock raises its request: the Server's window comes to
-    /// the front at it.
     #[serde(rename = "peer/knock")]
     PeerKnock { knock: Knock },
-    /// The knocks changed with no request raised; readers fetch
-    /// `/local/knocks`.
+    /// The knocks changed with no request raised.
     #[serde(rename = "knocks/changed")]
     KnocksChanged,
     /// A plan record was written or removed; readers fetch the plans.

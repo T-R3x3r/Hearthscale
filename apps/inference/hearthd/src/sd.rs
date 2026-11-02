@@ -38,8 +38,7 @@ const MOST_REFERENCES: u32 = 10;
 /// no strength.
 const STRENGTH: f64 = 0.75;
 
-/// The words with which a prompt names an adapter to the engine, which
-/// only the Server writes.
+/// sd.cpp reads adapters from this prompt tag, so only the Server writes it.
 const ADAPTER_TAG: &str = "<lora:";
 
 /// The input of an image job on a model of the family, each field's
@@ -216,17 +215,13 @@ struct ImageJob {
     loras: Option<Vec<crate::loras::Applied>>,
 }
 
-/// An adapter a job's model draws with: its weights' path below the
-/// models folder, as the engine finds it there, and how strongly it
-/// applies.
+/// `name`: the weights' path below `--lora-model-dir`.
 pub struct Adapter {
     pub name: String,
     pub weight: f64,
     pub size_bytes: u64,
 }
 
-/// The adapters a job names, each an installed adapter that fits the
-/// job's model.
 fn adapters(
     model: &ModelRecord,
     job: &[crate::loras::Applied],
@@ -774,8 +769,6 @@ pub fn generate(
     if input.count > 1 {
         command.arg("--batch-count").arg(input.count.to_string());
     }
-    // The engine reads each adapter from a tag of the prompt that names
-    // its weights below this folder.
     let mut prompt = args.prompt.clone();
     if !input.loras.is_empty() {
         command
