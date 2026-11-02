@@ -155,18 +155,13 @@ type Shapes = HashMap<u64, HashSet<u64>>;
 /// What was read of the files on disk, by path and length.
 type Kept<T> = Mutex<HashMap<(PathBuf, u64), T>>;
 
-/// What `make` takes from a file's tensors, read once for each length the
-/// file has.
-fn cached<T: Clone>(
-    kept: &Kept<T>,
-    path: &Path,
-    make: impl FnOnce(&HashMap<String, Vec<u64>>) -> Result<T>,
-) -> Result<T> {
+/// What `make` reads of a file, read once for each length the file has.
+fn cached<T: Clone>(kept: &Kept<T>, path: &Path, make: impl FnOnce() -> Result<T>) -> Result<T> {
     let key = (path.to_owned(), std::fs::metadata(path)?.len());
     if let Some(found) = kept.lock().unwrap().get(&key) {
         return Ok(found.clone());
     }
-    let made = make(&directory(path)?)?;
+    let made = make()?;
     kept.lock().unwrap().insert(key, made.clone());
     Ok(made)
 }
@@ -175,22 +170,33 @@ fn cached<T: Clone>(
 /// holds a model.
 pub fn of_file(path: &Path) -> Result<Option<Arc<Changes>>> {
     static KEPT: OnceLock<Kept<Option<Arc<Changes>>>> = OnceLock::new();
-    cached(KEPT.get_or_init(Default::default), path, |tensors| {
-        Ok(changes_of(tensors)?.map(Arc::new))
+    cached(KEPT.get_or_init(Default::default), path, || {
+        Ok(changes_of(&directory(path)?)?.map(Arc::new))
     })
 }
 
 fn shapes_of(path: &Path) -> Result<Arc<Shapes>> {
     static KEPT: OnceLock<Kept<Arc<Shapes>>> = OnceLock::new();
-    cached(KEPT.get_or_init(Default::default), path, |tensors| {
+    cached(KEPT.get_or_init(Default::default), path, || {
         let mut shapes = Shapes::new();
-        for dims in tensors.values().filter(|dims| dims.len() >= 2) {
+        for dims in directory(path)?.values().filter(|dims| dims.len() >= 2) {
             shapes
                 .entry(dims[dims.len() - 2])
                 .or_default()
                 .insert(dims[dims.len() - 1]);
         }
         Ok(Arc::new(shapes))
+    })
+}
+
+/// The architecture a GGUF model's or adapter's metadata names, read once
+/// for each length its first weights file has.
+pub fn architecture(record: &ModelRecord) -> Result<String> {
+    static KEPT: OnceLock<Kept<String>> = OnceLock::new();
+    let path = library::weights_path(record)
+        .ok_or_else(|| anyhow::anyhow!("{} has no weights file", record.name))?;
+    cached(KEPT.get_or_init(Default::default), &path, || {
+        Ok(library::gguf_info(record)?.architecture)
     })
 }
 
@@ -231,7 +237,7 @@ pub fn fits(adapter: &ModelRecord, model: &ModelRecord) -> Result<bool> {
         };
         return shapes_fit(&changes, model);
     }
-    Ok(library::gguf_info(adapter)?.architecture == library::gguf_info(model)?.architecture)
+    Ok(architecture(adapter)? == architecture(model)?)
 }
 
 /// The present models a present adapter fits, by id.

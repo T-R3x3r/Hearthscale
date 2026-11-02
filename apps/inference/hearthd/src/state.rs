@@ -1414,6 +1414,14 @@ impl AppState {
 
     /// The library and what is loaded, in one document.
     pub async fn catalog_document(&self) -> ModelCatalog {
+        let library_models = self.models();
+        let mut fits: HashMap<String, Vec<String>> = tokio::task::block_in_place(|| {
+            library_models
+                .iter()
+                .filter(|m| library::is_adapter(m) && library::present(m))
+                .map(|m| (m.id.clone(), crate::loras::fitting(m, &library_models)))
+                .collect()
+        });
         let holders = self.memory_holders().await;
         let routers = self.routers.lock().await;
         let planned: HashSet<String> = self
@@ -1465,7 +1473,6 @@ impl AppState {
         };
         let snapshot = crate::memory::probe::snapshot(&devices);
         let limits = crate::memory::limits(&settings, &snapshot.system);
-        let library_models = self.models();
         let recommendation = self.recommendation();
         let runtime = self.runtime.lock().unwrap();
         let models = self
@@ -1674,11 +1681,7 @@ impl AppState {
                         &self.resolved_settings(&m),
                         published.get(&m.engine).unwrap_or(&Default::default()),
                     ),
-                    fits: if library::is_adapter(&m) && library::present(&m) {
-                        crate::loras::fitting(&m, &library_models)
-                    } else {
-                        Vec::new()
-                    },
+                    fits: fits.remove(&m.id).unwrap_or_default(),
                     triggers: m.triggers.clone(),
                 }
             })

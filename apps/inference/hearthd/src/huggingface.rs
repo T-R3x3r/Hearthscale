@@ -622,8 +622,7 @@ fn speaking(architecture: &str, installed: &[ModelRecord]) -> Vec<String> {
             model.engine == "llama.cpp"
                 && !crate::library::is_auxiliary(model)
                 && crate::library::present(model)
-                && crate::library::gguf_info(model)
-                    .is_ok_and(|info| info.architecture == architecture)
+                && crate::loras::architecture(model).is_ok_and(|found| found == architecture)
         })
         .map(|model| model.id.clone())
         .collect()
