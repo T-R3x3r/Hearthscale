@@ -383,12 +383,22 @@ fn last_loads(models: &[ModelRecord]) -> HashMap<String, (f64, u64)> {
     loads
 }
 
-/// What a load's plan weighs of the model itself under a config.
-fn shape(model: &ModelRecord, config: &LoadConfig) -> crate::fit::Load {
+/// What a load's plan weighs of the model itself and the LoRA adapters
+/// its config names under that config.
+fn shape(model: &ModelRecord, config: &LoadConfig, library: &[ModelRecord]) -> crate::fit::Load {
+    let adapters_bytes: u64 = config
+        .loras
+        .iter()
+        .flatten()
+        .filter_map(|applied| library.iter().find(|m| m.id == applied.adapter))
+        .flat_map(|adapter| &adapter.files)
+        .map(|file| file.size_bytes)
+        .sum();
     crate::fit::Load {
         weights_mib: library::weights_mib(model),
         projector_mib: library::projector_mib(model),
         projector_on_device: config.offload_projector != Some(false),
+        adapters_mib: adapters_bytes / (1024 * 1024),
         batch_set: config.eval_batch_size.is_some() || config.micro_batch_size.is_some(),
     }
 }
@@ -1930,7 +1940,7 @@ impl AppState {
         let library_models = self.models();
         let args = load::estimate_args(&config, model, &library_models)?;
         let mut estimate = crate::reads::estimate(self, model, &args).await?;
-        let shape = shape(model, &config);
+        let shape = shape(model, &config, &library_models);
         // A runtime's process takes graphics memory of its own on each
         // device it uses and system memory of its own, beside the buffers
         // the fit tool counts; the broker weighs the whole, and the
@@ -2870,7 +2880,7 @@ impl AppState {
                 engines.checkpoint_spacing(&model.engine)?,
             )
         };
-        let shape = shape(model, config);
+        let shape = shape(model, config, &self.models.read().unwrap());
         let contexts = self.contexts.lock().unwrap().clone();
         let base_mib = self.base(&build, &model.id);
         let limits = crate::memory::limits(settings, &snapshot.system);

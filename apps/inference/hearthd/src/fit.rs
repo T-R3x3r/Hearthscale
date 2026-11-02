@@ -223,6 +223,8 @@ pub struct Load {
     /// The projector's memory, in MiB, and whether it goes to a device.
     pub projector_mib: u64,
     pub projector_on_device: bool,
+    /// The LoRA adapters' files, in MiB, which the estimate does not count.
+    pub adapters_mib: u64,
     /// Whether the load config states a batch size of its own.
     pub batch_set: bool,
 }
@@ -290,8 +292,8 @@ impl Estimate {
     }
 
     /// What the load needs: every layer on the devices the estimate names,
-    /// the projector on the first of them, and in system memory what stays
-    /// there wherever the layers go.
+    /// the projector and the LoRA adapters on the first of them, and in
+    /// system memory what stays there wherever the layers go.
     pub fn need(&self, load: &Load) -> Need {
         let mut devices: BTreeMap<String, u64> = self
             .devices
@@ -314,11 +316,19 @@ impl Estimate {
             }
             _ => host_mib += load.projector_mib,
         }
+        match self.devices.first() {
+            Some(first) => {
+                *devices
+                    .get_mut(&first.id)
+                    .expect("the first device is listed") += load.adapters_mib;
+            }
+            None => host_mib += load.adapters_mib,
+        }
         Need {
             devices,
             host_mib,
             growth_mib: 0,
-            weights_mib: load.weights_mib,
+            weights_mib: load.weights_mib + load.adapters_mib,
             commit_mib: None,
         }
     }
