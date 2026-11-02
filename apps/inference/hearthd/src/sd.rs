@@ -331,6 +331,12 @@ async fn submit(
         ..Default::default()
     });
     config.validate_supported(&options, &values)?;
+    if !loras.is_empty() && !crate::load::supports(&options, "lora-model-dir") {
+        return Err(fail(
+            "invalid_request",
+            "The selected image runtime does not support --lora-model-dir. Choose another runtime or send no loras.",
+        ));
+    }
     let init = match &job.image {
         Some(image) => Some(Init {
             picture: Picture::of(image)?,
