@@ -1025,7 +1025,7 @@
   translate: 0 -50%;
   width: calc(var(--space) * 80);
   padding: calc(var(--space) * 2.75) calc(var(--space) * 3.25);
-  background: var(--tipbg);
+  background: var(--plate-menu);
   backdrop-filter: var(--blur-surface);
   -webkit-backdrop-filter: var(--blur-surface);
   pointer-events: none;
@@ -2428,7 +2428,7 @@
   transform: translateX(-50%);
   padding: calc(var(--space) * 0.75) calc(var(--space) * 1.75);
   border-radius: var(--r-pill);
-  background: var(--tipbg);
+  background: var(--plate-menu);
   border: var(--bw) solid var(--tipline);
   backdrop-filter: var(--blur-surface);
   -webkit-backdrop-filter: var(--blur-surface);
@@ -4726,7 +4726,7 @@ span.hs-chip[data-tone]:hover {
 .hs-tooltip {
   position: absolute;
   display: flex;
-  background: var(--tipbg);
+  background: var(--plate-menu);
   backdrop-filter: var(--blur-tip);
   -webkit-backdrop-filter: var(--blur-tip);
   white-space: nowrap;
@@ -4737,12 +4737,6 @@ span.hs-chip[data-tone]:hover {
   gap: calc(var(--space) * 2);
   padding: calc(var(--space) * 2) calc(var(--space) * 2.75);
   transition: opacity var(--dur) var(--ease-out);
-}
-
-/* Inside a view a tip may float over any page the view draws, so it
-   takes the menu's plate, which covers what lies under it. */
-html.hs-view .hs-tooltip {
-  background: var(--plate-menu);
 }
 
 .hs-tooltip-title {
