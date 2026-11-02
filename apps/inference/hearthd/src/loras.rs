@@ -96,8 +96,9 @@ const HALVES: [(&str, &str); 5] = [
 ];
 
 /// The layers a tensor directory changes, each tensor's dimensions
-/// innermost first; none where it holds no adapter.
-fn changes_of(tensors: &HashMap<String, Vec<u64>>) -> Option<Changes> {
+/// innermost first; none where it holds no adapter. A changed layer with
+/// a dimension of 0 refuses the file.
+fn changes_of(tensors: &HashMap<String, Vec<u64>>) -> Result<Option<Changes>> {
     let mut changes = Changes::new();
     for (name, input) in tensors {
         for (first, second) in HALVES {
@@ -107,12 +108,15 @@ fn changes_of(tensors: &HashMap<String, Vec<u64>>) -> Option<Changes> {
             let Some(output) = tensors.get(&format!("{stem}{second}")) else {
                 continue;
             };
+            if input.contains(&0) || output.contains(&0) {
+                bail!("The LoRA adapter's layer {stem} has a size of 0");
+            }
             if input.len() >= 2 && output.len() >= 2 {
                 changes.push((input[input.len() - 2], output[output.len() - 1]));
             }
         }
     }
-    (!changes.is_empty()).then_some(changes)
+    Ok((!changes.is_empty()).then_some(changes))
 }
 
 fn safetensors_directory(reader: &mut impl Read) -> Result<HashMap<String, Vec<u64>>> {
@@ -141,9 +145,7 @@ fn directory(path: &Path) -> Result<HashMap<String, Vec<u64>>> {
 /// The layers a safetensors header changes, read from its start; none
 /// where the file holds a model.
 pub fn of_safetensors(bytes: &[u8]) -> Result<Option<Changes>> {
-    Ok(changes_of(&safetensors_directory(
-        &mut std::io::Cursor::new(bytes),
-    )?))
+    changes_of(&safetensors_directory(&mut std::io::Cursor::new(bytes))?)
 }
 
 /// The input sizes of a model's weights, each with the output sizes of its
@@ -158,13 +160,13 @@ type Kept<T> = Mutex<HashMap<(PathBuf, u64), T>>;
 fn cached<T: Clone>(
     kept: &Kept<T>,
     path: &Path,
-    make: impl FnOnce(&HashMap<String, Vec<u64>>) -> T,
+    make: impl FnOnce(&HashMap<String, Vec<u64>>) -> Result<T>,
 ) -> Result<T> {
     let key = (path.to_owned(), std::fs::metadata(path)?.len());
     if let Some(found) = kept.lock().unwrap().get(&key) {
         return Ok(found.clone());
     }
-    let made = make(&directory(path)?);
+    let made = make(&directory(path)?)?;
     kept.lock().unwrap().insert(key, made.clone());
     Ok(made)
 }
@@ -174,7 +176,7 @@ fn cached<T: Clone>(
 pub fn of_file(path: &Path) -> Result<Option<Arc<Changes>>> {
     static KEPT: OnceLock<Kept<Option<Arc<Changes>>>> = OnceLock::new();
     cached(KEPT.get_or_init(Default::default), path, |tensors| {
-        changes_of(tensors).map(Arc::new)
+        Ok(changes_of(tensors)?.map(Arc::new))
     })
 }
 
@@ -188,7 +190,7 @@ fn shapes_of(path: &Path) -> Result<Arc<Shapes>> {
                 .or_default()
                 .insert(dims[dims.len() - 1]);
         }
-        Arc::new(shapes)
+        Ok(Arc::new(shapes))
     })
 }
 
@@ -202,9 +204,11 @@ pub fn shapes_fit(changes: &[(u64, u64)], model: &ModelRecord) -> Result<bool> {
         .collect::<Result<Vec<_>>>()?;
     Ok(changes.iter().all(|(input, output)| {
         all.iter().any(|shapes| {
-            shapes
-                .get(input)
-                .is_some_and(|outputs| outputs.iter().any(|size| size % output == 0))
+            shapes.get(input).is_some_and(|outputs| {
+                outputs
+                    .iter()
+                    .any(|size| size.checked_rem(*output) == Some(0))
+            })
         })
     }))
 }
