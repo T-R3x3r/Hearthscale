@@ -77,8 +77,7 @@ instead of carrying an address).
 Shell helper classes: `hs-md` (markdown prose), `hs-doc` (a documentation
 article's prose), `hs-scroll` (the mark of a scroll container; every element
 under `.hs-shell` wears the shell's scrollbar), `hs-tabscroll` (a tab strip's
-thin scrollbar and edge fades), `hs-tipwrap` (hover host for a `<Tip>`),
-`hs-utilbtn`, `hs-glassbtn`, `hs-hovbox` /
+thin scrollbar and edge fades), `hs-utilbtn`, `hs-glassbtn`, `hs-hovbox` /
 `hs-hovbox-ink` / `hs-hovink` / `hs-hovmut` (hover fills), `hs-boxsel` /
 `hs-boxact` (held states), `hs-inktext` / `hs-inkmut` / `hs-inkdim` (the ink an
 element rests at), `hs-stitle` (the session-title fade), `hs-jump` (the
@@ -428,9 +427,10 @@ uppercase` and no letter-spacing on labels; headers are in sentence case.
   (`<Lockup markOnly>` on a collapsed rail, `<Lockup server>` for Hearthscale
   Server). Never place a bare `<Mark>` beside hand-set text. A maker's or a
   service's logo is a `<BrandMark>` at exactly the size a role mark takes.
-- **One kind of tooltip.** Every hoverable control that needs a label hosts a
-  `<Tip>` inside an `hs-tipwrap` element, or uses `<HelpTip>` where a whole
-  sentence is needed. Never set a `title` attribute: the browser draws that one
+- **One kind of tooltip.** Every hoverable control that needs a label takes
+  its tip from `useFloatingTips`, which floats it beside the control and flips
+  and shifts it to stay whole inside the window, or inside the view's frame in
+  a view; `<HelpTip>` carries a whole sentence. Never set a `title` attribute: the browser draws that one
   itself, in no theme and on its own timing, and the two kinds side by side read
   as a bug. The system's window buttons are the one exception, and only because
   their tooltip cannot be turned off.

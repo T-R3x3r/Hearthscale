@@ -379,42 +379,20 @@ export function MSection({ children }: { children: ReactNode }) {
   return <div className="hs-menu-section">{children}</div>;
 }
 
-/** Hover tip content box; the parent carries `hs-tipwrap` and position. @category Overlays */
+/** The box of a hover tip. `useFloatingTips` floats it beside its mark;
+ *  the dashboard's pages, which run no script, place it with their own
+ *  rules. @category Overlays */
 export function Tip({
-  style,
   title,
   sub,
   chip,
 }: {
-  style?: CSSProperties;
   title: string;
-  sub?: string;
-  chip?: string;
+  sub?: string | undefined;
+  chip?: string | undefined;
 }) {
-  const tip = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    const wrap = tip.current?.parentElement;
-    if (!wrap) return;
-    const close = () => {
-      wrap.dataset.tipClosed = 'true';
-    };
-    const open = () => {
-      delete wrap.dataset.tipClosed;
-    };
-    const blur = () => {
-      if (wrap.matches(':hover')) close();
-    };
-    wrap.addEventListener('pointerdown', close);
-    wrap.addEventListener('mouseleave', open);
-    window.addEventListener('blur', blur);
-    return () => {
-      wrap.removeEventListener('pointerdown', close);
-      wrap.removeEventListener('mouseleave', open);
-      window.removeEventListener('blur', blur);
-    };
-  }, []);
   return (
-    <span ref={tip} className="hs-tip hs-tooltip" data-sub={Boolean(sub)} style={style}>
+    <span className="hs-tip hs-tooltip" data-sub={Boolean(sub)}>
       <span className="hs-tooltip-title">{title}</span>
       {sub && <span className="hs-tooltip-sub">{sub}</span>}
       {chip && <span className="hs-tooltip-chip">{chip}</span>}
@@ -422,20 +400,21 @@ export function Tip({
   );
 }
 
-/** A tip floated over the shell from its mark: under it and from its left
- *  edge where there is room, or beside it on its right, or over it, else
- *  on the other side, and never cut by the box the mark sits in. */
+/** A tip floated from its mark into the popup root: under it and from its
+ *  left edge where there is room, or beside it on its right, or over it,
+ *  else on the other side, shifted along that side so the whole tip stays
+ *  inside the window, or inside the view's frame for a tip in a view, and
+ *  never cut by the box the mark sits in. */
 function FloatingTip({
   anchor,
   text,
-  chip,
+  more,
   placement = 'bottom-start',
   onPress,
 }: {
   anchor: HTMLElement;
   text: string;
-  /** The keys bound to what the mark does. */
-  chip: string | undefined;
+  more: TipMore | undefined;
   placement?: TipPlacement;
   /** A press on the mark closes the tip until the pointer leaves the mark
    *  and comes back, so no tip stands beside a menu the press opens. */
@@ -465,7 +444,7 @@ function FloatingTip({
   }, [anchor, placement]);
   return createPortal(
     <div ref={floating} className="hs-menu-position hs-floating-tip" style={pos}>
-      <Tip title={text} {...(chip && { chip })} />
+      <Tip title={text} {...more} />
     </div>,
     popupRoot(anchor),
   );
@@ -474,16 +453,25 @@ function FloatingTip({
 /** Where a floating tip sits against its mark. */
 type TipPlacement = 'bottom-start' | 'bottom' | 'top' | 'right';
 
+/** What a tip shows under or beside its text. */
+interface TipMore {
+  /** A line under the text that says more of it. */
+  sub?: string | undefined;
+  /** The keys bound to what the mark does. */
+  chip?: string | undefined;
+}
+
 /** The hover wiring of a `FloatingTip` for the marks of one component,
- *  a list of them included. `tips(key, text, chip)` names one mark: spread
- *  its `hover` on the mark and render its `tip` inside it, so the tip goes
- *  with the mark. A mark with no text shows no tip. @category Overlays */
+ *  a list of them included. `tips(key, text, { sub, chip })` names one
+ *  mark: spread its `hover` on the mark and render its `tip` inside it, so
+ *  the tip goes with the mark. A mark with no text shows no tip.
+ *  @category Overlays */
 export function useFloatingTips(placement?: TipPlacement) {
   const [shown, setShown] = useState<{ key: string; anchor: HTMLElement } | null>(null);
   const [hide] = useState(() => () => setShown(null));
-  return (key: string, text: string | undefined, chip?: string) => ({
-    // A press closes the tip until the pointer leaves, as the CSS tip does,
-    // so no tip stays under a menu its element opens.
+  return (key: string, text: string | undefined, more?: TipMore) => ({
+    // A press closes the tip until the pointer leaves, so no tip stays
+    // under a menu its element opens.
     hover: {
       onMouseEnter: (e: ReactMouseEvent<HTMLElement>) => setShown({ key, anchor: e.currentTarget }),
       onFocus: (e: FocusEvent<HTMLElement>) => setShown({ key, anchor: e.currentTarget }),
@@ -496,7 +484,7 @@ export function useFloatingTips(placement?: TipPlacement) {
         <FloatingTip
           anchor={shown.anchor}
           text={text}
-          chip={chip}
+          more={more}
           {...(placement && { placement })}
           onPress={hide}
         />

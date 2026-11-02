@@ -1,8 +1,5 @@
 import { Tip } from '@hearthscale/ui';
 
-// Tips render at opacity 0 until their `hs-tipwrap` parent hovers; the
-// previews force them visible and pin them in flow.
-
 const stage: React.CSSProperties = {
   position: 'relative',
   display: 'flex',
@@ -14,13 +11,11 @@ const stage: React.CSSProperties = {
   border: '1px solid var(--winb)',
 };
 
-const shown: React.CSSProperties = { position: 'static', opacity: 1 };
-
 /** The single-line label tip. */
 export function Label() {
   return (
     <div className="hs-shell" style={stage}>
-      <Tip title="New session" style={shown} />
+      <Tip title="New session" />
     </div>
   );
 }
@@ -29,7 +24,7 @@ export function Label() {
 export function WithSub() {
   return (
     <div className="hs-shell" style={stage}>
-      <Tip title="qwen3-4b" sub="Runs on this device" style={shown} />
+      <Tip title="qwen3-4b" sub="Runs on this device" />
     </div>
   );
 }
@@ -38,7 +33,7 @@ export function WithSub() {
 export function WithChip() {
   return (
     <div className="hs-shell" style={stage}>
-      <Tip title="Toggle sidebar" chip="Ctrl B" style={shown} />
+      <Tip title="Toggle sidebar" chip="Ctrl B" />
     </div>
   );
 }

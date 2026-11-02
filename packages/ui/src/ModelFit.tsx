@@ -1,6 +1,6 @@
 import type { MemoryPlan } from '@hearthscale/contract';
 import { ServerGlyph } from './shell-icons.js';
-import { Tip, useFloatingTips } from './ShellMenu.js';
+import { useFloatingTips } from './ShellMenu.js';
 
 /** What loading a model takes, as the Server plans it: the memory its
  *  process holds once loaded, with the plan in words as its tip. A plan
@@ -68,10 +68,10 @@ export function ModelFit({
           : 'Likely does not fit';
   const size = (mib: number) => `${(mib / 1024).toFixed(1)} GB`;
   const description = `${size(weights)} of model assets, including companion weights; ${size(overhead)} estimated working memory. ${gpu ? `${gpu.name}: ${size(gpu.totalMib)} VRAM (${size(gpuBudget)} budget).` : 'No GPU reported by the selected runtime.'} System RAM: ${size(memoryMib)} (${size(ramBudget)} budget). ${note ? `${note} ` : ''}Estimates reserve memory for the display and OS. Context length, image resolution, runtime, shared memory and other running models can change the result. Partial offload requires CPU offloading to be enabled.`;
-  const { hover, tip } = tips('fit', variant === 'icon' ? label : undefined);
+  const { hover, tip } = tips('fit', label, variant === 'badge' ? { sub: description } : undefined);
   return (
     <span
-      className={`hs-model-fit${variant === 'badge' ? ' hs-tipwrap' : ''}`}
+      className="hs-model-fit"
       data-fit={kind}
       data-variant={variant}
       tabIndex={variant === 'badge' ? 0 : undefined}
@@ -82,7 +82,6 @@ export function ModelFit({
       {tip}
       <ServerGlyph size={13} />
       {variant === 'badge' && label}
-      {variant === 'badge' && <Tip title={label} sub={description} />}
     </span>
   );
 }

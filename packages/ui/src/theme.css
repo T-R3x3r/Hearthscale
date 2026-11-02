@@ -1326,20 +1326,10 @@
     }
   }
   .hs-tip {
-    opacity: 0;
     border-radius: var(--r-card);
     border: var(--bw) solid var(--tipline);
     box-shadow: var(--gloss-edge), var(--shadow-pop);
   }
-  .hs-tipwrap:hover > .hs-tip {
-    opacity: 1;
-  }
-  /* A press closes the tip until the pointer leaves, and so does the
-     window losing the pointer to another one. */
-  .hs-tipwrap[data-tip-closed='true']:hover > .hs-tip {
-    opacity: 0;
-  }
-
   .hs-ta {
     field-sizing: content;
     min-height: calc(var(--space) * 12);

@@ -58,7 +58,7 @@ function LanePlus({
   keys: string | undefined;
   onPress: () => void;
 }) {
-  const { hover, tip } = useFloatingTips('bottom')('plus', LABELS.plus, keys);
+  const { hover, tip } = useFloatingTips('bottom')('plus', LABELS.plus, { chip: keys });
   return (
     <span
       ref={ref}

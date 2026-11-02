@@ -29,6 +29,7 @@ import {
 import StarterKit from '@tiptap/starter-kit';
 import type { MentionItem, UserPart } from '@hearthscale/contract';
 import { AppIcon } from '../AppIcon.js';
+import { useFloatingTips } from '../ShellMenu.js';
 import { SystemIcon, type FileIconSource } from '../fileIcons.js';
 import { DocGlyph, FolderGlyph, SkillGlyph } from '../shell-icons.js';
 import { useAppIcon } from './ActivityRows.js';
@@ -175,15 +176,15 @@ export function MentionLabel({ app, item }: { app: string; item: MentionItem }) 
 function ChipView({ node }: NodeViewProps) {
   const source = useContext(IconSource);
   const chip = attrsOf(node);
+  const { hover, tip } = useFloatingTips()(
+    'chip',
+    chip.kind === 'mention' ? chip.item.name : chip.kind === 'file' ? chip.path : chip.name,
+  );
   if (chip.kind === 'mention') {
     return (
-      <NodeViewWrapper
-        as="span"
-        className="hs-inline-chip"
-        data-kind="mention"
-        title={chip.item.name}
-      >
+      <NodeViewWrapper as="span" className="hs-inline-chip" data-kind="mention" {...hover}>
         <MentionLabel app={chip.app} item={chip.item} />
+        {tip}
       </NodeViewWrapper>
     );
   }
@@ -192,7 +193,7 @@ function ChipView({ node }: NodeViewProps) {
       as="span"
       className="hs-inline-chip"
       data-kind={chip.kind === 'skill' ? 'skill' : chip.dir ? 'folder' : 'file'}
-      title={chip.kind === 'file' ? chip.path : chip.name}
+      {...hover}
     >
       <span className="hs-inline-chip-mark">
         {chip.kind === 'skill' ? (
@@ -209,6 +210,7 @@ function ChipView({ node }: NodeViewProps) {
         )}
       </span>
       {chip.kind === 'skill' ? chip.name : baseName(chip.path)}
+      {tip}
     </NodeViewWrapper>
   );
 }

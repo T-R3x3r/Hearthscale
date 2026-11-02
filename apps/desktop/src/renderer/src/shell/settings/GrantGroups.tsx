@@ -35,8 +35,8 @@ import {
   ShieldGlyph,
   SystemIcon,
   TerminalGlyph,
-  Tip,
   UiIcon,
+  useFloatingTips,
 } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
 import { usePlatformEvent } from '../../events.ts';
@@ -271,6 +271,7 @@ export function GrantGroups({
   onGrantFolder?: (app: string) => void;
 }) {
   const [grants, setGrants] = useState<Grant[]>([]);
+  const tips = useFloatingTips();
   const [connectors, setConnectors] = useState<ConnectorInfo[]>([]);
   const [accounts, setAccounts] = useState<AccountListing[]>([]);
   const [levels, setLevels] = useState<LevelState | null>(null);
@@ -424,6 +425,7 @@ export function GrantGroups({
             count('devices', 'device', 'devices'),
             count('other', 'other right', 'other rights'),
           ].filter(Boolean);
+          const bypass = tips(g.id, 'Bypass all permissions', { sub: 'No sandbox and no checks' });
           return (
             <SettingsCard key={g.id}>
               <button
@@ -441,9 +443,9 @@ export function GrantGroups({
                 </span>
                 <span className="hs-grant-group-name">{g.name}</span>
                 {levels?.apps[g.id] === 'bypass' && (
-                  <span className="hs-tipwrap hs-grant-group-bypass">
+                  <span className="hs-grant-group-bypass" {...bypass.hover}>
                     <LevelBypassGlyph size={14} />
-                    <Tip title="Bypass all permissions" sub="No sandbox and no checks" />
+                    {bypass.tip}
                   </span>
                 )}
                 <span className="hs-grant-group-summary">

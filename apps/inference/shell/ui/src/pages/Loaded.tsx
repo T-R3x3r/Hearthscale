@@ -12,8 +12,8 @@ import {
   SettingsCard,
   SettingsSection,
   Toggle,
-  Tip,
   sizeWords,
+  useFloatingTips,
 } from '@hearthscale/ui';
 import type { CatalogModel } from '@hearthscale/contract';
 import { get, post } from '../daemon.ts';
@@ -102,6 +102,7 @@ export function LoadedPage({
 }) {
   const [refused, setRefused] = useState<{ id: string; message: string } | null>(null);
   const [pending, setPending] = useState<string | null>(null);
+  const tips = useFloatingTips();
   const readAt = useRef(Date.now());
   useEffect(() => {
     readAt.current = Date.now();
@@ -157,58 +158,63 @@ export function LoadedPage({
             Nothing is loaded. Choose Load in My models, or let a request load its model on demand.
           </p>
         )}
-        {loaded.map((model) => (
-          <ModelLibraryRow
-            key={model.id}
-            name={model.label}
-            mark={<ModelAvatar identity={model.identity} size={24} />}
-            facts={
-              <>
-                <span>{life(model)}</span>
-                <ModelCapabilities capabilities={model.capabilities} />
-                {model.instance?.contextLength !== undefined && (
-                  <span>{tokens(model.instance.contextLength)} context</span>
-                )}
-                {!!model.instance?.tokensPerSecond && (
-                  <span>{model.instance.tokensPerSecond.toFixed(1)} tokens/s</span>
-                )}
-                {holds(memory, model.id) && <span>{holds(memory, model.id)}</span>}
-              </>
-            }
-            {...(refused?.id === model.id ? { error: refused.message } : {})}
-            actions={
-              <>
-                <IconButton
-                  className="hs-model-hover-action"
-                  aria-label={`Settings for ${model.label}`}
-                  size="sm"
-                  onClick={() => onModelSettings(model.id)}
-                >
-                  <GearGlyph size={15} />
-                </IconButton>
-                {isTextRole(model.role) && (
-                  <span className="hs-tipwrap">
-                    <Toggle
-                      aria-label={`Keep ${model.label} loaded`}
-                      checked={model.instance?.pinned ?? false}
-                      disabled={pending !== null || model.state === 'loading'}
-                      onChange={(pinned) =>
-                        void run(model.id, `/local/models/${model.id}/pin`, { pinned })
-                      }
-                    />
-                    <Tip title="Keep loaded" sub="Prevent automatic unloading when idle." />
-                  </span>
-                )}
-                <SettingsButton
-                  disabled={pending !== null || model.state === 'loading'}
-                  onClick={() => void run(model.id, '/local/models/unload', { id: model.id })}
-                >
-                  Unload
-                </SettingsButton>
-              </>
-            }
-          />
-        ))}
+        {loaded.map((model) => {
+          const keep = tips(model.id, 'Keep loaded', {
+            sub: 'Prevent automatic unloading when idle.',
+          });
+          return (
+            <ModelLibraryRow
+              key={model.id}
+              name={model.label}
+              mark={<ModelAvatar identity={model.identity} size={24} />}
+              facts={
+                <>
+                  <span>{life(model)}</span>
+                  <ModelCapabilities capabilities={model.capabilities} />
+                  {model.instance?.contextLength !== undefined && (
+                    <span>{tokens(model.instance.contextLength)} context</span>
+                  )}
+                  {!!model.instance?.tokensPerSecond && (
+                    <span>{model.instance.tokensPerSecond.toFixed(1)} tokens/s</span>
+                  )}
+                  {holds(memory, model.id) && <span>{holds(memory, model.id)}</span>}
+                </>
+              }
+              {...(refused?.id === model.id ? { error: refused.message } : {})}
+              actions={
+                <>
+                  <IconButton
+                    className="hs-model-hover-action"
+                    aria-label={`Settings for ${model.label}`}
+                    size="sm"
+                    onClick={() => onModelSettings(model.id)}
+                  >
+                    <GearGlyph size={15} />
+                  </IconButton>
+                  {isTextRole(model.role) && (
+                    <span {...keep.hover}>
+                      <Toggle
+                        aria-label={`Keep ${model.label} loaded`}
+                        checked={model.instance?.pinned ?? false}
+                        disabled={pending !== null || model.state === 'loading'}
+                        onChange={(pinned) =>
+                          void run(model.id, `/local/models/${model.id}/pin`, { pinned })
+                        }
+                      />
+                      {keep.tip}
+                    </span>
+                  )}
+                  <SettingsButton
+                    disabled={pending !== null || model.state === 'loading'}
+                    onClick={() => void run(model.id, '/local/models/unload', { id: model.id })}
+                  >
+                    Unload
+                  </SettingsButton>
+                </>
+              }
+            />
+          );
+        })}
       </SettingsCard>
       {renders.length > 0 && (
         <>

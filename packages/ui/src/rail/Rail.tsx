@@ -111,11 +111,9 @@ export function Rail(props: RailProps) {
         {apps.map((app, i) => {
           const lit = active === app.id;
           const lifted = lift?.id === app.id;
-          const { hover, tip } = tips(
-            app.id,
-            lift ? undefined : app.name,
-            app.bypass ? 'Bypass all permissions' : undefined,
-          );
+          const { hover, tip } = tips(app.id, lift ? undefined : app.name, {
+            chip: app.bypass ? 'Bypass all permissions' : undefined,
+          });
           return (
             <span
               key={app.id}
