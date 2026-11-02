@@ -20,6 +20,10 @@ export const LOOPBACK_PORT = 7283;
 /** ALPN for the identical protocol served over iroh streams. */
 export const IROH_ALPN = 'hearthscale/contract/5';
 
+/** ALPN a peer the Server has not let in dials to ask again: the Server
+ *  raises its request and closes the connection. */
+export const KNOCK_ALPN = 'hearthscale/knock/1';
+
 /** The mDNS service a Server advertises itself under, its computer's name
  *  the record's user data, so a computer on its network finds it with no
  *  internet at all. */

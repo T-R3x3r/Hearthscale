@@ -190,6 +190,13 @@
       "when": 1793486903691,
       "tag": "0026_install_report",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1793625364372,
+      "tag": "0027_linked_device_partner",
+      "breakpoints": true
     }
   ]
 }

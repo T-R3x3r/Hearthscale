@@ -7,7 +7,7 @@ use clap::Subcommand;
 use serde::de::IgnoredAny;
 use serde_json::Value;
 
-use hearthd::link::Directory;
+use hearthd::link::{DirectoryDevice, Listing};
 use hearthd::server::{Account, LinkPage};
 
 use super::out::{self, cell, span, Span, Tone};
@@ -41,26 +41,76 @@ async fn show() -> Result<()> {
         println!("This computer is not linked. Link it with `hearthd account link`.");
         return Ok(());
     }
-    let directory: Directory = get("/local/directory").await?;
-    println!("Linked to {}.", directory.account.name);
+    let listing: Listing = get("/local/directory").await?;
+    println!("Linked to {}.", listing.account.name);
     println!();
-    let rows: Vec<Vec<Vec<Span>>> = directory
+    // A computer is a pair of partners, named by the lower of the two
+    // endpoint ids, or a device with no partner alone.
+    let computer = |device: &DirectoryDevice| -> String {
+        match &device.partner {
+            Some(partner) if *partner < device.endpoint_id => partner.clone(),
+            _ => device.endpoint_id.clone(),
+        }
+    };
+    let here = listing
         .devices
+        .iter()
+        .find(|listed| listed.device.is_self)
+        .map(|listed| computer(&listed.device));
+    let mut devices = listing.devices;
+    devices.sort_by_key(|listed| {
+        let key = computer(&listed.device);
+        (
+            Some(&key) != here.as_ref(),
+            key,
+            listed.device.kind == "inference",
+        )
+    });
+    let rows: Vec<Vec<Vec<Span>>> = devices
         .into_iter()
-        .map(|device| {
+        .map(|listed| {
+            let device = listed.device;
+            let on_here = Some(computer(&device)) == here;
+            let models = match (device.kind.as_str(), listed.models.flatten()) {
+                ("inference", Some(models)) if models.is_empty() => {
+                    vec![span("none", Tone::Dim)]
+                }
+                ("inference", Some(models)) => cell(
+                    models
+                        .into_iter()
+                        .map(|model| model.label)
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                ),
+                ("inference", None) => vec![span("not available", Tone::Dim)],
+                _ => Vec::new(),
+            };
             vec![
-                cell(device.endpoint_id),
-                cell(device.kind),
-                cell(device.name),
-                if device.is_self {
-                    vec![span("this computer", Tone::Dim)]
+                cell(if on_here {
+                    "This computer".to_owned()
                 } else {
-                    Vec::new()
+                    device.name
+                }),
+                cell(if device.kind == "inference" {
+                    "Server"
+                } else {
+                    "Hearthscale"
+                }),
+                match (listed.online, listed.connected) {
+                    (Some(true), _) => vec![span("online", Tone::Good)],
+                    (Some(false), _) => vec![span("offline", Tone::Dim)],
+                    (None, Some(true)) => vec![span("connected", Tone::Good)],
+                    _ => Vec::new(),
                 },
+                models,
+                vec![span(device.endpoint_id, Tone::Dim)],
             ]
         })
         .collect();
-    out::table(&["COMPUTER", "PART", "NAME", ""], &rows);
+    out::table(
+        &["COMPUTER", "PROGRAM", "STATE", "MODELS", "ENDPOINT ID"],
+        &rows,
+    );
     Ok(())
 }
 

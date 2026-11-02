@@ -1,8 +1,9 @@
 /**
  * Providers: every place model cards come from, the keys that reach them,
  * and the card each kind of work runs on. Read-write for what the person
- * brought, a cloud endpoint, a runtime they installed, a Server on their
- * account, and read-only about this device's own Server, whose models,
+ * brought, a cloud endpoint, a runtime they installed, a Server they added
+ * by hand; the Servers of their account show as the account lists them;
+ * read-only about this device's own Server, whose models,
  * loads and quantisations belong to the Server's own window, which a
  * model's row opens at that model. Every fact comes from the daemon; a
  * change is one call on the client and the page redraws on
@@ -11,7 +12,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   isAuxiliaryRole,
-  type AccountDirectory,
   type CatalogModel,
   type ModelCard,
   type ModelKind,
@@ -28,7 +28,6 @@ import {
   InfoRow,
   ListRow,
   ModelAvatar,
-  PersonGlyph,
   ProviderMark,
   SettingsActions,
   SettingsCard,
@@ -36,16 +35,17 @@ import {
   SettingsSection,
   SettingsSelect,
   TextInput,
+  Tip,
   ToggleRow,
   TrashGlyph,
   brandOfHost,
   modelKindWords,
   percentWords,
   sizeWords,
+  useFloatingTips,
   whereWords,
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
-import { withDirectory } from '../../account/directory.ts';
 import { usePlatformEvent } from '../../../events.ts';
 import { settingChanged } from '../../telemetry.ts';
 import { plural, problemWords } from '../../words.ts';
@@ -133,11 +133,20 @@ function marked(p: ProviderSummary, label: string = p.label): ReactNode {
   );
 }
 
-/** What one row states: its status, and how many cards it serves. */
+/** What one row states: its status, and while it answers, how many of its
+ *  models are on its computer and run there. */
 function value(provider: ProviderSummary, cards: ModelCard[]): string {
-  if (provider.status === 'stopped') return STATUS_WORDS.stopped;
-  const count = cards.filter((c) => c.provider === provider.id).length;
-  return `${STATUS_WORDS[provider.status]}, ${plural(count, 'model')}`;
+  if (provider.status !== 'ready') return STATUS_WORDS[provider.status];
+  const count = cards.filter((c) => c.provider === provider.id && c.state === 'ready').length;
+  return `${STATUS_WORDS.ready}, ${plural(count, 'model')}`;
+}
+
+/** What a Server on another computer states: whether it let this computer
+ *  in, whether it answers, and else its value. */
+function computerValue(provider: ProviderSummary, cards: ModelCard[]): string {
+  if (provider.status === 'unauthenticated') return 'Not approved';
+  if (provider.status === 'unreachable') return 'Offline';
+  return value(provider, cards);
 }
 
 /** What a runtime's model is for and can do, in words. */
@@ -220,6 +229,7 @@ export function ProvidersPage() {
   const [failure, setFailure] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
+  const tips = useFloatingTips();
 
   const load = useCallback(() => {
     void client.providers
@@ -288,32 +298,16 @@ export function ProvidersPage() {
   const serverHere =
     server?.kind === 'running' || server?.kind === 'attached' || server?.kind === 'older';
 
-  // The computers the network and the account name, read while the
-  // control is open and never cached. The list leaves out every computer
-  // a record already names, this device's own Server included.
+  // The Servers this computer's network names, read while the control is
+  // open and never cached. The Servers of the account are providers of
+  // their own, so the list leaves out every computer a record already
+  // names, this device's own Server included.
   const [offering, setOffering] = useState(false);
-  const [nearby, setNearby] = useState<RemoteServer[]>([]);
+  /** Null until the first read of the open control answers. */
+  const [nearby, setNearby] = useState<RemoteServer[] | null>(null);
   /** Why the Servers nearby are not listed. */
   const [unheard, setUnheard] = useState<string | null>(null);
   const [typed, setTyped] = useState<RemoteServer>({ endpointId: '', name: '' });
-  const [listing, setListing] = useState<AccountDirectory | 'unlinked' | 'unavailable' | null>(
-    null,
-  );
-  const [linking, setLinking] = useState<string | null>(null);
-  const readListing = useCallback(() => {
-    setListing(null);
-    void client.account
-      .state()
-      .then(withDirectory)
-      .then(({ state, directory }) => {
-        setLinking(state.linking);
-        setListing(directory ?? 'unlinked');
-      })
-      .catch(() => setListing('unavailable'));
-  }, []);
-  useEffect(() => {
-    if (offering) readListing();
-  }, [offering, readListing]);
   // A Server on the network is heard over a few seconds and goes quiet
   // when its computer sleeps, so the list is read again while open.
   useEffect(() => {
@@ -333,26 +327,10 @@ export function ProvidersPage() {
     const timer = setInterval(read, 2000);
     return () => clearInterval(timer);
   }, [offering]);
-  // The approval happens in a browser and raises nothing here, so the
-  // listing is read again while a link is in flight.
-  useEffect(() => {
-    if (!linking || !offering) return;
-    const timer = setInterval(readListing, 2000);
-    return () => clearInterval(timer);
-  }, [linking, offering, readListing]);
   const served = new Set(
     providers.map((p) => p.remote?.endpointId ?? p.endpointId).filter(Boolean),
   );
-  const listed: RemoteServer[] =
-    typeof listing === 'object' && listing
-      ? listing.devices
-          .filter((d) => d.kind === 'inference')
-          .map((d) => ({ endpointId: d.endpointId, name: d.name }))
-      : [];
-  const offered = [
-    ...nearby,
-    ...listed.filter((d) => !nearby.some((n) => n.endpointId === d.endpointId)),
-  ].filter((d) => !served.has(d.endpointId));
+  const offered = (nearby ?? []).filter((d) => !served.has(d.endpointId));
   const addComputer = (remote: RemoteServer) =>
     act(() =>
       client.providers.create({ kind: 'hearthd', label: remote.name, remote }).then(() => {
@@ -360,13 +338,6 @@ export function ProvidersPage() {
         setTyped({ endpointId: '', name: '' });
       }),
     );
-  const signIn = () =>
-    act(async () => {
-      window.hearthscale.telemetry.account('providers');
-      const { linking } = await client.account.link();
-      setLinking(linking);
-      await window.hearthscale.openExternal(linking);
-    });
 
   const providerLabel = (id: string) => providers.find((p) => p.id === id)?.label ?? id;
   // A chat card without a window is listed and cannot run; a card of any
@@ -608,42 +579,24 @@ export function ProvidersPage() {
         <InfoRow
           id="add-computer"
           title="Add a computer"
-          sub="A Server on your network or your account serves its models to this computer once it approves it."
+          sub="A Server that is not on your account serves its models to this computer once it approves it."
           help="The models run on that computer. Its files and its shell stay out of reach of this one."
           value={
-            <Button onClick={() => setOffering(!offering)}>
+            <Button
+              onClick={() => {
+                setNearby(null);
+                setOffering(!offering);
+              }}
+            >
               {offering ? 'Cancel' : 'Add a computer'}
             </Button>
           }
         />
         {offering && (
           <div className="hs-provider-box" data-row="add-computer-form">
-            {listing === null && <SettingsNote>Reading your computers…</SettingsNote>}
-            {listing === 'unlinked' && (
-              <div className="hs-provider-offer">
-                <span className="hs-provider-offer-name">
-                  {linking
-                    ? 'Waiting for the approval in your browser…'
-                    : 'Sign in to list the computers on your account.'}
-                </span>
-                <Button
-                  icon={<PersonGlyph size={13} />}
-                  onClick={() =>
-                    linking ? void window.hearthscale.openExternal(linking) : signIn()
-                  }
-                >
-                  {linking ? 'Open the approval page' : 'Sign in'}
-                </Button>
-              </div>
-            )}
-            {listing === 'unavailable' && (
-              <SettingsNote>Your computers are not available right now.</SettingsNote>
-            )}
             {unheard && <SettingsNote>{unheard}</SettingsNote>}
-            {typeof listing === 'object' && listing !== null && offered.length === 0 && (
-              <SettingsNote>
-                Every computer on this account and this network already serves models on this one.
-              </SettingsNote>
+            {!unheard && nearby !== null && offered.length === 0 && (
+              <SettingsNote>No other Server on this network waits to be added.</SettingsNote>
             )}
             {offered.map((d) => (
               <div
@@ -711,21 +664,62 @@ export function ProvidersPage() {
                 <InfoRow
                   id={p.id}
                   title={marked(p)}
-                  // A Server approves this computer on its own window, so
-                  // the sentence under the row is this client's own about
-                  // that machine rather than the machine's words.
-                  value={p.status === 'unauthenticated' ? 'Not approved' : value(p, cards)}
-                  {...(p.message && { sub: p.message })}
+                  value={computerValue(p, cards)}
+                  {...(p.message && { help: p.message })}
                 />
+                {p.status === 'ready' &&
+                  cards
+                    .filter((c) => c.provider === p.id && c.state === 'ready')
+                    .map((card) => {
+                      const { hover, tip } = tips(
+                        card.id,
+                        [
+                          ...(card.sizeBytes ? [sizeWords(card.sizeBytes)] : []),
+                          whereWords(card, p),
+                        ].join(', '),
+                      );
+                      return (
+                        <ListRow
+                          key={card.id}
+                          id={`card-${card.id}`}
+                          mark={
+                            card.identity ? (
+                              <ModelAvatar identity={card.identity} server={p.id} size={18} />
+                            ) : (
+                              <ProviderMark provider={p} size={14} />
+                            )
+                          }
+                          title={
+                            <span {...hover}>
+                              {card.label}
+                              {tip}
+                            </span>
+                          }
+                        />
+                      );
+                    })}
                 <SettingsActions>
+                  {p.status === 'unauthenticated' && (
+                    <Button
+                      className="hs-provider-ask hs-tipwrap"
+                      onClick={() => act(() => client.providers.ask(p.id))}
+                    >
+                      Ask again
+                      <Tip
+                        title={`Allow this computer in the Server window on ${p.remote?.name ?? p.label}`}
+                      />
+                    </Button>
+                  )}
                   {checkButton(p)}
-                  <Button
-                    variant="danger"
-                    icon={<TrashGlyph size={13} />}
-                    onClick={() => act(() => client.providers.remove(p.id))}
-                  >
-                    Detach
-                  </Button>
+                  {!p.account && (
+                    <Button
+                      variant="danger"
+                      icon={<TrashGlyph size={13} />}
+                      onClick={() => act(() => client.providers.remove(p.id))}
+                    >
+                      Detach
+                    </Button>
+                  )}
                 </SettingsActions>
               </div>
             ))}

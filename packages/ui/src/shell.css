@@ -10004,8 +10004,9 @@ a.hs-docs-card:hover {
   color: var(--warn);
 }
 
-/* A provider's name behind its mark, and a computer on the account the
-   page offers to add. */
+/* A provider's name behind its mark, a computer on the network the page
+   offers to add, and the ask of a Server that has not let this computer
+   in, whose tip says where to allow it. */
 .hs-provider-title {
   display: flex;
   align-items: center;
@@ -10020,6 +10021,13 @@ a.hs-docs-card:hover {
   flex: 1;
   font-size: var(--fs-md);
   color: var(--text);
+}
+.hs-provider-ask {
+  position: relative;
+}
+.hs-provider-ask > .hs-tip {
+  top: calc(100% + var(--space) * 1.5);
+  right: 0;
 }
 
 /* ---------------------------------------------------------------------------

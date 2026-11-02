@@ -197,6 +197,9 @@ pub struct ProviderSummary {
     pub tools: Option<bool>,
     pub vision: Option<bool>,
     pub remote: Option<RemoteServer>,
+    /// Whether the provider is a Server of the account this computer is
+    /// linked to, which comes and goes with its device on the account.
+    pub account: bool,
     /// This machine's own Server reports its iroh endpoint id.
     pub endpoint_id: Option<String>,
     /// A Server's id, from its greeting, local or paired: the `distinct_id`

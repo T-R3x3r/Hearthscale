@@ -323,7 +323,7 @@ fn account_page(frame: &mut Frame, area: Rect, app: &App) {
         vec![
             Line::raw("This device is not linked."),
             Line::styled(
-                "Link it to your Hearthscale account and your other devices find it without the endpoint id.",
+                "Link it to your Hearthscale account and your other computers use its models with no approval.",
                 dim(),
             ),
         ]

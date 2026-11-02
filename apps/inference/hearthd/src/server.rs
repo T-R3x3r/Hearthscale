@@ -226,6 +226,11 @@ pub fn local_router(state: SharedState) -> Router {
         .route("/local/quit", post(local_quit))
         .route("/local/account", get(local_account))
         .route("/local/link", post(local_link))
+        .route(
+            "/local/link/companion",
+            post(local_link_companion).delete(local_link_companion_end),
+        )
+        .route("/local/link/approve", post(local_link_approve))
         .route("/local/unlink", post(local_unlink))
         .route("/local/directory", get(local_directory))
         .layer(axum::middleware::from_fn(crate::diagnostics::audit))
@@ -2419,10 +2424,11 @@ async fn local_hf_token(Json(body): Json<HfToken>) -> Response {
     }
 }
 
-/// Who uses this engine: this machine's platform and every granted peer,
-/// each with the models it asked for that are resident now, by label. A
-/// grant that has asked for nothing is a row all the same, because it is
-/// the row its revoke sits on.
+/// Who uses this engine: this machine's platform, every granted peer and
+/// every peer connected as a device of the account, each with the models
+/// it asked for that are resident now, by label. A grant that has asked
+/// for nothing is a row all the same, because it is the row its revoke
+/// sits on; an account peer, with its name on the account, has no revoke.
 async fn local_surfaces(State(state): State<SharedState>) -> Response {
     let resident = state.resident_ids().await;
     let models = state.models();
@@ -2460,14 +2466,30 @@ async fn local_surfaces(State(state): State<SharedState>) -> Response {
             "models": holding("loopback"),
         }));
     }
-    for id in crate::grants::list() {
+    let grants = crate::grants::list();
+    for id in &grants {
         rows.push(json!({
             "kind": "peer",
             "id": id,
-            "connected": connected.contains_key(&id),
-            "since": connected.get(&id).copied().or(surfaces.get(&id).map(|s| s.since)),
-            "models": holding(&id),
+            "connected": connected.contains_key(id),
+            "since": connected.get(id).copied().or(surfaces.get(id).map(|s| s.since)),
+            "models": holding(id),
         }));
+    }
+    for (id, since) in &connected {
+        if grants.contains(id) {
+            continue;
+        }
+        if let Some(device) = state.account.device(id) {
+            rows.push(json!({
+                "kind": "account",
+                "id": id,
+                "name": device.name,
+                "connected": true,
+                "since": since,
+                "models": holding(id),
+            }));
+        }
     }
     Json(rows).into_response()
 }
@@ -2490,9 +2512,7 @@ async fn local_knock_answer(
 ) -> Response {
     match crate::knocks::answer(&endpoint_id, answer.approve) {
         Ok(knock) => {
-            state.events.local(LocalEvent::PeerKnock {
-                knock: knock.clone(),
-            });
+            state.events.local(LocalEvent::KnocksChanged);
             Json(knock).into_response()
         }
         Err(e) => error(StatusCode::BAD_REQUEST, e),
@@ -2573,23 +2593,30 @@ async fn local_revoke(State(state): State<SharedState>, Json(g): Json<GrantRef>)
     }
 }
 
-/// A computer connected over iroh now, and since when, in Unix seconds.
+/// A computer connected over iroh now, since when, in Unix seconds, and
+/// whether it is a device of this Server's account.
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Connection {
     pub id: String,
     pub connected_at: u64,
+    pub account: bool,
 }
 
 async fn local_peers(State(state): State<SharedState>) -> Response {
-    let peers: Vec<Connection> = state
+    let connected: Vec<(String, u64)> = state
         .peers
         .lock()
         .unwrap()
         .iter()
-        .map(|(id, link)| Connection {
-            id: id.clone(),
-            connected_at: link.since,
+        .map(|(id, link)| (id.clone(), link.since))
+        .collect();
+    let peers: Vec<Connection> = connected
+        .into_iter()
+        .map(|(id, connected_at)| Connection {
+            account: state.account.device(&id).is_some(),
+            id,
+            connected_at,
         })
         .collect();
     Json(peers).into_response()
@@ -2600,19 +2627,53 @@ async fn local_quit(State(state): State<SharedState>) -> Response {
     StatusCode::NO_CONTENT.into_response()
 }
 
-/// Whether this computer is linked to an account, and the page a link in
-/// progress waits to be approved at.
+/// Whether this computer is linked to an account, the page a link in
+/// progress waits to be approved at, the account service the Server uses,
+/// the platform that approved its link as a companion (none for a link
+/// approved in the browser), whether a companion link waits, and the
+/// Server's key's signature over `hearthscale-local:<challenge>` where the
+/// request named a challenge.
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Account {
     pub linked: bool,
     pub linking: Option<String>,
+    pub api: String,
+    pub partner: Option<String>,
+    pub companion: bool,
+    pub proof: Option<String>,
 }
 
-async fn local_account(State(state): State<SharedState>) -> Response {
-    let linking = state.linking.lock().unwrap().clone();
+#[derive(serde::Deserialize)]
+struct AccountQuery {
+    challenge: Option<String>,
+}
+
+async fn local_account(
+    State(state): State<SharedState>,
+    axum::extract::Query(query): axum::extract::Query<AccountQuery>,
+) -> Response {
+    let proof = match query.challenge {
+        Some(challenge) => match crate::link::prove(&state, &challenge) {
+            Some(proof) => Some(proof),
+            None => {
+                return error(
+                    StatusCode::BAD_REQUEST,
+                    anyhow::anyhow!("the challenge is not 64 lowercase hex digits"),
+                )
+            }
+        },
+        None => None,
+    };
+    let stored = crate::link::stored_token();
     Json(Account {
-        linked: crate::link::stored_token().is_some(),
-        linking,
+        linked: stored.is_some(),
+        linking: state.account.approval_page(),
+        api: stored
+            .as_ref()
+            .map_or_else(crate::link::api_base, |stored| stored.api_base.clone()),
+        partner: stored.and_then(|stored| stored.partner),
+        companion: state.account.companion_waits(),
+        proof,
     })
     .into_response()
 }
@@ -2623,52 +2684,131 @@ pub struct LinkPage {
     pub url: String,
 }
 
-/// Kick off the browser link flow; the approval URL lands in `linking` and
-/// is also returned once known. A flow already in progress opens its page
-/// in the browser again.
+/// Starts a link a person approves in the browser, whose page opens there
+/// and lands in `linking`. A link already waiting at its page opens it
+/// again; a companion link that waits ends.
 async fn local_link(State(state): State<SharedState>) -> Response {
-    if crate::link::stored_token().is_some() {
-        return error(StatusCode::CONFLICT, anyhow::anyhow!("already linked"));
-    }
-    let linking = state.linking.lock().unwrap().clone();
-    if let Some(url) = linking {
-        return match open::that(&url) {
-            Ok(()) => Json(LinkPage { url }).into_response(),
-            Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
-        };
-    }
-
-    let (url_tx, url_rx) = tokio::sync::oneshot::channel::<String>();
-    let st = state.clone();
-    tokio::spawn(async move {
-        let result = crate::link::link(&st.http, &st.key, |url| {
-            *st.linking.lock().unwrap() = Some(url.clone());
-            let _ = url_tx.send(url);
-        })
-        .await;
-        if let Err(e) = result {
-            tracing::warn!("link flow ended: {e:#}");
-        }
-        *st.linking.lock().unwrap() = None;
-    });
-
-    match tokio::time::timeout(std::time::Duration::from_secs(15), url_rx).await {
-        Ok(Ok(url)) => Json(LinkPage { url }).into_response(),
-        _ => error(
-            StatusCode::BAD_GATEWAY,
-            anyhow::anyhow!("could not reach the Hearthscale api"),
-        ),
+    match crate::link::in_browser(&state).await {
+        Ok(Some(url)) => Json(LinkPage { url }).into_response(),
+        Ok(None) => error(StatusCode::CONFLICT, anyhow::anyhow!("already linked")),
+        Err(e) => error(StatusCode::BAD_GATEWAY, e),
     }
 }
 
-async fn local_unlink(State(state): State<SharedState>) -> Response {
-    crate::link::unlink(&state.http).await;
+/// The platform of this computer, which approves a companion link.
+#[derive(serde::Deserialize)]
+struct Partner {
+    partner: String,
+}
+
+/// A link the platform of this computer approves.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CompanionLink {
+    pub link_id: String,
+}
+
+/// Starts a link that names the platform of this computer, by its
+/// endpoint id, as the partner that approves it, and answers its id; a
+/// companion link of that partner already waiting answers its own. A
+/// Server linked with no partner or another one stays linked with its
+/// token until the link completes; one linked with this partner refuses.
+async fn local_link_companion(
+    State(state): State<SharedState>,
+    Json(body): Json<Partner>,
+) -> Response {
+    use crate::link::Companion;
+    let partner = match body.partner.parse::<iroh::EndpointId>() {
+        Ok(partner) => partner.to_string(),
+        Err(e) => {
+            return error(
+                StatusCode::BAD_REQUEST,
+                anyhow::anyhow!("the partner is not an endpoint id: {e}"),
+            )
+        }
+    };
+    match crate::link::as_companion(&state, &partner).await {
+        Ok(Companion::Waits(link_id)) => Json(CompanionLink { link_id }).into_response(),
+        Ok(Companion::BrowserWaits) => error(
+            StatusCode::CONFLICT,
+            anyhow::anyhow!("A link of this Server waits for its approval in the browser."),
+        ),
+        Ok(Companion::Linked) => error(
+            StatusCode::CONFLICT,
+            anyhow::anyhow!("already linked with this partner"),
+        ),
+        Err(e) => error(StatusCode::BAD_GATEWAY, e),
+    }
+}
+
+/// Ends the companion link that waits, if one does.
+async fn local_link_companion_end(State(state): State<SharedState>) -> Response {
+    crate::link::end_companion(&state).await;
     StatusCode::NO_CONTENT.into_response()
 }
 
-async fn local_directory(State(state): State<SharedState>) -> Response {
-    match crate::link::directory(&state.http).await {
-        Ok(devices) => Json(devices).into_response(),
+/// The link of this computer's platform to approve, and the endpoint id
+/// that link joins.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Joining {
+    link_id: String,
+    endpoint_id: String,
+}
+
+/// Approves the companion link of this computer's platform with this
+/// Server's token and key; a refusal carries the account service's status.
+async fn local_link_approve(
+    State(state): State<SharedState>,
+    Json(link): Json<Joining>,
+) -> Response {
+    use crate::link::Approval;
+    let endpoint_id = match link.endpoint_id.parse::<iroh::EndpointId>() {
+        Ok(endpoint_id) => endpoint_id.to_string(),
+        Err(e) => {
+            return error(
+                StatusCode::BAD_REQUEST,
+                anyhow::anyhow!("the endpoint id is not one: {e}"),
+            )
+        }
+    };
+    match crate::link::approve(&state, &link.link_id, &endpoint_id).await {
+        Ok(Approval::Approved) => StatusCode::NO_CONTENT.into_response(),
+        Ok(Approval::NotLinked) => error(
+            StatusCode::CONFLICT,
+            fail("not_approved", "This Server is not linked to an account."),
+        ),
+        Ok(Approval::Refused { status, words }) => error(
+            StatusCode::from_u16(status).unwrap_or(StatusCode::BAD_GATEWAY),
+            fail("not_approved", words),
+        ),
+        Err(e) => error(StatusCode::BAD_GATEWAY, e),
+    }
+}
+
+/// Unlinks this Server; where the account service could not remove its
+/// row, the Server stays linked and answers why.
+async fn local_unlink(State(state): State<SharedState>) -> Response {
+    match crate::link::unlink(&state).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => error(StatusCode::BAD_GATEWAY, e),
+    }
+}
+
+/// `?kept=1` answers the directory as last read instead of reading the
+/// account service again.
+#[derive(serde::Deserialize)]
+struct DirectoryQuery {
+    kept: Option<u8>,
+}
+
+async fn local_directory(
+    State(state): State<SharedState>,
+    axum::Extension(endpoint): axum::Extension<iroh::Endpoint>,
+    axum::extract::Query(query): axum::extract::Query<DirectoryQuery>,
+) -> Response {
+    match crate::link::listing(&state, &endpoint, query.kept == Some(1)).await {
+        Ok(listing) => Json(listing).into_response(),
         Err(e) => error(StatusCode::CONFLICT, e),
     }
 }

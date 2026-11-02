@@ -162,10 +162,10 @@ export const signInMail = hs.table('sign_in_mail', {
 export type LinkedDeviceKind = 'platform' | 'inference';
 
 /**
- * The directory service: one row per iroh device linked to an account.
- * Discovery only — a listing here grants nothing; the device-side grant
- * check and consent card still gate every connection. No `last_seen_at`: the
- * directory records nothing about when a device is used.
+ * The directory service: one row per iroh device linked to an account. A
+ * Server lets in every device listed on its own account, and any other
+ * device only with its grant. No `last_seen_at`: the directory records
+ * nothing about when a device is used.
  */
 export const linkedDevice = hs.table(
   'linked_device',
@@ -180,6 +180,10 @@ export const linkedDevice = hs.table(
      *  can offer only the devices that serve models. */
     kind: text('kind').notNull().$type<LinkedDeviceKind>(),
     name: text('name').notNull(),
+    /** The id of the row of the other program on the same computer, set when
+     *  one of the two approved the other's link. The two are partners only
+     *  while both rows are live and each names the other. */
+    partnerId: text('partner_id'),
     /** SHA-256 of the device token; the plaintext exists only on the device.
      *  Re-linking the same endpoint rotates it. */
     tokenHash: text('token_hash').notNull(),

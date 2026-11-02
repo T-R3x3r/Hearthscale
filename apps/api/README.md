@@ -152,6 +152,38 @@ which reads the link from `GET /api/link/<id>/state` and approves it with
 reads or approves a link. The approval checks the browser origin, disables
 caching, and refuses to overwrite an existing approval.
 
+The two programs of one computer are **partners**. A program whose partner
+is linked starts its link with `partner`, the partner's endpoint id, and the
+partner approves it with no browser, for its own account:
+`POST /api/link/<id>/approve-device` with its device token and
+`{ "signature" }`, its ed25519 signature over
+`hearthscale-approve:<id>:<the link's endpoint id>`.
+It answers the same `state` words, and `403 refused` unless the link names
+the caller as partner, the kinds differ, the signature verifies and any
+live partner of the caller is the link's endpoint or of the link's kind.
+It is throttled per device, and per address for unknown tokens. Completing
+such a link makes each row's `partner_id` name the other, revokes the
+approver's old partner of the link's kind on another endpoint (a Server set
+up again with a new key replaces its old row), and burns the link (410)
+when the approving row is no longer live on the approving account; a link
+the page approves clears the row's. The page reads and
+approves no link that names a partner, and a link another account approved:
+both are `403 refused`.
+
+`GET /api/directory/devices` writes nothing and keeps no record of when a
+device is used or online; the programs learn that from each other over
+iroh. Every listed device carries `partner`: the partner's endpoint id while
+both rows are live and each names the other, else null.
+`DELETE /api/directory/device` revokes the row and clears its `partner_id`.
+
+The account page lists and removes the person's computers under the session:
+`GET /api/account/devices` answers
+`{ computers: [{ devices: [{ endpointId, kind, name }] }] }`, the
+live devices oldest first, a device and its partner as one computer, and
+`DELETE /api/account/devices/<endpointId>` revokes that device and its
+partner (`{ ok: true }`, 404 for no live device of the account, 401 with no
+session, 403 for an Origin that is not the site's).
+
 Verify through the real `/account` UI and a real mailbox. Never print codes,
 encrypted links, queue payloads, session cookies or provider credentials in
 logs.

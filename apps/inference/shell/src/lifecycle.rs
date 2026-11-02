@@ -211,7 +211,10 @@ impl Lifecycle {
             }
         }
         let daemon = hearthd::daemon::start().await?;
-        tokio::spawn(crate::answer_knocks(daemon.state.clone()));
+        tokio::spawn(crate::raise_requests(
+            self.app.clone(),
+            daemon.state.clone(),
+        ));
         self.set(Phase::Running, None);
         tokio::select! {
             _ = daemon.state.quit.notified() => {}

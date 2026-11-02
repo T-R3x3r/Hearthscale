@@ -228,6 +228,7 @@ describe('providers', () => {
       status: 'unreachable',
       message: 'connect ECONNREFUSED 127.0.0.1:7283',
       hasKey: false,
+      account: false,
       baseUrl: 'http://127.0.0.1:7283',
     });
     assert.deepEqual(await cardsOf(daemon, 'hearthd'), []);
@@ -247,6 +248,7 @@ describe('providers', () => {
       location: 'local',
       status: 'ready',
       hasKey: false,
+      account: false,
       baseUrl: ollama.url,
     });
     const head = { provider: 'ollama', location: 'local', state: 'ready', vision: false };
@@ -319,6 +321,7 @@ describe('providers', () => {
       location: 'local',
       status: 'ready',
       hasKey: false,
+      account: false,
       baseUrl: local.openai,
       contextTokens: 8192,
       tools: true,
@@ -607,6 +610,7 @@ describe('providers', () => {
       location: 'local',
       status: 'ready',
       hasKey: false,
+      account: false,
       baseUrl: second.openai,
       contextTokens: 2048,
     });

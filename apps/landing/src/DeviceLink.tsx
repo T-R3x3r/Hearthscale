@@ -91,8 +91,8 @@ export function DeviceLink({ path }: { path: string }) {
       <>
         <p className="site-tier-lead">
           <strong>{shown.name}</strong> asks to join your account’s list of computers. Its key
-          fingerprint is <code>{shown.fingerprint}</code>. Linking only makes it visible to your
-          other computers — connecting still asks for approval on the computer itself.
+          fingerprint is <code>{shown.fingerprint}</code>. The computers on your account use one
+          another’s Servers with no further approval.
         </p>
         <Button variant="primary" size="lg" disabled={busy} onClick={() => void approve()}>
           Link computer

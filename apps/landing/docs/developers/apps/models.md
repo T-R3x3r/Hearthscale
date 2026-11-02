@@ -245,8 +245,8 @@ const server = servers.find((s) => s.here && s.status === 'ready');
 ```
 
 `ctx.models.servers()` lists the Hearthscale Servers the user's computer
-uses: its own first, then each Server on another computer the user
-paired. Each is `{ id, name, here, status, message? }`:
+uses: its own first, then each Server on another computer of the user's
+account, and each one the user added. Each is `{ id, name, here, status, message? }`:
 
 | Field     | Value                                                                                          |
 | --------- | ---------------------------------------------------------------------------------------------- |

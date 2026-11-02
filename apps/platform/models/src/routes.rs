@@ -1,10 +1,11 @@
 //! The model routes: the merged catalogue with its roles and app cards,
 //! this device's library and its Server's usage data, the role per kind and
 //! the card per app and kind, the cards an app may run a request on or
-//! install, a download, the provider records and their four writes, the
-//! Servers nearby, the installs asked of paired Servers, the Hearthscale
-//! Servers with the Discover of each, one streaming completion answered as
-//! server-sent events, the jobs, and a window's dictations.
+//! install, a download, the provider records, their four writes and the
+//! ask of a paired Server, the Servers nearby, the installs asked of paired
+//! Servers, the Hearthscale Servers with the Discover of each, one streaming
+//! completion answered as server-sent events, the jobs, and a window's
+//! dictations.
 
 use std::collections::HashMap;
 use std::convert::Infallible;
@@ -85,6 +86,7 @@ pub fn routes(models: Shared) -> Router {
         .route("/providers/nearby", get(nearby))
         .route("/providers/{id}", patch(update).delete(remove))
         .route("/providers/{id}/check", post(check))
+        .route("/providers/{id}/ask", post(ask))
         .route("/jobs", post(submit))
         .route("/jobs/{id}", get(job))
         .route("/jobs/{id}/cancel", post(cancel))
@@ -642,6 +644,13 @@ async fn create(State(models): State<Shared>, method: Method, uri: Uri, body: By
     match models.registry.create(&body).await {
         Ok(made) => {
             let status = if truthy(body.get("remote")) {
+                // The Server raises its request under this computer's name
+                // rather than under the bare key of the first dial.
+                let asking = models.clone();
+                let id = made.id.clone();
+                tokio::spawn(async move {
+                    let _ = asking.registry.ask(&id).await;
+                });
                 StatusCode::ACCEPTED
             } else {
                 StatusCode::CREATED
@@ -673,6 +682,20 @@ async fn remove(
 ) -> Response {
     match models.registry.remove(&id).await {
         Ok(()) => Json(json!({ "removed": id })).into_response(),
+        Err(error) => unchanged(&models, &method, &uri, error),
+    }
+}
+
+/// Asks a paired Server again to let this computer in; the reason in words
+/// when it is not reached.
+async fn ask(
+    State(models): State<Shared>,
+    method: Method,
+    uri: Uri,
+    Path(id): Path<String>,
+) -> Response {
+    match models.registry.ask(&id).await {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(error) => unchanged(&models, &method, &uri, error),
     }
 }

@@ -21,6 +21,7 @@ const provider: ProviderSummary = {
   status: 'ready',
   checkedAt: 0,
   hasKey: false,
+  account: false,
 };
 
 const card = (

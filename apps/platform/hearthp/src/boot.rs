@@ -91,7 +91,8 @@ use crate::format::ensure_format;
 use crate::log::LocalLog;
 use crate::outlet::Outlet;
 use crate::paths::{
-    deny_read_roots, inference_data_root, protected_data_root_entries, worker_program,
+    deny_read_roots, inference_data_root, installed_data_root, protected_data_root_entries,
+    worker_program,
 };
 
 /// How long the listener may take to drop its connections before the next
@@ -576,8 +577,22 @@ async fn boot(
     .map_err(BootError::Failed)?;
     let _ = late_index.set(index.clone());
     index.refresh();
-    let account =
-        Account::new(secrets.clone(), authority.clone(), log.clone()).map_err(BootError::Failed)?;
+    let emit = events.clone();
+    // Only the installed data root keeps this computer's Server on its
+    // account, so a scratch daemon never signs the person's Server in or
+    // out.
+    let installed_root = (installed_data_root().map_err(BootError::Failed)? == data_root)
+        .then(|| data_root.to_path_buf());
+    let account = Account::start(
+        secrets.clone(),
+        authority.clone(),
+        models.clone(),
+        log.clone(),
+        Arc::new(move |event| emit.emit(event)),
+        &inference_data_root().map_err(BootError::Failed)?,
+        installed_root,
+    )
+    .map_err(BootError::Failed)?;
     let worker = Arc::new(Worker::new(WorkerOptions {
         program: worker_program,
         fence: fence.clone(),

@@ -6,7 +6,7 @@
  * something changed. Explore fills the window with its own two columns;
  * every other page is one centred column.
  */
-import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   BrainGlyph,
   SettingsButton,
@@ -33,6 +33,7 @@ import type {
 import {
   ContractMismatch,
   get,
+  keepOnTop,
   reconnect,
   subscribe,
   onServerState,
@@ -43,12 +44,14 @@ import {
   type ServerState,
 } from './daemon.ts';
 import { TitleBar } from './TitleBar.tsx';
+import { RequestCards } from './Requests.tsx';
 import { ModelSettingsPage } from './ModelSettingsPage.tsx';
 import type {
   Account,
   DaemonSettings,
   EngineSet,
   Host,
+  Knock,
   LibraryFiles,
   RenderRow,
   SurfaceRow,
@@ -93,6 +96,10 @@ export function App() {
   const [visionModel, setVisionModel] = useState<string | null>(null);
   const [surfaces, setSurfaces] = useState<SurfaceRow[]>([]);
   const [account, setAccount] = useState<Account>({ linked: false, linking: null });
+  const [knocks, setKnocks] = useState<Knock[]>([]);
+  /** How many times the window was sent to the cards of the waiting
+   *  requests since they last closed. */
+  const [asking, setAsking] = useState(0);
   const [engines, setEngines] = useState<EngineSet>({
     engines: [],
     selected: {},
@@ -137,6 +144,7 @@ export function App() {
       void takeShown().then((shown) => {
         if (!active || !shown) return;
         if (shown === 'runtime') navigate('runtime');
+        else if (shown === 'requests') setAsking((times) => times + 1);
         else if ('model' in shown) openModelSettings(shown.model);
         else openExplore(shown.explore);
       });
@@ -159,6 +167,19 @@ export function App() {
   const [changing, setChanging] = useState(false);
   const stopped = server.phase !== 'running';
   const canStart = server.phase === 'stopped' || server.phase === 'failed';
+  const asked = asking > 0 && !stopped && knocks.some((knock) => knock.approved === undefined);
+  const cardsShown = useRef(false);
+  // The window stays above other windows only while the request cards show.
+  // Once every card is answered the count resets, so a later request shows
+  // cards only when the shell raises the window again.
+  useEffect(() => {
+    void keepOnTop(asked);
+    if (asked) cardsShown.current = true;
+    else if (cardsShown.current) {
+      cardsShown.current = false;
+      setAsking(0);
+    }
+  }, [asked, asking]);
   useEffect(() => {
     let active = true;
     let stop: (() => void) | undefined;
@@ -202,11 +223,12 @@ export function App() {
 
   const refresh = useCallback(async () => {
     try {
-      const [h, m, s, a, e, r, c, i, p, f] = await Promise.all([
+      const [h, m, s, a, k, e, r, c, i, p, f] = await Promise.all([
         get<Host>('/local/host'),
         get<ModelCatalog>('/control/models'),
         get<SurfaceRow[]>('/local/surfaces'),
         get<Account>('/local/account'),
+        get<Knock[]>('/local/knocks'),
         get<EngineSet>('/local/engines'),
         get<RenderRow[]>('/local/renders'),
         get<DaemonSettings>('/local/settings'),
@@ -224,6 +246,7 @@ export function App() {
       setVisionModel(m.visionModel);
       setSurfaces(s);
       setAccount(a);
+      setKnocks(k);
       setEngines(e);
       setRenders(r);
       setSettings(c);
@@ -354,6 +377,8 @@ export function App() {
           <LocalApiPage
             host={host}
             surfaces={surfaces}
+            knocks={knocks}
+            linked={account.linked}
             settings={settings}
             onChanged={() => void refresh()}
           />
@@ -466,6 +491,14 @@ export function App() {
           </div>
         </div>
       </div>
+      {asked && (
+        <RequestCards
+          knocks={knocks}
+          linked={account.linked}
+          onClose={() => setAsking(0)}
+          onChanged={() => void refresh()}
+        />
+      )}
       {downloadFailure && (
         <Modal title="Download could not start" onClose={() => setDownloadFailure(null)}>
           <p className="hs-settings-note hs-model-error" role="alert">

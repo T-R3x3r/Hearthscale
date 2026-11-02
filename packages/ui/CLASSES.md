@@ -520,8 +520,9 @@ the controls below a 470px card width without changing other settings layouts.
   `.hs-key-remove`, the remove mark; `.hs-key-clash` is the line that names a key another
   shortcut holds.
 - `.hs-provider-title` — a provider's name behind its mark; `.hs-provider-offer` and
-  `.hs-provider-offer-name`, a computer on the account the Providers page offers to add,
-  and its name.
+  `.hs-provider-offer-name`, a computer on the network the Providers page offers to add,
+  and its name; `.hs-provider-ask`, the ask of a Server that has not let this computer
+  in, with its tip.
 
 ## Breaks
 

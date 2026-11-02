@@ -201,7 +201,7 @@ pub struct AppState {
     pub loopback: reqwest::Client,
     pub endpoint_id: iroh::EndpointId,
     /// Currently connected iroh peers, by endpoint id, with the
-    /// connection each holds so a revoked grant can end it at once.
+    /// connections each holds so a revoked grant can end them at once.
     pub peers: std::sync::Mutex<HashMap<String, PeerLink>>,
     /// Who has used this engine, keyed by the principal the channel names:
     /// `loopback` for this machine's platform, the endpoint id for a
@@ -221,8 +221,11 @@ pub struct AppState {
     pub folder: crate::models_folder::Folder,
     /// The device keypair; account linking signs with it.
     pub key: iroh::SecretKey,
-    /// Approval-page URL while a link flow is in flight.
-    pub linking: std::sync::Mutex<Option<String>>,
+    /// The link to an account in flight, and the account's directory.
+    pub account: crate::link::Account,
+    /// When each peer's asks to be let in last counted, which spaces the
+    /// requests they raise.
+    pub asks: crate::iroh_srv::Asks,
 }
 
 pub type SharedState = Arc<AppState>;
@@ -245,11 +248,11 @@ pub enum Ended {
     Failed(String),
 }
 
-/// One granted peer's live connection.
+/// One allowed peer's live connections.
 pub struct PeerLink {
     /// Unix seconds the peer connected.
     pub since: u64,
-    pub conn: iroh::endpoint::Connection,
+    pub conns: Vec<iroh::endpoint::Connection>,
 }
 
 /// How long a load waits for busy models to free memory before it gives
@@ -560,7 +563,8 @@ impl AppState {
             quit: tokio::sync::Notify::new(),
             folder: crate::models_folder::Folder::default(),
             key,
-            linking: std::sync::Mutex::new(None),
+            account: crate::link::Account::load(),
+            asks: crate::iroh_srv::Asks::default(),
         }))
     }
 
@@ -1000,12 +1004,14 @@ impl AppState {
         Ok(())
     }
 
-    /// Ends a peer's live connection, so a grant revoked while it is
+    /// Ends every live connection of a peer, so a grant revoked while it is
     /// connected takes effect now and not at its next dial. Its open plans
     /// and its render jobs are cancelled with it; what is ready stays.
     pub fn drop_peer(self: &Arc<Self>, endpoint_id: &str) {
         if let Some(link) = self.peers.lock().unwrap().remove(endpoint_id) {
-            link.conn.close(1u32.into(), b"revoked");
+            for conn in link.conns {
+                conn.close(1u32.into(), b"revoked");
+            }
         }
         crate::plans::revoke_requester(self, endpoint_id);
         self.renders.cancel_requester(endpoint_id);

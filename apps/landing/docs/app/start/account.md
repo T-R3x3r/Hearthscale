@@ -1,13 +1,13 @@
 ---
 title: Link your computers
-description: Sign in so your computers find one another. Local models work without an account.
+description: Sign in once on each computer, and your computers use one another's models. Local models work without an account.
 ---
 
-A Hearthscale account lists your linked computers, so you can choose a Server from the desktop app. Local models on the same computer work without signing in.
+A Hearthscale account links your computers. Each computer signed in to the same account uses the models of every Hearthscale Server on that account, with no further approval. Local models on the same computer work without signing in.
 
-Linking a computer does not share its models. The Server's owner still approves a new computer's connection on the computer that serves the models.
+You sign in once on each computer. Signing in to the desktop app also signs in the Server on that computer, and signing in to the Server also signs in the desktop app.
 
-## Link the desktop app {#signin}
+## Sign in from the desktop app {#signin}
 
 Click the **System** button near the bottom of the rail and choose **Account**. The Account page opens as a tab in the active tile.
 
@@ -21,30 +21,42 @@ Click the **System** button near the bottom of the rail and choose **Account**. 
 
 While you complete these steps, the Account tab says "Waiting for the approval in your browser…". Choose **Open the approval page** to reopen it, or **Cancel** to stop linking. The link is valid for ten minutes after you choose **Sign in**. After that, the approval page says "Link expired", and you start again with **Sign in**.
 
-After you approve, the tab shows your account's name and "Signed in". **Your computers** lists each linked computer and what it runs: Hearthscale or the Server. **Manage your account** opens your account on hearthscale.com in your browser.
+After you approve, the tab shows your account's name and "Signed in". The Server on this computer signs in too, with no second approval. If the Server is not running, it signs in when it starts.
 
-## Link a Server {#programs}
+**Your computers** lists each computer on your account, this computer first. Each row shows the computer's name and, for this computer and each computer whose Server this computer uses, **Online** or **Offline**. Point to a row to see what the computer runs (Hearthscale, the Server, or both) and how many of its Server's models this computer can use. **Manage your account** opens your account on hearthscale.com in your browser.
 
-Click the **System** button near the bottom of the rail and choose **Server**. In the Server window, open **Account** and choose **Sign in and link**. Approve that link in your browser too.
+## Sign in from the Server {#programs}
 
-The desktop app and the Server have separate identities, even on the same computer. Linking one does not link the other.
+Click the **System** button near the bottom of the rail and choose **Server**. In the Server window, open **Account** and choose **Sign in and link**. Approve the link in your browser. Hearthscale on this computer signs in too.
 
-## Use a linked Server's models {#computers}
+The **Account** page then lists your computers, this computer first. Under each computer, it shows the Server with **Online** or **Offline** and the models it has, and Hearthscale with **Connected** while it is connected to this Server.
 
-In the desktop app, open **Settings → Providers → Add a computer**. Choose **Add** beside the Server's name, then approve the computer in the Server's approval window. Until you approve it, the computer's row says **Not approved**.
+On a computer with no screen, run `hearthd account link`. See [Account and token](/docs/cli/use/account).
 
-For the complete setup, follow [Share models between computers](/docs/server/sharing).
+## Use the models of your other computers {#computers}
+
+Each Server on your account appears in **Settings → Providers → Other computers** on each of your computers. You do not add it or approve it. Its row says **Ready** with the number of its models, or **Offline** when its computer is off or not connected. Its models are listed below the row.
+
+In a conversation's model picker, these models show **On** and the computer's name. See [Choose a model](/docs/app/extend/models#computers).
+
+A Server that is not on your account still needs approval on its own computer. See [Share models between computers](/docs/server/sharing#elsewhere).
 
 ## Your computers are missing {#if-your-computers-are-missing}
 
-Check that the desktop app and the Server are linked to the same account. Link the Server through its own **Account** page. If the list of your computers is unavailable, the Account tab says "Your computers are not available right now." Local models still work.
+Check that each computer is signed in to the same account: its Account tab shows the account's name. If the list of your computers is unavailable, the Account tab says "Your computers are not available right now." Local models still work.
 
-**Add a computer** also lists the Servers on your local network without an account or internet access, each with the start and end of its endpoint id. Compare it with the id in the Server's **API & access** page. A Server on another network appears only through your account, or by its endpoint id.
+A computer shows **Offline** when its Server does not answer: the computer is off, asleep or not connected. Your computers find this out by connecting to one another directly, not through hearthscale.com, which records nothing about when a computer is online. Its Server's models come back when it is online again.
 
-## Sign out and revoke {#unlink}
+If the desktop app and the Server on one computer were signed in to different accounts, sign out on the Account tab, then sign in again.
 
-**Sign out** on the Account tab asks you to confirm, then removes this computer from your account until you sign in again. In the Server window, **Account → Unlink** removes the Server from your account.
+## Sign out or remove a computer {#unlink}
 
-A link lasts one year. After that, the computer is no longer in your account, and the Account tab offers sign-in again; signing in links it for another year. A Server links again from its own **Account** page.
+**Sign out** on the Account tab asks you to confirm, then removes this computer from your account until you sign in again. The Server on this computer signs out too. In the Server window, **Account → Unlink** does the same from the Server.
 
-To stop a computer from using a Server's models, choose **Revoke** beside it in **API & access → Connected surfaces** on the Server. Signing out and revoking do different things: your account helps your computers find one another, and the Server's approval lets a computer connect.
+After you sign out, this computer no longer uses the Servers on your account, and within five minutes they no longer let it in. The Servers of your other computers leave **Settings → Providers**.
+
+To remove a computer you cannot reach, such as one you sold or lost, sign in to your [account](/account) on hearthscale.com. **Your computers** lists each computer on your account by name; point to a name to see what the computer runs. Choose **Remove** beside the computer and confirm. Hearthscale and the Server on that computer both leave your account. Within five minutes your Servers no longer let it in, and its programs show that they are signed out the next time they connect.
+
+A link lasts one year. After that, the computer is no longer in your account, and the Account tab offers sign-in again; signing in links it for another year.
+
+To stop a computer that is not on your account from using a Server's models, choose **Revoke** beside it in **API & access → Connected surfaces** on the Server. See [See and revoke access](/docs/server/sharing/access).

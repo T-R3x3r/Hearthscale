@@ -566,7 +566,7 @@ pub async fn run(state: crate::state::SharedState) {
 /// and this Server keeps a token with no usage id beside it, so that its
 /// events carry `account_id` while it is linked. A read that fails is
 /// logged and made again before the next send.
-async fn learn_account(state: &AppState) {
+async fn learn_account(state: &crate::state::SharedState) {
     if !state.telemetry.sharing()
         || crate::link::stored_token().is_none_or(|stored| stored.account_id.is_some())
     {
@@ -574,7 +574,7 @@ async fn learn_account(state: &AppState) {
     }
     let read = tokio::time::timeout(
         Duration::from_secs(ANSWER_SECONDS),
-        crate::link::directory(&state.http),
+        crate::link::read(state),
     )
     .await;
     match read {
