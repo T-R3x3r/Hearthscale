@@ -25,7 +25,7 @@ Name each kind of account in `accounts`, with the reason you use it:
 | `purpose`  | Why your app uses the account. The account card shows it.                                                        |
 
 Each entry is a consent fact. The enable card shows "Uses the Mail server
-accounts you give it".
+accounts you connect to it".
 
 Do not list an account's servers in `environment.network`. The servers of an
 account attached to your app are hosts your backend reaches.

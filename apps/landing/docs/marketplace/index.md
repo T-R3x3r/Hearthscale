@@ -21,7 +21,7 @@ Filter apps and connectors by category, or search the whole catalogue by name an
 
 Each listing shows the publisher, version, price, size, licence, number of downloads, rating, screenshots and README. The number of downloads counts every download of the package from its publisher's GitHub releases. The rating is the mean of the stars that signed-in readers gave on the website, with the number of ratings. A listing that nobody has rated shows no rating. Prices are marked **Free**, **Optional payment** or **Paid**, with details in the README. Hearthscale's first-party apps are free: Ash, Browser, Files, Diff, Terminal, Schedules and Artifacts.
 
-For an app or a connector, read **Access and requirements** before you install it. It lists what the package may do, such as "Reads files", "Talks to the network: api.example.com" or "Can browse as you", using the same wording as the app's settings page. It also names the accounts, devices and sensors the package uses and what starts it, such as "Uses the Mail server accounts you give it" or "Starts when you press keys you set in any program". This list comes from the package's manifest, the file that describes its contents and requested access. Hearthscale checks that the downloaded package declares the same access. A theme lists what it **Supplies** instead: its shape, its light or dark colours, its icons or its font.
+For an app or a connector, read **Access and requirements** before you install it. It lists what the package may do, such as "Reads files", "Connects to api.example.com" or "Browses the web as you", using the same wording as the app's settings page. It also names the accounts, devices and sensors the package uses and what starts it, such as "Uses the Mail server accounts you connect to it" or "Starts when you press keys you choose in any program". This list comes from the package's manifest, the file that describes its contents and requested access. Hearthscale checks that the downloaded package declares the same access. A theme lists what it **Supplies** instead: its shape, its light or dark colours, its icons or its font.
 
 The listing also names its repository and licence. Every package downloads from its publisher's GitHub releases.
 
@@ -63,7 +63,7 @@ Opening the Marketplace refreshes the catalogue. While you have packages install
 
 App updates install automatically. If the listed version differs from your installed copy, the listing offers **Update to** followed by the version.
 
-If an update requests more access, the app stops and a notification appears. Click it to open the app's settings, where "This app asks for more than you approved:" lists the additional access, such as "Talks to the network: api.github.com". Choose **Accept and enable** to approve it.
+If an update requests more access, the app stops and a notification appears. Click it to open the app's settings, where "This app asks for more than you approved:" lists the additional access, such as "Connects to api.github.com". Choose **Accept and enable** to approve it.
 
 Theme updates apply without confirmation. Connector updates install automatically too, unless the new version asks for more access, such as another address or another place to sign in: then its page in **Settings → Connectors** offers **Update**, and nothing changes until you choose it. A connector you disconnected stays disconnected after an update.
 

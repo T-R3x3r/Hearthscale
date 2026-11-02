@@ -102,7 +102,9 @@ model** until you choose one:
 | Separation, upscale and other kinds | The jobs of that kind that apps and agents ask for.         |
 
 Chat and Utility always show. Each other role shows once a provider lists a
-model of its kind or an app needs one.
+model of its kind or an app needs one. A LoRA adapter has no role: an app
+names the adapters it draws a picture with, and a language model loads with
+the adapters set in its [Server settings](/docs/server/models/settings#lora).
 
 ## If a model is unavailable
 

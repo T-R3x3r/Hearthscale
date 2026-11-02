@@ -300,8 +300,8 @@ publishes the event, the trigger starts your backend when it is stopped,
 and the handler gets `{ app, event, data }`, with `data` as the offer's
 schema describes it.
 
-The enable card lists the trigger, such as **Starts when Notes tells of its
-event "note-saved"**. The trigger hears nothing while that app is not
+The enable card lists the trigger, such as **Starts when Notes reports
+“note-saved”**. The trigger hears nothing while that app is not
 installed, not switched on or cannot run; the app's settings page shows
 it as not active then. Find the events apps offer with
 [`ctx.capabilities.search`](/docs/developers/apps/capabilities#backend)

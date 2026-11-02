@@ -56,7 +56,11 @@ The models fail to load if the runtime doesn't support the pairing.
 
 ## LoRA adapters {#lora}
 
-A LoRA adapter changes how a model answers without a second copy of its weights. Import the adapter's GGUF as you would a model, or download it from Explore, where a file whose name says LoRA shows as **LoRA adapter**. Then, on the main model's **Load** tab, choose it under **LoRA adapter**. The adapter must be made for the main model's architecture. The model loads with it applied, and the adapter can't be deleted while a model uses it.
+A LoRA adapter changes how a model answers or draws without a second copy of its weights. Import a language model's adapter GGUF as you would a model, or download an adapter from Explore under **LoRA adapters**.
+
+For a language model, open its **Load** tab. Under **LoRA adapters**, each downloaded adapter made for the model's architecture has a weight field. Enter a weight from -2 to 2 to load the model with that adapter: 1 applies it as it learned, 0 not at all, and below 0 against it. Leave the field empty to load without it. The model can load with several adapters. A changed weight applies the next time the model loads, and an adapter can't be deleted while a model's settings use it.
+
+An image model takes its adapters in each job, not in its settings. See [LoRA adapters in an image job](/docs/server/api/media#loras).
 
 ## Generation and prompt settings {#generation}
 

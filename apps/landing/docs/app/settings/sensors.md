@@ -3,7 +3,7 @@ title: Sensors and actions
 description: See which apps hear, see or type on your computer, stop them all at once, and read the log of every use.
 ---
 
-Some apps use your computer's sensors or act on other programs. Each app names what it uses before you install it, such as **Hears your microphone** or **Types into other apps**. Open **Settings → Sensors** to see what runs now and what each app did.
+Some apps use your computer's sensors or act on other programs. Each app names what it uses before you install it, such as **Uses your microphone** or **Types into your other programs**. Open **Settings → Sensors** to see what runs now and what each app did.
 
 ## What an app can use {#what-apps-use}
 

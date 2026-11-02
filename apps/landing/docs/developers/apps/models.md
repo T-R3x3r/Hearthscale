@@ -29,6 +29,12 @@ Each model the user can run has a **model card**: its entry in
 pages say **card** for a request the user answers in the window, such as the
 install card.
 
+A LoRA adapter's card has the kind `adapter`. No request runs on it: an
+image job names the adapters it draws with, as in
+[draw with LoRA adapters](/docs/developers/apps/jobs#loras), and a language
+model loads with the adapters the user sets in the Server's
+[model settings](/docs/server/models/settings#lora).
+
 `tasks` names the Hugging Face tasks your app needs of the kind's model,
 such as `text-to-image` or `image-to-image`. A model suits the app only
 when its model card states every one of them, so the pickers offer only
@@ -212,14 +218,14 @@ if (chosen.image?.card === null) console.log(chosen.image.reason);
 run now, of the kind and the Hugging Face task you name, in the order of the
 user's catalogue, and `chosen`: the model your app runs each kind on when a
 request names none, as `effective` answers it, by kind. With `kind`,
-`chosen` holds that kind; without it, every kind there is a model of or an
-app needs. With `state`, it answers the models in that state instead:
-`absent` for the models a Hearthscale Server lists and does not hold yet,
-which you can [ask to install](#install), `downloading` for the ones on
-their way, and `unavailable` for the ones that cannot run on their
-computer now. A kind of `chosen` with no model holds `reason`: plain words
-for the user, such as why the chosen model cannot run and what to do, which
-a view shows as it is. Each card has these fields:
+`chosen` holds that kind, and nothing for `adapter`; without it, every kind
+there is a model of or an app needs. With `state`, it answers the models in
+that state instead: `absent` for the models a Hearthscale Server lists and
+does not hold yet, which you can [ask to install](#install), `downloading`
+for the ones on their way, and `unavailable` for the ones that cannot run on
+their computer now. A kind of `chosen` with no model holds `reason`: plain
+words for the user, such as why the chosen model cannot run and what to do,
+which a view shows as it is. Each card has these fields:
 
 | Field                          | Value                                                                                                                               |
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
@@ -236,6 +242,8 @@ a view shows as it is. Each card has these fields:
 | `reason`                       | Why it cannot run, or why its last download failed, where its provider says.                                                        |
 | `progress`                     | `{ receivedBytes, totalBytes }` while it downloads, where its Server reports it.                                                    |
 | `memory`                       | What loading it or a job of it takes now, where a Hearthscale Server plans it; `ready` is the check the load or job meets.          |
+| `fits`                         | For an adapter, the card ids of the models it fits, where its Server states them.                                                   |
+| `triggers`                     | For an adapter, the words a prompt holds to bring out what it learned, where its Server states them.                                |
 
 ## Choose a Server {#servers}
 
@@ -287,6 +295,7 @@ first. `task` is one of these; any other word is refused:
 | `music`         | Music models.                                |
 | `embedding`     | Embedding models in GGUF.                    |
 | `rerank`        | Reranking models in GGUF.                    |
+| `adapter`       | LoRA adapters of image and language models.  |
 | `all`           | Every format a runtime of the Server reads.  |
 
 An upscale model has no word: upscalers come only from the Server's own
@@ -297,8 +306,8 @@ install one by its card id.
 Server reads it: `{ repo, model, files, candidates, capabilities }`.
 `model` describes the repository as `discover` does, and `files` counts
 every file it publishes. Each candidate is a file the Server can install
-whose model answers your app's requests; draft weights, adapters and the
-picture describer the Server keeps for itself are left out:
+whose model answers your app's requests or a job's input; draft weights and
+the picture describer the Server keeps for itself are left out:
 
 | Field                                      | Value                                                                                                                                                   |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -312,6 +321,7 @@ picture describer the Server keeps for itself are left out:
 | `requires`                                 | The companion files the repository does not hold, such as a VAE or a text encoder, each `{ role, label, options }`. `options` lists files that fill it. |
 | `offers`                                   | The companion files the model loads where the install names one, in the same form, such as an encoder's vision projector.                               |
 | `components`                               | The companion files the repository holds beside the weights.                                                                                            |
+| `fits`                                     | For an adapter, the card ids of the installed models it fits.                                                                                           |
 
 An image file's `requires` follows its model family, which the Server reads
 from the file's header: `vae` and `llm` for FLUX.2, Qwen-Image and Z-Image;

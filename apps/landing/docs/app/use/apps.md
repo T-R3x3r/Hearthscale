@@ -22,7 +22,7 @@ and **Themes**.
 2. Choose **Install** and confirm to install and enable it.
 
 An app installed from an agent's suggestion still needs enabling. Review
-**Would allow** in its settings and choose **Enable**. An update that requests
+**Access** in its settings and choose **Enable**. An update that requests
 more access needs **Accept and enable**.
 
 If a required model is missing, the app's **Model** section offers a suitable

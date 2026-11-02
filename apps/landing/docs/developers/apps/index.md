@@ -39,7 +39,7 @@ Keep prompts and skills in their named folders.
 ## Enable an app {#from-folder-to-running-app}
 
 Adding an app folder discovers it as **Not enabled** (`found`). The user
-reviews **Would allow** in app settings and enables it. If access changed
+reviews **Access** in app settings and enables it. If access changed
 after the card was shown, they must review it again.
 
 Marketplace installation includes this review and enables the app. Enabled
@@ -51,8 +51,8 @@ apps with rail surfaces receive rail buttons.
 
 ## What your app asks for
 
-Consent facts appear as **Would allow**, then **Agreed to**, and as `facts`
-on Marketplace entries. They cover:
+Consent facts appear under **Access** in app settings, and as `facts` on
+Marketplace entries. They cover:
 
 - Environment, hosts, lifetime and `uses`.
 - Agent requirements, roots and core tools; direct model requirements.

@@ -5,7 +5,7 @@ description: Search Hugging Face in Explore and download a file that fits your c
 
 **Explore** lists trending models from Hugging Face. Search by name, or paste a repository as `owner/name` or as its Hugging Face link to open it.
 
-The first menu filters the results by task: **All models**, **Language & vision**, **Embeddings**, **Reranking**, **Image generation**, **Transcription**, **Speaker diarization**, **Source separation**, **Speech synthesis**, **Music generation**, **Speech packs** or **Draft weights**. The second menu sorts them: **Trending**, **Most downloaded**, **Most liked** or **Recently updated**. Icons on a result show what the model can do, such as see pictures, use tools or reason.
+The first menu filters the results by task: **All models**, **Language & vision**, **Embeddings**, **Reranking**, **Image generation**, **Transcription**, **Speaker diarization**, **Source separation**, **Speech synthesis**, **Music generation**, **Speech packs**, **LoRA adapters** or **Draft weights**. The second menu sorts them: **Trending**, **Most downloaded**, **Most liked** or **Recently updated**. Icons on a result show what the model can do, such as see pictures, use tools or reason.
 
 :::figure{caption="Explore with a model open: its downloads, likes, download options and details."}
 ![Explore with Qwen3 0.6B selected, showing Download options with one GGUF file and Full GPU offload possible.](/docs/images/server-explore.jpg)
@@ -23,6 +23,8 @@ Under **Download options**:
    - Red **Likely does not fit**: the file likely does not fit this computer.
    - **CPU execution possible**, on a computer with no graphics card: the file fits in system memory.
 4. Choose **Download**.
+
+A LoRA adapter shows **Fits** instead of a mark: the downloaded models it works with, or **No installed model**.
 
 The mark estimates memory use from the model files, including companion weights, and an allowance for working memory. Once the model is downloaded, [My models](/docs/server/models/library) shows how much memory the Server plans for its load.
 
@@ -48,18 +50,18 @@ Server offers only files it can run. An original repository may hold weights in 
 
 :::accordion{title="Which files can Server run?"}
 
-| Task                     | Files                                                                                |
-| ------------------------ | ------------------------------------------------------------------------------------ |
-| Language and vision      | GGUF weights or complete GGUF shards, with a vision projector where needed           |
-| Embeddings and reranking | GGUF models made for feature extraction, similarity or ranking                       |
-| Draft weights            | EAGLE3, DFlash, DSpark or MTP GGUF weights                                           |
-| LoRA adapters            | GGUF LoRA adapters of a language model, whose file name says LoRA                    |
-| Image generation         | GGUF or safetensors files of a model family stable-diffusion.cpp draws pictures with |
-| Transcription            | Whisper GGML for whisper.cpp, Whisper ONNX for sherpa-onnx, or NeMo speech GGUF      |
-| Speaker diarization      | Sortformer GGUF for NeMo-Speech.cpp                                                  |
-| Speech synthesis         | Kokoro or VITS voices, and the curated speech packs                                  |
-| Music generation         | audio.cpp music GGUF, or text-to-audio pipelines the Diffusers runtime lists         |
-| Stem separation          | audio.cpp separation GGUF                                                            |
+| Task                     | Files                                                                                                              |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| Language and vision      | GGUF weights or complete GGUF shards, with a vision projector where needed                                         |
+| Embeddings and reranking | GGUF models made for feature extraction, similarity or ranking                                                     |
+| Draft weights            | EAGLE3, DFlash, DSpark or MTP GGUF weights                                                                         |
+| LoRA adapters            | GGUF LoRA adapters of a language model, whose file name says LoRA, and safetensors LoRA adapters of an image model |
+| Image generation         | GGUF or safetensors files of a model family stable-diffusion.cpp draws pictures with                               |
+| Transcription            | Whisper GGML for whisper.cpp, Whisper ONNX for sherpa-onnx, or NeMo speech GGUF                                    |
+| Speaker diarization      | Sortformer GGUF for NeMo-Speech.cpp                                                                                |
+| Speech synthesis         | Kokoro or VITS voices, and the curated speech packs                                                                |
+| Music generation         | audio.cpp music GGUF, or text-to-audio pipelines the Diffusers runtime lists                                       |
+| Stem separation          | audio.cpp separation GGUF                                                                                          |
 
 A file extension alone is not enough. Server checks the repository's task, tags and files.
 

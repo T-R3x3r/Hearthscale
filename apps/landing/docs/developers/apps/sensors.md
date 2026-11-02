@@ -8,19 +8,19 @@ Hearthscale window on the user's computer captures or acts for it. Each
 sensor and action is one `uses` entry, which the enable card shows as one
 line:
 
-| `uses`                  | Gives the backend                             | Enable card                                                                                                     |
-| ----------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `capture.microphone`    | `ctx.capture.start('microphone')`             | Hears your microphone                                                                                           |
-| `capture.system-sound`  | `ctx.capture.start('system-sound')`           | Hears the sound your computer plays                                                                             |
-| `capture.program-sound` | `ctx.capture.start('program-sound', options)` | Hears the sound your other apps play                                                                            |
-| `capture.screen`        | `ctx.capture.start('screen', options)`        | Sees your screen                                                                                                |
-| `capture.window`        | `ctx.capture.start('window', options)`        | Sees the windows of your other apps                                                                             |
-| `capture.camera`        | `ctx.capture.start('camera', options)`        | Sees through your camera                                                                                        |
-| `desktop.context`       | `ctx.desktop.context`, `watch`, `unwatch`     | Reads which program is in front, the selected text and the clipboard                                            |
-| `desktop.actions`       | `ctx.desktop.type`, `paste`, `keys`           | Types into other apps                                                                                           |
-| `desktop.overlay`       | `ctx.overlay.show`, `hide`, `view`, `close`   | Shows notes and panels over your other apps                                                                     |
-| `input.controller`      | `ctx.controllers.list`, `on`, `rumble`        | Reads your game controllers, also while you use other apps, and makes them rumble                               |
-| `system.state`          | `ctx.system.state`, `on`                      | Reads whether you use the computer and its lock, power, network, screens and colours, and hears your media keys |
+| `uses`                  | Gives the backend                             | Enable card                                                                                                    |
+| ----------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `capture.microphone`    | `ctx.capture.start('microphone')`             | Uses your microphone                                                                                           |
+| `capture.system-sound`  | `ctx.capture.start('system-sound')`           | Listens to the sound your computer plays                                                                       |
+| `capture.program-sound` | `ctx.capture.start('program-sound', options)` | Listens to the sound your other programs play                                                                  |
+| `capture.screen`        | `ctx.capture.start('screen', options)`        | Sees your screen                                                                                               |
+| `capture.window`        | `ctx.capture.start('window', options)`        | Sees the windows of your other programs                                                                        |
+| `capture.camera`        | `ctx.capture.start('camera', options)`        | Uses your camera                                                                                               |
+| `desktop.context`       | `ctx.desktop.context`, `watch`, `unwatch`     | Reads which program you are using, the text you select and your clipboard                                      |
+| `desktop.actions`       | `ctx.desktop.type`, `paste`, `keys`           | Types into your other programs                                                                                 |
+| `desktop.overlay`       | `ctx.overlay.show`, `hide`, `view`, `close`   | Shows notes and panels over your other programs                                                                |
+| `input.controller`      | `ctx.controllers.list`, `on`, `rumble`        | Reads your game controllers, even while you use other programs, and makes them rumble                          |
+| `system.state`          | `ctx.system.state`, `on`                      | Reads when you are away, and your computer’s lock, power, network, displays, light or dark mode and media keys |
 
 While an app captures or acts, a red dot on the tray icon shows it, as does
 one on the taskbar button on Windows and a badge on the Dock icon on macOS.

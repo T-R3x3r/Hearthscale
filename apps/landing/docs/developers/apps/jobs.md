@@ -60,16 +60,16 @@ does not match.
 An embedding takes `{ texts }`, from 1 to 256 texts, on every embedding
 model. The inputs of the first other kinds:
 
-| Kind            | Input                                                                                                                                                                                                                                       | Outputs                                                                         |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `image`         | `prompt`, and where the model reads them `negativePrompt`, `width`, `height`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `count` (1 to 4), `image` with `strength`, `mask`, and [`references`](#references) with `imageGuidance`. | `image-1.png` and on; `data.seeds`, the seed of each picture.                   |
-| `music`         | `prompt`, and where the model reads them `seconds`, `lyrics`, `seed`, `steps`, `guidance`, a source `audio`, and the other options the model names.                                                                                         | `music.wav`, or `music-1.wav` and on for more than one.                         |
-| `speech`        | `text`, and where the model reads them `voice` and `speed`.                                                                                                                                                                                 | `speech.wav`.                                                                   |
-| `transcription` | `audio`, and where the model reads them `language` and `words`, the [names and terms to expect](/docs/server/api/media#transcription-words).                                                                                                | `transcript.txt`; `data.segments`, each `{ start, end, text }`.                 |
-| `separation`    | `audio`, a 44.1 kHz recording, and `stems`, the names of the stems to keep; every stem without it.                                                                                                                                          | One WAV per stem, such as `vocals.wav`.                                         |
-| `upscale`       | `image`.                                                                                                                                                                                                                                    | `image.png`.                                                                    |
-| `diarization`   | `audio`.                                                                                                                                                                                                                                    | No file; `data.turns`, each `{ start, end, speaker }`, speakers counted from 1. |
-| `embedding`     | `texts`.                                                                                                                                                                                                                                    | `embeddings.json`, one vector per text, in order.                               |
+| Kind            | Input                                                                                                                                                                                                                                                          | Outputs                                                                         |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `image`         | `prompt`, and where the model reads them `negativePrompt`, `width`, `height`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `count` (1 to 4), `image` with `strength`, `mask`, [`references`](#references) with `imageGuidance`, and [`loras`](#loras). | `image-1.png` and on; `data.seeds`, the seed of each picture.                   |
+| `music`         | `prompt`, and where the model reads them `seconds`, `lyrics`, `seed`, `steps`, `guidance`, a source `audio`, and the other options the model names.                                                                                                            | `music.wav`, or `music-1.wav` and on for more than one.                         |
+| `speech`        | `text`, and where the model reads them `voice` and `speed`.                                                                                                                                                                                                    | `speech.wav`.                                                                   |
+| `transcription` | `audio`, and where the model reads them `language` and `words`, the [names and terms to expect](/docs/server/api/media#transcription-words).                                                                                                                   | `transcript.txt`; `data.segments`, each `{ start, end, text }`.                 |
+| `separation`    | `audio`, a 44.1 kHz recording, and `stems`, the names of the stems to keep; every stem without it.                                                                                                                                                             | One WAV per stem, such as `vocals.wav`.                                         |
+| `upscale`       | `image`.                                                                                                                                                                                                                                                       | `image.png`.                                                                    |
+| `diarization`   | `audio`.                                                                                                                                                                                                                                                       | No file; `data.turns`, each `{ start, end, speaker }`, speakers counted from 1. |
+| `embedding`     | `texts`.                                                                                                                                                                                                                                                       | `embeddings.json`, one vector per text, in order.                               |
 
 A field of `"format": "asset"` takes the id of an asset your app holds, or
 a conversation of your app holds, such as a picture to change or a
@@ -78,6 +78,10 @@ list of ids. Its `contentMediaType`, such as `image/*`, names what it
 takes; an asset of another type is refused. Its `description` states the
 limits the model sets, such as the longest source a music model changes
 or how many speakers a diarization model tells apart.
+
+A field of `"format": "model"` takes the card id of another model on the
+Server that runs the job, such as a LoRA adapter in `loras`. A card of
+another provider is refused.
 
 ### Files a job reads {#files}
 
@@ -171,6 +175,35 @@ edit model's card. A Qwen-Image-Edit model with a GGUF encoder reads its
 references well only when it was installed with the encoder's vision
 projector; see [install a model](/docs/developers/apps/models#install). A complete Stable Diffusion 1.x, 2.x or XL checkpoint
 reads no references, and its schema has none.
+
+### Draw with LoRA adapters {#loras}
+
+A LoRA adapter changes what an image model draws, such as its style or a
+person it learned. An image model takes adapters where its schema has
+`loras`: a list of `{ adapter, weight? }`.
+
+```javascript
+const { cards } = await ctx.models.list({ kind: 'adapter' });
+const style = cards.find((c) => c.fits?.includes(card.id));
+const job = await ctx.jobs.submit({
+  kind: 'image',
+  model: card.id,
+  input: {
+    prompt: ['A lighthouse at dusk', ...(style.triggers ?? [])].join(', '),
+    loras: [{ adapter: style.id, weight: 0.8 }],
+  },
+});
+```
+
+`adapter` is the card id of an adapter that fits the model, each named
+once. An adapter's card lists the models it fits in `fits`, and in
+`triggers` the words its repository says a prompt holds to bring out what
+it learned. `weight` is from -2 to 2, and 1 if you leave it out: 1 applies
+the adapter as it learned, 0 not at all, and below 0 against it. A prompt
+that holds `<lora:` is refused. To let the user find more adapters, a view
+opens the Server's Explore page on a click with
+[`hearthscale/ui/open-explore`](/docs/developers/reference/bridge#ui) and
+`{ kind: 'adapter' }`.
 
 ### Make music {#music}
 

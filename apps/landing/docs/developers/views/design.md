@@ -206,6 +206,9 @@ const why = tips('export', song ? undefined : 'Make a song first');
 </span>;
 ```
 
+A third argument, `{ sub, chip }`, adds a line under the tip's text and the
+keys bound to the action.
+
 A question belongs only in the title of a confirmation, such as **Delete
 this note?**. Never write an exclamation mark or an emoji. These lines
 never appear; write the one beside them:
@@ -304,7 +307,8 @@ A tile can be narrow or wide. Under 640 px wide, fold the sidebar or hide
 it behind its press, put the toolbar's rarer actions in a menu, and give
 the sides the narrow inset. On a wide tile, keep reading text in the
 `--content-width` column, and let a tool, such as a canvas, take the width.
-Truncate a long name with an ellipsis instead of wrapping a row.
+Cut a long name with `hs-cut`, which fades out its end, instead of wrapping
+a row.
 
 ### Adapt a known kind of app {#adapt}
 

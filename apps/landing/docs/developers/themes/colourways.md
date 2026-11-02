@@ -45,7 +45,7 @@ Unsupported values are rejected with a file and line number.
 | `--hov`, `--hov-page`, `--hov-plate` | The hover background on glass, on page content such as Settings, and on a settings card.                                                         |
 | `--pressed`                          | The plate of a button or an icon button while the pointer presses it.                                                                            |
 | `--act`, `--btnhov`                  | The background of a pressed or active control, and of a hovered button. `--act` is a translucent white in light mode.                            |
-| `--plate`, `--plate-menu`            | The fill of a settings card and its rows, and of a menu or dialog over the window.                                                               |
+| `--plate`, `--plate-menu`            | The fill of a settings card and its rows, and of a menu, dialog, tooltip or tab hover card over the window.                                      |
 | `--selection`, `--selection-ink`     | The fill and the ink of a selected row or menu item.                                                                                             |
 | `--bubu`, `--bubut`                  | The bubble of a sent message, and its text.                                                                                                      |
 | `--glimmer`, `--glossline`           | The light line along the top of a glass button and of the switch, and along the top edge of glass.                                               |

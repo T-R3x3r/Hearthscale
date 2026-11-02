@@ -75,8 +75,8 @@ that, `publish` rejects with the reason and nothing is sent. Each enabled app wh
 event hears it, and its backend starts when it is stopped. An app that is
 not installed, not switched on or cannot run hears nothing.
 
-The enable card lists each offered event, such as **Tells other apps of
-its event "note-saved"**. A search of the catalogue finds offered events
+The enable card lists each offered event, such as **Tells your other apps
+about its event “note-saved”**. A search of the catalogue finds offered events
 with the trigger that hears them, so an agent or another app finds them
 as it finds tools. The `event` name is lowercase kebab-case, and is not the
 name of one of the app's tools.

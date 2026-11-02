@@ -14,7 +14,7 @@ If the app has no `environment.network`, a view reaches only Hearthscale:
 - Images and media can also load from `data:` and `blob:` addresses, and fonts from `data:` addresses.
 - The view cannot make network connections or embed other pages.
 
-Declaring a host allows access from all of your app's views, web pages, backend and bundled MCP servers. The enable card lists each host under **Would allow**.
+Declaring a host allows access from all of your app's views, web pages, backend and bundled MCP servers. The enable card lists each host under **Access**.
 
 | `environment.network` entry | What the view reaches                                                                        |
 | --------------------------- | -------------------------------------------------------------------------------------------- |

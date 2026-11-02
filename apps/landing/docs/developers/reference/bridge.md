@@ -95,6 +95,7 @@ No `uses` entry is needed; placement restrictions apply.
 | `hearthscale/ui/open-modal`       | `{ surface, input? }`. Click.                         | `{}`                      |
 | `hearthscale/ui/close-modal`      | `{}`                                                  | `{}`                      |
 | `hearthscale/ui/open-settings`    | `{}`. Click.                                          | `{}`                      |
+| `hearthscale/ui/open-explore`     | `{ kind }`. Click.                                    | `{}`                      |
 | `hearthscale/ui/set-widget-state` | `{ state }`, at most 65,536 UTF-16 code units as JSON | `{}`                      |
 | `hearthscale/ui/select-files`     | `{ accept?, multiple? }`. Click.                      | `{ files: OpenedFile[] }` |
 | `hearthscale/ui/upload-file`      | `{ name, mediaType, blob }`, `blob` a `Blob`          | `{ asset }`               |
@@ -103,6 +104,11 @@ No `uses` entry is needed; placement restrictions apply.
 **Apps**, in the window. A request with params is refused, so it opens no
 other app's page. See
 [Open your app's settings page](/docs/developers/apps/settings#open).
+
+`hearthscale/ui/open-explore` opens the Server window's Explore page at the
+[`discover`](/docs/developers/apps/models#discover) task of `kind`, or
+`text` for `chat`, as a model slot's **Get more models** does. A kind no
+task lists, such as `upscale`, is refused.
 
 Notifications: `hearthscale/ui/slot-size` (`{ id, height }`) and
 `hearthscale/ui/slot-session` (`{ id, session }`; `null` for a new conversation).

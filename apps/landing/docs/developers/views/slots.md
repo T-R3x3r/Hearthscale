@@ -196,7 +196,10 @@ your app's page in **Settings → Apps** shows, and the slot follows that choice
 wherever it changes. The last row, **Get more models**, opens the Server
 window's Explore page at the [`discover`](/docs/developers/apps/models#discover)
 task of the kind's own word, or `text` for `chat`; a kind no task lists, such
-as `upscale`, has no such row. A model slot takes at least 120 pixels across
+as `upscale`, has no such row. To open Explore from a control of your own,
+such as a button beside a list of LoRA adapters, call
+[`hearthscale/ui/open-explore`](/docs/developers/reference/bridge#ui) with
+`{ kind }` on a click. A model slot takes at least 120 pixels across
 and 24 down. Read the choice with `hearthscale/models/list` or
 `ctx.models.effective`, and follow it with
 [`hearthscale/models/chosen`](/docs/developers/apps/models#chosen).

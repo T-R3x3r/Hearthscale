@@ -19,6 +19,7 @@ The UI kit ships it as `dist/CLASSES.md`.
 | Menus and overlays | `hs-menu`, `hs-mitem`, `hs-tip`, `hs-confirm`, `hs-sheet-*`, `hs-modal`                                          |
 | Controls           | `hs-button`, `hs-glassbtn`, `hs-chip`, `hs-tog`, `hs-select`, `hs-input`, `hs-url`, `hs-range`                   |
 | Settings and Help  | `hs-settings-*`, `hs-setrow`, `hs-navrow`, `hs-docs-*`                                                           |
+| Text               | `hs-cut`, a label on one line that fades out at its end where its box cuts it                                    |
 | States of any part | `hs-hovbox`, `hs-boxact`, `hs-boxsel`, and the text colours `hs-inktext`, `hs-inkmut`, `hs-inkdim`               |
 
 States include `data-sel`, `data-on`, `data-variant`, `data-size`, `data-tone`,

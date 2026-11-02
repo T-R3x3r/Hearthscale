@@ -49,7 +49,7 @@ Override individual families when needed:
 | `--w-rail`, `--icon-ctl-rail`                                           | The rail at the window's left edge, and the square plates of its app icons.                                          |
 | `--fan-tuck`                                                            | How small the hidden buttons of a folded group are, as a share of a button's size.                                   |
 | `--h-tab`, `--gap-tile`, `--edge`                                       | A tile's tabs, the gap between tiles, and the edge between the window's sides, the rail and the tiles.               |
-| `--tab-text-min`, `--tab-fade`                                          | The least of a title a narrow tab shows before it shows only its icon, and how far a cut title fades out at its end. |
+| `--tab-text-min`, `--cut-fade`                                          | The least of a title a narrow tab shows before it shows only its icon, and how far a cut label fades out at its end. |
 | `--h-lane-low`                                                          | The row of tabs over a tile that is not at the top of the window.                                                    |
 | `--content-width`, `--w-sidebar`                                        | The column of the chat and Settings, and the navigation of Settings and Help.                                        |
 

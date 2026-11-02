@@ -76,7 +76,7 @@ Every kind of request on this page can also run as a job that reports its progre
 
 | `kind`          | `input`                                                                                                                                                                                                                                                                                                                                           |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `image`         | `prompt`, `negativePrompt`, `width`, `height`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `count`, a starting `image` with `strength`, a `mask`, and [`references`](#references) with `imageGuidance`, as the model's engine allows.                                                                                                    |
+| `image`         | `prompt`, `negativePrompt`, `width`, `height`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `count`, a starting `image` with `strength`, a `mask`, [`references`](#references) with `imageGuidance`, and [`loras`](#loras), as the model's engine allows.                                                                                 |
 | `music`         | `prompt` (the style), `seconds` (an upper limit from 1 to 300), `lyrics` and `seed`. An audio.cpp model also takes `steps`, `guidance`, a source `audio` where it edits audio, and the other options its GGUF names, such as `negativePrompt`. A model whose GGUF has a `tags` option, such as HeartMuLa, reads `prompt` as comma-separated tags. |
 | `speech`        | `text`, `voice` (a speaker number) and `speed`.                                                                                                                                                                                                                                                                                                   |
 | `transcription` | `audio` (a mono, 16-bit PCM WAV recording of any length), `language`, and [`words`](#transcription-words) where the model takes them.                                                                                                                                                                                                             |
@@ -85,6 +85,12 @@ Every kind of request on this page can also run as a job that reports its progre
 | `diarization`   | `audio` (a mono, 16-bit PCM WAV recording of any length).                                                                                                                                                                                                                                                                                         |
 
 A field the schema marks `"format": "asset"`, such as `image`, `mask` or `audio`, takes an upload: `{ "upload": "<id>" }`. An array of them, such as `references`, takes a list of uploads. Its `description` states the limits the model sets, such as the longest source a music model changes or how many speakers a diarization model tells apart.
+
+### LoRA adapters {#loras}
+
+Where the selected stable-diffusion.cpp build has `--lora-model-dir`, an image job takes `loras`, a list of `{ "adapter": "<id>", "weight": 1 }`. `adapter`, a field of `"format": "model"`, is the id of a downloaded LoRA adapter that fits the model; name each adapter once. `weight` is from -2 to 2, and 1 if you leave it out: 1 applies the adapter as it learned, 0 not at all, and below 0 against it. The job's memory plan counts each adapter's file.
+
+In `GET /control/models`, a downloaded adapter lists the downloaded models it fits in `fits`, and `triggers` holds the words its repository's card says a prompt needs to bring out what it learned. A prompt or negative prompt that holds `<lora:` is refused: name adapters in `loras`. `POST /v1/images/generations` takes no adapters.
 
 ### Send a file {#uploads}
 
