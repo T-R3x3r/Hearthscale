@@ -1595,7 +1595,9 @@ button.site-glass-link:disabled {
    the page column and the contents column, so the three centre
    themselves and the sidebar hugs the left edge of a wide window. The
    coloured field fills everything left of the page column — the gutter
-   and the sidebar — and the page stands on the plain window colour. */
+   and the sidebar — and the page stands on the plain window colour.
+   Every layer stays under z-index 40, where the menus of the UI package
+   draw, so a menu opened from a layer shows over it. */
 .docs {
   --docs-side: 268px;
   --docs-toc: 268px;
@@ -2215,7 +2217,7 @@ button.site-glass-link:disabled {
 .docs-search {
   position: fixed;
   inset: 0;
-  z-index: 100;
+  z-index: 30;
   display: flex;
   justify-content: center;
   align-items: flex-start;
@@ -2326,15 +2328,13 @@ button.site-glass-link:disabled {
 
 @media (max-width: 860px) {
   .docs {
-    --docs-side: 0px;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: 'main';
+    display: block;
   }
 
   .docs-topbar {
     position: sticky;
     top: 0;
-    z-index: 30;
+    z-index: 10;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -2356,7 +2356,6 @@ button.site-glass-link:disabled {
     top: 0;
     bottom: 0;
     left: 0;
-    z-index: 50;
     width: min(320px, 85vw);
     height: auto;
     transform: translateX(-100%);
@@ -2388,7 +2387,7 @@ button.site-glass-link:disabled {
   .docs-scrim {
     position: fixed;
     inset: 0;
-    z-index: 40;
+    z-index: 15;
     background: rgba(0, 0, 0, 0.45);
   }
 
