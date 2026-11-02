@@ -42,15 +42,16 @@ $token = gh api -X POST "repos/$Repo/actions/runners/registration-token" --jq .t
   --name $env:COMPUTERNAME --work _w
 if ($LASTEXITCODE -ne 0) { throw "config.cmd exited with $LASTEXITCODE" }
 
-# The runner gives its jobs the PATH in `.path`. A `bash` step runs the first
-# bash.exe on it, and System32 holds WSL's, so Git's own bash goes first.
+# The runner sets the variables of `.env` on itself at start. A `bash` step
+# runs the first bash.exe on PATH, and System32 holds WSL's, so Git's own
+# bash goes first.
 $git = (Get-ItemProperty 'HKLM:\SOFTWARE\GitForWindows').InstallPath
 $path = @(
   (Join-Path $git 'bin'),
   [Environment]::GetEnvironmentVariable('Path', 'Machine'),
   [Environment]::GetEnvironmentVariable('Path', 'User')
 ) -join ';'
-[IO.File]::WriteAllText((Join-Path $Root '.path'), $path)
+[IO.File]::WriteAllText((Join-Path $Root '.env'), "PATH=$path`n")
 
 # A headless console runs the runner without a window. Explorer launches the
 # shortcut, so the runner takes the environment of the signed-in session and
