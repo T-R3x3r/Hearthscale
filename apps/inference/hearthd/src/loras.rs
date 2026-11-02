@@ -37,24 +37,16 @@ fn full() -> f64 {
     1.0
 }
 
-/// The present adapters a list names for a model, each once and each one
-/// that fits it, with their weights in range.
+/// The present adapters a list names for a model, each weights file once
+/// and each one that fits it, with their weights in range.
 pub fn resolve<'a>(
     applied: &[Applied],
     model: &ModelRecord,
     library: &'a [ModelRecord],
 ) -> Result<Vec<(&'a ModelRecord, f64)>> {
     let mut found = Vec::with_capacity(applied.len());
-    for (index, named) in applied.iter().enumerate() {
-        if applied[..index]
-            .iter()
-            .any(|before| before.adapter == named.adapter)
-        {
-            return Err(fail(
-                "invalid_config",
-                format!("{} is named twice", named.adapter),
-            ));
-        }
+    let mut files = HashMap::with_capacity(applied.len());
+    for named in applied {
         if !named.weight.is_finite() || named.weight.abs() > MOST_WEIGHT {
             return Err(fail(
                 "invalid_config",
@@ -70,6 +62,22 @@ pub fn resolve<'a>(
                     format!("{} is not an installed LoRA adapter", named.adapter),
                 )
             })?;
+        let path = library::weights_path(adapter).ok_or_else(|| {
+            fail(
+                "invalid_config",
+                format!("{} has no weights file", adapter.name),
+            )
+        })?;
+        if let Some(before) = files.insert(path, adapter) {
+            return Err(fail(
+                "invalid_config",
+                if before.id == adapter.id {
+                    format!("{} is named twice", adapter.name)
+                } else {
+                    format!("{} and {} are the same file", before.name, adapter.name)
+                },
+            ));
+        }
         if !fits(adapter, model)? {
             return Err(fail(
                 "invalid_config",
