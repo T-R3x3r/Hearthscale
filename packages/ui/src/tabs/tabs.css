@@ -216,7 +216,7 @@
   margin-top: var(--gap-tile);
   padding: var(--gap-stack);
   border-radius: var(--r-card);
-  background: var(--tipbg);
+  background: var(--plate-menu);
   border: var(--bw) solid var(--tipline);
   box-shadow: var(--gloss-edge), var(--shadow-pop);
   backdrop-filter: var(--blur-overlay);

@@ -520,7 +520,7 @@
     /* What lies under a dialog over the window: a dark veil, and in the
        light scheme the window thinned, as under a request. */
     --scrim-dialog: rgba(0, 0, 0, 0.55);
-    /* The fill of a menu or a dialog standing over the window. */
+    /* The fill of a menu, a dialog or a tooltip standing over the window. */
     --plate-menu: color-mix(in srgb, var(--win) 75%, var(--tipbg));
     /* The glass of a control over a picture, for the ground under it
        whatever the scheme: pale with dark ink on a light ground, dark with
