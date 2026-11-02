@@ -57,7 +57,10 @@ apps/        the manifest read and checked against the generated schema
              the backends and of the MCP side are two traits the JS host
              and the MCP crate implement
 models/      the model registry (providers.json, this device's Server, a
-             paired Server dialled over iroh, Ollama and LM Studio found on
+             paired Server dialled over iroh, which an ask on the knock
+             protocol has show its request again, the Servers of the
+             linked account as paired Servers that come and go with the
+             directory, Ollama and LM Studio found on
              their ports, OpenAI-compatible records), roles and app cards,
              the OpenAI v1 client, jobs (the Server render jobs it follows,
              kept in renders.json, cancelled at the next start when the
@@ -69,8 +72,9 @@ models/      the model registry (providers.json, this device's Server, a
              Hearthscale Server's Discover among them
 net/         the connections the platform makes: the HTTP client, over TCP
              or over one iroh connection, and the iroh dialer that reaches
-             a peer by its endpoint id, which the model registry's paired
-             Servers and the command line's computers share
+             a peer by its endpoint id from one endpoint per key, which
+             the model registry's paired Servers and the command line's
+             computers share
 fence/       the fence: the probe, each fenced command's policy and the
              refusals it read, the approvals of a scope, the proxy (HTTP
              and SOCKS5) every fenced process reaches the network through,
@@ -168,7 +172,26 @@ mcp/         MCP: the client of every MCP server (`rmcp`), a bundled one
 account/     the account link and the routes under /account: the state
              answered offline, a link signed with the machine's iroh key
              and proved with PKCE, its poll until the approval, the device
-             token in the keychain, the directory and the unlink
+             token in the keychain, the directory read every five minutes
+             and whenever a surface asks, and kept, its Servers but this
+             computer's own handed to the registry as account providers,
+             each kept until two background reads in a row miss it (the
+             first read after the start counts as one), when one the
+             directory added leaves and one the person added stays theirs,
+             the unlink, and, on the installed data root alone, the
+             companion sync that keeps this computer's own Server on the
+             same account as the platform's partner, linking or unlinking
+             either side over the Server's loopback plane with no browser,
+             its last reading of the two links, the Server's key and a
+             fingerprint of the platform's token kept in `companion.json`.
+             A linked Server that is not the platform's partner is linked
+             again in place, keeping its link until the new one completes;
+             a Server set up again with a new key is a new Server, which
+             replaces the old one as the platform's partner. Partners are
+             what the directory says once it was read, and only a read
+             since the last round lowers them. This computer's own
+             Server is the holder of the key in its data folder's
+             `device.key`: the sync acts only on an answer signed with it
 hearthp/     the binary and the `hearthscale` command: `serve` boots the
              data root, builds the crates, runs the harness on the ladder
              and serves the api's router, `--dev` admitting dev-links;
@@ -177,10 +200,11 @@ hearthp/     the binary and the `hearthscale` command: `serve` boots the
              `backup` and `restore` carrying a profile, the data root and
              the `shared` settings, to another computer without this
              computer's discovery, lock, logs, runs, staging, pairings,
-             the remote control switch, rooms, triggers, render jobs,
-             sensor log, walkthroughs and Server start, and without its
-             keychain secrets; `restore --replace` puts the profile it
-             replaces aside; every other command attaches to the running
+             the remote control switch, the companion sync's reading,
+             rooms, triggers, render jobs, sensor log, walkthroughs and
+             Server start, and without its keychain secrets; `restore
+             --replace` puts the profile it replaces aside; every other
+             command attaches to the running
              daemon through the discovery file and the bootstrap token, or
              with `--on` to a paired computer's daemon over iroh as its
              peer, its requests sent straight over the connection with no
@@ -341,11 +365,15 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   `error` ends the stream with that failure (`stream_chat`).
 - A paired Server is reached through a loopback proxy that pipes each
   socket through one iroh bi-stream, so the one HTTP client serves every
-  provider. A dial waits at most five seconds for this machine's endpoint
-  to reach its relay, then dials anyway: on a network with no internet the
-  peer's mDNS record still gives its addresses. A dial's endpoint
-  publishes no address, so a command that dials with the key of the
-  running remote endpoint leaves that endpoint's record as it is.
+  provider. Every dial of a Server, an ask included, leaves from the
+  registry's one endpoint of the machine's iroh key, bound at the first
+  dial: the relay routes a key's traffic to the newest endpoint of the
+  key, so a second endpoint would take the first one's answers. A newly
+  bound endpoint waits at most five seconds to reach its relay, then
+  dials anyway: on a network with no internet the peer's mDNS record still
+  gives its addresses. A dial's endpoint publishes no address, so a
+  command that dials with the key of the running remote endpoint leaves
+  that endpoint's record as it is.
 - A manifest is read as `JSON.parse` reads it before it is checked:
   integer-like keys first, whole numbers without a fraction. A refusal
   words each problem as the manifest parser of `packages/contract` does

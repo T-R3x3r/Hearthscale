@@ -45,7 +45,7 @@ import { client } from '../../platform.ts';
 import { useAppPicture } from '../appPicture.ts';
 import { record } from '../telemetry.ts';
 import { accountWords, engineWords, problemWords } from '../words.ts';
-import { PlatformEvents } from '../../events.ts';
+import { PlatformEvents, usePlatformEvent } from '../../events.ts';
 
 /** A card of the client's first run, as `onboarding_step` names it. */
 type OnboardingStep = Extract<DesktopRecord, { event: 'onboarding_step' }>['properties']['step'];
@@ -536,14 +536,10 @@ export function ClientOnboarding({
     };
   }, [linked]);
 
-  // The approval happens in a browser and raises nothing here, so the card
-  // asks again while a link is in flight and at no other time.
+  // A link approved in a browser, or one this computer's Server brings,
+  // reaches the card as the platform's event.
+  usePlatformEvent(['account.changed'], readAccount);
   const linking = account?.linking ?? null;
-  useEffect(() => {
-    if (!linking) return;
-    const timer = setInterval(readAccount, 2000);
-    return () => clearInterval(timer);
-  }, [linking, readAccount]);
 
   const link = async () => {
     try {

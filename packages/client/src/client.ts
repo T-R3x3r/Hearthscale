@@ -495,6 +495,9 @@ export interface Client {
     update(id: string, patch: ProviderPatch): Promise<ProviderSummary>;
     remove(id: string): Promise<void>;
     check(id: string): Promise<ProviderSummary>;
+    /** Asks a Server on another computer that has not let this one in to
+     *  show its request again. */
+    ask(id: string): Promise<void>;
   };
   jobs: {
     /** One job of an app on the card it names, else on the card the app
@@ -1045,6 +1048,7 @@ export function connect(
       update: (id, patch) => call('PATCH', `/models/providers/${id}`, patch),
       remove: (id) => act('DELETE', `/models/providers/${id}`),
       check: (id) => call('POST', `/models/providers/${id}/check`),
+      ask: (id) => act('POST', `/models/providers/${id}/ask`),
     },
     jobs: {
       submit: (body) => call('POST', '/models/jobs', body),

@@ -32,7 +32,7 @@ One command installs the Server and `hearthd`, its terminal command. See [Instal
 A computer that sleeps cannot answer requests.
 
 :::callout{type="info" title="No account needed"}
-Apps on this computer use the Server without a Hearthscale account. You need an account only to [use the Server from another computer](/docs/server/sharing).
+Apps on this computer use the Server without a Hearthscale account. With an account, your other computers use the Server with no setup. Without one, you [add it by its endpoint id](/docs/server/sharing#elsewhere) and allow each computer.
 :::
 
 Next: [run your first model](/docs/server/start/first-model).

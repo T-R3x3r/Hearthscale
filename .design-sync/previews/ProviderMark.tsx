@@ -13,7 +13,7 @@ const stage: React.CSSProperties = {
   border: '1px solid var(--winb)',
 };
 
-const base = { status: 'ready' as const, checkedAt: 0, hasKey: false };
+const base = { status: 'ready' as const, checkedAt: 0, hasKey: false, account: false };
 const providers: ProviderSummary[] = [
   { ...base, id: 'hearthd', kind: 'hearthd', label: 'This computer', location: 'local' },
   {

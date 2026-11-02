@@ -4,9 +4,11 @@ The Rust inference plane: `hearthd`, the daemon, and `shell`, the Tauri
 program that embeds it and draws the tray and the dashboard (`shell/ui`, the
 pnpm member `@hearthscale/inference-ui`, on `@hearthscale/ui` and
 `@hearthscale/contract`). The platform reaches it through the contract in
-`hearthd/src/contract.rs` and four routes of its local plane: model pulls
-(`/local/models/pull`) and the usage data (`/local/telemetry`,
-`/local/telemetry/sharing`, `/local/telemetry/installation`). The desktop
+`hearthd/src/contract.rs` and routes of its local plane: model pulls
+(`/local/models/pull`), the usage data (`/local/telemetry`,
+`/local/telemetry/sharing`, `/local/telemetry/installation`) and the
+shared sign-in (`/local/account`, `/local/link/companion`,
+`/local/link/approve`, `/local/unlink`). The desktop
 only starts it and probes `/control/health`. It never runs model-generated
 tools.
 
@@ -562,10 +564,66 @@ recommended by no default row and named by no model record and no plan.
 ## Interfaces
 
 The contract plane (`/hello`, `/control/*`, `/v1/*`) serves authenticated
-loopback and granted iroh peers, and never an open bind on the local
-network: another computer reaches the engine over iroh with pairing;
-contract major 5, ALPN
-`hearthscale/contract/5`. It carries Discover's reads of Hugging Face,
+loopback and, over iroh, granted peers and the devices of the Server's
+account, and never an open bind on the local network: another computer
+reaches the engine over iroh with pairing or the account; contract major
+5, ALPN `hearthscale/contract/5`. Each stream of a connection checks
+again, with no network, that the peer holds a grant or is on the kept
+directory, and a peer that is neither loses every connection. A peer with
+neither is refused and its knock recorded (`knocks.json`: past 50
+records the pending one seen longest ago goes; answers stay); the knock
+raises a request when it becomes pending (the first dial, the first after
+a revoke) and when the peer asks again on `hearthscale/knock/1`, at most
+once per 30 seconds a peer and a refusal at most once per 10 minutes.
+While the Server is linked, a dial's request waits for a read of the
+directory that began after the dial and finds the peer off the account;
+a peer it finds on the account loses its record, and where the read
+fails the request only joins the list (an ask raises all the same;
+`knocks/changed` on `/local/events`; a raised request is `peer/knock`).
+For 10 minutes after a device leaves the kept directory, by a read that
+no longer lists it or at an unlink or a 401, its dial is refused with no
+knock at all. The Server's window
+comes to the front at most once a minute, at a card per waiting request,
+kept on top while the cards show; API & access lists the waiting and the
+refused ones, and the account's devices connected now.
+
+`link.rs` links the Server to an account in a browser, or, as a
+companion of this computer's platform, with no browser
+(`POST /local/link/companion` names the platform's endpoint id as the
+partner that approves the link, `DELETE` ends a companion link that
+waits; `/local/link/approve` takes the platform's link id and endpoint id
+and approves the link with the Server's token and its key's signature
+over `hearthscale-approve:<linkId>:<endpointId>`); a browser link ends a
+companion link that waits, and so does an unlink. A companion link is
+refused (409) only while the Server is linked with that same partner or
+a browser link waits: a Server linked with no partner or another one
+keeps its token until the new link completes and replaces it, and a
+link that fails leaves the old one. The account service records the two programs
+as partners, the token record keeps the partner, and every page groups a
+computer's two programs by that relation. `GET /local/account` answers
+whether the Server is linked or linking, the account service it uses, its
+partner (null for a link approved in the browser), whether a companion
+link waits, and, given `?challenge=` of 64 lowercase hex digits, `proof`:
+the base64 signature of the Server's key over
+`hearthscale-local:<challenge>`, by which the platform knows it reached
+this install's Server. An unlink whose removal the service refuses or
+cannot take, other than a 401, keeps the token and says why. While linked
+the Server reads the directory every five minutes, keeps the answer for
+admission, in memory and in `directory.json` beside `device-token.json`
+with the SHA-256 of the token it was read with (read at start, so a
+Server that starts offline still lets in the account's devices on its
+network; used only while that hash is the current token's; deleted at an
+unlink and a 401), and reads it again on a peer it lacks, at most every 10
+seconds, and at each `/local/directory` but one asked with `?kept=1`,
+which answers the directory as last read; after each read, a 401 and an
+unlink, the connections of peers with no grant that are not on the
+account close. The account service keeps no presence: `/local/directory`
+adds each Server's models, read over iroh from the daemon's own
+endpoint, 5 seconds a Server, with `online` true where it answered (this
+Server always), and to each platform `connected`, whether it holds a
+connection to this Server now.
+
+The contract plane carries Discover's reads of Hugging Face,
 read-only and with no token, so an app or a paired platform finds the
 public files this Server's runtimes run (`/control/discover` searches one
 task, `/control/discover/{owner}/{repo}` lists one repository's runnable

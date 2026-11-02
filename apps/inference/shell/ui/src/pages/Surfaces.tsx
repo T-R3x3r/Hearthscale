@@ -1,8 +1,11 @@
 /**
  * Surfaces: who uses this engine. The Hearthscale app on this computer,
- * and every device that holds a standing grant — each with the models it
- * is holding right now, and the revoke that ends it. External runtimes are
- * not here: they are the client's, on its Providers page.
+ * every device that holds a standing grant, with the revoke that ends it,
+ * and every device of the account connected now, which needs no grant —
+ * each with the models it is holding right now, an account device's in
+ * the tip of its name — then the requests of computers that wait or were
+ * refused. External runtimes are not here:
+ * they are the client's, on its Providers page.
  */
 import { useState } from 'react';
 import {
@@ -13,23 +16,32 @@ import {
   SettingsCard,
   SettingsSection,
   shortKey,
+  useFloatingTips,
 } from '@hearthscale/ui';
 import { post } from '../daemon.ts';
-import type { Host, SurfaceRow } from '../types.ts';
+import { RequestList } from '../Requests.tsx';
+import type { Host, Knock, SurfaceRow } from '../types.ts';
 
 export function SurfacesPage({
   host,
   surfaces,
+  knocks,
+  linked,
   onChanged,
 }: {
   host: Host;
   surfaces: SurfaceRow[];
+  knocks: Knock[];
+  linked: boolean;
   onChanged: () => void;
 }) {
   const [copied, setCopied] = useState(false);
   const [help, setHelp] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
+  const tips = useFloatingTips();
 
+  const since = (s: SurfaceRow) =>
+    s.since ? ` since ${new Date(s.since * 1000).toLocaleTimeString()}` : '';
   const holding = (s: SurfaceRow) =>
     s.models.length > 0 ? `holding ${s.models.join(', ')}` : 'holding nothing right now';
 
@@ -40,45 +52,63 @@ export function SurfacesPage({
         {surfaces.length === 0 && (
           <InfoRow
             title="Nothing uses this engine yet."
-            sub="A device you approve appears here while it holds a model."
+            sub="A computer on your account or one you allow appears here while it holds a model."
             value={null}
           />
         )}
-        {surfaces.map((s) => (
-          <InfoRow
-            key={s.id}
-            id={s.id}
-            title={
-              s.kind === 'platform' ? (
-                'The Hearthscale app on this computer'
-              ) : (
-                <Mono>{shortKey(s.id)}</Mono>
-              )
-            }
-            sub={`${s.connected ? 'Connected' : 'Granted but not connected'}${
-              s.since ? ` since ${new Date(s.since * 1000).toLocaleTimeString()}` : ''
-            }, ${holding(s)}`}
-            value={
-              s.kind === 'peer' ? (
-                <SettingsButton
-                  label="Revoke"
-                  danger
-                  onClick={() =>
-                    void post('/local/revoke', { id: s.id })
-                      .then(onChanged)
-                      .catch((error: Error) => setFailure(error.message))
-                  }
-                />
-              ) : null
-            }
-          />
-        ))}
+        {surfaces.map((s) => {
+          if (s.kind === 'account') {
+            const { hover, tip } = tips(s.id, `Connected${since(s)}, ${holding(s)}`);
+            return (
+              <InfoRow
+                key={s.id}
+                id={s.id}
+                title={
+                  <span {...hover}>
+                    {s.name && `${s.name} `}
+                    <Mono>{shortKey(s.id)}</Mono>
+                    {tip}
+                  </span>
+                }
+                value="On your account"
+              />
+            );
+          }
+          return (
+            <InfoRow
+              key={s.id}
+              id={s.id}
+              title={
+                s.kind === 'platform' ? (
+                  'The Hearthscale app on this computer'
+                ) : (
+                  <Mono>{shortKey(s.id)}</Mono>
+                )
+              }
+              sub={`${s.connected ? 'Connected' : 'Granted but not connected'}${since(s)}, ${holding(s)}`}
+              value={
+                s.kind === 'peer' ? (
+                  <SettingsButton
+                    label="Revoke"
+                    danger
+                    onClick={() =>
+                      void post('/local/revoke', { id: s.id })
+                        .then(onChanged)
+                        .catch((error: Error) => setFailure(error.message))
+                    }
+                  />
+                ) : null
+              }
+            />
+          );
+        })}
         {failure && (
           <p className="hs-settings-note hs-model-error" role="alert">
             {failure}
           </p>
         )}
       </SettingsCard>
+      <RequestList knocks={knocks} linked={linked} onChanged={onChanged} />
       <SettingsSection>This device</SettingsSection>
       <SettingsCard>
         <InfoRow
@@ -112,8 +142,8 @@ export function SurfacesPage({
               approved here, on this computer, and revoked here too.
             </p>
             <p>
-              A Hearthscale account lists your devices so they can find each other. Everything here
-              works without one.
+              Every device on your Hearthscale account uses these models with no approval. An
+              endpoint id works with no account at all.
             </p>
           </div>
         </Modal>

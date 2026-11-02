@@ -8,6 +8,7 @@ import {
   runtimeName,
   type CatalogModel,
   type MemoryPlan,
+  type ModelIdentity,
   type RenderKind,
   type RenderState,
   type RuntimeSpec,
@@ -43,10 +44,34 @@ export interface LibraryFiles {
   linkedIds: string[];
 }
 
+/** One device of the account, as `GET /local/directory` lists it. */
 export interface DirectoryDevice {
   endpointId: string;
+  kind: 'platform' | 'inference';
   name: string;
   self: boolean;
+  /** The endpoint id of the other program of the device's computer, where
+   *  the two are partners on the account. */
+  partner: string | null;
+  /** On a Server, whether it answered its models over iroh. */
+  online?: boolean;
+  /** On Hearthscale, whether it is connected to this Server now. */
+  connected?: boolean;
+  /** On a Server, the models it serves; null where it did not answer. */
+  models?: { id: string; label: string; identity: ModelIdentity }[] | null;
+}
+
+/** A computer that dialled this Server with no allowance, as
+ *  `GET /local/knocks` lists it. */
+export interface Knock {
+  endpointId: string;
+  /** The name the computer gave itself when it last asked again. */
+  name?: string;
+  firstSeen: number;
+  lastSeen: number;
+  dials: number;
+  /** Absent while the request waits for an answer. */
+  approved?: boolean;
 }
 
 export interface EngineRow extends RuntimeSpec {
@@ -176,9 +201,12 @@ export interface MemoryView {
 
 /** One consumer of this engine, as `GET /local/surfaces` lists it. */
 export interface SurfaceRow {
-  kind: 'platform' | 'peer';
+  /** A `peer` holds a grant; an `account` peer is a device of the account. */
+  kind: 'platform' | 'peer' | 'account';
   /** `loopback` for the platform on this machine, an endpoint id for a peer. */
   id: string;
+  /** An account peer's name on the account. */
+  name?: string;
   connected: boolean;
   since: number | null;
   /** The labels of the models it asked for that are resident now. */

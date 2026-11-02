@@ -91,9 +91,10 @@ memory.ts        each conversation's draft, shelf and model, kept through
                  records.ts
 pages.ts         Settings, the documentation, the Marketplace and the
                  account, each one tab of the workspace
-account/         the account page: the link, the account's computers, whose
-                 read (directory.ts) Providers shares; a link that ended
-                 reads as not linked at once
+account/         the account page: the link and the account's computers,
+                 each with the programs it holds, read with the link
+                 (directory.ts) so that a link that ended reads as not
+                 linked at once
 settings/        Settings in a tab: the navigation and its search, one file
                  per fixed page under pages/, and each app's page
 docs/            the documentation in a tab, read from the copy the client

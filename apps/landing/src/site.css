@@ -1380,9 +1380,9 @@ button.site-glass-link:disabled {
   white-space: nowrap;
 }
 
-/* The account's passkeys: their heading, a card with a row each, and the
-   button that adds one. */
-.site-passkeys {
+/* A part of the account page, its computers or its passkeys: a heading, a
+   card with a row each, and the button that adds one where there is one. */
+.site-account-part {
   display: flex;
   flex-direction: column;
   gap: var(--gap-stack);

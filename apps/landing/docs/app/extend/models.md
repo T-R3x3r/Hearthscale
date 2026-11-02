@@ -45,7 +45,7 @@ Face. It asks only after you click in it, on a card at every permission
 level that names the model and the room it takes on disk. Choose **Install**
 to start the download, or **Not now**. The download shows in the Server's
 window. On a Server of another computer, the model installs once the person
-there approves it too.
+there approves it too, also when that computer is on your account.
 
 ## Use Ollama or LM Studio {#runtimes}
 
@@ -65,17 +65,30 @@ Correct **Address** if needed and use **Check again** to refresh. Set
 Keys stay in the computer's keychain. The service appears under **Cloud**, where
 you can edit or remove it. Enable capabilities only when the provider supports them.
 
+## Models on your other computers {#computers}
+
+When you [sign in](/docs/app/start/account), each Server on your account
+appears under **Other computers**, with no setup and no approval. Its row
+says **Ready** with the number of its models, or **Offline** when its
+computer is off or not connected, and lists its models. In the model picker,
+they show **On** and the computer's name. A Server on your account has no
+**Detach**: it leaves the list when it leaves your account.
+
+Using a computer's models grants no access to its files or shell.
+
 ## Add a computer {#add-computer}
 
-Choose **Add a computer** in Providers and choose **Add** beside the Server.
-A Server on the same network shows by its computer's name and the start and
-end of its endpoint id, which the Server window shows in full under **API &
-access**; the Servers on your account show once you sign in. A Server on neither is added by its
-endpoint id and a name you give it, with **Add by endpoint id**. Approve the
-connection on that computer. See [Share models](/docs/server/sharing).
+**Add a computer** is for a Server that is not on your account. Choose
+**Add a computer** in Providers and choose **Add** beside the Server. A Server
+on the same network shows by its computer's name and the start and end of its
+endpoint id, which the Server window shows in full under **API & access**. A
+Server on another network is added by its endpoint id and a name you give it,
+with **Add by endpoint id**. See [Share models](/docs/server/sharing#elsewhere).
 
-Its models appear under **Other computers**; **Detach** removes the connection.
-Using its models grants no access to its files or shell.
+Its models appear under **Other computers** once that computer's Server
+allows this one. Until then, its row says **Not approved**. Choose **Ask
+again** to send the request again, then choose **Allow** in the Server window
+on that computer. **Detach** removes the connection.
 
 In the model picker, a model that computer's Server offers but has not
 installed shows **Ask** with the computer's name, and so does the app's

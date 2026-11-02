@@ -7,12 +7,12 @@ Where your data goes depends on the model and the tools you use. A local model d
 
 ## What a model receives {#models}
 
-| Model source                       | Where the model receives your input                                |
-| ---------------------------------- | ------------------------------------------------------------------ |
-| This computer's Hearthscale Server | On this computer.                                                  |
-| Another Hearthscale Server         | On the computer that serves the model, over the paired connection. |
-| An external provider               | At the provider address you set up.                                |
-| Another local runtime              | At the runtime's address you set up.                               |
+| Model source                       | Where the model receives your input                                  |
+| ---------------------------------- | -------------------------------------------------------------------- |
+| This computer's Hearthscale Server | On this computer.                                                    |
+| Another Hearthscale Server         | On the computer that serves the model, over an encrypted connection. |
+| An external provider               | At the provider address you set up.                                  |
+| Another local runtime              | At the runtime's address you set up.                                 |
 
 The input can include the conversation so far, attached files, tool results and the instructions the task needs.
 
@@ -30,7 +30,9 @@ Archiving a conversation hides it from the app's list of conversations. It does 
 
 ## Accounts and Server sharing
 
-Linking your account helps your computers find one another. The Server still approves each new computer that asks to connect. Serving a model does not give that computer access to the Server's files, commands or credentials.
+Each computer signed in to your account uses the models of the Servers on that account, with no further approval. A computer that is not on your account connects only after you allow it on the Server. Serving a model does not give that computer access to the Server's files, commands or credentials.
+
+While a computer is signed in, its desktop app and its Server each read the list of your computers from hearthscale.com. For each of them, hearthscale.com keeps its name, whether it is the desktop app or a Server, its public key, which two programs run on the same computer, and when its link ends. It records nothing about when your computers are used or online. Whether a computer is online, and the list of a Server's models, go directly from computer to computer over iroh, never through hearthscale.com.
 
 While the Server runs, it announces its computer's name and its endpoint id on every local network the computer is on, so the desktop app on another computer there finds it. The desktop app announces nothing until you turn on **Let paired computers control this computer** in [Permissions](/docs/app/settings/permissions#paired); while that is on, it announces its endpoint id on the local network. The Server, and the desktop app while that switch is on, also keep a connection to a public relay and publish their endpoint id with the relay's address to a public DNS service, so a computer elsewhere reaches them. The relay and the DNS service are run by n0, the maker of iroh, the network library Hearthscale uses. Neither receives the computer's name.
 

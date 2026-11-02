@@ -15,12 +15,15 @@ import {
   Button,
   CodeInput,
   KeyGlyph,
+  LaptopGlyph,
   ListRow,
   Mark,
   TextField,
   MailGlyph,
   SettingsCard,
+  SettingsNote,
   SettingsSection,
+  ShellConfirm,
   SignInMethod,
   TrashGlyph,
   entryAt,
@@ -44,6 +47,24 @@ interface Passkey {
   name: string | null;
   createdAt: string;
 }
+/** One computer of the account: its one or two linked programs. */
+interface Computer {
+  devices: { endpointId: string; kind: 'platform' | 'inference'; name: string }[];
+}
+
+/** The name a computer shows under: its Hearthscale's, else its Server's. */
+const computerName = (computer: Computer) =>
+  (computer.devices.find((d) => d.kind === 'platform') ?? computer.devices[0])?.name ?? '';
+
+/** What a computer runs, in words. */
+const computerPrograms = (computer: Computer) => {
+  const kinds = new Set(computer.devices.map((d) => d.kind));
+  return kinds.size === 2
+    ? 'Runs Hearthscale and the Server'
+    : kinds.has('platform')
+      ? 'Runs Hearthscale'
+      : 'Runs the Server';
+};
 
 /** What a fresh sign-in is asked for, and what the page says around it. */
 const REAUTH = {
@@ -103,6 +124,8 @@ export function Account() {
   const [emailEnabled, setEmailEnabled] = useState(false);
   const [passkeyEnabled, setPasskeyEnabled] = useState(false);
   const [passkeys, setPasskeys] = useState<Passkey[]>([]);
+  const [computers, setComputers] = useState<Computer[] | 'unavailable' | null>(null);
+  const [removing, setRemoving] = useState<Computer | null>(null);
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
@@ -170,6 +193,17 @@ export function Account() {
       }
     })();
   }, []);
+
+  const loadComputers = async () => {
+    const result = await api('/account/devices').catch(() => null);
+    setComputers(result?.ok ? (result.data as { computers: Computer[] }).computers : 'unavailable');
+  };
+
+  const named = session !== null && session.user.name.trim() !== '';
+  useEffect(() => {
+    if (named) void loadComputers();
+    else setComputers(null);
+  }, [named]);
 
   const loadPasskeys = async () => {
     const result = await api('/auth/passkey/list-user-passkeys');
@@ -388,6 +422,16 @@ export function Account() {
     if (!result.ok) throw new Error('Could not remove the passkey. Try again.');
     await loadPasskeys();
   };
+  const removeComputer = async (computer: Computer) => {
+    setNotice(null);
+    const result = await api(
+      `/account/devices/${encodeURIComponent(computer.devices[0]!.endpointId)}`,
+      undefined,
+      'DELETE',
+    );
+    await loadComputers();
+    if (!result.ok) throw new Error('Could not remove the computer. Try again.');
+  };
   const signOut = async () => {
     const result = await api('/auth/sign-out', {});
     requireOk(result, 'Could not sign out. Try again.');
@@ -538,8 +582,61 @@ export function Account() {
             Publishing
           </a>
         </div>
+        <div className="site-account-part">
+          <SettingsSection first>Your computers</SettingsSection>
+          <SettingsCard>
+            {computers === null ? (
+              <SettingsNote>Reading your computers…</SettingsNote>
+            ) : computers === 'unavailable' ? (
+              <SettingsNote>Your computers are not available right now.</SettingsNote>
+            ) : computers.length === 0 ? (
+              <SettingsNote>No computer is linked to your account.</SettingsNote>
+            ) : (
+              computers.map((computer) => {
+                const key = computer.devices[0]!.endpointId;
+                const name = computerName(computer);
+                const { hover, tip } = tips(`computer-${key}`, computerPrograms(computer));
+                return (
+                  <ListRow
+                    key={key}
+                    mark={<LaptopGlyph size={16} />}
+                    title={
+                      <span {...hover}>
+                        {name}
+                        {tip}
+                      </span>
+                    }
+                    actions={
+                      <Button
+                        variant="danger"
+                        icon={<TrashGlyph size={13} />}
+                        disabled={busy}
+                        aria-label={`Remove ${name}`}
+                        onClick={() => setRemoving(computer)}
+                      >
+                        Remove
+                      </Button>
+                    }
+                  />
+                );
+              })
+            )}
+          </SettingsCard>
+        </div>
+        {removing && (
+          <ShellConfirm
+            title={`Remove ${computerName(removing)}?`}
+            body="This computer leaves your account until it signs in again. It no longer uses the Servers on your account, and within five minutes they no longer let it in."
+            action="Remove"
+            onConfirm={() => {
+              setRemoving(null);
+              void run(() => removeComputer(removing));
+            }}
+            onCancel={() => setRemoving(null)}
+          />
+        )}
         {passkeyEnabled && (
-          <div className="site-passkeys">
+          <div className="site-account-part">
             <SettingsSection first>Passkeys</SettingsSection>
             {passkeys.length > 0 && (
               <SettingsCard>

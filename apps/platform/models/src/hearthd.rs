@@ -38,6 +38,11 @@ pub const CONTRACT_VERSION: &str = "5.0.0";
 /// The ALPN of the inference contract served over iroh streams.
 pub const IROH_ALPN: &str = "hearthscale/contract/5";
 
+/// The ALPN a peer the Server has not let in dials to ask again: it sends
+/// its computer's name on one unidirectional stream, and the Server raises
+/// its request under that name and closes the connection.
+pub const KNOCK_ALPN: &str = "hearthscale/knock/1";
+
 /// The mDNS service a Server advertises itself under on its network, its
 /// computer's name the record's user data.
 pub const MDNS_SERVICE: &str = "hearthscale-server";
@@ -331,6 +336,25 @@ pub async fn endpoint_id_of(endpoint: &Endpoint) -> Option<String> {
     body.get("endpointId")
         .and_then(Value::as_str)
         .map(String::from)
+}
+
+/// `GET /local/account?challenge=`: whether the Server on this computer's
+/// loopback port is linked to an account, the page a link of it waits for
+/// its approval at in the browser, the account service it uses, the
+/// endpoint id of the program that approved its link (null for a link the
+/// person approved in the browser), whether a link of it waits for that
+/// program's approval, and its signature over the challenge.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ServerAccount {
+    pub linked: bool,
+    pub linking: Option<String>,
+    pub api: String,
+    pub partner: Option<String>,
+    pub companion: bool,
+    /// Base64 of the Server key's ed25519 signature over
+    /// `hearthscale-local:<challenge>`.
+    pub proof: Option<String>,
 }
 
 /// `GET /control/plans`, as far as the platform reads it: the plans this

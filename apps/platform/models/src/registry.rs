@@ -3,7 +3,9 @@
 //! the roles a person set per kind and the cards they gave apps by hand;
 //! and one streaming completion on a card. This device's Server is derived
 //! at every start and cannot be removed; a paired Server is a record
-//! dialled over iroh by its endpoint id; Ollama and LM Studio are found on
+//! dialled over iroh by its endpoint id, and a Server of the linked account
+//! is one that comes and goes with the account's directory; Ollama and LM
+//! Studio are found on
 //! their ports; an OpenAI-compatible endpoint is a record the person wrote.
 //! The daemon starts with every provider down and serves through an
 //! unreachable one: sessions stay readable and a turn refuses in words.
@@ -34,18 +36,20 @@ use tokio_util::sync::CancellationToken;
 use toolkit::fence::{FENCE_RULES, fenced};
 use toolkit::files::atomic_write;
 
-use crate::adapters::{Failure, RUNTIMES, RecordFacts, Runtime, Shown, answers, cards_from, place};
+use crate::adapters::{
+    Failure, REACH_DEADLINE, RUNTIMES, RecordFacts, Runtime, Shown, answers, cards_from, place,
+};
 use crate::hearthd::{
-    EngineLink, IROH_ALPN, LOOPBACK_PORT, LinkError, LinkEvents, MDNS_SERVICE, ModelCatalog,
-    PreparedPlan, Residency, cards_of, cramped, endpoint_id_of, hello, plans, recommended,
-    role_kind, vision_rows,
+    EngineLink, IROH_ALPN, KNOCK_ALPN, LOOPBACK_PORT, LinkError, LinkEvents, MDNS_SERVICE,
+    ModelCatalog, PreparedPlan, Residency, ServerAccount, cards_of, cramped, endpoint_id_of, hello,
+    plans, recommended, role_kind, vision_rows,
 };
 use crate::openai::{
     Call, Endpoint, Hold, Key, ModelError, Progress, data_url, refusal_of, send, stream_chat,
     truthy,
 };
 use crate::{AppCatalogue, EnabledApp};
-use net::dial::{Dial, dial, endpoint_id_from};
+use net::dial::{Dial, Dialer, endpoint_id_from, hang_up};
 use net::http::{Answer, Http};
 use ports::Log;
 
@@ -206,10 +210,26 @@ const NOT_APPROVED: &str = "not_approved";
 /// dialled again, while its row stays unreachable.
 const REDIAL: Duration = Duration::from_secs(30);
 
+/// How long a Server of the account that has not let this computer in is
+/// dialled again every `REDIAL`; after that, every `REFUSED_REDIAL`.
+const REFUSED_QUICKLY: Duration = Duration::from_secs(120);
+const REFUSED_REDIAL: Duration = Duration::from_secs(600);
+
 /// How long after the platform's start this computer's Server may still be
 /// starting: the client starts it beside the platform, and a cold start
 /// can take most of a minute.
 const SERVER_START: Duration = Duration::from_secs(120);
+
+/// How long an ask of a paired Server waits for the Server to close the
+/// connection once it raised the request.
+const ASKED: Duration = Duration::from_secs(5);
+
+/// How long a call of this computer's Server's local plane may take where
+/// the Server waits on the account service before it answers.
+const ACCOUNT_DEADLINE: Duration = Duration::from_secs(20);
+
+/// This computer's own Server, as a refusal of its local plane names it.
+const LOCAL_SERVER: &str = "This computer\u{2019}s Server";
 
 /// Hands one event to the event stream.
 pub type Emit = Arc<dyn Fn(ModelEvent) + Send + Sync>;
@@ -291,6 +311,13 @@ struct Record {
     tools: Option<bool>,
     vision: Option<bool>,
     remote: Option<RemoteServer>,
+    /// True for a paired Server that is a device of the linked account,
+    /// which the account's directory adds and removes.
+    account: bool,
+    /// True for a paired Server the account's directory added, which leaves
+    /// this computer when it leaves the account; a Server the person added
+    /// stays as theirs.
+    from_account: bool,
 }
 
 impl Record {
@@ -316,6 +343,8 @@ impl Record {
                         .to_string(),
                 })
             }),
+            account: fields.get("account").and_then(Value::as_bool) == Some(true),
+            from_account: fields.get("fromAccount").and_then(Value::as_bool) == Some(true),
         };
         record.apply(fields);
         Some(record)
@@ -403,6 +432,13 @@ impl ProvidersFile {
     fn override_of(&self, id: &str) -> Option<&Map<String, Value>> {
         self.overrides.get(id).and_then(Value::as_object)
     }
+
+    /// The stored record of a provider the file keeps.
+    fn stored_mut(&mut self, id: &str) -> Option<&mut Map<String, Value>> {
+        self.providers
+            .iter_mut()
+            .find(|p| p.get("id").and_then(Value::as_str) == Some(id))
+    }
 }
 
 struct State {
@@ -424,6 +460,9 @@ struct State {
     dial: Option<Arc<Dial>>,
     /// Whether a dial of a paired Server that did not answer waits to run.
     redialing: bool,
+    /// Since when a paired Server has refused this computer without a
+    /// pause.
+    refused_since: Option<Instant>,
     endpoint_id: Option<String>,
     /// The id a Server named in its last greeting.
     server_id: Option<String>,
@@ -523,6 +562,7 @@ impl State {
             tools: record.tools,
             vision: record.vision,
             remote: record.remote.clone(),
+            account: record.account,
             endpoint_id: self.endpoint_id.clone().filter(|e| !e.is_empty()),
             server_id: self.server_id.clone(),
         }
@@ -540,6 +580,11 @@ impl State {
             .as_ref()
             .map_or(self.record.label.clone(), |r| r.name.clone());
         let refused = close_reason.is_some_and(|r| r.contains(NOT_APPROVED));
+        self.refused_since = if refused {
+            self.refused_since.or_else(|| Some(Instant::now()))
+        } else {
+            None
+        };
         self.status = if refused {
             ProviderStatus::Unauthenticated
         } else {
@@ -555,6 +600,24 @@ impl State {
             )
         });
         self.checked_at = now();
+    }
+
+    /// Whether a paired Server's row waits to be dialled again: it did not
+    /// answer, or it is a Server of the account that has not let this
+    /// computer in yet.
+    fn awaits_redial(&self) -> bool {
+        self.status == ProviderStatus::Unreachable
+            || (self.record.account && self.status == ProviderStatus::Unauthenticated)
+    }
+
+    /// How long the row waits before its next dial: a Server of the account
+    /// that has refused this computer for a while waits longer.
+    fn redial_wait(&self) -> Duration {
+        let refused_long = self.status == ProviderStatus::Unauthenticated
+            && self
+                .refused_since
+                .is_some_and(|since| since.elapsed() >= REFUSED_QUICKLY);
+        if refused_long { REFUSED_REDIAL } else { REDIAL }
     }
 
     /// A Server of another contract major serves nothing here; its row says
@@ -1294,6 +1357,7 @@ pub struct Registry {
     started: Instant,
     /// Whether this computer's Server has answered since the start.
     server_answered: AtomicBool,
+    dialer: Mutex<Option<Arc<Dialer>>>,
     me: Weak<Registry>,
 }
 
@@ -1320,6 +1384,7 @@ impl Registry {
             serials: AtomicU64::new(0),
             started: Instant::now(),
             server_answered: AtomicBool::new(false),
+            dialer: Mutex::new(None),
             me: me.clone(),
         });
         {
@@ -1336,6 +1401,8 @@ impl Registry {
                     tools: None,
                     vision: None,
                     remote: None,
+                    account: false,
+                    from_account: false,
                 },
             );
             let stored: Vec<Record> = inner
@@ -1377,8 +1444,25 @@ impl Registry {
                 .collect()
         };
         for dial in dials {
-            dial.close().await;
+            dial.close();
         }
+        let dialer = self.dialer.lock().unwrap_or_else(|e| e.into_inner()).take();
+        if let Some(dialer) = dialer {
+            dialer.close().await;
+        }
+    }
+
+    /// The one dialer of this computer's iroh key, which every dial of a
+    /// Server on another computer leaves from.
+    fn dialer(&self) -> Result<Arc<Dialer>, String> {
+        let mut held = self.dialer.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(dialer) = held.as_ref() {
+            return Ok(dialer.clone());
+        }
+        let key = iroh_secret(&self.options.secrets)?;
+        let dialer = Arc::new(Dialer::new(SecretKey::from_bytes(&key), MDNS_SERVICE));
+        *held = Some(dialer.clone());
+        Ok(dialer)
     }
 
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -1430,6 +1514,7 @@ impl Registry {
         let message = record
             .remote
             .as_ref()
+            .filter(|_| !record.account)
             .map(|r| format!("Waiting for {} to approve this computer.", r.name));
         let state = State {
             serial: self.serials.fetch_add(1, Ordering::Relaxed),
@@ -1443,6 +1528,7 @@ impl Registry {
             link: None,
             dial: None,
             redialing: false,
+            refused_since: None,
             endpoint_id: record.remote.as_ref().map(|r| r.endpoint_id.clone()),
             server_id: None,
             hold: Arc::new(Hold::default()),
@@ -1547,6 +1633,8 @@ impl Registry {
                         tools: None,
                         vision: None,
                         remote: None,
+                        account: false,
+                        from_account: false,
                     },
                 );
                 if let Some(state) = inner.states.get_mut(runtime.id) {
@@ -2425,12 +2513,7 @@ impl Registry {
                     .overrides
                     .insert(id.to_string(), Value::Object(merged));
             } else {
-                let stored = inner
-                    .file
-                    .providers
-                    .iter_mut()
-                    .find(|p| p.get("id").and_then(Value::as_str) == Some(id));
-                let Some(stored) = stored else {
+                let Some(stored) = inner.file.stored_mut(id) else {
                     return Err(format!("no provider \"{id}\" in the file").into());
                 };
                 for (name, value) in &fields {
@@ -2451,11 +2534,13 @@ impl Registry {
     }
 
     /// Removes a record the person created and the key that went with it.
-    /// A derived record is refused: the next start would derive it again.
+    /// A derived record is refused: the next start would derive it again;
+    /// so is a Server of the account, which leaves with its device on the
+    /// account.
     pub async fn remove(&self, id: &str) -> Result<(), Error> {
-        let dial = {
-            let mut inner = self.lock();
-            let Some(state) = inner.states.get_mut(id) else {
+        {
+            let inner = self.lock();
+            let Some(state) = inner.states.get(id) else {
                 return Err(format!("no provider \"{id}\" on this computer").into());
             };
             if state.record.derived {
@@ -2465,6 +2550,25 @@ impl Registry {
                 )
                 .into());
             }
+            if state.record.account {
+                return Err(format!(
+                    "{} is a Server on your account, so it leaves this computer only when it leaves the account",
+                    state.record.label
+                )
+                .into());
+            }
+        }
+        self.drop_record(id)
+    }
+
+    /// Takes a stored record off this computer: its link and dial, its
+    /// place in the file, the roles and app cards that name it, and its key.
+    fn drop_record(&self, id: &str) -> Result<(), Error> {
+        let dial = {
+            let mut inner = self.lock();
+            let Some(state) = inner.states.get_mut(id) else {
+                return Ok(());
+            };
             if let Some(link) = state.link.take() {
                 link.close();
             }
@@ -2484,7 +2588,7 @@ impl Registry {
             dial
         };
         if let Some(dial) = dial {
-            dial.close().await;
+            dial.close();
         }
         self.options
             .secrets
@@ -2501,6 +2605,231 @@ impl Registry {
         }
         self.recheck(id).await;
         self.lock().states.get(id).map(State::wire)
+    }
+
+    /// The endpoint ids of the paired Servers of the linked account.
+    pub fn account_endpoints(&self) -> Vec<String> {
+        self.lock()
+            .states
+            .values()
+            .filter(|s| s.record.account)
+            .filter_map(|s| s.record.remote.as_ref().map(|r| r.endpoint_id.clone()))
+            .collect()
+    }
+
+    /// Makes the `listed` Servers of the linked account its providers: each
+    /// becomes a paired Server of the account, a record the person added
+    /// for it included. A Server of the account whose endpoint id is in
+    /// `gone` leaves the account: a record the directory added leaves this
+    /// computer, and one the person added stays as theirs.
+    pub async fn account_servers(
+        &self,
+        listed: &[RemoteServer],
+        gone: &[String],
+    ) -> Result<(), String> {
+        let servers: Vec<RemoteServer> = listed
+            .iter()
+            .filter_map(|s| {
+                Some(RemoteServer {
+                    endpoint_id: endpoint_id_from(&s.endpoint_id).ok()?,
+                    name: s.name.clone(),
+                })
+            })
+            .collect();
+        let listed =
+            |remote: &RemoteServer| servers.iter().any(|s| s.endpoint_id == remote.endpoint_id);
+        let gone = |remote: &RemoteServer| gone.contains(&remote.endpoint_id);
+        let mut dropped = Vec::new();
+        let mut left = Vec::new();
+        let mut joined = Vec::new();
+        let mut dial_again = Vec::new();
+        {
+            let mut inner = self.lock();
+            for (id, state) in &inner.states {
+                let Some(remote) = &state.record.remote else {
+                    continue;
+                };
+                match (state.record.account, listed(remote)) {
+                    (true, false) if gone(remote) && state.record.from_account => {
+                        dropped.push(id.clone());
+                    }
+                    (true, false) if gone(remote) => left.push(id.clone()),
+                    (false, true) => joined.push(id.clone()),
+                    _ => {}
+                }
+            }
+            for id in &left {
+                if let Some(state) = inner.states.get_mut(id) {
+                    state.record.account = false;
+                }
+                if let Some(stored) = inner.file.stored_mut(id) {
+                    stored.remove("account");
+                }
+            }
+            for id in &joined {
+                if let Some(state) = inner.states.get_mut(id) {
+                    state.record.account = true;
+                    if state.status != ProviderStatus::Ready {
+                        state.message = None;
+                        dial_again.push(id.clone());
+                    }
+                }
+                if let Some(stored) = inner.file.stored_mut(id) {
+                    stored.insert("account".into(), json!(true));
+                }
+            }
+            for server in &servers {
+                let known = inner.states.values().any(|s| {
+                    s.record
+                        .remote
+                        .as_ref()
+                        .is_some_and(|r| r.endpoint_id == server.endpoint_id)
+                });
+                let id = format!(
+                    "hearthd-{}",
+                    server.endpoint_id.chars().take(8).collect::<String>()
+                );
+                if known || inner.states.contains_key(&id) {
+                    continue;
+                }
+                let mut stored = Map::new();
+                stored.insert("id".into(), json!(id));
+                stored.insert("kind".into(), json!(ProviderKind::Hearthd));
+                stored.insert("label".into(), json!(server.name));
+                stored.insert("remote".into(), json!(server));
+                stored.insert("account".into(), json!(true));
+                stored.insert("fromAccount".into(), json!(true));
+                let Some(record) = Record::stored(&stored) else {
+                    continue;
+                };
+                inner.file.providers.push(stored);
+                self.add(&mut inner, record);
+                dial_again.push(id);
+            }
+            if !left.is_empty() || !joined.is_empty() || !dial_again.is_empty() {
+                self.write(&inner).map_err(|e| match e {
+                    Error::Refused(words) | Error::Failed(words) => words,
+                })?;
+            }
+        }
+        for id in dropped {
+            self.drop_record(&id).map_err(|e| match e {
+                Error::Refused(words) | Error::Failed(words) => words,
+            })?;
+        }
+        // A Server that joined and serves this computer keeps its
+        // connection, and so does one the person added that left; the others
+        // that joined dial again, now as devices of the account.
+        for id in left.iter().chain(&joined) {
+            self.changed(id);
+        }
+        for id in dial_again {
+            let me = self.me.upgrade();
+            tokio::spawn(async move {
+                if let Some(registry) = me {
+                    registry.recheck(&id).await;
+                }
+            });
+        }
+        Ok(())
+    }
+
+    /// Asks a paired Server that has not let this computer in to raise its
+    /// request again under this computer's name, on the knock protocol,
+    /// signed with the key every dial of this computer uses; the reason in
+    /// words when it is not reached.
+    pub async fn ask(&self, id: &str) -> Result<(), Error> {
+        let remote = {
+            let inner = self.lock();
+            let state = inner
+                .states
+                .get(id)
+                .ok_or_else(|| format!("no provider \"{id}\" on this computer"))?;
+            state.record.remote.clone().ok_or_else(|| {
+                format!("{} is not a Server on another computer", state.record.label)
+            })?
+        };
+        let connection = self
+            .dialer()
+            .map_err(Error::Failed)?
+            .connect(&remote.endpoint_id, KNOCK_ALPN.as_bytes())
+            .await
+            .map_err(|_| {
+                format!(
+                    "{} did not answer. It may be off, or not on a network this computer can reach.",
+                    remote.name
+                )
+            })?;
+        if let Ok(mut stream) = connection.open_uni().await {
+            let name = gethostname::gethostname();
+            let _ = stream.write_all(name.to_string_lossy().as_bytes()).await;
+            let _ = stream.finish();
+        }
+        let _ = tokio::time::timeout(ASKED, connection.closed()).await;
+        hang_up(&connection);
+        Ok(())
+    }
+
+    /// The link to an account of the Server on this computer's loopback
+    /// port, from its local plane, with its signature over `challenge`; the
+    /// reason in words while it does not answer.
+    pub async fn server_account(&self, challenge: &str) -> Result<ServerAccount, String> {
+        let path = format!("/local/account?challenge={challenge}");
+        let answered = self.local_asked(Call::get(&path), REACH_DEADLINE).await?;
+        serde_json::from_value(answered)
+            .map_err(|e| format!("{LOCAL_SERVER} answered an account that does not read: {e}"))
+    }
+
+    /// Starts a link of this computer's own Server that opens no browser
+    /// and waits for its partner, the program of `partner`'s endpoint id,
+    /// to approve it; answers its link id.
+    pub async fn server_link_companion(&self, partner: &str) -> Result<String, String> {
+        let body = json!({ "partner": partner });
+        let answered = self
+            .local_asked(
+                Call::post("/local/link/companion", Some(&body)),
+                ACCOUNT_DEADLINE,
+            )
+            .await?;
+        answered
+            .get("linkId")
+            .and_then(Value::as_str)
+            .map(String::from)
+            .ok_or_else(|| format!("{LOCAL_SERVER} answered no link id"))
+    }
+
+    /// Ends the link of this computer's own Server that waits for its
+    /// partner's approval.
+    pub async fn server_end_companion(&self) -> Result<(), String> {
+        self.local_asked(Call::delete("/local/link/companion"), REACH_DEADLINE)
+            .await
+            .map(|_| ())
+    }
+
+    /// Has this computer's own Server, linked, approve the waiting link of
+    /// the program of `endpoint_id`.
+    pub async fn server_approve(&self, link_id: &str, endpoint_id: &str) -> Result<(), String> {
+        let body = json!({ "linkId": link_id, "endpointId": endpoint_id });
+        self.local_asked(
+            Call::post("/local/link/approve", Some(&body)),
+            ACCOUNT_DEADLINE,
+        )
+        .await
+        .map(|_| ())
+    }
+
+    /// Unlinks this computer's own Server from its account.
+    pub async fn server_unlink(&self) -> Result<(), String> {
+        self.local_asked(Call::post("/local/unlink", None), ACCOUNT_DEADLINE)
+            .await
+            .map(|_| ())
+    }
+
+    /// One request of this computer's own Server's local plane, answered
+    /// within `deadline`.
+    async fn local_asked(&self, call: Call<'_>, deadline: Duration) -> Result<Value, String> {
+        let endpoint = self.local()?;
+        asked(&endpoint, call.deadline(deadline), LOCAL_SERVER).await
     }
 
     /// One streaming completion of a checked request on a card of a
@@ -3183,20 +3512,16 @@ impl Registry {
             return false;
         };
         if let Some(old) = old {
-            old.close().await;
+            old.close();
         }
         let Some(remote) = remote else {
             return false;
         };
-        let dialled = match iroh_secret(&self.options.secrets) {
-            Ok(key) => dial(
-                SecretKey::from_bytes(&key),
-                &remote.endpoint_id,
-                IROH_ALPN.as_bytes(),
-                MDNS_SERVICE,
-            )
-            .await
-            .map_err(|f| f.close_reason),
+        let dialled = match self.dialer() {
+            Ok(dialer) => dialer
+                .dial(&remote.endpoint_id, IROH_ALPN.as_bytes())
+                .await
+                .map_err(|f| f.close_reason),
             Err(_) => Err(None),
         };
         let dialled = match dialled {
@@ -3214,18 +3539,21 @@ impl Registry {
             (replaced, s.endpoint.clone())
         });
         let Some((replaced, endpoint)) = placed else {
-            dialled.close().await;
+            dialled.close();
             return false;
         };
         if let Some(replaced) = replaced {
-            replaced.close().await;
+            replaced.close();
         }
         let Some(endpoint) = endpoint else {
-            dialled.close().await;
+            dialled.close();
             return false;
         };
         match hello(&endpoint).await {
-            Ok(_) => true,
+            Ok(_) => {
+                self.with_state(id, serial, |s| s.refused_since = None);
+                true
+            }
             Err(LinkError::Refused(message)) => {
                 self.with_state(id, serial, |s| s.refuse(message));
                 false
@@ -3241,28 +3569,28 @@ impl Registry {
 
     /// Dials a paired Server again after a wait while its row says it did
     /// not answer, as after its computer restarts or its Server updates;
-    /// one that has not approved this computer waits for Check again.
+    /// one that has not approved this computer waits for Check again,
+    /// unless it is a Server of the account, which lets this computer in
+    /// once it reads this computer on the account's directory.
     fn redial(&self, id: &str, serial: u64) {
-        let waits = self.with_state(id, serial, |s| {
-            let waits = s.record.remote.is_some()
-                && s.status == ProviderStatus::Unreachable
-                && !s.redialing;
+        let wait = self.with_state(id, serial, |s| {
+            let waits = s.record.remote.is_some() && s.awaits_redial() && !s.redialing;
             s.redialing |= waits;
-            waits
+            waits.then(|| s.redial_wait())
         });
-        if waits != Some(true) {
+        let Some(Some(wait)) = wait else {
             return;
-        }
+        };
         let registry = self.me.clone();
         let id = id.to_string();
         tokio::spawn(async move {
-            tokio::time::sleep(REDIAL).await;
+            tokio::time::sleep(wait).await;
             let Some(registry) = registry.upgrade() else {
                 return;
             };
             let still = registry.with_state(&id, serial, |s| {
                 s.redialing = false;
-                s.status == ProviderStatus::Unreachable
+                s.awaits_redial()
             });
             if still == Some(true) {
                 registry.recheck(&id).await;

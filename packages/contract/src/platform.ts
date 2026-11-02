@@ -841,6 +841,9 @@ export type PlatformEvent =
       type: 'accounts.changed';
     }
   | {
+      type: 'account.changed';
+    }
+  | {
       login: string;
       type: 'login.ended';
     }
@@ -3333,6 +3336,11 @@ export interface ProviderSummary {
   vision?: boolean;
   remote?: RemoteServer;
   /**
+   * Whether the provider is a Server of the account this computer is
+   * linked to, which comes and goes with its device on the account.
+   */
+  account: boolean;
+  /**
    * This machine's own Server reports its iroh endpoint id.
    */
   endpointId?: string;
@@ -4703,6 +4711,16 @@ export interface AccountDevice {
   endpointId: string;
   kind: DeviceKind;
   name: string;
+  /**
+   * Whether the device is this platform itself.
+   */
+  self: boolean;
+  /**
+   * The endpoint id of the other program of the device's computer,
+   * while the two rows are live and each names the other; null for a
+   * device that stands alone.
+   */
+  partner: string | null;
 }
 /**
  * One block a view pushed with `ui/update-model-context`, as a chip of the

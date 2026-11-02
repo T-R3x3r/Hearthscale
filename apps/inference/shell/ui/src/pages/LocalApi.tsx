@@ -12,16 +12,21 @@ import {
 import { BASE, del, get, patch, post, token } from '../daemon.ts';
 
 import { SurfacesPage } from './Surfaces.tsx';
-import type { Host, SurfaceRow, DaemonSettings } from '../types.ts';
+import type { Host, Knock, SurfaceRow, DaemonSettings } from '../types.ts';
 
 export function LocalApiPage({
   host,
   surfaces,
+  knocks,
+  linked,
   settings,
   onChanged,
 }: {
   host: Host;
   surfaces: SurfaceRow[];
+  knocks: Knock[];
+  /** Whether this Server is linked to an account. */
+  linked: boolean;
   settings: DaemonSettings;
   onChanged: () => void;
 }) {
@@ -102,7 +107,13 @@ export function LocalApiPage({
           value={null}
         />
       </SettingsCard>
-      <SurfacesPage host={host} surfaces={surfaces} onChanged={onChanged} />
+      <SurfacesPage
+        host={host}
+        surfaces={surfaces}
+        knocks={knocks}
+        linked={linked}
+        onChanged={onChanged}
+      />
       <SettingsSection>API behavior</SettingsSection>
       <SettingsCard>
         <ToggleRow
@@ -113,7 +124,7 @@ export function LocalApiPage({
         />
         <InfoRow
           title="Authenticated access"
-          sub="Loopback clients use the access token. Remote devices connect over encrypted iroh connections with a standing grant. Management routes are local only."
+          sub="Loopback clients use the access token. Remote devices connect over encrypted iroh connections when they are on this account or hold a standing grant. Management routes are local only."
           value={null}
         />
       </SettingsCard>

@@ -92,6 +92,8 @@ pub async fn run(command: Option<Command>, json: bool) -> Result<()> {
 pub struct Computer {
     pub id: String,
     connected_at: Option<u64>,
+    /// Connected as a device of the Server's account.
+    account: bool,
     pub allowed: bool,
     knock: Option<Knock>,
 }
@@ -101,6 +103,7 @@ impl Computer {
         Computer {
             id,
             connected_at: None,
+            account: false,
             allowed: false,
             knock: None,
         }
@@ -136,7 +139,18 @@ impl Computer {
         let state = match (self.connected_at, approved) {
             (Some(at), _) => vec![
                 span("connected", Tone::Good),
-                span(format!(" for {}", out::seconds(since(at))), Tone::Dim),
+                span(
+                    format!(
+                        " for {}{}",
+                        out::seconds(since(at)),
+                        if self.account && !self.allowed {
+                            ", on the account"
+                        } else {
+                            ""
+                        }
+                    ),
+                    Tone::Dim,
+                ),
             ],
             (None, _) if self.allowed => cell("allowed"),
             (None, Some(None)) => vec![span("waiting for you", Tone::Warn)],
@@ -169,10 +183,11 @@ pub const HEADINGS: [&str; 4] = ["COMPUTER", "STATE", "DIALS", "LAST DIAL"];
 pub fn computers(peers: &[Connection], grants: &[String], knocks: &[Knock]) -> Vec<Computer> {
     let mut known: std::collections::BTreeMap<String, Computer> = Default::default();
     for peer in peers {
-        known
+        let computer = known
             .entry(peer.id.clone())
-            .or_insert_with(|| Computer::named(peer.id.clone()))
-            .connected_at = Some(peer.connected_at);
+            .or_insert_with(|| Computer::named(peer.id.clone()));
+        computer.connected_at = Some(peer.connected_at);
+        computer.account = peer.account;
     }
     for grant in grants {
         known

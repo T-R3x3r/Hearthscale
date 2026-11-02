@@ -30,12 +30,18 @@ export function setServerRunning(running: boolean): Promise<void> {
 }
 
 /** Where the window was asked to open: one model's settings, the Runtime
- *  page, or the Explore page at one task. */
-export type Shown = { model: string } | 'runtime' | { explore: HubTask };
+ *  page, the Explore page at one task, or the cards of the waiting
+ *  requests. */
+export type Shown = { model: string } | 'runtime' | 'requests' | { explore: HubTask };
 
 /** What the window was last asked to show, once; null when nothing. */
 export function takeShown(): Promise<Shown | null> {
   return invoke<Shown | null>('take_shown');
+}
+
+/** Keeps the window above other windows, or lets it go. */
+export function keepOnTop(on: boolean): Promise<void> {
+  return invoke('keep_on_top', { on });
 }
 
 /** Calls back when the tray or a later launch asks the running window to

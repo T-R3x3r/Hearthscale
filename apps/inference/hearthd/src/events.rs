@@ -1,6 +1,6 @@
 //! The two push streams: the contract plane's `/control/events`, which a
 //! granted peer may read, and the loopback-only `/local/events`, which
-//! carries host administration such as a pending knock.
+//! carries host administration such as a raised request.
 
 use serde::Serialize;
 use tokio::sync::broadcast;
@@ -11,8 +11,14 @@ use crate::knocks::Knock;
 #[derive(Clone, Serialize)]
 #[serde(tag = "type")]
 pub enum LocalEvent {
+    /// A pending knock raises its request: the Server's window comes to
+    /// the front at it.
     #[serde(rename = "peer/knock")]
     PeerKnock { knock: Knock },
+    /// The knocks changed with no request raised; readers fetch
+    /// `/local/knocks`.
+    #[serde(rename = "knocks/changed")]
+    KnocksChanged,
     /// A plan record was written or removed; readers fetch the plans.
     #[serde(rename = "plan/changed")]
     PlanChanged { digest: String },

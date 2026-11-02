@@ -5,8 +5,9 @@
 //! Two principals, decided by the channel: on loopback every request on
 //! either plane carries the install's bearer token, and a browser page
 //! reaches nothing because only the dashboard's own origin passes CORS;
-//! over iroh the granted endpoint id is the principal and no token is
-//! sent, and only the contract plane is served there.
+//! over iroh the endpoint id, granted or a device of the account, is the
+//! principal and no token is sent, and only the contract plane is served
+//! there.
 
 use std::collections::BTreeSet;
 use std::sync::atomic::AtomicBool;
@@ -139,23 +140,7 @@ pub async fn start() -> Result<Daemon> {
     tokio::spawn(crate::telemetry::run(state.clone()));
     tokio::spawn(crate::reads::run(state.clone()));
     tokio::spawn(crate::updates::run(state.clone()));
-
-    let router = server::router(state.clone());
-    let cors = CorsLayer::new()
-        .allow_origin(AllowOrigin::list([
-            HeaderValue::from_static("http://tauri.localhost"),
-            HeaderValue::from_static("tauri://localhost"),
-        ]))
-        .allow_methods(Any)
-        .allow_headers(Any);
-    let local = router
-        .clone()
-        .merge(server::local_router(state.clone()))
-        .layer(axum::middleware::from_fn_with_state(
-            Arc::new(state.token.clone()),
-            require_token,
-        ))
-        .layer(cors);
+    tokio::spawn(crate::link::heartbeat(state.clone()));
 
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", contract::LOOPBACK_PORT))
         .await
@@ -174,6 +159,26 @@ pub async fn start() -> Result<Daemon> {
 
     let endpoint = iroh_srv::bind(key).await?;
     tracing::info!("endpoint id: {}", endpoint.id());
+
+    // The local plane carries the bound endpoint, which reads the models
+    // of the account's other Servers as this Server.
+    let router = server::router(state.clone());
+    let cors = CorsLayer::new()
+        .allow_origin(AllowOrigin::list([
+            HeaderValue::from_static("http://tauri.localhost"),
+            HeaderValue::from_static("tauri://localhost"),
+        ]))
+        .allow_methods(Any)
+        .allow_headers(Any);
+    let local = router
+        .clone()
+        .merge(server::local_router(state.clone()))
+        .layer(axum::Extension(endpoint.clone()))
+        .layer(axum::middleware::from_fn_with_state(
+            Arc::new(state.token.clone()),
+            require_token,
+        ))
+        .layer(cors);
 
     tokio::spawn(iroh_srv::serve(endpoint.clone(), router, state.clone()));
     tokio::spawn(async move { axum::serve(listener, local).await });

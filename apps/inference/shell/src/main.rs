@@ -26,6 +26,9 @@ const TRAY_QUIET: Duration = Duration::from_secs(15);
 const OPEN_LABEL: &str = "Open Hearthscale Server";
 const QUIT_LABEL: &str = "Quit Hearthscale Server";
 
+/// The least time between two raises of the window by requests.
+const RAISE_SPACING: Duration = Duration::from_secs(60);
+
 /// The install's bearer token, for the dashboard's requests to the daemon
 /// this process embeds.
 #[tauri::command]
@@ -34,13 +37,15 @@ fn inference_token() -> Result<String, String> {
 }
 
 /// Where the window was asked to open: one model's settings, the Runtime
-/// page, or the Explore page at one Discover task.
+/// page, the Explore page at one Discover task, or the cards of the
+/// waiting requests to use this Server.
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
 enum Shown {
     Model(String),
     Runtime,
     Explore(String),
+    Requests,
 }
 
 /// What the window was last asked to show, until the dashboard takes it.
@@ -136,6 +141,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             inference_token,
             take_shown,
+            keep_on_top,
             pick_model_file,
             pick_models_folder,
             lifecycle::server_status,
@@ -212,55 +218,46 @@ fn show_window(app: &AppHandle) {
     }
 }
 
-/// Hides the window and its page. WebView2 counts the page of a hidden
-/// window as seen, and the page then keeps drawing and reading the daemon;
-/// a hidden page is hidden to the document too, which stops both.
+/// Hides the window and its page, and lets the window go from above other
+/// windows. WebView2 counts the page of a hidden window as seen, and the
+/// page then keeps drawing and reading the daemon; a hidden page is hidden
+/// to the document too, which stops both.
 fn hide_window(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
+        let _ = window.set_always_on_top(false);
         let _ = window.hide();
         let _ = window.as_ref().hide();
     }
 }
 
-/// Each pending knock becomes a native yes/no dialog; the answer is the
-/// daemon's one answer to that knock. A knock already answered raises
-/// nothing.
-async fn answer_knocks(state: hearthd::state::SharedState) {
+/// A request a knock raises opens the window in front at the cards of the
+/// waiting requests, at most once per `RAISE_SPACING`; a request within
+/// it only joins the list the window shows.
+async fn raise_requests(app: AppHandle, state: hearthd::state::SharedState) {
     let mut rx = state.events.local.subscribe();
+    let mut raised: Option<Instant> = None;
     loop {
         let event = match rx.recv().await {
             Ok(event) => event,
             Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
             Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
         };
-        let LocalEvent::PeerKnock { knock } = event else {
+        let LocalEvent::PeerKnock { .. } = event else {
             continue;
         };
-        if knock.approved.is_some() {
+        if raised.is_some_and(|at| at.elapsed() < RAISE_SPACING) {
             continue;
         }
-        let peer = knock.endpoint_id.clone();
-        let approved = tauri::async_runtime::spawn_blocking(move || {
-            rfd::MessageDialog::new()
-                .set_title("Hearthscale Server")
-                .set_description(format!(
-                    "A device asks to use this computer's models.\n\nDevice key:\n{peer}\n\nAllow it? This creates a standing grant you can revoke."
-                ))
-                .set_buttons(rfd::MessageButtons::YesNo)
-                .show()
-                == rfd::MessageDialogResult::Yes
-        })
-        .await
-        .unwrap_or(false);
-        match hearthd::knocks::answer(&knock.endpoint_id, approved) {
-            Ok(answered) => {
-                state
-                    .events
-                    .local(LocalEvent::PeerKnock { knock: answered });
-            }
-            Err(e) => tracing::error!("answering knock failed: {e}"),
-        }
+        raised = Some(Instant::now());
+        show_at(&app, Shown::Requests);
     }
+}
+
+/// Keeps the window above other windows while the cards of the waiting
+/// requests show, and lets it go when they close.
+#[tauri::command]
+fn keep_on_top(window: tauri::WebviewWindow, on: bool) -> Result<(), String> {
+    window.set_always_on_top(on).map_err(|e| e.to_string())
 }
 
 fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {

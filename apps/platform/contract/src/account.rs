@@ -30,6 +30,13 @@ pub struct AccountDevice {
     pub endpoint_id: String,
     pub kind: DeviceKind,
     pub name: String,
+    /// Whether the device is this platform itself.
+    #[serde(rename = "self")]
+    pub is_self: bool,
+    /// The endpoint id of the other program of the device's computer,
+    /// while the two rows are live and each names the other; null for a
+    /// device that stands alone.
+    pub partner: Option<String>,
 }
 
 /// The account: its usage id and its own name. The usage id is a random id

@@ -43,6 +43,11 @@ pub fn platform_data_root() -> Result<PathBuf, String> {
     if let Some(root) = env::var_os(DATA_ROOT_VARIABLE).filter(|r| !r.is_empty()) {
         return Ok(resolve(Path::new(&root)));
     }
+    installed_data_root()
+}
+
+/// The data root of the installed layout, beside this computer's Server's.
+pub fn installed_data_root() -> Result<PathBuf, String> {
     Ok(product_root()?.join(PLATFORM_FOLDER))
 }
 
@@ -102,6 +107,7 @@ pub fn protected_data_root_entries(data_root: &Path) -> Vec<PathBuf> {
         "paired.json",
         "remotes.json",
         "remote-control.json",
+        "companion.json",
         "search.db",
         "search.db-wal",
         "search.db-shm",
@@ -122,13 +128,15 @@ pub fn protected_data_root_entries(data_root: &Path) -> Vec<PathBuf> {
     .collect()
 }
 
-/// The deny-read set: credentials, key stores, browser profiles and the
+/// The deny-read set: credentials, key stores, browser profiles, the
 /// platform's own entries under its data root, all but the workspace and
-/// the memory stores. It is a deny list, not a policy engine: enumerated
-/// here, enforced everywhere.
+/// the memory stores, and this computer's inference Server's data root,
+/// whose key the Servers of the account let in. It is a deny list, not a
+/// policy engine: enumerated here, enforced everywhere.
 pub fn deny_read_roots(data_root: &Path) -> Vec<PathBuf> {
     let home = home();
     let mut roots = protected_data_root_entries(data_root);
+    roots.extend(inference_data_root());
     roots.extend([
         home.join(".ssh"),
         home.join(".aws"),

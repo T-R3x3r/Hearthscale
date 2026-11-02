@@ -16,6 +16,10 @@ pub const LOOPBACK_PORT: u16 = 7283;
 /// ALPN for the identical protocol served over iroh streams.
 pub const IROH_ALPN: &[u8] = b"hearthscale/contract/5";
 
+/// ALPN of a peer that asks again to be let in: the Server raises its
+/// request and closes the connection, which carries nothing else.
+pub const KNOCK_ALPN: &[u8] = b"hearthscale/knock/1";
+
 /// `POST /v1/audio/transcriptions/streams` opens a transcription stream on
 /// a transcription model; the answer names the stream. `pauses` says
 /// whether a pause in the sound ends a segment; else one segment runs

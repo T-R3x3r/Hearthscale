@@ -1,6 +1,10 @@
-export async function api(path: string, body?: unknown): Promise<{ ok: boolean; data: unknown }> {
+export async function api(
+  path: string,
+  body?: unknown,
+  method: 'GET' | 'POST' | 'DELETE' = body === undefined ? 'GET' : 'POST',
+): Promise<{ ok: boolean; data: unknown }> {
   const response = await fetch(`/api${path}`, {
-    method: body === undefined ? 'GET' : 'POST',
+    method,
     headers: {
       accept: 'application/json',
       ...(body !== undefined && { 'content-type': 'application/json' }),

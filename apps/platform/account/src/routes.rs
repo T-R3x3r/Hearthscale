@@ -47,22 +47,13 @@ async fn state(State(account): State<Shared>) -> Response {
 async fn link(State(account): State<Shared>) -> Response {
     match account.link().await {
         Ok(linking) => (StatusCode::CREATED, Json(json!({ "linking": linking }))).into_response(),
-        Err(LinkError::AlreadyLinked) => {
-            refused(ErrorCode::Busy, "this computer is already linked")
-        }
-        Err(LinkError::LinkedElsewhere(api)) => refused(
-            ErrorCode::Busy,
-            format!("this computer is linked to the account service at {api}; unlink it first"),
-        ),
-        Err(LinkError::StartFailed(detail)) => refused(
-            ErrorCode::Unavailable,
-            format!("the account service did not answer: {detail}"),
-        ),
-        Err(LinkError::NoKeychain) => refused(
-            ErrorCode::Unavailable,
-            "this computer has no keychain to keep the account token in",
-        ),
         Err(LinkError::Failed(e)) => failed(&account, "POST /account/link", e),
+        Err(e @ (LinkError::AlreadyLinked | LinkError::LinkedElsewhere(_))) => {
+            refused(ErrorCode::Busy, e.words())
+        }
+        Err(e @ (LinkError::StartFailed(_) | LinkError::NoKeychain)) => {
+            refused(ErrorCode::Unavailable, e.words())
+        }
     }
 }
 
@@ -85,8 +76,8 @@ async fn unlink(State(account): State<Shared>) -> Response {
     }
 }
 
-/// 401 says the row was revoked elsewhere and the record is already gone,
-/// so the surface reads `GET /account` again.
+/// The directory read now. 401 says the row was revoked elsewhere and the
+/// record is already gone, so the surface reads `GET /account` again.
 async fn directory(State(account): State<Shared>) -> Response {
     match account.directory().await {
         Ok(listing) => Json(listing).into_response(),

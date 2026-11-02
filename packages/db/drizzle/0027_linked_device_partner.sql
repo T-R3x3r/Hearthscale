@@ -1,0 +1,1 @@
+ALTER TABLE "hearthscale"."linked_device" ADD COLUMN "partner_id" text;
