@@ -3463,7 +3463,11 @@ impl Registry {
             let endpoint = state.endpoint.clone()?;
             let link = EngineLink::default();
             let start = link.start(endpoint, sink);
-            state.link = Some(link);
+            // Two probes of one record can overlap, as a redial and Check
+            // again do; only the newest link may report to the row.
+            if let Some(held) = state.link.replace(link) {
+                held.close();
+            }
             Some(start)
         });
         if let Some(Some(start)) = start {
