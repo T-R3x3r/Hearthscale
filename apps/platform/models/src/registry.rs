@@ -1346,9 +1346,12 @@ pub struct Registry {
 
 impl Registry {
     /// Reads the file, derives this device's Server, attaches every record
-    /// the person wrote, probes them all, looks for the runtimes and settles
-    /// the models waiting to become an app's own against what they listed.
-    /// A file that does not read fails the start.
+    /// the person wrote, probes the records of this computer, looks for the
+    /// runtimes and settles the models waiting to become an app's own
+    /// against what they listed. A Server on another computer is dialled
+    /// after the start, since a dial to a computer that is off takes longer
+    /// than a client waits for the daemon. A file that does not read fails
+    /// the start.
     pub async fn start(options: RegistryOptions) -> Result<Arc<Registry>, String> {
         let path = options.data_root.join("providers.json");
         let file = match std::fs::read_to_string(&path) {
@@ -1405,8 +1408,20 @@ impl Registry {
                 }
             }
         }
-        let ids: Vec<String> = registry.lock().states.keys().cloned().collect();
-        join_all(ids.iter().map(|id| registry.probe(id))).await;
+        let (remote, here): (Vec<_>, Vec<_>) = registry
+            .lock()
+            .states
+            .iter()
+            .map(|(id, state)| (id.clone(), state.record.remote.is_some()))
+            .partition(|(_, remote)| *remote);
+        for (id, _) in remote {
+            let registry = registry.clone();
+            tokio::spawn(async move {
+                registry.probe(&id).await;
+                registry.changed(&id);
+            });
+        }
+        join_all(here.iter().map(|(id, _)| registry.probe(id))).await;
         registry.discover().await;
         registry.settle_adopting();
         Ok(registry)

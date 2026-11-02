@@ -139,7 +139,8 @@ impl Drop for Installing<'_> {
 impl Models {
     /// Starts the registry: the file, this device's Server, every record
     /// the person wrote and the runtimes found on this computer, each
-    /// probed once. A providers file that does not read fails the start.
+    /// probed once; a Server on another computer is probed after the start.
+    /// A providers file that does not read fails the start.
     pub async fn start(options: ModelsOptions) -> Result<Arc<Models>, String> {
         let renders = options.data_root.join("renders.json");
         let registry = Registry::start(RegistryOptions {

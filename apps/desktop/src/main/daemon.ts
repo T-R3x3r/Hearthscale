@@ -205,9 +205,22 @@ export class Daemon {
     ).getPassword();
   }
 
-  /** Attaches to a live daemon or starts one, then registers the window. */
+  /** Attaches to a live daemon or starts one, then registers the window.
+   *  A start that fails leaves the state stopped with its reason, which the
+   *  window shows beside its Restart: the window, the Server and the
+   *  updates run whether the platform started or not. */
   async start(): Promise<void> {
     this.setState({ kind: 'starting' });
+    try {
+      await this.attachOrSpawn();
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : String(e);
+      console.log(`the platform did not start: ${reason}`);
+      this.setState({ kind: 'stopped', reason });
+    }
+  }
+
+  private async attachOrSpawn(): Promise<void> {
     const dataRoot = platformDataRoot();
     const discovery = await readDiscovery(dataRoot);
     if (discovery) {
@@ -282,6 +295,9 @@ export class Daemon {
         }
       }
       if (Date.now() - startedAt > START_MS) {
+        // A child no longer held reports no exit, so its exit code does not
+        // replace this reason.
+        this.child = null;
         await platform.killTree(child);
         throw new Error('The platform did not start within 30 seconds.');
       }
@@ -306,11 +322,7 @@ export class Daemon {
   /** Starts the child again after a stop; a person's act. */
   async restart(): Promise<DaemonState> {
     if (this.state.kind === 'running' || this.state.kind === 'starting') return this.state;
-    try {
-      await this.start();
-    } catch (e) {
-      this.setState({ kind: 'stopped', reason: e instanceof Error ? e.message : String(e) });
-    }
+    await this.start();
     return this.state;
   }
 

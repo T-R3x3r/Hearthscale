@@ -230,18 +230,8 @@ async function start(): Promise<void> {
   protocol.handle('hs-asset', (request) =>
     daemon.assetResponse(new URL(request.url).hostname, request.headers.get('range')),
   );
-  try {
-    await daemon.start();
-    stopsOnFailure.unshift(() => daemon.stop(() => {}));
-  } catch (e) {
-    dialog.showErrorBox(
-      'Hearthscale',
-      `The Hearthscale platform could not start.\n\n${e instanceof Error ? e.message : String(e)}`,
-    );
-    await serverApp.stop();
-    app.quit();
-    return;
-  }
+  await daemon.start();
+  stopsOnFailure.unshift(() => daemon.stop(() => {}));
 
   // Electron ends a process whose last window closed unless something
   // listens; the tray's Quit is what stops this one.
