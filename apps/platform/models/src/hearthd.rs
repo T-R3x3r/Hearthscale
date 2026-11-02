@@ -17,8 +17,8 @@ use std::time::Duration;
 use authority::secrets::KeychainStore;
 use contract::app::ModelKind;
 use contract::models::{
-    CHAT, CardState, CatalogModelState, DownloadProgressBytes, EMBEDDING, JobSpec, MemoryPlan,
-    ModelCard, ModelIdentity, PlanState, ProviderKind, RERANK, TRANSCRIPTION,
+    ADAPTER, CHAT, CardState, CatalogModelState, DownloadProgressBytes, EMBEDDING, JobSpec,
+    MemoryPlan, ModelCard, ModelIdentity, PlanState, ProviderKind, RERANK, TRANSCRIPTION,
 };
 use contract::schema::JsNumber;
 use contract::session::ModelLocation;
@@ -110,6 +110,13 @@ pub struct CatalogModel {
     pub cramped: Option<String>,
     /// What loading the model takes now, as the Server plans it.
     pub memory: Option<MemoryPlan>,
+    /// For a present adapter, the present models it fits, by id.
+    #[serde(default)]
+    pub fits: Vec<String>,
+    /// For an adapter, the words a prompt holds to bring out what it
+    /// learned.
+    #[serde(default)]
+    pub triggers: Vec<String>,
 }
 
 /// `GET /control/models`, as far as the platform reads it: the rows, the
@@ -136,12 +143,11 @@ pub struct Residency {
 
 /// The kind of card a model of a Server's role answers on: chat for a
 /// chat or utility model, the role's own word for any other; none for the
-/// image describer, a draft or an adapter, which serve no request of an
-/// app.
+/// image describer or a draft, which serve no request of an app.
 pub fn role_kind(role: &str) -> Option<ModelKind> {
     match role {
         "chat" | "utility" => ModelKind::parse(CHAT),
-        "vision" | "adapter" => None,
+        "vision" => None,
         _ if role.starts_with("draft-") => None,
         _ => ModelKind::parse(role),
     }
@@ -149,11 +155,11 @@ pub fn role_kind(role: &str) -> Option<ModelKind> {
 
 /// The kind of card a catalogue row serves: its role's kind where the
 /// platform runs the kind itself, as it runs chat, embedding, rerank and
-/// transcription, or where the row's jobs name its role; none for any
-/// other row.
+/// transcription, where a job of another model names it, as it names an
+/// adapter, or where the row's jobs name its role; none for any other row.
 fn card_kind(row: &CatalogModel) -> Option<ModelKind> {
     let kind = role_kind(&row.role)?;
-    let served = [CHAT, EMBEDDING, RERANK, TRANSCRIPTION].contains(&kind.as_str())
+    let served = [CHAT, EMBEDDING, RERANK, TRANSCRIPTION, ADAPTER].contains(&kind.as_str())
         || row.jobs.contains_key(&row.role);
     served.then_some(kind)
 }
@@ -232,6 +238,13 @@ pub fn cards_of(provider: &str, location: ModelLocation, catalog: &ModelCatalog)
                 .progress
                 .clone()
                 .filter(|_| row.state == CatalogModelState::Downloading),
+            fits: (!row.fits.is_empty()).then(|| {
+                row.fits
+                    .iter()
+                    .map(|id| format!("{provider}/{id}"))
+                    .collect()
+            }),
+            triggers: (!row.triggers.is_empty()).then(|| row.triggers.clone()),
         });
     }
     cards

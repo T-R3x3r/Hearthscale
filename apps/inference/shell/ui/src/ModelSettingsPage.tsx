@@ -536,7 +536,10 @@ export function ModelSettingsPage({
   );
   const draftEnabled = speculativeMode === 'draft-simple' || isDraftRole(speculativeMode);
   const adapterOptions = models.filter(
-    (entry) => entry.role === 'adapter' && installedIds.includes(entry.id),
+    (entry) =>
+      entry.role === 'adapter' &&
+      installedIds.includes(entry.id) &&
+      !!entry.fits?.includes(model.id),
   );
   const effectiveDraftModel = settings?.load?.draftModel ?? document?.catalog.load?.draftModel;
   const effectiveLoraAdapter = settings?.load?.loraAdapter ?? document?.catalog.load?.loraAdapter;

@@ -23,7 +23,7 @@ import {
 import { get, post } from '../daemon.ts';
 import type { HubRelations } from '../hub-discovery.ts';
 import { InstallReview } from '../InstallReview.tsx';
-import { formatLabel, roleLabel, stateLabel, type Host } from '../types.ts';
+import { fitsWords, formatLabel, roleLabel, stateLabel, type Host } from '../types.ts';
 
 const OTHER = 'other';
 const optionKey = (option: CompanionOption) =>
@@ -231,6 +231,7 @@ function preferredVariant(candidates: HubCandidate[]): string {
     (
       primary.find((candidate) => /^(?:UD-)?Q4_K(?:_M)?$/i.test(candidate.quantization)) ??
       primary[0] ??
+      available.find((candidate) => candidate.fits?.length) ??
       available[0] ??
       candidates[0]
     )?.path ?? ''
@@ -440,6 +441,9 @@ export function HubDownloads({
           }
           value={null}
         />
+      )}
+      {selected?.role === 'adapter' && (
+        <InfoRow title="Fits" value={fitsWords(selected.fits, models)} />
       )}
       {selected && (
         <div className="hs-model-download">

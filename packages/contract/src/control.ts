@@ -481,8 +481,9 @@ export interface InstallPlan {
 
 /** The kinds of model a Discover search lists, as `task` names them:
  *  `text` for chat models in GGUF, one word for each kind of media and
- *  vector model, `draft` for the draft weights of speculative decoding,
- *  and `all` for every format a runtime of the Server reads. */
+ *  vector model, `adapter` for the LoRA adapters of image and language
+ *  models, `draft` for the draft weights of speculative decoding, and
+ *  `all` for every format a runtime of the Server reads. */
 export type HubTask =
   | 'text'
   | 'image'
@@ -493,6 +494,7 @@ export type HubTask =
   | 'music'
   | 'embedding'
   | 'rerank'
+  | 'adapter'
   | 'draft'
   | 'all';
 

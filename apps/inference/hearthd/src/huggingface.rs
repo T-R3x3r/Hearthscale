@@ -2110,6 +2110,11 @@ pub async fn search(
             "filter=gguf&pipeline_tag=text-ranking",
             "filter=gguf&filter=reranker",
         ],
+        "adapter" => vec![
+            "filter=lora&pipeline_tag=text-to-image",
+            "filter=lora&pipeline_tag=image-to-image",
+            "filter=lora&filter=gguf",
+        ],
         "draft" => vec![
             "filter=gguf&search=eagle3",
             "filter=gguf&search=dflash",

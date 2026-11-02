@@ -1565,10 +1565,11 @@ export type AppEffectiveModel = {
  * The kinds of model an app's Discover search lists, each a task word of
  * the inference contract's `HubTask` whose models answer an app's
  * requests: chat models in GGUF, one word for each kind of media and
- * vector model a runtime of the Server installs from Hugging Face, and
- * every format a runtime of the Server reads. Draft weights, which load
- * only beside another model, are none of them, and an upscaler, which the
- * Server takes from its catalogue alone, has no word.
+ * vector model a runtime of the Server installs from Hugging Face, the
+ * LoRA adapters a job names, and every format a runtime of the Server
+ * reads. Draft weights, which load only beside another model, are none of
+ * them, and an upscaler, which the Server takes from its catalogue alone,
+ * has no word.
  */
 export type DiscoverTask =
   | 'text'
@@ -1580,6 +1581,7 @@ export type DiscoverTask =
   | 'music'
   | 'embedding'
   | 'rerank'
+  | 'adapter'
   | 'all';
 /**
  * What an app asks to install on a Hearthscale Server: a card a Server
@@ -3420,6 +3422,16 @@ export interface ModelCard {
    * Server reports it.
    */
   progress?: DownloadProgressBytes;
+  /**
+   * For an adapter, the cards of the models it fits, where its Server
+   * states them.
+   */
+  fits?: string[];
+  /**
+   * For an adapter, the words a prompt holds to bring out what it
+   * learned, where its Server states them.
+   */
+  triggers?: string[];
 }
 /**
  * The card each kind runs on and the utility card the core's own work

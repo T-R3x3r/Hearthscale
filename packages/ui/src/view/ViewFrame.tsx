@@ -5,10 +5,12 @@ import type { Notification, Request, Result } from '@modelcontextprotocol/sdk/ty
 import {
   MCP_DISPLAY_MODES,
   VIEW_ASSET_SCHEME,
+  discoverTask,
   VIEW_EXTENSION_METHODS,
   VIEW_EXTENSIONS,
   permissionWord,
   type Content,
+  type DiscoverTask,
   type DisplayMode,
   type HearthscaleHostCapability,
   type ModelContextOptions,
@@ -216,6 +218,8 @@ export interface ViewSource {
   openLink(url: string, from: string): void;
   /** Opens Settings at the page of the view's app. */
   openSettings(app: string): void;
+  /** Opens the Server's window at Explore, at the models of `task`. */
+  openExplore(task: DiscoverTask): void;
   /** The address a model's publisher picture loads from, followed by the
    *  Server's id, `/` and the publisher. */
   publishers: string;
@@ -1034,6 +1038,13 @@ export function ViewFrame({
             throw new Error("the request takes no params: Settings opens at the view's own app");
           if (!clicked(meta)) throw new Error('Settings opens on a click inside the view');
           live.openSettings(target.app);
+          return {};
+        }
+        case 'hearthscale/ui/open-explore': {
+          if (!clicked(params._meta)) throw new Error('Explore opens on a click inside the view');
+          const task = typeof params.kind === 'string' ? discoverTask(params.kind) : null;
+          if (!task) throw new Error('no Explore task lists models of this kind');
+          live.openExplore(task);
           return {};
         }
         case 'hearthscale/ui/select-files': {

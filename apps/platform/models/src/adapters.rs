@@ -350,6 +350,8 @@ fn card(
         reason: None,
         memory: None,
         progress: None,
+        fits: None,
+        triggers: None,
     }
 }
 

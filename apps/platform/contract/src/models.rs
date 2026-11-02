@@ -26,6 +26,9 @@ pub const RERANK: &str = "rerank";
 /// The kind of a card that writes down speech, as a dictation and a
 /// stream hear it.
 pub const TRANSCRIPTION: &str = "transcription";
+/// The kind of a card that changes how the models it fits draw or write:
+/// a LoRA adapter, which a job of a model it fits names in its input.
+pub const ADAPTER: &str = "adapter";
 
 /// The word of the role whose card the core's own work runs on, beside
 /// one role per kind.
@@ -148,6 +151,12 @@ pub struct ModelCard {
     /// How much of a downloading card's model has arrived, where its
     /// Server reports it.
     pub progress: Option<DownloadProgressBytes>,
+    /// For an adapter, the cards of the models it fits, where its Server
+    /// states them.
+    pub fits: Option<Vec<String>>,
+    /// For an adapter, the words a prompt holds to bring out what it
+    /// learned, where its Server states them.
+    pub triggers: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -534,10 +543,11 @@ pub struct ModelServer {
 /// The kinds of model an app's Discover search lists, each a task word of
 /// the inference contract's `HubTask` whose models answer an app's
 /// requests: chat models in GGUF, one word for each kind of media and
-/// vector model a runtime of the Server installs from Hugging Face, and
-/// every format a runtime of the Server reads. Draft weights, which load
-/// only beside another model, are none of them, and an upscaler, which the
-/// Server takes from its catalogue alone, has no word.
+/// vector model a runtime of the Server installs from Hugging Face, the
+/// LoRA adapters a job names, and every format a runtime of the Server
+/// reads. Draft weights, which load only beside another model, are none of
+/// them, and an upscaler, which the Server takes from its catalogue alone,
+/// has no word.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum DiscoverTask {
@@ -550,6 +560,7 @@ pub enum DiscoverTask {
     Music,
     Embedding,
     Rerank,
+    Adapter,
     All,
 }
 
@@ -565,6 +576,7 @@ impl DiscoverTask {
             DiscoverTask::Music => "music",
             DiscoverTask::Embedding => "embedding",
             DiscoverTask::Rerank => "rerank",
+            DiscoverTask::Adapter => "adapter",
             DiscoverTask::All => "all",
         }
     }
@@ -720,6 +732,8 @@ pub struct HubCandidate {
     pub projector_options: Vec<HubProjector>,
     pub role: String,
     pub format: String,
+    /// For an adapter, the cards of the installed models it fits.
+    pub fits: Option<Vec<String>>,
     pub reason: Option<String>,
 }
 

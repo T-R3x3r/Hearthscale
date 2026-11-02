@@ -276,6 +276,12 @@ export function params(count: number): string {
   return `${(count / 1e6).toFixed(0)}M parameters`;
 }
 
+/** The installed models an adapter fits, by the names the person sees. */
+export function fitsWords(fits: string[] | undefined, models: CatalogModel[]): string {
+  if (!fits?.length) return 'No installed model';
+  return fits.map((id) => models.find((model) => model.id === id)?.label ?? id).join(', ');
+}
+
 /** Seconds as a countdown reads them. */
 export function countdown(seconds: number): string {
   const whole = Math.max(0, Math.round(seconds));
