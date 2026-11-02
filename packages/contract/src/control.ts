@@ -178,6 +178,11 @@ export interface CatalogModel {
   memory?: MemoryPlan;
   /** The kinds of media job the model runs, by kind. */
   jobs: Record<string, JobSpec>;
+  /** For a present adapter, the present models it fits, by id. */
+  fits?: string[];
+  /** For an adapter, the words a prompt holds to bring out what it
+   *  learned. */
+  triggers?: string[];
 }
 
 /** A job kind a model runs: the JSON Schema (draft-07) of its input, every
@@ -185,9 +190,11 @@ export interface CatalogModel {
  *  items of an array, names a file by its asset id on the app's side,
  *  `contentMediaType` saying what it takes, and its `description` the
  *  limits the model sets on it; it reaches the Server as a `RenderUpload`
- *  in the same place. A property's `default` is what the model's saved
- *  settings give a job that leaves it out, as an image model's picture
- *  size, steps and guidance. */
+ *  in the same place. A property of `"format": "model"` names another
+ *  model of the same Server, by its card id on the app's side; it reaches
+ *  the Server as that model's id, as an image job's LoRA adapters. A
+ *  property's `default` is what the model's saved settings give a job that
+ *  leaves it out, as an image model's picture size, steps and guidance. */
 export interface JobSpec {
   input: Record<string, unknown>;
 }
@@ -581,6 +588,8 @@ export interface HubCandidate {
   /** The task the model serves, as `CatalogRole` names it. */
   role: string;
   format: string;
+  /** For an adapter, the installed models it fits, by id. */
+  fits?: string[];
   /** Why the file cannot be pulled, in the Server's words. */
   reason?: string;
 }

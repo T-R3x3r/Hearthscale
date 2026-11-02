@@ -314,6 +314,7 @@ pub fn prepare(request: Request) -> Result<(ModelRecord, Sources)> {
         params: Some(info.params),
         defaults: Default::default(),
         spec: None,
+        triggers: Vec::new(),
         added_at: 0,
     };
     let sources = Sources { assets };

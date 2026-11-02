@@ -328,6 +328,13 @@ pub struct CatalogModel {
     pub memory: Option<MemoryPlan>,
     /// The kinds of media job the model runs, by kind.
     pub jobs: std::collections::BTreeMap<String, JobSpec>,
+    /// For a present adapter, the present models it fits, by id.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fits: Vec<String>,
+    /// For an adapter, the words a prompt holds to bring out what it
+    /// learned.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub triggers: Vec<String>,
 }
 
 /// The plan of a load or a media job against the memory as it stands, in

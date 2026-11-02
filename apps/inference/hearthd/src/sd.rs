@@ -12,7 +12,7 @@ use futures_util::future::BoxFuture;
 use serde::Deserialize;
 use serde_json::{json, Map, Value};
 
-use crate::adapters::{asset, defaults, object, typed, Published};
+use crate::adapters::{asset, defaults, model as model_field, object, typed, Published};
 use crate::fail::fail;
 use crate::library::ModelRecord;
 use crate::memory::probe::Peak;
@@ -37,6 +37,14 @@ const MOST_REFERENCES: u32 = 10;
 /// How far a job moves from the picture it starts from, where it states
 /// no strength.
 const STRENGTH: f64 = 0.75;
+
+/// The strongest an adapter applies, either way: at 1 it applies as it
+/// learned, at a negative weight against it.
+const ADAPTER_WEIGHT: f64 = 2.0;
+
+/// The words with which a prompt names an adapter to the engine, which
+/// only the Server writes.
+const ADAPTER_TAG: &str = "<lora:";
 
 /// The input of an image job on a model of the family, each field's
 /// default the model's saved settings. The fields the selected build has
@@ -134,6 +142,31 @@ pub fn input(
             needs.insert("imageGuidance".into(), json!(["references"]));
         }
     }
+    if supports("lora-model-dir") {
+        properties.insert(
+            "loras".into(),
+            json!({
+                "type": "array",
+                "items": object(
+                    [
+                        (
+                            "adapter".to_owned(),
+                            model_field("An installed LoRA adapter that fits the model."),
+                        ),
+                        (
+                            "weight".to_owned(),
+                            json!({ "type": "number", "minimum": -ADAPTER_WEIGHT, "maximum": ADAPTER_WEIGHT, "default": 1, "description": "How strongly the adapter applies: 1 as it learned, 0 not at all, below 0 against it." }),
+                        ),
+                    ]
+                    .into_iter()
+                    .collect(),
+                    &["adapter"],
+                    Map::new(),
+                ),
+                "description": "LoRA adapters the picture is drawn with, each with its weight.",
+            }),
+        );
+    }
     let mut schema = object(properties, &["prompt"], needs);
     let image = &settings.image;
     defaults(
@@ -184,6 +217,73 @@ struct ImageJob {
     mask: Option<Asset>,
     references: Option<Vec<Asset>>,
     image_guidance: Option<f64>,
+    loras: Option<Vec<AdapterJob>>,
+}
+
+/// One adapter of an image job's input.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AdapterJob {
+    adapter: String,
+    weight: Option<f64>,
+}
+
+/// An adapter a job's model draws with: its weights' path below the
+/// models folder, as the engine finds it there, and how strongly it
+/// applies.
+pub struct Adapter {
+    pub name: String,
+    pub weight: f64,
+    pub size_bytes: u64,
+}
+
+/// The adapters a job names, each an installed adapter that fits the
+/// job's model.
+fn adapters(state: &SharedState, model: &ModelRecord, job: &[AdapterJob]) -> Result<Vec<Adapter>> {
+    let root = crate::paths::models_dir();
+    job.iter()
+        .map(|named| {
+            let adapter = state
+                .model(&named.adapter)
+                .filter(|adapter| {
+                    crate::library::is_adapter(adapter) && crate::library::present(adapter)
+                })
+                .ok_or_else(|| {
+                    fail(
+                        "invalid_request",
+                        format!("{} is not an installed LoRA adapter", named.adapter),
+                    )
+                })?;
+            if !crate::loras::fits(&adapter, model)? {
+                return Err(fail(
+                    "invalid_request",
+                    format!(
+                        "{} does not fit {}",
+                        state.label(&adapter),
+                        state.label(model)
+                    ),
+                ));
+            }
+            let path = crate::library::weights_path(&adapter)
+                .ok_or_else(|| fail("invalid_request", "The LoRA adapter has no weights file"))?;
+            let below = path.strip_prefix(&root).map_err(|_| {
+                fail(
+                    "invalid_request",
+                    format!("{} lies outside the models folder", state.label(&adapter)),
+                )
+            })?;
+            let name = below
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy())
+                .collect::<Vec<_>>()
+                .join("/");
+            Ok(Adapter {
+                name,
+                weight: named.weight.unwrap_or(1.0),
+                size_bytes: adapter.files.iter().map(|file| file.size_bytes).sum(),
+            })
+        })
+        .collect()
 }
 
 pub fn queue<'a>(
@@ -223,6 +323,17 @@ async fn submit(
             format!("{model_id} is not downloaded"),
         ));
     }
+    if [Some(&job.prompt), job.negative_prompt.as_ref()]
+        .into_iter()
+        .flatten()
+        .any(|words| words.contains(ADAPTER_TAG))
+    {
+        return Err(fail(
+            "invalid_request",
+            format!("A prompt cannot hold {ADAPTER_TAG}; name LoRA adapters in loras"),
+        ));
+    }
+    let loras = adapters(state, &model, job.loras.as_deref().unwrap_or_default())?;
     let (options, values) = {
         let engines = state.engines.lock().unwrap();
         engines.selected_binary(ENGINE)?;
@@ -303,6 +414,7 @@ async fn submit(
             vae_on_cpu: config.vae_on_cpu.unwrap_or(false),
             vae_tiling: config.vae_tiling.unwrap_or(false),
             model_args: config.model_args.unwrap_or_default(),
+            loras,
         }),
         priority,
     ))
@@ -679,6 +791,20 @@ pub fn generate(
     if input.count > 1 {
         command.arg("--batch-count").arg(input.count.to_string());
     }
+    // The engine reads each adapter from a tag of the prompt that names
+    // its weights below this folder.
+    let mut prompt = args.prompt.clone();
+    if !input.loras.is_empty() {
+        command
+            .arg("--lora-model-dir")
+            .arg(crate::paths::models_dir());
+        for adapter in &input.loras {
+            prompt.push_str(&format!(
+                " {ADAPTER_TAG}{}:{}>",
+                adapter.name, adapter.weight
+            ));
+        }
+    }
     let preview = args.preview.then(|| folder.path().join("preview.png"));
     if let Some(path) = &preview {
         command
@@ -689,7 +815,7 @@ pub fn generate(
         .current_dir(args.exe.parent().unwrap_or(Path::new(".")))
         .arg(weight_arg)
         .arg(&args.weights)
-        .args(["-p", &args.prompt, "-n", &input.negative, "-o"])
+        .args(["-p", &prompt, "-n", &input.negative, "-o"])
         .arg(pictures.join("image.png"))
         .args([
             "-W",

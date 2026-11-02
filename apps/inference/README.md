@@ -536,6 +536,20 @@ never loads, pins or serves on its own: a model's load settings name it
 (`loraAdapter`, the preset key `lora`), its architecture must be the
 model's, and it cannot be deleted while a model's settings name it.
 
+An image model's LoRA adapter is a row of role `adapter` on
+stable-diffusion.cpp: a safetensors file of an image repository whose
+header holds LoRA halves (`lora_down`/`lora_up`, `lora_A`/`lora_B`,
+LyCORIS LoHa), never told by its name. It fits a model whose files hold a
+weight of the same input size for each layer it changes, with an output a
+whole multiple of its own (`loras.rs`); the listing marks the installed
+models a file fits before the download, and the catalogue row's `fits`
+the present ones. An image job names adapters in `loras`, each with a
+weight; the Server writes `--lora-model-dir` (the models folder) and one
+`<lora:path:weight>` tag per adapter, the path below that folder, since
+sd-cli's tag takes no drive letter, and refuses a prompt that holds
+`<lora:` itself. The engine skips a tensor whose name it does not convert
+and says so in its output: a diffusers LoRA of FLUX.2 applies in part.
+
 The Server marks a runtime **Unused** when it is installed,
 recommended by no default row and named by no model record and no plan.
 

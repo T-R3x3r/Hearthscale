@@ -1665,6 +1665,12 @@ impl AppState {
                         &self.resolved_settings(&m),
                         published.get(&m.engine).unwrap_or(&Default::default()),
                     ),
+                    fits: if library::is_adapter(&m) && library::present(&m) {
+                        crate::loras::fitting(&m, &library_models)
+                    } else {
+                        Vec::new()
+                    },
+                    triggers: m.triggers.clone(),
                 }
             })
             .collect();
@@ -2292,8 +2298,8 @@ impl AppState {
             build: &build,
             build_mib,
             model: &model.id,
-            weights_mib: library::files_mib(model),
-            main_mib: library::main_mib(model),
+            weights_mib: library::files_mib(model) + request.adapters_mib,
+            main_mib: library::main_mib(model) + request.adapters_mib,
             weights_of: &weights_of,
             device: device.as_deref(),
             whole: model.engine == crate::audiocpp::ENGINE,
@@ -2582,6 +2588,7 @@ impl AppState {
                 units: 0,
                 about: "audio of any length".to_owned(),
                 tiled: Some(false),
+                adapters_mib: 0,
             };
             let planned = crate::memory::media::Planned {
                 tiled: false,
@@ -2624,6 +2631,7 @@ impl AppState {
             units,
             about,
             tiled,
+            adapters_mib: 0,
         };
         let alone: Vec<Holder>;
         let holders =

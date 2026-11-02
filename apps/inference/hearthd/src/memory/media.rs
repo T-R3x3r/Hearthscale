@@ -126,6 +126,9 @@ pub struct Request {
     /// lets the plan draw an image in tiles where the whole picture does
     /// not get the graphics memory it needs now.
     pub tiled: Option<bool>,
+    /// The weights the job loads beside its model's, in MiB: the adapters
+    /// an image job draws with.
+    pub adapters_mib: u64,
 }
 
 /// What a plan weighs besides the request.

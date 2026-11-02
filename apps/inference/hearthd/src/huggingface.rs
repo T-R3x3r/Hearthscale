@@ -401,6 +401,7 @@ pub async fn record(
         mut members,
         mut missing,
         offers,
+        adapter,
     } = assets(
         http,
         reach,
@@ -412,6 +413,7 @@ pub async fn record(
         pipelines,
     )
     .await?;
+    let role = if adapter.is_some() { "adapter" } else { role };
     let projectors = if engine == "llama.cpp" && matches!(role, "chat" | "utility" | "vision") {
         projector_choices(&entries, file)
     } else {
@@ -572,19 +574,60 @@ pub async fn record(
         },
         max_context_length: None,
         params: None,
-        capabilities: Capabilities {
-            tasks: crate::model_tasks::declared(
-                metadata.hub.pipeline_tag.as_deref(),
-                &metadata.hub.tags,
-            ),
-            vision,
-            tools,
-            reasoning: reasoning.then(|| "on".to_owned()),
+        // The repository's tasks describe the model an adapter adapts.
+        capabilities: if role == "adapter" {
+            Capabilities::default()
+        } else {
+            Capabilities {
+                tasks: crate::model_tasks::declared(
+                    metadata.hub.pipeline_tag.as_deref(),
+                    &metadata.hub.tags,
+                ),
+                vision,
+                tools,
+                reasoning: reasoning.then(|| "on".to_owned()),
+            }
         },
         defaults: Defaults::default(),
         spec: None,
+        triggers: if role == "adapter" {
+            triggers(&metadata.hub.card_data)
+        } else {
+            Vec::new()
+        },
         added_at: 0,
     })
+}
+
+/// The trigger words a repository's card states for the adapter it holds.
+fn triggers(card: &serde_json::Value) -> Vec<String> {
+    let words = &card["instance_prompt"];
+    words
+        .as_array()
+        .map_or_else(|| vec![words], |list| list.iter().collect())
+        .into_iter()
+        .filter_map(serde_json::Value::as_str)
+        .map(str::trim)
+        .filter(|words| !words.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The installed image models an adapter's changes fit, by id.
+fn fitting(changes: &[(u64, u64)], installed: &[ModelRecord]) -> Vec<String> {
+    installed
+        .iter()
+        .filter(|model| {
+            model.role == "image"
+                && model.engine == crate::sd::ENGINE
+                && crate::library::present(model)
+                && crate::loras::shapes_fit(changes, model).unwrap_or_else(|error| {
+                    tracing::warn!(model = %model.id, "Matching a LoRA adapter: {error:#}");
+                    false
+                })
+        })
+        .map(|model| model.id.clone())
+        .collect()
 }
 
 /// A companion as the record carries it: pinned to its own repository's
@@ -925,7 +968,10 @@ fn engine_of(
     // NeMo's converter names a speech recognition GGUF's architecture
     // `asr`, and a speaker diarization GGUF's `sortformer`.
     let architecture = architecture(metadata);
-    let companion = COMPANION_ROLES.iter().any(|role| suits(role, &name))
+    // A safetensors file's header tells an adapter from a model; a GGUF
+    // beside an image model's weights is told by its name.
+    let companion_role = COMPANION_ROLES.iter().any(|role| suits(role, &name));
+    let companion = companion_role
         || ["lora", "mmproj"]
             .iter()
             .any(|prefix| name.starts_with(prefix));
@@ -940,7 +986,7 @@ fn engine_of(
         }
         "gguf" => gguf_role(&name, &repo, &metadata.hub).map(|role| ("llama.cpp", "gguf", role)),
         "safetensors" | "ckpt"
-            if image && !path.contains('/') && !companion && weights_file(path) =>
+            if image && !path.contains('/') && !companion_role && weights_file(path) =>
         {
             Some((
                 "stable-diffusion.cpp",
@@ -1157,6 +1203,7 @@ async fn audiocpp_record(
         capabilities: Capabilities::default(),
         defaults: Defaults::default(),
         spec: Some(carried.spec),
+        triggers: Vec::new(),
         added_at: 0,
     })
 }
@@ -1254,6 +1301,7 @@ async fn audiocpp_candidates(
                     .map_or_else(|| quantization(canonical), str::to_ascii_uppercase),
                 size_bytes: members.iter().map(|entry| entry.size).sum(),
                 engine: crate::audiocpp::ENGINE.to_owned(),
+                fits: Vec::new(),
                 verifiable: members.iter().all(|entry| verifiable(entry)),
                 components: members
                     .iter()
@@ -1363,6 +1411,9 @@ struct Assets<'a> {
     members: Vec<(&'a Entry, &'static str)>,
     missing: Vec<&'static str>,
     offers: Vec<&'static str>,
+    /// The layers the file changes, where it holds an image model's
+    /// adapter rather than a model.
+    adapter: Option<crate::loras::Changes>,
 }
 
 /// What a file's part is called where a person reads or chooses it.
@@ -1448,23 +1499,49 @@ async fn assets<'a>(
             .await?,
             missing: Vec::new(),
             offers: Vec::new(),
+            adapter: None,
         });
     }
     let family = if engine == crate::sd::ENGINE {
-        let read = if named.path.ends_with(".gguf") {
-            crate::image_families::of_gguf
+        let read: fn(&[u8]) -> Result<Layout> = if named.path.ends_with(".gguf") {
+            |bytes| crate::image_families::of_gguf(bytes).map(Layout::Model)
         } else if named.path.ends_with(".safetensors") {
-            crate::image_families::of_safetensors
+            layout_of_safetensors
         } else {
             anyhow::bail!(
                 "The Server tells an image model's family from its file's header, which a .ckpt file does not have; choose its .safetensors or GGUF file"
             )
         };
-        Some(header_prefix(http, reach, repo, revision, named, read).await?)
+        match header_prefix(http, reach, repo, revision, named, read).await? {
+            Layout::Model(family) => Some(family),
+            Layout::Adapter(changes) => {
+                return Ok(Assets {
+                    members: vec![(named, "weights")],
+                    missing: Vec::new(),
+                    offers: Vec::new(),
+                    adapter: Some(changes),
+                })
+            }
+        }
     } else {
         None
     };
     assets_with_family(named, entries, engine, repo, family)
+}
+
+/// What an image runtime's weights file holds.
+enum Layout {
+    Model(&'static crate::image_families::Family),
+    Adapter(crate::loras::Changes),
+}
+
+/// The layout of a safetensors header, read from its start: an adapter's
+/// changes where it holds an adapter, else its model's family.
+fn layout_of_safetensors(bytes: &[u8]) -> Result<Layout> {
+    match crate::loras::of_safetensors(bytes)? {
+        Some(changes) => Ok(Layout::Adapter(changes)),
+        None => crate::image_families::of_safetensors(bytes).map(Layout::Model),
+    }
 }
 
 /// Every file a Diffusers modular pipeline loads from its own repository:
@@ -1702,6 +1779,7 @@ fn assets_with_family<'a>(
                 ],
                 missing: Vec::new(),
                 offers: Vec::new(),
+                adapter: None,
             });
         }
         let tokens = unique(&|name| name == "tokens.txt", "tokens")?;
@@ -1741,6 +1819,7 @@ fn assets_with_family<'a>(
             members: chosen,
             missing: Vec::new(),
             offers: Vec::new(),
+            adapter: None,
         });
     }
     if let Some(family) = family {
@@ -1775,6 +1854,7 @@ fn assets_with_family<'a>(
             members,
             missing,
             offers,
+            adapter: None,
         });
     }
     let chosen = if let Some(stem) = shard_stem(&named.path) {
@@ -1805,6 +1885,7 @@ fn assets_with_family<'a>(
         members: chosen,
         missing: Vec::new(),
         offers: Vec::new(),
+        adapter: None,
     })
 }
 
@@ -2392,6 +2473,9 @@ pub struct Candidate {
     pub projector_options: Vec<ProjectorOption>,
     pub role: String,
     pub format: String,
+    /// For an adapter, the installed models it fits, by id.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fits: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
 }
@@ -3946,7 +4030,7 @@ pub async fn candidates(
         if set.is_some() && !entry.path.contains("-00001-of-") {
             continue;
         }
-        let (mut members, missing, offers, reason) = match assets(
+        let (mut members, missing, offers, adapter, reason) = match assets(
             http,
             reach,
             entry,
@@ -3958,14 +4042,26 @@ pub async fn candidates(
         )
         .await
         {
-            Ok(assets) => (assets.members, assets.missing, assets.offers, None),
+            Ok(assets) => (
+                assets.members,
+                assets.missing,
+                assets.offers,
+                assets.adapter,
+                None,
+            ),
             Err(error) => (
                 vec![(entry, "weights")],
                 Vec::new(),
                 Vec::new(),
+                None,
                 Some(error.to_string()),
             ),
         };
+        let role = if adapter.is_some() { "adapter" } else { role };
+        let fits = adapter
+            .as_deref()
+            .map(|changes| fitting(changes, installed))
+            .unwrap_or_default();
         let projectors = if engine == "llama.cpp" && matches!(role, "chat" | "utility" | "vision") {
             projector_choices(&entries, &entry.path)
         } else {
@@ -4020,6 +4116,7 @@ pub async fn candidates(
             projector_options,
             role: role.to_owned(),
             format: format.to_owned(),
+            fits,
             reason,
         });
     }

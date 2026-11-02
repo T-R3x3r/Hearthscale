@@ -280,6 +280,17 @@ pub fn defaults<'a>(
     }
 }
 
+/// A field that names another model of the Server, by its id; on the
+/// app's side, the id of its card.
+pub fn model(description: &str) -> Value {
+    json!({
+        "type": "string",
+        "format": "model",
+        "minLength": 1,
+        "description": description,
+    })
+}
+
 /// A file field: an asset id on the app's side, of the media types
 /// `media_type` covers.
 pub fn asset(media_type: &str, description: &str) -> Value {

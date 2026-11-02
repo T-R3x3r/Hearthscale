@@ -417,6 +417,8 @@ pub struct ImageInput {
     pub vae_tiling: bool,
     /// The runtime's model arguments, by key.
     pub model_args: std::collections::BTreeMap<String, String>,
+    /// The adapters the model draws with.
+    pub loras: Vec<crate::sd::Adapter>,
 }
 
 impl ImageInput {
@@ -1009,7 +1011,7 @@ fn request_of(
     state: &SharedState,
     id: &str,
 ) -> anyhow::Result<(crate::library::ModelRecord, crate::memory::media::Request)> {
-    let (kind, model, units, about, tiled) = {
+    let (kind, model, units, about, tiled, adapters_mib) = {
         let jobs = state.renders.jobs.lock().unwrap();
         let job = jobs
             .get(id)
@@ -1019,12 +1021,19 @@ fn request_of(
             Some(Input::Image(_)) => None,
             _ => Some(false),
         };
+        let adapters_mib = match &job.input {
+            Some(Input::Image(image)) => {
+                image.loras.iter().map(|lora| lora.size_bytes).sum::<u64>() / (1024 * 1024)
+            }
+            _ => 0,
+        };
         (
             job.kind,
             job.model.clone(),
             job.units,
             job.about.clone(),
             tiled,
+            adapters_mib,
         )
     };
     let record = state
@@ -1037,6 +1046,7 @@ fn request_of(
             units,
             about,
             tiled,
+            adapters_mib,
         },
     ))
 }
