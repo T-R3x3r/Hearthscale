@@ -29,9 +29,9 @@ Each model the user can run has a **model card**: its entry in
 pages say **card** for a request the user answers in the window, such as the
 install card.
 
-A LoRA adapter's card has the kind `adapter`. No request runs on it: an
-image job names the adapters it draws with, as in
-[draw with LoRA adapters](/docs/developers/apps/jobs#loras), and a language
+A LoRA adapter's card has the kind `adapter`. You don't send requests to an
+adapter. An image job names the adapters it draws with, as in
+[draw with LoRA adapters](/docs/developers/apps/jobs#loras). A language
 model loads with the adapters the user sets in the Server's
 [model settings](/docs/server/models/settings#lora).
 
@@ -218,8 +218,8 @@ if (chosen.image?.card === null) console.log(chosen.image.reason);
 run now, of the kind and the Hugging Face task you name, in the order of the
 user's catalogue, and `chosen`: the model your app runs each kind on when a
 request names none, as `effective` answers it, by kind. With `kind`,
-`chosen` holds that kind, and nothing for `adapter`; without it, every kind
-there is a model of or an app needs. With `state`, it answers the models in
+`chosen` holds that kind, and it is empty for `adapter`. Without `kind`, it
+holds every kind there is a model of or an app needs. With `state`, it answers the models in
 that state instead: `absent` for the models a Hearthscale Server lists and
 does not hold yet, which you can [ask to install](#install), `downloading`
 for the ones on their way, and `unavailable` for the ones that cannot run on
@@ -243,7 +243,7 @@ which a view shows as it is. Each card has these fields:
 | `progress`                     | `{ receivedBytes, totalBytes }` while it downloads, where its Server reports it.                                                    |
 | `memory`                       | What loading it or a job of it takes now, where a Hearthscale Server plans it; `ready` is the check the load or job meets.          |
 | `fits`                         | For an adapter, the card ids of the models it fits, where its Server states them.                                                   |
-| `triggers`                     | For an adapter, the words a prompt holds to bring out what it learned, where its Server states them.                                |
+| `triggers`                     | For an adapter, the words to put in a prompt to bring out what it learned, where its Server states them.                            |
 
 ## Choose a Server {#servers}
 
@@ -253,8 +253,8 @@ const server = servers.find((s) => s.here && s.status === 'ready');
 ```
 
 `ctx.models.servers()` lists the Hearthscale Servers the user's computer
-uses: its own first, then each Server on another computer of the user's
-account, and each one the user added. Each is `{ id, name, here, status, message? }`:
+uses: its own first, then the Servers on the user's other computers with
+the same account, then the Servers the user added. Each is `{ id, name, here, status, message? }`:
 
 | Field     | Value                                                                                          |
 | --------- | ---------------------------------------------------------------------------------------------- |
@@ -295,7 +295,7 @@ first. `task` is one of these; any other word is refused:
 | `music`         | Music models.                                |
 | `embedding`     | Embedding models in GGUF.                    |
 | `rerank`        | Reranking models in GGUF.                    |
-| `adapter`       | LoRA adapters of image and language models.  |
+| `adapter`       | LoRA adapters for image and language models. |
 | `all`           | Every format a runtime of the Server reads.  |
 
 An upscale model has no word: upscalers come only from the Server's own
@@ -306,8 +306,8 @@ install one by its card id.
 Server reads it: `{ repo, model, files, candidates, capabilities }`.
 `model` describes the repository as `discover` does, and `files` counts
 every file it publishes. Each candidate is a file the Server can install
-whose model answers your app's requests or a job's input; draft weights and
-the picture describer the Server keeps for itself are left out:
+that your app can send requests to or name in a job's input. The list leaves
+out draft weights and the picture describer the Server keeps for itself:
 
 | Field                                      | Value                                                                                                                                                   |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |

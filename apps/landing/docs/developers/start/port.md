@@ -44,8 +44,8 @@ Surface IDs use lowercase dashes: `cad.library` becomes `cad-library`, and
 
 ## OpenAI key mappings {#the-key-map}
 
-"Read at run time" means the key needs no entry in `app.json`. Users review
-declared access under **Access** when enabling the app.
+"Read at run time" means the key needs no entry in `app.json`. Users see the
+access an app declares under **Access** when they enable it.
 
 ### OpenAI manifest keys {#openais-manifest}
 

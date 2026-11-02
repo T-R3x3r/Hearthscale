@@ -84,7 +84,7 @@ Open Ash and click the model's name at the bottom right of the composer. If no m
 
 ## Do I need an account?
 
-You can use local models without signing in to Hearthscale. With an account, [your computers use one another's models](/docs/app/start/account) with no setup. An external model provider may need its own account.
+You can use local models without signing in to Hearthscale. With an account, [your computers can use one another's models](/docs/app/start/account) without any setup. An external model provider may need its own account.
 
 ## Keep Hearthscale up to date
 

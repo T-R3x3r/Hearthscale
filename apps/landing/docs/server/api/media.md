@@ -88,9 +88,14 @@ A field the schema marks `"format": "asset"`, such as `image`, `mask` or `audio`
 
 ### LoRA adapters {#loras}
 
-Where the selected stable-diffusion.cpp build has `--lora-model-dir`, an image job takes `loras`, a list of `{ "adapter": "<id>", "weight": 1 }`. `adapter`, a field of `"format": "model"`, is the id of a downloaded LoRA adapter that fits the model; name each adapter once. `weight` is from -2 to 2, and 1 if you leave it out: 1 applies the adapter as it learned, 0 not at all, and below 0 against it. The job's memory plan counts each adapter's file.
+When the selected stable-diffusion.cpp build has `--lora-model-dir`, an image job takes `loras`, a list of `{ "adapter": "<id>", "weight": 1 }`.
 
-In `GET /control/models`, a downloaded adapter lists the downloaded models it fits in `fits`, and `triggers` holds the words its repository's card says a prompt needs to bring out what it learned. A prompt or negative prompt that holds `<lora:` is refused: name adapters in `loras`. `POST /v1/images/generations` takes no adapters.
+- `adapter` is the id of a downloaded LoRA adapter that fits the model. It is a field of `"format": "model"`. Name each adapter once.
+- `weight` is from -2 to 2, and 1 if you leave it out. At 1 the adapter applies as it learned, at 0 not at all, and below 0 against it.
+
+The job's memory plan counts each adapter's file.
+
+In `GET /control/models`, a downloaded adapter's `fits` lists the downloaded models it fits. Its `triggers` holds the words that its repository's card says a prompt needs to bring out what it learned. The Server refuses a prompt or negative prompt that contains `<lora:`. Name adapters in `loras` instead. `POST /v1/images/generations` takes no adapters.
 
 ### Send a file {#uploads}
 

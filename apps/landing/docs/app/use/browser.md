@@ -20,11 +20,10 @@ Terminal links open in your system browser.
 
 ## Use the toolbar and menu {#toolbar}
 
-Use the back, forward and reload buttons to navigate. Click the address, or
-press **Ctrl+L**, to edit its full URL. Hover over it for
-the connection status and a button to open HTTPS pages in your system
-browser. **Ctrl+F** finds in the page. Both keys work while the page
-has the keyboard.
+Use the back, forward and reload buttons to navigate. To edit the full URL,
+click the address or press **Ctrl+L**. Hover over it for the connection
+status and a button to open HTTPS pages in your system browser. **Ctrl+F**
+finds in the page. Both keys work while the page has the keyboard.
 
 The **⋯** menu contains page search, printing, zoom, a device-size preview,
 screenshots, passwords, downloads, history and settings. Links that open a

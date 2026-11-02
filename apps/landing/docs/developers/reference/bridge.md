@@ -105,10 +105,10 @@ No `uses` entry is needed; placement restrictions apply.
 other app's page. See
 [Open your app's settings page](/docs/developers/apps/settings#open).
 
-`hearthscale/ui/open-explore` opens the Server window's Explore page at the
-[`discover`](/docs/developers/apps/models#discover) task of `kind`, or
-`text` for `chat`, as a model slot's **Get more models** does. A kind no
-task lists, such as `upscale`, is refused.
+`hearthscale/ui/open-explore` opens the Explore page of the Server window,
+as a model slot's **Get more models** does. The page opens at the
+[`discover`](/docs/developers/apps/models#discover) task of `kind`, or at
+`text` for `chat`. A kind with no task, such as `upscale`, is refused.
 
 Notifications: `hearthscale/ui/slot-size` (`{ id, height }`) and
 `hearthscale/ui/slot-session` (`{ id, session }`; `null` for a new conversation).

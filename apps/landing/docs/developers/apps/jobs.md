@@ -179,8 +179,8 @@ reads no references, and its schema has none.
 ### Draw with LoRA adapters {#loras}
 
 A LoRA adapter changes what an image model draws, such as its style or a
-person it learned. An image model takes adapters where its schema has
-`loras`: a list of `{ adapter, weight? }`.
+person it learned. When an image model's schema has `loras`, pass a list
+of `{ adapter, weight? }`.
 
 ```javascript
 const { cards } = await ctx.models.list({ kind: 'adapter' });
@@ -195,14 +195,18 @@ const job = await ctx.jobs.submit({
 });
 ```
 
-`adapter` is the card id of an adapter that fits the model, each named
-once. An adapter's card lists the models it fits in `fits`, and in
-`triggers` the words its repository says a prompt holds to bring out what
-it learned. `weight` is from -2 to 2, and 1 if you leave it out: 1 applies
-the adapter as it learned, 0 not at all, and below 0 against it. A prompt
-that holds `<lora:` is refused. To let the user find more adapters, a view
-opens the Server's Explore page on a click with
-[`hearthscale/ui/open-explore`](/docs/developers/reference/bridge#ui) and
+`adapter` is the card id of an adapter that fits the model. Name each
+adapter once. An adapter's card lists the models it fits in `fits`. Its
+`triggers` are the words that bring out what it learned, as its repository
+gives them. Add them to your prompt.
+
+`weight` goes from -2 to 2, and is 1 if you leave it out. At 1, the adapter
+draws as it learned. At 0, it does nothing. Below 0, it works against what
+it learned. A prompt that contains `<lora:` is refused.
+
+To let the user find more adapters, open the Server's Explore page from a
+view when the user clicks. Call
+[`hearthscale/ui/open-explore`](/docs/developers/reference/bridge#ui) with
 `{ kind: 'adapter' }`.
 
 ### Make music {#music}

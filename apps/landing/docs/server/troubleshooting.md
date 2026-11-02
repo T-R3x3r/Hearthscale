@@ -62,7 +62,7 @@ Use the address and the token from **API & access**. The desktop app's token doe
 :::
 
 :::accordion{title="Another computer cannot connect"}
-Check that the Server is running and that both computers are online. A computer on the Server's account needs nothing more: check that both are signed in to the same account. Another computer must be allowed: open **API & access**, find it under **Waiting requests** or **Refused requests**, and choose **Allow**. See [Share models between computers](/docs/server/sharing).
+Check that the Server is running and that both computers are online. For a computer on the Server's account, check that both are signed in to the same account. It needs nothing more. Any other computer must be allowed. Open **API & access**, find it under **Waiting requests** or **Refused requests**, and choose **Allow**. See [Share models between computers](/docs/server/sharing).
 :::
 
 :::accordion{title="The window waits for the Server"}

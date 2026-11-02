@@ -54,8 +54,8 @@ running replies get up to 30 seconds to finish, and scheduled tasks pause
 during the restart.
 
 After an unexpected exit, the update installs on the next start if that
-version is still offered. Failed checks or
-downloads show a reason; **Check now** retries.
+version is still offered. A failed check or download shows a reason, and
+**Check now** tries again.
 
 **Release channel** chooses which versions arrive. **Stable** brings each
 version once it is released to everyone. **Beta** also brings the versions

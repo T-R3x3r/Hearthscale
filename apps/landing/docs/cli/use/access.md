@@ -3,7 +3,7 @@ title: Other computers
 description: Allow computers to use this Server, and answer their install requests.
 ---
 
-A computer on this Server's account uses its models with no allowance. Another computer with Hearthscale can use them once you allow it. [Share models between computers](/docs/server/sharing) explains the whole flow.
+A computer on this Server's account can use its models right away. Any other computer with Hearthscale can use them once you allow it. [Share models between computers](/docs/server/sharing) explains the whole flow.
 
 ## Allow a computer {#allow}
 
@@ -16,7 +16,7 @@ hearthd access revoke        # take an allowance back
 
 Revoking also ends the computer's connection.
 
-A computer on your account shows **connected** with "on the account" while it is connected. It needs no allowance, so you cannot revoke it. To stop it, sign it out, or run `hearthd account unlink` on this computer. See [Account and token](/docs/cli/use/account).
+While a computer on your account is connected, it shows **connected** with "on the account". It has no allowance, so you can't revoke it. To stop it, sign it out, or run `hearthd account unlink` on this computer. See [Account and token](/docs/cli/use/account).
 
 To name a computer instead of picking it, give the first characters of its id, as `hearthd access` prints it. `access allow` also takes the whole endpoint id of a computer that has not dialled yet, so you can allow it before it asks.
 

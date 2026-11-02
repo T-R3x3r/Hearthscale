@@ -24,7 +24,7 @@ Under **Download options**:
    - **CPU execution possible**, on a computer with no graphics card: the file fits in system memory.
 4. Choose **Download**.
 
-A LoRA adapter shows **Fits** instead of a mark: the downloaded models it works with, or **No installed model**.
+Instead of a mark, a LoRA adapter shows **Fits** and the downloaded models it works with, or **No installed model**.
 
 The mark estimates memory use from the model files, including companion weights, and an allowance for working memory. Once the model is downloaded, [My models](/docs/server/models/library) shows how much memory the Server plans for its load.
 

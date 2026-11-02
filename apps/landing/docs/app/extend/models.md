@@ -44,8 +44,8 @@ An app can ask to install a model it needs, also one it found on Hugging
 Face. It asks only after you click in it, on a card at every permission
 level that names the model and the room it takes on disk. Choose **Install**
 to start the download, or **Not now**. The download shows in the Server's
-window. On a Server of another computer, the model installs once the person
-there approves it too, also when that computer is on your account.
+window. A Server on another computer installs the model only after the person
+there approves it too, even when that computer is on your account.
 
 ## Use Ollama or LM Studio {#runtimes}
 
@@ -68,27 +68,30 @@ you can edit or remove it. Enable capabilities only when the provider supports t
 ## Models on your other computers {#computers}
 
 When you [sign in](/docs/app/start/account), each Server on your account
-appears under **Other computers**, with no setup and no approval. Its row
-says **Ready** with the number of its ready models, or **Offline** when its
-computer is off or not connected, and lists its models. In the model picker,
-they show **On** and the computer's name. A Server on your account has no
-**Detach**: it leaves the list when it leaves your account.
+appears under **Other computers**. You don't add it or approve it. Its row
+says **Ready** and how many of its models are ready, or **Offline** when its
+computer is off or not connected. Its models are listed below the row. In
+the model picker, they show **On** and the computer's name.
+
+A Server on your account has no **Detach**. It leaves the list when it
+leaves your account.
 
 Using a computer's models grants no access to its files or shell.
 
 ## Add a computer {#add-computer}
 
-**Add a computer** is for a Server that is not on your account. Choose
-**Add a computer** in Providers and choose **Add** beside the Server. A Server
-on the same network shows by its computer's name and the start and end of its
-endpoint id, which the Server window shows in full under **API & access**. A
-Server on another network is added by its endpoint id and a name you give it,
-with **Add by endpoint id**. See [Share models](/docs/server/sharing#elsewhere).
+Use **Add a computer** for a Server that is not on your account. Choose
+**Add a computer** in Providers, then choose **Add** beside the Server. A
+Server on the same network shows its computer's name and the start and end
+of its endpoint id. The Server window shows the full id under **API &
+access**. For a Server on another network, enter its endpoint id and a name,
+then choose **Add by endpoint id**. See
+[Share models](/docs/server/sharing#elsewhere).
 
-Its models appear under **Other computers** once that computer's Server
-allows this one. Until then, its row says **Not approved**. Choose **Ask
-again** to send the request again, then choose **Allow** in the Server window
-on that computer. **Detach** removes the connection.
+Its models appear under **Other computers** after that computer's Server
+allows this one. Until then, its row says **Not approved**. To send the
+request again, choose **Ask again**, then choose **Allow** in the Server
+window on that computer. **Detach** removes the connection.
 
 In the model picker, a model that computer's Server offers but has not
 installed shows **Ask** with the computer's name, and so does the app's
@@ -115,8 +118,8 @@ model** until you choose one:
 | Separation, upscale and other kinds | The jobs of that kind that apps and agents ask for.         |
 
 Chat and Utility always show. Each other role shows once a provider lists a
-model of its kind or an app needs one. A LoRA adapter has no role: an app
-names the adapters it draws a picture with, and a language model loads with
+model of its kind or an app needs one. A LoRA adapter has no role. An app
+names the adapters for each picture it draws, and a language model loads with
 the adapters set in its [Server settings](/docs/server/models/settings#lora).
 
 ## If a model is unavailable

@@ -31,17 +31,17 @@ Set `stream` to `true` to receive the answer as server-sent events. Tool calls n
 
 Pictures for a model that reads them go in the request as base64 `image_url` parts, so a chat request's body, its pictures included, holds at most 50 MiB. Every other route reads a JSON body of at most 2 MiB.
 
-| Option                 | What it does                                                                                                                             |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `response_format`      | A JSON schema the answer must follow, or a JSON object.                                                                                  |
-| `grammar`              | A runtime grammar the answer must follow.                                                                                                |
-| `logprobs`             | Token probabilities; `top_logprobs` adds alternatives.                                                                                   |
-| `logit_bias`           | Makes chosen token ids more or less likely.                                                                                              |
-| `chat_template_kwargs` | Chat template values, such as `enable_thinking`.                                                                                         |
-| `reasoning_effort`     | `"none"` turns thinking off for a model that reasons.                                                                                    |
-| `context_tokens`       | The minimum context length, in tokens, to load for the request.                                                                          |
-| `priority`             | `"batch"` for a request no person waits on. See below.                                                                                   |
-| `lora`                 | The weights of the model's LoRA adapters, in load order, as `[{ "id": 0, "scale": 0.5 }]`. Without it, the weights it loaded with apply. |
+| Option                 | What it does                                                                                                                                             |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `response_format`      | A JSON schema the answer must follow, or a JSON object.                                                                                                  |
+| `grammar`              | A runtime grammar the answer must follow.                                                                                                                |
+| `logprobs`             | Token probabilities; `top_logprobs` adds alternatives.                                                                                                   |
+| `logit_bias`           | Makes chosen token ids more or less likely.                                                                                                              |
+| `chat_template_kwargs` | Chat template values, such as `enable_thinking`.                                                                                                         |
+| `reasoning_effort`     | `"none"` turns thinking off for a model that reasons.                                                                                                    |
+| `context_tokens`       | The minimum context length, in tokens, to load for the request.                                                                                          |
+| `priority`             | `"batch"` for a request no person waits on. See below.                                                                                                   |
+| `lora`                 | The weight of each of the model's LoRA adapters, in load order, as `[{ "id": 0, "scale": 0.5 }]`. Leave it out to use the weights the model loaded with. |
 
 A `"batch"` request waits until no request without it runs on the model, and batch requests run one at a time on each model. A request without it starts at once, also while a batch request runs. Use it for work your application does on its own, so a person's request never waits for it.
 

@@ -24,7 +24,7 @@ A skill is a folder with a `SKILL.md`. An app or a headless app carries skills f
 
 ::::cards
 :::card{title="Set up your environment" href="/docs/developers/start/setup" icon="terminal-line"}
-The installed Hearthscale, its daemon for app links, and the `hearthscale` command.
+Hearthscale, the `hearthscale` command, and a daemon that links your apps.
 :::
 :::card{title="Build your first app" href="/docs/developers/start/first-app" icon="apps-2-line"}
 A view in the rail with a chat in it, an assistant and one tool.
@@ -51,7 +51,7 @@ Apps run on the user's models. An app says what kind of model it needs, Hearthsc
 
 ## Before you start
 
-These guides use the installed Hearthscale and the `hearthscale` command that comes with it. Use that command to link, package and publish your work. The types and the UI kit your code imports come from npm, as `@hearthscale/app` and `@hearthscale/app-ui`. Start with [Set up your environment](/docs/developers/start/setup).
+You need Hearthscale and the `hearthscale` command that comes with it. Use that command to link, package and publish your work. The types and the UI kit your code imports come from npm, as `@hearthscale/app` and `@hearthscale/app-ui`. Start with [Set up your environment](/docs/developers/start/setup).
 
 :::callout{type="idea" title="For coding agents"}
 Every page is also available as Markdown. Add `.md` to its address, for example `/docs/developers/start/first-app.md`.

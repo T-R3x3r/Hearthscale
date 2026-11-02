@@ -338,8 +338,8 @@ port=$(jq .port ~/.local/share/hearthscale/platform/hearthp.json)
 curl -X POST "http://127.0.0.1:$port/inbound/<secret>" -d '{"message":"Build done"}'
 ```
 
-The file also holds the daemon's `pid`, `instanceId` and `api`. After an
-unclean shutdown, it can remain while no daemon runs.
+The file also holds the daemon's `pid`, `instanceId` and `api`. If the
+daemon stops abruptly, the file can stay behind with no daemon running.
 
 ## Offer a step in a notification {#notify}
 

@@ -56,9 +56,9 @@ Hold over a closed project to open it; **Escape** cancels a drag.
 
 ## Select several conversations {#select}
 
-**Shift-click** selects a range. **Ctrl-click** toggles
-one item. Use the selection bar to move, archive or delete them. **Escape**
-clears the selection.
+**Shift-click** selects a range. **Ctrl-click** toggles one item. Use the
+selection bar to move, archive or delete them. **Escape** clears the
+selection.
 
 ## Helper conversations {#helpers}
 

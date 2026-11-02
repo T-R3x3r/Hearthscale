@@ -3,7 +3,7 @@ title: My models
 description: Load, unload, configure and delete the models on this computer, and see how much memory each uses.
 ---
 
-**My models** lists downloaded models with their task, file type, size and capabilities. A LoRA adapter's row also names the models it fits, after **Fits**. Search by name or filter by type.
+**My models** lists downloaded models with their task, file type, size and capabilities. A LoRA adapter's row also shows **Fits** and the models it fits. Search by name or filter by type.
 
 :::figure{caption="Hover over a model to show its settings and delete buttons."}
 ![Qwen3 4B in My models, running, with its gear, delete and Unload buttons showing.](/docs/images/server-model-row.jpg)
@@ -23,7 +23,7 @@ A red mark means the model cannot start. Hover for the reason and suggested acti
 
 Media models start on request. With **Just-in-time model loading** enabled in [API & access](/docs/server/api), requests can also load other models automatically.
 
-Draft weights load with a chat model; see [speculative decoding](/docs/server/models/settings#speculative). A language model's LoRA adapter loads with its main model, and an image model's adapter applies to each job that names it; see [LoRA adapters](/docs/server/models/settings#lora).
+Draft weights load with a chat model. See [speculative decoding](/docs/server/models/settings#speculative). A language model's LoRA adapter loads with its main model. An image model's adapter applies to each job that names it. See [LoRA adapters](/docs/server/models/settings#lora).
 
 ## Switch builds for an unavailable model {#build}
 

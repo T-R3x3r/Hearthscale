@@ -48,7 +48,7 @@ Unknown fields are rejected. See [Packaging](/docs/developers/publish/packaging#
 
 ## Develop a theme {#develop}
 
-Work on your theme inside the [themes folder](#install). Hearthscale watches
+Work on your theme in the [themes folder](#install). Hearthscale watches
 the folder of the theme you choose.
 
 ::::steps
@@ -56,8 +56,8 @@ the folder of the theme you choose.
 
 ### Create the folder {#make-the-folder}
 
-Open **Settings → Appearance → Themes folder** and create a folder with the
-name of your manifest ID, such as `soft-corners`. Add the manifest and a
+Open **Settings → Appearance → Themes folder** and create a folder named
+after your manifest ID, such as `soft-corners`. Add the manifest and a
 stylesheet:
 
 ```css title="theme.css"
@@ -84,8 +84,8 @@ select the theme again.
 :::
 ::::
 
-Appearance lists a folder only when its manifest is valid and names the
-folder's name as its ID.
+Appearance lists a folder only when its manifest is valid and its ID matches
+the folder name.
 
 Invalid CSS disables the folder's stylesheets. Appearance shows the file,
 line and reason; fix and save.
@@ -94,8 +94,8 @@ line and reason; fix and save.
 
 An `icons/manifest.json` names the set: `{ "name": "Soft corners" }`.
 Add monochrome `<role>.svg` masks on transparent backgrounds. Missing roles
-keep built-in icons. Name each file after its role, such as `gear.svg`;
-transcript roles go in `icons/chat/`.
+keep built-in icons. Name each file after its role, such as `gear.svg`.
+Put transcript roles in `icons/chat/`.
 [Cupertino's set](https://github.com/T-R3x3r/hearthscale-cupertino/tree/main/icons) shows the roles it restyles.
 App views' Remix Icon font is unchanged by icon sets.
 

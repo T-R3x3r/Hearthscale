@@ -5,7 +5,7 @@ description: Create an app with a view in the rail, the chat Hearthscale draws i
 
 Build **Hello Hearthscale**: an app with a rail button, a view, an assistant and a greeting tool. Hearthscale draws the chat inside space reserved by your view.
 
-First [set up your environment](/docs/developers/start/setup): Hearthscale attached to a daemon you started with `hearthscale serve --dev`. Choose a chat model with tool calling, such as **Qwen3 4B** from Hearthscale Server.
+First, [set up your environment](/docs/developers/start/setup). Hearthscale must run on a daemon you started with `hearthscale serve --dev`. Choose a chat model with tool calling, such as **Qwen3 4B** from Hearthscale Server.
 
 ## Create the app folder
 
