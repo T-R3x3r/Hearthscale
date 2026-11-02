@@ -19,8 +19,8 @@ export function AppStateRow({ app }: { app: AppRecord }) {
   return <FactRow label="State" value={<StatusWord tone={tone}>{words}</StatusWord>} />;
 }
 
-/** The app's consent facts in words, then the packages it works with: what
- *  it is agreed to, or would be once enabled. */
+/** The app's consent facts in words, then the packages it works with: the
+ *  access it has once enabled. */
 export function AppConsentRow({ app, nameOf }: { app: AppRecord; nameOf: (id: string) => string }) {
   const { recommends = [], ...unrecommended } = app.manifest;
   const lines = [
@@ -29,7 +29,7 @@ export function AppConsentRow({ app, nameOf }: { app: AppRecord; nameOf: (id: st
   ];
   return (
     <FactRow
-      label={app.state === 'enabled' ? 'Agreed to' : 'Would allow'}
+      label="Access"
       value={
         <span className="hs-fact-lines">
           {lines.length === 0 && <span>Nothing beyond talking with you.</span>}

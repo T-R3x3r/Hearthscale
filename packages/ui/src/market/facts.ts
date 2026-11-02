@@ -19,59 +19,59 @@ import {
  */
 
 const ENVIRONMENT_WORDS: Record<EnvironmentKind, string> = {
-  process: 'Runs in its own environment',
-  vm: 'Runs in its own virtual machine',
+  process: 'Runs its own program on this computer',
+  vm: 'Runs its own program in a virtual machine',
 };
 
 const USES_WORDS: Record<Uses, string> = {
   sessions: 'Reads and continues its own conversations',
-  'sessions.create': 'May start conversations in your other apps',
-  secrets: 'Keeps its own secrets in the system keychain',
-  notifications: 'Sends notifications',
-  readers: 'Reads file formats for other apps',
-  roots: 'Asks for folders to work in',
-  'net.ask': 'Asks to reach servers you name, such as one in your home',
+  'sessions.create': 'Starts conversations in your other apps',
+  secrets: 'Keeps secrets in your computer’s secure storage',
+  notifications: 'Sends you notifications',
+  readers: 'Helps your other apps read more types of files',
+  roots: 'Asks you for files and folders to work with',
+  'net.ask': 'Asks to connect to servers you name, like one at home',
   exec: 'Runs programs in its sandbox',
-  catalogue: 'Finds and uses other apps',
-  surface: 'Can browse as you',
-  store: 'Keeps its own data on this computer',
-  db: 'Keeps its own records on this computer',
-  events: 'Updates its screens and conversations from its own work',
-  models: 'Runs your models for its own work',
-  jobs: 'Makes pictures and media with your models',
-  terminals: 'Opens terminals in folders you gave it',
+  catalogue: 'Finds and uses tools from your other apps',
+  surface: 'Browses the web as you',
+  store: 'Saves its data on this computer',
+  db: 'Saves its data on this computer',
+  events: 'Sends updates to its pages and conversations',
+  models: 'Uses your models, and may ask you to install more',
+  jobs: 'Makes pictures, sound and more with your models',
+  terminals: 'Opens terminals in folders you shared with it',
   'files.open': 'Opens files in your other apps',
-  'surfaces.open': 'Opens apps beside itself, and gives them its files to open',
-  peers: 'Talks to itself on other computers, in rooms you open or join',
-  index: 'Keeps text it can search, with your models, on this computer',
-  'capture.microphone': 'Hears your microphone',
-  'capture.system-sound': 'Hears the sound your computer plays',
-  'capture.program-sound': 'Hears the sound your other apps play',
+  'surfaces.open': 'Opens your other apps beside it, and hands them files',
+  peers: 'Connects to copies of itself on other computers, in rooms you create or join',
+  index: 'Makes its documents searchable on this computer, with your models',
+  'capture.microphone': 'Uses your microphone',
+  'capture.system-sound': 'Listens to the sound your computer plays',
+  'capture.program-sound': 'Listens to the sound your other apps play',
   'capture.screen': 'Sees your screen',
   'capture.window': 'Sees the windows of your other apps',
-  'capture.camera': 'Sees through your camera',
-  'desktop.context': 'Reads which program is in front, the selected text and the clipboard',
-  'desktop.actions': 'Types into other apps',
+  'capture.camera': 'Uses your camera',
+  'desktop.context': 'Reads which app you are using, the text you select and your clipboard',
+  'desktop.actions': 'Types into your other apps',
   'desktop.overlay': 'Shows notes and panels over your other apps',
   'input.controller':
-    'Reads your game controllers, also while you use other apps, and makes them rumble',
+    'Reads your game controllers, even while you use other apps, and makes them rumble',
   'system.state':
-    'Reads whether you use the computer and its lock, power, network, screens and colours, and hears your media keys',
+    'Reads when you are away, and your computer’s lock, power, network, displays, light or dark mode and media keys',
 };
 
 const PERMISSION_WORDS: Record<Extract<ViewPermission, string>, string> = {
   camera: 'Uses your camera',
   microphone: 'Uses your microphone',
-  geolocation: 'Reads where you are',
-  'clipboard-write': 'Writes to your clipboard',
+  geolocation: 'Uses your location',
+  'clipboard-write': 'Copies things to your clipboard',
 };
 
 /** The devices of each family a view opens, as a line names them. */
 const DEVICE_WORDS: Record<string, string> = {
-  'device.hid': 'Opens the HID devices you pick',
-  'device.usb': 'Opens the USB devices you pick',
-  'device.serial': 'Opens the serial ports you pick',
-  'device.bluetooth': 'Connects to the Bluetooth devices you pick',
+  'device.hid': 'Uses the HID devices you choose',
+  'device.usb': 'Uses the USB devices you choose',
+  'device.serial': 'Uses the serial ports you choose',
+  'device.bluetooth': 'Connects to the Bluetooth devices you choose',
 };
 
 /** A filter's field and its value as a line names them. */
@@ -84,7 +84,7 @@ const FILTER_WORDS: Record<string, (value: string) => string> = {
   usbVendorId: (v) => `vendor ${v}`,
   usbProductId: (v) => `product ${v}`,
   services: (v) => `the ${noun('service', v.split('/'))} ${listed(v.split('/'))}`,
-  namePrefix: (v) => `a name that starts with "${decodeURIComponent(v)}"`,
+  namePrefix: (v) => `a name that starts with “${decodeURIComponent(v)}”`,
 };
 
 /** The devices a filter of a consent fact names, in words. */
@@ -107,7 +107,7 @@ function deviceLine(fact: string): string | null {
   const rest = cut === -1 ? '' : fact.slice(cut + 1);
   if (word === 'device.midi') {
     return rest === 'sysex'
-      ? 'Uses your MIDI devices, with the messages that change their settings and firmware'
+      ? 'Uses your MIDI devices, and can change their settings and firmware'
       : 'Uses your MIDI devices';
   }
   const family = DEVICE_WORDS[word];
@@ -117,8 +117,8 @@ function deviceLine(fact: string): string | null {
 
 const ROOT_WORDS: Record<AgentRoot, string> = {
   home: 'Reads your home folder',
-  workspace: 'Reads and writes its own workspace folder',
-  memory: 'Keeps notes between conversations',
+  workspace: 'Reads and writes files in its workspace folder',
+  memory: 'Remembers things between conversations',
 };
 
 const CORE_TOOL_WORDS: Record<CoreToolName, string> = {
@@ -128,17 +128,17 @@ const CORE_TOOL_WORDS: Record<CoreToolName, string> = {
   find: 'Finds files by name',
   grep: 'Searches inside files',
   bash: 'Runs commands in its sandbox',
-  exec: 'Runs programs that call its tools',
-  exec_wait: 'Waits for or stops its programs that still run',
-  bash_wait: 'Reads and answers its commands in the background',
-  generate: 'Generates pictures and media',
+  exec: 'Runs code that uses its tools',
+  exec_wait: 'Waits for or stops programs it started',
+  bash_wait: 'Reads and answers commands it runs in the background',
+  generate: 'Makes pictures, sound and more with your models',
   spawn_agent: 'Starts helper conversations',
   message_agent: 'Messages its helpers',
   wait_agents: 'Waits for its helpers',
   stop_agent: 'Stops its helpers',
   ask: 'Asks you questions',
-  tool_search: 'Finds tools of other apps and connectors',
-  tool_call: 'Calls tools of other apps and connectors',
+  tool_search: 'Finds tools from your other apps and connectors',
+  tool_call: 'Uses tools from your other apps and connectors',
   workspace_open: 'Opens apps beside the conversation',
 };
 
@@ -213,12 +213,16 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
 
   lines.push(...inOrder(ENVIRONMENT_WORDS, values('environment')));
   for (const host of values('network')) {
-    lines.push(host === '*' ? 'Talks to any host on the network' : `Talks to the network: ${host}`);
+    lines.push(
+      host === '*'
+        ? 'Connects to any server, on the internet or your network'
+        : `Connects to ${host}`,
+    );
   }
   for (const port of values('listen')) {
-    lines.push(`Takes connections from programs on this computer on port ${port}`);
+    lines.push(`Accepts connections from other programs on this computer, on port ${port}`);
   }
-  for (const url of values('mcp')) lines.push(`Talks to the MCP server at ${url}`);
+  for (const url of values('mcp')) lines.push(`Uses tools from ${url}`);
   for (const url of values('mcp-sign-in')) lines.push(`Signs you in at ${url}`);
   if (values('lifetime').includes('service')) lines.push('Keeps running in the background');
   lines.push(...inOrder(PERMISSION_WORDS, values('permission')));
@@ -241,9 +245,15 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
     for (const fact of values('model', agent.facts)) {
       const [kind = '', flags = ''] = fact.split(':');
       const need = flags.split(',');
-      const model = `${article(kind)} ${kind} model${need.includes('tools') ? ' that takes tools' : ''}${need.includes('vision') ? ', and sends it the images you attach' : ''}`;
+      const can = [
+        need.includes('tools') ? 'use tools' : null,
+        need.includes('vision') ? 'see the pictures you attach' : null,
+      ].filter((c) => c !== null);
+      const model = `${article(kind)} ${kind} model${can.length ? ` that can ${listed(can)}` : ''}`;
       lines.push(
-        agent.name === null ? `Runs on ${model}` : `Its agent "${agent.name}" runs on ${model}`,
+        agent.name === null
+          ? `Its agent uses ${model}`
+          : `Its agent ${quoted([agent.name])} uses ${model}`,
       );
     }
   }
@@ -266,9 +276,9 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
   const providerName = (id: string) =>
     titles.providers?.[id] ?? (PLATFORM_NAMES.accountProviders as Record<string, string>)[id] ?? id;
   for (const id of values('account')) {
-    lines.push(`Uses the ${providerName(id)} accounts you give it`);
+    lines.push(`Uses the ${providerName(id)} accounts you connect to it`);
   }
-  for (const id of values('provider')) lines.push(`Adds ${providerName(id)} as a kind of account`);
+  for (const id of values('provider')) lines.push(`Lets you add ${providerName(id)} accounts`);
   /** A fact of a kind of account the package adds: its id, and what it names. */
   const ofProvider = (kind: string) =>
     values(kind).map((fact) => {
@@ -276,13 +286,13 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
       return { name: providerName(fact.slice(0, cut)), what: fact.slice(cut + 1) };
     });
   for (const { name, what } of ofProvider('provider-host')) {
-    lines.push(`Its ${name} accounts reach ${what}`);
+    lines.push(`Connects to ${what} for ${name} accounts`);
   }
   for (const { name, what } of ofProvider('provider-sign-in')) {
-    lines.push(`Its ${name} sign-ins reach ${what}`);
+    lines.push(`Signs in to ${name} through ${what}`);
   }
   for (const name of values('mentions')) {
-    lines.push(`Runs its tool ${quoted([titles.tools[name] ?? name])} when you type @`);
+    lines.push(`Runs ${quoted([titles.tools[name] ?? name])} when you type @`);
   }
 
   const tools = values('tool')
@@ -301,52 +311,55 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
       .filter((t) => t.flags.includes('outbound') === outbound)
       .map((t) => t.title);
     if (group.length === 0) continue;
-    const one = group.length === 1;
-    const acts = [
-      mutating ? (one ? 'changes things' : 'change things') : null,
-      outbound ? (one ? 'sends data out' : 'send data out') : null,
-    ].filter((act) => act !== null);
-    lines.push(`Its ${noun('tool', group)} ${quoted(group)} ${acts.join(' and ')}`);
+    const acts = mutating
+      ? `Makes changes${outbound ? ' and sends data off this computer' : ''}`
+      : 'Sends data off this computer';
+    lines.push(`${acts} with its ${noun('tool', group)} ${quoted(group)}`);
   }
 
   const offered = values('capability');
   const offeredTools = values('tool', offered).map((name) => titles.tools[name] ?? name);
   if (offeredTools.length > 3) {
-    lines.push(`Offers ${offeredTools.length} of its tools to other apps`);
+    lines.push(`Lets your other apps use ${offeredTools.length} of its tools`);
   } else if (offeredTools.length > 0) {
-    lines.push(`Offers its ${noun('tool', offeredTools)} ${quoted(offeredTools)} to other apps`);
+    lines.push(
+      `Lets your other apps use its ${noun('tool', offeredTools)} ${quoted(offeredTools)}`,
+    );
   }
   if (offered.some((f) => f === 'skills' || f.startsWith('skills:'))) {
-    lines.push('Offers skills to other apps');
+    lines.push('Shares skills with your other apps');
   }
   const offeredEvents = values('event', offered);
   if (offeredEvents.length > 3) {
-    lines.push(`Tells other apps of ${offeredEvents.length} of its events`);
+    lines.push(`Tells your other apps about ${offeredEvents.length} of its events`);
   } else if (offeredEvents.length > 0) {
-    lines.push(`Tells other apps of its ${noun('event', offeredEvents)} ${quoted(offeredEvents)}`);
+    lines.push(
+      `Tells your other apps about its ${noun('event', offeredEvents)} ${quoted(offeredEvents)}`,
+    );
   }
 
   for (const id of values('recommends')) {
-    lines.push(`Works with ${nameOf(id)}, offered when you install`);
+    lines.push(`Works with ${nameOf(id)}, which you can install with it`);
   }
   const formats = values('format');
   if (formats.length > 0) lines.push(`Reads ${listed(formats)} files`);
   const asks = values('ask').map((kind) => titles.asks[kind] ?? kind);
-  if (asks.length > 0) lines.push(`Asks you in its own ${noun('card', asks)}: ${quoted(asks)}`);
+  if (asks.length > 0) lines.push(`Asks you with its own ${noun('card', asks)} ${quoted(asks)}`);
   const triggers = values('trigger');
   for (const fact of values('hotkey', triggers)) {
     const [keys = '', hold] = fact.split(':');
-    const pressed = keys === '-' ? 'keys you set' : keys;
+    const pressed = keys === '-' ? 'keys you choose' : keys;
     lines.push(
       hold === 'hold'
-        ? `Starts when you hold down ${pressed} in any program, and hears when you let go`
-        : `Starts when you press ${pressed} in any program`,
+        ? `Starts when you hold ${pressed} in any app, and knows when you let go`
+        : `Starts when you press ${pressed} in any app`,
     );
   }
-  for (const title of values('tray', triggers)) lines.push(`Adds "${title}" to the tray`);
-  if (triggers.includes('inbound')) lines.push('Takes calls from programs on this computer');
-  if (triggers.includes('time')) lines.push('Starts at times it sets');
-  if (triggers.includes('folder')) lines.push('Starts when files change in folders it can reach');
+  for (const title of values('tray', triggers)) lines.push(`Adds ${quoted([title])} to the tray`);
+  if (triggers.includes('inbound'))
+    lines.push('Accepts requests from other programs on this computer');
+  if (triggers.includes('time')) lines.push('Starts on a schedule it sets');
+  if (triggers.includes('folder')) lines.push('Starts when files change in folders it can access');
   for (const devices of values('device-in-use', triggers)) {
     lines.push(
       `Starts when another program starts or stops using your ${either(devices.split(','))}`,
@@ -362,7 +375,7 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
     const devices = filters
       .split(',')
       .map((f) => (f.includes(':') ? f : `any device of vendor ${f}`));
-    lines.push(`Starts when you connect or remove ${either(devices)}`);
+    lines.push(`Starts when you connect or unplug ${either(devices)}`);
   }
   for (const events of values('system', triggers)) {
     const what = events.split(',').map((e) => SYSTEM_EVENT_WORDS[e as SystemEvent] ?? e);
@@ -370,7 +383,7 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
   }
   for (const fact of values('event', triggers)) {
     const [app = '', event = ''] = fact.split(':');
-    lines.push(`Starts when ${nameOf(app)} tells of its event "${event}"`);
+    lines.push(`Starts when ${nameOf(app)} reports ${quoted([event])}`);
   }
   return [...new Set(lines)];
 }
@@ -386,8 +399,7 @@ function drawnLines(manifest: Manifest): string[] {
   const pages = [...new Set((manifest.surfaces ?? []).map((s) => s.title))];
   if (pages.length === 0) return [];
   return [
-    `Runs code in its ${noun('page', pages)} ${quoted(pages)}`,
-    "Can draw pages that look like Hearthscale's",
+    `Shows its own ${noun('page', pages)} ${quoted(pages)}, which can look like part of Hearthscale`,
   ];
 }
 
@@ -417,7 +429,7 @@ function either(items: string[]): string {
 
 /** Titles in quotation marks, as a sentence reads them. */
 function quoted(items: string[]): string {
-  return listed(items.map((item) => `"${item}"`));
+  return listed(items.map((item) => `“${item}”`));
 }
 
 /** A README's relative image and link addresses, made absolute against
