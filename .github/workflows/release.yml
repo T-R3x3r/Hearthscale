@@ -124,9 +124,12 @@ jobs:
           clean: false
 
       # A self-hosted runner keeps its checkout between runs. Everything an
-      # earlier run left goes, except the Cargo target directories.
+      # earlier run left goes, except the Cargo target directories; the
+      # packages the bundler wrote into them go too.
       - name: Clear what an earlier run left
-        run: git -c core.longpaths=true clean -ffdx -e '/apps/*/target/'
+        run: |
+          git -c core.longpaths=true clean -ffdx -e '/apps/*/target/'
+          rm -rf apps/*/target/release/bundle
 
       - uses: actions/setup-node@v4
         with:
