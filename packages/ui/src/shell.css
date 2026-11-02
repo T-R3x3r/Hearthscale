@@ -503,13 +503,6 @@
   user-select: none;
 }
 
-.hs-model-trigger-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .hs-model-trigger-chevron {
   flex: none;
   color: var(--dim);
@@ -1569,10 +1562,6 @@
 
 .hs-shelf-file-name {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--text);
 }
 
@@ -1616,6 +1605,10 @@
 
 .hs-shelf-chip-note {
   color: var(--mut);
+}
+
+.hs-shelf-chip-text {
+  max-width: calc(var(--space) * 60);
 }
 
 .hs-shelf-refused {
@@ -2576,10 +2569,6 @@
 
 .hs-user-file-name {
   flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-size: var(--fs-body);
 }
 
@@ -3461,13 +3450,6 @@ span.hs-chip[data-tone]:hover {
   display: grid;
   place-items: center;
   flex: none;
-}
-
-.hs-chip-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 /* Pictures over the window. The scrim is dark in every scheme, so the
@@ -9891,6 +9873,16 @@ a.hs-docs-card:hover {
 /* A field as a row's value: one width on every settings page. */
 .hs-info-row > .hs-setting-value > .hs-input {
   width: calc(var(--space) * 70);
+}
+
+/* A model picker as a row's value takes at most half the row, and its
+   trigger shrinks there, so a long model name never pushes the row's
+   title aside. */
+.hs-info-row > .hs-setting-value:has(> .hs-model-picker) {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 50%;
 }
 
 /* A share as a row's value: one width, and thick enough to read at a

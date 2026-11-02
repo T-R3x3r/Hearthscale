@@ -306,9 +306,13 @@ function SlotLayer({
   useLayoutEffect(() => {
     const el = layer.current;
     if (!el) return;
+    // A view measures its insets against its whole-pixel window size, so
+    // the box is measured in whole pixels as well.
     const measure = () => {
       const r = el.getBoundingClientRect();
-      setBox((b) => (b.width === r.width && b.height === r.height ? b : r));
+      const width = Math.round(r.width);
+      const height = Math.round(r.height);
+      setBox((b) => (b.width === width && b.height === height ? b : { width, height }));
     };
     measure();
     const sizes = new ResizeObserver(measure);

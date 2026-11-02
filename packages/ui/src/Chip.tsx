@@ -29,7 +29,7 @@ export function Chip({ children, tone = 'neutral', icon, title, selected, onClic
     <>
       {icon && <span className="hs-chip-mark">{icon}</span>}
       <span
-        className="hs-chip-text"
+        className="hs-chip-text hs-cut"
         {...(selected !== undefined && typeof children === 'string' && { 'data-text': children })}
       >
         {children}

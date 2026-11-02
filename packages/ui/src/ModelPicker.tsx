@@ -243,7 +243,7 @@ function Trigger({
       {...hover}
     >
       <CardMark card={current.card} size={16} />
-      <span className="hs-model-trigger-name">{name}</span>
+      <span className="hs-model-trigger-name hs-cut">{name}</span>
       <ChevronDownGlyph size={11} className="hs-model-trigger-chevron" />
       {tip}
     </button>
@@ -288,7 +288,7 @@ export function ModelPicker({
           className={`hs-model-trigger hs-hovbox${more || (open && shared.some((k) => k.kind === open.kind)) ? ' hs-boxsel' : ''}`}
           onClick={(e) => setMore(more ? null : { key: 'more', element: e.currentTarget })}
         >
-          <span className="hs-model-trigger-name">{shared.length} more models</span>
+          <span className="hs-model-trigger-name hs-cut">{shared.length} more models</span>
           <ChevronDownGlyph size={11} className="hs-model-trigger-chevron" />
         </button>
       )}
