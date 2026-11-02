@@ -25,7 +25,6 @@ import {
   SettingsSection,
   SettingsSelect,
   TextInput,
-  Tip,
   ToggleRow,
   TrashGlyph,
   brandOfHost,
@@ -640,70 +639,71 @@ export function ProvidersPage() {
         <>
           <SettingsSection>Other computers</SettingsSection>
           <SettingsCard>
-            {computers.map((p) => (
-              <div key={p.id}>
-                <InfoRow
-                  id={p.id}
-                  title={marked(p)}
-                  value={computerValue(p, cards)}
-                  {...(p.message && { help: p.message })}
-                />
-                {p.status === 'ready' &&
-                  cards
-                    .filter((c) => c.provider === p.id && c.state === 'ready')
-                    .map((card) => {
-                      const { hover, tip } = tips(
-                        card.id,
-                        [
-                          ...(card.sizeBytes ? [sizeWords(card.sizeBytes)] : []),
-                          whereWords(card, p),
-                        ].join(', '),
-                      );
-                      return (
-                        <ListRow
-                          key={card.id}
-                          id={`card-${card.id}`}
-                          mark={
-                            card.identity ? (
-                              <ModelAvatar identity={card.identity} server={p.id} size={18} />
-                            ) : (
-                              <ProviderMark provider={p} size={14} />
-                            )
-                          }
-                          title={
-                            <span {...hover}>
-                              {card.label}
-                              {tip}
-                            </span>
-                          }
-                        />
-                      );
-                    })}
-                <SettingsActions>
-                  {p.status === 'unauthenticated' && (
-                    <Button
-                      className="hs-provider-ask hs-tipwrap"
-                      onClick={() => act(() => client.providers.ask(p.id))}
-                    >
-                      Ask again
-                      <Tip
-                        title={`Allow this computer in the Server window on ${p.remote?.name ?? p.label}`}
-                      />
-                    </Button>
-                  )}
-                  {checkButton(p)}
-                  {!p.account && (
-                    <Button
-                      variant="danger"
-                      icon={<TrashGlyph size={13} />}
-                      onClick={() => act(() => client.providers.remove(p.id))}
-                    >
-                      Detach
-                    </Button>
-                  )}
-                </SettingsActions>
-              </div>
-            ))}
+            {computers.map((p) => {
+              const ask = tips(
+                `ask-${p.id}`,
+                `Allow this computer in the Server window on ${p.remote?.name ?? p.label}`,
+              );
+              return (
+                <div key={p.id}>
+                  <InfoRow
+                    id={p.id}
+                    title={marked(p)}
+                    value={computerValue(p, cards)}
+                    {...(p.message && { help: p.message })}
+                  />
+                  {p.status === 'ready' &&
+                    cards
+                      .filter((c) => c.provider === p.id && c.state === 'ready')
+                      .map((card) => {
+                        const { hover, tip } = tips(
+                          card.id,
+                          [
+                            ...(card.sizeBytes ? [sizeWords(card.sizeBytes)] : []),
+                            whereWords(card, p),
+                          ].join(', '),
+                        );
+                        return (
+                          <ListRow
+                            key={card.id}
+                            id={`card-${card.id}`}
+                            mark={
+                              card.identity ? (
+                                <ModelAvatar identity={card.identity} server={p.id} size={18} />
+                              ) : (
+                                <ProviderMark provider={p} size={14} />
+                              )
+                            }
+                            title={
+                              <span {...hover}>
+                                {card.label}
+                                {tip}
+                              </span>
+                            }
+                          />
+                        );
+                      })}
+                  <SettingsActions>
+                    {p.status === 'unauthenticated' && (
+                      <Button {...ask.hover} onClick={() => act(() => client.providers.ask(p.id))}>
+                        Ask again
+                        {ask.tip}
+                      </Button>
+                    )}
+                    {checkButton(p)}
+                    {!p.account && (
+                      <Button
+                        variant="danger"
+                        icon={<TrashGlyph size={13} />}
+                        onClick={() => act(() => client.providers.remove(p.id))}
+                      >
+                        Detach
+                      </Button>
+                    )}
+                  </SettingsActions>
+                </div>
+              );
+            })}
           </SettingsCard>
         </>
       )}

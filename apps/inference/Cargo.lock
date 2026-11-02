@@ -2694,6 +2694,7 @@ dependencies = [
  "flate2",
  "fs4",
  "futures-util",
+ "gethostname",
  "hex",
  "http-body-util",
  "hyper",

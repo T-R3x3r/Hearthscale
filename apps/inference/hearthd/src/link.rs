@@ -823,18 +823,8 @@ pub async fn unlink(state: &SharedState) -> Result<()> {
     Ok(())
 }
 
-#[cfg(windows)]
+/// This computer's name, read as Hearthscale on the same computer reads
+/// it, so the account lists its two programs under one name.
 pub(crate) fn hostname() -> String {
-    std::env::var("COMPUTERNAME").unwrap_or_else(|_| "This device".into())
-}
-
-#[cfg(unix)]
-pub(crate) fn hostname() -> String {
-    std::process::Command::new("hostname")
-        .output()
-        .ok()
-        .and_then(|out| String::from_utf8(out.stdout).ok())
-        .map(|name| name.trim().to_string())
-        .filter(|name| !name.is_empty())
-        .unwrap_or_else(|| "This device".into())
+    gethostname::gethostname().to_string_lossy().into_owned()
 }

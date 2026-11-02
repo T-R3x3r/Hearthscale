@@ -522,8 +522,7 @@ the controls below a 470px card width without changing other settings layouts.
   shortcut holds.
 - `.hs-provider-title` — a provider's name behind its mark; `.hs-provider-offer` and
   `.hs-provider-offer-name`, a computer on the network the Providers page offers to add,
-  and its name; `.hs-provider-ask`, the ask of a Server that has not let this computer
-  in, with its tip.
+  and its name.
 
 ## Breaks
 
@@ -579,3 +578,4 @@ Removed or renamed classes, with what replaces them:
 | `hs-browser-pages`, `hs-browser-page`                                                     | `hs-tab-page` of a view's tab, `hs-web-page` of a web surface                      |
 | `hs-panel-view-slot`, `hs-panel-action`, `hs-file-guest`, `hs-changed-show`               | nothing: the window draws no Files, Diff, Terminal or browser tab of its own       |
 | `hs-app-bypass`                                                                           | nothing                                                                            |
+| `hs-tipwrap`, `hs-provider-ask`                                                           | `hs-floating-tip` (`useFloatingTips`); nothing                                     |

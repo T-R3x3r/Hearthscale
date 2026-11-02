@@ -16,11 +16,13 @@ import type { Account, DirectoryDevice } from '../types.ts';
 
 const DIRECTORY_EVERY_MS = 60_000;
 
+/** One computer: its Hearthscale and its Server, where they are partners. */
 interface Computer {
   key: string;
   name: string;
   here: boolean;
-  devices: DirectoryDevice[];
+  platform: DirectoryDevice | null;
+  server: DirectoryDevice | null;
 }
 
 function computers(devices: DirectoryDevice[]): Computer[] {
@@ -30,18 +32,20 @@ function computers(devices: DirectoryDevice[]): Computer[] {
       device.partner !== null && device.partner < device.endpointId
         ? device.partner
         : device.endpointId;
-    const group = groups.get(key) ?? { key, name: device.name, here: false, devices: [] };
+    const group = groups.get(key) ?? {
+      key,
+      name: device.name,
+      here: false,
+      platform: null,
+      server: null,
+    };
     group.here ||= device.self;
-    group.devices.push(device);
+    if (device.kind === 'inference') group.server = device;
+    else group.platform = device;
     groups.set(key, group);
   }
   return [...groups.values()]
-    .map((group) => {
-      const sorted = group.devices.sort(
-        (a, b) => Number(a.kind === 'inference') - Number(b.kind === 'inference'),
-      );
-      return { ...group, name: sorted[0]?.name ?? group.name, devices: sorted };
-    })
+    .map((group) => ({ ...group, name: (group.platform ?? group.server)?.name ?? group.name }))
     .sort((a, b) => Number(b.here) - Number(a.here));
 }
 
@@ -149,28 +153,30 @@ export function AccountPage({ account, onChanged }: { account: Account; onChange
             <Fragment key={computer.key}>
               <SettingsSection>{computer.here ? 'This computer' : computer.name}</SettingsSection>
               <SettingsCard>
-                {computer.devices.map((device) => (
-                  <Fragment key={device.endpointId}>
-                    <InfoRow
-                      title={device.kind === 'inference' ? 'Server' : 'Hearthscale'}
-                      value={
-                        device.kind === 'inference' ? (
-                          <ServerState device={device} />
-                        ) : device.connected ? (
-                          'Connected'
-                        ) : null
-                      }
-                    />
-                    {device.models?.map((model) => (
-                      <ModelLibraryRow
-                        key={model.id}
-                        name={model.label}
-                        mark={<ModelAvatar identity={model.identity} size={24} />}
-                        facts={null}
-                        actions={null}
-                      />
-                    ))}
-                  </Fragment>
+                <InfoRow
+                  title={
+                    computer.platform && computer.server
+                      ? 'Hearthscale and Server'
+                      : computer.server
+                        ? 'Server'
+                        : 'Hearthscale'
+                  }
+                  value={
+                    computer.server ? (
+                      <ServerState device={computer.server} />
+                    ) : computer.platform?.connected ? (
+                      'Connected'
+                    ) : null
+                  }
+                />
+                {computer.server?.models?.map((model) => (
+                  <ModelLibraryRow
+                    key={model.id}
+                    name={model.label}
+                    mark={<ModelAvatar identity={model.identity} size={24} />}
+                    facts={null}
+                    actions={null}
+                  />
                 ))}
               </SettingsCard>
             </Fragment>

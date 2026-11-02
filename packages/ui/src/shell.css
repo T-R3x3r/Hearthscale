@@ -9968,13 +9968,6 @@ a.hs-docs-card:hover {
   font-size: var(--fs-md);
   color: var(--text);
 }
-.hs-provider-ask {
-  position: relative;
-}
-.hs-provider-ask > .hs-tip {
-  top: calc(100% + var(--space) * 1.5);
-  right: 0;
-}
 
 /* ---------------------------------------------------------------------------
  * The usage dashboard: a page on the shell's colour field under a floating
