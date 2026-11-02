@@ -150,7 +150,7 @@ export function Fan({
       </span>
       {notice && <span className="hs-fan-dot" aria-hidden="true" />}
       {items.map((item, i) => {
-        const { hover, tip } = tips(item.id, shown ? item.label : undefined, item.keys);
+        const { hover, tip } = tips(item.id, shown ? item.label : undefined, { chip: item.keys });
         return (
           <span
             key={item.id}

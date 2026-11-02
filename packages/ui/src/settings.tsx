@@ -470,7 +470,7 @@ export function SettingsButton({
     </button>
   );
   return tip ? (
-    <span className="hs-tipwrap" tabIndex={disabled ? 0 : undefined} aria-label={tip} {...hover}>
+    <span tabIndex={disabled ? 0 : undefined} aria-label={tip} {...hover}>
       {button}
       {floating}
     </span>

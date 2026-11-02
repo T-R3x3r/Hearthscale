@@ -21,7 +21,7 @@ export function BarSeries({ label, bars }: BarSeriesProps) {
       <span className="hs-bar-series-top">{top.toLocaleString('en')}</span>
       <span className="hs-bar-series-plot">
         {bars.map((bar) => (
-          <span key={bar.label} className="hs-tipwrap hs-bar-series-bar">
+          <span key={bar.label} className="hs-bar-series-bar">
             <span
               className="hs-bar-series-fill"
               style={{ height: `${top === 0 ? 0 : (bar.value / top) * 100}%` }}

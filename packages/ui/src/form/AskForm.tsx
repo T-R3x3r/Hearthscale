@@ -378,7 +378,7 @@ function RowPress({
 }) {
   const { hover, tip } = useFloatingTips()('press', label);
   return (
-    <span className="hs-tipwrap" {...hover}>
+    <span {...hover}>
       <IconButton aria-label={label} size="sm" onClick={onPress}>
         {children}
       </IconButton>

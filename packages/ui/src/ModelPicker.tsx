@@ -25,7 +25,7 @@ import { ModelAvatar } from './ModelAvatar.js';
 import { ModelMemory } from './ModelFit.js';
 import { percentWords } from './chat/tool-words.js';
 import { CheckGlyph, ChevronDownGlyph, DownloadGlyph, LaptopGlyph } from './shell-icons.js';
-import { MDivider, MItem, MenuSurface, Tip, type MenuAnchor } from './ShellMenu.js';
+import { MDivider, MItem, MenuSurface, useFloatingTips, type MenuAnchor } from './ShellMenu.js';
 import { TextInput } from './TextInput.js';
 
 export interface ModelPickerKind {
@@ -135,6 +135,7 @@ function Picker({
   onDownload: ((card: string) => void) | undefined;
 }) {
   const [query, setQuery] = useState('');
+  const tips = useFloatingTips();
   const byId = useMemo(() => new Map(providers.map((p) => [p.id, p])), [providers]);
   const current = entry.current.card;
   const chosen = current?.id ?? null;
@@ -159,6 +160,7 @@ function Picker({
     const ask = waiting ? null : server;
     const download =
       onDownload && (downloadable(card, provider) || ask !== null) ? onDownload : undefined;
+    const { hover, tip } = tips(card.id, card.reason);
     return (
       <button
         key={card.id}
@@ -169,7 +171,7 @@ function Picker({
         className="hs-picker-row"
         data-state={card.state}
         {...(download && { 'data-download': 'true' })}
-        {...(card.reason && { title: card.reason })}
+        {...hover}
         onClick={() => (ready ? onPick(card.id) : download?.(card.id))}
       >
         <CardMark card={card} size={20} />
@@ -189,6 +191,7 @@ function Picker({
         <span className="hs-picker-row-check">
           {card.id === chosen && <CheckGlyph size={13} />}
         </span>
+        {tip}
       </button>
     );
   };
@@ -229,22 +232,20 @@ function Trigger({
 }) {
   const { current } = entry;
   const name = current.card ? current.card.label : (waiting ?? 'No model');
+  const { hover, tip } = useFloatingTips()('model', open ? undefined : modelKindWords(entry.kind), {
+    sub: current.card ? whereWords(current.card, provider) : current.reason,
+  });
   return (
     <button
       type="button"
-      className={`hs-model-trigger hs-hovbox hs-tipwrap${open ? ' hs-boxsel' : ''}`}
+      className={`hs-model-trigger hs-hovbox${open ? ' hs-boxsel' : ''}`}
       onClick={(e) => onPress(e.currentTarget)}
+      {...hover}
     >
       <CardMark card={current.card} size={16} />
       <span className="hs-model-trigger-name">{name}</span>
       <ChevronDownGlyph size={11} className="hs-model-trigger-chevron" />
-      {!open && (
-        <Tip
-          style={{ top: 'calc(var(--space) * 8)', right: 0 }}
-          title={modelKindWords(entry.kind)}
-          sub={current.card ? whereWords(current.card, provider) : current.reason}
-        />
-      )}
+      {tip}
     </button>
   );
 }

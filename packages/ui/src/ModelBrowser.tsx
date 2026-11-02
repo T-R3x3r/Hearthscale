@@ -18,7 +18,7 @@ import {
   SearchGlyph,
   DocGlyph,
 } from './shell-icons.js';
-import { Tip } from './ShellMenu.js';
+import { useFloatingTips } from './ShellMenu.js';
 
 /** All declared model capabilities, each with its own accessible mark. @category Settings */
 export function ModelCapabilities({
@@ -30,6 +30,7 @@ export function ModelCapabilities({
   size?: number;
   labels?: boolean;
 }) {
+  const tips = useFloatingTips();
   const marks = [
     {
       enabled: capabilities.vision,
@@ -91,13 +92,16 @@ export function ModelCapabilities({
   }
   return marks.length ? (
     <span className={`hs-model-capabilities${labels ? ' hs-model-capabilities-labeled' : ''}`}>
-      {marks.map((mark) => (
-        <span key={mark.title} className="hs-tipwrap hs-model-capability" aria-label={mark.title}>
-          {mark.icon}
-          {labels && <span>{mark.label}</span>}
-          <Tip title={mark.title} />
-        </span>
-      ))}
+      {marks.map((mark) => {
+        const { hover, tip } = tips(mark.title, mark.title);
+        return (
+          <span key={mark.title} className="hs-model-capability" aria-label={mark.title} {...hover}>
+            {mark.icon}
+            {labels && <span>{mark.label}</span>}
+            {tip}
+          </span>
+        );
+      })}
     </span>
   ) : null;
 }

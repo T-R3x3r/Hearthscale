@@ -21,8 +21,8 @@ import {
   SettingsSelect,
   SunGlyph,
   TextInput,
-  Tip,
   TrashGlyph,
+  useFloatingTips,
 } from '@hearthscale/ui';
 import { hex, parseHex, validColourwayName, type Hsl } from '../../../../../shared/colourway.ts';
 import { BUILT_IN, CHAT_SIZE, GLASS, UI_SIZE } from '../../../../../shared/palette.ts';
@@ -228,6 +228,7 @@ export function AppearancePage() {
   const { prefs, theme: worn, light: lightWay, dark: darkWay } = useAppearance();
   const [draft, setDraftState] = useState<Draft | null>(null);
   const [made, setMade] = useState(0);
+  const tips = useFloatingTips();
   useEffect(() => window.hearthscale.onThemesChanged(() => setMade((n) => n + 1)), []);
   // The folders on disk, read when the page opens, after it adds or
   // removes one, and whenever the themes folder changes. A drop-in icon or font folder comes first, then every
@@ -321,20 +322,24 @@ export function AppearancePage() {
     setMade((n) => n + 1);
   };
   /** The remove control a folder under the user's themes folder carries. */
-  const removeCorner = (folder: string, name: string) =>
-    mine.has(folder) ? (
+  const removeCorner = (folder: string, name: string) => {
+    if (!mine.has(folder)) return undefined;
+    const { hover, tip } = tips(folder, `Remove ${name}`);
+    return (
       <span
-        className="hs-hovink hs-inkbad hs-theme-remove hs-tipwrap"
+        className="hs-hovink hs-inkbad hs-theme-remove"
         aria-label={`Remove ${name}`}
         onClick={(e) => {
           e.stopPropagation();
           removeTheme(folder);
         }}
+        {...hover}
       >
         <TrashGlyph size={12} />
-        <Tip style={{ top: 'calc(var(--space) * 5.5)', right: 0 }} title={`Remove ${name}`} />
+        {tip}
       </span>
-    ) : undefined;
+    );
+  };
 
   // The maker is its tile and its card, and the scheme tiles belong with it
   // so a draft can be seen in both schemes; a press anywhere else abandons

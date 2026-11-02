@@ -332,7 +332,7 @@ function Stopped({
             onClick={onRetry}
           />
         )}
-        <span className="hs-tipwrap" {...hover}>
+        <span {...hover}>
           <SettingsButton
             label={sent ? 'Report sent' : 'Send report'}
             icon={sent ? <CheckGlyph size={14} /> : <SendGlyph size={14} />}

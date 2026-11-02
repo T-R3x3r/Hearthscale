@@ -127,8 +127,7 @@
   flex: none;
   color: var(--dim);
 }
-/* A tip that floats free of a trigger: it keeps its box however the
-   trigger's own tip is placed, and keeps the line breaks of what it
+/* A tip that floats free of its mark keeps the line breaks of what it
    quotes, such as the lines of a terminal. A word longer than the box,
    such as a file's path, breaks inside it. The pointer passes through it
    to what lies below, such as the next chip of a row. */
@@ -136,8 +135,6 @@
   pointer-events: none;
 }
 .hs-floating-tip > .hs-tip {
-  position: static;
-  opacity: 1;
   white-space: pre-line;
   overflow-wrap: anywhere;
   width: max-content;
@@ -4724,19 +4721,15 @@ span.hs-chip[data-tone]:hover {
 }
 
 .hs-tooltip {
-  position: absolute;
   display: flex;
   background: var(--plate-menu);
   backdrop-filter: var(--blur-tip);
   -webkit-backdrop-filter: var(--blur-tip);
   white-space: nowrap;
-  pointer-events: none;
-  z-index: 10;
   align-items: center;
   flex-direction: row;
   gap: calc(var(--space) * 2);
   padding: calc(var(--space) * 2) calc(var(--space) * 2.75);
-  transition: opacity var(--dur) var(--ease-out);
 }
 
 .hs-tooltip-title {
@@ -9315,13 +9308,6 @@ a.hs-docs-card:hover {
   gap: calc(var(--space) * 1.25);
   flex: none;
 }
-.hs-model-library-actions .hs-tipwrap {
-  position: relative;
-}
-.hs-model-library-actions .hs-tip {
-  top: calc(100% + var(--space) * 2);
-  right: 0;
-}
 .hs-model-library-actions .hs-model-hover-action {
   opacity: 0;
 }
@@ -9536,21 +9522,11 @@ a.hs-docs-card:hover {
 .hs-model-fit > svg {
   flex: none;
 }
-.hs-model-fit > .hs-tip {
-  left: 0;
-  top: calc(100% + var(--space) * 1.75);
-  width: calc(var(--space) * 87.5);
-  max-width: 100%;
-}
 .hs-model-fit[data-variant='icon'] {
   flex: none;
   margin: 0;
   padding: 0;
   background: none;
-}
-.hs-model-fit:focus-visible .hs-tip {
-  opacity: 1;
-  visibility: visible;
 }
 .hs-server-log {
   max-height: calc(var(--space) * 85);
@@ -9904,15 +9880,10 @@ a.hs-docs-card:hover {
 
 /* The warning mark on the head of an app at Bypass all permissions. */
 .hs-grant-group-bypass {
-  position: relative;
   display: grid;
   place-items: center;
   flex: none;
   color: var(--bad);
-}
-.hs-grant-group-bypass > .hs-tip {
-  top: calc(100% + var(--space) * 1.5);
-  left: 0;
 }
 
 /* Settings: Connectors, Skills, Keybindings, Providers. */
@@ -9952,7 +9923,6 @@ a.hs-docs-card:hover {
   gap: var(--gap-inline);
 }
 .hs-key-binding {
-  position: relative;
   display: inline-flex;
   align-items: center;
   min-height: calc(var(--space) * 5.5);
@@ -9991,7 +9961,6 @@ a.hs-docs-card:hover {
   color: var(--text);
 }
 .hs-key-remove {
-  position: relative;
   display: inline-flex;
 }
 .hs-key-clash {
@@ -10371,6 +10340,21 @@ a.hs-docs-card:hover {
 .hs-bento-body .hs-figure:first-child {
   padding-top: 0;
   border-top: 0;
+}
+
+/* The dashboard's pages run no script, so the tips of a figure and of a
+   bar show on hover where the rules below place them, inside the tile. */
+.hs-figure > .hs-tip,
+.hs-bar-series-bar > .hs-tip {
+  position: absolute;
+  z-index: 10;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity var(--dur) var(--ease-out);
+}
+.hs-figure:hover > .hs-tip,
+.hs-bar-series-bar:hover > .hs-tip {
+  opacity: 1;
 }
 
 /* How a figure is counted, under its tile, in lines as wide as a sentence

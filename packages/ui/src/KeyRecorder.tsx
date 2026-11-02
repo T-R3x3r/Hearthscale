@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Button, IconButton } from './Button.js';
 import { Kbd } from './Kbd.js';
 import { CloseGlyph } from './shell-icons.js';
-import { Tip } from './ShellMenu.js';
+import { useFloatingTips } from './ShellMenu.js';
 
 /** What the recorder reads from a key press: the combination it makes,
  *  or null while only modifiers are down, and the modifiers held, as the
@@ -55,6 +55,9 @@ export function KeyRecorder({
   const [recording, setRecording] = useState(false);
   const [held, setHeld] = useState('');
   const own = useRef<HTMLSpanElement>(null);
+  const tips = useFloatingTips();
+  const change = tips('change', 'Press to change');
+  const remove = tips('remove', 'Remove the shortcut');
   const reading = useRef(read);
   const recorded = useRef(onRecord);
   const ended = useRef(onEnd);
@@ -111,20 +114,21 @@ export function KeyRecorder({
       ) : (
         <button
           type="button"
-          className="hs-key-binding hs-tipwrap"
+          className="hs-key-binding"
           data-set={keys ? 'true' : 'false'}
           disabled={disabled}
           onClick={() => {
             onStart?.();
             setRecording(true);
           }}
+          {...change.hover}
         >
           {keys ? <Kbd>{keys}</Kbd> : 'Not set'}
-          <Tip style={{ top: 'calc(var(--space) * 7)', right: 0 }} title="Press to change" />
+          {change.tip}
         </button>
       )}
       {keys && onRemove && !recording && (
-        <span className="hs-key-remove hs-tipwrap">
+        <span className="hs-key-remove" {...remove.hover}>
           <IconButton
             size="sm"
             aria-label="Remove the shortcut"
@@ -133,7 +137,7 @@ export function KeyRecorder({
           >
             <CloseGlyph size={12} />
           </IconButton>
-          <Tip style={{ top: 'calc(var(--space) * 6.5)', right: 0 }} title="Remove the shortcut" />
+          {remove.tip}
         </span>
       )}
     </span>

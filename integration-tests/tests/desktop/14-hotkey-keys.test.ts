@@ -117,16 +117,19 @@ const keysRow = (page: Page, name: string) =>
     has: page.locator('.hs-setting-title', { hasText: `Keys for ${name}` }),
   });
 
-/** What the recorder shows when it does not record: the keys or Not set,
- *  without the tip the button carries. */
+/** What the recorder shows when it does not record: the keys or Not set. */
 async function shownKeys(row: Locator): Promise<string> {
-  return row.locator('.hs-key-binding').evaluate((button) =>
-    [...button.childNodes]
-      .filter((node) => !(node instanceof Element && node.classList.contains('hs-tip')))
-      .map((node) => node.textContent ?? '')
-      .join('')
-      .trim(),
-  );
+  return (await row.locator('.hs-key-binding').innerText()).trim();
+}
+
+/** The words of the recorder's tip, as it shows them on hover. */
+async function bindingTip(page: Page, row: Locator): Promise<string> {
+  await row.locator('.hs-key-binding').hover();
+  const tip = page.locator('.hs-floating-tip');
+  await visible(page, tip, 'the recorder’s tip');
+  const words = (await tip.innerText()).trim();
+  await page.mouse.move(0, 0);
+  return words;
 }
 
 /** The words of a row's help, as its tip shows them on hover. */
@@ -175,11 +178,7 @@ test('a hotkey declared without keys reads Not set, and is not active until it h
   await visible(page, row, 'the row of the talk hotkey');
   assert.equal(await shownKeys(row), 'Not set');
   assert.equal(await row.locator('.hs-key-binding').getAttribute('data-set'), 'false');
-  assert.equal(
-    await row.locator('.hs-key-binding .hs-tip').textContent(),
-    'Press to change',
-    'the button’s tip names the action',
-  );
+  assert.equal(await bindingTip(page, row), 'Press to change', 'the button’s tip names the action');
   assert.equal((await row.locator('.hs-status').innerText()).trim(), 'Not active');
   assert.equal(await helpOf(page, row), 'Set keys to use this hotkey.');
   assert.equal((await stateOf('dictation', 'talk'))?.keys, undefined);
