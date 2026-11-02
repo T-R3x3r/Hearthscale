@@ -406,7 +406,7 @@ export function UserRow(props: UserRowProps) {
                   source={source.fileIcon}
                   fallback={<DocGlyph size={14} />}
                 />
-                <span className="hs-user-file-name" {...hover}>
+                <span className="hs-user-file-name hs-cut" {...hover}>
                   {f.name}
                   {tip}
                 </span>
@@ -438,7 +438,7 @@ export function UserRow(props: UserRowProps) {
                   source={source.fileIcon}
                   fallback={<DocGlyph size={14} />}
                 />
-                <span className="hs-user-file-name" {...hover}>
+                <span className="hs-user-file-name hs-cut" {...hover}>
                   {baseName(f.path)}
                   {tip}
                 </span>

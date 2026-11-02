@@ -457,7 +457,7 @@
     --tabcard-w: calc(var(--space) * 80);
     --tabcard-dip: 0.82;
     --tab-text-min: calc(var(--space) * 12);
-    --tab-fade: calc(var(--space) * 4);
+    --cut-fade: calc(var(--space) * 4);
     --lane-arrow-w: calc(var(--space) * 5);
     --h-lane-rule: calc(var(--space) * 6);
     --lane-rule-alpha: 0.22;
@@ -1279,6 +1279,22 @@
   @keyframes hsSpin {
     to {
       transform: rotate(360deg);
+    }
+  }
+  /* A label on one line that fades out over its last `--cut-fade` where
+     its box cuts it. Only a cut label overflows its box, and only an
+     overflowing box runs the scroll timeline that draws the fade. */
+  .hs-cut {
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    animation: hsCut linear both;
+    animation-timeline: scroll(self inline);
+  }
+  @keyframes hsCut {
+    from,
+    to {
+      mask-image: linear-gradient(90deg, #000 calc(100% - var(--cut-fade)), transparent);
     }
   }
   @media (prefers-reduced-motion: reduce) {

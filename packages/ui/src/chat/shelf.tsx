@@ -70,14 +70,11 @@ export function selectionBlock(item: Extract<ShelfItem, { kind: 'selection' }>):
 
 const lines = (text: string) => text.split('\n').length;
 
-/** The most a chip of a view's context shows of its words. */
-const CHIP_CHARS = 40;
-
 /** What a chip of a view's context is called: its block's title, else
  *  its words or the kind of its block. */
 function chipLabel(chip: ContextChip): string {
   const { block } = chip;
-  const words =
+  return (
     chip.title ??
     (block.type === 'text' && typeof block.text === 'string'
       ? block.text.replace(/\s+/g, ' ').trim()
@@ -89,8 +86,8 @@ function chipLabel(chip: ContextChip): string {
             ? block.name
             : block.type === 'structured'
               ? 'Data'
-              : 'Content');
-  return words.length > CHIP_CHARS ? `${words.slice(0, CHIP_CHARS - 1)}…` : words;
+              : 'Content')
+  );
 }
 
 /** What a chip of a view's context holds, for its tip: its app, and its
@@ -213,7 +210,7 @@ export function Shelf({
               source={source.fileIcon}
               fallback={<DocGlyph size={14} />}
             />
-            <span className="hs-shelf-file-name">{item.name}</span>
+            <span className="hs-shelf-file-name hs-cut">{item.name}</span>
             {item.size !== undefined && (
               <span className="hs-shelf-file-size">{sizeWords(item.size)}</span>
             )}
@@ -275,7 +272,7 @@ export function Shelf({
                 {...hover}
               >
                 <ContextMark app={chip.app} />
-                {label}
+                <span className="hs-shelf-chip-text hs-cut">{label}</span>
                 <Remove onRemove={() => onRemoveContext(chip.id)} name={label} />
                 {tip}
               </span>
