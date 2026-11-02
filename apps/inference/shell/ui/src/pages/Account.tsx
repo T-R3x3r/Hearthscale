@@ -1,11 +1,4 @@
-/**
- * Account: this Server's link to a Hearthscale account, which it shares
- * with Hearthscale on this computer: signing in or out on either signs in
- * or out both. Linked, the page lists the account's computers, this one
- * first, each with the programs it holds, whether each Server answers over
- * iroh and the models it serves, and whether each Hearthscale is
- * connected to this Server.
- */
+/** The link is shared with Hearthscale on this computer: signing in or out on either does both. */
 import { Fragment, useEffect, useState } from 'react';
 import {
   HearthPulse,
@@ -21,20 +14,15 @@ import {
 import { get, post } from '../daemon.ts';
 import type { Account, DirectoryDevice } from '../types.ts';
 
-/** How often the page asks again, while the window is seen, whether each
- *  Server answers and what it serves. */
 const DIRECTORY_EVERY_MS = 60_000;
 
 interface Computer {
   key: string;
   name: string;
   here: boolean;
-  /** Hearthscale first, then the Server. */
   devices: DirectoryDevice[];
 }
 
-/** The devices grouped by computer, this Server's first: a computer is
- *  a pair of partners, or a device with no partner alone. */
 function computers(devices: DirectoryDevice[]): Computer[] {
   const groups = new Map<string, Computer>();
   for (const device of devices) {
@@ -57,8 +45,6 @@ function computers(devices: DirectoryDevice[]): Computer[] {
     .sort((a, b) => Number(b.here) - Number(a.here));
 }
 
-/** Whether a Server answers, with a tip where it serves no models or its
- *  models could not be read. */
 function ServerState({ device }: { device: DirectoryDevice }) {
   const { hover, tip } = useFloatingTips()(
     device.endpointId,
@@ -85,8 +71,7 @@ export function AccountPage({ account, onChanged }: { account: Account; onChange
       setDevices(null);
       return;
     }
-    // The page opens on the directory read now; each later read takes the
-    // directory as the Server last read it and asks only the Servers again.
+    // `kept=1` reuses the Server's last directory and asks only the Servers again.
     const read = (path: string) =>
       void get<{ devices: DirectoryDevice[] }>(path)
         .then((r) => setDevices(r.devices))

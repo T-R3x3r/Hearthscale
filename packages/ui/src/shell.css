@@ -127,10 +127,6 @@
   flex: none;
   color: var(--dim);
 }
-/* A tip that floats free of its mark keeps the line breaks of what it
-   quotes, such as the lines of a terminal. A word longer than the box,
-   such as a file's path, breaks inside it. The pointer passes through it
-   to what lies below, such as the next chip of a row. */
 .hs-floating-tip {
   pointer-events: none;
 }
@@ -9875,9 +9871,7 @@ a.hs-docs-card:hover {
   width: calc(var(--space) * 70);
 }
 
-/* A model picker as a row's value takes at most half the row, and its
-   trigger shrinks there, so a long model name never pushes the row's
-   title aside. */
+/* Keeps a long model name from pushing the row's title aside. */
 .hs-info-row > .hs-setting-value:has(> .hs-model-picker) {
   display: flex;
   flex: 0 1 auto;
@@ -9959,9 +9953,6 @@ a.hs-docs-card:hover {
   color: var(--warn);
 }
 
-/* A provider's name behind its mark, a computer on the network the page
-   offers to add, and the ask of a Server that has not let this computer
-   in, whose tip says where to allow it. */
 .hs-provider-title {
   display: flex;
   align-items: center;
@@ -10342,8 +10333,7 @@ a.hs-docs-card:hover {
   border-top: 0;
 }
 
-/* The dashboard's pages run no script, so the tips of a figure and of a
-   bar show on hover where the rules below place them, inside the tile. */
+/* The dashboard's pages run no script, so these tips show by CSS hover. */
 .hs-figure > .hs-tip,
 .hs-bar-series-bar > .hs-tip {
   position: absolute;

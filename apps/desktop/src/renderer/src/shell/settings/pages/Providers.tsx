@@ -1,14 +1,4 @@
-/**
- * Providers: every place model cards come from, the keys that reach them,
- * and the card each kind of work runs on. Read-write for what the person
- * brought, a cloud endpoint, a runtime they installed, a Server they added
- * by hand; the Servers of their account show as the account lists them;
- * read-only about this device's own Server, whose models,
- * loads and quantisations belong to the Server's own window, which a
- * model's row opens at that model. Every fact comes from the daemon; a
- * change is one call on the client and the page redraws on
- * `provider.changed`.
- */
+/** This device's own Server is read-only here: its models and loads belong to the Server's window. */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   isAuxiliaryRole,
@@ -133,16 +123,12 @@ function marked(p: ProviderSummary, label: string = p.label): ReactNode {
   );
 }
 
-/** What one row states: its status, and while it answers, how many of its
- *  models are on its computer and run there. */
 function value(provider: ProviderSummary, cards: ModelCard[]): string {
   if (provider.status !== 'ready') return STATUS_WORDS[provider.status];
   const count = cards.filter((c) => c.provider === provider.id && c.state === 'ready').length;
   return `${STATUS_WORDS.ready}, ${plural(count, 'model')}`;
 }
 
-/** What a Server on another computer states: whether it let this computer
- *  in, whether it answers, and else its value. */
 function computerValue(provider: ProviderSummary, cards: ModelCard[]): string {
   if (provider.status === 'unauthenticated') return 'Not approved';
   if (provider.status === 'unreachable') return 'Offline';
@@ -298,12 +284,7 @@ export function ProvidersPage() {
   const serverHere =
     server?.kind === 'running' || server?.kind === 'attached' || server?.kind === 'older';
 
-  // The Servers this computer's network names, read while the control is
-  // open and never cached. The Servers of the account are providers of
-  // their own, so the list leaves out every computer a record already
-  // names, this device's own Server included.
   const [offering, setOffering] = useState(false);
-  /** Null until the first read of the open control answers. */
   const [nearby, setNearby] = useState<RemoteServer[] | null>(null);
   /** Why the Servers nearby are not listed. */
   const [unheard, setUnheard] = useState<string | null>(null);

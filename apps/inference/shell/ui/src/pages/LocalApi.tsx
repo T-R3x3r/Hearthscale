@@ -25,7 +25,6 @@ export function LocalApiPage({
   host: Host;
   surfaces: SurfaceRow[];
   knocks: Knock[];
-  /** Whether this Server is linked to an account. */
   linked: boolean;
   settings: DaemonSettings;
   onChanged: () => void;

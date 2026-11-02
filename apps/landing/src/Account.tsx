@@ -47,16 +47,13 @@ interface Passkey {
   name: string | null;
   createdAt: string;
 }
-/** One computer of the account: its one or two linked programs. */
 interface Computer {
   devices: { endpointId: string; kind: 'platform' | 'inference'; name: string }[];
 }
 
-/** The name a computer shows under: its Hearthscale's, else its Server's. */
 const computerName = (computer: Computer) =>
   (computer.devices.find((d) => d.kind === 'platform') ?? computer.devices[0])?.name ?? '';
 
-/** What a computer runs, in words. */
 const computerPrograms = (computer: Computer) => {
   const kinds = new Set(computer.devices.map((d) => d.kind));
   return kinds.size === 2

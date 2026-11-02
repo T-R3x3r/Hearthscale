@@ -1,10 +1,3 @@
-/**
- * The requests of computers off the account that ask to use this Server's
- * models: a card for each waiting one, which the window opens at in front
- * when a request comes, and the list of waiting and refused ones on the
- * API & access page, where a missed request is answered later. Allow
- * writes the standing grant, Deny records the refusal.
- */
 import { useState } from 'react';
 import {
   ListRow,
@@ -20,8 +13,6 @@ import {
 import { post } from './daemon.ts';
 import type { Knock } from './types.ts';
 
-/** The answers to requests, one at a time, with the words of one that
- *  failed. */
 function useAnswer(onChanged: () => void) {
   const [pending, setPending] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -40,8 +31,6 @@ function useAnswer(onChanged: () => void) {
   return { pending, failure, answer };
 }
 
-/** One request: the name the computer gave when it asked, where it gave
- *  one, beside its short key, with `tip` on hover, and its answers. */
 function RequestRow({
   knock,
   tip,
@@ -83,8 +72,6 @@ function RequestRow({
   );
 }
 
-/** A card for each waiting request, which says, where this Server is
- *  linked, that the computer is not on its account. */
 export function RequestCards({
   knocks,
   linked,
@@ -116,8 +103,6 @@ export function RequestCards({
   );
 }
 
-/** The waiting and the refused requests; where this Server is linked, the
- *  tip of each waiting one says its computer is not on the account. */
 export function RequestList({
   knocks,
   linked,

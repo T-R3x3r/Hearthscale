@@ -97,8 +97,7 @@ export function App() {
   const [surfaces, setSurfaces] = useState<SurfaceRow[]>([]);
   const [account, setAccount] = useState<Account>({ linked: false, linking: null });
   const [knocks, setKnocks] = useState<Knock[]>([]);
-  /** How many times the window was sent to the cards of the waiting
-   *  requests since they last closed. */
+  /** Times the window was sent to the request cards since they last closed. */
   const [asking, setAsking] = useState(0);
   const [engines, setEngines] = useState<EngineSet>({
     engines: [],
@@ -169,9 +168,7 @@ export function App() {
   const canStart = server.phase === 'stopped' || server.phase === 'failed';
   const asked = asking > 0 && !stopped && knocks.some((knock) => knock.approved === undefined);
   const cardsShown = useRef(false);
-  // The window stays above other windows only while the request cards show.
-  // Once every card is answered the count resets, so a later request shows
-  // cards only when the shell raises the window again.
+  // The reset makes a later request show cards only when the shell raises the window again.
   useEffect(() => {
     void keepOnTop(asked);
     if (asked) cardsShown.current = true;

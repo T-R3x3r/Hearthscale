@@ -1,12 +1,4 @@
-/**
- * Surfaces: who uses this engine. The Hearthscale app on this computer,
- * every device that holds a standing grant, with the revoke that ends it,
- * and every device of the account connected now, which needs no grant —
- * each with the models it is holding right now, an account device's in
- * the tip of its name — then the requests of computers that wait or were
- * refused. External runtimes are not here:
- * they are the client's, on its Providers page.
- */
+/** An account device needs no grant. External runtimes belong to the client's Providers page. */
 import { useState } from 'react';
 import {
   InfoRow,

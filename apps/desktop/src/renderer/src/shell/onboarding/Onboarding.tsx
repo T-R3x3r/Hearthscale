@@ -536,8 +536,6 @@ export function ClientOnboarding({
     };
   }, [linked]);
 
-  // A link approved in a browser, or one this computer's Server brings,
-  // reaches the card as the platform's event.
   usePlatformEvent(['account.changed'], readAccount);
   const linking = account?.linking ?? null;
 

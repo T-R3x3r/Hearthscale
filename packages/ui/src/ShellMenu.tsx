@@ -379,9 +379,7 @@ export function MSection({ children }: { children: ReactNode }) {
   return <div className="hs-menu-section">{children}</div>;
 }
 
-/** The box of a hover tip. `useFloatingTips` floats it beside its mark;
- *  the dashboard's pages, which run no script, place it with their own
- *  rules. @category Overlays */
+/** The dashboard's pages run no script and place it by CSS. @category Overlays */
 export function Tip({
   title,
   sub,
@@ -400,11 +398,6 @@ export function Tip({
   );
 }
 
-/** A tip floated from its mark into the popup root: under it and from its
- *  left edge where there is room, or beside it on its right, or over it,
- *  else on the other side, shifted along that side so the whole tip stays
- *  inside the window, or inside the view's frame for a tip in a view, and
- *  never cut by the box the mark sits in. */
 function FloatingTip({
   anchor,
   text,
@@ -453,25 +446,16 @@ function FloatingTip({
 /** Where a floating tip sits against its mark. */
 type TipPlacement = 'bottom-start' | 'bottom' | 'top' | 'right';
 
-/** What a tip shows under or beside its text. */
 interface TipMore {
-  /** A line under the text that says more of it. */
   sub?: string | undefined;
-  /** The keys bound to what the mark does. */
   chip?: string | undefined;
 }
 
-/** The hover wiring of a `FloatingTip` for the marks of one component,
- *  a list of them included. `tips(key, text, { sub, chip })` names one
- *  mark: spread its `hover` on the mark and render its `tip` inside it, so
- *  the tip goes with the mark. A mark with no text shows no tip.
- *  @category Overlays */
+/** Spread `hover` on the mark and render `tip` inside it. @category Overlays */
 export function useFloatingTips(placement?: TipPlacement) {
   const [shown, setShown] = useState<{ key: string; anchor: HTMLElement } | null>(null);
   const [hide] = useState(() => () => setShown(null));
   return (key: string, text: string | undefined, more?: TipMore) => ({
-    // A press closes the tip until the pointer leaves, so no tip stays
-    // under a menu its element opens; only keyboard focus opens it again.
     hover: {
       onMouseEnter: (e: ReactMouseEvent<HTMLElement>) => setShown({ key, anchor: e.currentTarget }),
       onFocus: (e: FocusEvent<HTMLElement>) => {

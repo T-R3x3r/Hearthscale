@@ -1,17 +1,3 @@
-/**
- * The account in a tab: the account this computer is signed in to and the
- * computers on it, from the platform's link to the account service, each
- * with whether it is online and, in its tip, the programs it holds and,
- * while it is online, how many models its Server serves here. Only this
- * computer and a computer whose Server is a provider here have an online
- * state: this computer is online, and another one is while this computer
- * reaches its Server. A computer is a device with its partner, the other
- * program of the same computer, or a device that has none. The sign-in and the approval of the link happen
- * in the system browser, and so does what only the site offers. The page
- * reads the state again each time its tab comes to the front, and while it
- * is in front, the link and the directory each time they move, and the
- * models each time a provider moves.
- */
 import { useCallback, useEffect, useState } from 'react';
 import type {
   AccountDevice,
@@ -46,16 +32,12 @@ const KIND_WORDS: Record<AccountDevice['kind'], string> = {
   inference: 'Server',
 };
 
-/** One computer on the account: its devices, and whether it is this one. */
 interface Computer {
   key: string;
   devices: AccountDevice[];
   here: boolean;
 }
 
-/** The account's devices by computer, this computer first: a device and
- *  its partner are one computer, and a device with no partner stands
- *  alone. */
 function computersOf(directory: AccountDirectory): Computer[] {
   const groups = new Map<string, AccountDevice[]>();
   for (const device of directory.devices) {
@@ -74,8 +56,6 @@ function computersOf(directory: AccountDirectory): Computer[] {
     .sort((a, b) => Number(b.here) - Number(a.here));
 }
 
-/** The provider of a computer's Server here: this computer's own Server,
- *  or the provider that dials the computer's Server. */
 function serverHere(computer: Computer, models: ModelsAnswer | null): ProviderSummary | null {
   const servers = computer.devices
     .filter((d) => d.kind === 'inference')
@@ -90,9 +70,6 @@ function serverHere(computer: Computer, models: ModelsAnswer | null): ProviderSu
   );
 }
 
-/** Whether a computer is online: this computer is, and another one is
- *  while its Server here is ready and is not while that Server does not
- *  answer; null where nothing here says. */
 function onlineOf(computer: Computer, server: ProviderSummary | null): boolean | null {
   if (computer.here) return true;
   if (server?.status === 'ready') return true;
@@ -100,8 +77,6 @@ function onlineOf(computer: Computer, server: ProviderSummary | null): boolean |
   return null;
 }
 
-/** What a computer's tip says: this computer, the programs it holds, and
- *  while it is online, the models its Server serves here. */
 function computerWords(
   computer: Computer,
   server: ProviderSummary | null,
@@ -120,7 +95,6 @@ function computerWords(
   ].join(', ');
 }
 
-/** The name a computer shows under: its Hearthscale's, else its Server's. */
 function computerName(computer: Computer): string {
   return (computer.devices.find((d) => d.kind === 'platform') ?? computer.devices[0])?.name ?? '';
 }

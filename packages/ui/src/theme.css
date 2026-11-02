@@ -1281,9 +1281,7 @@
       transform: rotate(360deg);
     }
   }
-  /* A label on one line that fades out over its last `--cut-fade` where
-     its box cuts it. Only a cut label overflows its box, and only an
-     overflowing box runs the scroll timeline that draws the fade. */
+  /* A scroll timeline runs only on an overflowing box, so only a cut label fades. */
   .hs-cut {
     min-width: 0;
     overflow: hidden;

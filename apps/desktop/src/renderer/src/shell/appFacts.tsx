@@ -19,8 +19,6 @@ export function AppStateRow({ app }: { app: AppRecord }) {
   return <FactRow label="State" value={<StatusWord tone={tone}>{words}</StatusWord>} />;
 }
 
-/** The app's consent facts in words, then the packages it works with: the
- *  access it has once enabled. */
 export function AppConsentRow({ app, nameOf }: { app: AppRecord; nameOf: (id: string) => string }) {
   const { recommends = [], ...unrecommended } = app.manifest;
   const lines = [

@@ -543,8 +543,6 @@ export function ModelSettingsPage({
   );
   const effectiveDraftModel = settings?.load?.draftModel ?? document?.catalog.load?.draftModel;
   const loras = settings?.load?.loras ?? document?.catalog.load?.loras ?? [];
-  /** The weight a LoRA adapter's row shows, empty where the model loads
-   *  without it, and the change of it. */
   const loraWeight = (id: string) => loras.find((lora) => lora.adapter === id)?.weight ?? 1;
   const setLora = (id: string, weight: number | undefined) => {
     const next =

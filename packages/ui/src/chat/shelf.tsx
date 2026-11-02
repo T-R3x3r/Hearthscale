@@ -70,9 +70,7 @@ export function selectionBlock(item: Extract<ShelfItem, { kind: 'selection' }>):
 
 const lines = (text: string) => text.split('\n').length;
 
-/** What a chip of a view's context is called: its block's title, else
- *  its first words or the kind of its block. The words stop well past
- *  what a chip shows, so a long block never lays out in full. */
+/** The slice keeps a long block from laying out in full. */
 function chipLabel(chip: ContextChip): string {
   const { block } = chip;
   return (

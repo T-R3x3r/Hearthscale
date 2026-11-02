@@ -44,28 +44,24 @@ export interface LibraryFiles {
   linkedIds: string[];
 }
 
-/** One device of the account, as `GET /local/directory` lists it. */
 export interface DirectoryDevice {
   endpointId: string;
   kind: 'platform' | 'inference';
   name: string;
   self: boolean;
-  /** The endpoint id of the other program of the device's computer, where
-   *  the two are partners on the account. */
+  /** The other program on the same computer. */
   partner: string | null;
-  /** On a Server, whether it answered its models over iroh. */
+  /** Servers only. */
   online?: boolean;
-  /** On Hearthscale, whether it is connected to this Server now. */
+  /** Hearthscale only. */
   connected?: boolean;
-  /** On a Server, the models it serves; null where it did not answer. */
+  /** Servers only; null where it did not answer. */
   models?: { id: string; label: string; identity: ModelIdentity }[] | null;
 }
 
-/** A computer that dialled this Server with no allowance, as
- *  `GET /local/knocks` lists it. */
+/** A computer that dialled this Server with no grant. */
 export interface Knock {
   endpointId: string;
-  /** The name the computer gave itself when it last asked again. */
   name?: string;
   firstSeen: number;
   lastSeen: number;
@@ -205,7 +201,7 @@ export interface SurfaceRow {
   kind: 'platform' | 'peer' | 'account';
   /** `loopback` for the platform on this machine, an endpoint id for a peer. */
   id: string;
-  /** An account peer's name on the account. */
+  /** Account peers only. */
   name?: string;
   connected: boolean;
   since: number | null;
@@ -304,7 +300,6 @@ export function params(count: number): string {
   return `${(count / 1e6).toFixed(0)}M parameters`;
 }
 
-/** The installed models an adapter fits, by the names the person sees. */
 export function fitsWords(fits: string[] | undefined, models: CatalogModel[]): string {
   if (!fits?.length) return 'No installed model';
   return fits.map((id) => models.find((model) => model.id === id)?.label ?? id).join(', ');

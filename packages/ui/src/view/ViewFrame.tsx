@@ -218,7 +218,6 @@ export interface ViewSource {
   openLink(url: string, from: string): void;
   /** Opens Settings at the page of the view's app. */
   openSettings(app: string): void;
-  /** Opens the Server's window at Explore, at the models of `task`. */
   openExplore(task: DiscoverTask): void;
   /** The address a model's publisher picture loads from, followed by the
    *  Server's id, `/` and the publisher. */
