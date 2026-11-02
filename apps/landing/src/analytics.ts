@@ -29,12 +29,14 @@ let loading: Promise<PostHog> | null = null;
  *  as an objection. PostHog's own `respect_dnt` does not act in its
  *  cookieless mode. */
 export function startAnalytics(): void {
-  if (navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true) return;
+  if (loading || navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true) return;
   loading = load();
 }
 
-/** Sends one of the named events once PostHog has loaded. */
+/** Sends one of the named events once PostHog has loaded, starting it if
+ *  the page has not yet: a press can come before the browser is idle. */
 export function track<E extends keyof NamedEvents>(event: E, properties: NamedEvents[E]): void {
+  startAnalytics();
   void loading?.then((posthog) => posthog.capture(event, properties));
 }
 
