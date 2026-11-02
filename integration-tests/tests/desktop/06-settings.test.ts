@@ -98,11 +98,11 @@ test('Providers lists every provider the daemon holds, with its status and model
     await visible(page, row, `the row of ${p.label}`);
     const title = (await row.locator('.hs-setting-title').innerText()).trim();
     assert.equal(title, p.kind === 'hearthd' && !p.remote ? 'This device' : p.label);
-    const count = cards.filter((c) => c.provider === p.id).length;
+    const count = cards.filter((c) => c.provider === p.id && c.state === 'ready').length;
     const value =
-      p.status === 'stopped'
-        ? STATUS_WORDS.stopped
-        : `${STATUS_WORDS[p.status]}, ${count} model${count === 1 ? '' : 's'}`;
+      p.status === 'ready'
+        ? `${STATUS_WORDS.ready}, ${count} model${count === 1 ? '' : 's'}`
+        : STATUS_WORDS[p.status];
     assert.equal((await row.locator('.hs-setting-value').innerText()).trim(), value, p.label);
   }
 });
