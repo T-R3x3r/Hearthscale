@@ -464,7 +464,7 @@ export function HubDownloads({
                   .filter(Boolean)
                   .join(', '),
                 sub: candidate.path,
-                trailing: (
+                trailing: !isAuxiliaryRole(candidate.role) && (
                   <ModelFit
                     {...fitAssets(candidate, projector, companions)}
                     memoryMib={host.memoryMib}
@@ -596,12 +596,14 @@ export function HubDownloads({
                 }
               />
             ))}
-          <ModelFit
-            {...fitAssets(selected, projector, companions)}
-            memoryMib={host.memoryMib}
-            devices={host.devices}
-            acceleratorRequired={selected.engine === 'diffusers'}
-          />
+          {!isAuxiliaryRole(selected.role) && (
+            <ModelFit
+              {...fitAssets(selected, projector, companions)}
+              memoryMib={host.memoryMib}
+              devices={host.devices}
+              acceleratorRequired={selected.engine === 'diffusers'}
+            />
+          )}
           <ModelDetails
             variant="compact"
             facts={[
