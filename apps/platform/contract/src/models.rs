@@ -26,8 +26,7 @@ pub const RERANK: &str = "rerank";
 /// The kind of a card that writes down speech, as a dictation and a
 /// stream hear it.
 pub const TRANSCRIPTION: &str = "transcription";
-/// The kind of a card that changes how the models it fits draw or write:
-/// a LoRA adapter, which a job of a model it fits names in its input.
+/// The kind of a LoRA adapter's card; a job of a model it fits names it.
 pub const ADAPTER: &str = "adapter";
 
 /// The word of the role whose card the core's own work runs on, beside
@@ -151,11 +150,9 @@ pub struct ModelCard {
     /// How much of a downloading card's model has arrived, where its
     /// Server reports it.
     pub progress: Option<DownloadProgressBytes>,
-    /// For an adapter, the cards of the models it fits, where its Server
-    /// states them.
+    /// For an adapter whose Server states them, the cards of the models it fits.
     pub fits: Option<Vec<String>>,
-    /// For an adapter, the words a prompt holds to bring out what it
-    /// learned, where its Server states them.
+    /// For an adapter whose Server states them, its prompt trigger words.
     pub triggers: Option<Vec<String>>,
 }
 
@@ -206,8 +203,7 @@ pub struct ProviderSummary {
     pub tools: Option<bool>,
     pub vision: Option<bool>,
     pub remote: Option<RemoteServer>,
-    /// Whether the provider is a Server of the account this computer is
-    /// linked to, which comes and goes with its device on the account.
+    /// A Server of the linked account, kept only while it is on the account.
     pub account: bool,
     /// This machine's own Server reports its iroh endpoint id.
     pub endpoint_id: Option<String>,
@@ -543,14 +539,8 @@ pub struct ModelServer {
     pub message: Option<String>,
 }
 
-/// The kinds of model an app's Discover search lists, each a task word of
-/// the inference contract's `HubTask` whose models answer an app's
-/// requests: chat models in GGUF, one word for each kind of media and
-/// vector model a runtime of the Server installs from Hugging Face, the
-/// LoRA adapters a job names, and every format a runtime of the Server
-/// reads. Draft weights, which load only beside another model, are none of
-/// them, and an upscaler, which the Server takes from its catalogue alone,
-/// has no word.
+/// The kinds of model an app's Discover search lists, each a `HubTask` word
+/// of the inference contract. Draft weights and upscalers have none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum DiscoverTask {

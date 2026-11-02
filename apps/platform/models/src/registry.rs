@@ -4,8 +4,7 @@
 //! and one streaming completion on a card. This device's Server is derived
 //! at every start and cannot be removed; a paired Server is a record
 //! dialled over iroh by its endpoint id, and a Server of the linked account
-//! is one that comes and goes with the account's directory; Ollama and LM
-//! Studio are found on
+//! follows the account's directory; Ollama and LM Studio are found on
 //! their ports; an OpenAI-compatible endpoint is a record the person wrote.
 //! The daemon starts with every provider down and serves through an
 //! unreachable one: sessions stay readable and a turn refuses in words.
@@ -210,8 +209,8 @@ const NOT_APPROVED: &str = "not_approved";
 /// dialled again, while its row stays unreachable.
 const REDIAL: Duration = Duration::from_secs(30);
 
-/// How long a Server of the account that has not let this computer in is
-/// dialled again every `REDIAL`; after that, every `REFUSED_REDIAL`.
+/// How long a refusing Server of the account is dialled every `REDIAL`
+/// before it drops to every `REFUSED_REDIAL`.
 const REFUSED_QUICKLY: Duration = Duration::from_secs(120);
 const REFUSED_REDIAL: Duration = Duration::from_secs(600);
 
@@ -220,15 +219,12 @@ const REFUSED_REDIAL: Duration = Duration::from_secs(600);
 /// can take most of a minute.
 const SERVER_START: Duration = Duration::from_secs(120);
 
-/// How long an ask of a paired Server waits for the Server to close the
-/// connection once it raised the request.
+/// How long a knock waits for the Server to close the connection.
 const ASKED: Duration = Duration::from_secs(5);
 
-/// How long a call of this computer's Server's local plane may take where
-/// the Server waits on the account service before it answers.
+/// The local-plane deadline of a call that waits on the account service.
 const ACCOUNT_DEADLINE: Duration = Duration::from_secs(20);
 
-/// This computer's own Server, as a refusal of its local plane names it.
 const LOCAL_SERVER: &str = "This computer\u{2019}s Server";
 
 /// Hands one event to the event stream.
@@ -311,12 +307,10 @@ struct Record {
     tools: Option<bool>,
     vision: Option<bool>,
     remote: Option<RemoteServer>,
-    /// True for a paired Server that is a device of the linked account,
-    /// which the account's directory adds and removes.
+    /// A paired Server that is a device of the linked account.
     account: bool,
-    /// True for a paired Server the account's directory added, which leaves
-    /// this computer when it leaves the account; a Server the person added
-    /// stays as theirs.
+    /// Added by the account's directory, so it leaves with the account; one
+    /// the person added stays.
     from_account: bool,
 }
 
@@ -433,7 +427,6 @@ impl ProvidersFile {
         self.overrides.get(id).and_then(Value::as_object)
     }
 
-    /// The stored record of a provider the file keeps.
     fn stored_mut(&mut self, id: &str) -> Option<&mut Map<String, Value>> {
         self.providers
             .iter_mut()
@@ -460,8 +453,6 @@ struct State {
     dial: Option<Arc<Dial>>,
     /// Whether a dial of a paired Server that did not answer waits to run.
     redialing: bool,
-    /// Since when a paired Server has refused this computer without a
-    /// pause.
     refused_since: Option<Instant>,
     endpoint_id: Option<String>,
     /// The id a Server named in its last greeting.
@@ -602,16 +593,11 @@ impl State {
         self.checked_at = now();
     }
 
-    /// Whether a paired Server's row waits to be dialled again: it did not
-    /// answer, or it is a Server of the account that has not let this
-    /// computer in yet.
     fn awaits_redial(&self) -> bool {
         self.status == ProviderStatus::Unreachable
             || (self.record.account && self.status == ProviderStatus::Unauthenticated)
     }
 
-    /// How long the row waits before its next dial: a Server of the account
-    /// that has refused this computer for a while waits longer.
     fn redial_wait(&self) -> Duration {
         let refused_long = self.status == ProviderStatus::Unauthenticated
             && self
@@ -1004,10 +990,7 @@ impl Inner {
             .collect()
     }
 
-    /// The kinds the catalogue's answer names a choice of, each once: chat,
-    /// every kind a card answers on but an adapter's, which a job names
-    /// rather than a choice, and every kind a role names, a person gave an
-    /// app a card of, or an enabled app's agent or manifest needs.
+    /// An adapter is no choice: a job names it.
     fn kinds(&self, enabled: &[EnabledApp]) -> Vec<String> {
         let mut kinds: IndexSet<String> = IndexSet::from([CHAT.to_string()]);
         kinds.extend(
@@ -1452,8 +1435,6 @@ impl Registry {
         }
     }
 
-    /// The one dialer of this computer's iroh key, which every dial of a
-    /// Server on another computer leaves from.
     fn dialer(&self) -> Result<Arc<Dialer>, String> {
         let mut held = self.dialer.lock().unwrap_or_else(|e| e.into_inner());
         if let Some(dialer) = held.as_ref() {
@@ -2535,8 +2516,7 @@ impl Registry {
 
     /// Removes a record the person created and the key that went with it.
     /// A derived record is refused: the next start would derive it again;
-    /// so is a Server of the account, which leaves with its device on the
-    /// account.
+    /// so is a Server of the account, which leaves only with its device.
     pub async fn remove(&self, id: &str) -> Result<(), Error> {
         {
             let inner = self.lock();
@@ -2561,8 +2541,6 @@ impl Registry {
         self.drop_record(id)
     }
 
-    /// Takes a stored record off this computer: its link and dial, its
-    /// place in the file, the roles and app cards that name it, and its key.
     fn drop_record(&self, id: &str) -> Result<(), Error> {
         let dial = {
             let mut inner = self.lock();
@@ -2607,7 +2585,6 @@ impl Registry {
         self.lock().states.get(id).map(State::wire)
     }
 
-    /// The endpoint ids of the paired Servers of the linked account.
     pub fn account_endpoints(&self) -> Vec<String> {
         self.lock()
             .states
@@ -2617,11 +2594,8 @@ impl Registry {
             .collect()
     }
 
-    /// Makes the `listed` Servers of the linked account its providers: each
-    /// becomes a paired Server of the account, a record the person added
-    /// for it included. A Server of the account whose endpoint id is in
-    /// `gone` leaves the account: a record the directory added leaves this
-    /// computer, and one the person added stays as theirs.
+    /// A `gone` Server the directory added leaves this computer; one the
+    /// person added stays as theirs.
     pub async fn account_servers(
         &self,
         listed: &[RemoteServer],
@@ -2717,9 +2691,7 @@ impl Registry {
                 Error::Refused(words) | Error::Failed(words) => words,
             })?;
         }
-        // A Server that joined and serves this computer keeps its
-        // connection, and so does one the person added that left; the others
-        // that joined dial again, now as devices of the account.
+        // A joined Server that already serves keeps its connection.
         for id in left.iter().chain(&joined) {
             self.changed(id);
         }
@@ -2734,10 +2706,6 @@ impl Registry {
         Ok(())
     }
 
-    /// Asks a paired Server that has not let this computer in to raise its
-    /// request again under this computer's name, on the knock protocol,
-    /// signed with the key every dial of this computer uses; the reason in
-    /// words when it is not reached.
     pub async fn ask(&self, id: &str) -> Result<(), Error> {
         let remote = {
             let inner = self.lock();
@@ -2770,9 +2738,6 @@ impl Registry {
         Ok(())
     }
 
-    /// The link to an account of the Server on this computer's loopback
-    /// port, from its local plane, with its signature over `challenge`; the
-    /// reason in words while it does not answer.
     pub async fn server_account(&self, challenge: &str) -> Result<ServerAccount, String> {
         let path = format!("/local/account?challenge={challenge}");
         let answered = self.local_asked(Call::get(&path), REACH_DEADLINE).await?;
@@ -2780,9 +2745,6 @@ impl Registry {
             .map_err(|e| format!("{LOCAL_SERVER} answered an account that does not read: {e}"))
     }
 
-    /// Starts a link of this computer's own Server that opens no browser
-    /// and waits for its partner, the program of `partner`'s endpoint id,
-    /// to approve it; answers its link id.
     pub async fn server_link_companion(&self, partner: &str) -> Result<String, String> {
         let body = json!({ "partner": partner });
         let answered = self
@@ -2798,16 +2760,12 @@ impl Registry {
             .ok_or_else(|| format!("{LOCAL_SERVER} answered no link id"))
     }
 
-    /// Ends the link of this computer's own Server that waits for its
-    /// partner's approval.
     pub async fn server_end_companion(&self) -> Result<(), String> {
         self.local_asked(Call::delete("/local/link/companion"), REACH_DEADLINE)
             .await
             .map(|_| ())
     }
 
-    /// Has this computer's own Server, linked, approve the waiting link of
-    /// the program of `endpoint_id`.
     pub async fn server_approve(&self, link_id: &str, endpoint_id: &str) -> Result<(), String> {
         let body = json!({ "linkId": link_id, "endpointId": endpoint_id });
         self.local_asked(
@@ -2818,15 +2776,12 @@ impl Registry {
         .map(|_| ())
     }
 
-    /// Unlinks this computer's own Server from its account.
     pub async fn server_unlink(&self) -> Result<(), String> {
         self.local_asked(Call::post("/local/unlink", None), ACCOUNT_DEADLINE)
             .await
             .map(|_| ())
     }
 
-    /// One request of this computer's own Server's local plane, answered
-    /// within `deadline`.
     async fn local_asked(&self, call: Call<'_>, deadline: Duration) -> Result<Value, String> {
         let endpoint = self.local()?;
         asked(&endpoint, call.deadline(deadline), LOCAL_SERVER).await
@@ -3570,8 +3525,7 @@ impl Registry {
     /// Dials a paired Server again after a wait while its row says it did
     /// not answer, as after its computer restarts or its Server updates;
     /// one that has not approved this computer waits for Check again,
-    /// unless it is a Server of the account, which lets this computer in
-    /// once it reads this computer on the account's directory.
+    /// unless it is a Server of the account, which may let it in later.
     fn redial(&self, id: &str, serial: u64) {
         let wait = self.with_state(id, serial, |s| {
             let waits = s.record.remote.is_some() && s.awaits_redial() && !s.redialing;

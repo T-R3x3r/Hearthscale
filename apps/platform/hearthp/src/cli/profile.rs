@@ -31,8 +31,8 @@ use crate::discovery::describe_holder;
 /// What a backup leaves out of the data root, by name: the daemon's
 /// discovery file and lock, its logs, the programs and processes it ran,
 /// the Marketplace's staging, the pairings and the switch that lets paired
-/// computers control this one, the last reading of this computer's two
-/// account links, the room memberships and the inbound
+/// computers control this one, the companion reading, the room memberships
+/// and the inbound
 /// triggers, which hold this computer's keys and secrets, the Server render
 /// jobs it follows, and the log of its sensors' uses.
 const LEFT_OUT: [&str; 15] = [

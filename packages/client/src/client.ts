@@ -495,8 +495,8 @@ export interface Client {
     update(id: string, patch: ProviderPatch): Promise<ProviderSummary>;
     remove(id: string): Promise<void>;
     check(id: string): Promise<ProviderSummary>;
-    /** Asks a Server on another computer that has not let this one in to
-     *  show its request again. */
+    /** Asks a Server that has not let this computer in to show its request
+     *  again. */
     ask(id: string): Promise<void>;
   };
   jobs: {

@@ -1565,14 +1565,8 @@ export type AppEffectiveModel = {
     }
 );
 /**
- * The kinds of model an app's Discover search lists, each a task word of
- * the inference contract's `HubTask` whose models answer an app's
- * requests: chat models in GGUF, one word for each kind of media and
- * vector model a runtime of the Server installs from Hugging Face, the
- * LoRA adapters a job names, and every format a runtime of the Server
- * reads. Draft weights, which load only beside another model, are none of
- * them, and an upscaler, which the Server takes from its catalogue alone,
- * has no word.
+ * The kinds of model an app's Discover search lists, each a `HubTask` word
+ * of the inference contract. Draft weights and upscalers have none.
  */
 export type DiscoverTask =
   | 'text'
@@ -3336,8 +3330,7 @@ export interface ProviderSummary {
   vision?: boolean;
   remote?: RemoteServer;
   /**
-   * Whether the provider is a Server of the account this computer is
-   * linked to, which comes and goes with its device on the account.
+   * A Server of the linked account, kept only while it is on the account.
    */
   account: boolean;
   /**
@@ -3431,13 +3424,11 @@ export interface ModelCard {
    */
   progress?: DownloadProgressBytes;
   /**
-   * For an adapter, the cards of the models it fits, where its Server
-   * states them.
+   * For an adapter whose Server states them, the cards of the models it fits.
    */
   fits?: string[];
   /**
-   * For an adapter, the words a prompt holds to bring out what it
-   * learned, where its Server states them.
+   * For an adapter whose Server states them, its prompt trigger words.
    */
   triggers?: string[];
 }
@@ -4711,14 +4702,10 @@ export interface AccountDevice {
   endpointId: string;
   kind: DeviceKind;
   name: string;
-  /**
-   * Whether the device is this platform itself.
-   */
   self: boolean;
   /**
-   * The endpoint id of the other program of the device's computer,
-   * while the two rows are live and each names the other; null for a
-   * device that stands alone.
+   * The endpoint id of the other program on the same computer; null for
+   * none.
    */
   partner: string | null;
 }

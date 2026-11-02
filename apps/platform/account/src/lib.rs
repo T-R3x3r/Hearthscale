@@ -1,14 +1,8 @@
 //! The account link: this daemon's half of a device link. The linked
 //! identity is the machine's iroh key, and the endpoint id the row names is
-//! its public half, so linking binds no listener. The token a link earns
-//! reads the account's directory, every five minutes and whenever a surface
-//! asks, and unlinks this device. The directory's Servers are this computer's
-//! account providers, and in the installed layout this computer's own
-//! Server is kept on the same account as the platform, as its partner: the
-//! account service records the two as one computer's programs when one
-//! approves the other's link with a signature of its key. This computer's
-//! own Server is the one that holds the key in its data folder's
-//! `device.key`, whatever program answers on its loopback port.
+//! its public half, so linking binds no listener. This computer's own
+//! Server is the holder of the key in its data folder's `device.key`,
+//! whatever program answers on its loopback port.
 
 mod routes;
 
@@ -59,24 +53,19 @@ const POLL_TRIES: u32 = 300;
 /// How long one request to the service may take, its answer read whole.
 const REQUEST: Duration = Duration::from_secs(10);
 
-/// How often a linked computer reads its directory between the reads a
-/// surface asks for.
+/// The interval of the background directory read.
 const HEARTBEAT: Duration = Duration::from_secs(300);
 
-/// How often the platform compares its link with its own Server's.
+/// The interval of the companion sync.
 const COMPANION: Duration = Duration::from_secs(3);
 
-/// How long the companion sync waits before it takes a step again for
-/// the same pair of links; the wait doubles with each failure of that
-/// step, up to `RETRY_MOST`.
+/// The wait before a failed companion step is taken again; it doubles up
+/// to `RETRY_MOST`.
 const RETRY: Duration = Duration::from_secs(30);
 const RETRY_MOST: Duration = Duration::from_secs(3600);
 
-/// The file of the data root that keeps the pair of links the companion
-/// sync observed last.
 const COMPANION_FILE: &str = "companion.json";
 
-/// The file of a Server's data folder that holds its 32 secret key bytes.
 const SERVER_KEY: &str = "device.key";
 
 /// What `encodeURIComponent` escapes: every byte but the letters, the
@@ -99,9 +88,7 @@ struct DeviceRecord {
 }
 
 /// One link in flight. Its identity is what a cancel and a second link
-/// compare against, so a cancelled poll never outlives its link. A link a
-/// person approves in a browser has its approval page; a link this
-/// computer's own Server approves has none.
+/// compare against, so a cancelled poll never outlives its link.
 struct Flow {
     url: Option<String>,
 }
@@ -161,74 +148,50 @@ pub enum UnlinkError {
     Failed(String),
 }
 
-/// What the companion sync does after one reading of both links.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {
-    /// Nothing to do: the reading becomes the kept one.
     Rest,
-    /// Nothing to do, and the kept reading stays: one side left the account
-    /// while the two were not partners, and the other side neither follows
-    /// it out nor brings it back.
+    /// Nothing to do, and the kept reading stays.
     Hold,
     LinkServer,
     LinkPlatform,
     UnlinkServer,
     UnlinkPlatform,
-    /// The Server, linked, is linked again as the platform's partner, with
-    /// a link that waits for the platform's approval while the Server keeps
-    /// its own until the new one completes.
+    /// The Server keeps its link until the new one completes.
     Repartner,
-    /// The Server, on a link this platform approved that the platform's own
-    /// row no longer names as its partner, leaves the account, to be linked
-    /// again as the platform's partner: a linked Server takes no second
-    /// link that names the partner of its own.
+    /// A linked Server takes no second link that names its own partner, so
+    /// it unlinks first.
     Relink,
-    /// The Server left the account the two shared for another one in the
-    /// browser: the platform leaves too, to follow it in.
+    /// The Server moved to another account in the browser; the platform
+    /// unlinks to follow it.
     Follow,
-    /// The platform is not linked and the Server's link that waits for the
-    /// platform's approval ends.
     EndCompanion,
 }
 
 impl Step {
-    /// Whether the step acts on what the directory says of the two, so a
-    /// directory read since the last round confirms it first.
+    /// A directory read since the last round confirms the step first.
     fn on_directory(self) -> bool {
         matches!(self, Step::Repartner | Step::Relink | Step::Follow)
     }
 }
 
-/// What the platform's directory says of this computer's Server.
 #[derive(Clone, Copy)]
 struct Listed {
-    /// The platform's own row names the Server as its partner.
     partnered: bool,
-    /// The Server is a device of the platform's account.
     on_account: bool,
 }
 
-/// One reading of both links and of what each says of the other.
 struct Reading {
     platform: bool,
     server: bool,
-    /// This computer's Server's endpoint id, from its key file.
     server_key: String,
-    /// The fingerprint of the platform's device token while linked.
+    /// The fingerprint of the platform's device token.
     link: Option<String>,
-    /// The Server's link was approved by this platform.
     approved_here: bool,
-    /// The Server's link was approved by the person in the browser.
     approved_in_browser: bool,
     /// A link of the Server waits for this platform's approval.
     companion: bool,
-    /// The platform's directory, while it is linked and one was read.
     listed: Option<Listed>,
-    /// Whether the two are partners: as the directory says when it was read
-    /// since the last round; else as the directory or the kept reading
-    /// says, never lowering the kept reading's partners for the same two
-    /// links; and before the first read, as the Server says, unless the
-    /// platform linked again since the kept reading.
     partners: bool,
 }
 
@@ -243,8 +206,6 @@ impl Reading {
         }
     }
 
-    /// The reading to keep once `step` succeeded: one side is out after a
-    /// step that takes it out to bring it back, as if it never was in.
     fn after(&self, step: Step) -> Seen {
         let mut seen = self.seen();
         match step {
@@ -260,11 +221,7 @@ impl Reading {
     }
 }
 
-/// A reading as `companion.json` keeps it: whether the platform is linked,
-/// whether this computer's own Server is, whether the two were partners,
-/// which only two linked programs can be, the Server's endpoint id, and the
-/// fingerprint of the platform's device token, which a new link of the
-/// platform changes.
+/// A reading as `companion.json` keeps it.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Seen {
@@ -275,22 +232,8 @@ struct Seen {
     link: Option<String>,
 }
 
-/// What the companion sync does about a reading, given the kept one.
-///
-/// A kept reading of another Server key says nothing of this Server: a
-/// Server set up again is a new Server, which a linked platform links as
-/// its partner. A side that left the account while the two were partners
-/// takes the other out with it, and so does a platform that left while its
-/// Server's link is one it approved. A side that left while the two were
-/// not partners changes nothing on the other side. A side that is linked
-/// while the other never was since the kept reading brings the other in:
-/// the platform always, the Server only when the person approved its link
-/// in the browser. A platform that signed out and in again while the two
-/// were partners brings the Server in again, whatever account it is on.
-/// Two linked on one account that are not partners become partners. A
-/// Server that left the two's account for another one in the browser
-/// takes the platform with it. A link of the Server left waiting for a
-/// platform that is not linked ends.
+/// A kept reading of another Server key is ignored: a Server set up again
+/// is a new Server.
 fn decide(last: Option<&Seen>, now: &Reading) -> Step {
     let last = last.filter(|l| l.server_key == now.server_key);
     let was = |of: fn(&Seen) -> bool| last.is_some_and(of);
@@ -318,8 +261,6 @@ fn decide(last: Option<&Seen>, now: &Reading) -> Step {
     }
 }
 
-/// Whether `proof`, base64 of a signature, is the Server key's signature
-/// over the challenge.
 fn proved(key: &PublicKey, challenge: &str, proof: Option<&str>) -> bool {
     let Some(bytes) = proof.and_then(|proof| STANDARD.decode(proof).ok()) else {
         return false;
@@ -334,14 +275,11 @@ fn proved(key: &PublicKey, challenge: &str, proof: Option<&str>) -> bool {
     .is_ok()
 }
 
-/// The public half of the Server key a `device.key` file holds; none while
-/// the file does not read as 32 bytes.
 fn server_key_in(file: &Path) -> Option<PublicKey> {
     let bytes: [u8; 32] = std::fs::read(file).ok()?.try_into().ok()?;
     Some(SecretKey::from_bytes(&bytes).public())
 }
 
-/// The endpoint id of the partner of the platform's own row.
 fn own_partner(listing: &AccountDirectory) -> Option<String> {
     listing
         .devices
@@ -351,7 +289,6 @@ fn own_partner(listing: &AccountDirectory) -> Option<String> {
         .and_then(|id| endpoint_id_from(id).ok())
 }
 
-/// What a directory says of the Server of `server_id`.
 fn listed_of(listing: &AccountDirectory, server_id: &str) -> Listed {
     Listed {
         partnered: own_partner(listing).as_deref() == Some(server_id),
@@ -362,7 +299,6 @@ fn listed_of(listing: &AccountDirectory, server_id: &str) -> Listed {
     }
 }
 
-/// Hands one event to the event stream.
 pub type Emit = Arc<dyn Fn(PlatformEvent) + Send + Sync>;
 
 pub struct Account {
@@ -377,31 +313,21 @@ pub struct Account {
     flow: Mutex<Option<Arc<Flow>>>,
     /// Held while a link starts, so a second start joins the first.
     starting: tokio::sync::Mutex<()>,
-    /// The directory as the service answered it last while linked.
     kept: Mutex<Option<AccountDirectory>>,
-    /// How many directories were kept since the start.
     reads: AtomicU64,
-    /// The Servers of the account that the last counted read of the
-    /// directory missed. A read counts when it is a background read or the
-    /// first read since the start, and a Server leaves this computer when
-    /// two counted reads in a row miss it.
+    /// Servers the last counted read missed; a second miss in a row removes
+    /// them.
     absent: Mutex<HashSet<String>>,
-    /// Held while a directory is kept or forgotten, so a read that ends
-    /// after the link ended keeps nothing.
+    /// Held so a read that ends after the link ended keeps nothing.
     keeping: tokio::sync::Mutex<()>,
-    /// This computer's own Server's key file.
     server_key_file: PathBuf,
-    /// The public half of the key in `server_key_file`, read at the start,
-    /// at each background read and at each round of the companion sync,
-    /// since a Server set up again has a new key; none while the file does
-    /// not read.
+    /// Read again often: a Server set up again has a new key.
     server_key: Mutex<Option<PublicKey>>,
 }
 
 impl Account {
-    /// The account, with its background read running, and on the data root of
-    /// the installed layout, `installed`, its companion sync. `server_root`
-    /// is this computer's own Server's data folder.
+    /// `installed` is the data root of the installed layout, the only one
+    /// that runs the companion sync.
     pub fn start(
         secrets: Arc<KeychainStore>,
         authority: Arc<AuthorityLog>,
@@ -447,9 +373,8 @@ impl Account {
         })
     }
 
-    /// Starts a link and its poll, and answers its approval page; a link in
-    /// flight with an approval page is joined, and one this computer's own
-    /// Server was to approve gives way.
+    /// Joins a link in flight with an approval page; one this computer's
+    /// own Server was to approve gives way.
     pub async fn link(self: &Arc<Self>) -> Result<String, LinkError> {
         let _starting = self.starting.lock().await;
         let joined = self.flow().as_ref().map(|f| f.url.clone());
@@ -489,7 +414,6 @@ impl Account {
         true
     }
 
-    /// The directory read now, and kept.
     pub async fn directory(&self) -> Result<AccountDirectory, DirectoryError> {
         let Some(record) = self.record().map_err(DirectoryError::Failed)? else {
             return Err(DirectoryError::Revoked);
@@ -526,14 +450,10 @@ impl Account {
         Ok(())
     }
 
-    /// Whether a token of this computer's account service is kept.
     fn linked(&self) -> Result<bool, String> {
         Ok(self.record()?.is_some_and(|r| r.api == self.origin))
     }
 
-    /// Checks that this computer may link, and asks the service to start a
-    /// link for its identity, which the program of the `partner` endpoint id
-    /// approves where one is named.
     async fn begin(&self, partner: Option<&str>) -> Result<Started, LinkError> {
         match self.record().map_err(LinkError::Failed)? {
             Some(record) if record.api == self.origin => return Err(LinkError::AlreadyLinked),
@@ -545,12 +465,10 @@ impl Account {
             .map_err(LinkError::StartFailed)
     }
 
-    /// This machine's iroh key, which the platform links and approves with.
     fn key(&self) -> Result<SecretKey, String> {
         iroh_secret(&self.secrets).map(|secret| SecretKey::from_bytes(&secret))
     }
 
-    /// Puts a started link in flight and polls it.
     fn fly(self: &Arc<Self>, flow: Arc<Flow>, started: Started) {
         *self.flow() = Some(flow.clone());
         tokio::spawn(self.clone().poll(flow, started));
@@ -558,7 +476,7 @@ impl Account {
     }
 
     /// Asks the service to start a link for this machine's identity, with
-    /// a fresh PKCE verifier and the partner that approves it, if any.
+    /// a fresh PKCE verifier.
     async fn start_link(&self, key: SecretKey, partner: Option<&str>) -> Result<Started, String> {
         let verifier = random_hex(32);
         let mut body = json!({
@@ -701,10 +619,8 @@ impl Account {
         );
     }
 
-    /// Reads the directory and keeps it, or forgets the link the service
-    /// no longer knows. An answer to a token that is no longer the kept one
-    /// changes nothing: the link it was read for ended while it was read.
-    /// `background` is true for the background read.
+    /// An answer to a token that is no longer the kept one changes nothing:
+    /// its link ended during the read.
     async fn refresh(
         &self,
         record: &DeviceRecord,
@@ -719,9 +635,6 @@ impl Account {
         }
         match &read {
             Ok(listing) => self.keep_directory(listing.clone(), background).await,
-            // The row was revoked from another device: the credential can
-            // never be used again, so the daemon forgets it and reads as
-            // unlinked.
             Err(DirectoryError::Revoked) => {
                 self.secrets
                     .delete(ITEM)
@@ -733,9 +646,8 @@ impl Account {
         read
     }
 
-    /// Keeps a directory the service answered, and makes its Servers this
-    /// computer's account providers. A Server of the account the read
-    /// misses stays until two counted reads in a row miss it.
+    /// Only a background read or the first read counts toward removing a
+    /// missed Server.
     async fn keep_directory(&self, listing: AccountDirectory, background: bool) {
         let servers = self.servers_of(&listing);
         let moved = {
@@ -774,8 +686,6 @@ impl Account {
         }
     }
 
-    /// The link ended: no directory is kept and no Server of the account
-    /// stays a provider.
     async fn forget(&self) {
         let _keeping = self.keeping.lock().await;
         self.drop_directory().await;
@@ -795,9 +705,6 @@ impl Account {
         self.changed();
     }
 
-    /// The Servers of a directory on other computers, by their endpoint ids
-    /// in hex: every Server but this computer's own, which is the key of
-    /// this computer's Server or the partner of the platform's own row.
     fn servers_of(&self, listing: &AccountDirectory) -> Vec<RemoteServer> {
         let local = self.server_id();
         let partner = own_partner(listing);
@@ -817,8 +724,6 @@ impl Account {
             .collect()
     }
 
-    /// One read of the directory with a token: `Revoked` when the service
-    /// no longer knows the token.
     async fn read(&self, record: &DeviceRecord) -> Result<AccountDirectory, DirectoryError> {
         let url = format!("{}/api/directory/devices", record.api);
         let answer = self
@@ -840,10 +745,6 @@ impl Account {
             .ok_or(DirectoryError::Unreachable)
     }
 
-    /// The background read, every `HEARTBEAT`: this computer's Server's key
-    /// read again, and the directory while linked. A link that is gone from
-    /// the keychain leaves no directory behind, and neither does an
-    /// unlinked start.
     async fn beat(self: Arc<Self>) {
         let mut first = true;
         loop {
@@ -865,26 +766,12 @@ impl Account {
         }
     }
 
-    /// Keeps this computer's own Server on the account the platform is on,
-    /// as its partner. Each round reads the Server's key file and the
-    /// Server's link with a fresh challenge, and decides with the reading
-    /// kept in `companion.json`. A round decides nothing when no Server key
-    /// is known, when the answer is not signed by that key or names another
-    /// account service, when the Server's link waits for its approval in
-    /// the browser, or when a link of the platform waits for its approval.
-    /// A change of the Server's link reads the directory again, so what the
-    /// service records of the two is current. A step that acts on the
-    /// directory waits for a read since the last round. The kept reading
-    /// moves to the new one when there is nothing to do or the step for it
-    /// succeeded; a step that failed, or whose effect has not landed, is
-    /// taken again while the reading stays, after a wait that starts at
-    /// `RETRY` and doubles with each try.
+    /// Keeps this computer's own Server on the platform's account as its
+    /// partner. An answer not signed by the Server's key file is ignored.
     async fn companion(self: Arc<Self>, data_root: PathBuf) {
         let file = data_root.join(COMPANION_FILE);
         let mut last = self.observed(&file);
         let mut tried: Option<(Seen, Step, Instant, Duration)> = None;
-        // The Server's link that the last directory read for a change of it
-        // followed, and when such a read last failed.
         let mut view: Option<(String, bool, Option<String>)> = None;
         let mut view_failed: Option<Instant> = None;
         let mut reads = 0;
@@ -982,10 +869,7 @@ impl Account {
         }
     }
 
-    /// One reading of both links: the platform's, and the Server's answer,
-    /// whose partner this platform's key names or not, beside what the
-    /// platform's directory says of the two. `fresh` says the directory
-    /// was read since the last round.
+    /// `fresh`: the directory was read since the last round.
     fn reading(
         &self,
         record: Option<&DeviceRecord>,
@@ -1034,8 +918,6 @@ impl Account {
         }
     }
 
-    /// The reading `companion.json` keeps; none before the first, or when
-    /// the file does not read.
     fn observed(&self, file: &Path) -> Option<Seen> {
         match std::fs::read(file) {
             Ok(bytes) => match serde_json::from_slice(&bytes) {
@@ -1053,7 +935,6 @@ impl Account {
         }
     }
 
-    /// Makes `now` the kept reading, in memory and in `companion.json`.
     fn observe(&self, file: &Path, last: &mut Option<Seen>, now: Seen) {
         if last.as_ref() == Some(&now) {
             return;
@@ -1067,10 +948,6 @@ impl Account {
         }
     }
 
-    /// Links this computer's own Server with no browser: the Server starts
-    /// a link that names the platform as its partner, and the platform
-    /// approves it. A Server that is linked keeps its link until the new
-    /// one completes. A refused approval ends the Server's waiting link.
     async fn link_server(&self, server_id: &str) -> Result<(), String> {
         let partner = self.key()?.public().to_string();
         let link_id = self.models.server_link_companion(&partner).await?;
@@ -1085,9 +962,6 @@ impl Account {
         approved
     }
 
-    /// Links the platform with no browser: it starts its own link that
-    /// names this computer's own Server as its partner, and the Server
-    /// approves it.
     async fn link_platform(self: &Arc<Self>, server_id: &str) -> Result<(), String> {
         let started = {
             let _starting = self.starting.lock().await;
@@ -1107,9 +981,6 @@ impl Account {
         approved
     }
 
-    /// Approves the link of this computer's own Server, which names this
-    /// platform as its partner, with this platform's token and its key's
-    /// signature over the link and the Server's endpoint id.
     async fn approve_device(&self, link_id: &str, server_id: &str) -> Result<(), String> {
         let record = self
             .record()?
@@ -1194,20 +1065,16 @@ impl Account {
         self.absent.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Reads this computer's own Server's key file again, and keeps and
-    /// answers the public half of its key.
     fn read_server_key(&self) -> Option<PublicKey> {
         let key = server_key_in(&self.server_key_file);
         *self.server_key() = key;
         key
     }
 
-    /// This computer's own Server's endpoint id, from its key file.
     fn server_id(&self) -> Option<String> {
         self.server_key().map(|key| key.to_string())
     }
 
-    /// Tells every surface that the link or the directory moved.
     fn changed(&self) {
         (self.emit)(PlatformEvent::AccountChanged);
     }

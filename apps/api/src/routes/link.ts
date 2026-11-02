@@ -18,16 +18,12 @@ import { recordApiEvent } from '../telemetry/outbox.js';
 
 /**
  * Device linking. A device starts a link, the link is approved, and the
- * device completes it with its code verifier and ed25519 signature. One of
- * two approves it: a signed-in account with a name, on the site's
- * `/link/<id>` page, or the link's partner through `approve-device`: the
- * program of the other kind on the same computer, already linked, which the
- * link names at its start and which signs the approval with its own key.
- * A link approved by its partner joins the partner's account and makes the
- * two rows partners. The page reads and approves the link through `state`
- * and `approve`; their `state` word, which `approve-device` answers too,
- * names what the page shows: `pending`, `approved`, `linked`, `expired`,
- * `signed-out` or `refused`.
+ * device completes it with its code verifier and ed25519 signature. A
+ * signed-in account with a name approves it on the site's `/link/<id>`
+ * page, or the partner the link names, the linked program of the other kind
+ * on the same computer, approves it through `approve-device`. The `state`
+ * word names what the page shows: `pending`, `approved`, `linked`,
+ * `expired`, `signed-out` or `refused`.
  */
 export const linkRouter: Router = Router();
 
@@ -46,13 +42,11 @@ interface Link {
   name: string;
   codeChallenge: string;
   nonce: string;
-  /** The endpoint id of the program that may approve the link through
-   *  `approve-device`; null for a link only the page approves. */
+  /** Null for a link only the page approves. */
   partner: string | null;
   createdAt: number;
   approvedBy: string | null;
-  /** The row id of the device that approved the link, which becomes the
-   *  new row's partner; null for an approval on the page. */
+  /** The approving device's row id; null for an approval on the page. */
   approver: string | null;
   /** Set when the device completes the link; no call changes it after. */
   linked: boolean;
@@ -70,9 +64,7 @@ function sweep(): void {
   }
 }
 
-/** `start` is an unauthenticated write, so it is throttled per address.
- *  `approve-device` is throttled per device once its token resolves, and
- *  per address while it does not. */
+/** `start` is an unauthenticated write, so it is throttled. */
 const throttled = perMinute();
 const throttledApproval = perMinute();
 const throttledUnknownToken = perMinute();
@@ -146,8 +138,7 @@ linkRouter.get('/link/:id', (req, res) => {
 
 /** The link and the account asking for it. Where there is none, answers
  *  410 for an unknown or expired link, 403 for a link only its partner
- *  approves, or 401 for a caller with no session or no name yet, whom the
- *  page sends to the sign-in. */
+ *  approves, or 401 for a caller with no session or no name yet. */
 async function linkFor(id: string, req: Request, res: Response) {
   sweep();
   const link = links.get(id);
@@ -168,8 +159,8 @@ async function linkFor(id: string, req: Request, res: Response) {
 }
 
 /** What the approval page shows: the computer's name and key fingerprint,
- *  and whether the link is approved or linked. A link another account
- *  approved reads as refused, with nothing of the computer. */
+ *  and whether the link is approved or linked. Another account sees
+ *  nothing of the computer. */
 linkRouter.get('/link/:id/state', async (req, res) => {
   const found = await linkFor(req.params.id, req, res);
   if (!found) return;
@@ -200,16 +191,10 @@ linkRouter.post('/link/:id/approve', async (req, res) => {
 });
 
 /**
- * The approval by the link's partner, for its own account. The caller
- * proves its key with an ed25519 signature over
- * `hearthscale-approve:<id>:<the link's endpoint id>`, which names the
- * device it lets in, besides its device token, and is refused unless the
- * link names it as partner, its kind differs from the link's, and any live
- * partner it has is the link's own endpoint or of the link's kind. A
- * partner of the link's kind on another endpoint is the program the link
- * replaces, as a Server set up again with a new key: completing the link
- * revokes it. A device calls it with its token, so it carries no cookie
- * and no Origin.
+ * The signature names the device it lets in, so a stolen token alone
+ * approves nothing. A partner of the link's kind on another endpoint is the
+ * program the link replaces, as a Server set up again with a new key. A
+ * device calls this with its token, so there is no cookie and no Origin.
  */
 linkRouter.post('/link/:id/approve-device', async (req, res) => {
   sweep();
@@ -313,11 +298,9 @@ linkRouter.post('/link/complete', async (req, res) => {
     tokenHash: sha256(deviceToken),
     partnerId: approver,
   };
-  // Re-linking rotates the token, moves the device to the approver and starts
-  // the link's year again. An approval by the partner makes each of the two
-  // rows name the other, revokes the approver's partner of the link's kind
-  // on another endpoint, which the new row replaces, and holds only while
-  // the approving row is still live on the approving account.
+  // Re-linking rotates the token, moves the device to the approver and
+  // starts the link's year again. A partner's approval holds only while the
+  // approving row is still live on the approving account.
   let approverGone = false;
   try {
     await db.transaction(async (tx) => {

@@ -1,12 +1,8 @@
 /**
  * A stand-in for the account service a daemon links to, served on
- * loopback and named by `HEARTHSCALE_API`. It starts a link, answers the
- * daemon's poll as a test scripts it, checks the PKCE verifier and the
- * signature over the link the way the service does, lets a linked device
- * approve its partner's link with the service's checks, mints one device
- * token per completed link, lists the account's devices to a live token and
- * revokes the caller's device. Every request is kept with its headers and
- * body.
+ * loopback and named by `HEARTHSCALE_API`. It answers the daemon's poll as
+ * a test scripts it and makes the service's checks. Every request is kept
+ * with its headers and body.
  */
 import { createHash, createPublicKey, randomBytes, verify } from 'node:crypto';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
@@ -19,7 +15,6 @@ export interface AccountRequest {
   body: Record<string, unknown> | null;
 }
 
-/** One device of the directory, as the service lists it. */
 export interface ServiceDevice {
   endpointId: string;
   kind: 'platform' | 'inference';
@@ -28,7 +23,6 @@ export interface ServiceDevice {
   partner: string | null;
 }
 
-/** A device a completed link added, with its token. */
 interface Minted {
   token: string;
   endpointId: string;
@@ -46,22 +40,18 @@ export interface LinkRecord {
   kind: string;
   name: string;
   codeChallenge: string;
-  /** The endpoint id the link names as the partner that may approve it. */
   partner: string | null;
-  /** The device that approved the link through `approve-device`; its next
-   *  poll answers linked. */
   approver: Minted | null;
-  /** Set when a poll answered linked; every later poll answers 410. */
+  /** Every later poll answers 410. */
   completed: boolean;
-  /** Set when a poll failed its proof; every later call answers 410. */
+  /** Every later call answers 410. */
   burned: boolean;
   /** Each poll's verdict: the verifier hashed to the challenge and the
    *  signature verified against the endpoint id. */
   proofs: { verifier: boolean; signature: boolean }[];
 }
 
-/** One answer to a poll of `/api/link/complete` for a link the browser
- *  approves: one that names no partner. */
+/** One answer to a poll of `/api/link/complete`. */
 export type PollAnswer = { status: number } | 'pending' | 'linked';
 
 /** The DER header of an ed25519 public key, before its 32 bytes. */
@@ -71,8 +61,7 @@ export class FakeAccount {
   readonly requests: AccountRequest[] = [];
   readonly links: LinkRecord[] = [];
   /** How the next polls of links that name no partner are answered, in
-   *  order; empty answers `pending`. A link that names a partner stays
-   *  pending until its partner approves it, as the browser approves none. */
+   *  order; empty answers `pending`. */
   readonly polls: PollAnswer[] = [];
   /** Set, `/api/link/start` answers this status and error instead. */
   startFailure: { status: number; error: string } | null = null;
@@ -84,7 +73,6 @@ export class FakeAccount {
     id: `FakeServiceAccount${'0'.repeat(14)}`,
     name: 'Simon on the fake service',
   };
-  /** The account's devices that no link of this stand-in added. */
   readonly others: ServiceDevice[] = [
     {
       endpointId: 'a'.repeat(64),
@@ -103,9 +91,7 @@ export class FakeAccount {
     return `http://127.0.0.1:${this.port}`;
   }
 
-  /** The token of the device the last completed link added. Setting it
-   *  rotates that device's token, as a re-link from elsewhere does, so the
-   *  token the device holds reads nothing. */
+  /** Setting it rotates the token, as a re-link from elsewhere does. */
   get deviceToken(): string {
     if (!this.latest) throw new Error('no link has completed');
     return this.latest.token;
@@ -116,7 +102,6 @@ export class FakeAccount {
     this.latest.token = token;
   }
 
-  /** The directory as the device the last completed link added reads it. */
   get directory(): { account: { id: string; name: string }; devices: ServiceDevice[] } {
     if (!this.latest) throw new Error('no link has completed');
     return { account: this.account, devices: this.listing(this.latest) };
@@ -164,14 +149,12 @@ export class FakeAccount {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
 
-  /** The live device whose token the request carries. */
   private caller(headers: IncomingHttpHeaders): Minted | null {
     return (
       this.minted.find((d) => !d.revoked && headers.authorization === `Bearer ${d.token}`) ?? null
     );
   }
 
-  /** A device's partner while both are live and each names the other. */
   private partnerOf(device: Minted): Minted | null {
     const partner = device.partner;
     return partner && !partner.revoked && !device.revoked && partner.partner === device
@@ -194,10 +177,6 @@ export class FakeAccount {
     ];
   }
 
-  /** Adds the link's device, or re-links the device of its endpoint with a
-   *  fresh token; an approver and the device become partners, and the
-   *  approver's partner of the link's kind on another endpoint, which the
-   *  device replaces, is revoked. */
   private mint(link: LinkRecord): Minted {
     const replaced = link.approver ? this.partnerOf(link.approver) : null;
     if (replaced && replaced.kind === link.kind && replaced.endpointId !== link.endpointId) {
@@ -316,8 +295,6 @@ export class FakeAccount {
   }
 }
 
-/** Whether `signature`, in base64, is the ed25519 signature of `message`
- *  by the key `endpointId` names. */
 function verifies(endpointId: string, message: string, signature: string): boolean {
   try {
     const key = createPublicKey({

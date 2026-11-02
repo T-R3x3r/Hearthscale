@@ -109,8 +109,6 @@ struct Kept {
     data: Option<Map<String, Value>>,
 }
 
-/// What `each_field` runs on a field's value and the field's schema,
-/// answering what goes in the value's place.
 type EachField<'a> = dyn FnMut(&str, &Value) -> Result<Value, String> + 'a;
 
 /// The latest preview a job shows, and the owners whose reference to it
@@ -170,10 +168,8 @@ fn fits(wanted: &str, media_type: &str) -> bool {
     }
 }
 
-/// Puts what `each` answers in the place of every id an input names in a
-/// field of `format`, alone or as the items of an array, at any depth of
-/// the schema's properties: `asset` for an asset id, `model` for a card
-/// id; `each` takes the id and the field's schema.
+/// Replaces every id in a field of `format`, alone or in an array, at any
+/// depth of the schema's properties.
 fn each_field(
     format: &str,
     schema: &Value,
@@ -326,10 +322,8 @@ impl Jobs {
             .ok_or_else(|| format!("{} runs no {} job", card.label, kind.as_str()))
     }
 
-    /// Refuses in words an input the card's schema for the kind does not
-    /// take, an asset field that names an asset the app does not hold or
-    /// one whose media type the field does not take, and a model field
-    /// that names a card of another provider.
+    /// Also refuses an asset the app does not hold or of the wrong media
+    /// type, and a model card of another provider.
     pub fn check(
         &self,
         card: &ModelCard,

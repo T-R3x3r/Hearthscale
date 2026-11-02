@@ -523,9 +523,7 @@ export interface ViewHostMethods {
    *  under Apps, on a click inside the view. */
   'hearthscale/ui/open-settings': { params: Empty; result: Empty };
   /** Opens the Server's window at Explore, at the models of `kind`, on a
-   *  click inside the view: where the person finds and downloads more
-   *  models of a kind, as a picker's "Get more models" does. A kind that
-   *  no Explore task lists is refused. */
+   *  click inside the view. A kind that no Explore task lists is refused. */
   'hearthscale/ui/open-explore': { params: { kind: ModelKind }; result: Empty };
   /** Keeps a JSON value for this view's tab, which the host gives back in
    *  `hearthscale/widgetState`; it never reaches a model. The value takes

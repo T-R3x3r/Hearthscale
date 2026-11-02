@@ -178,10 +178,9 @@ export interface CatalogModel {
   memory?: MemoryPlan;
   /** The kinds of media job the model runs, by kind. */
   jobs: Record<string, JobSpec>;
-  /** For a present adapter, the present models it fits, by id. */
+  /** For a present adapter, the ids of the present models it fits. */
   fits?: string[];
-  /** For an adapter, the words a prompt holds to bring out what it
-   *  learned. */
+  /** For an adapter, the prompt words that bring out what it learned. */
   triggers?: string[];
 }
 
@@ -191,10 +190,9 @@ export interface CatalogModel {
  *  `contentMediaType` saying what it takes, and its `description` the
  *  limits the model sets on it; it reaches the Server as a `RenderUpload`
  *  in the same place. A property of `"format": "model"` names another
- *  model of the same Server, by its card id on the app's side; it reaches
- *  the Server as that model's id, as an image job's LoRA adapters. A
- *  property's `default` is what the model's saved settings give a job that
- *  leaves it out, as an image model's picture size, steps and guidance. */
+ *  model of the same Server by its card id; it reaches the Server as that
+ *  model's id. A property's `default` is what the model's saved settings
+ *  give a job that leaves it out. */
 export interface JobSpec {
   input: Record<string, unknown>;
 }
@@ -481,9 +479,9 @@ export interface InstallPlan {
 
 /** The kinds of model a Discover search lists, as `task` names them:
  *  `text` for chat models in GGUF, one word for each kind of media and
- *  vector model, `adapter` for the LoRA adapters of image and language
- *  models, `draft` for the draft weights of speculative decoding, and
- *  `all` for every format a runtime of the Server reads. */
+ *  vector model, `adapter` for LoRA adapters, `draft` for the draft
+ *  weights of speculative decoding, and `all` for every format a runtime
+ *  of the Server reads. */
 export type HubTask =
   | 'text'
   | 'image'
@@ -590,8 +588,7 @@ export interface HubCandidate {
   /** The task the model serves, as `CatalogRole` names it. */
   role: string;
   format: string;
-  /** For an adapter, the installed models it fits: by model id where a
-   *  Server answers, by card id where the platform answers. */
+  /** For an adapter: model ids from a Server, card ids from the platform. */
   fits?: string[];
   /** Why the file cannot be pulled, in the Server's words. */
   reason?: string;

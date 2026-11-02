@@ -76,8 +76,8 @@ async fn unlink(State(account): State<Shared>) -> Response {
     }
 }
 
-/// The directory read now. 401 says the row was revoked elsewhere and the
-/// record is already gone, so the surface reads `GET /account` again.
+/// 401 says the row was revoked elsewhere and the record is already gone,
+/// so the surface reads `GET /account` again.
 async fn directory(State(account): State<Shared>) -> Response {
     match account.directory().await {
         Ok(listing) => Json(listing).into_response(),

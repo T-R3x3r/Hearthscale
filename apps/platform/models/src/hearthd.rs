@@ -38,9 +38,8 @@ pub const CONTRACT_VERSION: &str = "5.0.0";
 /// The ALPN of the inference contract served over iroh streams.
 pub const IROH_ALPN: &str = "hearthscale/contract/5";
 
-/// The ALPN a peer the Server has not let in dials to ask again: it sends
-/// its computer's name on one unidirectional stream, and the Server raises
-/// its request under that name and closes the connection.
+/// The ALPN a peer the Server has not let in dials to ask again, sending its
+/// computer's name on one unidirectional stream.
 pub const KNOCK_ALPN: &str = "hearthscale/knock/1";
 
 /// The mDNS service a Server advertises itself under on its network, its
@@ -115,11 +114,8 @@ pub struct CatalogModel {
     pub cramped: Option<String>,
     /// What loading the model takes now, as the Server plans it.
     pub memory: Option<MemoryPlan>,
-    /// For a present adapter, the present models it fits, by id.
     #[serde(default)]
     pub fits: Vec<String>,
-    /// For an adapter, the words a prompt holds to bring out what it
-    /// learned.
     #[serde(default)]
     pub triggers: Vec<String>,
 }
@@ -160,8 +156,8 @@ pub fn role_kind(role: &str) -> Option<ModelKind> {
 
 /// The kind of card a catalogue row serves: its role's kind where the
 /// platform runs the kind itself, as it runs chat, embedding, rerank and
-/// transcription, where a job of another model names it, as it names an
-/// adapter, or where the row's jobs name its role; none for any other row.
+/// transcription, where another model's job names it, as an adapter, or
+/// where the row's jobs name its role; none for any other row.
 fn card_kind(row: &CatalogModel) -> Option<ModelKind> {
     let kind = role_kind(&row.role)?;
     let served = [CHAT, EMBEDDING, RERANK, TRANSCRIPTION, ADAPTER].contains(&kind.as_str())
@@ -338,22 +334,19 @@ pub async fn endpoint_id_of(endpoint: &Endpoint) -> Option<String> {
         .map(String::from)
 }
 
-/// `GET /local/account?challenge=`: whether the Server on this computer's
-/// loopback port is linked to an account, the page a link of it waits for
-/// its approval at in the browser, the account service it uses, the
-/// endpoint id of the program that approved its link (null for a link the
-/// person approved in the browser), whether a link of it waits for that
-/// program's approval, and its signature over the challenge.
+/// `GET /local/account?challenge=`.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ServerAccount {
     pub linked: bool,
+    /// The browser page a link waits at.
     pub linking: Option<String>,
     pub api: String,
+    /// The program that approved the link; none for a browser approval.
     pub partner: Option<String>,
+    /// A link waits for the partner's approval.
     pub companion: bool,
-    /// Base64 of the Server key's ed25519 signature over
-    /// `hearthscale-local:<challenge>`.
+    /// Base64 ed25519 signature over `hearthscale-local:<challenge>`.
     pub proof: Option<String>,
 }
 

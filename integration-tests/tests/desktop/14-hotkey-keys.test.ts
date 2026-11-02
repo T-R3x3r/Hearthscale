@@ -122,7 +122,6 @@ async function shownKeys(row: Locator): Promise<string> {
   return (await row.locator('.hs-key-binding').innerText()).trim();
 }
 
-/** The words of the recorder's tip, as it shows them on hover. */
 async function bindingTip(page: Page, row: Locator): Promise<string> {
   await row.locator('.hs-key-binding').hover();
   const tip = page.locator('.hs-floating-tip');

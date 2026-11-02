@@ -578,9 +578,7 @@ async fn boot(
     let _ = late_index.set(index.clone());
     index.refresh();
     let emit = events.clone();
-    // Only the installed data root keeps this computer's Server on its
-    // account, so a scratch daemon never signs the person's Server in or
-    // out.
+    // A scratch daemon must never link or unlink the person's Server.
     let installed_root = (installed_data_root().map_err(BootError::Failed)? == data_root)
         .then(|| data_root.to_path_buf());
     let account = Account::start(

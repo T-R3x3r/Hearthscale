@@ -8,15 +8,11 @@ import { config } from '../config.js';
 import { usageIdOf } from '../telemetry/usage-id.js';
 
 /**
- * The account's devices, read two ways: by a device with its token
- * (`/directory`), and by the signed-in person on the site (`/account`),
- * who removes a computer there.
- * The listing carries public keys and names; a Server lets in every device
- * listed on its own account, and any other device only with its grant.
+ * The account's devices, for a device's token (`/directory`) and for the
+ * signed-in person on the site (`/account`). A Server lets in every device
+ * listed on its own account, so a listing is authority.
  * A link that was revoked or has ended reads nothing and is listed nowhere.
- * A read writes nothing. A device's partner is the other program of its
- * computer: the device whose row names it while its own row names that
- * device.
+ * Two rows are partners only while each names the other.
  */
 export const directoryRouter: Router = Router();
 
@@ -28,7 +24,6 @@ directoryRouter.use('/account', (_req, res, next) => {
 type Db = NonNullable<ReturnType<typeof getDb>>;
 type Row = typeof linkedDevice.$inferSelect;
 
-/** The account's live devices, oldest first, each with its partner. */
 async function devicesOf(db: Db, userId: string): Promise<{ row: Row; partner: Row | null }[]> {
   const rows = await db
     .select()
@@ -76,8 +71,6 @@ directoryRouter.delete('/directory/device', async (req, res) => {
   return res.status(204).end();
 });
 
-/** The signed-in person's computers: the account's live devices, a device
- *  and its partner as one computer, oldest first. */
 directoryRouter.get('/account/devices', async (req, res) => {
   const db = getDb();
   if (!db) return res.status(503).json({ ok: false, error: 'Database not configured' });
@@ -104,9 +97,8 @@ directoryRouter.get('/account/devices', async (req, res) => {
   return res.json({ ok: true, computers });
 });
 
-/** Removes one of the person's computers: the device of the endpoint id and
- *  its partner. The Origin check refuses a request that another site makes
- *  from the visitor's browser. */
+/** The Origin check refuses a request another site makes from the
+ *  visitor's browser. */
 directoryRouter.delete('/account/devices/:endpointId', async (req, res) => {
   if (!config.trustedOrigins.includes(req.get('origin') ?? '')) {
     return res.status(403).json({ ok: false, error: 'Open the account page to remove a computer' });

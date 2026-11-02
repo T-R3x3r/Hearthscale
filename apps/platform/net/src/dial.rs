@@ -1,12 +1,11 @@
 //! The iroh dialer: reaches a peer by its endpoint id, through the
 //! relay's lookup or, on this computer's network, the peer's mDNS service.
-//! A `Dialer` binds one endpoint for its key and dials every peer from it,
-//! because the relay routes a key's traffic to the newest endpoint that
-//! holds the key: two endpoints of one key would take each other's
-//! answers. The endpoint advertises no ALPN, accepts nothing and publishes
-//! no address, so a dial with the key of an endpoint that serves leaves
-//! that endpoint's record as it is. The command line sends its requests to
-//! a paired computer straight over the connection. The registry pipes each
+//! A `Dialer` binds one endpoint per key: the relay routes a key's traffic
+//! to its newest endpoint, so two endpoints of one key would take each
+//! other's answers. The endpoint advertises no ALPN, accepts nothing and
+//! publishes no address, so a dial with the key of an endpoint that serves
+//! leaves that endpoint's record as it is. The command line sends its
+//! requests to a paired computer straight over the connection. The registry pipes each
 //! socket of a loopback listener through one bi-stream of a paired
 //! Server's connection instead, so one HTTP client reaches the Server as
 //! it reaches every other address; the listener's port is the daemon's
@@ -32,16 +31,12 @@ pub struct DialFailed {
     pub close_reason: Option<String>,
 }
 
-/// One key's endpoint, bound at its first dial and again after it closed,
-/// and the mDNS service its peers advertise under.
 pub struct Dialer {
     key: SecretKey,
     service: String,
     endpoint: tokio::sync::Mutex<Option<Endpoint>>,
 }
 
-/// A command's one connection to a peer, from an endpoint of its own;
-/// closing it unbinds the endpoint.
 pub struct Reached {
     dialer: Dialer,
     connection: Connection,
@@ -59,8 +54,7 @@ pub struct Dial {
 
 const UNTRIED: DialFailed = DialFailed { close_reason: None };
 
-/// How long a newly bound endpoint waits to reach its relay before it
-/// dials anyway.
+/// How long a new endpoint waits for its relay before it dials anyway.
 const ONLINE: Duration = Duration::from_secs(5);
 
 /// An endpoint id as a person typed it, in its hex form; the reason in
@@ -71,14 +65,11 @@ pub fn endpoint_id_from(word: &str) -> Result<String, String> {
         .map_err(|_| format!("\"{word}\" is not an endpoint id"))
 }
 
-/// Closes a connection this side is done with.
 pub fn hang_up(connection: &Connection) {
     connection.close(VarInt::from_u32(0), b"done");
 }
 
 impl Dialer {
-    /// A dialer for `key` that finds peers on this computer's network
-    /// under the mDNS `service`; nothing binds until the first dial.
     pub fn new(key: SecretKey, service: &str) -> Dialer {
         Dialer {
             key,
@@ -87,8 +78,6 @@ impl Dialer {
         }
     }
 
-    /// The endpoint every dial of this key leaves from, bound now where
-    /// none is open.
     async fn endpoint(&self) -> Result<Endpoint, DialFailed> {
         let mut held = self.endpoint.lock().await;
         if let Some(endpoint) = held.as_ref().filter(|e| !e.is_closed()) {
@@ -108,15 +97,12 @@ impl Dialer {
             .bind()
             .await
             .map_err(|_| UNTRIED)?;
-        // With no internet no relay answers, and the peer's mDNS still gives
-        // its addresses on the same network.
+        // Offline no relay answers, but mDNS still finds peers nearby.
         let _ = tokio::time::timeout(ONLINE, endpoint.online()).await;
         *held = Some(endpoint.clone());
         Ok(endpoint)
     }
 
-    /// Dials the peer by its endpoint id alone, which the relay or the
-    /// network's mDNS resolves, on `alpn`.
     pub async fn connect(&self, endpoint_id: &str, alpn: &[u8]) -> Result<Connection, DialFailed> {
         let remote = EndpointId::from_str(endpoint_id).map_err(|_| UNTRIED)?;
         let endpoint = self.endpoint().await?;
@@ -128,7 +114,6 @@ impl Dialer {
             })
     }
 
-    /// Reaches the peer as `connect` does and binds the local proxy.
     pub async fn dial(&self, endpoint_id: &str, alpn: &[u8]) -> Result<Dial, DialFailed> {
         let connection = self.connect(endpoint_id, alpn).await?;
         let bound = TcpListener::bind(("127.0.0.1", 0))
@@ -155,7 +140,6 @@ impl Dialer {
         })
     }
 
-    /// Closes the endpoint with every connection of it.
     pub async fn close(&self) {
         if let Some(endpoint) = self.endpoint.lock().await.take() {
             endpoint.close().await;
@@ -163,8 +147,7 @@ impl Dialer {
     }
 }
 
-/// Dials one peer from an endpoint bound for this one connection, which
-/// the relay or the network's mDNS under `service` resolves, on `alpn`.
+/// Dials from an endpoint bound for this one connection.
 pub async fn reach(
     key: SecretKey,
     endpoint_id: &str,

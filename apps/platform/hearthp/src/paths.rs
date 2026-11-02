@@ -46,7 +46,6 @@ pub fn platform_data_root() -> Result<PathBuf, String> {
     installed_data_root()
 }
 
-/// The data root of the installed layout, beside this computer's Server's.
 pub fn installed_data_root() -> Result<PathBuf, String> {
     Ok(product_root()?.join(PLATFORM_FOLDER))
 }
@@ -130,9 +129,9 @@ pub fn protected_data_root_entries(data_root: &Path) -> Vec<PathBuf> {
 
 /// The deny-read set: credentials, key stores, browser profiles, the
 /// platform's own entries under its data root, all but the workspace and
-/// the memory stores, and this computer's inference Server's data root,
-/// whose key the Servers of the account let in. It is a deny list, not a
-/// policy engine: enumerated here, enforced everywhere.
+/// the memory stores, and the inference Server's data root, whose key the
+/// account's Servers trust. It is a deny list, not a policy engine:
+/// enumerated here, enforced everywhere.
 pub fn deny_read_roots(data_root: &Path) -> Vec<PathBuf> {
     let home = home();
     let mut roots = protected_data_root_entries(data_root);

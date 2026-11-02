@@ -246,15 +246,10 @@ impl Models {
         Ok(self.registry.list(&app, kind, task, state))
     }
 
-    /// The endpoint ids of the paired Servers of the linked account.
     pub fn account_endpoints(&self) -> Vec<String> {
         self.registry.account_endpoints()
     }
 
-    /// Makes the `listed` Servers of the linked account its providers, each
-    /// a paired Server, and takes the ones of the `gone` endpoint ids off
-    /// the account: a record the directory added leaves this computer, one
-    /// the person added stays as theirs.
     pub async fn account_servers(
         &self,
         listed: &[RemoteServer],
@@ -263,33 +258,22 @@ impl Models {
         self.registry.account_servers(listed, gone).await
     }
 
-    /// The link to an account of the Server on this computer's loopback
-    /// port, with its signature over `challenge`; the reason in words while
-    /// it does not answer.
     pub async fn server_account(&self, challenge: &str) -> Result<ServerAccount, String> {
         self.registry.server_account(challenge).await
     }
 
-    /// Starts a link of this computer's own Server that opens no browser
-    /// and that its partner, the program of `partner`'s endpoint id,
-    /// approves; answers its link id.
     pub async fn server_link_companion(&self, partner: &str) -> Result<String, String> {
         self.registry.server_link_companion(partner).await
     }
 
-    /// Ends the link of this computer's own Server that waits for its
-    /// partner's approval.
     pub async fn server_end_companion(&self) -> Result<(), String> {
         self.registry.server_end_companion().await
     }
 
-    /// Has this computer's own Server approve the link of the program of
-    /// `endpoint_id`, this platform.
     pub async fn server_approve(&self, link_id: &str, endpoint_id: &str) -> Result<(), String> {
         self.registry.server_approve(link_id, endpoint_id).await
     }
 
-    /// Unlinks this computer's own Server from its account.
     pub async fn server_unlink(&self) -> Result<(), String> {
         self.registry.server_unlink().await
     }

@@ -8,17 +8,11 @@ export interface LinkedCaller {
   userId: string;
   endpointId: string;
   kind: LinkedDeviceKind;
-  /** The row id the caller's row names as its partner, whether or not that
-   *  row still names the caller. */
+  /** That row may no longer name the caller. */
   partnerId: string | null;
-  /** The name on the account the token's row belongs to. It travels with the
-   *  caller because the directory carries it and no device stores it. */
   accountName: string;
 }
 
-/** The linked device whose token an `Authorization: Bearer` header carries,
- *  or null for no token, an unknown one, or a link that was revoked or has
- *  ended. */
 export async function resolveDevice(
   authorization: string | undefined,
 ): Promise<LinkedCaller | null> {
