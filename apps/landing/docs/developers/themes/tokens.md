@@ -43,7 +43,7 @@ Body text in `--text`, `--mut`, `--link` or an ink needs a contrast of at least 
 
 ## All tokens {#all}
 
-The UI package build generates this table from the built-in stylesheet. This page includes the generated table directly. Your checkout has the same table in `packages/ui/TOKENS.md`. Where the table cuts a value short with `…`, `packages/ui/src/theme.css` has the whole value. The UI kit, `@hearthscale/app-ui`, ships the table as `dist/TOKENS.md`.
+This table is generated from the built-in stylesheet. The UI kit, `@hearthscale/app-ui`, ships the same table as `dist/TOKENS.md`. Where the table cuts a value short with `…`, the kit's `dist/ui.css` has the whole value.
 
 A value that reads `var(--space)` is a multiple of the spacing unit; see [Set the density](/docs/developers/themes/shape#density). [Shape, density and motion](/docs/developers/themes/shape) and [Colour token reference](/docs/developers/themes/colourways#names) explain the less obvious tokens.
 

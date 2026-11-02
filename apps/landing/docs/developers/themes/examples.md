@@ -3,7 +3,7 @@ title: 'Examples: Compact and Cupertino'
 description: Two themes explained line by line, one that sets a few tokens and one that changes the whole look.
 ---
 
-Compact and Cupertino show two ways to build a theme. Compact makes Hearthscale denser using only tokens. Cupertino creates a macOS appearance with tokens, public class rules, light and dark colourways, an icon set and a font stack. Clone either repository and load its folder in the [development desktop](/docs/developers/themes#develop) to see your changes as you save.
+Compact and Cupertino show two ways to build a theme. Compact makes Hearthscale denser using only tokens. Cupertino creates a macOS appearance with tokens, public class rules, light and dark colourways, an icon set and a font stack. Clone either repository into your [themes folder](/docs/developers/themes#develop), in a folder named after its manifest ID, `compact` or `cupertino`, to see your changes as you save.
 
 ## Compact: tokens only {#compact}
 

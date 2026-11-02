@@ -4,8 +4,8 @@ description: Check your theme across eight combinations of theme, colourway and 
 ---
 
 Check your theme across schemes and colourways, including dialogs, menus and
-app views. Use a [development desktop](/docs/developers/themes#develop) with
-a separate data root and an app to inspect.
+app views. [Develop the theme](/docs/developers/themes#develop) in your
+themes folder, with an app open to inspect.
 
 ## Combinations to check {#matrix}
 

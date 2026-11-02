@@ -8,8 +8,8 @@ components without depending on their DOM structure.
 
 ## Public classes {#classes}
 
-`packages/ui/CLASSES.md` lists classes, state attributes and breaking changes.
-The UI kit ships it as `dist/CLASSES.md`.
+The UI kit, `@hearthscale/app-ui`, ships `dist/CLASSES.md`, which lists
+classes, state attributes and breaking changes.
 
 | Part of the window | Classes                                                                                                          |
 | ------------------ | ---------------------------------------------------------------------------------------------------------------- |

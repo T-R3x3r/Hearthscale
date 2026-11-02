@@ -48,13 +48,12 @@ Open the task's conversation in the app that ran it and check where it stopped. 
 
 ## Find the data folder {#data}
 
-| Operating system | Platform data folder                                 |
-| ---------------- | ---------------------------------------------------- |
-| Windows          | `%LOCALAPPDATA%\Hearthscale\platform`                |
-| macOS            | `~/Library/Application Support/Hearthscale/platform` |
-| Linux            | `~/.local/share/hearthscale/platform`                |
+| Operating system | Platform data folder                  |
+| ---------------- | ------------------------------------- |
+| Windows          | `%LOCALAPPDATA%\Hearthscale\platform` |
+| Linux            | `~/.local/share/hearthscale/platform` |
 
-On Linux, when `XDG_DATA_HOME` is set, the folder is `$XDG_DATA_HOME/hearthscale/platform`. A development copy of Hearthscale may use a separate data folder.
+On Linux, when `XDG_DATA_HOME` is set, the folder is `$XDG_DATA_HOME/hearthscale/platform`.
 
 Inside `platform`:
 

@@ -11,15 +11,15 @@ Open **Settings → Keybindings** to see or change the bindings on this computer
 
 ## Default shortcuts
 
-| Action                   | Windows and Linux | macOS |
-| ------------------------ | ----------------- | ----- |
-| New browser tab          | Ctrl+T            | ⌃T    |
-| Open settings            | Ctrl+,            | ⌃,    |
-| Split right              | Ctrl+\            | ⌃\    |
-| Maximize or restore tile | Ctrl+Shift+M      | ⌃⇧M   |
-| Close tab                | Ctrl+W            | ⌃W    |
+| Action                   | Keys         |
+| ------------------------ | ------------ |
+| New browser tab          | Ctrl+T       |
+| Open settings            | Ctrl+,       |
+| Split right              | Ctrl+\       |
+| Maximize or restore tile | Ctrl+Shift+M |
+| Close tab                | Ctrl+W       |
 
-On macOS, **⌃ is Control**, not Command. A binding you change in Settings replaces the default. The bindings work wherever the focus is in the window, including inside a web page or an app's screen.
+A binding you change in Settings replaces the default. The bindings work wherever the focus is in the window, including inside a web page or an app's screen.
 
 - **New browser tab** opens a page of your [browser app](/docs/app/use/browser) as a tab in the active tile. It does nothing while web links open in your system's browser.
 - **Open settings** opens Settings as a tab, or brings its tab to the front.
@@ -50,4 +50,4 @@ When the focus is not in a text field, **Enter** chooses a request's first answe
 
 ## Keys in the Terminal app {#in-the-terminal-app}
 
-**Ctrl+C** interrupts the running command. **Ctrl+Shift+C** copies the selected output, and **Ctrl+V** pastes. On macOS, use **⌘C** and **⌘V**. See [Use the terminal](/docs/app/use/coding#terminal).
+**Ctrl+C** interrupts the running command. **Ctrl+Shift+C** copies the selected output, and **Ctrl+V** pastes. See [Use the terminal](/docs/app/use/coding#terminal).

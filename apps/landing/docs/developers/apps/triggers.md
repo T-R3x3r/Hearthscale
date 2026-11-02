@@ -338,8 +338,8 @@ port=$(jq .port ~/.local/share/hearthscale/platform/hearthp.json)
 curl -X POST "http://127.0.0.1:$port/inbound/<secret>" -d '{"message":"Build done"}'
 ```
 
-[Attach to the daemon](/docs/developers/reference/client#attach) describes
-the file's other fields.
+The file also holds the daemon's `pid`, `instanceId` and `api`. After an
+unclean shutdown, it can remain while no daemon runs.
 
 ## Offer a step in a notification {#notify}
 

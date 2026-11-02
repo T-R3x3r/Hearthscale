@@ -69,7 +69,7 @@ you can edit or remove it. Enable capabilities only when the provider supports t
 
 When you [sign in](/docs/app/start/account), each Server on your account
 appears under **Other computers**, with no setup and no approval. Its row
-says **Ready** with the number of its models, or **Offline** when its
+says **Ready** with the number of its ready models, or **Offline** when its
 computer is off or not connected, and lists its models. In the model picker,
 they show **On** and the computer's name. A Server on your account has no
 **Detach**: it leaves the list when it leaves your account.

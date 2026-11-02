@@ -50,7 +50,7 @@ Diff also omits credential folders and reports the omitted count.
 ## Use the terminal {#terminal}
 
 Open Terminal and choose a folder. Each tab starts a separate shell in the
-last chosen folder: PowerShell on Windows, your login shell on macOS and Linux.
+last chosen folder: PowerShell on Windows, your login shell on Linux.
 
 :::figure{caption="Terminal beside Ash: your own shell in the repository's folder."}
 ![Hearthscale with an Ash conversation in the left tile and the Terminal app in the right tile, showing PowerShell in the weather-widget folder with the output of git log and git diff.](/docs/images/terminal-light.jpg)
@@ -61,8 +61,7 @@ Your commands run with your own access, outside the agent's sandbox.
 Keystrokes go straight to the shell; app code cannot read them.
 :::
 
-- **Ctrl+C** interrupts. **Ctrl+Shift+C** copies and **Ctrl+V** pastes; use
-  **⌘C** and **⌘V** on macOS.
+- **Ctrl+C** interrupts. **Ctrl+Shift+C** copies and **Ctrl+V** pastes.
 - Right-click for **Copy**, **Paste** or **Send selection to the composer**.
 - Printed web links open in your system browser.
 - **Restart** starts an exited shell in the same folder. Closing the tab ends it.

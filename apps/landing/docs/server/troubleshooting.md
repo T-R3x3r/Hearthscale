@@ -77,11 +77,10 @@ The **Server** button at the bottom of Hearthscale's rail shows a dot, and its n
 
 ## Data folder and logs {#data}
 
-| System  | Server data                                           |
-| ------- | ----------------------------------------------------- |
-| Windows | `%LOCALAPPDATA%\Hearthscale\inference`                |
-| macOS   | `~/Library/Application Support/Hearthscale/inference` |
-| Linux   | `~/.local/share/hearthscale/inference`                |
+| System  | Server data                            |
+| ------- | -------------------------------------- |
+| Windows | `%LOCALAPPDATA%\Hearthscale\inference` |
+| Linux   | `~/.local/share/hearthscale/inference` |
 
 In this folder, `models` holds the downloads, unless you [moved your models](/docs/server/models/library#folder) to another folder, and `logs/hearthd.log` is the log. On Linux, `XDG_DATA_HOME` moves the folder. Keep it out of sync folders such as Dropbox or OneDrive.
 

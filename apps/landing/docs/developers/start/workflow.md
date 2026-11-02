@@ -3,7 +3,7 @@ title: Develop and debug
 description: Link your app while you work on it, find its errors, and read its log.
 ---
 
-`hearthscale dev` builds your app, links it to the running development daemon and rebuilds on each save.
+`hearthscale dev` builds your app, links it to the daemon you [started with `--dev`](/docs/developers/start/setup#start-it) and rebuilds on each save.
 
 ## What `hearthscale dev` builds {#what-the-link-does}
 
@@ -68,10 +68,10 @@ Write logs with `ctx.log(level, message)`: `debug`, `info`, `warn` or `error`. D
 
 ## Debug a view {#views}
 
-Start the desktop with a debugging port:
+Quit Hearthscale from its tray icon, then start it with a debugging port:
 
-```sh
-pnpm --filter @hearthscale/desktop dev --remoteDebuggingPort 9222
+```powershell
+& "$env:LOCALAPPDATA\Programs\Hearthscale\Hearthscale.exe" --remote-debugging-port=9222
 ```
 
 1. Open `chrome://inspect` in Chrome or Edge. Add `localhost:9222` under **Configure**.
@@ -86,11 +86,10 @@ Run [`hearthscale doctor`](/docs/developers/reference/cli#doctor) to see daemon,
 
 ## Where Hearthscale keeps its data {#data}
 
-| System  | Platform data folder                                 |
-| ------- | ---------------------------------------------------- |
-| Windows | `%LOCALAPPDATA%\Hearthscale\platform`                |
-| macOS   | `~/Library/Application Support/Hearthscale/platform` |
-| Linux   | `~/.local/share/hearthscale/platform`                |
+| System  | Platform data folder                  |
+| ------- | ------------------------------------- |
+| Windows | `%LOCALAPPDATA%\Hearthscale\platform` |
+| Linux   | `~/.local/share/hearthscale/platform` |
 
 On Linux, `XDG_DATA_HOME` overrides the parent folder. Inside the data folder:
 

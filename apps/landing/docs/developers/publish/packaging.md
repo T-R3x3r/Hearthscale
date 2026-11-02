@@ -3,7 +3,7 @@ title: Package an app
 description: Build release archives and prepare the files your listing needs.
 ---
 
-`hearthscale pack` validates a package, builds its backend and writes a release zip. It works without a daemon, using either an installed CLI or [your development build](/docs/developers/start/setup#add-the-hearthscale-command).
+`hearthscale pack` validates a package, builds its backend and writes a release zip. It works without a daemon, with the [`hearthscale` command](/docs/developers/start/setup) that Hearthscale installs.
 
 ## Package an app {#app}
 

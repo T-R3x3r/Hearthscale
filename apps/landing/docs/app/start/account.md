@@ -35,7 +35,7 @@ On a computer with no screen, run `hearthd account link`. See [Account and token
 
 ## Use the models of your other computers {#computers}
 
-Each Server on your account appears in **Settings → Providers → Other computers** on each of your computers. You do not add it or approve it. Its row says **Ready** with the number of its models, or **Offline** when its computer is off or not connected. Its models are listed below the row.
+Each Server on your account appears in **Settings → Providers → Other computers** on each of your computers. You do not add it or approve it. Its row says **Ready** with the number of its ready models, or **Offline** when its computer is off or not connected. Its models are listed below the row.
 
 In a conversation's model picker, these models show **On** and the computer's name. See [Choose a model](/docs/app/extend/models#computers).
 

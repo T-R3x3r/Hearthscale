@@ -48,14 +48,17 @@ Unknown fields are rejected. See [Packaging](/docs/developers/publish/packaging#
 
 ## Develop a theme {#develop}
 
-[Set up the development desktop](/docs/developers/start/setup), then:
+Work on your theme inside the [themes folder](#install). Hearthscale watches
+the folder of the theme you choose.
 
 ::::steps
 :::step
 
 ### Create the folder {#make-the-folder}
 
-Add the manifest and a stylesheet:
+Open **Settings → Appearance → Themes folder** and create a folder with the
+name of your manifest ID, such as `soft-corners`. Add the manifest and a
+stylesheet:
 
 ```css title="theme.css"
 .hs-shell {
@@ -67,22 +70,6 @@ Add the manifest and a stylesheet:
 :::
 :::step
 
-### Start the development desktop with your theme {#start-the-development-desktop-on-it}
-
-```sh tab="macOS and Linux"
-HEARTHSCALE_DEV_THEME="$HOME/themes/soft-corners" pnpm --filter @hearthscale/desktop dev
-```
-
-```powershell tab="Windows"
-$env:HEARTHSCALE_DEV_THEME = "$HOME\themes\soft-corners"
-pnpm --filter @hearthscale/desktop dev
-```
-
-The manifest ID identifies the theme and overrides an installed theme with
-that ID; the development folder can have any name.
-:::
-:::step
-
 ### Choose your theme {#wear-it}
 
 Select it in **Settings → Appearance**. The choice persists across restarts.
@@ -91,24 +78,25 @@ Select it in **Settings → Appearance**. The choice persists across restarts.
 
 ### Edit and save
 
-Changes to CSS, manifests, icons and fonts apply throughout the window and
-app views without reloading tabs.
+Changes to the manifest and the stylesheets apply throughout the window and
+app views without reloading tabs. After a change in `icons/` or `fonts/`,
+select the theme again.
 :::
 ::::
 
-Installed builds ignore `HEARTHSCALE_DEV_THEME`. Appearance preferences are
-shared across builds; an unavailable theme returns to the built-in look.
+Appearance lists a folder only when its manifest is valid and names the
+folder's name as its ID.
 
 Invalid CSS disables the folder's stylesheets. Appearance shows the file,
-line and reason; fix and save. Unreadable manifests report in the terminal.
+line and reason; fix and save.
 
 ## Add icons and fonts {#sets}
 
 An `icons/manifest.json` names the set: `{ "name": "Soft corners" }`.
 Add monochrome `<role>.svg` masks on transparent backgrounds. Missing roles
-keep built-in icons. Interface roles live in `packages/ui/src/shell-icons.tsx`;
-transcript roles in `chat-icons.tsx` use `icons/chat/`.
-See [Cupertino's set](https://github.com/T-R3x3r/hearthscale-cupertino/tree/main/icons).
+keep built-in icons. Name each file after its role, such as `gear.svg`;
+transcript roles go in `icons/chat/`.
+[Cupertino's set](https://github.com/T-R3x3r/hearthscale-cupertino/tree/main/icons) shows the roles it restyles.
 App views' Remix Icon font is unchanged by icon sets.
 
 For fonts, add `fonts/manifest.json`:
@@ -150,11 +138,10 @@ so the validator does not treat the address as a remote URL.
 Open **Settings → Appearance → Themes folder** and copy the theme there.
 The folder name must match its manifest ID.
 
-| System  | Themes folder                                             |
-| ------- | --------------------------------------------------------- |
-| Windows | `%LOCALAPPDATA%\Hearthscale\shared\themes`                |
-| macOS   | `~/Library/Application Support/Hearthscale/shared/themes` |
-| Linux   | `~/.local/share/hearthscale/shared/themes`                |
+| System  | Themes folder                              |
+| ------- | ------------------------------------------ |
+| Windows | `%LOCALAPPDATA%\Hearthscale\shared\themes` |
+| Linux   | `~/.local/share/hearthscale/shared/themes` |
 
 On Linux, `XDG_DATA_HOME` replaces `~/.local/share` when set. CSS changes
 apply immediately; reselect the theme after changing icons or fonts.

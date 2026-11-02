@@ -119,7 +119,7 @@ const PAGES = [
     file: 'enterprise',
     path: '/enterprise',
     description:
-      'Hearthscale for organisations: local AI on every desk, the Enterprise licence at 20 USD per user a month or 200 USD a year, and a form for what your organisation needs.',
+      'Hearthscale for organisations: local AI on every desk, the Enterprise licence at 20 USD per user a month or 200 USD per user a year, and a form for what your organisation needs.',
   },
 ];
 

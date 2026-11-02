@@ -32,7 +32,6 @@ Installed apps have pages under **Apps**. Right-click a rail button and choose
 
 **Launch at startup** opens Hearthscale at sign-in. **Start minimized** starts
 it in the tray; choose **Open Hearthscale** there to show the window.
-Source builds do not launch at sign-in.
 
 ## Start the Server with Hearthscale {#server-startup}
 
@@ -55,7 +54,7 @@ running replies get up to 30 seconds to finish, and scheduled tasks pause
 during the restart.
 
 After an unexpected exit, the update installs on the next start if that
-version is still offered. Source builds do not update. Failed checks or
+version is still offered. Failed checks or
 downloads show a reason; **Check now** retries.
 
 **Release channel** chooses which versions arrive. **Stable** brings each

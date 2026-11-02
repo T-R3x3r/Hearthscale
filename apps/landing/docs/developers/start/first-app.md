@@ -5,7 +5,7 @@ description: Create an app with a view in the rail, the chat Hearthscale draws i
 
 Build **Hello Hearthscale**: an app with a rail button, a view, an assistant and a greeting tool. Hearthscale draws the chat inside space reserved by your view.
 
-First [set up the development desktop and CLI](/docs/developers/start/setup). Choose a chat model with tool calling, such as **Qwen3 4B** from Hearthscale Server.
+First [set up your environment](/docs/developers/start/setup): Hearthscale attached to a daemon you started with `hearthscale serve --dev`. Choose a chat model with tool calling, such as **Qwen3 4B** from Hearthscale Server.
 
 ## Create the app folder
 
@@ -166,7 +166,7 @@ From your app folder:
 hearthscale dev .
 ```
 
-Choose **Link it** on the desktop's **Link an app in development?** card, or type `y` in the terminal. The first answer counts. Linking enables the app immediately. Leave the command running to rebuild on saves.
+Choose **Link it** on the **Link an app in development?** card in Hearthscale's window, or type `y` in the terminal. The first answer counts. Linking enables the app immediately. Leave the command running to rebuild on saves.
 
 ## Try the app {#try-it}
 
@@ -188,14 +188,14 @@ Edit `backend.js` and save. The next message runs the new code. For view changes
 
 ## If the app does not work {#if-it-does-not-work}
 
-| What you see                                               | What to do                                                                                                             |
-| ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `no daemon is running on …`                                | Start the development desktop, check that your shell uses the same `HEARTHSCALE_DATA_ROOT`, and run the command again. |
-| `the daemon was not started with --dev`                    | The command reached an installed Hearthscale. Quit it, including its tray icon, and start the development desktop.     |
-| An error about `app.json`, and the command stops           | Fix the manifest field it names and run the command again.                                                             |
-| The view stays empty                                       | The view's module failed. [Debug the view](/docs/developers/start/workflow#views) to read its error.                   |
-| The view shows no count                                    | `uses` does not name `sessions`, so the extension call is refused.                                                     |
-| The tool call fails with `Hello Hearthscale did not start` | The backend failed to activate, or a tool's function is missing. `hearthscale logs hello-hearthscale` shows the log.   |
-| The reply never calls the tool                             | Choose a larger model that supports tool calling.                                                                      |
+| What you see                                               | What to do                                                                                                                                             |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `no daemon is running on …`                                | Run `hearthscale serve --dev`, check that your shell uses the same `HEARTHSCALE_DATA_ROOT`, and run the command again.                                 |
+| `the daemon was not started with --dev`                    | The command reached the daemon Hearthscale started. Quit Hearthscale from its tray icon and [start the daemon](/docs/developers/start/setup#start-it). |
+| An error about `app.json`, and the command stops           | Fix the manifest field it names and run the command again.                                                                                             |
+| The view stays empty                                       | The view's module failed. [Debug the view](/docs/developers/start/workflow#views) to read its error.                                                   |
+| The view shows no count                                    | `uses` does not name `sessions`, so the extension call is refused.                                                                                     |
+| The tool call fails with `Hello Hearthscale did not start` | The backend failed to activate, or a tool's function is missing. `hearthscale logs hello-hearthscale` shows the log.                                   |
+| The reply never calls the tool                             | Choose a larger model that supports tool calling.                                                                                                      |
 
 Next: [Develop and debug](/docs/developers/start/workflow) or [Build a view](/docs/developers/views).

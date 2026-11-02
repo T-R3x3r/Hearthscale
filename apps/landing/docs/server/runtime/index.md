@@ -21,7 +21,7 @@ On Windows and Linux x64, Server first installs the Vulkan build of a runtime th
 | **audio.cpp**            | Music generation and stem separation with audio.cpp GGUF models                                   |
 | **Diffusers**            | Music generation, on Windows or Linux with an NVIDIA graphics card                                |
 
-NeMo-Speech.cpp runs on Windows and Linux x64 and on Apple silicon. audio.cpp runs on Windows and Linux x64 and on Apple silicon; its CUDA build on Windows also installs NVIDIA's CUDA libraries unless they are already on the computer's path. Its CPU and Vulkan builds for Windows and Linux are the portable ones, which run on every x64 processor.
+NeMo-Speech.cpp and audio.cpp run on Windows and Linux x64. The CUDA build of audio.cpp on Windows also installs NVIDIA's CUDA libraries unless they are already on the computer's path. Its CPU and Vulkan builds are the portable ones, which run on every x64 processor.
 
 ## Choose a build {#build}
 

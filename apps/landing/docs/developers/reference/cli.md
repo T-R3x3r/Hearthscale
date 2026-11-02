@@ -5,7 +5,7 @@ description: hearthscale commands, arguments, output and exit status.
 
 `hearthscale` runs the platform daemon and provides its command-line client. Start the daemon with `serve`. Most other commands connect to it; commands marked **Standalone** don't need a running daemon. `logs`, `fsck`, `backup` and `restore` read or write the data root, `pack`, `publish` and `import` work on your folder, and `pair` with an endpoint id reaches the other computer directly.
 
-Run the build of your checkout, as in [set up](/docs/developers/start/setup#add-the-hearthscale-command). Installed copies include the bundler and JavaScript host, so you can also pack, publish and import with the installed `hearthscale` command. `dev` needs a daemon started with `--dev`.
+The Windows installer puts the command on your user `PATH`; see [Set up your environment](/docs/developers/start/setup). It includes the bundler and the JavaScript host, so `dev`, `pack`, `publish` and `import` need nothing else. `dev` needs a daemon started with `--dev`.
 
 | Command                                                      | What it does                                                                                                                                                                |
 | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -61,7 +61,7 @@ hello-hearthscale: enabled
 
 A change of a file's content or name rebuilds, except in hidden folders, such as `.git`, and `node_modules`. `rebuilt` prints only when the build changed a file of the package; a build that changes nothing writes nothing, so the app is not linked again. The `app login` and `connector login` questions follow the same rule: with no terminal, the card waits for a window.
 
-`dev` needs a daemon started with `--dev`, which the development desktop starts. Any other daemon refuses with `the daemon refused the link: the daemon was not started with --dev`. See [Develop and debug](/docs/developers/start/workflow).
+`dev` needs a daemon you [started with `hearthscale serve --dev`](/docs/developers/start/setup#start-it); the daemon that Hearthscale starts by itself has no `--dev`. Any other daemon refuses with `the daemon refused the link: the daemon was not started with --dev`. See [Develop and debug](/docs/developers/start/workflow).
 
 ## Sign in to a connector (`connector login`) {#connector-login}
 
@@ -155,7 +155,7 @@ chat: recommended (Qwen3 4B)
 embedding: recommended (Qwen3 Embedding 0.6B)
 …
 utility: recommended (Qwen3 4B)
-engine hearthd 0.1.0: llama.cpp b11981 running, …; log …
+engine hearthd 0.2.3: llama.cpp b12024 running, …; log …
 ```
 
 - An app that is not available shows the reason at the end of its line.
@@ -196,11 +196,7 @@ ash: Auto
 
 Quit Hearthscale from its tray icon, then write the backup:
 
-```sh tab="macOS and Linux"
-hearthscale backup ~/hearthscale-profile.tar.gz
-```
-
-```powershell tab="Windows"
+```powershell
 hearthscale backup $HOME\hearthscale-profile.tar.gz
 ```
 
@@ -208,11 +204,7 @@ Copy the file to the other computer and install Hearthscale there. The
 installer opens Hearthscale when it finishes; quit it from its tray icon.
 Then restore the backup in place of the new, empty profile:
 
-```sh tab="macOS and Linux"
-hearthscale restore --replace ~/hearthscale-profile.tar.gz
-```
-
-```powershell tab="Windows"
+```powershell
 hearthscale restore --replace $HOME\hearthscale-profile.tar.gz
 ```
 

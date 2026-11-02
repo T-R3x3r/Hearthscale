@@ -3,7 +3,7 @@ title: See and revoke access
 description: Check which computers can use this Server and revoke their access.
 ---
 
-Open **API & access**. **Connected surfaces** lists the Hearthscale app on this computer, every computer you allowed, and every computer on your account that is connected now, with the models each holds that are still loaded. A computer on your account shows "On your account, connected" and has no **Revoke**.
+Open **API & access**. **Connected surfaces** lists the Hearthscale app on this computer, every computer you allowed, and every computer on your account that is connected now, with the models each holds that are still loaded. A computer on your account shows **On your account** and has no **Revoke**.
 
 Choose **Revoke** beside a computer to remove its access and end its connection. Before that computer can use the Server again, it must ask again and you must allow it.
 

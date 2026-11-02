@@ -55,7 +55,7 @@ Unsupported values are rejected with a file and line number.
 | `--barbg`                            | An address or search field while you type in it.                                                                                                 |
 
 `--fade-1` through `--fade-6` contain blob colour stops; `transparent` hides
-a blob. Complete default values are in `packages/ui/src/theme.css`.
+a blob. Complete default values are in the UI kit's `dist/ui.css`.
 
 ### Start from a generated palette {#start}
 
@@ -64,8 +64,8 @@ a blob. Complete default values are in `packages/ui/src/theme.css`.
 3. Name it and choose **Save colourway**.
 
 Hearthscale writes a manifest and both stylesheets in the themes folder and
-applies them. Copy the stylesheets to your theme and edit them. Built-in
-palettes are under `apps/desktop/resources/themes`.
+applies them. Copy the stylesheets to your theme and edit them. On Windows,
+the built-in palettes are in `%LOCALAPPDATA%\Programs\Hearthscale\resources\themes`.
 
 ## Set theme tokens for each scheme {#schemes}
 

@@ -59,8 +59,8 @@ connectors, headless apps, file readers and conversation storage.
 **Environment** shows the space the app uses for its data and files. Changes
 save automatically.
 
-:::figure{caption="The top of Ash's settings page: its model, and its information with the list of what you agreed Ash may do."}
-![Ash's settings page in a Settings tab, with Disable at the top, the Chat model row, and the Information section with the state, the kind, the version and the list of what you agreed Ash may do.](/docs/images/app-settings-page-light.jpg)
+:::figure{caption="The top of Ash's settings page: its model, and its information with the list of what Ash may do."}
+![Ash's settings page in a Settings tab, with Disable at the top, the Chat model row, and the Information section with the state, the type, the version and the Access list of what Ash may do.](/docs/images/app-settings-page-light.jpg)
 :::
 
 - **Show introduction** reopens first-start cards.
@@ -84,7 +84,7 @@ pointer onto the question mark to see why one is not active.
 
 To change a hotkey, click its keys beside **Keys for** and the hotkey's
 name, then press the new keys. They need at least one of Ctrl, Alt, Shift,
-or the Windows or Command key. While you record, no app's hotkey fires.
+or the Windows key. While you record, no app's hotkey fires.
 **Escape** or a click elsewhere cancels. **Reset** returns to the keys the
 app came with. A hotkey that shows **Not set** works once you set its keys.
 If another app holds the same keys, the question mark names it.
@@ -92,7 +92,7 @@ If another app holds the same keys, the question mark names it.
 ## Notifications and the tray {#tray}
 
 Click an app's notification to open the place in the app, or the
-conversation, that it names. On Windows and macOS, a notification can carry
+conversation, that it names. On Windows, a notification can carry
 up to two buttons, which open a web page or tell the app what you chose.
 
 An app can add items to the menu of the Hearthscale icon in the tray, each

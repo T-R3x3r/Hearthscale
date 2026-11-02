@@ -21,9 +21,9 @@ Terminal links open in your system browser.
 ## Use the toolbar and menu {#toolbar}
 
 Use the back, forward and reload buttons to navigate. Click the address, or
-press **Ctrl+L** (**⌘L** on a Mac), to edit its full URL. Hover over it for
+press **Ctrl+L**, to edit its full URL. Hover over it for
 the connection status and a button to open HTTPS pages in your system
-browser. **Ctrl+F** (**⌘F**) finds in the page. Both keys work while the page
+browser. **Ctrl+F** finds in the page. Both keys work while the page
 has the keyboard.
 
 The **⋯** menu contains page search, printing, zoom, a device-size preview,
