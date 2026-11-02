@@ -313,7 +313,7 @@ export function AppPage({
         {app.reason && app.state !== 'quarantined' && (
           <FactRow label={app.available ? 'Reason' : 'Cannot run here'} value={app.reason} />
         )}
-        <FactRow label="Kind" value={kindWords(manifest)} />
+        <FactRow label="Type" value={kindWords(manifest)} />
         <FactRow label="Version" value={manifest.version} />
         {app.devPath && (
           <FactRow label="Linked from" value={<span className="hs-mono">{app.devPath}</span>} />

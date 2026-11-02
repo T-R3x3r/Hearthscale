@@ -192,7 +192,7 @@ test('an app’s page shows its facts, and Disable and Enable reach the daemon',
       ),
   ) as Record<string, string>;
   assert.equal(facts.State, 'Enabled');
-  assert.equal(facts.Kind, 'App');
+  assert.equal(facts.Type, 'App');
   assert.equal(facts.Version, '1.0.0');
   assert.equal(facts['Linked from'], record.devPath);
 
@@ -213,7 +213,7 @@ test('an app’s page shows its facts, and Disable and Enable reach the daemon',
   );
 });
 
-test('a headless app’s page names its kind', async () => {
+test('a headless app’s page names its type', async () => {
   const page = desktop.page;
   await page.locator('.hs-nav-column .hs-navrow', { hasText: 'Helper kit' }).click();
   await until(page, 'the headless app’s page', async () =>
@@ -221,8 +221,8 @@ test('a headless app’s page names its kind', async () => {
       ? true
       : null,
   );
-  const kind = page.locator('.hs-page .hs-fact-row', { hasText: 'Kind' });
-  assert.equal((await kind.locator('.hs-fact-value').innerText()).trim(), 'Headless app');
+  const type = page.locator('.hs-page .hs-fact-row', { hasText: /^Type/ });
+  assert.equal((await type.locator('.hs-fact-value').innerText()).trim(), 'Headless app');
   const version = page.locator('.hs-page .hs-fact-row', { hasText: 'Version' });
   assert.equal((await version.locator('.hs-fact-value').innerText()).trim(), '2.1.0');
 });

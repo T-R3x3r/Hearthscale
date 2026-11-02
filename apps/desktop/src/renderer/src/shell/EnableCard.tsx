@@ -46,7 +46,7 @@ export function EnableCard({
         <SettingsTitle title={app.manifest.name} />
         <SettingsSection first>Information</SettingsSection>
         <FactRow label="Description" value={app.manifest.description} />
-        <FactRow label="Kind" value={kindWords(app.manifest)} />
+        <FactRow label="Type" value={kindWords(app.manifest)} />
         <FactRow label="Version" value={app.manifest.version} />
         <AppStateRow app={app} />
         {app.reason && <FactRow label="Reason" value={app.reason} />}
