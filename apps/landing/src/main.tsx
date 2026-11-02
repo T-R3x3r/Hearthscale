@@ -6,7 +6,10 @@ import { reveal } from './reveal.ts';
  *  nav takes its glass. This script runs at once, so the nav follows the
  *  scroll before the page's own script has loaded. */
 function markScrolled(): void {
-  document.documentElement.dataset.scrolled = String(scrollY > 40);
+  const scrolled = String(scrollY > 40);
+  if (document.documentElement.dataset.scrolled !== scrolled) {
+    document.documentElement.dataset.scrolled = scrolled;
+  }
 }
 markScrolled();
 addEventListener('scroll', markScrolled, { passive: true });

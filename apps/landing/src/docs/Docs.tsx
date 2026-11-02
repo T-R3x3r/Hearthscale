@@ -1035,12 +1035,22 @@ function useActiveHeadings(ids: string[]): Set<string> {
     };
     // Observing the article measures once at once, and again whenever
     // its layout changes.
+    let frame = 0;
+    const scrolled = () => {
+      if (frame === 0) {
+        frame = requestAnimationFrame(() => {
+          frame = 0;
+          measure();
+        });
+      }
+    };
     const resized = new ResizeObserver(measure);
     resized.observe(document.querySelector('.docs-article')!);
-    window.addEventListener('scroll', measure, { passive: true });
+    window.addEventListener('scroll', scrolled, { passive: true });
     return () => {
+      cancelAnimationFrame(frame);
       resized.disconnect();
-      window.removeEventListener('scroll', measure);
+      window.removeEventListener('scroll', scrolled);
     };
   }, [key]);
   return active;

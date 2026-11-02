@@ -256,7 +256,7 @@ function DocsImage({
       }}
       {...hover}
     >
-      <img {...rest} className="hs-docs-image" loading="lazy" />
+      <img {...rest} className="hs-docs-image" loading="lazy" decoding="async" />
       {tip}
     </a>
   );
