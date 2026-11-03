@@ -209,8 +209,9 @@ const NOT_APPROVED: &str = "not_approved";
 /// dialled again, while its row stays unreachable.
 const REDIAL: Duration = Duration::from_secs(30);
 
-/// How long a refusing Server of the account is dialled every `REDIAL`
-/// before it drops to every `REFUSED_REDIAL`.
+/// How long a refusing Server is dialled every `REDIAL` before it drops to
+/// every `REFUSED_REDIAL`. A dial of a computer that already waits raises
+/// nothing new on that Server.
 const REFUSED_QUICKLY: Duration = Duration::from_secs(120);
 const REFUSED_REDIAL: Duration = Duration::from_secs(600);
 
@@ -597,8 +598,10 @@ impl State {
     }
 
     fn awaits_redial(&self) -> bool {
-        self.status == ProviderStatus::Unreachable
-            || (self.record.account && self.status == ProviderStatus::Unauthenticated)
+        matches!(
+            self.status,
+            ProviderStatus::Unreachable | ProviderStatus::Unauthenticated
+        )
     }
 
     fn redial_wait(&self) -> Duration {
