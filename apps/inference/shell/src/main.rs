@@ -14,6 +14,7 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager};
 
 mod lifecycle;
+mod update;
 
 const TRAY_ID: &str = "hearthscale";
 
@@ -122,6 +123,7 @@ fn main() {
 
     tauri::Builder::default()
         .manage(ShownTarget(Mutex::new(shown)))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             if argv.iter().any(|a| a == "--show") {
                 match shown_arg(&argv) {
@@ -143,7 +145,8 @@ fn main() {
             pick_models_folder,
             lifecycle::server_status,
             lifecycle::start_server,
-            lifecycle::shutdown_server
+            lifecycle::shutdown_server,
+            update::install_update
         ])
         .setup(move |app| {
             app.manage(lifecycle::Lifecycle::launch(

@@ -33,7 +33,7 @@ pub struct Daemon {
 }
 
 /// Bring the whole daemon up.
-pub async fn start() -> Result<Daemon> {
+pub async fn start(package: crate::server_update::Package) -> Result<Daemon> {
     paths::ensure_dirs()?;
     #[cfg(windows)]
     crate::supervise::fail_critical_errors();
@@ -46,7 +46,15 @@ pub async fn start() -> Result<Daemon> {
     let (engines, recorded) = engines::load().await?;
     let catalog = library::catalog().context("the release's catalogue")?;
     let models = library::load(&catalog);
-    let state = state::AppState::new(&catalog, models, engines, settings, token, key.clone())?;
+    let state = state::AppState::new(
+        &catalog,
+        models,
+        engines,
+        settings,
+        token,
+        key.clone(),
+        package,
+    )?;
     if crate::models_folder::available().is_ok() {
         if let Err(error) = crate::shared_files::discard_interrupted_copies() {
             tracing::warn!("Removing interrupted shared copies: {error:#}");
@@ -140,6 +148,7 @@ pub async fn start() -> Result<Daemon> {
     tokio::spawn(crate::telemetry::run(state.clone()));
     tokio::spawn(crate::reads::run(state.clone()));
     tokio::spawn(crate::updates::run(state.clone()));
+    tokio::spawn(crate::server_update::run(state.clone()));
     tokio::spawn(crate::link::heartbeat(state.clone()));
 
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", contract::LOOPBACK_PORT))

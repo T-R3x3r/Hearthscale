@@ -7,6 +7,7 @@ import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { get, post } from './daemon.ts';
 import type { Appearance, Host, ServerState, Shown } from './host.ts';
+import type { Progress } from './types.ts';
 
 export async function tauriHost(): Promise<Host> {
   const bearer = await invoke<string>('inference_token');
@@ -27,6 +28,14 @@ export async function tauriHost(): Promise<Host> {
     // The webview opens no page outside itself; the daemon on this
     // computer opens it in the person's browser.
     openExternal: (url) => post('/local/open', { url }),
+    installUpdate: async (onProgress) => {
+      const stop = await listen<Progress>('update-progress', (event) => onProgress(event.payload));
+      try {
+        await invoke('install_update');
+      } finally {
+        stop();
+      }
+    },
     // The machine-shared appearance, which the daemon reads from the file
     // the client on this computer writes.
     appearance: () => get<Appearance>('/local/appearance'),

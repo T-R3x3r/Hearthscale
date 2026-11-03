@@ -1,7 +1,29 @@
-//! Embeds, on Windows, the icon and the version information Windows shows
-//! for this executable: in the file's properties, and in the firewall
-//! dialog the iroh endpoint's socket raises.
 fn main() {
+    updater();
+    windows_resources();
+}
+
+/// The release's signing key and update manifest, kept once, in the window
+/// app's updater configuration.
+fn updater() {
+    let path = "../shell/tauri.conf.json";
+    println!("cargo:rerun-if-changed={path}");
+    let config: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(path).expect("the shell's tauri.conf.json reads"),
+    )
+    .expect("the shell's tauri.conf.json parses");
+    let updater = &config["plugins"]["updater"];
+    let key = updater["pubkey"]
+        .as_str()
+        .expect("the updater names a pubkey");
+    let manifest = updater["endpoints"][0]
+        .as_str()
+        .expect("the updater names an endpoint");
+    println!("cargo:rustc-env=HEARTHSCALE_UPDATE_KEY={key}");
+    println!("cargo:rustc-env=HEARTHSCALE_UPDATE_MANIFEST={manifest}");
+}
+
+fn windows_resources() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;
     }

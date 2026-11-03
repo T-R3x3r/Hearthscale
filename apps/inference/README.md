@@ -471,8 +471,9 @@ repository and tag; a build the family does not list is read from that
 repository and the repository recorded as a fork, and a named build becomes
 the family's selection once ready. The owner is the user's library or one
 inference slot of an app; the requester is the channel's principal
-(`loopback` for this computer's platform, the endpoint id for a peer). `/control/plans` serves prepare, read, submit, cancel and delete for
-a requester's own plans; `submit` parks a plan in `awaiting_approval`, and
+(`loopback` for this computer's platform, the endpoint id for a peer).
+`/control/plans` serves prepare, read, submit, cancel and delete for a
+requester's own plans; `submit` parks a plan in `awaiting_approval`, and
 only the local plane's approve and deny decide it. The `plan/changed` frame
 reaches the requester that made the plan.
 
@@ -768,6 +769,21 @@ before it answered fails as `engine_failed`, "The runtime stopped before
 it answered. Send the request again."; an event stream it ended part way
 closes with that failure as an `error` event, which the platform reads.
 
+## Updates
+
+A Server inside the desktop client updates with the client. Every other
+package reads the release's `server.json`, Tauri's updater manifest, at
+start and every hour (`server_update.rs`), and a release with a
+`stagingPercentage` reaches the installs whose share in
+`<data>/update-share` is below it. The archive's `hearthd` downloads its
+`<os>-<arch>-hearthd` package, checks its minisign signature against the
+key `build.rs` reads from `shell/tauri.conf.json`, starts the new program
+with `--version`, since the signature names no version, then puts it in
+place and starts it again with the same arguments. The window app installs
+through Tauri's updater (`shell/src/update.rs`), and a container only shows
+that a newer image is out. The window's Update row, `hearthd update` and
+`hearthd status` read `/local/server-update`.
+
 ## Development
 
 A separate Cargo workspace, which builds into its own `target/`:
@@ -795,3 +811,9 @@ fetches each family's default build on its first boot.
 - An Electron main-process exception on the desktop opens a modal "Error"
   dialog that freezes every request to the platform; look for that window
   before hunting a deadlock in the Server.
+- `tauri build` of the shell signs the updater bundles, so it needs
+  `TAURI_SIGNING_PRIVATE_KEY` holding the key itself, not its path, and
+  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+- procps' `kill -9 -<group>` reads a group id from 1 to 64 as a signal
+  number, which in a container is where the runtimes' groups are, so
+  `supervise.rs` signals a group through `rustix`.

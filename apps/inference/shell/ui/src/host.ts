@@ -5,6 +5,7 @@
  * out what only the Server's own computer can do.
  */
 import type { HubTask } from '@hearthscale/contract';
+import type { Progress } from './types.ts';
 
 export interface ServerState {
   phase: 'starting' | 'running' | 'stopping' | 'stopped' | 'failed';
@@ -65,6 +66,8 @@ export interface Host {
   pickModelsFolder(): Promise<string | null>;
   /** Opens a web page in the person's browser. */
   openExternal(url: string): Promise<void>;
+  /** Installs the newer window app and starts it again. */
+  installUpdate(onProgress: (progress: Progress) => void): Promise<void>;
   appearance(): Promise<Appearance>;
   window: HostWindow;
 }

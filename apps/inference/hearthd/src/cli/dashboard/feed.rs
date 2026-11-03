@@ -31,6 +31,7 @@ pub struct Snapshot {
     pub peers: Vec<Connection>,
     pub account: Account,
     pub token: TokenHeld,
+    pub update: hearthd::server_update::Shown,
     /// The log entries written since the reading before.
     pub logs: Vec<Entry>,
 }
@@ -104,7 +105,7 @@ async fn follow(path: &str, changed: &Notify) {
 
 async fn read(cursor: &mut u64) -> Result<Snapshot> {
     let logs_after = format!("/local/logs?after={cursor}");
-    let (host, models, runtimes, plans, knocks, grants, peers, account, token, logs) = tokio::try_join!(
+    let (host, models, runtimes, plans, knocks, grants, peers, account, token, update, logs) = tokio::try_join!(
         get("/local/host"),
         get("/control/models"),
         get("/local/engines"),
@@ -114,6 +115,7 @@ async fn read(cursor: &mut u64) -> Result<Snapshot> {
         get("/local/peers"),
         get("/local/account"),
         get("/local/hf-token"),
+        get("/local/server-update"),
         get::<Page>(&logs_after),
     )?;
     *cursor = logs.cursor;
@@ -127,6 +129,7 @@ async fn read(cursor: &mut u64) -> Result<Snapshot> {
         peers,
         account,
         token,
+        update,
         logs: logs.entries,
     })
 }

@@ -34,12 +34,15 @@ pub async fn run() -> Result<()> {
     } else {
         super::starting();
         hearthd::log::init(false)?;
-        Some(daemon::start().await?)
+        Some(daemon::start(hearthd::server_update::Package::of_command()).await?)
     };
     let closed = show(owned.as_ref()).await;
     if let Some(daemon) = owned {
         println!("Stopping the Server…");
         daemon.shutdown().await;
+        if let Some(exe) = daemon.state.server_update.restart() {
+            hearthd::server_update::restart(&exe)?;
+        }
     }
     if let Some(reason) = closed? {
         println!("{reason}");

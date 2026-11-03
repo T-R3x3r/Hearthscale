@@ -8,6 +8,10 @@ name: Release
 #
 #   RELEASES_TOKEN               a fine-grained PAT carrying contents:write on
 #                                T-R3x3r/hearthscale-releases and nothing else
+#   TAURI_SIGNING_PRIVATE_KEY    the minisign key the Server's updates are
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD   signed with, and its password; the
+#                                public half is `plugins.updater.pubkey` in
+#                                apps/inference/shell/tauri.conf.json
 #   DOCKERHUB_USERNAME           the Docker Hub account `hearthscale`
 #   DOCKERHUB_TOKEN              a Docker Hub access token of that account
 #                                with read and write access
@@ -234,10 +238,25 @@ jobs:
           esac
           ls -l upload/cli
 
+      - name: The headless Server archive's signature
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p upload/signatures
+          for archive in upload/cli/hearthd-*; do
+            pnpm dlx @tauri-apps/cli@2.11.4 signer sign "$archive"
+            mv "$archive.sig" upload/signatures/
+          done
+
       # Pinned to the version the packaging was written against: the CLI
       # finds the shell crate's configuration by its own lookup rules.
       - name: The Hearthscale Server bundle
         working-directory: apps/inference/shell
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: pnpm dlx @tauri-apps/cli@2.11.4 build
 
       # The client carries the platform, the native helper and the Server
@@ -328,7 +347,7 @@ jobs:
             \( -name 'Hearthscale-*' -o -name 'latest*.yml' \) \
             -exec cp {} upload/client/ \;
           find apps/inference/target/release/bundle -mindepth 2 -maxdepth 2 -type f \
-            \( -name '*.exe' -o -name '*.AppImage' \) \
+            \( -name '*.exe' -o -name '*.AppImage' -o -name '*.sig' \) \
             -exec cp {} upload/server/ \;
 
       # An AppImage installs nothing, so the profile that grants it a user
@@ -362,6 +381,7 @@ jobs:
       - name: Assemble the release
         env:
           VERSION: ${{ needs.preflight.outputs.version }}
+          TAG: ${{ needs.preflight.outputs.tag }}
         run: |
           set -euo pipefail
           mkdir -p release
@@ -394,10 +414,30 @@ jobs:
           cp "$server_exe" "release/Hearthscale-Server-$VERSION-x64.exe"
           cp "$server_appimage" release/Hearthscale-Server-x86_64.AppImage
 
-          # The server carries no updater, so nothing writes it a manifest: its
-          # installer reads these four keys once, at install time. One reader
-          # takes both manifests, so this one is written in the shape
-          # electron-builder writes latest.yml in.
+          # The Server's updater manifest, in Tauri's shape: the window app's
+          # packages, and the headless archives under keys of their own.
+          download="https://github.com/T-R3x3r/hearthscale-releases/releases/download/$TAG"
+          jq -n \
+            --arg version "$VERSION" \
+            --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg window_exe "$download/Hearthscale-Server-$VERSION-x64.exe" \
+            --arg window_exe_sig "$(cat "$(one artifacts/assets-Windows/server '*.exe.sig')")" \
+            --arg window_appimage "$download/Hearthscale-Server-x86_64.AppImage" \
+            --arg window_appimage_sig "$(cat "$(one artifacts/assets-Linux/server '*.AppImage.sig')")" \
+            --arg archive_zip "$download/hearthd-windows-x64.zip" \
+            --arg archive_zip_sig "$(cat artifacts/assets-Windows/signatures/hearthd-windows-x64.zip.sig)" \
+            --arg archive_tar "$download/hearthd-linux-x64.tar.gz" \
+            --arg archive_tar_sig "$(cat artifacts/assets-Linux/signatures/hearthd-linux-x64.tar.gz.sig)" \
+            '{version: $version, notes: "Hearthscale \($version)", pub_date: $date, platforms: {
+              "windows-x86_64": {url: $window_exe, signature: $window_exe_sig},
+              "linux-x86_64": {url: $window_appimage, signature: $window_appimage_sig},
+              "windows-x86_64-hearthd": {url: $archive_zip, signature: $archive_zip_sig},
+              "linux-x86_64-hearthd": {url: $archive_tar, signature: $archive_tar_sig}
+            }}' > release/server.json
+
+          # The Server installer reads these four keys once, at install time.
+          # One reader takes both manifests, so this one is written in the
+          # shape electron-builder writes latest.yml in.
           server="release/Hearthscale-Server-$VERSION-x64.exe"
           name=$(basename "$server")
           sha512=$(openssl dgst -sha512 -binary "$server" | base64 -w0)

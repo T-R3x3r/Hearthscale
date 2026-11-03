@@ -1,9 +1,10 @@
-// A staged rollout: the share of installed clients that a release's update
-// reaches, as `stagingPercentage` in each update file the release carries,
-// `latest.yml` and its per-system twins. electron-updater weighs it against
-// the id each install keeps, so the same installs stay in as the share
-// grows; 100 opens the release to every install. A new install takes the
-// newest release whatever the share.
+// A staged rollout: the share of installs that a release's update reaches,
+// as `stagingPercentage` in each update file the release carries: the
+// client's `latest.yml` and its per-system twins, and the Server's
+// `server.json`. electron-updater and the Server weigh it against the place
+// each install keeps, so the same installs stay in as the share grows; 100
+// opens the release to every install. A new install takes the newest
+// release whatever the share.
 //
 // A rollout starts in the release workflow: a run dispatched by hand with a
 // share below 100 stages its release tree with `--dir` before it publishes,
@@ -19,9 +20,9 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const FEED = 'T-R3x3r/hearthscale-releases';
-/** The update files a client reads; `server.yml` is the Server
+/** The update files an updater reads; `server.yml` is the Server
  *  installer's manifest, which no updater reads. */
-const UPDATE_FILE = /^latest(-[a-z0-9]+)?\.yml$/;
+const UPDATE_FILE = /^(latest(-[a-z0-9]+)?\.yml|server\.json)$/;
 
 const [first, second, third] = process.argv.slice(2);
 const local = first === '--dir';
@@ -39,6 +40,12 @@ function stage(dir) {
   if (files.length === 0) throw new Error(`${dir} holds no latest.yml`);
   for (const name of files) {
     const path = join(dir, name);
+    if (name.endsWith('.json')) {
+      const manifest = JSON.parse(readFileSync(path, 'utf8'));
+      const staged = { ...manifest, stagingPercentage: percent };
+      writeFileSync(path, `${JSON.stringify(staged, null, 2)}\n`);
+      continue;
+    }
     const kept = readFileSync(path, 'utf8')
       .split('\n')
       .filter((line) => !line.startsWith('stagingPercentage:'))
@@ -56,7 +63,19 @@ if (local) {
 } else {
   const dir = mkdtempSync(join(tmpdir(), 'hearthscale-rollout-'));
   try {
-    gh('release', 'download', target, '--repo', FEED, '--pattern', '*.yml', '--dir', dir);
+    gh(
+      'release',
+      'download',
+      target,
+      '--repo',
+      FEED,
+      '--pattern',
+      '*.yml',
+      '--pattern',
+      'server.json',
+      '--dir',
+      dir,
+    );
     const files = stage(dir);
     gh(
       'release',

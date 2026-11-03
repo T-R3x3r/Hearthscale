@@ -216,6 +216,15 @@ pub fn manage_router(state: SharedState) -> Router {
         )
         .route("/local/revoke", post(local_revoke))
         .route("/local/manage", get(local_manage))
+        .route("/local/server-update", get(local_server_update))
+        .route(
+            "/local/server-update/check",
+            post(local_server_update_check),
+        )
+        .route(
+            "/local/server-update/install",
+            post(local_server_update_install),
+        )
         .route("/local/account", get(local_account))
         .route("/local/directory", get(local_directory))
         .route_layer(axum::middleware::from_fn_with_state(
@@ -298,6 +307,24 @@ fn here_only(peer: &Option<axum::Extension<Peer>>, words: &str) -> Option<Respon
 /// whether it may show this Server's dashboard.
 async fn local_manage() -> Response {
     StatusCode::NO_CONTENT.into_response()
+}
+
+async fn local_server_update(State(state): State<SharedState>) -> Response {
+    Json(state.server_update.shown()).into_response()
+}
+
+async fn local_server_update_check(State(state): State<SharedState>) -> Response {
+    match crate::server_update::check(&state).await {
+        Ok(()) => Json(state.server_update.shown()).into_response(),
+        Err(e) => error(StatusCode::BAD_GATEWAY, e),
+    }
+}
+
+async fn local_server_update_install(State(state): State<SharedState>) -> Response {
+    match crate::server_update::install(&state) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => error(StatusCode::CONFLICT, e),
+    }
 }
 
 async fn hello(

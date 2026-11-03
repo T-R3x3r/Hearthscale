@@ -33,6 +33,7 @@ import type {
 import { ContractMismatch, get, reconnect, subscribe } from './daemon.ts';
 import { host as windowHost, type ServerState } from './host.ts';
 import { TitleBar } from './TitleBar.tsx';
+import { UpdateRow } from './UpdateRow.tsx';
 import { RequestCards } from './Requests.tsx';
 import { ModelSettingsPage } from './ModelSettingsPage.tsx';
 import type {
@@ -43,6 +44,7 @@ import type {
   Knock,
   LibraryFiles,
   RenderRow,
+  ServerUpdate,
   SurfaceRow,
 } from './types.ts';
 import { AccountPage } from './pages/Account.tsx';
@@ -100,6 +102,7 @@ export function App() {
   const [renders, setRenders] = useState<RenderRow[]>([]);
   const [settings, setSettings] = useState<DaemonSettings | null>(null);
   const [folder, setFolder] = useState<ModelsFolder | null>(null);
+  const [serverUpdate, setServerUpdate] = useState<ServerUpdate | null>(null);
   const [page, setPage] = useState<string>('models');
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
   /** The task the Explore page opens at, and how many times a launch
@@ -213,7 +216,7 @@ export function App() {
 
   const refresh = useCallback(async () => {
     try {
-      const [h, m, s, a, k, e, r, c, i, p, f] = await Promise.all([
+      const [h, m, s, a, k, e, r, c, i, p, f, u] = await Promise.all([
         get<Host>('/local/host'),
         get<ModelCatalog>('/control/models'),
         get<SurfaceRow[]>('/local/surfaces'),
@@ -225,6 +228,7 @@ export function App() {
         get<LibraryFiles>('/local/models/installed'),
         get<{ plans: InstallPlan[] }>('/local/plans'),
         get<ModelsFolder>('/local/models/folder'),
+        get<ServerUpdate>('/local/server-update'),
       ]);
       setPlans(p.plans);
       setHost(h);
@@ -241,6 +245,7 @@ export function App() {
       setRenders(r);
       setSettings(c);
       setFolder(f);
+      setServerUpdate(u);
       setConnectionFailure(null);
     } catch (error) {
       setHost(null);
@@ -407,10 +412,11 @@ export function App() {
               </Fragment>
             ))}
           </div>
-          {/* A Server on another computer is started and stopped on its own
-              computer. */}
-          {!windowHost().remote && (
-            <div className="hs-server-nav-footer">
+          <div className="hs-server-nav-footer">
+            {serverUpdate && !stopped && (
+              <UpdateRow update={serverUpdate} onChanged={() => void refresh()} />
+            )}
+            {!windowHost().remote && (
               <SidebarAction
                 icon={<PowerGlyph size={18} />}
                 disabled={changing || (stopped && !canStart)}
@@ -431,13 +437,13 @@ export function App() {
                         ? 'Restart server'
                         : 'Shutdown server'}
               </SidebarAction>
-              {controlError && (
-                <p className="hs-settings-note hs-model-error" role="alert">
-                  {controlError}
-                </p>
-              )}
-            </div>
-          )}
+            )}
+            {controlError && (
+              <p className="hs-settings-note hs-model-error" role="alert">
+                {controlError}
+              </p>
+            )}
+          </div>
         </div>
 
         <div className="hs-server-window">

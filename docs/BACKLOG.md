@@ -74,7 +74,8 @@ decision or on a step outside the repository.
 ## Other platforms
 
 - **ARM Linux.** No runtime of the engine set has a linux-arm64 build, and
-  no leg of `release.yml` builds `hearthd` for ARM Linux.
+  no leg of `release.yml` builds `hearthd` or the Server image for ARM
+  Linux.
 - **Windows on Arm.** No leg of `release.yml` builds the client, `hearthp`
   and `hearthd` for it, and its runtimes run on the processor only.
 
@@ -89,6 +90,14 @@ decision or on a step outside the repository.
 - **Remote surfaces.** Only the command line drives a paired computer
   (`hearthscale --on`, `hearthscale cards`). A second desktop, a phone or a
   chat channel cannot.
+- **A Beta channel for the standalone Server.** The Server window app and
+  `hearthd` update only to the latest release; only the image has a `beta`
+  tag.
+- **Model files on a managed Server.** Its window on another computer cannot
+  import a model file or move the models folder.
+- **Updating a managed Server's window app.** Its window on another
+  computer shows the update, and only the Server's own computer installs
+  it.
 - **Native binaries in a package.** A `binaries` manifest field, after the
   Marketplace's verified-source pipeline builds per-target artifacts.
 - **The `vm` environment kind.** The manifest names it and nothing runs it.
@@ -122,8 +131,6 @@ decision or on a step outside the repository.
   registered GitHub App with repository, issue and pull-request permissions.
 - **Windows code signing.** Nothing signs the installers, the client package
   or the Server bundle. It needs an Azure Trusted Signing account.
-- **An in-app updater for the Server.** It needs a signing key whose private
-  half a person makes a secret of the release workflow.
 - **Signed directory reads.** They need a key whose private half a person
   makes a secret of the api's deployment.
 - **A Windows fence for each process.** A Microsoft-signed minifilter driver,

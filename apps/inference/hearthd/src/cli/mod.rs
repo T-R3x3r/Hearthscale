@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 use hearthd::contract::{EngineRunState, ModelCatalog, LOOPBACK_PORT};
 use hearthd::diagnostics::{Entry, Page};
 use hearthd::server::{Account, Connection, Host, Plans};
+use hearthd::server_update::{Package, Shown};
 use hearthd::{client, daemon, iroh_srv};
 
 use out::{cell, span, Span, Tone};
@@ -55,6 +56,12 @@ enum Command {
         /// or allows the first computer that manages it.
         #[arg(long, value_name = "ADDRESS")]
         setup: Option<std::net::SocketAddr>,
+    },
+    /// Install the newest version of this Server.
+    Update {
+        /// Only check whether a newer version is available.
+        #[arg(long)]
+        check: bool,
     },
     /// What this Server is doing.
     Status {
@@ -155,6 +162,7 @@ pub async fn run() -> Result<()> {
         #[cfg(not(windows))]
         Command::Run { setup } => serve(setup).await,
         Command::Status { json } => status(json).await,
+        Command::Update { check } => update(check).await,
         Command::Stop => {
             println!("{}", stop().await?);
             Ok(())
@@ -215,7 +223,7 @@ async fn serve(#[cfg(windows)] hidden: bool, setup: Option<std::net::SocketAddr>
     }
     starting();
     hearthd::log::init(true)?;
-    let daemon = daemon::start().await?;
+    let daemon = daemon::start(Package::of_command()).await?;
     let fetching = daemon
         .state
         .engines
@@ -273,6 +281,9 @@ async fn serve(#[cfg(windows)] hidden: bool, setup: Option<std::net::SocketAddr>
         _ = daemon.state.quit.notified() => {}
     }
     daemon.shutdown().await;
+    if let Some(exe) = daemon.state.server_update.restart() {
+        hearthd::server_update::restart(&exe)?;
+    }
     Ok(())
 }
 
@@ -350,12 +361,13 @@ pub(crate) fn print_json(value: &impl Serialize) -> Result<()> {
 }
 
 async fn status(json: bool) -> Result<()> {
-    let (host, catalog, account, connected, requests) = tokio::try_join!(
+    let (host, catalog, account, connected, requests, update) = tokio::try_join!(
         get::<Host>("/local/host"),
         get::<ModelCatalog>("/control/models"),
         get::<Account>("/local/account"),
         get::<Vec<Connection>>("/local/peers"),
         get::<Plans>("/local/plans"),
+        get::<Shown>("/local/server-update"),
     )?;
     if json {
         return print_json(&json!({
@@ -364,6 +376,7 @@ async fn status(json: bool) -> Result<()> {
             "account": account,
             "connected": connected,
             "requests": requests.plans,
+            "update": update,
         }));
     }
     out::masthead(
@@ -373,7 +386,7 @@ async fn status(json: bool) -> Result<()> {
             Tone::Dim,
         )]],
     );
-    for (label, line) in summary(&host, &catalog, &account, &connected, &requests) {
+    for (label, line) in summary(&host, &catalog, &account, &connected, &requests, &update) {
         out::field(label, &out::painted(&line));
     }
     println!();
@@ -389,6 +402,7 @@ fn summary(
     account: &Account,
     connected: &[Connection],
     plans: &Plans,
+    update: &Shown,
 ) -> Vec<(&'static str, Vec<Span>)> {
     let mib = |mib: u64| out::bytes(mib * 1024 * 1024);
     let mut lines = vec![
@@ -486,7 +500,57 @@ fn summary(
             )],
         ));
     }
+    if let Some(available) = &update.available {
+        let how = match update.package {
+            Package::Archive => "`hearthd update` installs it",
+            Package::Container => "pull the newer image",
+            Package::Window => "update in the Server window",
+            Package::Client => "Hearthscale installs it",
+        };
+        lines.push((
+            "Update",
+            vec![span(
+                format!("{} is available: {how}", available.version),
+                Tone::Warn,
+            )],
+        ));
+    }
     lines
+}
+
+/// Installs the newer version over this Server and waits until it serves
+/// again.
+async fn update(check: bool) -> Result<()> {
+    let shown: Shown = post("/local/server-update/check", Value::Null).await?;
+    let Some(available) = shown.available else {
+        println!(
+            "Hearthscale Server {} is the newest version.",
+            shown.version
+        );
+        return Ok(());
+    };
+    if check {
+        println!("Hearthscale Server {} is available.", available.version);
+        return Ok(());
+    }
+    post::<IgnoredAny>("/local/server-update/install", Value::Null).await?;
+    println!("Updating to {}…", available.version);
+    loop {
+        tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+        match get::<Shown>("/local/server-update").await {
+            Ok(now) if now.version == available.version => break,
+            Ok(Shown {
+                error: Some(error), ..
+            }) => anyhow::bail!(error),
+            _ => {}
+        }
+    }
+    println!(
+        "{} Hearthscale Server {} is running.",
+        out::good("✓"),
+        available.version
+    );
+    Ok(())
 }
 
 async fn logs(lines: usize, follow: bool) -> Result<()> {

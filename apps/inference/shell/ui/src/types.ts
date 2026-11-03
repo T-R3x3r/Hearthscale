@@ -212,6 +212,20 @@ export interface SurfaceRow {
   manages: boolean;
 }
 
+/** The Server's own update, as `GET /local/server-update` states it. */
+export interface ServerUpdate {
+  version: string;
+  package: 'client' | 'window' | 'archive' | 'container';
+  available: { version: string; notes: string } | null;
+  installing: Progress | null;
+  error: string | null;
+}
+
+export interface Progress {
+  received: number;
+  total: number;
+}
+
 export const formatLabel = (format: string): string =>
   ({
     gguf: 'GGUF',

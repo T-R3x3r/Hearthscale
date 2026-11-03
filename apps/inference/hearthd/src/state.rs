@@ -217,6 +217,7 @@ pub struct AppState {
     stopping: AtomicBool,
     /// Fired by /local/quit; whoever runs the daemon shuts down on it.
     pub quit: tokio::sync::Notify,
+    pub server_update: crate::server_update::Updates,
     /// Where the models live, and a move of them to another folder.
     pub folder: crate::models_folder::Folder,
     /// The device keypair; account linking signs with it.
@@ -507,6 +508,7 @@ impl AppState {
         settings: Settings,
         token: String,
         key: iroh::SecretKey,
+        package: crate::server_update::Package,
     ) -> Result<SharedState> {
         let download_intents = crate::download_intents::read()?;
         let models = with_intents(models, &download_intents);
@@ -573,6 +575,7 @@ impl AppState {
             plans: std::sync::Mutex::new(crate::plans::read_all()),
             stopping: AtomicBool::new(false),
             quit: tokio::sync::Notify::new(),
+            server_update: crate::server_update::Updates::new(package),
             folder: crate::models_folder::Folder::default(),
             key,
             account: crate::link::Account::load(),

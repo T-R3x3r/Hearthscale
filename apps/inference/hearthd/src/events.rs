@@ -27,6 +27,8 @@ pub enum LocalEvent {
     /// not finish changed; readers fetch `/local/models/folder`.
     #[serde(rename = "models/folder")]
     ModelsFolder,
+    #[serde(rename = "server/update")]
+    ServerUpdate,
 }
 
 pub struct Events {

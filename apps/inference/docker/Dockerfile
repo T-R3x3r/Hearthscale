@@ -25,6 +25,7 @@ COPY setup /opt/hearthscale/setup
 ENV PATH=/opt/hearthscale:$PATH \
     XDG_DATA_HOME=/data \
     NO_COLOR=1 \
+    HEARTHSCALE_CONTAINER=1 \
     NVIDIA_DRIVER_CAPABILITIES=compute,utility,graphics
 
 USER hearthscale

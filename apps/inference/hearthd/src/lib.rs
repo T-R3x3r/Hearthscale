@@ -53,6 +53,7 @@ pub mod runtime_catalog;
 mod runtime_storage;
 pub mod sd;
 pub mod server;
+pub mod server_update;
 pub mod settings;
 pub mod setup;
 pub mod shared_files;

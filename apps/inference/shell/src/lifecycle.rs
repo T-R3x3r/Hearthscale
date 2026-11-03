@@ -162,6 +162,13 @@ impl Lifecycle {
         self.request(&[Phase::Running], Phase::Stopping, Command::Stop)
     }
 
+    pub async fn stopped(&self) {
+        let _ = self.stop();
+        while !matches!(self.snapshot().phase, Phase::Stopped | Phase::Failed) {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    }
+
     fn request(&self, allowed: &[Phase], phase: Phase, command: Command) -> Result<(), String> {
         let mut snapshot = self.snapshot.lock().unwrap();
         if !allowed.contains(&snapshot.phase) || self.exiting.load(Ordering::Acquire) {
@@ -210,7 +217,12 @@ impl Lifecycle {
                 }
             }
         }
-        let daemon = hearthd::daemon::start().await?;
+        let package = if hearthd::paths::in_client() {
+            hearthd::server_update::Package::Client
+        } else {
+            hearthd::server_update::Package::Window
+        };
+        let daemon = hearthd::daemon::start(package).await?;
         tokio::spawn(crate::raise_requests(
             self.app.clone(),
             daemon.state.clone(),

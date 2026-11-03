@@ -31,6 +31,7 @@ setHost({
   pickModelFile: ownComputer,
   pickModelsFolder: ownComputer,
   openExternal: (url) => frame.openExternal(url),
+  installUpdate: ownComputer,
   appearance: () => frame.appearance() as Promise<Appearance>,
   window: {
     isMaximized: () => frame.isMaximized(),

@@ -163,6 +163,7 @@ fn overview(frame: &mut Frame, area: Rect, app: &App) {
         &snapshot.account,
         &snapshot.peers,
         &snapshot.plans,
+        &snapshot.update,
     ) {
         lines.push(labelled(label, line(&spans, app.colour)));
     }
