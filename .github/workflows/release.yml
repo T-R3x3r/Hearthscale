@@ -8,6 +8,9 @@ name: Release
 #
 #   RELEASES_TOKEN               a fine-grained PAT carrying contents:write on
 #                                T-R3x3r/hearthscale-releases and nothing else
+#   DOCKERHUB_USERNAME           the Docker Hub account `hearthscale`
+#   DOCKERHUB_TOKEN              a Docker Hub access token of that account
+#                                with read and write access
 #
 # Two legs, Windows and Linux. The Windows leg signs nothing, so its binaries
 # carry no publisher and SmartScreen warns on them. There is no macOS leg: an
@@ -460,3 +463,73 @@ jobs:
             echo "deleting artifact $id"
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" --silent
           done
+
+  # The container image of the headless Server, built from the archive the
+  # release published, once its published checksum holds, and pushed to
+  # GitHub's registry and Docker Hub. A version with a pre-release part also
+  # moves the `beta` tag, any other version `latest`. The image names the
+  # feed repository as its source, so its package page links no private
+  # repository.
+  image:
+    needs: [preflight, release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: apps/inference/docker
+
+      - name: The headless Server archive the release published
+        env:
+          TAG: ${{ needs.preflight.outputs.tag }}
+        run: |
+          set -euo pipefail
+          feed="https://github.com/T-R3x3r/hearthscale-releases/releases/download/$TAG"
+          curl -fsSL "$feed/hearthd-linux-x64.tar.gz" -o hearthd-linux-x64.tar.gz
+          curl -fsSL "$feed/SHA256SUMS" -o SHA256SUMS
+          grep ' hearthd-linux-x64.tar.gz$' SHA256SUMS | sha256sum -c -
+          mkdir -p context
+          tar -xzf hearthd-linux-x64.tar.gz -C context
+
+      - name: The image's tags
+        id: tags
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          set -euo pipefail
+          channel=latest
+          case "$VERSION" in *-*) channel=beta ;; esac
+          tags=""
+          for image in ghcr.io/t-r3x3r/hearthscale-server hearthscale/server; do
+            tags="$tags,$image:$VERSION,$image:$channel"
+          done
+          echo "tags=${tags#,}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: context
+          file: apps/inference/docker/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+          labels: |
+            org.opencontainers.image.title=Hearthscale Server
+            org.opencontainers.image.description=Local AI models for the computers on your network.
+            org.opencontainers.image.url=https://hearthscale.com
+            org.opencontainers.image.source=https://github.com/T-R3x3r/hearthscale-releases
+            org.opencontainers.image.version=${{ needs.preflight.outputs.version }}
