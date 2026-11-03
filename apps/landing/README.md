@@ -25,6 +25,12 @@ the page, no React handler answers a press, so the narrow screen's menus,
 the nav's sheet and the documentation's drawer, open and close in
 `src/menus.ts`, which the entry starts at once.
 
+The setup page of a Server with no screen is a page of its own in the
+site's look, which `hearthd run --setup` serves on the Server's network
+(`setup.html`, `src/setup/`). `pnpm --filter @hearthscale/landing
+build:setup` builds it into `dist-setup/` with paths relative to the page,
+and the Server's release puts that folder beside `hearthd` as `setup/`.
+
 ## Analytics
 
 The site's analytics are PostHog's own script, `posthog-js` pinned and

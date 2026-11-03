@@ -54,6 +54,7 @@ mod runtime_storage;
 pub mod sd;
 pub mod server;
 pub mod settings;
+pub mod setup;
 pub mod shared_files;
 pub mod state;
 pub mod streams;

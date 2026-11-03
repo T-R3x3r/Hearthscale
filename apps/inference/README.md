@@ -697,6 +697,21 @@ the routers and resident engines, and `client.rs` for the command
 line's and the shell's calls to the daemon. Calls to the internet
 (`AppState::http`) go through the proxy Windows names.
 
+## The setup page
+
+`hearthd run --setup ADDRESS` serves the setup page of a Server with no
+screen on its network (`setup.rs`), from the `setup/` folder beside the
+executable (`apps/landing`'s `build:setup`). The container image runs it on
+`0.0.0.0:7285`. Until the Server has a manager (it is linked, or a
+granted computer manages it, `link::has_manager`), the page starts the
+account link and shows its approval page instead of opening a browser on
+the Server (`link::approval`), and answers the computers that ask to
+reach the Server: a computer allowed there also manages it. After that
+the page shows only the state and refuses every change. It has no sign-in:
+until the Server has a manager, a person who reaches the page on its
+network can set it up. A change takes a JSON body, which a page of another
+site cannot send there without a preflight the listener never answers.
+
 ## The command line
 
 `hearthd run` is the daemon; every other verb (`src/cli/`) is a client of

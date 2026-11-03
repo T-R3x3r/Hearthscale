@@ -1340,6 +1340,13 @@ button.site-glass-link:disabled {
   gap: 6px;
 }
 
+/* Two answers side by side, the one to take first on the left. */
+.site-signin-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+}
+
 .site-signin-form .site-tier-note {
   margin: 0 0 4px;
   text-align: center;
@@ -1372,6 +1379,16 @@ button.site-glass-link:disabled {
 
 .site-signin .site-tier-note a {
   color: var(--mut);
+}
+
+/* A Server's endpoint id on its setup page wraps whole within the column,
+   clear of the copy button its block shows under the pointer. */
+.site-signin .site-cmd-code .hs-docs-code pre {
+  padding-right: 48px;
+}
+.site-signin .site-cmd-code .hs-docs-code :is(pre, .line) {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 /* A device's key fingerprint, in the code face and on one line. */

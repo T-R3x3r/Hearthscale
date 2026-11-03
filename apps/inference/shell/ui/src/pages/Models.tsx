@@ -163,7 +163,9 @@ export function ModelsPage({
         {visible.length === 0 && (
           <p className="hs-settings-note">
             {library.length === 0
-              ? 'Your models appear here. Find one in Explore or import a local GGUF file.'
+              ? windowHost().remote === null
+                ? 'Your models appear here. Find one in Explore or import a local GGUF file.'
+                : 'Your models appear here. Find one in Explore.'
               : 'No models match this search.'}
           </p>
         )}

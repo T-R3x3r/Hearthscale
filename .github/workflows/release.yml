@@ -186,6 +186,9 @@ jobs:
       # The documentation the client carries for its Help.
       - run: pnpm --filter @hearthscale/landing build
 
+      # The setup page the headless Server serves with `hearthd run --setup`.
+      - run: pnpm --filter @hearthscale/landing build:setup
+
       # The Tauri shell embeds this build at compile time, so it precedes the
       # cargo build rather than following it.
       - run: pnpm --filter @hearthscale/inference-ui build
@@ -203,9 +206,10 @@ jobs:
         working-directory: apps/inference
         run: cargo build --release -p hearthd -p hearthscale-server
 
-      # The headless Server is the daemon and the catalogue it reads
-      # beside itself: what `install-hearthd.sh` and `install-hearthd.ps1`
-      # unpack onto a machine with no screen.
+      # The headless Server is the daemon, the catalogue it reads beside
+      # itself and its setup page: what `install-hearthd.sh` and
+      # `install-hearthd.ps1` unpack onto a machine with no screen, and what
+      # the container image is built from.
       - name: The headless Server archive
         run: |
           set -euo pipefail
@@ -214,6 +218,7 @@ jobs:
           rm -rf "$stage"
           mkdir -p "$stage"
           cp apps/inference/catalog.json "$stage/"
+          cp -r apps/landing/dist-setup "$stage/setup"
           case "$RUNNER_OS" in
             Windows)
               cp apps/inference/target/release/hearthd.exe "$stage/"

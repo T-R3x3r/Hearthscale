@@ -50,6 +50,9 @@ try {
     $running | Stop-Process -Force -ErrorAction SilentlyContinue
   }
   New-Item -ItemType Directory -Path $bin -Force | Out-Null
+  # The setup page's files carry their build in their names, so the old
+  # page goes before the new one arrives.
+  Remove-Item (Join-Path $bin 'setup') -Recurse -Force -ErrorAction SilentlyContinue
   Expand-Archive -Path (Join-Path $work $archive) -DestinationPath $bin -Force
 } finally {
   Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue

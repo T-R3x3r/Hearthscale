@@ -287,13 +287,26 @@ impl Account {
     }
 }
 
+/// Starts a link a person approves in a browser, or takes the one that
+/// waits, and opens its page in this computer's browser; none where this
+/// Server is linked.
 pub async fn in_browser(state: &SharedState) -> Result<Option<String>> {
+    let page = approval(state).await?;
+    if let Some(page) = &page {
+        let _ = open::that(page);
+    }
+    Ok(page)
+}
+
+/// The page a person approves this Server's link at, in a browser on any
+/// device: the link that waits, or a new one; none where this Server is
+/// linked.
+pub async fn approval(state: &SharedState) -> Result<Option<String>> {
     let _turn = state.account.starts.lock().await;
     if stored_token().is_some() {
         return Ok(None);
     }
     if let Some(page) = state.account.approval_page() {
-        let _ = open::that(&page);
         return Ok(Some(page));
     }
     end_waiting(state);
@@ -303,9 +316,14 @@ pub async fn in_browser(state: &SharedState) -> Result<Option<String>> {
         api_base(),
         start.link_id
     );
-    let _ = open::that(&page);
     wait(state, start, verifier, Approver::Browser(page.clone()));
     Ok(Some(page))
+}
+
+/// Whether this Server has a manager: it is linked to an account, whose
+/// Hearthscale manages it, or a computer it allowed manages it.
+pub fn has_manager() -> bool {
+    stored_token().is_some() || !crate::grants::managers().is_empty()
 }
 
 /// A Server linked with no partner or another keeps its token until the

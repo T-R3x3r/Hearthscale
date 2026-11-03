@@ -50,6 +50,11 @@ enum Command {
         #[cfg(windows)]
         #[arg(long)]
         hidden: bool,
+        /// Serve the setup page on this address, such as 0.0.0.0:7285, for
+        /// a computer with no screen: it links the Server to your account,
+        /// or allows the first computer that manages it.
+        #[arg(long, value_name = "ADDRESS")]
+        setup: Option<std::net::SocketAddr>,
     },
     /// What this Server is doing.
     Status {
@@ -146,9 +151,9 @@ pub async fn run() -> Result<()> {
     };
     match command {
         #[cfg(windows)]
-        Command::Run { hidden } => serve(hidden).await,
+        Command::Run { hidden, setup } => serve(hidden, setup).await,
         #[cfg(not(windows))]
-        Command::Run {} => serve().await,
+        Command::Run { setup } => serve(setup).await,
         Command::Status { json } => status(json).await,
         Command::Stop => {
             println!("{}", stop().await?);
@@ -197,8 +202,9 @@ fn hide_console() {
     }
 }
 
-/// The daemon itself, until Ctrl-C or a `stop` from another terminal.
-async fn serve(#[cfg(windows)] hidden: bool) -> Result<()> {
+/// The daemon itself, until Ctrl-C or a `stop` from another terminal, with
+/// the setup page where `setup` names its address.
+async fn serve(#[cfg(windows)] hidden: bool, setup: Option<std::net::SocketAddr>) -> Result<()> {
     #[cfg(windows)]
     if hidden {
         hide_console();
@@ -246,6 +252,20 @@ async fn serve(#[cfg(windows)] hidden: bool) -> Result<()> {
         "{}",
         out::dim("hearthd in another terminal opens the dashboard, and Ctrl-C stops it")
     );
+    if let Some(address) = setup {
+        hearthd::setup::serve(
+            daemon.state.clone(),
+            daemon.endpoint.id().to_string(),
+            address,
+        )
+        .await?;
+        if !hearthd::link::has_manager() {
+            println!(
+                "To set up this Server, open port {} of this computer in a browser, or run `hearthd account link`.",
+                address.port()
+            );
+        }
+    }
     println!();
     tokio::select! {
         _ = tokio::signal::ctrl_c() => {}
