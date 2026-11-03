@@ -130,6 +130,7 @@ export default tseslint.config(
     ignores: [
       '**/node_modules/**',
       '**/dist/**',
+      'apps/landing/dist-setup/**',
       '**/target/**',
       // electron-vite's build output, the client's resources tree (the
       // platform and the inference programs copied by

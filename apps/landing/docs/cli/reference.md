@@ -6,16 +6,17 @@ description: Every hearthd command, and how scripts use them.
 | Command                                                                    | What it does                                                       |
 | -------------------------------------------------------------------------- | ------------------------------------------------------------------ |
 | `hearthd`                                                                  | Open the [dashboard](/docs/cli/start/dashboard).                   |
-| `hearthd run`                                                              | [Serve](/docs/cli/use/serve) in this terminal.                     |
+| `hearthd run [--setup <address>]`                                          | [Serve](/docs/cli/use/serve) in this terminal.                     |
 | `hearthd status`                                                           | What the Server does.                                              |
 | `hearthd stop`                                                             | Stop the Server on this computer.                                  |
+| `hearthd update [--check]`                                                 | [Install the newest version](/docs/cli/start/install#update).      |
 | `hearthd logs [-n N] [--follow]`                                           | The Server's log, in UTC.                                          |
 | `hearthd service` `install`, `status`, `uninstall`                         | [Start the Server](/docs/cli/use/serve#service) with your session. |
 | `hearthd models` `list`, `search`, `install`, `import`                     | [Find and install models](/docs/cli/use/models).                   |
 | `hearthd models` `load`, `unload`, `cancel`, `delete`                      | Load, unload, stop a download, delete.                             |
 | `hearthd models folder [<folder>]`                                         | Show the [models folder](/docs/cli/use/models#folder), or move it. |
 | `hearthd runtime` `list`, `install`, `remove`, `check`, `update`, `cancel` | [Runtime builds](/docs/cli/use/runtime).                           |
-| `hearthd access`, or with `allow`, `refuse` or `revoke`                    | [Other computers](/docs/cli/use/access).                           |
+| `hearthd access`, or with `allow`, `refuse`, `revoke` or `manage`          | [Other computers](/docs/cli/use/access).                           |
 | `hearthd requests` `list`, `approve`, `deny`, `cancel`, `forget`           | [Install requests](/docs/cli/use/access#requests).                 |
 | `hearthd account`, or with `link` or `unlink`                              | [Your Hearthscale account](/docs/cli/use/account).                 |
 | `hearthd huggingface`, or with `set` or `clear`                            | The [Hugging Face token](/docs/cli/use/account#token).             |

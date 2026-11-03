@@ -63,6 +63,15 @@ The Server stops when you quit the dashboard. To start it each time you sign in,
 Run `loginctl enable-linger $USER` once. Without it, the Server stops when your last session ends.
 :::
 
+## Update it {#update}
+
+```sh
+hearthd update             # install the newest version
+hearthd update --check     # only check
+```
+
+`hearthd update` downloads the newest version, checks its signature, and starts the Server again on it. When a newer version is out, `hearthd status` says so.
+
 ## Remove it
 
 Run `hearthd service uninstall`, then delete the `bin` folder named above. On Linux, delete the link `~/.local/bin/hearthd` too; on Windows, remove the folder from your user `PATH`. Your models and settings stay in the Server's [data folder](/docs/server/troubleshooting#data).

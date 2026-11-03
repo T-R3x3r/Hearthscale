@@ -155,10 +155,10 @@ function countDownload(href: string | null) {
 }
 
 /** One platform's mark. The Windows tile carries its own white square, so
- *  it is drawn larger than the bare Apple and Linux marks. */
-function PlatformMark({ os, small = false }: { os: Os; small?: boolean }) {
-  const size = os === 'Windows' ? 22 : 18;
-  return <BrandMark brand={OS_MARK[os]} size={small ? size - 4 : size} />;
+ *  it is drawn larger than the bare marks. */
+function PlatformMark({ brand, small = false }: { brand: Brand; small?: boolean }) {
+  const size = brand === 'windows' ? 22 : 18;
+  return <BrandMark brand={brand} size={small ? size - 4 : size} />;
 }
 
 /** A platform's mark inside the download button, shown only when the button
@@ -166,7 +166,7 @@ function PlatformMark({ os, small = false }: { os: Os; small?: boolean }) {
 function OsMark({ os }: { os: Os }) {
   return (
     <span className="site-os-mark" data-os={os}>
-      <PlatformMark os={os} />
+      <PlatformMark brand={OS_MARK[os]} />
     </span>
   );
 }
@@ -1122,20 +1122,26 @@ function Pricing() {
 const INSTALL: {
   name: string;
   soon?: boolean;
-  lines: { os: Os[]; label: string; command: string }[];
+  lines: { marks: Brand[]; label: string; command: string }[];
 }[] = [
   {
     name: 'Headless server (hearthd)',
     lines: [
       {
-        os: ['Linux'],
+        marks: ['linux'],
         label: 'Linux',
         command: 'curl -fsSL https://hearthscale.com/install-hearthd.sh | sh',
       },
       {
-        os: ['Windows'],
+        marks: ['windows'],
         label: 'Windows',
         command: 'irm https://hearthscale.com/install-hearthd.ps1 | iex',
+      },
+      {
+        marks: ['docker'],
+        label: 'Docker',
+        command:
+          'docker run -d --name hearthscale --hostname homelab --restart unless-stopped -p 7285:7285 -v hearthscale:/data hearthscale/server',
       },
     ],
   },
@@ -1144,12 +1150,12 @@ const INSTALL: {
     soon: true,
     lines: [
       {
-        os: ['macOS', 'Linux'],
+        marks: ['apple', 'linux'],
         label: 'macOS and Linux',
         command: 'curl -fsSL https://hearthscale.com/install-hearthp.sh | sh',
       },
       {
-        os: ['Windows'],
+        marks: ['windows'],
         label: 'Windows',
         command: 'irm https://hearthscale.com/install-hearthp.ps1 | iex',
       },
@@ -1158,12 +1164,12 @@ const INSTALL: {
 ];
 
 function Command({
-  os,
+  marks,
   label,
   command,
   soon,
 }: {
-  os: Os[];
+  marks: Brand[];
   label: string;
   command: string;
   soon?: boolean;
@@ -1171,9 +1177,9 @@ function Command({
   return (
     <div className="site-cmd">
       <p className="site-cmd-label">
-        {os.map((platform) => (
-          <span key={platform} className="site-cmd-mark">
-            <PlatformMark os={platform} small />
+        {marks.map((brand) => (
+          <span key={brand} className="site-cmd-mark">
+            <PlatformMark brand={brand} small />
           </span>
         ))}
         {label}
@@ -1212,7 +1218,7 @@ function Stack({ name, links }: { name: string; links: Partial<Record<Os, string
         const row = (
           <>
             <span className="site-stack-mark">
-              <PlatformMark os={os} />
+              <PlatformMark brand={OS_MARK[os]} />
             </span>
             {name} for {os}
           </>

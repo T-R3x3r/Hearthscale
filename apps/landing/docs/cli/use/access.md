@@ -24,6 +24,16 @@ To name a computer instead of picking it, give the first characters of its id, a
 ![hearthd access: one computer with its endpoint id cut to fit, the state allowance taken back, 1 dial and its last dial.](/docs/images/cli-access.png)
 :::
 
+## Let a computer manage this Server {#manage}
+
+```sh
+hearthd access manage             # pick an allowed computer
+hearthd access manage --off       # stop it managing
+hearthd access allow --manage     # allow a computer that asked, and let it manage
+```
+
+A computer that manages this Server opens its window in Hearthscale. See [Manage from another computer](/docs/server/sharing/manage). `hearthd access` shows **manages** beside it. Hearthscale on this Server's account can manage it without that.
+
 ## Answer install requests {#requests}
 
 An app on another computer can ask this Server to install a model it needs. Nothing downloads before you answer.

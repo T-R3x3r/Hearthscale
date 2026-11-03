@@ -15,6 +15,14 @@ The Server starts, shows its log, and serves until you press **Ctrl+C**. If a Se
 ![hearthd run: the Hearthscale mark, three log lines, then Serving 3 models on http://127.0.0.1:7283, with 4 runtimes running.](/docs/images/cli-run.png)
 :::
 
+## Serve the setup page {#setup}
+
+```sh
+hearthd run --setup 0.0.0.0:7285
+```
+
+The Server also serves its setup page on that address, for a computer with no screen. Open it in a browser on another computer to link the Server to your account, or to allow your computer. See [Set it up](/docs/cli/start/docker#setup).
+
 ## Serve with your session {#service}
 
 ```sh

@@ -57,7 +57,9 @@ If you closed the request, open **API & access** on the Server. **Waiting reques
 
 ## What is shared {#shared}
 
-A computer on your account, or one that you allowed, can list the Server's models and send them requests. Its apps can also search Explore through the Server, without your Hugging Face token, and ask it to [install a model](/docs/server/sharing/requests). Its prompts reach the Server. It cannot reach the Server's files, commands, credentials or settings. Tools always run on the computer that hosts the app.
+A computer on your account, or one that you allowed, can list the Server's models and send them requests. Its apps can also search Explore through the Server, without your Hugging Face token, and ask it to [install a model](/docs/server/sharing/requests). Its prompts reach the Server. It cannot reach the Server's files, commands or credentials. Tools always run on the computer that hosts the app.
+
+Hearthscale on your account can also [manage the Server](/docs/server/sharing/manage): install models, choose runtime builds and change its settings. So can a computer you allowed, once you let it.
 
 :::callout{type="info" title="If the Server does not appear"}
 If you use your account, check that both computers show in **Your computers** on the Account tab, and that the Server's computer shows **Online**. On the same network, check that the Server is running and that the network lets the two computers see each other. If the Server is listed but does not answer, check that it is on, connected and running.

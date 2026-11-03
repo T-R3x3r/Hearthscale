@@ -68,6 +68,7 @@ export const BRAND_NAMES = {
   apple: 'Apple',
   linux: 'Linux',
   windows: 'Windows',
+  docker: 'Docker',
 } as const;
 
 /** A brand's logo, square, at `size`: its markup inline, or, for a mark

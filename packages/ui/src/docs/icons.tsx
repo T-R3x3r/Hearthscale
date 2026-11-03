@@ -22,6 +22,7 @@ const DOCS_ICONS = new Set([
   docsIcon('arrow-left-line'),
   docsIcon('arrow-right-line'),
   docsIcon('book-open-line'),
+  docsIcon('box-3-line'),
   docsIcon('chat-3-line'),
   docsIcon('computer-line'),
   docsIcon('check-line'),

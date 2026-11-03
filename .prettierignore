@@ -1,6 +1,7 @@
 # Generated or vendored — not ours to format.
 pnpm-lock.yaml
 **/dist/**
+apps/landing/dist-setup/
 **/target/**
 packages/db/drizzle/meta/
 # Tauri's capability schemas, written by every build of the two shells.

@@ -92,6 +92,7 @@ const SOURCES = {
   apple: 'simple:apple',
   linux: 'image:linux-tux',
   windows: 'file:windows-tile',
+  docker: 'simple:docker',
 };
 
 const entries = Object.entries(SOURCES).map(([brand, source]) => {

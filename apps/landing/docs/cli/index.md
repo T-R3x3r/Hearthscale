@@ -15,6 +15,9 @@ description: Run Hearthscale Server on a computer with no screen, and manage it 
 :::card{title="Install hearthd" href="/docs/cli/start/install" icon="download-2-line"}
 One command on Linux or Windows.
 :::
+:::card{title="Run in Docker" href="/docs/cli/start/docker" icon="box-3-line"}
+A container for a home server or a NAS.
+:::
 :::card{title="Use the dashboard" href="/docs/cli/start/dashboard" icon="computer-line"}
 The whole Server on one screen.
 :::
