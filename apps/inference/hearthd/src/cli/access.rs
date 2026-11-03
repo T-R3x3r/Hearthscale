@@ -1,7 +1,7 @@
 //! Access: the computers that reach this Server over iroh. One table
 //! holds those connected now, those allowed, and those that dialled
-//! without being allowed, and the answers are allow, refuse and revoke.
-//! The dashboard's API & access page shows the same table.
+//! without being allowed, and the answers are allow, refuse, revoke and
+//! manage. The dashboard's API & access page shows the same table.
 
 use std::str::FromStr;
 
@@ -11,20 +11,33 @@ use serde::de::IgnoredAny;
 use serde_json::json;
 
 use hearthd::knocks::Knock;
-use hearthd::server::Connection;
+use hearthd::server::{Connection, Grant};
 
 use super::out::{self, cell, span, Span, Tone};
-use super::{get, post, print_json};
+use super::{get, post, print_json, put};
 
 #[derive(Subcommand)]
 pub enum Command {
     /// Allow a computer that dialled; without one, pick it.
-    Allow { endpoint: Option<String> },
+    Allow {
+        endpoint: Option<String>,
+        /// Let it manage this Server too.
+        #[arg(long)]
+        manage: bool,
+    },
     /// Refuse a computer that waits for an answer; without one, pick it.
     Refuse { endpoint: Option<String> },
     /// Take a computer's allowance back, which ends its connection;
     /// without one, pick it.
     Revoke { endpoint: Option<String> },
+    /// Let an allowed computer manage this Server from Hearthscale;
+    /// without one, pick it.
+    Manage {
+        endpoint: Option<String>,
+        /// Stop it managing this Server.
+        #[arg(long)]
+        off: bool,
+    },
 }
 
 pub async fn run(command: Option<Command>, json: bool) -> Result<()> {
@@ -32,7 +45,7 @@ pub async fn run(command: Option<Command>, json: bool) -> Result<()> {
         return list(json).await;
     };
     let said = match command {
-        Command::Allow { endpoint } => {
+        Command::Allow { endpoint, manage } => {
             let endpoint = match endpoint {
                 Some(typed) => match prefixed(&typed, Computer::allowable).await? {
                     Some(id) => id,
@@ -48,7 +61,7 @@ pub async fn run(command: Option<Command>, json: bool) -> Result<()> {
                     .await?
                 }
             };
-            answer(&endpoint, true).await?
+            answer(&endpoint, true, manage).await?
         }
         Command::Refuse { endpoint } => {
             let endpoint = match endpoint {
@@ -64,7 +77,7 @@ pub async fn run(command: Option<Command>, json: bool) -> Result<()> {
                     .await?
                 }
             };
-            answer(&endpoint, false).await?
+            answer(&endpoint, false, false).await?
         }
         Command::Revoke { endpoint } => {
             let endpoint = match endpoint {
@@ -82,6 +95,39 @@ pub async fn run(command: Option<Command>, json: bool) -> Result<()> {
             };
             revoke(&endpoint).await?
         }
+        Command::Manage { endpoint, off } => {
+            let fits: fn(&Computer) -> bool = if off {
+                |computer| computer.manages
+            } else {
+                |computer| computer.allowed && !computer.manages
+            };
+            let endpoint = match endpoint {
+                Some(typed) => prefixed(&typed, fits).await?.ok_or_else(|| {
+                    anyhow::anyhow!(if off {
+                        format!("No computer that manages this Server starts with {typed}.")
+                    } else {
+                        format!("No allowed computer that does not manage this Server starts with {typed}.")
+                    })
+                })?,
+                None if off => {
+                    picked(
+                        "Which computer stops managing this Server?",
+                        "No allowed computer manages this Server.",
+                        fits,
+                    )
+                    .await?
+                }
+                None => {
+                    picked(
+                        "Which computer may manage this Server?",
+                        "No allowed computer waits to manage this Server.",
+                        fits,
+                    )
+                    .await?
+                }
+            };
+            manage(&endpoint, !off).await?
+        }
     };
     println!("{} {said}", out::good("✓"));
     Ok(())
@@ -94,6 +140,8 @@ pub struct Computer {
     connected_at: Option<u64>,
     account: bool,
     pub allowed: bool,
+    /// An allowed computer that manages this Server.
+    pub manages: bool,
     knock: Option<Knock>,
 }
 
@@ -104,6 +152,7 @@ impl Computer {
             connected_at: None,
             account: false,
             allowed: false,
+            manages: false,
             knock: None,
         }
     }
@@ -140,17 +189,19 @@ impl Computer {
                 span("connected", Tone::Good),
                 span(
                     format!(
-                        " for {}{}",
+                        " for {}{}{}",
                         out::seconds(since(at)),
                         if self.account && !self.allowed {
                             ", on the account"
                         } else {
                             ""
-                        }
+                        },
+                        if self.manages { ", manages" } else { "" }
                     ),
                     Tone::Dim,
                 ),
             ],
+            (None, _) if self.manages => cell("allowed, manages"),
             (None, _) if self.allowed => cell("allowed"),
             (None, Some(None)) => vec![span("waiting for you", Tone::Warn)],
             (None, Some(Some(false))) => vec![span("refused", Tone::Bad)],
@@ -179,7 +230,7 @@ pub const HEADINGS: [&str; 4] = ["COMPUTER", "STATE", "DIALS", "LAST DIAL"];
 
 /// Every computer the Server knows of, from the connections, the grants
 /// and the knocks.
-pub fn computers(peers: &[Connection], grants: &[String], knocks: &[Knock]) -> Vec<Computer> {
+pub fn computers(peers: &[Connection], grants: &[Grant], knocks: &[Knock]) -> Vec<Computer> {
     let mut known: std::collections::BTreeMap<String, Computer> = Default::default();
     for peer in peers {
         let computer = known
@@ -189,10 +240,11 @@ pub fn computers(peers: &[Connection], grants: &[String], knocks: &[Knock]) -> V
         computer.account = peer.account;
     }
     for grant in grants {
-        known
-            .entry(grant.clone())
-            .or_insert_with(|| Computer::named(grant.clone()))
-            .allowed = true;
+        let computer = known
+            .entry(grant.id.clone())
+            .or_insert_with(|| Computer::named(grant.id.clone()));
+        computer.allowed = true;
+        computer.manages = grant.manages;
     }
     for knock in knocks {
         known
@@ -211,7 +263,7 @@ fn since(stamp: u64) -> u64 {
 }
 
 /// The connections, the grants and the knocks.
-async fn documents() -> Result<(Vec<Connection>, Vec<String>, Vec<Knock>)> {
+async fn documents() -> Result<(Vec<Connection>, Vec<Grant>, Vec<Knock>)> {
     tokio::try_join!(
         get("/local/peers"),
         get("/local/grants"),
@@ -275,17 +327,32 @@ async fn picked(question: &str, none: &str, fits: fn(&Computer) -> bool) -> Resu
 }
 
 /// Answers a computer that dialled: allowing it lets it reach this Server,
-/// refusing allows nothing.
-pub async fn answer(endpoint: &str, allow: bool) -> Result<String> {
+/// and with `manage` manage it too; refusing allows nothing.
+pub async fn answer(endpoint: &str, allow: bool, manage: bool) -> Result<String> {
     post::<IgnoredAny>(
         &format!("/local/knocks/{endpoint}"),
-        json!({ "approve": allow }),
+        json!({ "approve": allow, "manage": manage }),
     )
     .await?;
-    Ok(if allow {
-        format!("{endpoint} may reach this Server.")
+    Ok(match (allow, manage) {
+        (true, true) => format!("{endpoint} may reach and manage this Server."),
+        (true, false) => format!("{endpoint} may reach this Server."),
+        (false, _) => format!("{endpoint} was refused."),
+    })
+}
+
+/// Lets an allowed computer manage this Server from Hearthscale, or stops
+/// it.
+pub async fn manage(endpoint: &str, on: bool) -> Result<String> {
+    put::<IgnoredAny>(
+        &format!("/local/grants/{endpoint}/manage"),
+        json!({ "manage": on }),
+    )
+    .await?;
+    Ok(if on {
+        format!("{endpoint} may manage this Server.")
     } else {
-        format!("{endpoint} was refused.")
+        format!("{endpoint} no longer manages this Server.")
     })
 }
 

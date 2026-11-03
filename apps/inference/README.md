@@ -12,6 +12,18 @@ shared sign-in (`/local/account`, `/local/link/companion`,
 only starts it and probes `/control/health`. It never runs model-generated
 tools.
 
+The dashboard draws in two windows, each naming its `Host` (`host.ts`)
+before the first render: the Server's own window (`tauri-host.ts`, the
+daemon on loopback with the install token), and the desktop client's window
+of a Server on another computer that the client manages
+(`apps/desktop/src/renderer/src/server.tsx`, which imports
+`@hearthscale/inference-ui/dashboard`). That window reaches the Server's
+management routes over iroh through the platform's
+`/models/servers/{server}/manage/*`, and leaves out what only the Server's
+own computer does: starting and stopping it, the Local API's address and
+token, the logs folder, importing and linking files, moving the models
+folder, the Hugging Face token and the account link.
+
 ## Runtimes
 
 `engine-set.json` names one runtime family per major model type, the GitHub
@@ -459,8 +471,7 @@ repository and tag; a build the family does not list is read from that
 repository and the repository recorded as a fork, and a named build becomes
 the family's selection once ready. The owner is the user's library or one
 inference slot of an app; the requester is the channel's principal
-(`loopback` for this computer's platform, the endpoint id for a granted
-peer). `/control/plans` serves prepare, read, submit, cancel and delete for
+(`loopback` for this computer's platform, the endpoint id for a peer). `/control/plans` serves prepare, read, submit, cancel and delete for
 a requester's own plans; `submit` parks a plan in `awaiting_approval`, and
 only the local plane's approve and deny decide it. The `plan/changed` frame
 reaches the requester that made the plan.
@@ -662,9 +673,22 @@ Server's window. `streams.rs` serves the transcription streams
 under `/v1/audio/transcriptions/streams`: on a model that does not stream,
 it cuts the sound it takes at pauses and runs each segment as an
 interactive job. The local
-plane (`/local/*`) is loopback only and needs the install token: runtimes,
-plans, settings, grants, account linking, logs. `diagnostics.rs` keeps a
-1,000-event buffer beside the rotating file log, redacted by default.
+plane (`/local/*`) changes the host: runtimes, plans, settings, grants,
+account linking, logs. On loopback it needs the install token. Its
+management routes (`server::manage_router`, the dashboard's) are served
+over iroh too, to a peer that manages this Server: Hearthscale on a
+computer of the account (a directory row of kind `platform`), or a granted
+peer in `managers.json` (`grants.rs`, the API & access page's Can manage,
+`hearthd access manage`). `require_manager` checks each request, so a
+switch turned off refuses the next one. The routes that act on this
+computer itself stay loopback only (`local_router`): its desktop
+(`/local/open`, `/local/logs/open`), paths a picker here chose (import,
+link, folder check), the account link, the client's installation beside
+it, the appearance file and `/local/quit`; the routes they share a path
+with refuse a request over iroh (`here_only`): saving the Hugging Face
+token, moving the models folder, and the proof a challenge to
+`/local/account` asks for. `diagnostics.rs` keeps a 1,000-event buffer
+beside the rotating file log, redacted by default.
 
 `reqwest::Client::new()` reads the manual proxy of Windows' Internet
 settings and sends calls to 127.0.0.1 to it, so every client of a

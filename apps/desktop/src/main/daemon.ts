@@ -536,6 +536,28 @@ export class Daemon {
     });
   }
 
+  /** One request of the dashboard of a Server on another computer, sent on
+   *  the window's attachment to the platform's route of that Server's
+   *  management plane, its body and its answer streamed. */
+  async serverResponse(server: string, path: string, request: Request): Promise<Response> {
+    const attachment = this.window?.attachment;
+    if (this.state.kind !== 'running' || !attachment) {
+      return new Response(null, { status: 503 });
+    }
+    const type = request.headers.get('content-type');
+    return platformFetch(
+      `${this.state.url}/models/servers/${encodeURIComponent(server)}/manage${path}`,
+      {
+        method: request.method,
+        headers: {
+          authorization: `Bearer ${attachment.token}`,
+          ...(type && { 'content-type': type }),
+        },
+        ...(request.body && { body: request.body, duplex: 'half' }),
+      } as RequestInit,
+    );
+  }
+
   /** Opens one streamed answer for a window and relays its bytes as IPC
    *  frames under the id the window gave, until it ends, fails or the
    *  window aborts it. The window registers the id before it asks, so the

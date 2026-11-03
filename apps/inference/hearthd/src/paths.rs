@@ -219,6 +219,10 @@ pub fn knocks_file() -> PathBuf {
     data_dir().join("knocks.json")
 }
 
+pub fn managers_file() -> PathBuf {
+    data_dir().join("managers.json")
+}
+
 pub fn ensure_dirs() -> std::io::Result<()> {
     std::fs::create_dir_all(data_dir())?;
     std::fs::create_dir_all(engines_dir())?;

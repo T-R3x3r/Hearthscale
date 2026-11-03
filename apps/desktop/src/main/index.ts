@@ -79,11 +79,24 @@ protocol.registerSchemesAsPrivileged([
     scheme: 'hs-docs',
     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
   },
+  // A Server window's line to the Server on another computer it manages,
+  // its answers streamed.
+  {
+    scheme: SERVER_SCHEME,
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      stream: true,
+      corsEnabled: true,
+    },
+  },
 ]);
 import { LoginStart } from './login-start.ts';
 import { platform } from './platform/index.ts';
 import { ServerApp, serverTarget } from './server-app.ts';
 import { Overlays } from './overlays.ts';
+import { SERVER_SCHEME, ServerWindows, type ManagedServer } from './server-windows.ts';
 import { ViewWindows } from './view-windows.ts';
 import { ComputerSensors, type DisplayChoice, type SensorsShown } from './sensors.ts';
 import { Helper } from './helper.ts';
@@ -179,6 +192,12 @@ const CAPTION_HEIGHT = 42;
 
 /** The system's caption buttons over the grab bar, their symbols in the
  *  caption ink unless the page draws them. */
+/** A Server the rail names, as the window's page sends it. */
+function isManagedServer(value: unknown): value is ManagedServer {
+  const held = value as Partial<ManagedServer> | null;
+  return typeof held?.id === 'string' && typeof held.name === 'string';
+}
+
 function captionOverlay(symbol: string) {
   return {
     color: TRANSPARENT,
@@ -305,6 +324,27 @@ async function start(): Promise<void> {
     };
   };
   const { bg, symbol, source } = frameColors();
+
+  // The dashboards of the Servers on other computers this computer
+  // manages, in the look the shell window wears.
+  const serverWindows = new ServerWindows({
+    relay: (server, path, request) => daemon.serverResponse(server, path, request),
+    appearance: () => {
+      const appearance = readAppearance(sharedDir);
+      const worn = (scheme: 'light' | 'dark') => {
+        const folder = appearance[scheme];
+        if (!folder) return null;
+        const sheets = readSheets(themeDirs, folder);
+        return { folder, sheet: sheets && sheets.problems.length === 0 ? sheets[scheme] : null };
+      };
+      return { scheme: appearance.scheme, light: worn('light'), dark: worn('dark') };
+    },
+    background: () => frameColors().bg,
+    icon: join(RESOURCES, 'icon.png'),
+  });
+  hear('hs:server:show-remote', (_event, server: unknown) => {
+    if (isManagedServer(server)) serverWindows.show(server);
+  });
   // Chromium shades the hover plates from its own colour provider, so its
   // theme has to agree with the colourway or a plate lands invisible.
   nativeTheme.themeSource = source;

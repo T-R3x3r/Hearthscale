@@ -225,6 +225,10 @@ const ASKED: Duration = Duration::from_secs(5);
 /// The local-plane deadline of a call that waits on the account service.
 const ACCOUNT_DEADLINE: Duration = Duration::from_secs(20);
 
+/// How long a Server on another computer has to say whether this computer
+/// manages it.
+const MANAGE_PROBE: Duration = Duration::from_secs(5);
+
 const LOCAL_SERVER: &str = "This computer\u{2019}s Server";
 
 /// Hands one event to the event stream.
@@ -3169,6 +3173,63 @@ impl Registry {
             .map(str::to_string)
             .ok_or("the Server's picture states no image type")?;
         Ok(Some((answer.bytes(None).await?.to_vec(), media)))
+    }
+
+    /// The Hearthscale Servers on other computers that this computer
+    /// manages: each one that serves and lets it in to its management
+    /// routes, and each Server of the account while it does not serve,
+    /// whose window says so.
+    pub async fn managed(&self) -> Vec<ModelServer> {
+        let remote: Vec<(ModelServer, Option<Endpoint>, bool)> = self
+            .lock()
+            .states
+            .values()
+            .filter(|s| s.record.kind == ProviderKind::Hearthd && s.record.remote.is_some())
+            .map(|s| {
+                (
+                    ModelServer {
+                        id: s.record.id.clone(),
+                        name: s.record.label.clone(),
+                        here: false,
+                        status: s.status,
+                        message: s.away(),
+                    },
+                    s.endpoint
+                        .clone()
+                        .filter(|_| s.status == ProviderStatus::Ready),
+                    s.record.account,
+                )
+            })
+            .collect();
+        let probed = join_all(
+            remote
+                .into_iter()
+                .map(|(server, endpoint, account)| async move {
+                    let manages = match endpoint {
+                        Some(endpoint) => {
+                            send(&endpoint, Call::get("/local/manage").deadline(MANAGE_PROBE))
+                                .await
+                                .is_ok_and(|answer| answer.status == 204)
+                        }
+                        None => account,
+                    };
+                    manages.then_some(server)
+                }),
+        )
+        .await;
+        probed.into_iter().flatten().collect()
+    }
+
+    /// A Hearthscale Server on another computer by its id while it
+    /// serves, for a request of its management routes; or the reason in
+    /// words.
+    pub(crate) fn remote_server(&self, id: &str) -> Result<Endpoint, String> {
+        match self.server(id)? {
+            (_, _, true) => {
+                Err("this computer\u{2019}s own Server is managed in its own window".into())
+            }
+            (endpoint, _, false) => Ok(endpoint),
+        }
     }
 
     /// A Hearthscale Server by its id while it serves: its endpoint, its

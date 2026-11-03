@@ -5101,9 +5101,18 @@ span.hs-chip[data-tone]:hover {
   padding-left: 1px;
 }
 
+/* The layer under a drawn title bar that drags the window; the caption
+   buttons stand above it and take their own presses. */
+.hs-titlebar-drag {
+  position: absolute;
+  inset: 0;
+  -webkit-app-region: drag;
+}
+
 /* A caption button a window with no system caption draws itself. The
    close button's plate under the pointer is the system's red. */
 .hs-caption-button {
+  -webkit-app-region: no-drag;
   display: grid;
   place-items: center;
   width: calc(var(--space) * 11.5);

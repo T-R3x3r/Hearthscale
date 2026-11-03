@@ -115,6 +115,9 @@ importers:
       '@hearthscale/contract':
         specifier: workspace:*
         version: link:../../packages/contract
+      '@hearthscale/inference-ui':
+        specifier: workspace:*
+        version: link:../inference/shell/ui
       '@hearthscale/ui':
         specifier: workspace:*
         version: link:../../packages/ui

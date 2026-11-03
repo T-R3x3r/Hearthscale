@@ -1,5 +1,5 @@
 /** An account device needs no grant. External runtimes belong to the client's Providers page. */
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import {
   InfoRow,
   Modal,
@@ -8,19 +8,23 @@ import {
   SettingsCard,
   SettingsSection,
   shortKey,
+  ToggleRow,
   useFloatingTips,
 } from '@hearthscale/ui';
-import { post } from '../daemon.ts';
+import { post, put } from '../daemon.ts';
 import { RequestList } from '../Requests.tsx';
 import type { Host, Knock, SurfaceRow } from '../types.ts';
 
 export function SurfacesPage({
+  first,
   host,
   surfaces,
   knocks,
   linked,
   onChanged,
 }: {
+  /** The page's first section, where nothing stands above it. */
+  first: boolean;
   host: Host;
   surfaces: SurfaceRow[];
   knocks: Knock[];
@@ -39,7 +43,7 @@ export function SurfacesPage({
 
   return (
     <>
-      <SettingsSection>Connected surfaces</SettingsSection>
+      <SettingsSection first={first}>Connected surfaces</SettingsSection>
       <SettingsCard>
         {surfaces.length === 0 && (
           <InfoRow
@@ -67,31 +71,43 @@ export function SurfacesPage({
             );
           }
           return (
-            <InfoRow
-              key={s.id}
-              id={s.id}
-              title={
-                s.kind === 'platform' ? (
-                  'The Hearthscale app on this computer'
-                ) : (
-                  <Mono>{shortKey(s.id)}</Mono>
-                )
-              }
-              sub={`${s.connected ? 'Connected' : 'Granted but not connected'}${since(s)}, ${holding(s)}`}
-              value={
-                s.kind === 'peer' ? (
-                  <SettingsButton
-                    label="Revoke"
-                    danger
-                    onClick={() =>
-                      void post('/local/revoke', { id: s.id })
-                        .then(onChanged)
-                        .catch((error: Error) => setFailure(error.message))
-                    }
-                  />
-                ) : null
-              }
-            />
+            <Fragment key={s.id}>
+              <InfoRow
+                id={s.id}
+                title={
+                  s.kind === 'platform' ? (
+                    'The Hearthscale app on this computer'
+                  ) : (
+                    <Mono>{shortKey(s.id)}</Mono>
+                  )
+                }
+                sub={`${s.connected ? 'Connected' : 'Granted but not connected'}${since(s)}, ${holding(s)}`}
+                value={
+                  s.kind === 'peer' ? (
+                    <SettingsButton
+                      label="Revoke"
+                      danger
+                      onClick={() =>
+                        void post('/local/revoke', { id: s.id })
+                          .then(onChanged)
+                          .catch((error: Error) => setFailure(error.message))
+                      }
+                    />
+                  ) : null
+                }
+              />
+              {s.kind === 'peer' && (
+                <ToggleRow
+                  title="Can manage"
+                  on={s.manages}
+                  onFlip={() =>
+                    void put(`/local/grants/${s.id}/manage`, { manage: !s.manages })
+                      .then(onChanged)
+                      .catch((error: Error) => setFailure(error.message))
+                  }
+                />
+              )}
+            </Fragment>
           );
         })}
         {failure && (

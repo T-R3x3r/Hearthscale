@@ -216,14 +216,19 @@ impl Endpoint {
     }
 }
 
-/// What a request carries: a JSON document, or the first `length` bytes
-/// of a file, sent from disk as the connection takes them.
+/// What a request carries: a JSON document, the first `length` bytes of a
+/// file, sent from disk as the connection takes them, or another request's
+/// body with its media type, if it names one, sent as it arrives.
 pub enum Payload<'a> {
     Json(&'a Value),
     File {
         file: tokio::fs::File,
         length: u64,
         media_type: &'a str,
+    },
+    Stream {
+        body: Body,
+        media_type: Option<&'a str>,
     },
 }
 
@@ -328,6 +333,7 @@ pub async fn send(endpoint: &Endpoint, call: Call<'_>) -> Result<Answer, ModelEr
             endpoint.headers(Some(media_type)),
             Some(Body::file(file, length)),
         ),
+        Some(Payload::Stream { body, media_type }) => (endpoint.headers(media_type), Some(body)),
     };
     let deadline = call.deadline.map(|d| tokio::time::Instant::now() + d);
     let sending = request(&endpoint.http, call.method, &url, &headers, body);

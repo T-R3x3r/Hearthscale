@@ -15,13 +15,14 @@ use axum::body::{Body, Bytes};
 use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::{delete, get, patch, post, put};
+use axum::routing::{any, delete, get, patch, post, put};
 use axum::{Extension, Json};
 use contract::app::ModelKind;
 use contract::harness::CompletionOptions;
 use contract::models::{
     CHAT, CardState, CompletionDelta, CompletionStop, HubSearch, ModelCard, Priority,
 };
+use contract::principal::PrincipalRef;
 use contract::schema::True;
 use contract::surface::ErrorCode;
 use futures_util::StreamExt;
@@ -31,7 +32,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
-use crate::openai::{Call, send, truthy};
+use crate::openai::{Call, Payload, send, truthy};
 use crate::registry::{Error, is_role, listed, model_of, publisher_named};
 use crate::{JobOrder, JobRefusal, Models};
 use net::http::Answer;
@@ -73,6 +74,8 @@ pub fn routes(models: Shared) -> Router {
         .route("/pull", post(pull))
         .route("/installs", get(installs))
         .route("/servers", get(servers))
+        .route("/servers/managed", get(managed))
+        .route("/servers/{server}/manage/{*path}", any(manage))
         .route("/servers/{server}/discover", get(discover))
         .route(
             "/servers/{server}/discover/{owner}/{repo}",
@@ -365,6 +368,70 @@ async fn installs(State(models): State<Shared>) -> Response {
 /// Every Hearthscale Server this computer names, with whether it serves.
 async fn servers(State(models): State<Shared>) -> Response {
     Json(models.servers()).into_response()
+}
+
+/// The person's own window, and no app or view, reaches a Server's
+/// management routes.
+fn window_only(caller: &Caller) -> Option<Response> {
+    let window = caller.view.is_none() && matches!(caller.principal, PrincipalRef::Surface { .. });
+    (!window).then(|| refused(ErrorCode::Scope, "only the window manages a Server"))
+}
+
+/// The Hearthscale Servers on other computers this computer manages.
+async fn managed(State(models): State<Shared>, Extension(caller): Extension<Caller>) -> Response {
+    if let Some(refusal) = window_only(&caller) {
+        return refusal;
+    }
+    Json(models.registry.managed().await).into_response()
+}
+
+/// The Server and the path of one request of its management routes.
+#[derive(Deserialize)]
+struct ManagePath {
+    server: String,
+    path: String,
+}
+
+/// One request of a Server's dashboard, relayed to that Server on another
+/// computer as it came, its body and its answer streamed; the Server
+/// decides whether this computer manages it.
+async fn manage(
+    State(models): State<Shared>,
+    Extension(caller): Extension<Caller>,
+    Path(named): Path<ManagePath>,
+    method: Method,
+    uri: Uri,
+    headers: axum::http::HeaderMap,
+    body: Body,
+) -> Response {
+    if let Some(refusal) = window_only(&caller) {
+        return refusal;
+    }
+    let endpoint = match models.registry.remote_server(&named.server) {
+        Ok(endpoint) => endpoint,
+        Err(words) => return refused(ErrorCode::Unavailable, words),
+    };
+    let path = match uri.query() {
+        Some(query) => format!("/{}?{query}", named.path),
+        None => format!("/{}", named.path),
+    };
+    let media_type = headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok());
+    let call = Call {
+        method,
+        path: &path,
+        body: Some(Payload::Stream {
+            body: net::http::Body::streamed(body),
+            media_type,
+        }),
+        cancel: None,
+        deadline: None,
+    };
+    match send(&endpoint, call).await {
+        Ok(answer) => relayed(answer),
+        Err(e) => refused(ErrorCode::Unavailable, e.message),
+    }
 }
 
 /// The Server a Discover route names; the routes a view reaches also

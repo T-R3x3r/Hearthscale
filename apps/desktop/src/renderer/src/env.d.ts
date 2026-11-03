@@ -15,4 +15,7 @@ interface Window {
   hearthscale: import('../../preload/index.ts').Bridge;
   /** Exposed by the preload of the window an app's note shows in. */
   overlay: import('../../preload/overlay.ts').OverlayBridge;
+  /** Exposed by the preload of the window of a Server on another
+   *  computer. */
+  serverWindow: import('../../preload/server.ts').ServerWindowBridge;
 }

@@ -134,6 +134,7 @@ export {
   RestartGlyph,
   progressGlyph,
   ServerGlyph,
+  RemoteGlyph,
   PairedGlyph,
   SensingGlyph,
   PowerGlyph,
@@ -212,6 +213,7 @@ export { Chip, type ChipProps, type ChipTone } from './Chip.js';
 export { AppIcon, type AppIconProps } from './AppIcon.js';
 export { ModelPicker, type ModelPickerKind, type ModelPickerProps } from './ModelPicker.js';
 export { ProviderMark } from './ProviderMark.js';
+export { Badged } from './Badged.js';
 export { SystemIcon, type FileIconSource } from './fileIcons.js';
 export {
   ViewFrame,

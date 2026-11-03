@@ -9,7 +9,8 @@ import {
   ServerLog,
   type ServerLogEntry,
 } from '@hearthscale/ui';
-import { BASE, del, get, patch, post, token } from '../daemon.ts';
+import { del, get, patch, post } from '../daemon.ts';
+import { host as windowHost } from '../host.ts';
 
 import { SurfacesPage } from './Surfaces.tsx';
 import type { Host, Knock, SurfaceRow, DaemonSettings } from '../types.ts';
@@ -76,37 +77,44 @@ export function LocalApiPage({
       setFailure('The clipboard could not be written. Try copying again.');
     }
   };
+  const remote = windowHost().remote !== null;
   return (
     <>
-      <SettingsSection first>Local API</SettingsSection>
-      <SettingsCard>
-        <InfoRow
-          title={`${BASE}/v1`}
-          sub="Chat, images and audio through an OpenAI-compatible API on this computer."
-          value={
-            <SettingsButton
-              label={copied === 'endpoint' ? 'Copied' : 'Copy address'}
-              onClick={() => void copy('endpoint', `${BASE}/v1`)}
+      {/* The Local API answers on the Server's own computer only. */}
+      {!remote && (
+        <>
+          <SettingsSection first>Local API</SettingsSection>
+          <SettingsCard>
+            <InfoRow
+              title={`${windowHost().base}/v1`}
+              sub="Chat, images and audio through an OpenAI-compatible API on this computer."
+              value={
+                <SettingsButton
+                  label={copied === 'endpoint' ? 'Copied' : 'Copy address'}
+                  onClick={() => void copy('endpoint', `${windowHost().base}/v1`)}
+                />
+              }
             />
-          }
-        />
-        <InfoRow
-          title="Access token"
-          sub="Include this token as the Bearer authorization header."
-          value={
-            <SettingsButton
-              label={copied === 'token' ? 'Copied' : 'Copy token'}
-              onClick={() => void copy('token', token())}
+            <InfoRow
+              title="Access token"
+              sub="Include this token as the Bearer authorization header."
+              value={
+                <SettingsButton
+                  label={copied === 'token' ? 'Copied' : 'Copy token'}
+                  onClick={() => void copy('token', windowHost().bearer ?? '')}
+                />
+              }
             />
-          }
-        />
-        <InfoRow
-          title="Connected to Hearthscale"
-          sub="Applications connected through Hearthscale can use these models through its own API."
-          value={null}
-        />
-      </SettingsCard>
+            <InfoRow
+              title="Connected to Hearthscale"
+              sub="Applications connected through Hearthscale can use these models through its own API."
+              value={null}
+            />
+          </SettingsCard>
+        </>
+      )}
       <SurfacesPage
+        first={remote}
         host={host}
         surfaces={surfaces}
         knocks={knocks}
@@ -123,7 +131,7 @@ export function LocalApiPage({
         />
         <InfoRow
           title="Authenticated access"
-          sub="Loopback clients use the access token. Remote devices connect over encrypted iroh connections when they are on this account or hold a standing grant. Management routes are local only."
+          sub="Loopback clients use the access token. Remote devices connect over encrypted iroh connections when they are on this account or hold a standing grant. Hearthscale on this account and computers allowed to manage reach the management routes too."
           value={null}
         />
       </SettingsCard>
@@ -151,10 +159,12 @@ export function LocalApiPage({
           sub="Recent events from this Server session, including local and remote requests."
           value={
             <div className="hs-settings-actions">
-              <SettingsButton
-                label="Open logs folder"
-                onClick={() => void post('/local/logs/open').catch((e) => setFailure(String(e)))}
-              />
+              {!remote && (
+                <SettingsButton
+                  label="Open logs folder"
+                  onClick={() => void post('/local/logs/open').catch((e) => setFailure(String(e)))}
+                />
+              )}
               <SettingsButton
                 label="Clear view"
                 onClick={() =>

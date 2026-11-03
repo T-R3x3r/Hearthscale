@@ -32,6 +32,23 @@
   touch-action: none;
 }
 
+/* A mark with a smaller mark on its lower right corner, ringed in the
+   ground's colour. */
+.hs-badged {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+}
+.hs-badged-badge {
+  position: absolute;
+  right: calc(var(--space) * -1);
+  bottom: calc(var(--space) * -1);
+  display: grid;
+  place-items: center;
+  border-radius: var(--r-round);
+  background: var(--bg);
+}
+
 /* An app at Bypass all permissions: a warning mark on the plate's lower
    right corner, over the app's own mark. */
 .hs-rail-plate-bypass {

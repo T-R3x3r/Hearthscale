@@ -461,6 +461,9 @@ export interface Client {
     /** The Hearthscale Servers this computer names: its own first, then
      *  each paired one, with whether each serves now. */
     servers(): Promise<ModelServer[]>;
+    /** The Hearthscale Servers on other computers that this computer
+     *  manages, whose dashboards the window opens. */
+    managed(): Promise<ModelServer[]>;
     /** A search of a Server's Discover, as that Server answers it. */
     discover(server: string, search: HubSearch): Promise<HubRepository[]>;
     /** One repository, `<owner>/<name>`, as a Server's Discover lists its
@@ -999,6 +1002,7 @@ export function connect(
       pull: (card) => act('POST', '/models/pull', { card }),
       installs: () => call('GET', '/models/installs'),
       servers: () => call('GET', '/models/servers'),
+      managed: () => call('GET', '/models/servers/managed'),
       discover: (server, search) =>
         call(
           'GET',

@@ -13,6 +13,7 @@ import {
   type AppRecord,
   type Ask,
   type LevelState,
+  type ModelServer,
   type ModelsAnswer,
   type PlatformEvent,
   type ProjectRecord,
@@ -326,6 +327,31 @@ export function usePlatform() {
     return off;
   }, []);
 
+  /** The Servers on other computers this computer manages, which the rail
+   *  lists: read again whenever such a Server comes, goes or changes
+   *  state, and every minute, for a computer a Server lets manage it. */
+  const [managed, setManaged] = useState<ModelServer[]>([]);
+  const remoteServers = (models?.providers ?? [])
+    .filter((p) => p.kind === 'hearthd' && p.remote)
+    .map((p) => `${p.id}:${p.status}`)
+    .join(',');
+  useEffect(() => {
+    let live = true;
+    const read = () =>
+      void client.models
+        .managed()
+        .then((servers) => {
+          if (live) setManaged(servers);
+        })
+        .catch(() => {});
+    read();
+    const timer = setInterval(read, 60_000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [remoteServers]);
+
   const dropSuggestion = (entry: string) =>
     setSuggestions((m) =>
       Object.fromEntries(
@@ -373,6 +399,7 @@ export function usePlatform() {
     serverStarting,
     serverUpdates,
     serverOlder,
+    managed,
     dropSuggestion,
   };
 }

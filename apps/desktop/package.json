@@ -196,6 +196,7 @@
   "devDependencies": {
     "@hearthscale/client": "workspace:*",
     "@hearthscale/contract": "workspace:*",
+    "@hearthscale/inference-ui": "workspace:*",
     "@hearthscale/ui": "workspace:*",
     "@types/node": "^26.2.0",
     "@types/react": "^19.3.0",

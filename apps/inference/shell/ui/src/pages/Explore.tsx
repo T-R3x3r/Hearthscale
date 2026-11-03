@@ -36,6 +36,7 @@ import type {
   InstallPlan,
 } from '@hearthscale/contract';
 import { get, getText, post } from '../daemon.ts';
+import { host as windowHost } from '../host.ts';
 import { useHubRelations, type HubRelations } from '../hub-discovery.ts';
 import { HubDownloads } from './HubDownloads.tsx';
 import { formatLabel, stateLabel, tokens, type Host } from '../types.ts';
@@ -242,7 +243,9 @@ function HubDetail({
             icon={<BrandMark brand="huggingface" size={16} />}
             trailingIcon={<GoGlyph size={13} />}
             onClick={() =>
-              void post('/local/open', { url: page }).catch((e: Error) => onFailure(e.message))
+              void windowHost()
+                .openExternal(page)
+                .catch((e: Error) => onFailure(e.message))
             }
           />
         }
@@ -312,9 +315,9 @@ function HubDetail({
                   onClick={(e) => {
                     e.preventDefault();
                     if (href?.startsWith('https://'))
-                      void post('/local/open', { url: href }).catch((e: Error) =>
-                        onFailure(e.message),
-                      );
+                      void windowHost()
+                        .openExternal(href)
+                        .catch((e: Error) => onFailure(e.message));
                   }}
                 >
                   {children}
@@ -528,7 +531,7 @@ export function ExplorePage({
       <SettingsBreadcrumbs
         icon={<ServerGlyph size={17} />}
         items={[
-          { label: 'Server' },
+          { label: windowHost().remote ?? 'Server' },
           { label: 'Explore', ...(pick ? { onPick: () => setPick(null) } : {}) },
           ...(pick ? [{ label: pickedPack?.name ?? nameOf(pick) }] : []),
         ]}
@@ -630,12 +633,15 @@ export function ExplorePage({
                 onPick={() => setPick(f.repo)}
               />
             ))}
-            <div className="hs-model-browser-token">
-              <SettingsButton
-                label={tokenSaved ? 'Access token saved' : 'Hugging Face access token'}
-                onClick={() => setShowToken(true)}
-              />
-            </div>
+            {/* The Server's own computer keeps its Hugging Face token. */}
+            {windowHost().remote === null && (
+              <div className="hs-model-browser-token">
+                <SettingsButton
+                  label={tokenSaved ? 'Access token saved' : 'Hugging Face access token'}
+                  onClick={() => setShowToken(true)}
+                />
+              </div>
+            )}
           </>
         }
         detail={

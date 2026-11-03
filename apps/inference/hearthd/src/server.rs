@@ -1,9 +1,11 @@
 //! The two planes. The contract plane — served on loopback and to granted
 //! iroh peers — reads the catalogue, its publishers' pictures and the
 //! public Hugging Face repositories the runtimes here run, and uses
-//! models. The local plane —
-//! loopback only — changes the host: engines, loads, pulls, settings,
-//! grants, knocks, and reads Hugging Face with the person's own token.
+//! models. The local plane changes the host: engines, loads, pulls,
+//! settings, grants, knocks, and reads Hugging Face with the person's own
+//! token. Its management routes are served on loopback and to the iroh
+//! peers that manage this Server; the routes that act on this computer
+//! itself are served on loopback only.
 
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
@@ -122,14 +124,14 @@ pub fn router(state: SharedState) -> Router {
         .with_state(state)
 }
 
-/// Management routes for the shell UI, the platform and the CLI. Served on
-/// loopback only — never over iroh: a granted peer may use models, not
-/// administer them.
-pub fn local_router(state: SharedState) -> Router {
+/// The management routes: the dashboard's, served on loopback and over
+/// iroh to a peer that manages this Server, which every request over iroh
+/// is checked for. A granted peer that does not manage may use models,
+/// not administer them.
+pub fn manage_router(state: SharedState) -> Router {
     Router::new()
         .route("/local/host", get(host))
         .route("/local/logs", get(local_logs).delete(local_logs_clear))
-        .route("/local/logs/open", post(local_logs_open))
         .route("/local/survey", get(local_survey))
         .route("/local/engines", get(local_engines))
         .route("/local/engines/install", post(local_engines_install))
@@ -159,17 +161,10 @@ pub fn local_router(state: SharedState) -> Router {
         .route("/local/models/installed", get(local_models_installed))
         .route("/local/models/unload", post(local_models_unload))
         .route("/local/models/pull", post(local_models_pull))
-        .route("/local/models/import", post(local_models_import))
-        .route("/local/models/elsewhere", get(local_models_elsewhere))
-        .route("/local/models/link", post(local_models_link))
         .route("/local/models/cancel", post(local_models_cancel))
         .route(
             "/local/models/folder",
             get(local_models_folder).post(local_models_folder_change),
-        )
-        .route(
-            "/local/models/folder/check",
-            post(local_models_folder_check),
         )
         .route(
             "/local/models/{publisher}/{model}",
@@ -199,7 +194,6 @@ pub fn local_router(state: SharedState) -> Router {
             "/local/discover/{owner}/{repo}/readme",
             get(local_discover_readme),
         )
-        .route("/local/open", post(local_open))
         .route(
             "/local/hf-token",
             get(local_hf_token_stored).post(local_hf_token),
@@ -209,32 +203,101 @@ pub fn local_router(state: SharedState) -> Router {
         .route("/local/telemetry", get(local_telemetry))
         .route("/local/telemetry/sharing", put(local_telemetry_sharing))
         .route(
-            "/local/telemetry/installation",
-            put(local_telemetry_installation),
-        )
-        .route(
             "/local/settings",
             get(local_settings).patch(local_settings_patch),
         )
         .route("/local/knocks", get(local_knocks))
         .route("/local/knocks/{endpoint_id}", post(local_knock_answer))
         .route("/local/events", get(local_events))
-        .route("/local/appearance", get(local_appearance))
         .route("/local/grants", get(local_grants))
-        .route("/local/revoke", post(local_revoke))
-        .route("/local/peers", get(local_peers))
-        .route("/local/quit", post(local_quit))
-        .route("/local/account", get(local_account))
-        .route("/local/link", post(local_link))
         .route(
-            "/local/link/companion",
-            post(local_link_companion).delete(local_link_companion_end),
+            "/local/grants/{endpoint_id}/manage",
+            put(local_grant_manage),
         )
-        .route("/local/link/approve", post(local_link_approve))
-        .route("/local/unlink", post(local_unlink))
+        .route("/local/revoke", post(local_revoke))
+        .route("/local/manage", get(local_manage))
+        .route("/local/account", get(local_account))
         .route("/local/directory", get(local_directory))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            require_manager,
+        ))
         .layer(axum::middleware::from_fn(crate::diagnostics::audit))
         .with_state(state)
+}
+
+/// The management routes for the shell UI, the platform and the CLI on
+/// this computer: the dashboard's, and those that act on this computer
+/// itself — its desktop, its own paths, its account link, the client's
+/// installation beside it and the daemon's process. Served on loopback
+/// only.
+pub fn local_router(state: SharedState) -> Router {
+    manage_router(state.clone()).merge(
+        Router::new()
+            .route("/local/logs/open", post(local_logs_open))
+            .route("/local/models/import", post(local_models_import))
+            .route("/local/models/elsewhere", get(local_models_elsewhere))
+            .route("/local/models/link", post(local_models_link))
+            .route(
+                "/local/models/folder/check",
+                post(local_models_folder_check),
+            )
+            .route("/local/open", post(local_open))
+            .route(
+                "/local/telemetry/installation",
+                put(local_telemetry_installation),
+            )
+            .route("/local/appearance", get(local_appearance))
+            .route("/local/peers", get(local_peers))
+            .route("/local/quit", post(local_quit))
+            .route("/local/link", post(local_link))
+            .route(
+                "/local/link/companion",
+                post(local_link_companion).delete(local_link_companion_end),
+            )
+            .route("/local/link/approve", post(local_link_approve))
+            .route("/local/unlink", post(local_unlink))
+            .layer(axum::middleware::from_fn(crate::diagnostics::audit))
+            .with_state(state),
+    )
+}
+
+/// A request over iroh reaches the management routes only from a peer
+/// that manages this Server, checked on each request; a request over
+/// loopback carries no peer.
+async fn require_manager(
+    State(state): State<SharedState>,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let refused = req
+        .extensions()
+        .get::<Peer>()
+        .is_some_and(|peer| !crate::link::manages(&state, &peer.0));
+    if refused {
+        return error(
+            StatusCode::FORBIDDEN,
+            fail("not_approved", "This computer cannot manage this Server."),
+        );
+    }
+    next.run(req).await
+}
+
+/// The refusal of a request over iroh to a management route that changes
+/// what belongs to the Server's own computer; none over loopback.
+fn here_only(peer: &Option<axum::Extension<Peer>>, words: &str) -> Option<Response> {
+    peer.as_ref().map(|_| {
+        error(
+            StatusCode::FORBIDDEN,
+            fail("not_approved", words.to_owned()),
+        )
+    })
+}
+
+/// 204 to a caller that manages this Server: a computer asks it to learn
+/// whether it may show this Server's dashboard.
+async fn local_manage() -> Response {
+    StatusCode::NO_CONTENT.into_response()
 }
 
 async fn hello(
@@ -763,11 +826,18 @@ async fn local_models_folder_check(
 /// and 400 with the reason a person can act on where it cannot start.
 async fn local_models_folder_change(
     State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
     body: Result<
         Json<crate::contract::ModelsFolderChange>,
         axum::extract::rejection::JsonRejection,
     >,
 ) -> Response {
+    if let Some(refused) = here_only(
+        &peer,
+        "Only the Server's own computer can move its models to another folder.",
+    ) {
+        return refused;
+    }
     let Json(change) = match body {
         Ok(body) => body,
         Err(rejection) => {
@@ -1859,9 +1929,10 @@ struct PrepareRequest {
 /// approved.
 async fn local_plans_prepare(
     State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
     Json(req): Json<PrepareRequest>,
 ) -> Response {
-    prepare_plan(&state, "loopback", req).await
+    prepare_plan(&state, principal_of(&peer).0, req).await
 }
 
 async fn prepare_plan(state: &SharedState, requester: &str, req: PrepareRequest) -> Response {
@@ -2433,7 +2504,16 @@ async fn local_hf_token_stored() -> Response {
 /// Writes the Hugging Face token a gated repository needs into the
 /// operating system's keychain. No route reads it back: the pull presents
 /// it and nothing else ever sees it. An empty string clears it.
-async fn local_hf_token(Json(body): Json<HfToken>) -> Response {
+async fn local_hf_token(
+    peer: Option<axum::Extension<Peer>>,
+    Json(body): Json<HfToken>,
+) -> Response {
+    if let Some(refused) = here_only(
+        &peer,
+        "Only the Server's own computer can save its Hugging Face token.",
+    ) {
+        return refused;
+    }
     match crate::huggingface::save_token(body.token.trim()) {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e),
@@ -2476,9 +2556,11 @@ async fn local_surfaces(State(state): State<SharedState>) -> Response {
             "connected": true,
             "since": platform.since,
             "models": holding("loopback"),
+            "manages": true,
         }));
     }
     let grants = crate::grants::list();
+    let managers = crate::grants::managers();
     for id in &grants {
         rows.push(json!({
             "kind": "peer",
@@ -2486,6 +2568,7 @@ async fn local_surfaces(State(state): State<SharedState>) -> Response {
             "connected": connected.contains_key(id),
             "since": connected.get(id).copied().or(surfaces.get(id).map(|s| s.since)),
             "models": holding(id),
+            "manages": managers.contains(id),
         }));
     }
     for (id, since) in &connected {
@@ -2500,6 +2583,7 @@ async fn local_surfaces(State(state): State<SharedState>) -> Response {
                 "connected": true,
                 "since": since,
                 "models": holding(id),
+                "manages": device.kind == "platform",
             }));
         }
     }
@@ -2513,16 +2597,19 @@ async fn local_knocks() -> Response {
 #[derive(serde::Deserialize)]
 struct KnockAnswer {
     approve: bool,
+    #[serde(default)]
+    manage: bool,
 }
 
-/// The one answer to one knock: approval writes the standing grant,
-/// refusal is recorded; either way the frame tells every surface.
+/// The one answer to one knock: approval writes the standing grant, with
+/// the right to manage this Server where the answer gives it; refusal is
+/// recorded; either way the frame tells every surface.
 async fn local_knock_answer(
     State(state): State<SharedState>,
     axum::extract::Path(endpoint_id): axum::extract::Path<String>,
     Json(answer): Json<KnockAnswer>,
 ) -> Response {
-    match crate::knocks::answer(&endpoint_id, answer.approve) {
+    match crate::knocks::answer(&endpoint_id, answer.approve, answer.manage) {
         Ok(knock) => {
             state.events.local(LocalEvent::KnocksChanged);
             Json(knock).into_response()
@@ -2585,13 +2672,45 @@ async fn local_appearance() -> Response {
     Json(json!({ "scheme": scheme, "light": light, "dark": dark })).into_response()
 }
 
+/// One computer this Server allowed, and whether it manages this Server.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Grant {
+    pub id: String,
+    pub manages: bool,
+}
+
 async fn local_grants() -> Response {
-    Json(crate::grants::list()).into_response()
+    let managers = crate::grants::managers();
+    let grants: Vec<Grant> = crate::grants::list()
+        .into_iter()
+        .map(|id| Grant {
+            manages: managers.contains(&id),
+            id,
+        })
+        .collect();
+    Json(grants).into_response()
 }
 
 #[derive(serde::Deserialize)]
 struct GrantRef {
     id: String,
+}
+
+#[derive(serde::Deserialize)]
+struct Manages {
+    manage: bool,
+}
+
+/// Lets a computer this Server allowed manage it, or stops it.
+async fn local_grant_manage(
+    axum::extract::Path(endpoint_id): axum::extract::Path<String>,
+    Json(body): Json<Manages>,
+) -> Response {
+    match crate::grants::set_manages(&endpoint_id, body.manage) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(e) => error(StatusCode::BAD_REQUEST, e),
+    }
 }
 
 /// Revokes a grant and ends the peer's connection with it.
@@ -2652,10 +2771,22 @@ struct AccountQuery {
     challenge: Option<String>,
 }
 
+/// The account link's state, and with a challenge the proof the client on
+/// this computer reads to know this Server as its own; only loopback
+/// answers a challenge.
 async fn local_account(
     State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
     axum::extract::Query(query): axum::extract::Query<AccountQuery>,
 ) -> Response {
+    if query.challenge.is_some() {
+        if let Some(refused) = here_only(
+            &peer,
+            "Only the client on the Server's own computer can ask for its proof.",
+        ) {
+            return refused;
+        }
+    }
     let proof = match query.challenge {
         Some(challenge) => match crate::link::prove(&state, &challenge) {
             Some(proof) => Some(proof),

@@ -30,19 +30,8 @@ import type {
   ModelCatalog,
   ModelsFolder,
 } from '@hearthscale/contract';
-import {
-  ContractMismatch,
-  get,
-  keepOnTop,
-  reconnect,
-  subscribe,
-  onServerState,
-  onShow,
-  serverStatus,
-  setServerRunning,
-  takeShown,
-  type ServerState,
-} from './daemon.ts';
+import { ContractMismatch, get, reconnect, subscribe } from './daemon.ts';
+import { host as windowHost, type ServerState } from './host.ts';
 import { TitleBar } from './TitleBar.tsx';
 import { RequestCards } from './Requests.tsx';
 import { ModelSettingsPage } from './ModelSettingsPage.tsx';
@@ -140,18 +129,22 @@ export function App() {
     let active = true;
     let stop: (() => void) | undefined;
     const take = () =>
-      void takeShown().then((shown) => {
-        if (!active || !shown) return;
-        if (shown === 'runtime') navigate('runtime');
-        else if (shown === 'requests') setAsking((times) => times + 1);
-        else if ('model' in shown) openModelSettings(shown.model);
-        else openExplore(shown.explore);
-      });
+      void windowHost()
+        .takeShown()
+        .then((shown) => {
+          if (!active || !shown) return;
+          if (shown === 'runtime') navigate('runtime');
+          else if (shown === 'requests') setAsking((times) => times + 1);
+          else if ('model' in shown) openModelSettings(shown.model);
+          else openExplore(shown.explore);
+        });
     take();
-    void onShow(take).then((unlisten) => {
-      if (active) stop = unlisten;
-      else unlisten();
-    });
+    void windowHost()
+      .onShow(take)
+      .then((unlisten) => {
+        if (active) stop = unlisten;
+        else unlisten();
+      });
     return () => {
       active = false;
       stop?.();
@@ -170,7 +163,7 @@ export function App() {
   const cardsShown = useRef(false);
   // The reset makes a later request show cards only when the shell raises the window again.
   useEffect(() => {
-    void keepOnTop(asked);
+    void windowHost().keepOnTop(asked);
     if (asked) cardsShown.current = true;
     else if (cardsShown.current) {
       cardsShown.current = false;
@@ -184,13 +177,13 @@ export function App() {
       if (active) setServer(state);
     };
     void (async () => {
-      const unlisten = await onServerState(update);
+      const unlisten = await windowHost().onServerState(update);
       if (!active) {
         unlisten();
         return;
       }
       stop = unlisten;
-      update(await serverStatus());
+      update(await windowHost().serverStatus());
     })().catch((error: unknown) => {
       if (active) setControlError(error instanceof Error ? error.message : String(error));
     });
@@ -204,8 +197,8 @@ export function App() {
     setChanging(true);
     setControlError(null);
     try {
-      await setServerRunning(canStart);
-      setServer(await serverStatus());
+      await windowHost().setServerRunning(canStart);
+      setServer(await windowHost().serverStatus());
     } catch (error) {
       setControlError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -314,7 +307,7 @@ export function App() {
             text={
               connectionFailure?.mismatch
                 ? 'The dashboard and server are incompatible.'
-                : 'Waiting for the local daemon…'
+                : `Waiting for ${windowHost().remote ?? 'the local daemon'}…`
             }
           />
           {connectionFailure && (
@@ -414,33 +407,37 @@ export function App() {
               </Fragment>
             ))}
           </div>
-          <div className="hs-server-nav-footer">
-            <SidebarAction
-              icon={<PowerGlyph size={18} />}
-              disabled={changing || (stopped && !canStart)}
-              onClick={() => void changeServer()}
-              {...(server.automatic &&
-                !canStart && {
-                  title:
-                    'Hearthscale starts the Server again at once while Start Server automatically is on in its Settings, General.',
-                })}
-            >
-              {canStart
-                ? 'Start Server'
-                : server.phase === 'starting'
-                  ? 'Starting…'
-                  : server.phase === 'stopping'
-                    ? 'Shutting down…'
-                    : server.automatic
-                      ? 'Restart server'
-                      : 'Shutdown server'}
-            </SidebarAction>
-            {controlError && (
-              <p className="hs-settings-note hs-model-error" role="alert">
-                {controlError}
-              </p>
-            )}
-          </div>
+          {/* A Server on another computer is started and stopped on its own
+              computer. */}
+          {!windowHost().remote && (
+            <div className="hs-server-nav-footer">
+              <SidebarAction
+                icon={<PowerGlyph size={18} />}
+                disabled={changing || (stopped && !canStart)}
+                onClick={() => void changeServer()}
+                {...(server.automatic &&
+                  !canStart && {
+                    title:
+                      'Hearthscale starts the Server again at once while Start Server automatically is on in its Settings, General.',
+                  })}
+              >
+                {canStart
+                  ? 'Start Server'
+                  : server.phase === 'starting'
+                    ? 'Starting…'
+                    : server.phase === 'stopping'
+                      ? 'Shutting down…'
+                      : server.automatic
+                        ? 'Restart server'
+                        : 'Shutdown server'}
+              </SidebarAction>
+              {controlError && (
+                <p className="hs-settings-note hs-model-error" role="alert">
+                  {controlError}
+                </p>
+              )}
+            </div>
+          )}
         </div>
 
         <div className="hs-server-window">
@@ -449,7 +446,7 @@ export function App() {
               <SettingsBreadcrumbs
                 icon={<ServerGlyph size={17} />}
                 items={[
-                  { label: 'Server' },
+                  { label: windowHost().remote ?? 'Server' },
                   {
                     label: PAGES.find((entry) => entry.id === page)?.name ?? '',
                     ...(selectedModel ? { onPick: () => navigate('models') } : {}),

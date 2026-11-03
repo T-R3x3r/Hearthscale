@@ -1,23 +1,26 @@
 /**
  * The rungs of the system ladder, top to bottom: the update while there is
- * something to press, the Server, Help and docs, the account and Settings,
+ * something to press, the Server, each Server on another computer this
+ * computer manages, Help and docs, the account and Settings,
  * which sits in the place the ladder folds into. The update rung is the
  * whole announcement of an update, and the Server rung's dot the whole
  * announcement of a newer runtime build the person has not seen or of a
  * Server older than this client: no pill, no toast, no banner.
  */
 import {
+  Badged,
   DownloadGlyph,
   GearGlyph,
   HelpGlyph,
   PersonGlyph,
   percentWords,
   progressGlyph,
+  RemoteGlyph,
   RestartGlyph,
   ServerGlyph,
   type RailRung,
 } from '@hearthscale/ui';
-import { runtimeName } from '@hearthscale/contract';
+import { runtimeName, type ModelServer } from '@hearthscale/contract';
 import { useShell } from '../context.ts';
 import { bindingOf, displayCombo, useKeybindingOverrides } from '../keybindings.ts';
 import { useUpdates, type Updates } from '../updates.tsx';
@@ -90,6 +93,21 @@ function serverRung(older: string | null, runtimeUpdates: string[]): RailRung {
   return { id: 'server', label: 'Server', icon, onPress: () => window.hearthscale.showServer() };
 }
 
+/** The rung of a Server on another computer: the Server's mark with the
+ *  remote badge, named by its computer, opening its dashboard. */
+function remoteServerRung(server: ModelServer): RailRung {
+  return {
+    id: `server-${server.id}`,
+    label: server.name,
+    icon: (
+      <Badged badge={<RemoteGlyph size={10} />}>
+        <ServerGlyph size={18.5} />
+      </Badged>
+    ),
+    onPress: () => window.hearthscale.showRemoteServer({ id: server.id, name: server.name }),
+  };
+}
+
 export function useLadder() {
   const { pages, workspace, platform } = useShell();
   const { openHelp, openAccount, openSettings, closeSettings } = pages;
@@ -101,6 +119,7 @@ export function useLadder() {
   const rungs: RailRung[] = [
     ...(update ? [update] : []),
     server,
+    ...platform.managed.map(remoteServerRung),
     // The next three marks fill their 24-unit boxes unevenly: the circle
     // overshoots to read as the hexagon's size, and the profile mark's path
     // is a unit shorter than the hexagon's, so its box is a unit larger and

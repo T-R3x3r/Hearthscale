@@ -207,6 +207,9 @@ export interface SurfaceRow {
   since: number | null;
   /** The labels of the models it asked for that are resident now. */
   models: string[];
+  /** Whether it manages this Server: Hearthscale on this Server's account,
+   *  or a computer this Server allowed to manage it. */
+  manages: boolean;
 }
 
 export const formatLabel = (format: string): string =>

@@ -112,9 +112,14 @@ pub fn ask(
 
 /// The one answer: approval writes the standing grant, refusal is kept on
 /// the record. Answers the record as it then stands.
-pub fn answer(endpoint_id: &str, approve: bool) -> Result<Knock> {
+/// Approval writes the grant, and with `manage` lets the computer manage
+/// this Server too.
+pub fn answer(endpoint_id: &str, approve: bool, manage: bool) -> Result<Knock> {
     if approve {
         crate::grants::add(endpoint_id)?;
+        if manage {
+            crate::grants::set_manages(endpoint_id, true)?;
+        }
     }
     let knock = change(endpoint_id, |knock, _| {
         knock.approved = Some(approve);

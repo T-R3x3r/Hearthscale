@@ -6,8 +6,9 @@
 //! `connect ECONNREFUSED 127.0.0.1:7283`, which a provider row's message
 //! shows. The same client runs over an iroh connection instead, each of
 //! its connections one bi-stream, so a command reaches a paired computer
-//! with no listener on this one. A request's body is bytes in memory or a
-//! file read from disk as the connection takes it.
+//! with no listener on this one. A request's body is bytes in memory, a
+//! file read from disk as the connection takes it, or another body's
+//! frames as they arrive.
 
 use std::convert::Infallible;
 use std::error::Error;
@@ -19,7 +20,7 @@ use std::pin::Pin;
 use std::task::{Context, Poll};
 
 use bytes::Bytes;
-use http_body_util::combinators::BoxBody;
+use http_body_util::combinators::UnsyncBoxBody;
 use http_body_util::{BodyExt, Full};
 use hyper::body::{Body as HttpBody, Frame, Incoming, SizeHint};
 use hyper::header::HeaderValue;
@@ -47,8 +48,9 @@ pub type Http = Client<HttpsConnector<Dialer>, Body>;
 /// The bytes of one read of a file body.
 const FILE_PART: usize = 256 * 1024;
 
-/// A request's body: bytes held in memory, or the bytes of a file.
-pub struct Body(BoxBody<Bytes, io::Error>);
+/// A request's body: bytes held in memory, the bytes of a file, or
+/// another body's frames as they arrive.
+pub struct Body(UnsyncBoxBody<Bytes, io::Error>);
 
 impl Body {
     /// The first `length` bytes of an open file, read in parts as the
@@ -60,8 +62,17 @@ impl Body {
                 left: length,
                 part: vec![0; FILE_PART].into_boxed_slice(),
             }
-            .boxed(),
+            .boxed_unsync(),
         )
+    }
+
+    /// Another body's frames, sent as they arrive.
+    pub fn streamed<B>(body: B) -> Body
+    where
+        B: HttpBody<Data = Bytes> + Send + 'static,
+        B::Error: Into<Box<dyn Error + Send + Sync>>,
+    {
+        Body(body.map_err(io::Error::other).boxed_unsync())
     }
 }
 
@@ -70,7 +81,7 @@ impl From<Bytes> for Body {
         Body(
             Full::new(bytes)
                 .map_err(|never: Infallible| -> io::Error { match never {} })
-                .boxed(),
+                .boxed_unsync(),
         )
     }
 }

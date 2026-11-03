@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { SettingsButton, InfoRow, Modal, SettingsCard, SettingsSection } from '@hearthscale/ui';
-import { get, pickModelFile, post } from './daemon.ts';
+import { get, post } from './daemon.ts';
+import { host } from './host.ts';
 
 const filename = (path: string) => path.split(/[\\/]/).at(-1) ?? path;
 
@@ -56,7 +57,7 @@ export function ModelImport({
     setPicking(kind);
     setFailure(null);
     try {
-      const chosen = await pickModelFile(kind === 'projector');
+      const chosen = await host().pickModelFile(kind === 'projector');
       if (!chosen) return;
       if (kind === 'model') {
         setPath(chosen);

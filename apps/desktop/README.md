@@ -46,7 +46,11 @@ src/
                         (view-windows.ts), when both stay out of sight
                         (cover.ts), the apps' triggers (triggers.ts)
                         and the native helper that holds the system's
-                        hooks for them (helper.ts, `apps/helper`);
+                        hooks for them (helper.ts, `apps/helper`), the
+                        windows of the Servers on other computers this
+                        computer manages (server-windows.ts: their own
+                        session, whose `hs-server://` requests go to the
+                        platform's relay of a Server's management routes);
                         windows, IPC
     platform/           everything that differs per OS, one module per OS
                         behind one interface: the product's folder, the
@@ -58,9 +62,12 @@ src/
       index.ts            the module of the OS the client runs on
       windows/ macos/ linux/
   preload/              what the renderer may reach: the window's, the web
-                        pages' and the notes' (overlay.ts)
+                        pages', the notes' (overlay.ts) and the Server
+                        windows' (server.ts)
   renderer/             the product UI (React, @hearthscale/ui components),
-                        and the page of an app's note (overlay.html)
+                        the page of an app's note (overlay.html), and the
+                        page of a Server on another computer (server.html,
+                        the dashboard of `@hearthscale/inference-ui`)
   shared/               appearance, themes, keybindings and commands, used
                         by main, the preloads and the renderer
 ```

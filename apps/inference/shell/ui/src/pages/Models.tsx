@@ -27,7 +27,8 @@ import {
   type InstallPlan,
   type ModelsFolder,
 } from '@hearthscale/contract';
-import { del, patch, pickModelsFolder, post } from '../daemon.ts';
+import { del, patch, post } from '../daemon.ts';
+import { host as windowHost } from '../host.ts';
 import { ModelImport } from '../ModelImport.tsx';
 import { PlanInbox } from '../PlanInbox.tsx';
 import {
@@ -128,7 +129,12 @@ export function ModelsPage({
       )}
       <SettingsSection
         first={!plans.some((plan) => plan.state === 'awaiting_approval') && unseen.length === 0}
-        action={<SettingsButton onClick={() => setImporting(true)}>Import model</SettingsButton>}
+        action={
+          // A file on another computer's disk is picked on that computer.
+          windowHost().remote === null && (
+            <SettingsButton onClick={() => setImporting(true)}>Import model</SettingsButton>
+          )
+        }
       >
         My models
       </SettingsSection>
@@ -383,7 +389,7 @@ function FolderCard({ folder, onChanged }: { folder: ModelsFolder; onChanged: ()
     setChoosing(true);
     setRefusal(null);
     try {
-      const path = await pickModelsFolder();
+      const path = await windowHost().pickModelsFolder();
       if (path) {
         await post('/local/models/folder', { path });
         onChanged();
@@ -404,11 +410,15 @@ function FolderCard({ folder, onChanged }: { folder: ModelsFolder; onChanged: ()
           title={<Mono>{folder.path}</Mono>}
           help="Downloads and imports go here. Change moves every model to the folder you choose; nothing loads, runs or downloads until the move ends."
           value={
-            <SettingsButton
-              label={choosing ? 'Choosing…' : 'Change'}
-              disabled={choosing || moving !== null}
-              onClick={() => void change()}
-            />
+            // A folder on another computer's disk is picked on that
+            // computer.
+            windowHost().remote === null && (
+              <SettingsButton
+                label={choosing ? 'Choosing…' : 'Change'}
+                disabled={choosing || moving !== null}
+                onClick={() => void change()}
+              />
+            )
           }
         />
         {moving && (

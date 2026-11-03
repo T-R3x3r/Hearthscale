@@ -933,7 +933,9 @@ fn computer_actions(computer: &Computer) -> Vec<Action> {
         actions.push(Action {
             key: 'a',
             label: "Allow",
-            step: run("Answering…", async move { access::answer(&id, true).await }),
+            step: run("Answering…", async move {
+                access::answer(&id, true, false).await
+            }),
         });
     }
     if computer.waiting() {
@@ -941,13 +943,19 @@ fn computer_actions(computer: &Computer) -> Vec<Action> {
         actions.push(Action {
             key: 'r',
             label: "Refuse",
-            step: run(
-                "Answering…",
-                async move { access::answer(&id, false).await },
-            ),
+            step: run("Answering…", async move {
+                access::answer(&id, false, false).await
+            }),
         });
     }
     if computer.allowed {
+        let id = computer.id.clone();
+        let on = !computer.manages;
+        actions.push(Action {
+            key: 'm',
+            label: if on { "Let manage" } else { "Stop managing" },
+            step: run("Changing…", async move { access::manage(&id, on).await }),
+        });
         let id = computer.id.clone();
         actions.push(Action {
             key: 'v',

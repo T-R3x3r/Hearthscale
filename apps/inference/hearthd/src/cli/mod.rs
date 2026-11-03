@@ -315,6 +315,10 @@ pub(crate) async fn post<T: DeserializeOwned>(path: &str, body: Value) -> Result
     ask("POST", path, body).await
 }
 
+pub(crate) async fn put<T: DeserializeOwned>(path: &str, body: Value) -> Result<T> {
+    ask("PUT", path, body).await
+}
+
 pub(crate) async fn delete(path: &str) -> Result<()> {
     ask::<IgnoredAny>("DELETE", path, Value::Null).await?;
     Ok(())

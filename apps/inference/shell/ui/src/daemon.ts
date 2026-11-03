@@ -1,52 +1,10 @@
 /**
- * The dashboard's line to the daemon this shell embeds: loopback, with the
- * install's bearer token on every request. The token comes from the shell
- * once, before the first render.
+ * The dashboard's line to its Server: every request goes to the host's
+ * base, with the host's bearer where it names one.
  */
-import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
-import { CONTRACT_VERSION, type HelloResponse, type HubTask } from '@hearthscale/contract';
+import { CONTRACT_VERSION, type HelloResponse } from '@hearthscale/contract';
+import { host } from './host.ts';
 
-export const BASE = 'http://127.0.0.1:7283';
-
-export interface ServerState {
-  phase: 'starting' | 'running' | 'stopping' | 'stopped' | 'failed';
-  error: string | null;
-  /** The Server starts again on its own after it stops: the desktop owns
-   *  it with "Start Server automatically" on. */
-  automatic: boolean;
-}
-
-export function serverStatus(): Promise<ServerState> {
-  return invoke<ServerState>('server_status');
-}
-
-export function onServerState(onState: (state: ServerState) => void): Promise<() => void> {
-  return listen<ServerState>('server-state', (event) => onState(event.payload));
-}
-
-export function setServerRunning(running: boolean): Promise<void> {
-  return invoke(running ? 'start_server' : 'shutdown_server');
-}
-
-export type Shown = { model: string } | 'runtime' | 'requests' | { explore: HubTask };
-
-/** What the window was last asked to show, once; null when nothing. */
-export function takeShown(): Promise<Shown | null> {
-  return invoke<Shown | null>('take_shown');
-}
-
-export function keepOnTop(on: boolean): Promise<void> {
-  return invoke('keep_on_top', { on });
-}
-
-/** Calls back when the tray or a later launch asks the running window to
- *  show something. */
-export function onShow(fn: () => void): Promise<() => void> {
-  return listen('show', () => fn());
-}
-
-let bearer = '';
 let handshake: Promise<void> | null = null;
 
 export class ContractMismatch extends Error {}
@@ -58,7 +16,7 @@ export function reconnect(): void {
 function connect(): Promise<void> {
   if (handshake) return handshake;
   const pending = (async () => {
-    const response = await fetch(`${BASE}/hello`, {
+    const response = await fetch(`${host().base}/hello`, {
       method: 'POST',
       headers: headers(true),
       body: JSON.stringify({ contractVersion: CONTRACT_VERSION }),
@@ -83,30 +41,13 @@ function connect(): Promise<void> {
   return pending;
 }
 
-export async function loadToken(): Promise<void> {
-  bearer = await invoke<string>('inference_token');
-}
-
-export function pickModelFile(projector: boolean): Promise<string | null> {
-  return invoke<string | null>('pick_model_file', { projector });
-}
-
-/** A folder the person picks in the system's dialog; null when they close it. */
-export function pickModelsFolder(): Promise<string | null> {
-  return invoke<string | null>('pick_models_folder');
-}
-
-/** The install's one bearer token, which the Local API page offers to copy. */
-export function token(): string {
-  return bearer;
-}
-
 export async function request(path: string, init: RequestInit = {}): Promise<Response> {
   await connect();
   const supplied = new Headers(init.headers);
-  supplied.set('authorization', `Bearer ${bearer}`);
+  const bearer = host().bearer;
+  if (bearer) supplied.set('authorization', `Bearer ${bearer}`);
   try {
-    return await fetch(`${BASE}${path}`, { ...init, headers: supplied });
+    return await fetch(`${host().base}${path}`, { ...init, headers: supplied });
   } catch (error) {
     if (!init.signal?.aborted) reconnect();
     throw error;
@@ -114,8 +55,9 @@ export async function request(path: string, init: RequestInit = {}): Promise<Res
 }
 
 function headers(body: boolean): Record<string, string> {
+  const bearer = host().bearer;
   return {
-    authorization: `Bearer ${bearer}`,
+    ...(bearer && { authorization: `Bearer ${bearer}` }),
     ...(body && { 'content-type': 'application/json' }),
   };
 }

@@ -27,7 +27,7 @@ pub struct Snapshot {
     pub runtimes: Runtimes,
     pub plans: Plans,
     pub knocks: Vec<Knock>,
-    pub grants: Vec<String>,
+    pub grants: Vec<hearthd::server::Grant>,
     pub peers: Vec<Connection>,
     pub account: Account,
     pub token: TokenHeld,

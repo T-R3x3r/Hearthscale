@@ -550,6 +550,17 @@ fn forget(state: &SharedState, token: &str) {
     close_unallowed(state);
 }
 
+/// Whether a peer may manage this Server: Hearthscale on a computer of
+/// this Server's account, or a computer this Server allowed to manage it.
+/// Reads no network.
+pub fn manages(state: &SharedState, peer: &str) -> bool {
+    state
+        .account
+        .device(peer)
+        .is_some_and(|device| device.kind == "platform")
+        || crate::grants::managers().iter().any(|id| id == peer)
+}
+
 /// Reads no network.
 pub fn allowed(state: &SharedState, peer: &str) -> bool {
     iroh::EndpointId::from_str(peer).is_ok_and(|id| crate::grants::is_granted(&id))

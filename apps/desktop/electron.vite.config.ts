@@ -31,8 +31,8 @@ function viewHostPages(): Plugin {
  * entry stay external, electron-vite's default; the native keychain and
  * koffi carry binaries the bundler cannot inline. The preloads are
  * CommonJS: the window's, which main loads as `index.cjs`, and the web
- * pages' and the apps' notes', which run under the Chromium sandbox, which
- * loads no ES module preload.
+ * pages', the apps' notes' and the Server windows', which run under the
+ * Chromium sandbox, which loads no ES module preload.
  */
 export default defineConfig({
   main: {
@@ -50,6 +50,7 @@ export default defineConfig({
           index: join(import.meta.dirname, 'src/preload/index.ts'),
           'web-page': join(import.meta.dirname, 'src/preload/web-page.ts'),
           overlay: join(import.meta.dirname, 'src/preload/overlay.ts'),
+          server: join(import.meta.dirname, 'src/preload/server.ts'),
         },
         output: { format: 'cjs' },
       },
@@ -62,6 +63,7 @@ export default defineConfig({
         input: {
           index: join(import.meta.dirname, 'src/renderer/index.html'),
           overlay: join(import.meta.dirname, 'src/renderer/overlay.html'),
+          server: join(import.meta.dirname, 'src/renderer/server.html'),
         },
       },
     },

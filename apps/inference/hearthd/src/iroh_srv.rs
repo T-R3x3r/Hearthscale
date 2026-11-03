@@ -1,4 +1,5 @@
-//! The iroh transport: the identical contract router served over iroh.
+//! The iroh transport: the identical contract router served over iroh,
+//! with the management routes a peer that manages this Server reaches.
 //! Each accepted bi-stream carries one HTTP/1.1 connection. Only a peer
 //! with a standing grant or on the account is let in, and each stream
 //! checks that again; any other dial is refused and leaves a knock.

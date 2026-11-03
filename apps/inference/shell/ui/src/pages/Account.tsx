@@ -12,6 +12,7 @@ import {
   useFloatingTips,
 } from '@hearthscale/ui';
 import { get, post } from '../daemon.ts';
+import { host } from '../host.ts';
 import type { Account, DirectoryDevice } from '../types.ts';
 
 const DIRECTORY_EVERY_MS = 60_000;
@@ -95,20 +96,25 @@ export function AccountPage({ account, onChanged }: { account: Account; onChange
     return () => clearInterval(timer);
   }, [account.linking, onChanged]);
 
+  // The Server's own computer signs it in and out, and names itself as
+  // this computer.
+  const remote = host().remote;
   return (
     <>
       <SettingsSection first>Account</SettingsSection>
       {!account.linked && !account.linking && (
         <InfoRow
-          title="This device is not linked"
+          title={`${remote ?? 'This device'} is not linked`}
           sub="Link it to your Hearthscale account and your other computers use its models with no approval."
           value={
-            <SettingsButton
-              label="Sign in and link"
-              strong
-              tip="Signing in here also signs in Hearthscale on this computer."
-              onClick={() => void post('/local/link').then(onChanged)}
-            />
+            remote === null && (
+              <SettingsButton
+                label="Sign in and link"
+                strong
+                tip="Signing in here also signs in Hearthscale on this computer."
+                onClick={() => void post('/local/link').then(onChanged)}
+              />
+            )
           }
         />
       )}
@@ -121,10 +127,12 @@ export function AccountPage({ account, onChanged }: { account: Account; onChange
             </span>
           }
           value={
-            <SettingsButton
-              label="Open the page again"
-              onClick={() => void post('/local/link').then(onChanged)}
-            />
+            remote === null && (
+              <SettingsButton
+                label="Open the page again"
+                onClick={() => void post('/local/link').then(onChanged)}
+              />
+            )
           }
         />
       )}
@@ -133,25 +141,29 @@ export function AccountPage({ account, onChanged }: { account: Account; onChange
           <InfoRow
             title="Linked to your account"
             value={
-              <SettingsButton
-                label="Unlink"
-                danger
-                tip="Unlinking here also signs out Hearthscale on this computer."
-                onClick={() => {
-                  setUnlinkFailure(null);
-                  void post('/local/unlink')
-                    .then(onChanged)
-                    .catch((error: unknown) =>
-                      setUnlinkFailure(error instanceof Error ? error.message : String(error)),
-                    );
-                }}
-              />
+              remote === null && (
+                <SettingsButton
+                  label="Unlink"
+                  danger
+                  tip="Unlinking here also signs out Hearthscale on this computer."
+                  onClick={() => {
+                    setUnlinkFailure(null);
+                    void post('/local/unlink')
+                      .then(onChanged)
+                      .catch((error: unknown) =>
+                        setUnlinkFailure(error instanceof Error ? error.message : String(error)),
+                      );
+                  }}
+                />
+              )
             }
           />
           {unlinkFailure && <SettingsNote tone="bad">{unlinkFailure}</SettingsNote>}
           {computers(devices ?? []).map((computer) => (
             <Fragment key={computer.key}>
-              <SettingsSection>{computer.here ? 'This computer' : computer.name}</SettingsSection>
+              <SettingsSection>
+                {computer.here ? (remote ?? 'This computer') : computer.name}
+              </SettingsSection>
               <SettingsCard>
                 <InfoRow
                   title={

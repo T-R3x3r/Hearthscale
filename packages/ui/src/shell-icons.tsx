@@ -353,6 +353,9 @@ export function progressGlyph(eighth: number): RemixGlyph {
 }
 /** Hearthscale Server's window. @category Icons */
 export const ServerGlyph = remix('server', 'cpu-line');
+/** A Hearthscale Server on another computer, as the badge on the Server's
+ *  mark. @category Icons */
+export const RemoteGlyph = remix('remote', 'global-line');
 /** An app captures or acts on the person's computer. @category Icons */
 export const SensingGlyph = remix('sensing', 'record-circle-line');
 /** Turn an app or the Server on or off. @category Icons */

@@ -6,8 +6,8 @@
 //! either plane carries the install's bearer token, and a browser page
 //! reaches nothing because only the dashboard's own origin passes CORS;
 //! over iroh the endpoint id, granted or a device of the account, is the
-//! principal and no token is sent, and only the contract plane is served
-//! there.
+//! principal and no token is sent, and the contract plane is served there
+//! with the management routes a peer that manages this Server reaches.
 
 use std::collections::BTreeSet;
 use std::sync::atomic::AtomicBool;
@@ -178,7 +178,10 @@ pub async fn start() -> Result<Daemon> {
         ))
         .layer(cors);
 
-    tokio::spawn(iroh_srv::serve(endpoint.clone(), router, state.clone()));
+    let over_iroh = router
+        .merge(server::manage_router(state.clone()))
+        .layer(axum::Extension(endpoint.clone()));
+    tokio::spawn(iroh_srv::serve(endpoint.clone(), over_iroh, state.clone()));
     tokio::spawn(async move { axum::serve(listener, local).await });
 
     Ok(Daemon { state, endpoint })

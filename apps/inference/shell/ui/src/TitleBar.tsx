@@ -6,8 +6,8 @@
  * Layouts flyout is the one behaviour this window does not have.
  */
 import { useEffect, useState, type ReactNode } from 'react';
-import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Lockup, WinCloseGlyph, WinMaxGlyph, WinMinGlyph, WinRestoreGlyph } from '@hearthscale/ui';
+import { host } from './host.ts';
 
 function CaptionButton({
   label,
@@ -37,37 +37,37 @@ export function TitleBar() {
   const [maximized, setMaximized] = useState(false);
 
   useEffect(() => {
-    const window = getCurrentWindow();
-    const read = () => void window.isMaximized().then(setMaximized);
+    const frame = host().window;
+    const read = () => void frame.isMaximized().then(setMaximized);
     read();
-    const unlisten = window.onResized(read);
+    const unlisten = frame.onResized(read);
     return () => void unlisten.then((stop) => stop());
   }, []);
 
-  const window = getCurrentWindow();
+  const frame = host().window;
   return (
     <div className="hs-titlebar">
       {/* The whole bar drags, under everything: the caption buttons stand
           above this layer and take their clicks from it. */}
-      <div data-tauri-drag-region style={{ position: 'absolute', inset: 0 }} />
+      <div data-tauri-drag-region className="hs-titlebar-drag" />
       <span className="hs-titlebar-brand" style={{ pointerEvents: 'none' }}>
         <Lockup server />
       </span>
       <span style={{ flex: 1 }} />
       <span style={{ position: 'relative', display: 'flex' }}>
-        <CaptionButton label="Minimize" onClick={() => void window.minimize()}>
+        <CaptionButton label="Minimize" onClick={() => frame.minimize()}>
           <WinMinGlyph />
         </CaptionButton>
         <CaptionButton
           label={maximized ? 'Restore' : 'Maximize'}
-          onClick={() => void window.toggleMaximize()}
+          onClick={() => frame.toggleMaximize()}
         >
           {maximized ? <WinRestoreGlyph /> : <WinMaxGlyph />}
         </CaptionButton>
-        {/* Closing the window leaves the daemon serving and hides the
-            window with its page; the tray and the nav's own Quit own the
-            real exit. */}
-        <CaptionButton label="Close" danger onClick={() => void window.close()}>
+        {/* Closing the Server's own window leaves the daemon serving and
+            hides the window with its page; the tray and the nav's own Quit
+            own the real exit. */}
+        <CaptionButton label="Close" danger onClick={() => frame.close()}>
           <WinCloseGlyph />
         </CaptionButton>
       </span>
