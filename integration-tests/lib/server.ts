@@ -520,6 +520,11 @@ export class Server {
   readonly data: string;
   readonly engines: string;
   token = '';
+  /** Environment over the Server's own: `HEARTHSCALE_API` names the
+   *  account service it links to, which no test names is closed. */
+  env: Record<string, string> = {};
+  /** The address of the setup page `run --setup` serves; none without. */
+  setup: string | null = null;
   /** Everything the Server printed since its last start. */
   output: string[] = [];
   private child: ChildProcess | null = null;
@@ -540,9 +545,14 @@ export class Server {
     const exe = await placeProgram();
     await quiet(this.data);
     this.output = [];
-    const child = spawn(exe, ['run'], {
+    const child = spawn(exe, ['run', ...(this.setup ? ['--setup', this.setup] : [])], {
       cwd: this.root,
-      env: { ...process.env, LOCALAPPDATA: this.root, HEARTHSCALE_API: CLOSED_URL },
+      env: {
+        ...process.env,
+        LOCALAPPDATA: this.root,
+        HEARTHSCALE_API: CLOSED_URL,
+        ...this.env,
+      },
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
     });

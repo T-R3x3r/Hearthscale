@@ -143,6 +143,15 @@ run; fill it again then.
 - `11-uploads` also starts the platform's build beside the Server, as this
   computer's Server and as a paired one it reaches over iroh, so the
   platform's release build is needed too.
+- `17-manage` manages the Server over iroh through the platform's relay.
+  Its first platform keeps its data root where an installed one does,
+  inside the Server's root, which is what lets it link the Server as its
+  partner; a second platform plays another computer of the account. The
+  account service is the stand-in of `lib/account.ts`, and the Server
+  serves its setup page on a free loopback port.
+- `18-server-updates` stands in for the release's `server.json` on
+  `127.0.0.1:7284`, the address `HEARTHSCALE_MOCK_UPDATES` names, so that
+  port must be free too.
 
 The Server binds `127.0.0.1:7283`, which the platform and desktop tests
 expect free, so quit the Hearthscale Server, and never run this suite
