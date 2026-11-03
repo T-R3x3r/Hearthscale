@@ -104,7 +104,6 @@ struct Held {
     offer: Option<(Available, HashMap<String, Platform>)>,
     installing: Option<Progress>,
     error: Option<String>,
-    restart: Option<PathBuf>,
 }
 
 pub struct Updates {
@@ -129,10 +128,6 @@ impl Updates {
             installing: held.installing,
             error: held.error.clone(),
         }
-    }
-
-    pub fn restart(&self) -> Option<PathBuf> {
-        self.held.lock().unwrap().restart.clone()
     }
 }
 
@@ -239,8 +234,8 @@ pub fn install(state: &SharedState) -> Result<()> {
         let mut held = state.server_update.held.lock().unwrap();
         match placed {
             Ok(exe) => {
-                held.restart = Some(exe);
                 drop(held);
+                *state.restart.lock().unwrap() = Some(exe);
                 state.quit.notify_waiters();
             }
             Err(error) => {

@@ -86,9 +86,9 @@ impl Lifecycle {
                     break;
                 }
                 match result {
-                    Ok(()) => {
+                    Ok(again) => {
                         runner.set(Phase::Stopped, None);
-                        if runner.automatic.load(Ordering::Acquire) {
+                        if again || runner.automatic.load(Ordering::Acquire) {
                             let _ = runner.start();
                         }
                     }
@@ -199,7 +199,7 @@ impl Lifecycle {
         let _ = self.commands.send(Command::Exit);
     }
 
-    async fn serve(&self, commands: &mut mpsc::UnboundedReceiver<Command>) -> anyhow::Result<()> {
+    async fn serve(&self, commands: &mut mpsc::UnboundedReceiver<Command>) -> anyhow::Result<bool> {
         if hearthd::client::running().await? {
             tracing::info!("attached to the running daemon");
             self.set(Phase::Running, None);
@@ -210,7 +210,7 @@ impl Lifecycle {
                             if !self.owned {
                                 hearthd::client::loopback("POST", "/local/quit", serde_json::Value::Null).await?;
                             }
-                            return Ok(());
+                            return Ok(false);
                         }
                         Some(Command::Stop) => {
                             hearthd::client::loopback("POST", "/local/quit", serde_json::Value::Null).await?;
@@ -219,7 +219,7 @@ impl Lifecycle {
                     },
                     _ = tokio::time::sleep(Duration::from_secs(1)) => {
                         if !hearthd::client::running().await? {
-                            return Ok(());
+                            return Ok(false);
                         }
                     }
                 }
@@ -246,7 +246,8 @@ impl Lifecycle {
         }
         self.set(Phase::Stopping, None);
         daemon.shutdown().await;
-        Ok(())
+        let again = daemon.state.restart.lock().unwrap().take().is_some();
+        Ok(again)
     }
 }
 

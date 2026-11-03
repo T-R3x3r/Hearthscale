@@ -17,6 +17,7 @@ import {
   PersonGlyph,
   PlugGlyph,
   PowerGlyph,
+  RestartGlyph,
   SearchGlyph,
   ServerGlyph,
   ShieldGlyph,
@@ -30,7 +31,7 @@ import type {
   ModelCatalog,
   ModelsFolder,
 } from '@hearthscale/contract';
-import { ContractMismatch, get, reconnect, subscribe } from './daemon.ts';
+import { ContractMismatch, get, post, reconnect, subscribe } from './daemon.ts';
 import { host as windowHost, type ServerState } from './host.ts';
 import { TitleBar } from './TitleBar.tsx';
 import { UpdateRow } from './UpdateRow.tsx';
@@ -213,6 +214,21 @@ export function App() {
     message: string;
     mismatch: boolean;
   } | null>(null);
+  const [restarting, setRestarting] = useState<number | null>(null);
+  const restartServer = async () => {
+    if (!host) return;
+    const run = host.startedAt;
+    setControlError(null);
+    try {
+      await post('/local/restart');
+      setRestarting(run);
+    } catch (error) {
+      setControlError(error instanceof Error ? error.message : String(error));
+    }
+  };
+  useEffect(() => {
+    if (restarting !== null && host && host.startedAt !== restarting) setRestarting(null);
+  }, [restarting, host]);
 
   const refresh = useCallback(async () => {
     try {
@@ -310,24 +326,28 @@ export function App() {
         <>
           <Waiting
             text={
-              connectionFailure?.mismatch
-                ? 'The dashboard and server are incompatible.'
-                : `Waiting for ${windowHost().remote ?? 'the local daemon'}…`
+              restarting !== null
+                ? `Restarting ${windowHost().remote ?? 'the Server'}…`
+                : connectionFailure?.mismatch
+                  ? 'The dashboard and server are incompatible.'
+                  : `Waiting for ${windowHost().remote ?? 'the local daemon'}…`
             }
           />
-          {connectionFailure && (
+          {connectionFailure && restarting === null && (
             <p className="hs-settings-note hs-model-error" role="alert">
               {connectionFailure.message}
             </p>
           )}
-          <SettingsButton
-            onClick={() => {
-              reconnect();
-              void refresh();
-            }}
-          >
-            Retry connection
-          </SettingsButton>
+          {restarting === null && (
+            <SettingsButton
+              onClick={() => {
+                reconnect();
+                void refresh();
+              }}
+            >
+              Retry connection
+            </SettingsButton>
+          )}
         </>
       );
     switch (page) {
@@ -416,7 +436,15 @@ export function App() {
             {serverUpdate && (!stopped || serverUpdate.package === 'window') && (
               <UpdateRow update={serverUpdate} onChanged={() => void refresh()} />
             )}
-            {!windowHost().remote && (
+            {windowHost().remote ? (
+              <SidebarAction
+                icon={<RestartGlyph size={18} />}
+                disabled={restarting !== null || !host}
+                onClick={() => void restartServer()}
+              >
+                {restarting !== null ? 'Restarting…' : 'Restart server'}
+              </SidebarAction>
+            ) : (
               <SidebarAction
                 icon={<PowerGlyph size={18} />}
                 disabled={changing || (stopped && !canStart)}

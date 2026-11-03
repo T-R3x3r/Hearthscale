@@ -200,6 +200,7 @@ pub struct AppState {
     /// proxy is asked to carry.
     pub loopback: reqwest::Client,
     pub endpoint_id: iroh::EndpointId,
+    pub started_at: u64,
     /// Currently connected iroh peers, by endpoint id, with the
     /// connections each holds so a revoked grant can end them at once.
     pub peers: std::sync::Mutex<HashMap<String, PeerLink>>,
@@ -217,6 +218,8 @@ pub struct AppState {
     stopping: AtomicBool,
     /// Fired by /local/quit; whoever runs the daemon shuts down on it.
     pub quit: tokio::sync::Notify,
+    /// The program to start again once the daemon has shut down on `quit`.
+    pub restart: std::sync::Mutex<Option<std::path::PathBuf>>,
     pub server_update: crate::server_update::Updates,
     /// Where the models live, and a move of them to another folder.
     pub folder: crate::models_folder::Folder,
@@ -567,6 +570,7 @@ impl AppState {
             http: reqwest::Client::new(),
             loopback: reqwest::Client::builder().no_proxy().build()?,
             endpoint_id: key.public(),
+            started_at: crate::clock::unix_millis(),
             peers: std::sync::Mutex::new(HashMap::new()),
             surfaces: std::sync::Mutex::new(HashMap::new()),
             renders: crate::render::Renders::default(),
@@ -575,6 +579,7 @@ impl AppState {
             plans: std::sync::Mutex::new(crate::plans::read_all()),
             stopping: AtomicBool::new(false),
             quit: tokio::sync::Notify::new(),
+            restart: std::sync::Mutex::new(None),
             server_update: crate::server_update::Updates::new(package),
             folder: crate::models_folder::Folder::default(),
             key,

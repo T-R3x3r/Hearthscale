@@ -771,6 +771,13 @@ start/status/shutdown to the dashboard, which stays open when inference is
 stopped. Engine children get a null stdin so they cannot inherit the
 ownership pipe.
 
+`/local/restart`, the Restart server of a Server's window on another
+computer, sets `AppState::restart` and fires `quit`, as an installed update
+does: `hearthd` starts its own program again once the runtime has stopped,
+in place on Unix, so a container keeps running, and the window app starts
+its daemon again in the same process. `/local/host` names the run's
+`startedAt`, which the window waits on to change.
+
 A router that ends on its own takes its models with it: the Server sees
 the end within a quarter of a second, records the family's models out of
 memory (which ends their pins), records `runtime_failed`, and reports the

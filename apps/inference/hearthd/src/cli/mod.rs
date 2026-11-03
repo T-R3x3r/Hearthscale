@@ -280,7 +280,8 @@ async fn serve(
         _ = daemon.state.quit.notified() => {}
     }
     daemon.shutdown().await;
-    Ok(daemon.state.server_update.restart())
+    let restart = daemon.state.restart.lock().unwrap().take();
+    Ok(restart)
 }
 
 #[cfg(unix)]

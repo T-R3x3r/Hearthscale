@@ -17,6 +17,8 @@ import { percentWords } from '@hearthscale/ui';
 
 export interface Host {
   endpointId: string;
+  /** When this run of the Server started, in Unix milliseconds. */
+  startedAt: number;
   version: string;
   catalogVersion: string;
   /** Each engine kind with the state of its selection. */

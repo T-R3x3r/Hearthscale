@@ -205,8 +205,10 @@ fn repository_of(repo: &str) -> Result<(&str, &str), String> {
 /// which the peer reads back off the closed connection.
 const NOT_APPROVED: &str = "not_approved";
 
-/// How long a paired Server that did not answer waits before it is
-/// dialled again, while its row stays unreachable.
+/// A paired Server that did not answer is dialled again after
+/// `FIRST_REDIAL`, then after twice as long each time, up to `REDIAL`, so one
+/// that restarts serves again within seconds.
+const FIRST_REDIAL: Duration = Duration::from_secs(2);
 const REDIAL: Duration = Duration::from_secs(30);
 
 /// How long a refusing Server is dialled every `REDIAL` before it drops to
@@ -456,6 +458,7 @@ struct State {
     dial: Option<Arc<Dial>>,
     /// Whether a dial of a paired Server that did not answer waits to run.
     redialing: bool,
+    misses: u32,
     refused_since: Option<Instant>,
     endpoint_id: Option<String>,
     /// The id a Server named in its last greeting.
@@ -609,7 +612,11 @@ impl State {
             && self
                 .refused_since
                 .is_some_and(|since| since.elapsed() >= REFUSED_QUICKLY);
-        if refused_long { REFUSED_REDIAL } else { REDIAL }
+        if refused_long {
+            REFUSED_REDIAL
+        } else {
+            REDIAL.min(FIRST_REDIAL * 2u32.pow(self.misses.min(4)))
+        }
     }
 
     /// A Server of another contract major serves nothing here; its row says
@@ -1530,6 +1537,7 @@ impl Registry {
             link: None,
             dial: None,
             redialing: false,
+            misses: 0,
             refused_since: None,
             endpoint_id: record.remote.as_ref().map(|r| r.endpoint_id.clone()),
             server_id: None,
@@ -3592,7 +3600,10 @@ impl Registry {
         };
         match hello(&endpoint).await {
             Ok(_) => {
-                self.with_state(id, serial, |s| s.refused_since = None);
+                self.with_state(id, serial, |s| {
+                    s.refused_since = None;
+                    s.misses = 0;
+                });
                 true
             }
             Err(LinkError::Refused(message)) => {
@@ -3616,7 +3627,11 @@ impl Registry {
         let wait = self.with_state(id, serial, |s| {
             let waits = s.record.remote.is_some() && s.awaits_redial() && !s.redialing;
             s.redialing |= waits;
-            waits.then(|| s.redial_wait())
+            waits.then(|| {
+                let wait = s.redial_wait();
+                s.misses += 1;
+                wait
+            })
         });
         let Some(Some(wait)) = wait else {
             return;

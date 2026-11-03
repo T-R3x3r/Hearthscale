@@ -14,10 +14,12 @@ Click the system button near the bottom of the rail. Each Server you manage is l
 :::
 
 :::figure{caption="The window of homelab."}
-![The Server window of homelab on My models, with two models and the models folder below them.](/docs/images/server-remote-light.jpg)
+![The Server window of homelab on My models, with two models, the models folder below them, and Restart server at the bottom left.](/docs/images/server-remote-light.jpg)
 :::
 
 A Server stays in the menu while it is off, and its window waits for it to come back.
+
+**Restart server** at the bottom left starts the Server again where it runs, for example when a runtime stops answering. Its loaded models unload, and the window is back within seconds.
 
 ## Who can manage a Server {#who}
 

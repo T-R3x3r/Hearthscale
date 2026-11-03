@@ -41,7 +41,7 @@ pub async fn run() -> Result<Option<std::path::PathBuf>> {
     if let Some(daemon) = owned {
         println!("Stopping the Server…");
         daemon.shutdown().await;
-        restart = daemon.state.server_update.restart();
+        restart = daemon.state.restart.lock().unwrap().take();
     }
     if let Some(reason) = closed? {
         println!("{reason}");

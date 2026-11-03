@@ -222,6 +222,7 @@ pub fn manage_router(state: SharedState) -> Router {
             "/local/server-update/install",
             post(local_server_update_install),
         )
+        .route("/local/restart", post(local_restart))
         .route("/local/account", get(local_account))
         .route("/local/directory", get(local_directory))
         .route_layer(axum::middleware::from_fn_with_state(
@@ -347,6 +348,17 @@ async fn local_server_update_install(State(state): State<SharedState>) -> Respon
     match crate::server_update::install(&state) {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => error(StatusCode::CONFLICT, e),
+    }
+}
+
+async fn local_restart(State(state): State<SharedState>) -> Response {
+    match std::env::current_exe() {
+        Ok(exe) => {
+            *state.restart.lock().unwrap() = Some(exe);
+            state.quit.notify_waiters();
+            StatusCode::NO_CONTENT.into_response()
+        }
+        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
     }
 }
 
@@ -1587,6 +1599,7 @@ fn cancelled(state: &SharedState, job_id: &str) -> Response {
 #[serde(rename_all = "camelCase")]
 pub struct Host {
     pub endpoint_id: String,
+    pub started_at: u64,
     pub version: String,
     pub catalog_version: String,
     pub engines: Vec<crate::contract::EngineState>,
@@ -1613,6 +1626,7 @@ async fn host(State(state): State<SharedState>) -> Response {
         .collect();
     Json(Host {
         endpoint_id: state.endpoint_id.to_string(),
+        started_at: state.started_at,
         version: env!("CARGO_PKG_VERSION").to_owned(),
         catalog_version: state.catalog_version.clone(),
         engines,
