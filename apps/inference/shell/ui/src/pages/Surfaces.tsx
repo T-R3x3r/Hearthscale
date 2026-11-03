@@ -16,7 +16,11 @@ import { host as windowHost } from '../host.ts';
 import { RequestList } from '../Requests.tsx';
 import type { Host, Knock, SurfaceRow } from '../types.ts';
 
-const KEPT = {
+const MANAGES =
+  'Lets that computer open the Server window in Hearthscale to download models, choose runtimes and change settings. With this off, it can still use the models.';
+
+const LOCKED = {
+  off: "Only the Server's own computer can switch this on.",
   account: 'Hearthscale on your account always manages a Server in a container.',
   only: 'A Server in a container always keeps one computer that can manage it.',
 };
@@ -47,24 +51,23 @@ export function SurfacesPage({
     s.models.length > 0 ? `holding ${s.models.join(', ')}` : 'holding nothing right now';
   const manageRow = (s: SurfaceRow) => {
     if (!s.switch) return null;
-    const help =
+    const locked =
       s.switch === 'account' || s.switch === 'only'
-        ? KEPT[s.switch]
+        ? LOCKED[s.switch]
         : s.switch === 'off' && !s.manages
-          ? "Only the Server's own computer can switch this on."
+          ? LOCKED.off
           : null;
     return (
       <ToggleRow
         title="Can manage"
+        help={locked ? `${MANAGES} ${locked}` : MANAGES}
         on={s.manages}
-        {...(help
-          ? { help }
-          : {
-              onFlip: () =>
-                void put(`/local/grants/${s.id}/manage`, { manage: !s.manages })
-                  .then(onChanged)
-                  .catch((error: Error) => setFailure(error.message)),
-            })}
+        {...(!locked && {
+          onFlip: () =>
+            void put(`/local/grants/${s.id}/manage`, { manage: !s.manages })
+              .then(onChanged)
+              .catch((error: Error) => setFailure(error.message)),
+        })}
       />
     );
   };
@@ -121,7 +124,7 @@ export function SurfacesPage({
                       label="Revoke"
                       danger
                       disabled={s.switch === 'only'}
-                      {...(s.switch === 'only' && { tip: KEPT.only })}
+                      {...(s.switch === 'only' && { tip: LOCKED.only })}
                       onClick={() =>
                         void post('/local/revoke', { id: s.id })
                           .then(onChanged)
