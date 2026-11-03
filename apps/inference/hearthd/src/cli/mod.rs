@@ -249,10 +249,29 @@ async fn serve(#[cfg(windows)] hidden: bool) -> Result<()> {
     println!();
     tokio::select! {
         _ = tokio::signal::ctrl_c() => {}
+        _ = terminated() => {}
         _ = daemon.state.quit.notified() => {}
     }
     daemon.shutdown().await;
     Ok(())
+}
+
+/// SIGTERM, which a service manager or a container runtime sends to stop
+/// the daemon, ends it as Ctrl-C does.
+#[cfg(unix)]
+async fn terminated() {
+    use tokio::signal::unix::{signal, SignalKind};
+    match signal(SignalKind::terminate()) {
+        Ok(mut term) => {
+            term.recv().await;
+        }
+        Err(_) => std::future::pending().await,
+    }
+}
+
+#[cfg(not(unix))]
+async fn terminated() {
+    std::future::pending().await
 }
 
 /// The mark and the address, while the daemon starts in this process.

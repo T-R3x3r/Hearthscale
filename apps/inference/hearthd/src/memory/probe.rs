@@ -137,11 +137,99 @@ pub fn system() -> SystemMemory {
             .and_then(|kib| kib.parse::<u64>().ok())
             .unwrap_or(0)
     };
+    let total = kib("MemTotal:") / 1024;
+    let available = kib("MemAvailable:") / 1024;
+    let (total_mib, available_mib) = match cgroup_room() {
+        Some(limit) => (total.min(limit.limit_mib), available.min(limit.room_mib)),
+        None => (total, available),
+    };
     SystemMemory {
-        total_mib: kib("MemTotal:") / 1024,
-        available_mib: kib("MemAvailable:") / 1024,
+        total_mib,
+        available_mib,
         commit_mib: None,
     }
+}
+
+/// Whether NVIDIA's driver lists a graphics device here. Only Linux reads
+/// NVIDIA's driver.
+#[cfg(target_os = "linux")]
+pub fn nvidia_present() -> bool {
+    !platform::nvidia().is_empty()
+}
+
+#[cfg(not(target_os = "linux"))]
+pub fn nvidia_present() -> bool {
+    false
+}
+
+/// A cgroup's memory limit over this process and the room left under it.
+#[cfg(target_os = "linux")]
+struct CgroupLimit {
+    limit_mib: u64,
+    room_mib: u64,
+}
+
+/// The tightest cgroup memory limit over this process: a container's
+/// memory limit or a service's `MemoryMax`, neither of which
+/// `/proc/meminfo` shows. The cgroup's inactive file pages count as room,
+/// as `MemAvailable` counts the page cache the kernel can drop. Under
+/// cgroup v2 every cgroup from the process's own up to the root may set a
+/// limit; under v1 the memory controller's mount is the process's own.
+#[cfg(target_os = "linux")]
+fn cgroup_room() -> Option<CgroupLimit> {
+    use std::path::{Path, PathBuf};
+    let number =
+        |path: &Path| -> Option<u64> { std::fs::read_to_string(path).ok()?.trim().parse().ok() };
+    let stat = |path: &Path, field: &str| -> u64 {
+        std::fs::read_to_string(path)
+            .ok()
+            .and_then(|text| {
+                text.lines().find_map(|line| {
+                    let (name, value) = line.split_once(' ')?;
+                    (name == field).then(|| value.trim().parse().ok()).flatten()
+                })
+            })
+            .unwrap_or(0)
+    };
+    let under = |dir: &Path, limit: &str, usage: &str, inactive: &str| -> Option<(u64, u64)> {
+        let limit = number(&dir.join(limit))?;
+        let used = number(&dir.join(usage))?;
+        let reclaimable = stat(&dir.join("memory.stat"), inactive);
+        Some((
+            limit,
+            limit.saturating_sub(used.saturating_sub(reclaimable)),
+        ))
+    };
+    let root = Path::new("/sys/fs/cgroup");
+    let own = std::fs::read_to_string("/proc/self/cgroup").ok()?;
+    let found = if let Some(path) = own.lines().find_map(|line| line.strip_prefix("0::")) {
+        let mut dir: PathBuf = root.join(path.trim_start_matches('/'));
+        let mut tightest: Option<(u64, u64)> = None;
+        loop {
+            if let Some((limit, room)) =
+                under(&dir, "memory.max", "memory.current", "inactive_file")
+            {
+                if tightest.is_none_or(|(_, held)| room < held) {
+                    tightest = Some((limit, room));
+                }
+            }
+            if dir == root || !dir.pop() {
+                break;
+            }
+        }
+        tightest
+    } else {
+        under(
+            &root.join("memory"),
+            "memory.limit_in_bytes",
+            "memory.usage_in_bytes",
+            "total_inactive_file",
+        )
+    };
+    found.map(|(limit, room)| CgroupLimit {
+        limit_mib: limit / MIB,
+        room_mib: room / MIB,
+    })
 }
 
 #[cfg(target_os = "macos")]
@@ -857,7 +945,7 @@ mod platform {
     }
 
     /// Every NVIDIA device's name, total and free memory in MiB.
-    fn nvidia() -> Vec<(String, u64, u64)> {
+    pub(super) fn nvidia() -> Vec<(String, u64, u64)> {
         let Ok(nvml) = nvml_wrapper::Nvml::init() else {
             return Vec::new();
         };

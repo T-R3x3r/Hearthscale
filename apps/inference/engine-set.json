@@ -137,6 +137,37 @@
       "shape": "server"
     },
     {
+      "name": "llama.cpp-linux-x64-cuda-12.8",
+      "engine": "llama.cpp",
+      "build": "b12024",
+      "repo": "ggml-org/llama.cpp",
+      "platform": "linux",
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": "NVIDIA",
+        "framework": "CUDA"
+      },
+      "formats": ["gguf"],
+      "roles": ["text", "vision"],
+      "default": true,
+      "path": "llama.cpp-b12024-linux-x64-cuda-12.8",
+      "assets": [
+        {
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12024/llama-b12024-bin-ubuntu-cuda-12.8-x64.tar.gz",
+          "sha256": "2214b85fa76676e395c4928bc5cbcb3536e2a33f83783fffdaca3ce0c11c8acc",
+          "bytes": 182782502
+        },
+        {
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12024/cudart-llama-b12024-bin-ubuntu-cuda-12.8-x64.tar.gz",
+          "sha256": "2bf29bb45a323a3633ddb323a906457f03041d93ed30ad8cee67150f2dac54cb",
+          "bytes": 594373607
+        }
+      ],
+      "shape": "server"
+    },
+    {
       "name": "llama.cpp-linux-x64-vulkan",
       "engine": "llama.cpp",
       "build": "b12024",

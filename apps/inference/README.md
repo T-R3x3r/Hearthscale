@@ -18,7 +18,10 @@ tools.
 repository each family's releases come from, and one row per host with the
 asset, its SHA-256 and its shape. A family's rows of one host that are
 `default` are in order of preference: a Windows or Linux x64 family lists
-its Vulkan build, then its CPU build. Only the engine set names defaults; a
+its Vulkan build, then its CPU build, and Linux x64 llama.cpp lists its
+CUDA build before both. A default built for one maker's graphics devices
+is a default only where the probe finds such a device: NVIDIA's driver,
+read through NVML, lists one. Only the engine set names defaults; a
 catalogue row and a record that no engine set row is are never one.
 Refresh reads each family's upstream and
 the forks the user added on the family's card (`engines.rs`); a fork is one
@@ -227,7 +230,10 @@ the Vulkan shader cache, about 15 s.
 memory from the system, never from a runtime: on Windows, DXGI names each
 adapter and its PDH counters give the used memory (CUDA's own free figure
 is 1.6 to 2.7 GB too high on an RTX 3080, a Vulkan budget about 2 GB); NVML
-and the amdgpu counters on Linux; one pool on a Mac. On Windows it also
+and the amdgpu counters on Linux; one pool on a Mac. On Linux the system
+memory is `/proc/meminfo` held to the tightest cgroup limit over the
+process, which in a container is the container's memory limit and which
+`/proc/meminfo` does not show. On Windows it also
 reads what the system can still commit: Windows charges a program's
 graphics memory to the commit (RAM and page file together) as well, so a
 model on the card takes commit it never takes of RAM. A program's commit
