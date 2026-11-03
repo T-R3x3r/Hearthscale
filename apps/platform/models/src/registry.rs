@@ -3193,7 +3193,7 @@ impl Registry {
                     },
                     s.serial,
                     s.endpoint.clone().filter(|_| ready),
-                    s.manages.filter(|_| ready).unwrap_or(s.record.account),
+                    s.manages.unwrap_or(s.record.account),
                 )
             })
             .collect();

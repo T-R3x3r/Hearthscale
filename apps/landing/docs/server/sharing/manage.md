@@ -17,7 +17,7 @@ Click the system button near the bottom of the rail. Each Server you manage is l
 ![The Server window of homelab on My models, with two models and the models folder below them.](/docs/images/server-remote-light.jpg)
 :::
 
-A Server is listed while it answers and lets this computer manage it. A Server on your account is listed while it is off, too.
+A Server stays in the menu while it is off, and its window waits for it to come back.
 
 ## Who can manage a Server {#who}
 

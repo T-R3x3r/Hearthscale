@@ -342,7 +342,8 @@ export function RuntimePage({
               ) : undefined
             }
             footer={
-              kind === 'diffusers' ? undefined : (
+              kind === 'diffusers' ||
+              (windowHost().remote && forksOf(kind).length === 0) ? undefined : (
                 <div className="hs-model-runtime-forks">
                   <span>Forks</span>
                   {forksOf(kind).map((repo) => (
