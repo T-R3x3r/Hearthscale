@@ -7148,7 +7148,6 @@ h6.hs-docs-heading {
   height: calc(var(--space) * 9.5);
   padding: 0 calc(var(--space) * 2) 0 calc(var(--space) * 3.5);
   border-bottom: var(--bw) solid var(--tipline);
-  font-family: var(--font-mono);
   font-size: var(--fs-docs-code-title);
   color: var(--mut);
 }

@@ -211,10 +211,11 @@ const NOT_APPROVED: &str = "not_approved";
 const FIRST_REDIAL: Duration = Duration::from_secs(2);
 const REDIAL: Duration = Duration::from_secs(30);
 
-/// How long a refusing Server is dialled every `REDIAL` before it drops to
-/// every `REFUSED_REDIAL`. A dial of a computer that already waits raises
-/// nothing new on that Server.
-const REFUSED_QUICKLY: Duration = Duration::from_secs(120);
+/// How long a refusing Server is dialled at that pace, long enough for a
+/// person to allow this computer there, before it drops to every
+/// `REFUSED_REDIAL`. A dial of a computer that already waits raises nothing
+/// new on that Server.
+const REFUSED_QUICKLY: Duration = Duration::from_secs(600);
 const REFUSED_REDIAL: Duration = Duration::from_secs(600);
 
 /// How long after the platform's start this computer's Server may still be
@@ -578,6 +579,9 @@ impl State {
             .as_ref()
             .map_or(self.record.label.clone(), |r| r.name.clone());
         let refused = close_reason.is_some_and(|r| r.contains(NOT_APPROVED));
+        if refused {
+            self.manages = None;
+        }
         self.refused_since = if refused {
             self.refused_since.or_else(|| Some(Instant::now()))
         } else {
@@ -622,6 +626,7 @@ impl State {
     /// A Server of another contract major serves nothing here; its row says
     /// so in the Server's words.
     fn refuse(&mut self, message: String) {
+        self.manages = None;
         self.status = ProviderStatus::Error;
         self.message = Some(message);
         self.checked_at = now();
@@ -3620,9 +3625,8 @@ impl Registry {
     }
 
     /// Dials a paired Server again after a wait while its row says it did
-    /// not answer, as after its computer restarts or its Server updates;
-    /// one that has not approved this computer waits for Check again,
-    /// unless it is a Server of the account, which may let it in later.
+    /// not answer or has not approved this computer, as after its computer
+    /// restarts, its Server updates or its owner allows this computer.
     fn redial(&self, id: &str, serial: u64) {
         let wait = self.with_state(id, serial, |s| {
             let waits = s.record.remote.is_some() && s.awaits_redial() && !s.redialing;

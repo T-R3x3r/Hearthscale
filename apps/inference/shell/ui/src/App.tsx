@@ -56,6 +56,8 @@ import { ModelsPage } from './pages/Models.tsx';
 import { PrivacyPage } from './pages/Privacy.tsx';
 import { RuntimePage } from './pages/Runtime.tsx';
 
+const RESTART_PATIENCE_MS = 60_000;
+
 const GROUPS: { name: string; pages: { id: string; name: string; icon: ReactNode }[] }[] = [
   {
     name: 'Models',
@@ -229,6 +231,11 @@ export function App() {
   useEffect(() => {
     if (restarting !== null && host && host.startedAt !== restarting) setRestarting(null);
   }, [restarting, host]);
+  useEffect(() => {
+    if (restarting === null) return;
+    const patience = setTimeout(() => setRestarting(null), RESTART_PATIENCE_MS);
+    return () => clearTimeout(patience);
+  }, [restarting]);
 
   const refresh = useCallback(async () => {
     try {

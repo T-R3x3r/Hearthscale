@@ -235,8 +235,8 @@ pub fn install(state: &SharedState) -> Result<()> {
         match placed {
             Ok(exe) => {
                 drop(held);
-                *state.restart.lock().unwrap() = Some(exe);
-                state.quit.notify_waiters();
+                *state.restart.lock().unwrap() = Some(crate::state::Restart::Program(exe));
+                state.ask_quit();
             }
             Err(error) => {
                 held.installing = None;

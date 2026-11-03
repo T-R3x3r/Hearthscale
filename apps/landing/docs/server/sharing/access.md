@@ -7,7 +7,7 @@ Open **API & access**. **Connected surfaces** lists the Hearthscale app on this 
 
 Choose **Revoke** beside a computer to remove its access and end its connection. To use the Server again, that computer must ask again, and you must allow it.
 
-Turn on **Can manage** under a computer you allowed to let it [manage this Server](/docs/server/sharing/manage) from Hearthscale. A computer on your account can manage it without that.
+To let a computer you allowed [manage this Server](/docs/server/sharing/manage) from Hearthscale, turn on **Can manage** under it. Computers on your account can always manage the Server.
 
 **Waiting requests**, below it, lists the computers that ask to use the Server. **Refused requests** lists the computers you denied. Choose **Allow** to let one in, or **Deny** to refuse a waiting one.
 

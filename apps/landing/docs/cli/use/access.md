@@ -32,7 +32,7 @@ hearthd access manage --off       # stop it managing
 hearthd access allow --manage     # allow a computer that asked, and let it manage
 ```
 
-A computer that manages this Server opens its window in Hearthscale. See [Manage from another computer](/docs/server/sharing/manage). `hearthd access` shows **manages** beside it. Hearthscale on this Server's account can manage it without that.
+A computer that manages this Server can open the Server window in Hearthscale. See [Manage from another computer](/docs/server/sharing/manage). `hearthd access` shows **manages** next to it. Hearthscale on the Server's account can always manage the Server.
 
 ## Answer install requests {#requests}
 

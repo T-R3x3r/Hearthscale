@@ -237,7 +237,7 @@ impl Lifecycle {
         ));
         self.set(Phase::Running, None);
         tokio::select! {
-            _ = daemon.state.quit.notified() => {}
+            _ = daemon.state.quitting() => {}
             _ = async {
                 while let Some(command) = commands.recv().await {
                     if matches!(command, Command::Stop | Command::Exit) { break; }

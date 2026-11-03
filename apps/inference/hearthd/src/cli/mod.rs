@@ -148,7 +148,7 @@ enum Command {
     },
 }
 
-pub async fn run() -> Result<Option<std::path::PathBuf>> {
+pub async fn run() -> Result<Option<hearthd::state::Restart>> {
     // A Windows console draws colour codes only once asked to.
     #[cfg(windows)]
     crossterm::ansi_support::supports_ansi();
@@ -216,7 +216,7 @@ fn hide_console() {
 async fn serve(
     #[cfg(windows)] hidden: bool,
     setup: Option<std::net::SocketAddr>,
-) -> Result<Option<std::path::PathBuf>> {
+) -> Result<Option<hearthd::state::Restart>> {
     #[cfg(windows)]
     if hidden {
         hide_console();
@@ -277,7 +277,7 @@ async fn serve(
     tokio::select! {
         _ = tokio::signal::ctrl_c() => {}
         _ = terminated() => {}
-        _ = daemon.state.quit.notified() => {}
+        _ = daemon.state.quitting() => {}
     }
     daemon.shutdown().await;
     let restart = daemon.state.restart.lock().unwrap().take();

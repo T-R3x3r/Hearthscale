@@ -23,7 +23,7 @@ use hearthd::server::{EngineListing, Runtimes};
 use super::feed::Snapshot;
 use crate::cli::access::{self, Computer};
 use crate::cli::out::{cell, Span, Tone};
-use crate::cli::{account, huggingface, models, out, requests, runtime};
+use crate::cli::{account, huggingface, models, requests, runtime};
 
 /// How long a sentence about what was done stays on screen.
 const NOTE_FOR: Duration = Duration::from_secs(6);
@@ -183,7 +183,7 @@ impl App {
             every_build: false,
             modal: None,
             owned,
-            colour: out::colour(),
+            colour: hearthd::log::colour(),
             closing: false,
             note: None,
             busy: BTreeMap::new(),

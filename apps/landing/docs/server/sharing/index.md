@@ -47,7 +47,7 @@ On a computer with no screen, run `hearthd access allow`. See [Other computers](
 
 ### Choose a model
 
-Back in the desktop app, choose one of the Server's models in a conversation's model picker. Hearthscale checks again by itself after you allow it; **Check again** beside the Server in **Settings → Providers** does it at once.
+Back in the desktop app, the Server is ready within a minute. To check right away, choose **Check again** next to it in **Settings → Providers**. Then choose one of the Server's models in a conversation's model picker.
 :::
 ::::
 
@@ -59,7 +59,7 @@ If you closed the request, open **API & access** on the Server. **Waiting reques
 
 A computer on your account, or one that you allowed, can list the Server's models and send them requests. Its apps can also search Explore through the Server, without your Hugging Face token, and ask it to [install a model](/docs/server/sharing/requests). Its prompts reach the Server. It cannot reach the Server's files, commands or credentials. Tools always run on the computer that hosts the app.
 
-Hearthscale on your account can also [manage the Server](/docs/server/sharing/manage): install models, choose runtime builds and change its settings. So can a computer you allowed, once you let it.
+Hearthscale on your account can also [manage the Server](/docs/server/sharing/manage): install models, choose runtime builds, and change settings. A computer you allowed can do the same once you turn on **Can manage** for it.
 
 :::callout{type="info" title="If the Server does not appear"}
 If you use your account, check that both computers show in **Your computers** on the Account tab, and that the Server's computer shows **Online**. On the same network, check that the Server is running and that the network lets the two computers see each other. If the Server is listed but does not answer, check that it is on, connected and running.

@@ -216,10 +216,10 @@ pub struct AppState {
     /// Every installation plan, by digest; `plans` is its only writer.
     pub plans: std::sync::Mutex<BTreeMap<String, crate::plans::Plan>>,
     stopping: AtomicBool,
-    /// Fired by /local/quit; whoever runs the daemon shuts down on it.
-    pub quit: tokio::sync::Notify,
-    /// The program to start again once the daemon has shut down on `quit`.
-    pub restart: std::sync::Mutex<Option<std::path::PathBuf>>,
+    quit: tokio::sync::Notify,
+    quit_asked: AtomicBool,
+    /// What starts once the daemon has shut down on a quit.
+    pub restart: std::sync::Mutex<Option<Restart>>,
     pub server_update: crate::server_update::Updates,
     /// Where the models live, and a move of them to another folder.
     pub folder: crate::models_folder::Folder,
@@ -243,6 +243,11 @@ pub struct Switch {
 }
 
 /// How a switch to another build that did not take place ended.
+pub enum Restart {
+    Again,
+    Program(std::path::PathBuf),
+}
+
 pub enum Ended {
     Cancelled,
     /// In words that end with what the family runs on.
@@ -504,6 +509,21 @@ fn with_intents(
 }
 
 impl AppState {
+    /// Whoever runs the daemon shuts it down once this is asked.
+    pub fn ask_quit(&self) {
+        self.quit_asked.store(true, Ordering::Release);
+        self.quit.notify_waiters();
+    }
+
+    pub async fn quitting(&self) {
+        let notified = self.quit.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if !self.quit_asked.load(Ordering::Acquire) {
+            notified.await;
+        }
+    }
+
     pub fn new(
         catalog: &library::Catalog,
         models: Vec<ModelRecord>,
@@ -579,6 +599,7 @@ impl AppState {
             plans: std::sync::Mutex::new(crate::plans::read_all()),
             stopping: AtomicBool::new(false),
             quit: tokio::sync::Notify::new(),
+            quit_asked: AtomicBool::new(false),
             restart: std::sync::Mutex::new(None),
             server_update: crate::server_update::Updates::new(package),
             folder: crate::models_folder::Folder::default(),

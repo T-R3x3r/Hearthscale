@@ -89,6 +89,10 @@ pub fn colour() -> bool {
 /// Installs the subscriber: the file always, stdout when asked. The
 /// dashboard verbosity setting applies to the file, live viewer and console.
 pub fn init(stdout: bool) -> std::io::Result<()> {
+    static STARTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if STARTED.swap(true, std::sync::atomic::Ordering::AcqRel) {
+        return Ok(());
+    }
     let writer = Writer(Arc::new(Mutex::new(open()?)));
     let settings = crate::settings::load().map_err(std::io::Error::other)?;
     crate::diagnostics::configure(settings.verbose_logs, settings.redact_logs);

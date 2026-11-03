@@ -31,14 +31,22 @@ export function useCopy(): {
 
 function writeText(text: string): Promise<void> {
   if (window.isSecureContext) return navigator.clipboard.writeText(text);
+  const focused = document.activeElement;
+  const selection = document.getSelection();
+  const ranges = selection
+    ? Array.from({ length: selection.rangeCount }, (_, at) => selection.getRangeAt(at))
+    : [];
   const field = document.createElement('textarea');
   field.value = text;
-  field.readOnly = true;
   field.style.position = 'fixed';
   field.style.opacity = '0';
   document.body.append(field);
   field.select();
+  field.setSelectionRange(0, text.length);
   const copied = document.execCommand('copy');
   field.remove();
+  selection?.removeAllRanges();
+  for (const range of ranges) selection?.addRange(range);
+  if (focused instanceof HTMLElement) focused.focus();
   return copied ? Promise.resolve() : Promise.reject(new Error('The browser refused to copy.'));
 }

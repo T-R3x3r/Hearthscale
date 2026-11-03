@@ -1,13 +1,13 @@
 ---
 title: Run in Docker
-description: Run Hearthscale Server in a container on a home server or a NAS, and use its models from every computer with Hearthscale.
+description: Run Hearthscale Server on a home server or a NAS, and use its models from every computer with Hearthscale.
 ---
 
-Run Hearthscale Server on a home server or a NAS, and every computer with Hearthscale can use its models. The home server needs no screen. You set it up once from a browser, then manage it from Hearthscale on any of your computers.
+Run Hearthscale Server on a home server or a NAS, and every computer with Hearthscale can use the models it runs. The home server doesn't need a screen. You set it up once in a browser, then manage it from Hearthscale on any of your computers.
 
-The container runs the Server. It downloads the models and runs them, on the graphics card if there is one. Hearthscale on your computers connects to it over an encrypted connection, lists its models beside your own, and opens its window when you want to change something. Your Hearthscale account decides which computers may use it. Without an account, you allow each computer yourself.
+The container runs the Server, which downloads models and runs them on the graphics card if there is one. Hearthscale on your computers connects to the Server over an encrypted connection and lists the Server's models next to your own. When you want to change something, you open the Server window right in Hearthscale. Your Hearthscale account decides which computers can use the Server. Without an account, you allow each computer yourself.
 
-The image runs the same `hearthd` as the [one-line install](/docs/cli/start/install), on 64-bit x86 (x64) computers. It keeps its models and settings in one volume.
+The image runs the same `hearthd` as the [one-line install](/docs/cli/start/install) and works on 64-bit x86 (x64) computers. Models and settings are kept in a single volume.
 
 ## Start the container
 
@@ -29,17 +29,17 @@ volumes:
   hearthscale:
 ```
 
-`hostname` is the name your computers show for this Server. The first start downloads the runtime builds the computer can run.
+`hostname` is the name your computers show for the Server. On the first start, the Server downloads the runtime builds your hardware can run.
 
-Without Compose, this command does the same:
+If you don't use Compose, run this instead:
 
 ```sh
 docker run -d --name hearthscale --hostname homelab --restart unless-stopped -p 7285:7285 -v hearthscale:/data hearthscale/server
 ```
 
-The image is also published as `ghcr.io/t-r3x3r/hearthscale-server`.
+The image is also available as `ghcr.io/t-r3x3r/hearthscale-server`.
 
-## Use the graphics card {#gpu}
+## Use a graphics card {#gpu}
 
 ::::tabs
 :::tab{title="NVIDIA"}
@@ -55,10 +55,10 @@ deploy:
           capabilities: [gpu]
 ```
 
-With `docker run`, add `--gpus all`. Language models then run with CUDA.
+For `docker run`, add `--gpus all`. Language models then run on the graphics card with CUDA.
 :::
 :::tab{title="AMD and Intel"}
-Give the container the graphics devices and the group that may use them. On the host, `getent group render | cut -d: -f3` prints that group's number.
+Give the container the graphics devices and the group that can use them. To find the group's number, run `getent group render | cut -d: -f3` on the host.
 
 ```yaml
 devices:
@@ -67,100 +67,100 @@ group_add:
   - '989'
 ```
 
-Use the number `getent` printed. The Server then runs its models with Vulkan.
+Replace `989` with that number. The Server then runs models with Vulkan.
 :::
 ::::
 
-Without a graphics card, the Server runs every model on the processor.
+Without a graphics card, models run on the processor.
 
 ## Open the setup page {#setup}
 
-Open `http://<server>:7285` in a browser on any computer on the same network. `<server>` is the address of the computer that runs Docker, such as `192.168.1.20`, or its local name, such as `nas.local`.
+In a browser on any computer on the same network, go to `http://<server>:7285`. Replace `<server>` with the address of the computer running Docker, such as `192.168.1.20`, or a local name like `nas.local`.
 
 :::figure{caption="The setup page of a Server named homelab."}
 ![The setup page: the Hearthscale mark, Set up homelab, the Link to your account button, and the Server's endpoint id below it.](/docs/images/server-setup-light.jpg)
 :::
 
-Set the Server up with your account, or without one. Once it is set up, the page only shows its state. Until then, anyone on your network who opens the page can set it up, so set it up right after you start it.
+You can set up the Server with your Hearthscale account or without one. After setup, the page only shows the Server's status. Until then, anyone on your network who opens the page can set up the Server, so do it right after you start the container.
 
-## Set it up with your account {#account}
+## Set up with your account {#account}
 
 ::::steps
 :::step
 
-### Link it to your account
+### Link the Server
 
-On the setup page, choose **Link to your account**. In the tab that opens, sign in and choose **Link computer**. The setup page then says the Server is set up.
+On the setup page, choose **Link to your account**. In the tab that opens, sign in and choose **Link computer**. The setup page then shows that the Server is set up.
 :::
 :::step
 
 ### Sign in on your computers
 
-On each computer that should use the Server, sign in to Hearthscale with the same account: click the system button near the bottom of the rail, choose **Account**, then **Sign in**. See [Link your computers](/docs/app/start/account).
+On every computer that should use the Server, sign in to Hearthscale with the same account: click the **System** button near the bottom of the rail, choose **Account**, then choose **Sign in**. See [Link your computers](/docs/app/start/account).
 :::
 ::::
 
-Every computer on your account can now use and manage the Server. You don't approve them one by one.
+Every computer signed in to your account can now use and manage the Server. There's nothing else to approve.
 
-## Or set it up without an account {#keys}
+## Set up without an account {#keys}
 
 ::::steps
 :::step
 
 ### Add the Server in Hearthscale
 
-In Hearthscale, open **Settings → Providers → Add a computer**, enter the endpoint id the setup page shows, give the Server a name, and choose **Add by endpoint id**.
+In Hearthscale, go to **Settings → Providers → Add a computer**. Enter the endpoint id shown on the setup page, give the Server a name, and choose **Add by endpoint id**.
 :::
 :::step
 
 ### Allow your computer
 
-Your computer now shows on the setup page. Choose **Allow** beside it. Within a few seconds, the Server's row in **Settings → Providers** says **Ready**.
+Your computer now appears on the setup page. Choose **Allow** next to it. Within a minute, the Server shows **Ready** in **Settings → Providers**. To check right away, choose **Check again**.
 :::
 ::::
 
-This computer can now use and manage the Server. To let another computer use it, add the Server there the same way, then choose **Allow** for it on the **API & access** page of the Server's window. See [See and revoke access](/docs/server/sharing/access).
+This computer can now use and manage the Server. To add another computer, add the Server there the same way, then allow that computer on the **API & access** page of the Server window. See [See and revoke access](/docs/server/sharing/access).
 
-## Open it in Hearthscale {#open}
+## Open the Server in Hearthscale {#open}
 
-Click the system button near the bottom of the rail. The Server is listed by its name, with a globe on its icon. Click it to open its window, which works like the Server window on a computer with a screen.
+Click the **System** button near the bottom of the rail. Your home server appears by name, with a small globe on the Server icon. Click it to open the Server window. It works just like the Server window on a computer with a screen.
 
 :::figure{caption="The system menu with this computer's Server and a Server named homelab."}
 ![The lower part of the rail with the buttons unfolded above the system button: Server, homelab with a globe on its icon and its tip, Help and docs, Account and Settings, and Marketplace below.](/docs/images/server-remote-rung-light.jpg)
 :::
 
-The Server also shows in **Settings → Providers → Other computers**, with its models listed below it.
+The Server also appears in **Settings → Providers → Other computers**, with the models it has.
 
-## Get a model {#models}
+## Download a model {#models}
 
-In the Server's window, open **Explore**, find a model and choose **Download**. The model downloads to the home server, not to your computer, and shows in **My models** when it is done. See [Run your first model](/docs/server/start/first-model).
+In the Server window, open **Explore**, find a model, and choose **Download**. The model downloads to your home server, not to your computer, and appears in **My models** when it's ready. See [Run your first model](/docs/server/start/first-model).
 
-:::figure{caption="The window of homelab, with two models."}
+:::figure{caption="The Server window of homelab, with two models."}
 ![The Server window of homelab on My models, with two models, the models folder below them, and Restart server at the bottom left.](/docs/images/server-remote-light.jpg)
 :::
 
-## Use its models {#use}
+## Use a model in a conversation {#use}
 
-In a conversation's model picker, the Server's models show **On** and its name, such as **On homelab**. Choose one. Your prompt goes to the home server, and the reply comes back from it. Apps on your computers use its models the same way. See [Choose a model](/docs/app/extend/models#computers).
+Open the model picker in a conversation. Models on your home server show **On** and the Server's name, like **On homelab**. Choose one, and your messages go to the home server and the replies come back from it. Apps on your computers can use these models too. See [Choose a model](/docs/app/extend/models#computers).
 
-## Manage it {#manage}
+## Manage the Server {#manage}
 
-The Server's window does everything the Server window on its own computer does, except what only that computer can do, such as stopping the Server. **Restart server** at the bottom left starts it again. See [Manage from another computer](/docs/server/sharing/manage).
+In the Server window, you can do everything you can do on the Server's own computer, except things only that computer can do, like stopping the Server. To restart it, choose **Restart server** at the bottom left. See [Manage from another computer](/docs/server/sharing/manage).
 
-To use `hearthd` itself, run it inside the container:
+To use `hearthd` directly, run it inside the container:
 
 ```sh
 docker exec -it hearthscale hearthd             # the dashboard
 docker exec hearthscale hearthd status
 ```
 
-## Update it {#update}
+## Update the Server {#update}
 
-When a newer version is out, the Server's window shows **Update** at the bottom left. Pull the newer image and start the container again.
+When a new version is available, **Update** appears at the bottom left of the Server window. To update, pull the new image and start the container again.
 
 ::::tabs
 :::tab{title="Compose"}
-In the folder with `compose.yaml`:
+In the folder with `compose.yaml`, run:
 
 ```sh
 docker compose pull
@@ -185,7 +185,7 @@ Your models and settings stay in the volume.
 
 ## Good to know
 
-- **Memory:** a memory limit on the container, such as `mem_limit: 16g`, is the most the Server plans to use.
-- **Network:** your computers reach the Server over encrypted connections that need no open port. Port 7285 is only for the setup page.
-- **Finding it on your network:** Hearthscale lists the Server under **Add a computer** only when the container uses the host's network, with `network_mode: host`. Otherwise, use your account or the endpoint id.
-- **Data:** everything the Server keeps is in the volume, its endpoint id included. Back it up to keep them.
+- **Memory:** if you set a memory limit on the container, such as `mem_limit: 16g`, the Server stays within it.
+- **Network:** your computers reach the Server over encrypted connections, so you don't need to open any ports. Port 7285 is only for the setup page.
+- **Finding the Server on your network:** **Add a computer** lists the Server automatically only when the container uses the host's network, with `network_mode: host`. Otherwise, use your account or the endpoint id.
+- **Data:** everything the Server keeps, including its endpoint id, is in the volume. Back up the volume to keep it.

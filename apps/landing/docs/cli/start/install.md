@@ -70,7 +70,7 @@ hearthd update             # install the newest version
 hearthd update --check     # only check
 ```
 
-`hearthd update` downloads the newest version, checks its signature, and starts the Server again on it. When a newer version is out, `hearthd status` says so.
+`hearthd update` downloads the newest version, verifies it, and restarts the Server on the new version. `hearthd status` tells you when a new version is available.
 
 ## Remove it
 

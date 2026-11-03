@@ -16,10 +16,8 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 /// `web/brand/generate-terminal-mark.mjs` writes it from the canonical mark.
 const MARK: &str = include_str!("../../../../../web/brand/terminal-mark.txt");
 
-pub use hearthd::log::colour;
-
 fn paint(code: &str, text: &str) -> String {
-    if colour() {
+    if hearthd::log::colour() {
         format!("\x1b[{code}m{text}\x1b[0m")
     } else {
         text.to_owned()
@@ -311,7 +309,7 @@ pub fn interactive() -> bool {
 /// How the questions look: in the command line's own quiet colours, or in
 /// none where colour is off.
 pub fn prompts() -> RenderConfig<'static> {
-    if !colour() {
+    if !hearthd::log::colour() {
         return RenderConfig::empty();
     }
     RenderConfig::default()

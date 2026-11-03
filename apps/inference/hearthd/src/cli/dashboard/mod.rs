@@ -25,7 +25,7 @@ mod feed;
 use app::App;
 use feed::Feed;
 
-pub async fn run() -> Result<Option<std::path::PathBuf>> {
+pub async fn run() -> Result<Option<hearthd::state::Restart>> {
     if !out::interactive() {
         bail!("The dashboard needs a terminal. Serve with `hearthd run`; `hearthd --help` lists every command.");
     }
@@ -80,7 +80,7 @@ async fn session(
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let stopped = async {
         match owned {
-            Some(daemon) => daemon.state.quit.notified().await,
+            Some(daemon) => daemon.state.quitting().await,
             None => std::future::pending().await,
         }
     };

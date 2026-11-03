@@ -352,14 +352,19 @@ async fn local_server_update_install(State(state): State<SharedState>) -> Respon
 }
 
 async fn local_restart(State(state): State<SharedState>) -> Response {
-    match std::env::current_exe() {
-        Ok(exe) => {
-            *state.restart.lock().unwrap() = Some(exe);
-            state.quit.notify_waiters();
-            StatusCode::NO_CONTENT.into_response()
-        }
-        Err(e) => error(StatusCode::INTERNAL_SERVER_ERROR, e.into()),
+    if state.server_update.shown().installing.is_some() {
+        return error(
+            StatusCode::CONFLICT,
+            fail("invalid_request", "The Server is installing an update."),
+        );
     }
+    state
+        .restart
+        .lock()
+        .unwrap()
+        .get_or_insert(crate::state::Restart::Again);
+    state.ask_quit();
+    StatusCode::NO_CONTENT.into_response()
 }
 
 async fn hello(
@@ -2843,7 +2848,11 @@ async fn local_revoke(State(state): State<SharedState>, Json(g): Json<GrantRef>)
     match crate::grants::remove(&g.id) {
         Ok(()) => {
             state.drop_peer(&g.id);
+            if let Err(e) = crate::knocks::answer(&g.id, false, false) {
+                tracing::warn!("the revoked {} was not recorded as refused: {e:#}", g.id);
+            }
             state.events.local(LocalEvent::GrantsChanged);
+            state.events.local(LocalEvent::KnocksChanged);
             StatusCode::NO_CONTENT.into_response()
         }
         Err(e) => error(StatusCode::BAD_REQUEST, e),
@@ -2878,7 +2887,7 @@ async fn local_peers(State(state): State<SharedState>) -> Response {
 }
 
 async fn local_quit(State(state): State<SharedState>) -> Response {
-    state.quit.notify_waiters();
+    state.ask_quit();
     StatusCode::NO_CONTENT.into_response()
 }
 
