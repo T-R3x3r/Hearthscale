@@ -1,5 +1,6 @@
 import { BrowserWindow, ipcMain, session, shell, type WebContents } from 'electron';
 import { join } from 'node:path';
+import type { Appearance } from '@hearthscale/inference-ui/host';
 
 export const SERVER_SCHEME = 'hs-server';
 
@@ -11,15 +12,9 @@ export interface ManagedServer {
   name: string;
 }
 
-export interface ServerWindowAppearance {
-  scheme: 'system' | 'light' | 'dark';
-  light: { folder: string; sheet: string | null } | null;
-  dark: { folder: string; sheet: string | null } | null;
-}
-
-export interface ServerWindowOptions {
-  relay: (server: string, path: string, request: Request) => Promise<Response>;
-  appearance: () => ServerWindowAppearance;
+interface ServerWindowOptions {
+  relay: (server: string, path: string, request: Request, signal: AbortSignal) => Promise<Response>;
+  appearance: () => Appearance;
   background: () => string;
   icon: string;
 }
@@ -32,12 +27,21 @@ const OPEN = {
 
 export class ServerWindows {
   private readonly windows = new Map<string, { window: BrowserWindow; name: string }>();
+  private readonly halt = new AbortController();
 
   constructor(private readonly options: ServerWindowOptions) {
-    session.fromPartition(PARTITION).protocol.handle(SERVER_SCHEME, async (request) => {
+    const windows = session.fromPartition(PARTITION);
+    windows.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+    windows.setPermissionCheckHandler(() => false);
+    windows.protocol.handle(SERVER_SCHEME, async (request) => {
       if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: OPEN });
       const url = new URL(request.url);
-      const answer = await options.relay(url.hostname, `${url.pathname}${url.search}`, request);
+      const answer = await options.relay(
+        url.hostname,
+        `${url.pathname}${url.search}`,
+        request,
+        this.halt.signal,
+      );
       const headers = new Headers(answer.headers);
       headers.set('access-control-allow-origin', '*');
       return new Response(answer.body, { status: answer.status, headers });
@@ -62,14 +66,24 @@ export class ServerWindows {
     });
   }
 
+  keep(servers: ManagedServer[]): void {
+    for (const [id, held] of this.windows) {
+      const server = servers.find((s) => s.id === id);
+      if (server) this.rename(held, server);
+      else held.window.destroy();
+    }
+  }
+
+  closeAll(): void {
+    this.halt.abort();
+    for (const { window } of this.windows.values()) window.destroy();
+  }
+
   show(server: ManagedServer): void {
+    if (this.halt.signal.aborted) return;
     const held = this.windows.get(server.id);
     if (held && !held.window.isDestroyed()) {
-      if (held.name !== server.name) {
-        held.name = server.name;
-        held.window.setTitle(server.name);
-        this.load(held.window, server);
-      }
+      this.rename(held, server);
       if (held.window.isMinimized()) held.window.restore();
       held.window.show();
       held.window.focus();
@@ -103,6 +117,13 @@ export class ServerWindows {
     window.webContents.on('will-navigate', (event) => event.preventDefault());
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     this.load(window, server);
+  }
+
+  private rename(held: { window: BrowserWindow; name: string }, server: ManagedServer): void {
+    if (held.name === server.name) return;
+    held.name = server.name;
+    held.window.setTitle(server.name);
+    this.load(held.window, server);
   }
 
   private load(window: BrowserWindow, server: ManagedServer): void {

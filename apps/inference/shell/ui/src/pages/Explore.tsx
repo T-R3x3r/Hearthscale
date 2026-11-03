@@ -256,7 +256,12 @@ function HubDetail({
       {listing === 'unreadable' && (
         <InfoRow
           title="This repository could not be read."
-          sub={readFailure ?? 'Check the address and your access token.'}
+          sub={
+            readFailure ??
+            (windowHost().remote === null
+              ? 'Check the address and your access token.'
+              : 'Check the address.')
+          }
           value={<SettingsButton label="Retry" onClick={() => setRetry((n) => n + 1)} />}
         />
       )}

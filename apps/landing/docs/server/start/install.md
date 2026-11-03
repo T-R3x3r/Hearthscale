@@ -38,7 +38,7 @@ A computer that sleeps cannot answer requests.
 | The desktop app   | With Hearthscale.                                                                                                                                            |
 | Server on its own | When a newer version is out, **Update to** and the version show at the bottom left of the window. Choose it, and the Server starts again on the new version. |
 | `hearthd`         | Run `hearthd update`. See [Install hearthd](/docs/cli/start/install#update).                                                                                 |
-| Docker            | Pull the newer image. See [Run in Docker](/docs/cli/start/docker#update).                                                                                    |
+| Docker            | Pull the newer image and start the container again. See [Run in Docker](/docs/cli/start/docker#update).                                                      |
 
 :::callout{type="info" title="No account needed"}
 Apps on this computer use the Server without a Hearthscale account. With an account, your other computers can use the Server without any setup. Without one, [add it by its endpoint id](/docs/server/sharing#elsewhere) and allow each computer.

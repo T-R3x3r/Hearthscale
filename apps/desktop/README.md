@@ -50,7 +50,9 @@ src/
                         windows of the Servers on other computers this
                         computer manages (server-windows.ts: their own
                         session, whose `hs-server://` requests go to the
-                        platform's relay of a Server's management routes);
+                        platform's relay of a Server's management routes;
+                        a window closes when its Server leaves the
+                        managed list, and every one closes first at quit);
                         windows, IPC
     platform/           everything that differs per OS, one module per OS
                         behind one interface: the product's folder, the

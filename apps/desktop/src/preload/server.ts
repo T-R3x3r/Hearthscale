@@ -1,7 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { Appearance } from '@hearthscale/inference-ui/host';
 
 const bridge = {
-  appearance: (): Promise<unknown> => ipcRenderer.invoke('hs:server-window:appearance'),
+  appearance: (): Promise<Appearance> => ipcRenderer.invoke('hs:server-window:appearance'),
   isMaximized: (): Promise<boolean> => ipcRenderer.invoke('hs:server-window:maximized'),
   onResized: (fn: () => void): (() => void) => {
     const listener = () => fn();

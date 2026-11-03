@@ -1,5 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Button, DocsCode, Mark, shortKey } from '@hearthscale/ui';
+import {
+  Button,
+  DocsCode,
+  LaptopGlyph,
+  ListRow,
+  Mark,
+  Mono,
+  SettingsCard,
+  shortKey,
+} from '@hearthscale/ui';
 
 interface Asking {
   endpointId: string;
@@ -110,27 +119,40 @@ export function Setup() {
     );
   }
 
-  const asking = shown.asking[0];
-  if (asking) {
-    const name = asking.name ?? 'A computer';
+  if (shown.asking.length > 0) {
     return (
-      <Column title={`Allow ${asking.name ?? 'this computer'}?`}>
+      <Column title="Allow your computer">
         <p className="site-tier-lead">
-          {name} asks to use and manage this Server. Its endpoint id is{' '}
-          <code>{shortKey(asking.endpointId)}</code>.
+          These computers ask to use and manage this Server. Allow yours, and deny the rest.
         </p>
-        <div className="site-signin-actions">
-          <Button
-            variant="primary"
-            size="lg"
-            disabled={busy}
-            onClick={() => void answer(asking.endpointId, true)}
-          >
-            Allow
-          </Button>
-          <Button size="lg" disabled={busy} onClick={() => void answer(asking.endpointId, false)}>
-            Deny
-          </Button>
+        <div className="site-account-part">
+          <SettingsCard>
+            {shown.asking.map((asking) => (
+              <ListRow
+                key={asking.endpointId}
+                mark={<LaptopGlyph size={16} />}
+                title={
+                  <span>
+                    {asking.name ?? 'A computer'} <Mono>{shortKey(asking.endpointId)}</Mono>
+                  </span>
+                }
+                actions={
+                  <>
+                    <Button disabled={busy} onClick={() => void answer(asking.endpointId, false)}>
+                      Deny
+                    </Button>
+                    <Button
+                      variant="primary"
+                      disabled={busy}
+                      onClick={() => void answer(asking.endpointId, true)}
+                    >
+                      Allow
+                    </Button>
+                  </>
+                }
+              />
+            ))}
+          </SettingsCard>
         </div>
         <Failure error={error} />
       </Column>

@@ -25,7 +25,7 @@ mod feed;
 use app::App;
 use feed::Feed;
 
-pub async fn run() -> Result<()> {
+pub async fn run() -> Result<Option<std::path::PathBuf>> {
     if !out::interactive() {
         bail!("The dashboard needs a terminal. Serve with `hearthd run`; `hearthd --help` lists every command.");
     }
@@ -37,17 +37,16 @@ pub async fn run() -> Result<()> {
         Some(daemon::start(hearthd::server_update::Package::of_command()).await?)
     };
     let closed = show(owned.as_ref()).await;
+    let mut restart = None;
     if let Some(daemon) = owned {
         println!("Stopping the Server…");
         daemon.shutdown().await;
-        if let Some(exe) = daemon.state.server_update.restart() {
-            hearthd::server_update::restart(&exe)?;
-        }
+        restart = daemon.state.server_update.restart();
     }
     if let Some(reason) = closed? {
         println!("{reason}");
     }
-    Ok(())
+    Ok(restart)
 }
 
 /// The terminal, given over to the dashboard and given back as it was.

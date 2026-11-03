@@ -343,8 +343,10 @@ pub struct InstalledCompanion {
 /// belongs to or the projector beside it, each with the sha256 the listing
 /// publishes, and the companions the pull names for the roles the
 /// repository lacks.
+#[allow(clippy::too_many_arguments)]
 pub async fn record(
     http: &reqwest::Client,
+    reach: Reach,
     repo: &str,
     file: &str,
     selected_projector: Option<&str>,
@@ -364,7 +366,6 @@ pub async fn record(
             format!("{repo} is not <owner>/<repository>"),
         ));
     };
-    let reach = Reach::Person;
     let (metadata, entries) = listing(http, reach, repo).await?;
     let Some(named) = entries.iter().find(|e| e.path == file) else {
         return Err(fail(

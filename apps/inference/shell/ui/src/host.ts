@@ -26,7 +26,7 @@ export interface Appearance {
   dark: Worn | null;
 }
 
-export interface HostWindow {
+interface HostWindow {
   isMaximized(): Promise<boolean>;
   onResized(fn: () => void): Promise<() => void>;
   minimize(): void;

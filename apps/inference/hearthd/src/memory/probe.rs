@@ -151,7 +151,7 @@ pub fn system() -> SystemMemory {
 }
 
 pub fn has_devices_of(make: &str) -> bool {
-    platform::has_devices_of(make)
+    platform::makes().contains(&make)
 }
 
 #[cfg(target_os = "linux")]
@@ -162,58 +162,68 @@ struct CgroupLimit {
 
 #[cfg(target_os = "linux")]
 fn cgroup_room() -> Option<CgroupLimit> {
-    use std::path::{Path, PathBuf};
-    let number =
-        |path: &Path| -> Option<u64> { std::fs::read_to_string(path).ok()?.trim().parse().ok() };
-    let stat = |path: &Path, field: &str| -> u64 {
-        std::fs::read_to_string(path)
-            .ok()
-            .and_then(|text| {
-                text.lines().find_map(|line| {
-                    let (name, value) = line.split_once(' ')?;
-                    (name == field).then(|| value.trim().parse().ok()).flatten()
-                })
-            })
-            .unwrap_or(0)
-    };
-    let under = |dir: &Path, limit: &str, usage: &str, inactive: &str| -> Option<(u64, u64)> {
-        let limit = number(&dir.join(limit))?;
-        let used = number(&dir.join(usage))?;
-        let reclaimable = stat(&dir.join("memory.stat"), inactive);
-        Some((
-            limit,
-            limit.saturating_sub(used.saturating_sub(reclaimable)),
-        ))
-    };
+    use std::path::Path;
     let root = Path::new("/sys/fs/cgroup");
-    let own = std::fs::read_to_string("/proc/self/cgroup").ok()?;
-    let found = if let Some(path) = own.lines().find_map(|line| line.strip_prefix("0::")) {
-        let mut dir: PathBuf = root.join(path.trim_start_matches('/'));
-        let mut tightest: Option<(u64, u64)> = None;
-        loop {
-            if let Some((limit, room)) =
-                under(&dir, "memory.max", "memory.current", "inactive_file")
-            {
-                if tightest.is_none_or(|(_, held)| room < held) {
-                    tightest = Some((limit, room));
-                }
-            }
-            if dir == root || !dir.pop() {
-                break;
-            }
-        }
-        tightest
+    let v2 = root.join("cgroup.controllers").exists();
+    let (mount, [limit_file, usage_file, cache_field, mapped_field]) = if v2 {
+        (
+            root.to_path_buf(),
+            ["memory.max", "memory.current", "file", "file_mapped"],
+        )
     } else {
-        under(
-            &root.join("memory"),
-            "memory.limit_in_bytes",
-            "memory.usage_in_bytes",
-            "total_inactive_file",
+        (
+            root.join("memory"),
+            [
+                "memory.limit_in_bytes",
+                "memory.usage_in_bytes",
+                "total_cache",
+                "total_mapped_file",
+            ],
         )
     };
-    found.map(|(limit, room)| CgroupLimit {
-        limit_mib: limit / MIB,
-        room_mib: room / MIB,
+    let own = std::fs::read_to_string("/proc/self/cgroup").ok()?;
+    let path = own.lines().find_map(|line| {
+        let mut fields = line.splitn(3, ':');
+        let (_, controllers, path) = (fields.next()?, fields.next()?, fields.next()?);
+        let ours = if v2 {
+            controllers.is_empty()
+        } else {
+            controllers.split(',').any(|name| name == "memory")
+        };
+        ours.then_some(path)
+    })?;
+    let number =
+        |path: &Path| -> Option<u64> { std::fs::read_to_string(path).ok()?.trim().parse().ok() };
+    let room_in = |dir: &Path| -> Option<(u64, u64)> {
+        let limit = number(&dir.join(limit_file))?;
+        let used = number(&dir.join(usage_file))?;
+        let stat = std::fs::read_to_string(dir.join("memory.stat")).unwrap_or_default();
+        let field = |name: &str| -> u64 {
+            stat.lines()
+                .find_map(|line| {
+                    line.strip_prefix(name)?
+                        .strip_prefix(' ')?
+                        .trim()
+                        .parse()
+                        .ok()
+                })
+                .unwrap_or(0)
+        };
+        let unmapped_cache = field(cache_field).saturating_sub(field(mapped_field));
+        Some((
+            limit,
+            limit.saturating_sub(used.saturating_sub(unmapped_cache)),
+        ))
+    };
+    let start = mount.join(path.trim_start_matches('/'));
+    let found: Vec<(u64, u64)> = start
+        .ancestors()
+        .take_while(|dir| dir.starts_with(&mount))
+        .filter_map(room_in)
+        .collect();
+    Some(CgroupLimit {
+        limit_mib: found.iter().map(|(limit, _)| *limit).min()? / MIB,
+        room_mib: found.iter().map(|(_, room)| *room).min()? / MIB,
     })
 }
 
@@ -439,14 +449,16 @@ mod platform {
             .collect()
     }
 
-    pub fn has_devices_of(make: &str) -> bool {
-        let vendor = match make {
-            "NVIDIA" => 0x10de,
-            "AMD" => 0x1002,
-            "Intel" => 0x8086,
-            _ => return false,
-        };
-        adapters().iter().any(|adapter| adapter.vendor == vendor)
+    pub fn makes() -> Vec<&'static str> {
+        adapters()
+            .iter()
+            .filter_map(|adapter| match adapter.vendor {
+                0x10de => Some("NVIDIA"),
+                0x1002 => Some("AMD"),
+                0x8086 => Some("Intel"),
+                _ => None,
+            })
+            .collect()
     }
 
     pub fn devices(listed: &[&Device], system: &SystemMemory) -> Vec<DeviceMemory> {
@@ -956,12 +968,11 @@ mod platform {
             .collect()
     }
 
-    pub fn has_devices_of(make: &str) -> bool {
-        match make {
-            "NVIDIA" => !nvidia().is_empty(),
-            "AMD" => !amd().is_empty(),
-            _ => false,
-        }
+    pub fn makes() -> Vec<&'static str> {
+        [("NVIDIA", !nvidia().is_empty()), ("AMD", !amd().is_empty())]
+            .into_iter()
+            .filter_map(|(make, found)| found.then_some(make))
+            .collect()
     }
 
     /// NVML states one driver for every NVIDIA device; the kernel states
@@ -1116,7 +1127,7 @@ mod platform {
         HashMap::new()
     }
 
-    pub fn has_devices_of(make: &str) -> bool {
-        make == "Apple"
+    pub fn makes() -> Vec<&'static str> {
+        vec!["Apple"]
     }
 }

@@ -216,8 +216,8 @@ async fn require_token(State(token): State<Arc<String>>, req: Request, next: Nex
 impl Daemon {
     pub async fn shutdown(&self) {
         tracing::info!("shutting down");
-        crate::telemetry::quit(&self.state).await;
         self.state.shutdown().await;
+        crate::telemetry::quit(&self.state).await;
         self.endpoint.close().await;
     }
 }

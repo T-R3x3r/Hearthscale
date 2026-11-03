@@ -3,7 +3,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_updater::UpdaterExt;
 
-use crate::lifecycle::Lifecycle;
+use crate::lifecycle::{Lifecycle, Phase};
 
 #[derive(Clone, serde::Serialize)]
 struct Progress {
@@ -16,13 +16,13 @@ pub async fn install_update(
     app: AppHandle,
     host: tauri::State<'_, Arc<Lifecycle>>,
 ) -> Result<(), String> {
-    let endpoint =
-        tauri::Url::parse(hearthd::server_update::manifest_url()).map_err(|e| e.to_string())?;
+    if hearthd::paths::in_client() {
+        return Err(hearthd::server_update::Package::Client
+            .how_to_update()
+            .into());
+    }
     let update = app
-        .updater_builder()
-        .endpoints(vec![endpoint])
-        .map_err(|e| e.to_string())?
-        .build()
+        .updater()
         .map_err(|e| e.to_string())?
         .check()
         .await
@@ -45,7 +45,13 @@ pub async fn install_update(
         )
         .await
         .map_err(|e| e.to_string())?;
-    host.stopped().await;
-    update.install(bytes).map_err(|e| e.to_string())?;
+    let running = host.snapshot().phase == Phase::Running;
+    host.stopped().await?;
+    if let Err(error) = update.install(bytes) {
+        if running {
+            let _ = host.start();
+        }
+        return Err(error.to_string());
+    }
     app.restart()
 }

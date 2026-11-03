@@ -323,7 +323,7 @@ async function start(): Promise<void> {
   const { bg, symbol, source } = frameColors();
 
   const serverWindows = new ServerWindows({
-    relay: (server, path, request) => daemon.serverResponse(server, path, request),
+    relay: (server, path, request, signal) => daemon.serverResponse(server, path, request, signal),
     appearance: () => {
       const appearance = readAppearance(sharedDir);
       const worn = (scheme: 'light' | 'dark') => {
@@ -339,6 +339,9 @@ async function start(): Promise<void> {
   });
   hear('hs:server:show-remote', (_event, server: unknown) => {
     if (isManagedServer(server)) serverWindows.show(server);
+  });
+  hear('hs:server:managed', (_event, servers: unknown) => {
+    if (Array.isArray(servers)) serverWindows.keep(servers.filter(isManagedServer));
   });
   // Chromium shades the hover plates from its own colour provider, so its
   // theme has to agree with the colourway or a plate lands invisible.
@@ -397,7 +400,7 @@ async function start(): Promise<void> {
   // work of its own or touches the window it is about to destroy.
   let quitting = false;
   /** What the quit stops at once, before it waits for anything. */
-  const halts: (() => void)[] = [];
+  const halts: (() => void)[] = [() => serverWindows.closeAll()];
 
   // A renderer that is gone, by a crash or for want of memory, loads the
   // window again.

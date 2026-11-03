@@ -1340,12 +1340,6 @@ button.site-glass-link:disabled {
   gap: 6px;
 }
 
-.site-signin-actions {
-  display: flex;
-  justify-content: center;
-  gap: 10px;
-}
-
 .site-signin-form .site-tier-note {
   margin: 0 0 4px;
   text-align: center;

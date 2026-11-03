@@ -12,6 +12,7 @@ import {
   useFloatingTips,
 } from '@hearthscale/ui';
 import { post, put } from '../daemon.ts';
+import { host as windowHost } from '../host.ts';
 import { RequestList } from '../Requests.tsx';
 import type { Host, Knock, SurfaceRow } from '../types.ts';
 
@@ -75,7 +76,7 @@ export function SurfacesPage({
                 id={s.id}
                 title={
                   s.kind === 'platform' ? (
-                    'The Hearthscale app on this computer'
+                    `The Hearthscale app on ${windowHost().remote ?? 'this computer'}`
                   ) : (
                     <Mono>{shortKey(s.id)}</Mono>
                   )

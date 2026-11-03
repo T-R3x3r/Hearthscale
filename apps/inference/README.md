@@ -32,8 +32,9 @@ asset, its SHA-256 and its shape. A family's rows of one host that are
 `default` are in order of preference: a Windows or Linux x64 family lists
 its Vulkan build, then its CPU build, and Linux x64 llama.cpp lists its
 CUDA build before both. A default built for one maker's graphics devices
-is a default only where the probe finds such a device: NVIDIA's driver,
-read through NVML, lists one. Only the engine set names defaults; a
+is a default only where the probe finds a device of that maker: DXGI's
+vendor id on Windows, NVML or the amdgpu counters on Linux, Apple on a
+Mac. Only the engine set names defaults; a
 catalogue row and a record that no engine set row is are never one.
 Refresh reads each family's upstream and
 the forks the user added on the family's card (`engines.rs`); a fork is one
@@ -243,9 +244,11 @@ memory from the system, never from a runtime: on Windows, DXGI names each
 adapter and its PDH counters give the used memory (CUDA's own free figure
 is 1.6 to 2.7 GB too high on an RTX 3080, a Vulkan budget about 2 GB); NVML
 and the amdgpu counters on Linux; one pool on a Mac. On Linux the system
-memory is `/proc/meminfo` held to the tightest cgroup limit over the
-process, which in a container is the container's memory limit and which
-`/proc/meminfo` does not show. On Windows it also
+memory is `/proc/meminfo` held to the smallest limit and the least room of
+the cgroups over the process, on v2 or on v1's memory controller, where
+the page cache no process maps counts as room; in a container that is the
+container's memory limit, which `/proc/meminfo` does not show. On Windows
+it also
 reads what the system can still commit: Windows charges a program's
 graphics memory to the commit (RAM and page file together) as well, so a
 model on the card takes commit it never takes of RAM. A program's commit
@@ -687,9 +690,13 @@ computer itself stay loopback only (`local_router`): its desktop
 link, folder check), the account link, the client's installation beside
 it, the appearance file and `/local/quit`; the routes they share a path
 with refuse a request over iroh (`here_only`): saving the Hugging Face
-token, moving the models folder, and the proof a challenge to
-`/local/account` asks for. `diagnostics.rs` keeps a 1,000-event buffer
-beside the rotating file log, redacted by default.
+token, moving the models folder, adding a fork, and the proof a challenge
+to `/local/account` asks for. Over iroh, a build or a plan that installs
+one comes only from a family's upstream or a fork already added
+(`source_here_only`), Hugging Face is read without the token, and
+`/local/account` leaves out the link's approval page. `diagnostics.rs`
+keeps a 1,000-event buffer beside the rotating file log, redacted by
+default.
 
 `reqwest::Client::new()` reads the manual proxy of Windows' Internet
 settings and sends calls to 127.0.0.1 to it, so every client of a
@@ -708,10 +715,15 @@ granted computer manages it, `link::has_manager`), the page starts the
 account link and shows its approval page instead of opening a browser on
 the Server (`link::approval`), and answers the computers that ask to
 reach the Server: a computer allowed there also manages it. After that
-the page shows only the state and refuses every change. It has no sign-in:
-until the Server has a manager, a person who reaches the page on its
-network can set it up. A change takes a JSON body, which a page of another
-site cannot send there without a preflight the listener never answers.
+the page shows only the state and refuses every change; one lock holds
+each check with its write, and an answer acts only on a computer that
+waits. It has no sign-in: until the Server has a manager, a person who
+reaches the page on its network can set it up. It answers only a computer
+on a private, shared or link-local address that names the Server by an IP
+address, a single-label name, or a name under `.local`, `.lan`, `.home`,
+`.internal` or `home.arpa`, so a site that rebinds its name to the Server
+cannot reach it. A change takes a JSON body, which a page of another site
+cannot send there without a preflight the listener never answers.
 
 ## The command line
 
@@ -778,10 +790,15 @@ start and every hour (`server_update.rs`), and a release with a
 `<data>/update-share` is below it. The archive's `hearthd` downloads its
 `<os>-<arch>-hearthd` package, checks its minisign signature against the
 key `build.rs` reads from `shell/tauri.conf.json`, starts the new program
-with `--version`, since the signature names no version, then puts it in
-place and starts it again with the same arguments. The window app installs
-through Tauri's updater (`shell/src/update.rs`), and a container only shows
-that a newer image is out. The window's Update row, `hearthd update` and
+with `--version`, since the signature names no version, then moves the
+files it replaces into a backup folder and the new ones in, the program
+last, and moves them back if a step fails. Once the daemon's runtime has
+stopped, it starts the new program with the same arguments: in its place
+on Unix, and on Windows beside it, waiting for it and exiting with its
+exit code. The window app installs through Tauri's updater
+(`shell/src/update.rs`) from the endpoint in `tauri.conf.json`, so
+`HEARTHSCALE_MOCK_UPDATES` reaches only `hearthd`, and a container only
+shows that a newer image is out. The window's Update row, `hearthd update` and
 `hearthd status` read `/local/server-update`.
 
 ## Development
@@ -811,9 +828,9 @@ fetches each family's default build on its first boot.
 - An Electron main-process exception on the desktop opens a modal "Error"
   dialog that freezes every request to the platform; look for that window
   before hunting a deadlock in the Server.
-- `tauri build` of the shell signs the updater bundles, so it needs
-  `TAURI_SIGNING_PRIVATE_KEY` holding the key itself, not its path, and
-  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+- `tauri signer sign` needs `TAURI_SIGNING_PRIVATE_KEY` holding the key
+  itself, not its path, and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`; only the
+  release's signing step has them.
 - procps' `kill -9 -<group>` reads a group id from 1 to 64 as a signal
   number, which in a container is where the runtimes' groups are, so
   `supervise.rs` signals a group through `rustix`.

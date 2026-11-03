@@ -384,6 +384,8 @@ const bridge = {
   showServer: (target?: ServerTarget): void => ipcRenderer.send('hs:server:show', target),
   showRemoteServer: (server: { id: string; name: string }): void =>
     ipcRenderer.send('hs:server:show-remote', server),
+  keepRemoteServers: (servers: { id: string; name: string }[]): void =>
+    ipcRenderer.send('hs:server:managed', servers),
   /** Whether the client opens at sign-in and stays in the tray then;
    *  null in a development build, which the OS never starts. */
   loginStart: (): Promise<LoginState | null> => ipcRenderer.invoke('hs:login'),

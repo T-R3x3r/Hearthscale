@@ -47,8 +47,7 @@
         "installMode": "currentUser",
         "installerHooks": "nsis/hooks.nsh"
       }
-    },
-    "createUpdaterArtifacts": true
+    }
   },
   "plugins": {
     "updater": {

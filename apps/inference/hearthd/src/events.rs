@@ -1,6 +1,7 @@
 //! The two push streams: the contract plane's `/control/events`, which a
-//! granted peer may read, and the loopback-only `/local/events`, which
-//! carries host administration such as a raised request.
+//! granted peer may read, and `/local/events`, which carries host
+//! administration such as a raised request to this computer and the peers
+//! that manage the Server.
 
 use serde::Serialize;
 use tokio::sync::broadcast;
@@ -16,6 +17,8 @@ pub enum LocalEvent {
     /// The knocks changed with no request raised.
     #[serde(rename = "knocks/changed")]
     KnocksChanged,
+    #[serde(rename = "grants/changed")]
+    GrantsChanged,
     /// A plan record was written or removed; readers fetch the plans.
     #[serde(rename = "plan/changed")]
     PlanChanged { digest: String },

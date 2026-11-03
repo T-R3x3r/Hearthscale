@@ -3,8 +3,9 @@
 //! public Hugging Face repositories the runtimes here run, and uses
 //! models. The local plane changes the host: engines, loads, pulls,
 //! settings, grants, knocks, and reads Hugging Face with the person's own
-//! token. Its management routes are also served over iroh to the peers that
-//! manage this Server; the routes that act on this computer stay loopback.
+//! token on loopback. Its management routes are also served over iroh to
+//! the peers that manage this Server; the routes that act on this computer
+//! stay loopback.
 
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
@@ -290,6 +291,43 @@ fn here_only(peer: &Option<axum::Extension<Peer>>, words: &str) -> Option<Respon
     })
 }
 
+fn reach_of(peer: &Option<axum::Extension<Peer>>) -> Reach {
+    match peer {
+        Some(_) => Reach::Public,
+        None => Reach::Person,
+    }
+}
+
+fn owner_chose(state: &SharedState, spec: &crate::engines::EngineSpec) -> bool {
+    crate::engines::Engines::upstreams()
+        .get(&spec.engine)
+        .is_none_or(|upstream| *upstream == spec.repo)
+        || state
+            .engines
+            .lock()
+            .unwrap()
+            .forks
+            .get(&spec.engine)
+            .is_some_and(|forks| forks.contains(&spec.repo))
+}
+
+fn source_here_only(
+    state: &SharedState,
+    peer: &Option<axum::Extension<Peer>>,
+    spec: &crate::engines::EngineSpec,
+) -> Option<Response> {
+    if owner_chose(state, spec) {
+        return None;
+    }
+    here_only(
+        peer,
+        &format!(
+            "Only the Server's own computer can install a runtime from {}.",
+            spec.repo
+        ),
+    )
+}
+
 async fn local_manage() -> Response {
     StatusCode::NO_CONTENT.into_response()
 }
@@ -412,22 +450,28 @@ async fn publisher_picture(
 fn sse_of<T: serde::Serialize + Clone + Send + 'static>(
     rx: tokio::sync::broadcast::Receiver<T>,
     admits: impl Fn(&T) -> bool + Send + 'static,
+    open: impl Fn() -> bool + Send + 'static,
 ) -> Response {
-    let stream = futures_util::stream::unfold((rx, admits), |(mut rx, admits)| async move {
-        loop {
-            match rx.recv().await {
-                Ok(event) if admits(&event) => {
-                    let data = serde_json::to_string(&event).expect("event serialises");
-                    return Some((
-                        Ok::<Event, Infallible>(Event::default().data(data)),
-                        (rx, admits),
-                    ));
+    let stream =
+        futures_util::stream::unfold((rx, admits, open), |(mut rx, admits, open)| async move {
+            loop {
+                let received = rx.recv().await;
+                if !open() {
+                    return None;
                 }
-                Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
-                Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
+                match received {
+                    Ok(event) if admits(&event) => {
+                        let data = serde_json::to_string(&event).expect("event serialises");
+                        return Some((
+                            Ok::<Event, Infallible>(Event::default().data(data)),
+                            (rx, admits, open),
+                        ));
+                    }
+                    Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(tokio::sync::broadcast::error::RecvError::Closed) => return None,
+                }
             }
-        }
-    });
+        });
     Sse::new(stream)
         .keep_alive(KeepAlive::default())
         .into_response()
@@ -441,15 +485,30 @@ async fn control_events(
     peer: Option<axum::Extension<Peer>>,
 ) -> Response {
     let principal = principal_of(&peer).0.to_owned();
-    sse_of(state.events.control.subscribe(), move |event| match event {
-        ControlEvent::PlanChanged { requester, .. }
-        | ControlEvent::RenderProgress { requester, .. } => *requester == principal,
-        _ => true,
-    })
+    sse_of(
+        state.events.control.subscribe(),
+        move |event| match event {
+            ControlEvent::PlanChanged { requester, .. }
+            | ControlEvent::RenderProgress { requester, .. } => *requester == principal,
+            _ => true,
+        },
+        || true,
+    )
 }
 
-async fn local_events(State(state): State<SharedState>) -> Response {
-    sse_of(state.events.local.subscribe(), |_| true)
+async fn local_events(
+    State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
+) -> Response {
+    let rx = state.events.local.subscribe();
+    sse_of(
+        rx,
+        |_| true,
+        move || {
+            peer.as_ref()
+                .is_none_or(|peer| crate::link::manages(&state, &peer.0 .0))
+        },
+    )
 }
 
 // ---- Plans on the contract plane: a requester's own, by the channel ----
@@ -472,7 +531,7 @@ async fn control_plans_prepare(
     Json(req): Json<PrepareRequest>,
 ) -> Response {
     let requester = principal_of(&peer).0.to_owned();
-    prepare_plan(&state, &requester, req).await
+    prepare_plan(&state, &requester, reach_of(&peer), req).await
 }
 
 async fn control_plan(
@@ -715,6 +774,7 @@ struct HuggingFaceRef {
 /// packed row with its archive, or a Hugging Face file.
 async fn requested_model(
     state: &SharedState,
+    reach: Reach,
     catalogue: Option<String>,
     hf: Option<HuggingFaceRef>,
 ) -> Result<crate::library::ModelRecord, Response> {
@@ -727,6 +787,7 @@ async fn requested_model(
         })?,
         (None, Some(hf)) => crate::huggingface::record(
             &state.http,
+            reach,
             &hf.repo,
             &hf.file,
             hf.projector.as_deref(),
@@ -762,9 +823,10 @@ async fn requested_model(
 /// checksum and enough free disk space before its download starts.
 async fn local_models_pull(
     State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
     Json(req): Json<PullRequest>,
 ) -> Response {
-    match requested_model(&state, req.catalogue, req.hf).await {
+    match requested_model(&state, reach_of(&peer), req.catalogue, req.hf).await {
         Ok(model) => start_model_pull(&state, model).await,
         Err(refused) => refused,
     }
@@ -1686,8 +1748,15 @@ fn fork_family(kind: &str, repo: &str) -> Result<String, anyhow::Error> {
 /// family's layout and the builds for this host join the family's list.
 async fn local_engines_fork_add(
     State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
     Json(fork): Json<ForkRef>,
 ) -> Response {
+    if let Some(refused) = here_only(
+        &peer,
+        "Only the Server's own computer can add a source of runtime builds.",
+    ) {
+        return refused;
+    }
     match fork_family(&fork.engine, &fork.repo) {
         Ok(upstream) if upstream == fork.repo => {
             return error(
@@ -1897,6 +1966,7 @@ struct EngineRef {
 /// `installError` the words where it does not take over.
 async fn local_engines_install(
     State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
     Json(pick): Json<EngineRef>,
 ) -> Response {
     let row = state
@@ -1912,6 +1982,9 @@ async fn local_engines_install(
         );
     };
     if !installed {
+        if let Some(refused) = source_here_only(&state, &peer, &spec) {
+            return refused;
+        }
         return match state.request_engine(spec, true) {
             Ok(()) => StatusCode::ACCEPTED.into_response(),
             Err(e) => refuse(e),
@@ -1944,11 +2017,16 @@ async fn local_plans_prepare(
     peer: Option<axum::Extension<Peer>>,
     Json(req): Json<PrepareRequest>,
 ) -> Response {
-    prepare_plan(&state, principal_of(&peer).0, req).await
+    prepare_plan(&state, principal_of(&peer).0, reach_of(&peer), req).await
 }
 
-async fn prepare_plan(state: &SharedState, requester: &str, req: PrepareRequest) -> Response {
-    let model = match requested_model(state, req.catalogue, req.hf).await {
+async fn prepare_plan(
+    state: &SharedState,
+    requester: &str,
+    reach: Reach,
+    req: PrepareRequest,
+) -> Response {
+    let model = match requested_model(state, reach, req.catalogue, req.hf).await {
         Ok(model) => model,
         Err(refused) => return refused,
     };
@@ -2012,8 +2090,16 @@ async fn local_plans(State(state): State<SharedState>) -> Response {
 
 async fn local_plans_approve(
     State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
     axum::extract::Path(digest): axum::extract::Path<String>,
 ) -> Response {
+    let installs = crate::plans::list(&state)
+        .into_iter()
+        .find(|plan| plan.digest == digest && plan.install);
+    if let Some(refused) = installs.and_then(|plan| source_here_only(&state, &peer, &plan.runtime))
+    {
+        return refused;
+    }
     match crate::plans::approve(&state, &digest).await {
         Ok(plan) => Json(plan).into_response(),
         Err(e) => refuse(e),
@@ -2342,9 +2428,10 @@ async fn discover(state: &SharedState, reach: Reach, query: DiscoverQuery) -> Re
 /// stored.
 async fn local_discover(
     State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
     axum::extract::Query(query): axum::extract::Query<DiscoverQuery>,
 ) -> Response {
-    discover(&state, Reach::Person, query).await
+    discover(&state, reach_of(&peer), query).await
 }
 
 /// Discover's search for an app or a paired computer, which reaches the
@@ -2359,9 +2446,11 @@ async fn public_discover(
 /// One repository's model card, as markdown.
 async fn local_discover_readme(
     State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
     axum::extract::Path((owner, repo)): axum::extract::Path<(String, String)>,
 ) -> Response {
-    match crate::huggingface::readme(&state.http, Reach::Person, &format!("{owner}/{repo}")).await {
+    match crate::huggingface::readme(&state.http, reach_of(&peer), &format!("{owner}/{repo}")).await
+    {
         Ok(text) => (
             [(
                 axum::http::header::CONTENT_TYPE,
@@ -2431,9 +2520,10 @@ async fn discover_repo(state: &SharedState, reach: Reach, repo: &str) -> Respons
 /// they stored.
 async fn local_discover_repo(
     State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
     axum::extract::Path((owner, repo)): axum::extract::Path<(String, String)>,
 ) -> Response {
-    discover_repo(&state, Reach::Person, &format!("{owner}/{repo}")).await
+    discover_repo(&state, reach_of(&peer), &format!("{owner}/{repo}")).await
 }
 
 /// One public repository's files for an app or a paired computer.
@@ -2452,12 +2542,13 @@ struct RelatedQuery {
 
 async fn local_related(
     State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
     axum::extract::Path((owner, repo)): axum::extract::Path<(String, String)>,
     axum::extract::Query(query): axum::extract::Query<RelatedQuery>,
 ) -> Response {
     match crate::huggingface::related(
         &state.http,
-        Reach::Person,
+        reach_of(&peer),
         &format!("{owner}/{repo}"),
         &query.relation,
         query.cursor.as_deref(),
@@ -2478,12 +2569,13 @@ struct RoleQuery {
 /// a model whose own repository lacks it.
 async fn local_companion_files(
     State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
     axum::extract::Path((owner, repo)): axum::extract::Path<(String, String)>,
     axum::extract::Query(query): axum::extract::Query<RoleQuery>,
 ) -> Response {
     match crate::huggingface::companion_files(
         &state.http,
-        Reach::Person,
+        reach_of(&peer),
         &format!("{owner}/{repo}"),
         &query.role,
     )
@@ -2572,7 +2664,6 @@ async fn local_surfaces(State(state): State<SharedState>) -> Response {
         }));
     }
     let grants = crate::grants::list();
-    let managers = crate::grants::managers();
     for id in &grants {
         rows.push(json!({
             "kind": "peer",
@@ -2580,7 +2671,7 @@ async fn local_surfaces(State(state): State<SharedState>) -> Response {
             "connected": connected.contains_key(id),
             "since": connected.get(id).copied().or(surfaces.get(id).map(|s| s.since)),
             "models": holding(id),
-            "manages": managers.contains(id),
+            "manages": crate::link::manages(&state, id),
         }));
     }
     for (id, since) in &connected {
@@ -2595,7 +2686,7 @@ async fn local_surfaces(State(state): State<SharedState>) -> Response {
                 "connected": true,
                 "since": since,
                 "models": holding(id),
-                "manages": device.kind == "platform",
+                "manages": crate::link::manages_by_account(&state, id),
             }));
         }
     }
@@ -2609,7 +2700,6 @@ async fn local_knocks() -> Response {
 #[derive(serde::Deserialize)]
 struct KnockAnswer {
     approve: bool,
-    #[serde(default)]
     manage: bool,
 }
 
@@ -2690,12 +2780,11 @@ pub struct Grant {
     pub manages: bool,
 }
 
-async fn local_grants() -> Response {
-    let managers = crate::grants::managers();
+async fn local_grants(State(state): State<SharedState>) -> Response {
     let grants: Vec<Grant> = crate::grants::list()
         .into_iter()
         .map(|id| Grant {
-            manages: managers.contains(&id),
+            manages: crate::link::manages(&state, &id),
             id,
         })
         .collect();
@@ -2713,11 +2802,24 @@ struct Manages {
 }
 
 async fn local_grant_manage(
+    State(state): State<SharedState>,
     axum::extract::Path(endpoint_id): axum::extract::Path<String>,
     Json(body): Json<Manages>,
 ) -> Response {
+    if !body.manage && crate::link::manages_by_account(&state, &endpoint_id) {
+        return error(
+            StatusCode::CONFLICT,
+            fail(
+                "invalid_request",
+                "This computer is on the Server's account, so it manages the Server.",
+            ),
+        );
+    }
     match crate::grants::set_manages(&endpoint_id, body.manage) {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Ok(()) => {
+            state.events.local(LocalEvent::GrantsChanged);
+            StatusCode::NO_CONTENT.into_response()
+        }
         Err(e) => error(StatusCode::BAD_REQUEST, e),
     }
 }
@@ -2727,6 +2829,7 @@ async fn local_revoke(State(state): State<SharedState>, Json(g): Json<GrantRef>)
     match crate::grants::remove(&g.id) {
         Ok(()) => {
             state.drop_peer(&g.id);
+            state.events.local(LocalEvent::GrantsChanged);
             StatusCode::NO_CONTENT.into_response()
         }
         Err(e) => error(StatusCode::BAD_REQUEST, e),
@@ -2808,7 +2911,10 @@ async fn local_account(
     let stored = crate::link::stored_token();
     Json(Account {
         linked: stored.is_some(),
-        linking: state.account.approval_page(),
+        linking: peer
+            .is_none()
+            .then(|| state.account.approval_page())
+            .flatten(),
         api: stored
             .as_ref()
             .map_or_else(crate::link::api_base, |stored| stored.api_base.clone()),

@@ -442,7 +442,7 @@ describe('the platform’s jobs', () => {
       () => 'the platform to knock on the Server',
       120_000,
     );
-    await server.post(`/local/knocks/${knock.endpointId}`, { approve: true });
+    await server.post(`/local/knocks/${knock.endpointId}`, { approve: true, manage: false });
     await daemon.client.providers.check(provider.id);
     const card = await cardOf(provider.id);
 

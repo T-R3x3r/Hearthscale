@@ -103,7 +103,11 @@ export function AccountPage({ account, onChanged }: { account: Account; onChange
       {!account.linked && !account.linking && (
         <InfoRow
           title={`${remote ?? 'This device'} is not linked`}
-          sub="Link it to your Hearthscale account and your other computers use its models with no approval."
+          sub={
+            remote === null
+              ? 'Link it to your Hearthscale account and your other computers use its models with no approval.'
+              : 'Only its own computer can link it to your Hearthscale account.'
+          }
           value={
             remote === null && (
               <SettingsButton

@@ -35,8 +35,10 @@ On a computer with no screen, see [Other computers](/docs/cli/use/access#manage)
 Some things act on the Server's own computer, so its window on another computer leaves them out:
 
 - starting and stopping the Server
+- updating a Server you [installed on its own](/docs/server/start/install#update)
 - the local API's address and token
 - importing a model file and moving the models folder
 - the logs folder
-- the Hugging Face token
+- the Hugging Face token, so Explore shows only public models
+- adding a [fork](/docs/server/runtime/forks) of a runtime
 - linking the Server to an account, and unlinking it

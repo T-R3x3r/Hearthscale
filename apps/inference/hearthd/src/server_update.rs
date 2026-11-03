@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -15,6 +16,12 @@ use crate::state::SharedState;
 const PUBLIC_KEY: &str = env!("HEARTHSCALE_UPDATE_KEY");
 
 const CHECK_EVERY: Duration = Duration::from_secs(3600);
+
+const STALL: Duration = Duration::from_secs(60);
+
+const STAGING: &str = ".update";
+
+const BACKUP: &str = ".backup-";
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -35,9 +42,18 @@ impl Package {
             Package::Archive
         }
     }
+
+    pub fn how_to_update(self) -> &'static str {
+        match self {
+            Package::Client => "Hearthscale updates this Server.",
+            Package::Window => "Update in the Server window on the Server's computer.",
+            Package::Archive => "Run `hearthd update`.",
+            Package::Container => "Pull the newer image and start the container again.",
+        }
+    }
 }
 
-pub fn manifest_url() -> &'static str {
+fn manifest_url() -> &'static str {
     if std::env::var("HEARTHSCALE_MOCK_UPDATES").as_deref() == Ok("1") {
         "http://127.0.0.1:7284/server.json"
     } else {
@@ -136,6 +152,9 @@ pub async fn run(state: SharedState) {
 }
 
 pub async fn check(state: &SharedState) -> Result<()> {
+    if state.server_update.package == Package::Client {
+        return Err(fail("invalid_request", Package::Client.how_to_update()));
+    }
     let manifest: Manifest = state
         .http
         .get(manifest_url())
@@ -183,14 +202,7 @@ fn share_of_install() -> u8 {
 pub fn install(state: &SharedState) -> Result<()> {
     let updates = &state.server_update;
     if updates.package != Package::Archive {
-        return Err(fail(
-            "invalid_request",
-            match updates.package {
-                Package::Container => "Pull the newer image and start the container again.",
-                Package::Window => "Update in the Server window on the Server's computer.",
-                _ => "Hearthscale updates this Server.",
-            },
-        ));
+        return Err(fail("invalid_request", updates.package.how_to_update()));
     }
     let key = format!(
         "{}-{}-hearthd",
@@ -235,7 +247,9 @@ pub fn install(state: &SharedState) -> Result<()> {
                 held.installing = None;
                 held.error = Some(format!("{error:#}"));
                 drop(held);
-                tidy();
+                if let Ok((_, bin)) = installed() {
+                    let _ = std::fs::remove_dir_all(bin.join(STAGING));
+                }
                 state.events.local(LocalEvent::ServerUpdate);
             }
         }
@@ -244,34 +258,10 @@ pub fn install(state: &SharedState) -> Result<()> {
 }
 
 async fn place(state: &SharedState, platform: &Platform, version: &str) -> Result<PathBuf> {
-    let response = state
-        .http
-        .get(&platform.url)
-        .send()
-        .await?
-        .error_for_status()?;
-    let total = response.content_length().unwrap_or(0);
-    let mut bytes = Vec::with_capacity(total as usize);
-    let mut stream = response.bytes_stream();
-    let mut told = 0;
-    while let Some(chunk) = stream.next().await {
-        bytes.extend_from_slice(&chunk?);
-        if bytes.len() as u64 - told >= total / 50 {
-            told = bytes.len() as u64;
-            state.server_update.held.lock().unwrap().installing = Some(Progress {
-                received: told,
-                total,
-            });
-            state.events.local(LocalEvent::ServerUpdate);
-        }
-    }
+    let bytes = download(state, &platform.url).await?;
     verify(&bytes, &platform.signature)?;
-    let exe = std::env::current_exe()?;
-    let bin = exe
-        .parent()
-        .ok_or_else(|| anyhow!("hearthd has no folder"))?
-        .to_path_buf();
-    let staging = bin.join(".update");
+    let (exe, bin) = installed()?;
+    let staging = bin.join(STAGING);
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging)?;
     let url = platform.url.clone();
@@ -298,21 +288,76 @@ async fn place(state: &SharedState, platform: &Platform, version: &str) -> Resul
             stated.trim()
         ));
     }
-    for entry in std::fs::read_dir(&staging)? {
-        let entry = entry?;
-        let target = bin.join(entry.file_name());
-        if target == exe {
-            replace_running(&entry.path(), &exe)?;
-        } else if target.is_dir() {
-            std::fs::remove_dir_all(&target)?;
-            std::fs::rename(entry.path(), &target)?;
-        } else {
-            let _ = std::fs::remove_file(&target);
-            std::fs::rename(entry.path(), &target)?;
+    swap(&staging, &bin, &exe)?;
+    let _ = std::fs::remove_dir_all(&staging);
+    Ok(exe)
+}
+
+async fn download(state: &SharedState, url: &str) -> Result<Vec<u8>> {
+    let response = tokio::time::timeout(STALL, state.http.get(url).send())
+        .await
+        .map_err(|_| anyhow!("the download did not start"))??
+        .error_for_status()?;
+    let total = response.content_length().unwrap_or(0);
+    let mut bytes = Vec::with_capacity(total as usize);
+    let mut stream = response.bytes_stream();
+    let mut told = 0;
+    while let Some(chunk) = tokio::time::timeout(STALL, stream.next())
+        .await
+        .map_err(|_| anyhow!("the download stalled"))?
+    {
+        bytes.extend_from_slice(&chunk?);
+        if bytes.len() as u64 - told >= total / 50 {
+            told = bytes.len() as u64;
+            state.server_update.held.lock().unwrap().installing = Some(Progress {
+                received: told,
+                total,
+            });
+            state.events.local(LocalEvent::ServerUpdate);
         }
     }
-    std::fs::remove_dir_all(&staging)?;
-    Ok(exe)
+    Ok(bytes)
+}
+
+fn installed() -> Result<(PathBuf, PathBuf)> {
+    let exe = std::env::current_exe()?;
+    let bin = exe
+        .parent()
+        .ok_or_else(|| anyhow!("hearthd has no folder"))?
+        .to_path_buf();
+    Ok((exe, bin))
+}
+
+fn swap(staging: &Path, bin: &Path, exe: &Path) -> Result<()> {
+    let mut names = std::fs::read_dir(staging)?
+        .map(|entry| entry.map(|entry| entry.file_name()))
+        .collect::<std::io::Result<Vec<OsString>>>()?;
+    names.sort_by_key(|name| bin.join(name) == exe);
+    let backup = bin.join(format!("{BACKUP}{:08x}", rand::random::<u32>()));
+    std::fs::create_dir(&backup)?;
+    let moves: Vec<(PathBuf, PathBuf)> = names
+        .iter()
+        .filter(|name| bin.join(name).symlink_metadata().is_ok())
+        .map(|name| (bin.join(name), backup.join(name)))
+        .chain(
+            names
+                .iter()
+                .map(|name| (staging.join(name), bin.join(name))),
+        )
+        .collect();
+    let mut done = Vec::new();
+    for (from, to) in moves {
+        if let Err(error) = std::fs::rename(&from, &to) {
+            for (from, to) in done.iter().rev() {
+                let _ = std::fs::rename(to, from);
+            }
+            let _ = std::fs::remove_dir(&backup);
+            return Err(error.into());
+        }
+        done.push((from, to));
+    }
+    let _ = std::fs::remove_dir_all(&backup);
+    Ok(())
 }
 
 fn verify(bytes: &[u8], signature: &str) -> Result<()> {
@@ -337,21 +382,18 @@ fn unpack(bytes: &[u8], url: &str, into: &Path) -> Result<()> {
     Ok(())
 }
 
-fn replace_running(new: &Path, exe: &Path) -> Result<()> {
-    if cfg!(windows) {
-        let aside = exe.with_extension("old");
-        let _ = std::fs::remove_file(&aside);
-        std::fs::rename(exe, &aside)?;
-    }
-    std::fs::rename(new, exe)?;
-    Ok(())
-}
-
 fn tidy() {
-    if let Ok(exe) = std::env::current_exe() {
-        let _ = std::fs::remove_file(exe.with_extension("old"));
-        if let Some(bin) = exe.parent() {
-            let _ = std::fs::remove_dir_all(bin.join(".update"));
+    let Ok((_, bin)) = installed() else {
+        return;
+    };
+    let Ok(entries) = std::fs::read_dir(&bin) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name == STAGING || name.starts_with(BACKUP) {
+            let _ = std::fs::remove_dir_all(entry.path());
         }
     }
 }
@@ -364,9 +406,10 @@ pub fn restart(exe: &Path) -> Result<()> {
         use std::os::unix::process::CommandExt;
         Err(command.exec().into())
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     {
-        command.spawn()?;
-        Ok(())
+        let mut child = command.spawn()?;
+        unsafe { windows_sys::Win32::System::Console::SetConsoleCtrlHandler(None, 1) };
+        std::process::exit(child.wait()?.code().unwrap_or(1));
     }
 }

@@ -148,7 +148,7 @@ enum Command {
     },
 }
 
-pub async fn run() -> Result<()> {
+pub async fn run() -> Result<Option<std::path::PathBuf>> {
     // A Windows console draws colour codes only once asked to.
     #[cfg(windows)]
     crossterm::ansi_support::supports_ansi();
@@ -158,9 +158,9 @@ pub async fn run() -> Result<()> {
     };
     match command {
         #[cfg(windows)]
-        Command::Run { hidden, setup } => serve(hidden, setup).await,
+        Command::Run { hidden, setup } => return serve(hidden, setup).await,
         #[cfg(not(windows))]
-        Command::Run { setup } => serve(setup).await,
+        Command::Run { setup } => return serve(setup).await,
         Command::Status { json } => status(json).await,
         Command::Update { check } => update(check).await,
         Command::Stop => {
@@ -196,6 +196,7 @@ pub async fn run() -> Result<()> {
             prompt,
         } => client::chat(node.as_deref(), &model, &prompt).await,
     }
+    .map(|()| None)
 }
 
 /// Windows draws a console window for a console program, which the
@@ -212,14 +213,17 @@ fn hide_console() {
 
 /// The daemon itself, until Ctrl-C, SIGTERM or a `stop` from another
 /// terminal.
-async fn serve(#[cfg(windows)] hidden: bool, setup: Option<std::net::SocketAddr>) -> Result<()> {
+async fn serve(
+    #[cfg(windows)] hidden: bool,
+    setup: Option<std::net::SocketAddr>,
+) -> Result<Option<std::path::PathBuf>> {
     #[cfg(windows)]
     if hidden {
         hide_console();
     }
     if client::running().await? {
         println!("hearthd is already running on http://127.0.0.1:{LOOPBACK_PORT}");
-        return Ok(());
+        return Ok(None);
     }
     starting();
     hearthd::log::init(true)?;
@@ -261,12 +265,7 @@ async fn serve(#[cfg(windows)] hidden: bool, setup: Option<std::net::SocketAddr>
         out::dim("hearthd in another terminal opens the dashboard, and Ctrl-C stops it")
     );
     if let Some(address) = setup {
-        hearthd::setup::serve(
-            daemon.state.clone(),
-            daemon.endpoint.id().to_string(),
-            address,
-        )
-        .await?;
+        hearthd::setup::serve(daemon.state.clone(), address).await?;
         if !hearthd::link::has_manager() {
             println!(
                 "To set up this Server, open port {} of this computer in a browser, or run `hearthd account link`.",
@@ -281,10 +280,7 @@ async fn serve(#[cfg(windows)] hidden: bool, setup: Option<std::net::SocketAddr>
         _ = daemon.state.quit.notified() => {}
     }
     daemon.shutdown().await;
-    if let Some(exe) = daemon.state.server_update.restart() {
-        hearthd::server_update::restart(&exe)?;
-    }
-    Ok(())
+    Ok(daemon.state.server_update.restart())
 }
 
 #[cfg(unix)]
@@ -499,16 +495,14 @@ fn summary(
         ));
     }
     if let Some(available) = &update.available {
-        let how = match update.package {
-            Package::Archive => "`hearthd update` installs it",
-            Package::Container => "pull the newer image",
-            Package::Window => "update in the Server window",
-            Package::Client => "Hearthscale installs it",
-        };
         lines.push((
             "Update",
             vec![span(
-                format!("{} is available: {how}", available.version),
+                format!(
+                    "{} is available. {}",
+                    available.version,
+                    update.package.how_to_update()
+                ),
                 Tone::Warn,
             )],
         ));
@@ -531,6 +525,7 @@ async fn update(check: bool) -> Result<()> {
     }
     post::<IgnoredAny>("/local/server-update/install", Value::Null).await?;
     println!("Updating to {}…", available.version);
+    let mut gone = None;
     loop {
         tokio::time::sleep(std::time::Duration::from_secs(1)).await;
         match get::<Shown>("/local/server-update").await {
@@ -538,7 +533,15 @@ async fn update(check: bool) -> Result<()> {
             Ok(Shown {
                 error: Some(error), ..
             }) => anyhow::bail!(error),
-            _ => {}
+            Ok(_) => gone = None,
+            Err(_) => {
+                let since = *gone.get_or_insert_with(std::time::Instant::now);
+                if since.elapsed() > std::time::Duration::from_secs(120) {
+                    anyhow::bail!(
+                        "The Server stopped for the update and did not start again. Start it with `hearthd run`."
+                    );
+                }
+            }
         }
     }
     println!(

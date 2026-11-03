@@ -15,6 +15,7 @@ import {
 } from '@hearthscale/ui';
 import { runtimeName } from '@hearthscale/contract';
 import { del, get, patch, post } from '../daemon.ts';
+import { host as windowHost } from '../host.ts';
 import {
   accelerationName,
   buildLabel,
@@ -361,31 +362,33 @@ export function RuntimePage({
                       </IconButton>
                     </span>
                   ))}
-                  <span className="hs-model-runtime-fork">
-                    <SettingsInput
-                      aria-label={`${name} fork repository`}
-                      placeholder="owner/name on GitHub"
-                      value={forkInput[kind] ?? ''}
-                      disabled={pending !== null}
-                      onChange={(event) =>
-                        setForkInput((previous) => ({ ...previous, [kind]: event.target.value }))
-                      }
-                    />
-                    <SettingsButton
-                      label={pending === `fork:${kind}` ? 'Reading…' : 'Add'}
-                      disabled={pending !== null || !(forkInput[kind] ?? '').trim()}
-                      onClick={() =>
-                        void run(`fork:${kind}`, async () => {
-                          const body = await post('/local/engines/forks', {
-                            engine: kind,
-                            repo: (forkInput[kind] ?? '').trim(),
-                          });
-                          setForkInput((previous) => ({ ...previous, [kind]: '' }));
-                          return body;
-                        })
-                      }
-                    />
-                  </span>
+                  {!windowHost().remote && (
+                    <span className="hs-model-runtime-fork">
+                      <SettingsInput
+                        aria-label={`${name} fork repository`}
+                        placeholder="owner/name on GitHub"
+                        value={forkInput[kind] ?? ''}
+                        disabled={pending !== null}
+                        onChange={(event) =>
+                          setForkInput((previous) => ({ ...previous, [kind]: event.target.value }))
+                        }
+                      />
+                      <SettingsButton
+                        label={pending === `fork:${kind}` ? 'Reading…' : 'Add'}
+                        disabled={pending !== null || !(forkInput[kind] ?? '').trim()}
+                        onClick={() =>
+                          void run(`fork:${kind}`, async () => {
+                            const body = await post('/local/engines/forks', {
+                              engine: kind,
+                              repo: (forkInput[kind] ?? '').trim(),
+                            });
+                            setForkInput((previous) => ({ ...previous, [kind]: '' }));
+                            return body;
+                          })
+                        }
+                      />
+                    </span>
+                  )}
                 </div>
               )
             }

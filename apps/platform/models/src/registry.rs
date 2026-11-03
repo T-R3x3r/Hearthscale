@@ -477,6 +477,7 @@ struct State {
     /// with whether a frame of another state said the download ended; an
     /// ended download shows once its card no longer states `downloading`.
     downloading: HashMap<String, bool>,
+    manages: Option<bool>,
 }
 
 /// What a window reads of one provider: its row without the time of its
@@ -1535,6 +1536,7 @@ impl Registry {
             recommended: HashMap::new(),
             cramped: HashMap::new(),
             downloading: HashMap::new(),
+            manages: None,
             record,
         };
         inner.states.insert(state.record.id.clone(), state);
@@ -3174,12 +3176,13 @@ impl Registry {
     }
 
     pub async fn managed(&self) -> Vec<ModelServer> {
-        let remote: Vec<(ModelServer, Option<Endpoint>, bool)> = self
+        let remote: Vec<(ModelServer, u64, Option<Endpoint>, bool)> = self
             .lock()
             .states
             .values()
             .filter(|s| s.record.kind == ProviderKind::Hearthd && s.record.remote.is_some())
             .map(|s| {
+                let ready = s.status == ProviderStatus::Ready;
                 (
                     ModelServer {
                         id: s.record.id.clone(),
@@ -3188,28 +3191,37 @@ impl Registry {
                         status: s.status,
                         message: s.away(),
                     },
-                    s.endpoint
-                        .clone()
-                        .filter(|_| s.status == ProviderStatus::Ready),
-                    s.record.account,
+                    s.serial,
+                    s.endpoint.clone().filter(|_| ready),
+                    s.manages.filter(|_| ready).unwrap_or(s.record.account),
                 )
             })
             .collect();
-        let probed = join_all(
-            remote
-                .into_iter()
-                .map(|(server, endpoint, account)| async move {
-                    let manages = match endpoint {
-                        Some(endpoint) => {
-                            send(&endpoint, Call::get("/local/manage").deadline(MANAGE_PROBE))
-                                .await
-                                .is_ok_and(|answer| answer.status == 204)
-                        }
-                        None => account,
-                    };
-                    manages.then_some(server)
-                }),
-        )
+        let probed = join_all(remote.into_iter().map(
+            |(server, serial, endpoint, known)| async move {
+                let Some(endpoint) = endpoint else {
+                    return known.then_some(server);
+                };
+                let answer = send(&endpoint, Call::get("/local/manage").deadline(MANAGE_PROBE))
+                    .await
+                    .ok()
+                    .and_then(|answer| match answer.status {
+                        200..300 => Some(true),
+                        401 | 403 | 404 => Some(false),
+                        _ => None,
+                    });
+                if let Some(manages) = answer
+                    && let Some(state) = self
+                        .lock()
+                        .states
+                        .get_mut(&server.id)
+                        .filter(|s| s.serial == serial)
+                {
+                    state.manages = Some(manages);
+                }
+                answer.unwrap_or(known).then_some(server)
+            },
+        ))
         .await;
         probed.into_iter().flatten().collect()
     }

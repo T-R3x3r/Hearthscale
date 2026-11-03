@@ -536,23 +536,27 @@ export class Daemon {
     });
   }
 
-  async serverResponse(server: string, path: string, request: Request): Promise<Response> {
-    const attachment = this.window?.attachment;
-    if (this.state.kind !== 'running' || !attachment) {
-      return new Response(null, { status: 503 });
-    }
-    const type = request.headers.get('content-type');
-    return platformFetch(
-      `${this.state.url}/models/servers/${encodeURIComponent(server)}/manage${path}`,
-      {
-        method: request.method,
-        headers: {
-          authorization: `Bearer ${attachment.token}`,
-          ...(type && { 'content-type': type }),
-        },
-        ...(request.body && { body: request.body, duplex: 'half' }),
-      } as RequestInit,
-    );
+  async serverResponse(
+    server: string,
+    path: string,
+    request: Request,
+    signal: AbortSignal,
+  ): Promise<Response> {
+    const body = request.body ? await request.blob() : null;
+    return this.authorized(
+      request.method,
+      `/models/servers/${encodeURIComponent(server)}/manage${path}`,
+      undefined,
+      signal,
+      body ? { body, mediaType: body.type, size: body.size } : undefined,
+    ).catch((e: unknown) => {
+      const failure =
+        e instanceof ClientError ? e : new ClientError('unavailable', String(e), 503, {});
+      return Response.json(
+        { error: failure.code, message: failure.message },
+        { status: failure.status },
+      );
+    });
   }
 
   /** Opens one streamed answer for a window and relays its bytes as IPC

@@ -71,7 +71,7 @@ Without a graphics card, the Server runs every model on the processor.
 
 ## Set it up {#setup}
 
-Open `http://<server>:7285` in a browser on any computer on the same network, where `<server>` is the address of the computer that runs Docker.
+Open `http://<server>:7285` in a browser on any computer on the same network. `<server>` is the address of the computer that runs Docker, such as `192.168.1.20`, or its local name, such as `nas.local`.
 
 :::figure{caption="The setup page of a Server named homelab."}
 ![The setup page: the Hearthscale mark, Set up homelab, the Link to your account button, and the Server's endpoint id below it.](/docs/images/server-setup-light.jpg)
@@ -79,7 +79,7 @@ Open `http://<server>:7285` in a browser on any computer on the same network, wh
 
 Choose **Link to your account**, then sign in and approve the Server in the tab that opens. Every computer on your account can then use and manage it.
 
-To use the Server without an account, open **Settings → Providers → Add a computer** in Hearthscale, enter the endpoint id the page shows, and choose **Add by endpoint id**. The page then asks to allow your computer. Choose **Allow**.
+To use the Server without an account, open **Settings → Providers → Add a computer** in Hearthscale, enter the endpoint id the page shows, and choose **Add by endpoint id**. Your computer then shows on the page. Choose **Allow** beside it.
 
 Once the Server is set up, the page only shows its state. Until then, anyone on your network who opens the page can set it up, so set it up right after you start it.
 
@@ -96,12 +96,30 @@ docker exec hearthscale hearthd status
 
 ## Update it {#update}
 
-When a newer version is out, the Server's window shows **Update** at the bottom left. Pull the newer image and start the container again:
+When a newer version is out, the Server's window shows **Update** at the bottom left. Pull the newer image and start the container again.
+
+::::tabs
+:::tab{title="Compose"}
+In the folder with `compose.yaml`:
 
 ```sh
 docker compose pull
 docker compose up -d
 ```
+
+:::
+:::tab{title="docker run"}
+Remove the container, then run the same command as before:
+
+```sh
+docker pull hearthscale/server
+docker stop hearthscale
+docker rm hearthscale
+docker run -d --name hearthscale --hostname homelab --restart unless-stopped -p 7285:7285 -v hearthscale:/data hearthscale/server
+```
+
+:::
+::::
 
 Your models and settings stay in the volume.
 

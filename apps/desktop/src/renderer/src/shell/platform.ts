@@ -334,13 +334,16 @@ export function usePlatform() {
     .join(',');
   useEffect(() => {
     let live = true;
+    const keep = (servers: ModelServer[]) => {
+      if (!live) return;
+      setManaged(servers);
+      window.hearthscale.keepRemoteServers(servers.map(({ id, name }) => ({ id, name })));
+    };
     const read = () =>
       void client.models
         .managed()
-        .then((servers) => {
-          if (live) setManaged(servers);
-        })
-        .catch(() => {});
+        .then(keep)
+        .catch(() => keep([]));
     read();
     const timer = setInterval(read, 60_000);
     return () => {

@@ -560,12 +560,15 @@ fn forget(state: &SharedState, token: &str) {
     close_unallowed(state);
 }
 
-pub fn manages(state: &SharedState, peer: &str) -> bool {
+pub fn manages_by_account(state: &SharedState, peer: &str) -> bool {
     state
         .account
         .device(peer)
         .is_some_and(|device| device.kind == "platform")
-        || crate::grants::managers().iter().any(|id| id == peer)
+}
+
+pub fn manages(state: &SharedState, peer: &str) -> bool {
+    manages_by_account(state, peer) || crate::grants::managers().iter().any(|id| id == peer)
 }
 
 /// Reads no network.

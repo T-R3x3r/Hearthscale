@@ -70,6 +70,9 @@ decision or on a step outside the repository.
 - **Stems on audio.cpp's CPU build.** HTDemucs separating a three-minute
   song did not end within six minutes on the CPU build, against ten seconds
   on Vulkan.
+- **Staged releases of the Server image.** The release moves the image's
+  `latest` tag at once, so a container that pulls takes a staged release
+  whatever its share; `rollout.mjs` moves no registry tag.
 
 ## Other platforms
 

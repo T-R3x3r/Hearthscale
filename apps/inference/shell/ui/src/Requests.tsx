@@ -20,7 +20,7 @@ function useAnswer(onChanged: () => void) {
     setPending(knock.endpointId);
     setFailure(null);
     try {
-      await post(`/local/knocks/${knock.endpointId}`, { approve });
+      await post(`/local/knocks/${knock.endpointId}`, { approve, manage: false });
       onChanged();
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error));

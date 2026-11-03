@@ -234,7 +234,13 @@ jobs:
           esac
           ls -l upload/cli
 
-      - name: The headless Server archive's signature
+      # Pinned to the version the packaging was written against: the CLI
+      # finds the shell crate's configuration by its own lookup rules.
+      - name: The Hearthscale Server bundle
+        working-directory: apps/inference/shell
+        run: pnpm dlx @tauri-apps/cli@2.11.4 build
+
+      - name: The Server updates' signatures
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -245,15 +251,10 @@ jobs:
             pnpm dlx @tauri-apps/cli@2.11.4 signer sign "$archive"
             mv "$archive.sig" upload/signatures/
           done
-
-      # Pinned to the version the packaging was written against: the CLI
-      # finds the shell crate's configuration by its own lookup rules.
-      - name: The Hearthscale Server bundle
-        working-directory: apps/inference/shell
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: pnpm dlx @tauri-apps/cli@2.11.4 build
+          for bundle in apps/inference/target/release/bundle/*/*.exe apps/inference/target/release/bundle/*/*.AppImage; do
+            [ -f "$bundle" ] || continue
+            pnpm dlx @tauri-apps/cli@2.11.4 signer sign "$bundle"
+          done
 
       # The client carries the platform, the native helper and the Server
       # bundle, so the staging
@@ -352,10 +353,11 @@ jobs:
         if: runner.os == 'Linux'
         run: cp apps/desktop/linux/hearthscale.apparmor upload/client/
 
-      # This artifact carries one leg's output to the `release` job and has no
-      # reader after it. That job deletes it; the retention is what clears it
-      # when the job never runs, as on a failed leg. Artifact storage on a
-      # private repository is metered, and the two legs weigh over a gigabyte.
+      # This artifact carries one leg's output to the `release` and `image`
+      # jobs. The `artifacts` job deletes it after them; the retention is what
+      # clears it when they never finish, as on a failed leg. Artifact
+      # storage on a private repository is metered, and the two legs weigh
+      # over a gigabyte.
       - uses: actions/upload-artifact@v4
         with:
           name: assets-${{ runner.os }}
@@ -366,9 +368,6 @@ jobs:
   release:
     needs: [preflight, build]
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: write
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -410,18 +409,31 @@ jobs:
           cp "$server_exe" "release/Hearthscale-Server-$VERSION-x64.exe"
           cp "$server_appimage" release/Hearthscale-Server-x86_64.AppImage
 
+          signature() {
+            local file
+            file=$(one "$1" "$2") || exit 1
+            if [ ! -s "$file" ]; then
+              echo "::error::$file is empty" >&2
+              exit 1
+            fi
+            cat "$file"
+          }
+          window_exe_sig=$(signature artifacts/assets-Windows/server '*.exe.sig')
+          window_appimage_sig=$(signature artifacts/assets-Linux/server '*.AppImage.sig')
+          archive_zip_sig=$(signature artifacts/assets-Windows/signatures 'hearthd-windows-x64.zip.sig')
+          archive_tar_sig=$(signature artifacts/assets-Linux/signatures 'hearthd-linux-x64.tar.gz.sig')
           download="https://github.com/T-R3x3r/hearthscale-releases/releases/download/$TAG"
           jq -n \
             --arg version "$VERSION" \
             --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --arg window_exe "$download/Hearthscale-Server-$VERSION-x64.exe" \
-            --arg window_exe_sig "$(cat "$(one artifacts/assets-Windows/server '*.exe.sig')")" \
+            --arg window_exe_sig "$window_exe_sig" \
             --arg window_appimage "$download/Hearthscale-Server-x86_64.AppImage" \
-            --arg window_appimage_sig "$(cat "$(one artifacts/assets-Linux/server '*.AppImage.sig')")" \
+            --arg window_appimage_sig "$window_appimage_sig" \
             --arg archive_zip "$download/hearthd-windows-x64.zip" \
-            --arg archive_zip_sig "$(cat artifacts/assets-Windows/signatures/hearthd-windows-x64.zip.sig)" \
+            --arg archive_zip_sig "$archive_zip_sig" \
             --arg archive_tar "$download/hearthd-linux-x64.tar.gz" \
-            --arg archive_tar_sig "$(cat artifacts/assets-Linux/signatures/hearthd-linux-x64.tar.gz.sig)" \
+            --arg archive_tar_sig "$archive_tar_sig" \
             '{version: $version, notes: "Hearthscale \($version)", pub_date: $date, platforms: {
               "windows-x86_64": {url: $window_exe, signature: $window_exe_sig},
               "linux-x86_64": {url: $window_appimage, signature: $window_appimage_sig},
@@ -481,23 +493,6 @@ jobs:
           files: release/*
           fail_on_unmatched_files: true
 
-      # Every asset now stands on the feed repository's release page, so these
-      # artifacts hold nothing the release does not, and the metered storage
-      # comes back at once rather than after the retention period. It is the
-      # last step because it destroys this job's own input: a `release` job
-      # that has reached here cannot be re-run alone.
-      - name: Drop the build artifacts this release consumed
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
-            --paginate -q '.artifacts[].id' |
-          while read -r id; do
-            echo "deleting artifact $id"
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" --silent
-          done
-
   image:
     needs: [preflight, release]
     runs-on: ubuntu-latest
@@ -509,17 +504,16 @@ jobs:
         with:
           sparse-checkout: apps/inference/docker
 
-      - name: The headless Server archive the release published
-        env:
-          TAG: ${{ needs.preflight.outputs.tag }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: assets-Linux
+          path: artifacts
+
+      - name: The image context, from this run's headless Server archive
         run: |
           set -euo pipefail
-          feed="https://github.com/T-R3x3r/hearthscale-releases/releases/download/$TAG"
-          curl -fsSL "$feed/hearthd-linux-x64.tar.gz" -o hearthd-linux-x64.tar.gz
-          curl -fsSL "$feed/SHA256SUMS" -o SHA256SUMS
-          grep ' hearthd-linux-x64.tar.gz$' SHA256SUMS | sha256sum -c -
           mkdir -p context
-          tar -xzf hearthd-linux-x64.tar.gz -C context
+          tar -xzf artifacts/cli/hearthd-linux-x64.tar.gz -C context
 
       - name: The image's tags
         id: tags
@@ -561,3 +555,26 @@ jobs:
             org.opencontainers.image.url=https://hearthscale.com
             org.opencontainers.image.source=https://github.com/T-R3x3r/hearthscale-releases
             org.opencontainers.image.version=${{ needs.preflight.outputs.version }}
+
+  # Every asset now stands on the feed repository's release page and in the
+  # image, so the build artifacts hold nothing more, and the metered storage
+  # comes back at once rather than after the retention period. It runs last
+  # because it destroys the input of `release` and `image`: neither can be
+  # re-run alone after it.
+  artifacts:
+    needs: [release, image]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Drop the build artifacts this release consumed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" \
+            --paginate -q '.artifacts[].id' |
+          while read -r id; do
+            echo "deleting artifact $id"
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" --silent
+          done

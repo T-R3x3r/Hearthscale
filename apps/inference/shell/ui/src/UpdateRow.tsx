@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   CodeBlock,
   DownloadGlyph,
+  GoGlyph,
   Modal,
   percentWords,
   SettingsButton,
@@ -54,9 +55,20 @@ export function UpdateRow({ update, onChanged }: { update: ServerUpdate; onChang
       )}
       {pulling && (
         <Modal title={`Update to ${available.version}`} onClose={() => setPulling(false)}>
-          <p className="hs-settings-note">Pull the newer image, then start the container again.</p>
+          <p className="hs-settings-note">Pull the newer image and start the container again.</p>
           <CodeBlock code={'docker compose pull\ndocker compose up -d'} language="sh" />
-          <div className="hs-model-settings-footer" data-single>
+          <div className="hs-model-settings-footer">
+            <SettingsButton
+              label="Open the guide"
+              trailingIcon={<GoGlyph size={13} />}
+              onClick={() =>
+                void host()
+                  .openExternal('https://hearthscale.com/docs/cli/start/docker#update')
+                  .catch((error: unknown) =>
+                    setFailure(error instanceof Error ? error.message : String(error)),
+                  )
+              }
+            />
             <SettingsButton onClick={() => setPulling(false)}>Close</SettingsButton>
           </div>
         </Modal>

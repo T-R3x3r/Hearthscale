@@ -2,8 +2,13 @@ use anyhow::Result;
 
 mod cli;
 
-#[tokio::main]
-async fn main() -> Result<()> {
+fn main() -> Result<()> {
     hearthd::paths::ensure_dirs()?;
-    cli::run().await
+    let runtime = tokio::runtime::Runtime::new()?;
+    let restart = runtime.block_on(cli::run())?;
+    drop(runtime);
+    match restart {
+        Some(exe) => hearthd::server_update::restart(&exe),
+        None => Ok(()),
+    }
 }

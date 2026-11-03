@@ -22,7 +22,6 @@ use contract::harness::CompletionOptions;
 use contract::models::{
     CHAT, CardState, CompletionDelta, CompletionStop, HubSearch, ModelCard, Priority,
 };
-use contract::principal::PrincipalRef;
 use contract::schema::True;
 use contract::surface::ErrorCode;
 use futures_util::StreamExt;
@@ -371,7 +370,8 @@ async fn servers(State(models): State<Shared>) -> Response {
 }
 
 fn window_only(caller: &Caller) -> Option<Response> {
-    let window = caller.view.is_none() && matches!(caller.principal, PrincipalRef::Surface { .. });
+    let window =
+        caller.view.is_none() && caller.attachment.commands && caller.attachment.peer.is_none();
     (!window).then(|| refused(ErrorCode::Scope, "only the window manages a Server"))
 }
 
@@ -385,7 +385,6 @@ async fn managed(State(models): State<Shared>, Extension(caller): Extension<Call
 #[derive(Deserialize)]
 struct ManagePath {
     server: String,
-    path: String,
 }
 
 async fn manage(
@@ -404,9 +403,12 @@ async fn manage(
         Ok(endpoint) => endpoint,
         Err(words) => return refused(ErrorCode::Unavailable, words),
     };
+    let Some(rest) = uri.path().splitn(5, '/').nth(4) else {
+        return refused(ErrorCode::Invalid, "the path names no route of the Server");
+    };
     let path = match uri.query() {
-        Some(query) => format!("/{}?{query}", named.path),
-        None => format!("/{}", named.path),
+        Some(query) => format!("/{rest}?{query}"),
+        None => format!("/{rest}"),
     };
     let media_type = headers
         .get(header::CONTENT_TYPE)

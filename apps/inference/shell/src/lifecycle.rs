@@ -162,10 +162,18 @@ impl Lifecycle {
         self.request(&[Phase::Running], Phase::Stopping, Command::Stop)
     }
 
-    pub async fn stopped(&self) {
+    pub async fn stopped(&self) -> Result<(), String> {
         let _ = self.stop();
-        while !matches!(self.snapshot().phase, Phase::Stopped | Phase::Failed) {
-            tokio::time::sleep(Duration::from_millis(100)).await;
+        loop {
+            match self.snapshot().phase {
+                Phase::Stopped | Phase::Failed => return Ok(()),
+                Phase::Starting => {
+                    return Err("The Server is starting. Update it once it runs.".into())
+                }
+                Phase::Running | Phase::Stopping => {
+                    tokio::time::sleep(Duration::from_millis(100)).await
+                }
+            }
         }
     }
 

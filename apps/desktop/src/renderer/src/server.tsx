@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Dashboard } from '@hearthscale/inference-ui/dashboard';
-import { setHost, type Appearance } from '@hearthscale/inference-ui/host';
+import { setHost } from '@hearthscale/inference-ui/host';
 
 const query = new URLSearchParams(location.search);
 const server = query.get('server') ?? '';
@@ -25,7 +25,7 @@ setHost({
   pickModelsFolder: ownComputer,
   openExternal: (url) => frame.openExternal(url),
   installUpdate: ownComputer,
-  appearance: () => frame.appearance() as Promise<Appearance>,
+  appearance: () => frame.appearance(),
   window: {
     isMaximized: () => frame.isMaximized(),
     onResized: (fn) => Promise.resolve(frame.onResized(fn)),

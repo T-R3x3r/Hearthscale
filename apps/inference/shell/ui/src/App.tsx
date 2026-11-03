@@ -413,7 +413,7 @@ export function App() {
             ))}
           </div>
           <div className="hs-server-nav-footer">
-            {serverUpdate && !stopped && (
+            {serverUpdate && (!stopped || serverUpdate.package === 'window') && (
               <UpdateRow update={serverUpdate} onChanged={() => void refresh()} />
             )}
             {!windowHost().remote && (
