@@ -99,9 +99,9 @@ pub fn kill(pid: u32) {
 /// Ends a spawned engine child and the process group it leads.
 #[cfg(unix)]
 pub fn kill(pid: u32) {
-    let _ = std::process::Command::new("kill")
-        .args(["-9", &format!("-{pid}")])
-        .output();
+    if let Some(group) = rustix::process::Pid::from_raw(pid as i32) {
+        let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+    }
 }
 
 /// Prepares an engine spawn. Windows binds the child to the job object
