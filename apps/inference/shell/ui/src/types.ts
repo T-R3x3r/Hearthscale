@@ -210,6 +210,10 @@ export interface SurfaceRow {
   /** The labels of the models it asked for that are resident now. */
   models: string[];
   manages: boolean;
+  /** How this window can change `manages`: either way, only off, or not at
+   *  all because a Server in a container keeps it (`account`, `only`).
+   *  With none, the row shows no switch. */
+  switch?: 'any' | 'off' | 'account' | 'only' | null;
 }
 
 export interface ServerUpdate {

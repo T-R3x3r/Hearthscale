@@ -119,7 +119,7 @@ Your computer now appears on the setup page. Choose **Allow** next to it. Within
 :::
 ::::
 
-This computer can now use and manage the Server. To add another computer, add the Server there the same way, then allow that computer on the **API & access** page of the Server window. See [See and revoke access](/docs/server/sharing/access).
+This computer can now use and manage the Server. To add another computer, add the Server there the same way, then allow that computer on the **API & access** page of the Server window. To let it manage the Server too, turn on **Can manage** under it. See [See and revoke access](/docs/server/sharing/access).
 
 ## Open the Server in Hearthscale {#open}
 
@@ -152,6 +152,16 @@ To use `hearthd` directly, run it inside the container:
 ```sh
 docker exec -it hearthscale hearthd             # the dashboard
 docker exec hearthscale hearthd status
+```
+
+Hearthscale on your account can always manage the Server. Without an account, the Server always keeps one computer that can manage it. See [A Server in Docker](/docs/server/sharing/manage#docker).
+
+If you lose the only computer that manages the Server, let another computer manage it from inside the container. If that computer can't use the Server yet, add the Server there first.
+
+```sh
+docker exec -it hearthscale hearthd access allow --manage    # a computer that asks
+docker exec -it hearthscale hearthd access manage            # a computer you allowed
+docker exec -it hearthscale hearthd access revoke            # then remove the lost one
 ```
 
 ## Update the Server {#update}

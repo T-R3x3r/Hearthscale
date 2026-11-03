@@ -1,6 +1,7 @@
 //! Standing grants: the endpoint ids allowed to dial this device over
 //! iroh. Loopback needs no grant — same machine, same user. The grants
-//! that may also manage this Server are kept in `managers.json`.
+//! that may also manage this Server are kept in `managers.json`, and the
+//! computers on the account that may not in `stopped-managers.json`.
 
 use std::str::FromStr;
 use std::sync::Mutex;
@@ -56,21 +57,31 @@ pub fn managers() -> Vec<String> {
         .collect()
 }
 
-pub fn set_manages(id: &str, manages: bool) -> Result<()> {
+pub fn stopped() -> Vec<String> {
+    read(&paths::stopped_managers_file())
+}
+
+pub fn set_manages(id: &str, manages: bool, on_account: bool) -> Result<()> {
     let _file = FILE.lock().unwrap_or_else(|e| e.into_inner());
-    if !list().iter().any(|g| g == id) {
+    let granted = list().iter().any(|g| g == id);
+    if !granted && !on_account {
         return Err(crate::fail::fail(
             "invalid_request",
-            "only a computer this Server allowed can manage it",
+            "only a computer on the account or one this Server allowed can manage it",
         ));
     }
     let mut managers: Vec<String> = read(&paths::managers_file())
         .into_iter()
         .filter(|m| m != id)
         .collect();
-    if manages {
+    if manages && granted {
         managers.push(id.to_string());
     }
     crate::atomic::write_json(&paths::managers_file(), &managers)?;
+    let mut stopped: Vec<String> = stopped().into_iter().filter(|s| s != id).collect();
+    if !manages && on_account {
+        stopped.push(id.to_string());
+    }
+    crate::atomic::write_json(&paths::stopped_managers_file(), &stopped)?;
     Ok(())
 }

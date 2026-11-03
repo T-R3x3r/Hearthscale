@@ -230,7 +230,7 @@ impl App {
 
     pub fn computers(&self) -> Vec<Computer> {
         let snapshot = &self.snapshot;
-        access::computers(&snapshot.peers, &snapshot.grants, &snapshot.knocks)
+        access::computers(&snapshot.peers, &snapshot.surfaces, &snapshot.knocks)
     }
 
     /// How many requests and computers wait for an answer from this one.
@@ -948,7 +948,7 @@ fn computer_actions(computer: &Computer) -> Vec<Action> {
             }),
         });
     }
-    if computer.allowed {
+    if computer.switchable() {
         let id = computer.id.clone();
         let on = !computer.manages;
         actions.push(Action {
@@ -956,6 +956,8 @@ fn computer_actions(computer: &Computer) -> Vec<Action> {
             label: if on { "Let manage" } else { "Stop managing" },
             step: run("Changing…", async move { access::manage(&id, on).await }),
         });
+    }
+    if computer.revocable() {
         let id = computer.id.clone();
         actions.push(Action {
             key: 'v',

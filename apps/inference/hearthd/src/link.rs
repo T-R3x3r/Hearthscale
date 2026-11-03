@@ -267,6 +267,23 @@ impl Account {
         (*kept_hash == hash).then(|| directory.clone())
     }
 
+    /// Hearthscale on each computer of the account but this Server's own.
+    pub fn computers(&self) -> Vec<DirectoryDevice> {
+        let Some(directory) = self.current() else {
+            return Vec::new();
+        };
+        let own = directory
+            .devices
+            .iter()
+            .find(|device| device.is_self)
+            .and_then(|device| device.partner.clone());
+        directory
+            .devices
+            .into_iter()
+            .filter(|device| device.kind == "platform" && Some(&device.endpoint_id) != own.as_ref())
+            .collect()
+    }
+
     fn lists(&self, endpoint_id: &str) -> bool {
         self.device(endpoint_id).is_some()
     }
@@ -560,15 +577,14 @@ fn forget(state: &SharedState, token: &str) {
     close_unallowed(state);
 }
 
-pub fn manages_by_account(state: &SharedState, peer: &str) -> bool {
-    state
+pub fn manages(state: &SharedState, peer: &str) -> bool {
+    let by_account = state
         .account
         .device(peer)
         .is_some_and(|device| device.kind == "platform")
-}
-
-pub fn manages(state: &SharedState, peer: &str) -> bool {
-    manages_by_account(state, peer) || crate::grants::managers().iter().any(|id| id == peer)
+        && (state.server_update.in_container()
+            || !crate::grants::stopped().iter().any(|id| id == peer));
+    by_account || crate::grants::managers().iter().any(|id| id == peer)
 }
 
 /// Reads no network.

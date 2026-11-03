@@ -27,7 +27,7 @@ pub struct Snapshot {
     pub runtimes: Runtimes,
     pub plans: Plans,
     pub knocks: Vec<Knock>,
-    pub grants: Vec<hearthd::server::Grant>,
+    pub surfaces: Vec<hearthd::server::SurfaceRow>,
     pub peers: Vec<Connection>,
     pub account: Account,
     pub token: TokenHeld,
@@ -105,13 +105,13 @@ async fn follow(path: &str, changed: &Notify) {
 
 async fn read(cursor: &mut u64) -> Result<Snapshot> {
     let logs_after = format!("/local/logs?after={cursor}");
-    let (host, models, runtimes, plans, knocks, grants, peers, account, token, update, logs) = tokio::try_join!(
+    let (host, models, runtimes, plans, knocks, surfaces, peers, account, token, update, logs) = tokio::try_join!(
         get("/local/host"),
         get("/control/models"),
         get("/local/engines"),
         get("/local/plans"),
         get("/local/knocks"),
-        get("/local/grants"),
+        get("/local/surfaces"),
         get("/local/peers"),
         get("/local/account"),
         get("/local/hf-token"),
@@ -125,7 +125,7 @@ async fn read(cursor: &mut u64) -> Result<Snapshot> {
         runtimes,
         plans,
         knocks,
-        grants,
+        surfaces,
         peers,
         account,
         token,

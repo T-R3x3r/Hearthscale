@@ -206,11 +206,7 @@ pub fn manage_router(state: SharedState) -> Router {
         .route("/local/knocks", get(local_knocks))
         .route("/local/knocks/{endpoint_id}", post(local_knock_answer))
         .route("/local/events", get(local_events))
-        .route("/local/grants", get(local_grants))
-        .route(
-            "/local/grants/{endpoint_id}/manage",
-            put(local_grant_manage),
-        )
+        .route("/local/grants/{endpoint_id}/manage", put(local_manager))
         .route("/local/revoke", post(local_revoke))
         .route("/local/manage", get(local_manage))
         .route("/local/server-update", get(local_server_update))
@@ -2646,8 +2642,68 @@ async fn local_hf_token(
     }
 }
 
+/// Who may let a computer manage this Server: its own computer, or any
+/// manager of a Server in a container, which has no person at it.
+fn lets_manage(state: &SharedState, peer: &Option<axum::Extension<Peer>>) -> bool {
+    peer.is_none() || state.server_update.in_container()
+}
+
+/// How the asker can change a computer's management.
+#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Switch {
+    Any,
+    /// Only the Server's own computer switches it on.
+    Off,
+    /// Hearthscale on the account of a Server in a container always
+    /// manages it.
+    Account,
+    /// A Server in a container with no account keeps the one computer
+    /// that manages it.
+    Only,
+}
+
+impl Switch {
+    pub fn changes(self) -> bool {
+        matches!(self, Switch::Any | Switch::Off)
+    }
+}
+
+fn kept(state: &SharedState, id: &str, on_account: bool) -> Option<Switch> {
+    if !state.server_update.in_container() {
+        None
+    } else if on_account {
+        Some(Switch::Account)
+    } else {
+        (crate::link::stored_token().is_none() && crate::grants::managers() == [id])
+            .then_some(Switch::Only)
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SurfaceRow {
+    pub kind: String,
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub connected: bool,
+    pub since: Option<u64>,
+    pub models: Vec<String>,
+    pub manages: bool,
+    pub switch: Option<Switch>,
+}
+
 /// A grant that asked for nothing still has a row: its revoke sits on it.
-async fn local_surfaces(State(state): State<SharedState>) -> Response {
+async fn local_surfaces(
+    State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
+) -> Response {
+    let free = if lets_manage(&state, &peer) {
+        Switch::Any
+    } else {
+        Switch::Off
+    };
     let resident = state.resident_ids().await;
     let models = state.models();
     let connected: HashMap<String, u64> = state
@@ -2674,43 +2730,52 @@ async fn local_surfaces(State(state): State<SharedState>) -> Response {
             })
             .unwrap_or_default()
     };
-    let mut rows: Vec<serde_json::Value> = Vec::new();
+    let mut rows: Vec<SurfaceRow> = Vec::new();
     if let Some(platform) = surfaces.get("loopback") {
-        rows.push(json!({
-            "kind": platform.kind,
-            "id": "loopback",
-            "connected": true,
-            "since": platform.since,
-            "models": holding("loopback"),
-            "manages": true,
-        }));
+        rows.push(SurfaceRow {
+            kind: platform.kind.to_owned(),
+            id: "loopback".to_owned(),
+            name: None,
+            connected: true,
+            since: Some(platform.since),
+            models: holding("loopback"),
+            manages: true,
+            switch: None,
+        });
     }
     let grants = crate::grants::list();
+    let account = state.account.computers();
     for id in &grants {
-        rows.push(json!({
-            "kind": "peer",
-            "id": id,
-            "connected": connected.contains_key(id),
-            "since": connected.get(id).copied().or(surfaces.get(id).map(|s| s.since)),
-            "models": holding(id),
-            "manages": crate::link::manages(&state, id),
-        }));
+        let on_account = account.iter().any(|device| device.endpoint_id == *id);
+        rows.push(SurfaceRow {
+            kind: "peer".to_owned(),
+            id: id.clone(),
+            name: None,
+            connected: connected.contains_key(id),
+            since: connected
+                .get(id)
+                .copied()
+                .or(surfaces.get(id).map(|s| s.since)),
+            models: holding(id),
+            manages: crate::link::manages(&state, id),
+            switch: Some(kept(&state, id, on_account).unwrap_or(free)),
+        });
     }
-    for (id, since) in &connected {
-        if grants.contains(id) {
+    for device in account {
+        let id = device.endpoint_id;
+        if grants.contains(&id) {
             continue;
         }
-        if let Some(device) = state.account.device(id) {
-            rows.push(json!({
-                "kind": "account",
-                "id": id,
-                "name": device.name,
-                "connected": true,
-                "since": since,
-                "models": holding(id),
-                "manages": crate::link::manages_by_account(&state, id),
-            }));
-        }
+        rows.push(SurfaceRow {
+            kind: "account".to_owned(),
+            name: Some(device.name),
+            connected: connected.contains_key(&id),
+            since: connected.get(&id).copied(),
+            models: holding(&id),
+            manages: crate::link::manages(&state, &id),
+            switch: Some(kept(&state, &id, true).unwrap_or(free)),
+            id,
+        });
     }
     Json(rows).into_response()
 }
@@ -2729,9 +2794,13 @@ struct KnockAnswer {
 /// refusal is recorded; either way the frame tells every surface.
 async fn local_knock_answer(
     State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
     axum::extract::Path(endpoint_id): axum::extract::Path<String>,
     Json(answer): Json<KnockAnswer>,
 ) -> Response {
+    if answer.manage && !lets_manage(&state, &peer) {
+        return error(StatusCode::FORBIDDEN, fail("not_approved", LET_MANAGE_HERE));
+    }
     match crate::knocks::answer(&endpoint_id, answer.approve, answer.manage) {
         Ok(knock) => {
             state.events.local(LocalEvent::KnocksChanged);
@@ -2795,24 +2864,6 @@ async fn local_appearance() -> Response {
     Json(json!({ "scheme": scheme, "light": light, "dark": dark })).into_response()
 }
 
-#[derive(Clone, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Grant {
-    pub id: String,
-    pub manages: bool,
-}
-
-async fn local_grants(State(state): State<SharedState>) -> Response {
-    let grants: Vec<Grant> = crate::grants::list()
-        .into_iter()
-        .map(|id| Grant {
-            manages: crate::link::manages(&state, &id),
-            id,
-        })
-        .collect();
-    Json(grants).into_response()
-}
-
 #[derive(serde::Deserialize)]
 struct GrantRef {
     id: String,
@@ -2823,21 +2874,40 @@ struct Manages {
     manage: bool,
 }
 
-async fn local_grant_manage(
+const LET_MANAGE_HERE: &str = "Only the Server's own computer can let a computer manage it.";
+const KEPT_ACCOUNT: &str =
+    "Hearthscale on the Server's account always manages a Server in a container.";
+const KEPT_ONLY: &str =
+    "A Server in a container with no account keeps the one computer that manages it.";
+
+/// Held across each check of who keeps managing and the change it allows.
+static MANAGERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+async fn local_manager(
     State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
     axum::extract::Path(endpoint_id): axum::extract::Path<String>,
     Json(body): Json<Manages>,
 ) -> Response {
-    if !body.manage && crate::link::manages_by_account(&state, &endpoint_id) {
-        return error(
-            StatusCode::CONFLICT,
-            fail(
-                "invalid_request",
-                "This computer is on the Server's account, so it manages the Server.",
-            ),
-        );
+    let on_account = state
+        .account
+        .computers()
+        .iter()
+        .any(|device| device.endpoint_id == endpoint_id);
+    let _turn = MANAGERS.lock().unwrap_or_else(|e| e.into_inner());
+    let kept = kept(&state, &endpoint_id, on_account).filter(|_| !body.manage);
+    if let Some(kept) = kept {
+        let words = if kept == Switch::Account {
+            KEPT_ACCOUNT
+        } else {
+            KEPT_ONLY
+        };
+        return error(StatusCode::CONFLICT, fail("invalid_request", words));
     }
-    match crate::grants::set_manages(&endpoint_id, body.manage) {
+    if body.manage && !lets_manage(&state, &peer) {
+        return error(StatusCode::FORBIDDEN, fail("not_approved", LET_MANAGE_HERE));
+    }
+    match crate::grants::set_manages(&endpoint_id, body.manage, on_account) {
         Ok(()) => {
             state.events.local(LocalEvent::GrantsChanged);
             StatusCode::NO_CONTENT.into_response()
@@ -2848,6 +2918,10 @@ async fn local_grant_manage(
 
 /// Revokes a grant and ends the peer's connection with it.
 async fn local_revoke(State(state): State<SharedState>, Json(g): Json<GrantRef>) -> Response {
+    let _turn = MANAGERS.lock().unwrap_or_else(|e| e.into_inner());
+    if kept(&state, &g.id, false) == Some(Switch::Only) {
+        return error(StatusCode::CONFLICT, fail("invalid_request", KEPT_ONLY));
+    }
     match crate::grants::remove(&g.id) {
         Ok(()) => {
             state.drop_peer(&g.id);

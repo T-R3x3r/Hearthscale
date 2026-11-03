@@ -16,7 +16,7 @@ hearthd access revoke        # take an allowance back
 
 Revoking also ends the computer's connection.
 
-While a computer on your account is connected, it shows **connected** with "on the account". It has no allowance, so you can't revoke it. To stop it, sign it out, or run `hearthd account unlink` on this computer. See [Account and token](/docs/cli/use/account).
+A computer on your account shows "on the account". It has no allowance, so you can't revoke it. To stop it, sign it out, or run `hearthd account unlink` on this computer. See [Account and token](/docs/cli/use/account).
 
 To name a computer instead of picking it, give the first characters of its id, as `hearthd access` prints it. `access allow` also takes the whole endpoint id of a computer that has not dialled yet, so you can allow it before it asks.
 
@@ -27,12 +27,14 @@ To name a computer instead of picking it, give the first characters of its id, a
 ## Let a computer manage this Server {#manage}
 
 ```sh
-hearthd access manage             # pick an allowed computer
-hearthd access manage --off       # stop it managing
+hearthd access manage             # pick a computer to let manage
+hearthd access manage --off       # pick a computer to stop
 hearthd access allow --manage     # allow a computer that asked, and let it manage
 ```
 
-A computer that manages this Server can open the Server window in Hearthscale. See [Manage from another computer](/docs/server/sharing/manage). `hearthd access` shows **manages** next to it. Hearthscale on the Server's account can always manage the Server.
+A computer that manages this Server can open the Server window in Hearthscale. See [Manage from another computer](/docs/server/sharing/manage). `hearthd access` shows **manages** next to it. Computers on the Server's account manage it until you stop them.
+
+Only this computer can let a computer manage the Server, so `manage` is how you turn it back on. A Server in Docker [works a little differently](/docs/server/sharing/manage#docker).
 
 ## Answer install requests {#requests}
 

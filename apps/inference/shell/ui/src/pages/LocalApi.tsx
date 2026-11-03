@@ -130,7 +130,7 @@ export function LocalApiPage({
         />
         <InfoRow
           title="Authenticated access"
-          sub="Loopback clients use the access token. Remote devices connect over encrypted iroh connections when they are on this account or hold a standing grant. Hearthscale on this account and computers allowed to manage reach the management routes too."
+          sub="Loopback clients use the access token. Remote devices connect over encrypted iroh connections when they are on this account or hold a standing grant. Computers that can manage this Server reach the management routes too."
           value={null}
         />
       </SettingsCard>

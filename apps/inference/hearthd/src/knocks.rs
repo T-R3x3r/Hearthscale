@@ -123,7 +123,7 @@ pub fn answer(endpoint_id: &str, approve: bool, manage: bool) -> Result<Knock> {
     if approve {
         crate::grants::add(endpoint_id)?;
         if manage {
-            crate::grants::set_manages(endpoint_id, true)?;
+            crate::grants::set_manages(endpoint_id, true, false)?;
         }
     }
     let knock = change(endpoint_id, |knock, _| {

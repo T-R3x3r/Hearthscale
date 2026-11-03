@@ -16,6 +16,11 @@ import { host as windowHost } from '../host.ts';
 import { RequestList } from '../Requests.tsx';
 import type { Host, Knock, SurfaceRow } from '../types.ts';
 
+const KEPT = {
+  account: 'Hearthscale on your account always manages a Server in a container.',
+  only: 'A Server in a container always keeps one computer that can manage it.',
+};
+
 export function SurfacesPage({
   first,
   host,
@@ -40,6 +45,29 @@ export function SurfacesPage({
     s.since ? ` since ${new Date(s.since * 1000).toLocaleTimeString()}` : '';
   const holding = (s: SurfaceRow) =>
     s.models.length > 0 ? `holding ${s.models.join(', ')}` : 'holding nothing right now';
+  const manageRow = (s: SurfaceRow) => {
+    if (!s.switch) return null;
+    const help =
+      s.switch === 'account' || s.switch === 'only'
+        ? KEPT[s.switch]
+        : s.switch === 'off' && !s.manages
+          ? "Only the Server's own computer can switch this on."
+          : null;
+    return (
+      <ToggleRow
+        title="Can manage"
+        on={s.manages}
+        {...(help
+          ? { help }
+          : {
+              onFlip: () =>
+                void put(`/local/grants/${s.id}/manage`, { manage: !s.manages })
+                  .then(onChanged)
+                  .catch((error: Error) => setFailure(error.message)),
+            })}
+      />
+    );
+  };
 
   return (
     <>
@@ -48,26 +76,31 @@ export function SurfacesPage({
         {surfaces.length === 0 && (
           <InfoRow
             title="Nothing uses this engine yet."
-            sub="A computer on your account or one you allow appears here while it holds a model."
+            sub="A computer on your account or one you allow appears here."
             value={null}
           />
         )}
         {surfaces.map((s) => {
           if (s.kind === 'account') {
-            const { hover, tip } = tips(s.id, `Connected${since(s)}, ${holding(s)}`);
+            const { hover, tip } = tips(
+              s.id,
+              s.connected ? `Connected${since(s)}, ${holding(s)}` : 'Not connected',
+            );
             return (
-              <InfoRow
-                key={s.id}
-                id={s.id}
-                title={
-                  <span {...hover}>
-                    {s.name && `${s.name} `}
-                    <Mono>{shortKey(s.id)}</Mono>
-                    {tip}
-                  </span>
-                }
-                value="On your account"
-              />
+              <Fragment key={s.id}>
+                <InfoRow
+                  id={s.id}
+                  title={
+                    <span {...hover}>
+                      {s.name && `${s.name} `}
+                      <Mono>{shortKey(s.id)}</Mono>
+                      {tip}
+                    </span>
+                  }
+                  value="On your account"
+                />
+                {manageRow(s)}
+              </Fragment>
             );
           }
           return (
@@ -87,6 +120,8 @@ export function SurfacesPage({
                     <SettingsButton
                       label="Revoke"
                       danger
+                      disabled={s.switch === 'only'}
+                      {...(s.switch === 'only' && { tip: KEPT.only })}
                       onClick={() =>
                         void post('/local/revoke', { id: s.id })
                           .then(onChanged)
@@ -96,17 +131,7 @@ export function SurfacesPage({
                   ) : null
                 }
               />
-              {s.kind === 'peer' && (
-                <ToggleRow
-                  title="Can manage"
-                  on={s.manages}
-                  onFlip={() =>
-                    void put(`/local/grants/${s.id}/manage`, { manage: !s.manages })
-                      .then(onChanged)
-                      .catch((error: Error) => setFailure(error.message))
-                  }
-                />
-              )}
+              {manageRow(s)}
             </Fragment>
           );
         })}
