@@ -2,7 +2,8 @@
  * Writes `src/brand-svg.ts`: the logo of every brand in `SOURCES`, as the
  * markup of one SVG, typed against the names `src/brand-marks.tsx`
  * declares. A `lobe:<file>` entry is read from `@lobehub/icons-static-svg`
- * (MIT), a `simple:<slug>` entry from `simple-icons` (CC0), and a
+ * (MIT), a `simple:<slug>` entry from `simple-icons` (CC0) in the text
+ * colour and a `simple-color:<slug>` entry in the brand's own colour, and a
  * `file:<name>` entry from `brand/<name>.svg`, a mark vendored whole with its
  * own viewBox and its notice in `THIRD-PARTY-NOTICES.md`. An `image:<name>`
  * entry is such a vendored mark too large to repeat inline on every page
@@ -92,7 +93,7 @@ const SOURCES = {
   apple: 'simple:apple',
   linux: 'image:linux-tux',
   windows: 'file:windows-tile',
-  docker: 'simple:docker',
+  docker: 'simple-color:docker',
 };
 
 const entries = Object.entries(SOURCES).map(([brand, source]) => {
@@ -118,11 +119,12 @@ function markup({ kind, name }) {
       .trim();
     return `<svg viewBox="${box[1]}" xmlns:xlink="http://www.w3.org/1999/xlink" style="display:block;width:100%;height:100%">${inner}</svg>`;
   }
-  if (kind === 'simple') {
+  if (kind === 'simple' || kind === 'simple-color') {
     const key = `si${name[0].toUpperCase()}${name.slice(1)}`;
     const icon = simple[key];
     if (!icon) throw new Error(`simple-icons holds no "${name}"`);
-    return `<svg viewBox="0 0 24 24" fill="currentColor" style="display:block;width:100%;height:100%"><path d="${icon.path}"/></svg>`;
+    const fill = kind === 'simple-color' ? `#${icon.hex}` : 'currentColor';
+    return `<svg viewBox="0 0 24 24" fill="${fill}" style="display:block;width:100%;height:100%"><path d="${icon.path}"/></svg>`;
   }
   const svg = readFileSync(join(LOBE, `${name}.svg`), 'utf8');
   const head = svg.match(/^<svg([^>]*)>/);
