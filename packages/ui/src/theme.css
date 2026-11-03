@@ -449,6 +449,7 @@
        picture shows, in grey. */
     --w-rail: calc(var(--space) * 14);
     --icon-ctl-rail: calc(var(--space) * 10);
+    --h-badge: calc(var(--space) * 3);
     --gap-rail: var(--space);
     --edge: calc(var(--space) * 2);
     --h-lane: 42px;
@@ -660,6 +661,7 @@
     /* Type: the sizes the shell's text is set in and the three weights it
        leans on. A size names the role it serves, never the pixel it holds.
        Chat prose is absent: it follows --chat-size and --chat-lh. */
+    --fs-badge: 8.5px;
     --fs-mono-xs: 10.5px;
     --fs-mono: 11px;
     --fs-cap: 11.5px;

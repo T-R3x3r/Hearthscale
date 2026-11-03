@@ -123,10 +123,10 @@ This computer can now use and manage the Server. To add another computer, add th
 
 ## Open the Server in Hearthscale {#open}
 
-Click the **System** button near the bottom of the rail. Your home server appears by name, with a small globe on the Server icon. Click it to open the Server window. It works just like the Server window on a computer with a screen.
+Click the **System** button near the bottom of the rail. Your home server appears by name, with the first letter of its name on the Server icon. Click it to open the Server window. It works just like the Server window on a computer with a screen.
 
 :::figure{caption="The system menu with this computer's Server and a Server named homelab."}
-![The lower part of the rail with the buttons unfolded above the system button: Server, homelab with a globe on its icon and its tip, Help and docs, Account and Settings, and Marketplace below.](/docs/images/server-remote-rung-light.jpg)
+![The lower part of the rail with the buttons unfolded above the system button: Server, homelab with an H on its icon and its tip, Help and docs, Account and Settings, and Marketplace below.](/docs/images/server-remote-rung-light.jpg)
 :::
 
 The Server also appears in **Settings → Providers → Other computers**, with the models it has.

@@ -15,7 +15,6 @@ import {
   PersonGlyph,
   percentWords,
   progressGlyph,
-  RemoteGlyph,
   RestartGlyph,
   ServerGlyph,
   type RailRung,
@@ -93,12 +92,22 @@ function serverRung(older: string | null, runtimeUpdates: string[]): RailRung {
   return { id: 'server', label: 'Server', icon, onPress: () => window.hearthscale.showServer() };
 }
 
-function remoteServerRung(server: ModelServer): RailRung {
+const initial = (name: string) => ([...name.trim()][0] ?? '').toLocaleUpperCase();
+
+/** The first letter of a Server's name, and its second too where another
+ *  Server on the ladder starts with the same letter. */
+function lettersOf(name: string, names: string[]): string {
+  const first = initial(name);
+  const shared = names.filter((other) => initial(other) === first).length > 1;
+  return shared ? first + ([...name.trim()][1] ?? '').toLocaleLowerCase() : first;
+}
+
+function remoteServerRung(server: ModelServer, names: string[]): RailRung {
   return {
     id: `server-${server.id}`,
     label: server.name,
     icon: (
-      <Badged badge={<RemoteGlyph size={10} />}>
+      <Badged badge={lettersOf(server.name, names)}>
         <ServerGlyph size={18.5} />
       </Badged>
     ),
@@ -117,7 +126,12 @@ export function useLadder() {
   const rungs: RailRung[] = [
     ...(update ? [update] : []),
     server,
-    ...platform.managed.map(remoteServerRung),
+    ...platform.managed.map((server) =>
+      remoteServerRung(
+        server,
+        platform.managed.map((other) => other.name),
+      ),
+    ),
     // The next three marks fill their 24-unit boxes unevenly: the circle
     // overshoots to read as the hexagon's size, and the profile mark's path
     // is a unit shorter than the hexagon's, so its box is a unit larger and

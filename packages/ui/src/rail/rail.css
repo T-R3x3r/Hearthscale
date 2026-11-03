@@ -46,6 +46,16 @@
   border-radius: var(--r-round);
   background: var(--bg);
 }
+.hs-badged-badge[data-letters] {
+  box-sizing: border-box;
+  min-width: var(--h-badge);
+  height: var(--h-badge);
+  padding: 0 calc(var(--space) / 2);
+  font-family: var(--font-app);
+  font-size: var(--fs-badge);
+  font-weight: var(--fw-semi);
+  line-height: 1;
+}
 
 /* An app at Bypass all permissions: a warning mark on the plate's lower
    right corner, over the app's own mark. */

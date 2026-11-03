@@ -134,7 +134,6 @@ export {
   RestartGlyph,
   progressGlyph,
   ServerGlyph,
-  RemoteGlyph,
   PairedGlyph,
   SensingGlyph,
   PowerGlyph,
