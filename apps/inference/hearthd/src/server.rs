@@ -2112,11 +2112,14 @@ async fn local_plans_approve(
     peer: Option<axum::Extension<Peer>>,
     axum::extract::Path(digest): axum::extract::Path<String>,
 ) -> Response {
-    let installs = crate::plans::list(&state)
-        .into_iter()
-        .find(|plan| plan.digest == digest && plan.install);
-    if let Some(refused) = installs.and_then(|plan| source_here_only(&state, &peer, &plan.runtime))
-    {
+    let installs = state
+        .plans
+        .lock()
+        .unwrap()
+        .get(&digest)
+        .filter(|plan| plan.install)
+        .map(|plan| plan.runtime.clone());
+    if let Some(refused) = installs.and_then(|runtime| source_here_only(&state, &peer, &runtime)) {
         return refused;
     }
     match crate::plans::approve(&state, &digest).await {
