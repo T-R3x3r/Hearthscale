@@ -16,13 +16,12 @@ import { host as windowHost } from '../host.ts';
 import { RequestList } from '../Requests.tsx';
 import type { Host, Knock, SurfaceRow } from '../types.ts';
 
-const MANAGES =
-  'Lets that computer open the Server window in Hearthscale to download models, choose runtimes and change settings. With this off, it can still use the models.';
+const MANAGES = 'Allows downloading models and changing settings from Hearthscale.';
 
 const LOCKED = {
-  off: "Only the Server's own computer can switch this on.",
-  account: 'Hearthscale on your account always manages a Server that has a setup page.',
-  only: 'A Server that has a setup page always keeps one computer that can manage it.',
+  off: "Only the Server's own computer can turn this on.",
+  account: 'Always on for computers on your account.',
+  only: 'Always on for the last computer that can manage the Server.',
 };
 
 export function SurfacesPage({
