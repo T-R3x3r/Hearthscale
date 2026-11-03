@@ -1374,17 +1374,10 @@ button.site-glass-link:disabled {
   color: var(--mut);
 }
 
-.site-signin .site-cmd-code .hs-docs-code pre {
-  padding-right: 48px;
-}
-.site-signin .site-cmd-code .hs-docs-code :is(pre, .line) {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
-/* A device's key fingerprint, in the code face and on one line. */
+/* A device's key fingerprint, in the page's face and on one line. */
 .site-signin code {
-  font-family: var(--font-mono);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 

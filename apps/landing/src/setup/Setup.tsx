@@ -1,13 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
   Button,
-  DocsCode,
+  InfoRow,
   LaptopGlyph,
   ListRow,
   Mark,
   Mono,
+  SettingsButton,
   SettingsCard,
   shortKey,
+  useCopy,
 } from '@hearthscale/ui';
 
 interface Asking {
@@ -100,11 +102,7 @@ export function Setup() {
     );
   }
 
-  const id = (
-    <div className="site-cmd-code">
-      <DocsCode code={shown.endpointId} language="text" />
-    </div>
-  );
+  const id = <EndpointId id={shown.endpointId} />;
 
   if (shown.managed) {
     return (
@@ -187,6 +185,26 @@ export function Setup() {
       </p>
       {id}
     </Column>
+  );
+}
+
+function EndpointId({ id }: { id: string }) {
+  const { copied, copy } = useCopy();
+  return (
+    <div className="site-account-part">
+      <SettingsCard>
+        <InfoRow
+          title="Endpoint id"
+          sub={id}
+          value={
+            <SettingsButton
+              label={copied ? 'Copied' : 'Copy'}
+              onClick={(event) => copy(id, event.currentTarget)}
+            />
+          }
+        />
+      </SettingsCard>
+    </div>
   );
 }
 

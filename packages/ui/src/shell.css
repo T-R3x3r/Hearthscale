@@ -1903,8 +1903,8 @@
   padding: 1px calc(var(--space) * 1.25);
   border-radius: var(--r-sm);
   background: var(--hov);
-  font-family: var(--font-mono);
-  font-size: var(--fs-mono);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
   color: var(--text);
 }
@@ -1977,8 +1977,6 @@
 
 .hs-ask-tool-name {
   flex: none;
-  font-family: var(--font-mono);
-  font-size: var(--fs-mono);
   color: var(--text);
 }
 
@@ -2746,8 +2744,6 @@
 .hs-work-output,
 .hs-work-path {
   margin: 0;
-  font-family: var(--font-mono);
-  font-size: var(--fs-mono);
   line-height: 1.6;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -2763,6 +2759,8 @@
 .hs-work-output {
   max-height: 16rem;
   overflow: auto;
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
 }
 
 .hs-work-text {
@@ -3040,15 +3038,16 @@
 .hs-unknown-part-data {
   margin: calc(var(--space) * 1.5) 0 0;
   white-space: pre-wrap;
-  font-family: var(--font-mono);
-  font-size: var(--fs-mono);
 }
 
 .hs-unknown-part-context {
+  font: inherit;
   color: var(--text);
 }
 
 .hs-unknown-part-data {
+  font-family: var(--font-mono);
+  font-size: var(--fs-mono);
   word-break: break-all;
   color: var(--mut);
 }
@@ -3085,8 +3084,7 @@
 }
 
 .hs-diff-count {
-  font-family: var(--font-mono);
-  font-size: var(--fs-mono);
+  font-variant-numeric: tabular-nums;
 }
 
 .hs-diff-count[data-kind='add'] {
@@ -5382,8 +5380,8 @@ span.hs-chip[data-tone]:hover {
 }
 
 .hs-colour-editor-hex {
-  font-family: var(--font-mono);
   font-size: var(--fs-cap);
+  font-variant-numeric: tabular-nums;
   color: var(--dim);
 }
 
@@ -6416,8 +6414,7 @@ html.hs-view-window-page > body {
   overflow-wrap: anywhere;
 }
 .hs-mono {
-  font-family: var(--font-mono);
-  font-size: var(--fs-mono);
+  font-variant-numeric: tabular-nums;
 }
 .hs-page-title {
   margin: 0 0 var(--gap-inline);
@@ -6585,8 +6582,7 @@ html.hs-view-window-page > body {
   overflow-wrap: anywhere;
 }
 .hs-model-header-sub {
-  font-family: var(--font-mono);
-  font-size: var(--fs-mono);
+  font-size: var(--fs-sm);
   color: var(--mut);
   white-space: nowrap;
   overflow: hidden;

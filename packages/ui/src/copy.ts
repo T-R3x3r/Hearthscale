@@ -16,7 +16,7 @@ export function useCopy(): {
   useEffect(() => () => clearTimeout(timer.current), []);
   const copy = (what: string | (() => Promise<void>), press: Element) => {
     const hold = tokenMs(press, '--dur-copied');
-    const written = typeof what === 'string' ? navigator.clipboard.writeText(what) : what();
+    const written = typeof what === 'string' ? writeText(what) : what();
     void written.then(
       () => {
         clearTimeout(timer.current);
@@ -27,4 +27,18 @@ export function useCopy(): {
     );
   };
   return { copied, copy };
+}
+
+function writeText(text: string): Promise<void> {
+  if (window.isSecureContext) return navigator.clipboard.writeText(text);
+  const field = document.createElement('textarea');
+  field.value = text;
+  field.readOnly = true;
+  field.style.position = 'fixed';
+  field.style.opacity = '0';
+  document.body.append(field);
+  field.select();
+  const copied = document.execCommand('copy');
+  field.remove();
+  return copied ? Promise.resolve() : Promise.reject(new Error('The browser refused to copy.'));
 }

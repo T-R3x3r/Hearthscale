@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 /**
  * A caption: the small label above a group, beside a value or under a
  * mark. It is set in the interface font, in sentence case; monospace is for
- * machine text only.
+ * code only.
  * @category Typography
  */
 export function Label({ children }: { children: ReactNode }) {
@@ -11,7 +11,8 @@ export function Label({ children }: { children: ReactNode }) {
 }
 
 /**
- * Machine text inside a sentence or a row: a key, an id, a hash, a path.
+ * Machine text inside a sentence or a row: a key, an id, a hash, a path,
+ * in the interface font with even digits.
  * @category Typography
  */
 export function Mono({ children }: { children: ReactNode }) {

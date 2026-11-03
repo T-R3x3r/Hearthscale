@@ -388,9 +388,9 @@ colour.
 - **One interface face.** `--font-app` is for every label, caption, chip,
   button, menu section, status word and counter; a caption is a `<Label>`.
   A keyboard key the window names, such as Esc or Ctrl+T, is a label too, in
-  a `<Kbd>` or a menu's or tip's chip. `--font-mono` is for machine text
-  only: code, commands, file paths shown as paths, hashes, API keys; inline
-  that is `<Mono>`. No `text-transform:
+  a `<Kbd>` or a menu's or tip's chip. `--font-mono` is for code only: code
+  blocks, commands, logs and raw data. A path, an id, a hash or a key is in
+  the interface font too; inline that is `<Mono>`, which evens its digits. No `text-transform:
 uppercase` and no letter-spacing on labels; headers are in sentence case.
 - **Say what is wrong and offer one remedy.** Blocked states are a `<Notice>`
   holding a sentence and one `hs-link` button. No toasts, no banners, no
