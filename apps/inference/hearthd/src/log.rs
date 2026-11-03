@@ -3,7 +3,7 @@
 //! also writes the same lines to stdout.
 
 use std::fs::{File, OpenOptions};
-use std::io::Write;
+use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
@@ -80,6 +80,12 @@ impl tracing_subscriber::fmt::time::FormatTime for Clock {
     }
 }
 
+/// Colour is for a person at a terminal; a redirected stream and
+/// `NO_COLOR` both take plain text.
+pub fn colour() -> bool {
+    std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none()
+}
+
 /// Installs the subscriber: the file always, stdout when asked. The
 /// dashboard verbosity setting applies to the file, live viewer and console.
 pub fn init(stdout: bool) -> std::io::Result<()> {
@@ -98,6 +104,7 @@ pub fn init(stdout: bool) -> std::io::Result<()> {
         registry
             .with(
                 tracing_subscriber::fmt::layer()
+                    .with_ansi(colour())
                     .with_timer(Clock)
                     .with_target(false)
                     .with_filter(filter()),

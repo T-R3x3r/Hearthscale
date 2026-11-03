@@ -79,7 +79,7 @@ Open `http://<server>:7285` in a browser on any computer on the same network. `<
 
 Choose **Link to your account**, then sign in and approve the Server in the tab that opens. Every computer on your account can then use and manage it.
 
-To use the Server without an account, open **Settings → Providers → Add a computer** in Hearthscale, enter the endpoint id the page shows, and choose **Add by endpoint id**. Your computer then shows on the page. Choose **Allow** beside it.
+To use the Server without an account, open **Settings → Providers → Add a computer** in Hearthscale, enter the endpoint id the page shows, and choose **Add by endpoint id**. Your computer then shows on the page. Choose **Allow** beside it, then choose **Check again** beside the Server in Hearthscale.
 
 Once the Server is set up, the page only shows its state. Until then, anyone on your network who opens the page can set it up, so set it up right after you start it.
 

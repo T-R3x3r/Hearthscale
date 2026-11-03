@@ -352,7 +352,8 @@ fn swap(staging: &Path, bin: &Path, exe: &Path) -> Result<()> {
                 let _ = std::fs::rename(to, from);
             }
             let _ = std::fs::remove_dir(&backup);
-            return Err(error.into());
+            let name = from.file_name().unwrap_or_default().to_string_lossy();
+            return Err(anyhow!("could not replace {name}: {error}"));
         }
         done.push((from, to));
     }

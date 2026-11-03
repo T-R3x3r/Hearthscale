@@ -47,7 +47,7 @@ On a computer with no screen, run `hearthd access allow`. See [Other computers](
 
 ### Choose a model
 
-Back in the desktop app, choose one of the Server's models in a conversation's model picker.
+Back in the desktop app, choose **Check again** beside the Server in **Settings → Providers**. Then choose one of its models in a conversation's model picker.
 :::
 ::::
 

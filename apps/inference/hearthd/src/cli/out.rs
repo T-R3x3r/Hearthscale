@@ -16,11 +16,7 @@ use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 /// `web/brand/generate-terminal-mark.mjs` writes it from the canonical mark.
 const MARK: &str = include_str!("../../../../../web/brand/terminal-mark.txt");
 
-/// Colour is for a person at a terminal; a redirected stream and
-/// `NO_COLOR` both take plain text.
-pub fn colour() -> bool {
-    std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none()
-}
+pub use hearthd::log::colour;
 
 fn paint(code: &str, text: &str) -> String {
     if colour() {
