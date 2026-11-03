@@ -47,7 +47,7 @@ const OPEN = {
 };
 
 export class ServerWindows {
-  private readonly windows = new Map<string, BrowserWindow>();
+  private readonly windows = new Map<string, { window: BrowserWindow; name: string }>();
 
   constructor(private readonly options: ServerWindowOptions) {
     session.fromPartition(PARTITION).protocol.handle(SERVER_SCHEME, async (request) => {
@@ -59,7 +59,7 @@ export class ServerWindows {
       return new Response(answer.body, { status: answer.status, headers });
     });
     const own = (sender: WebContents) =>
-      [...this.windows.values()].find((window) => window.webContents === sender);
+      [...this.windows.values()].find(({ window }) => window.webContents === sender)?.window;
     ipcMain.handle('hs:server-window:appearance', (event) =>
       own(event.sender) ? options.appearance() : null,
     );
@@ -81,10 +81,15 @@ export class ServerWindows {
   /** Shows a Server's window, opening it where none is open. */
   show(server: ManagedServer): void {
     const held = this.windows.get(server.id);
-    if (held && !held.isDestroyed()) {
-      if (held.isMinimized()) held.restore();
-      held.show();
-      held.focus();
+    if (held && !held.window.isDestroyed()) {
+      if (held.name !== server.name) {
+        held.name = server.name;
+        held.window.setTitle(server.name);
+        this.load(held.window, server);
+      }
+      if (held.window.isMinimized()) held.window.restore();
+      held.window.show();
+      held.window.focus();
       return;
     }
     const window = new BrowserWindow({
@@ -102,9 +107,9 @@ export class ServerWindows {
         sandbox: true,
       },
     });
-    this.windows.set(server.id, window);
+    this.windows.set(server.id, { window, name: server.name });
     window.on('closed', () => {
-      if (this.windows.get(server.id) === window) this.windows.delete(server.id);
+      if (this.windows.get(server.id)?.window === window) this.windows.delete(server.id);
     });
     const resized = () => {
       if (!window.isDestroyed()) window.webContents.send('hs:server-window:resized');
@@ -114,6 +119,10 @@ export class ServerWindows {
     window.on('resize', resized);
     window.webContents.on('will-navigate', (event) => event.preventDefault());
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    this.load(window, server);
+  }
+
+  private load(window: BrowserWindow, server: ManagedServer): void {
     const query = new URLSearchParams({ server: server.id, name: server.name }).toString();
     const dev = process.env.ELECTRON_RENDERER_URL;
     const loaded = dev
