@@ -32,8 +32,6 @@
   touch-action: none;
 }
 
-/* A mark with a smaller mark on its lower right corner, ringed in the
-   ground's colour. */
 .hs-badged {
   position: relative;
   display: inline-grid;

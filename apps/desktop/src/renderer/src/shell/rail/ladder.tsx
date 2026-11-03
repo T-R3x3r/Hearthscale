@@ -93,8 +93,6 @@ function serverRung(older: string | null, runtimeUpdates: string[]): RailRung {
   return { id: 'server', label: 'Server', icon, onPress: () => window.hearthscale.showServer() };
 }
 
-/** The rung of a Server on another computer: the Server's mark with the
- *  remote badge, named by its computer, opening its dashboard. */
 function remoteServerRung(server: ModelServer): RailRung {
   return {
     id: `server-${server.id}`,

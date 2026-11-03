@@ -1,9 +1,3 @@
-/**
- * The window the dashboard draws in. The Server's own window reaches the
- * daemon on its computer; a window of Hearthscale on another computer
- * reaches a Server that computer manages, through Hearthscale, and leaves
- * out what only the Server's own computer can do.
- */
 import type { HubTask } from '@hearthscale/contract';
 import type { Progress } from './types.ts';
 
@@ -32,7 +26,6 @@ export interface Appearance {
   dark: Worn | null;
 }
 
-/** The window's own frame: its state and its caption buttons. */
 export interface HostWindow {
   isMaximized(): Promise<boolean>;
   onResized(fn: () => void): Promise<() => void>;
@@ -42,31 +35,19 @@ export interface HostWindow {
 }
 
 export interface Host {
-  /** What every route's path follows. */
   base: string;
-  /** The bearer each request carries; none where the window's own channel
-   *  carries the caller. */
   bearer: string | null;
-  /** The name of the computer whose Server this window manages from
-   *  another computer; null in the Server's own window. */
   remote: string | null;
   serverStatus(): Promise<ServerState>;
   onServerState(onState: (state: ServerState) => void): Promise<() => void>;
   setServerRunning(running: boolean): Promise<void>;
   /** What the window was last asked to show, once; null when nothing. */
   takeShown(): Promise<Shown | null>;
-  /** Calls back when the window is asked to show something. */
   onShow(fn: () => void): Promise<() => void>;
   keepOnTop(on: boolean): Promise<void>;
-  /** A model file the person picks in the system's dialog; null when they
-   *  close it. */
   pickModelFile(projector: boolean): Promise<string | null>;
-  /** A folder the person picks in the system's dialog; null when they
-   *  close it. */
   pickModelsFolder(): Promise<string | null>;
-  /** Opens a web page in the person's browser. */
   openExternal(url: string): Promise<void>;
-  /** Installs the newer window app and starts it again. */
   installUpdate(onProgress: (progress: Progress) => void): Promise<void>;
   appearance(): Promise<Appearance>;
   window: HostWindow;
@@ -74,7 +55,6 @@ export interface Host {
 
 let current: Host | null = null;
 
-/** Names the window, once, before the dashboard's first render. */
 export function setHost(host: Host): void {
   current = host;
 }

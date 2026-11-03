@@ -633,7 +633,6 @@ export function ExplorePage({
                 onPick={() => setPick(f.repo)}
               />
             ))}
-            {/* The Server's own computer keeps its Hugging Face token. */}
             {windowHost().remote === null && (
               <div className="hs-model-browser-token">
                 <SettingsButton

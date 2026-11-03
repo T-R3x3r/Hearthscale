@@ -79,8 +79,6 @@ protocol.registerSchemesAsPrivileged([
     scheme: 'hs-docs',
     privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
   },
-  // A Server window's line to the Server on another computer it manages,
-  // its answers streamed.
   {
     scheme: SERVER_SCHEME,
     privileges: {
@@ -192,18 +190,17 @@ const CAPTION_HEIGHT = 42;
 
 /** The system's caption buttons over the grab bar, their symbols in the
  *  caption ink unless the page draws them. */
-/** A Server the rail names, as the window's page sends it. */
-function isManagedServer(value: unknown): value is ManagedServer {
-  const held = value as Partial<ManagedServer> | null;
-  return typeof held?.id === 'string' && typeof held.name === 'string';
-}
-
 function captionOverlay(symbol: string) {
   return {
     color: TRANSPARENT,
     symbolColor: platform.caption === 'page' ? TRANSPARENT : symbol,
     height: CAPTION_HEIGHT,
   };
+}
+
+function isManagedServer(value: unknown): value is ManagedServer {
+  const held = value as Partial<ManagedServer> | null;
+  return typeof held?.id === 'string' && typeof held.name === 'string';
 }
 
 async function start(): Promise<void> {
@@ -325,8 +322,6 @@ async function start(): Promise<void> {
   };
   const { bg, symbol, source } = frameColors();
 
-  // The dashboards of the Servers on other computers this computer
-  // manages, in the look the shell window wears.
   const serverWindows = new ServerWindows({
     relay: (server, path, request) => daemon.serverResponse(server, path, request),
     appearance: () => {

@@ -461,8 +461,6 @@ export interface Client {
     /** The Hearthscale Servers this computer names: its own first, then
      *  each paired one, with whether each serves now. */
     servers(): Promise<ModelServer[]>;
-    /** The Hearthscale Servers on other computers that this computer
-     *  manages, whose dashboards the window opens. */
     managed(): Promise<ModelServer[]>;
     /** A search of a Server's Discover, as that Server answers it. */
     discover(server: string, search: HubSearch): Promise<HubRepository[]>;

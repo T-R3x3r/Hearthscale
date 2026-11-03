@@ -130,7 +130,6 @@ export function ModelsPage({
       <SettingsSection
         first={!plans.some((plan) => plan.state === 'awaiting_approval') && unseen.length === 0}
         action={
-          // A file on another computer's disk is picked on that computer.
           windowHost().remote === null && (
             <SettingsButton onClick={() => setImporting(true)}>Import model</SettingsButton>
           )
@@ -412,8 +411,6 @@ function FolderCard({ folder, onChanged }: { folder: ModelsFolder; onChanged: ()
           title={<Mono>{folder.path}</Mono>}
           help="Downloads and imports go here. Change moves every model to the folder you choose; nothing loads, runs or downloads until the move ends."
           value={
-            // A folder on another computer's disk is picked on that
-            // computer.
             windowHost().remote === null && (
               <SettingsButton
                 label={choosing ? 'Choosing…' : 'Change'}

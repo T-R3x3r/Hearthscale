@@ -370,14 +370,11 @@ async fn servers(State(models): State<Shared>) -> Response {
     Json(models.servers()).into_response()
 }
 
-/// The person's own window, and no app or view, reaches a Server's
-/// management routes.
 fn window_only(caller: &Caller) -> Option<Response> {
     let window = caller.view.is_none() && matches!(caller.principal, PrincipalRef::Surface { .. });
     (!window).then(|| refused(ErrorCode::Scope, "only the window manages a Server"))
 }
 
-/// The Hearthscale Servers on other computers this computer manages.
 async fn managed(State(models): State<Shared>, Extension(caller): Extension<Caller>) -> Response {
     if let Some(refusal) = window_only(&caller) {
         return refusal;
@@ -385,16 +382,12 @@ async fn managed(State(models): State<Shared>, Extension(caller): Extension<Call
     Json(models.registry.managed().await).into_response()
 }
 
-/// The Server and the path of one request of its management routes.
 #[derive(Deserialize)]
 struct ManagePath {
     server: String,
     path: String,
 }
 
-/// One request of a Server's dashboard, relayed to that Server on another
-/// computer as it came, its body and its answer streamed; the Server
-/// decides whether this computer manages it.
 async fn manage(
     State(models): State<Shared>,
     Extension(caller): Extension<Caller>,

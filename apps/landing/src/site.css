@@ -1340,7 +1340,6 @@ button.site-glass-link:disabled {
   gap: 6px;
 }
 
-/* Two answers side by side, the one to take first on the left. */
 .site-signin-actions {
   display: flex;
   justify-content: center;
@@ -1381,8 +1380,6 @@ button.site-glass-link:disabled {
   color: var(--mut);
 }
 
-/* A Server's endpoint id on its setup page wraps whole within the column,
-   clear of the copy button its block shows under the pointer. */
 .site-signin .site-cmd-code .hs-docs-code pre {
   padding-right: 48px;
 }

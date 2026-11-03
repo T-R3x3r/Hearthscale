@@ -3,8 +3,6 @@ fn main() {
     windows_resources();
 }
 
-/// The release's signing key and update manifest, kept once, in the window
-/// app's updater configuration.
 fn updater() {
     let path = "../shell/tauri.conf.json";
     println!("cargo:rerun-if-changed={path}");

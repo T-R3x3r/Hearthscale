@@ -150,31 +150,16 @@ pub fn system() -> SystemMemory {
     }
 }
 
-/// Whether NVIDIA's driver lists a graphics device here. Only Linux reads
-/// NVIDIA's driver.
-#[cfg(target_os = "linux")]
-pub fn nvidia_present() -> bool {
-    !platform::nvidia().is_empty()
+pub fn has_devices_of(make: &str) -> bool {
+    platform::has_devices_of(make)
 }
 
-#[cfg(not(target_os = "linux"))]
-pub fn nvidia_present() -> bool {
-    false
-}
-
-/// A cgroup's memory limit over this process and the room left under it.
 #[cfg(target_os = "linux")]
 struct CgroupLimit {
     limit_mib: u64,
     room_mib: u64,
 }
 
-/// The tightest cgroup memory limit over this process: a container's
-/// memory limit or a service's `MemoryMax`, neither of which
-/// `/proc/meminfo` shows. The cgroup's inactive file pages count as room,
-/// as `MemAvailable` counts the page cache the kernel can drop. Under
-/// cgroup v2 every cgroup from the process's own up to the root may set a
-/// limit; under v1 the memory controller's mount is the process's own.
 #[cfg(target_os = "linux")]
 fn cgroup_room() -> Option<CgroupLimit> {
     use std::path::{Path, PathBuf};
@@ -439,6 +424,7 @@ mod platform {
 
     struct Adapter {
         name: String,
+        vendor: u32,
         dedicated_mib: u64,
         /// The adapter's name in the performance counters.
         instance: String,
@@ -451,6 +437,16 @@ mod platform {
             .into_iter()
             .filter_map(|adapter| Some((adapter.name, adapter.driver?)))
             .collect()
+    }
+
+    pub fn has_devices_of(make: &str) -> bool {
+        let vendor = match make {
+            "NVIDIA" => 0x10de,
+            "AMD" => 0x1002,
+            "Intel" => 0x8086,
+            _ => return false,
+        };
+        adapters().iter().any(|adapter| adapter.vendor == vendor)
     }
 
     pub fn devices(listed: &[&Device], system: &SystemMemory) -> Vec<DeviceMemory> {
@@ -514,6 +510,7 @@ mod platform {
                 name: String::from_utf16_lossy(&desc.Description[..length])
                     .trim()
                     .to_owned(),
+                vendor: desc.VendorId,
                 dedicated_mib: desc.DedicatedVideoMemory as u64 / MIB,
                 instance: format!(
                     "luid_0x{:08x}_0x{:08x}_phys_0",
@@ -945,7 +942,7 @@ mod platform {
     }
 
     /// Every NVIDIA device's name, total and free memory in MiB.
-    pub(super) fn nvidia() -> Vec<(String, u64, u64)> {
+    fn nvidia() -> Vec<(String, u64, u64)> {
         let Ok(nvml) = nvml_wrapper::Nvml::init() else {
             return Vec::new();
         };
@@ -957,6 +954,14 @@ mod platform {
                 Some((device.name().ok()?, memory.total / MIB, memory.free / MIB))
             })
             .collect()
+    }
+
+    pub fn has_devices_of(make: &str) -> bool {
+        match make {
+            "NVIDIA" => !nvidia().is_empty(),
+            "AMD" => !amd().is_empty(),
+            _ => false,
+        }
     }
 
     /// NVML states one driver for every NVIDIA device; the kernel states
@@ -1109,5 +1114,9 @@ mod platform {
     /// already carries.
     pub fn drivers() -> HashMap<String, String> {
         HashMap::new()
+    }
+
+    pub fn has_devices_of(make: &str) -> bool {
+        make == "Apple"
     }
 }

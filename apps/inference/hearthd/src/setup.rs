@@ -1,9 +1,3 @@
-//! The setup page of a Server with no screen, on the address `hearthd run
-//! --setup` names. Until the Server has a manager, the page links it to an
-//! account and answers the computers that ask to reach it, and a computer
-//! allowed there also manages it; after that the page only shows the
-//! Server's state. The page's files lie in `setup/` beside the executable.
-
 use std::net::SocketAddr;
 
 use anyhow::{Context, Result};
@@ -28,21 +22,14 @@ struct Page {
     endpoint_id: String,
 }
 
-/// What the page shows.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Shown {
-    /// This computer's name, which the Server goes by on an account.
     name: String,
     endpoint_id: String,
     linked: bool,
-    /// The page a link waits for approval at.
     linking: Option<String>,
-    /// Whether the Server has a manager, after which the page changes
-    /// nothing.
     managed: bool,
-    /// The computers that wait for an answer, while the Server has no
-    /// manager.
     asking: Vec<Knock>,
 }
 
@@ -56,7 +43,6 @@ struct Answer {
     allow: bool,
 }
 
-/// Starts the page's listener.
 pub async fn serve(state: SharedState, endpoint_id: String, address: SocketAddr) -> Result<()> {
     let listener = tokio::net::TcpListener::bind(address)
         .await
@@ -75,8 +61,7 @@ pub async fn serve(state: SharedState, endpoint_id: String, address: SocketAddr)
     Ok(())
 }
 
-/// A change takes a JSON body, which a page of another site cannot send
-/// here without a preflight this listener never answers.
+/// A cross-site page cannot send JSON without a preflight, which this listener never answers.
 async fn json_only(req: Request, next: Next) -> Response {
     let json = req
         .headers()
@@ -92,7 +77,6 @@ async fn json_only(req: Request, next: Next) -> Response {
     next.run(req).await
 }
 
-/// The refusal of a change once the Server has a manager.
 fn set_up() -> Response {
     error(
         StatusCode::CONFLICT,
@@ -135,7 +119,6 @@ async fn link(State(page): State<Page>) -> Response {
     }
 }
 
-/// Allowing a computer here lets it use and manage this Server.
 async fn answer(
     State(page): State<Page>,
     Path(endpoint_id): Path<String>,

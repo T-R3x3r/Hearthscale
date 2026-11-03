@@ -8,13 +8,10 @@ name: Release
 #
 #   RELEASES_TOKEN               a fine-grained PAT carrying contents:write on
 #                                T-R3x3r/hearthscale-releases and nothing else
-#   TAURI_SIGNING_PRIVATE_KEY    the minisign key the Server's updates are
-#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD   signed with, and its password; the
-#                                public half is `plugins.updater.pubkey` in
-#                                apps/inference/shell/tauri.conf.json
-#   DOCKERHUB_USERNAME           the Docker Hub account `hearthscale`
-#   DOCKERHUB_TOKEN              a Docker Hub access token of that account
-#                                with read and write access
+#   TAURI_SIGNING_PRIVATE_KEY    the Server updates' minisign key and its
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD   password
+#   DOCKERHUB_USERNAME           a Docker Hub account and its read and
+#   DOCKERHUB_TOKEN              write access token
 #
 # Two legs, Windows and Linux. The Windows leg signs nothing, so its binaries
 # carry no publisher and SmartScreen warns on them. There is no macOS leg: an
@@ -193,7 +190,6 @@ jobs:
       # The documentation the client carries for its Help.
       - run: pnpm --filter @hearthscale/landing build
 
-      # The setup page the headless Server serves with `hearthd run --setup`.
       - run: pnpm --filter @hearthscale/landing build:setup
 
       # The Tauri shell embeds this build at compile time, so it precedes the
@@ -414,8 +410,6 @@ jobs:
           cp "$server_exe" "release/Hearthscale-Server-$VERSION-x64.exe"
           cp "$server_appimage" release/Hearthscale-Server-x86_64.AppImage
 
-          # The Server's updater manifest, in Tauri's shape: the window app's
-          # packages, and the headless archives under keys of their own.
           download="https://github.com/T-R3x3r/hearthscale-releases/releases/download/$TAG"
           jq -n \
             --arg version "$VERSION" \
@@ -504,12 +498,6 @@ jobs:
             gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" --silent
           done
 
-  # The container image of the headless Server, built from the archive the
-  # release published, once its published checksum holds, and pushed to
-  # GitHub's registry and Docker Hub. A version with a pre-release part also
-  # moves the `beta` tag, any other version `latest`. The image names the
-  # feed repository as its source, so its package page links no private
-  # repository.
   image:
     needs: [preflight, release]
     runs-on: ubuntu-latest

@@ -23,7 +23,6 @@ export function SurfacesPage({
   linked,
   onChanged,
 }: {
-  /** The page's first section, where nothing stands above it. */
   first: boolean;
   host: Host;
   surfaces: SurfaceRow[];

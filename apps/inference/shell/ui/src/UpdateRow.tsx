@@ -11,9 +11,6 @@ import { post } from './daemon.ts';
 import { host } from './host.ts';
 import type { Progress, ServerUpdate } from './types.ts';
 
-/** The Server's newer version in the navigation's foot: the command-line
- *  archive installs itself over the Server's management routes, the window
- *  app through its own window, and a container is pulled anew. */
 export function UpdateRow({ update, onChanged }: { update: ServerUpdate; onChanged: () => void }) {
   const [progress, setProgress] = useState<Progress | null>(null);
   const [failure, setFailure] = useState<string | null>(null);

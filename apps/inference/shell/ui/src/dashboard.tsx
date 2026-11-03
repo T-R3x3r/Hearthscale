@@ -1,8 +1,3 @@
-/**
- * The dashboard with its look, for any window that names its host first:
- * the Server's own window, and a window of Hearthscale on another
- * computer that manages the Server.
- */
 import { useEffect, useState } from 'react';
 import { ThemeRoot } from '@hearthscale/ui';
 import '@hearthscale/ui/ui.css';

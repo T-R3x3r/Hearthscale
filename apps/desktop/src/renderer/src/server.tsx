@@ -1,9 +1,3 @@
-/**
- * The window of a Hearthscale Server on another computer that this
- * computer manages: the dashboard the Server's own window draws, which
- * reaches the Server through the main process and the platform, and wears
- * this computer's look.
- */
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Dashboard } from '@hearthscale/inference-ui/dashboard';
@@ -14,7 +8,6 @@ const server = query.get('server') ?? '';
 const name = query.get('name') ?? '';
 document.title = name;
 
-/** Only the Server's own computer starts it, stops it and picks its files. */
 const ownComputer = () => Promise.reject(new Error(`Only ${name}'s own computer can do this.`));
 
 const frame = window.serverWindow;

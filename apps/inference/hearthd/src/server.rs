@@ -3,9 +3,8 @@
 //! public Hugging Face repositories the runtimes here run, and uses
 //! models. The local plane changes the host: engines, loads, pulls,
 //! settings, grants, knocks, and reads Hugging Face with the person's own
-//! token. Its management routes are served on loopback and to the iroh
-//! peers that manage this Server; the routes that act on this computer
-//! itself are served on loopback only.
+//! token. Its management routes are also served over iroh to the peers that
+//! manage this Server; the routes that act on this computer stay loopback.
 
 use std::collections::{HashMap, HashSet};
 use std::convert::Infallible;
@@ -124,10 +123,7 @@ pub fn router(state: SharedState) -> Router {
         .with_state(state)
 }
 
-/// The management routes: the dashboard's, served on loopback and over
-/// iroh to a peer that manages this Server, which every request over iroh
-/// is checked for. A granted peer that does not manage may use models,
-/// not administer them.
+/// Served over iroh too, so only to a peer that manages this Server.
 pub fn manage_router(state: SharedState) -> Router {
     Router::new()
         .route("/local/host", get(host))
@@ -235,11 +231,7 @@ pub fn manage_router(state: SharedState) -> Router {
         .with_state(state)
 }
 
-/// The management routes for the shell UI, the platform and the CLI on
-/// this computer: the dashboard's, and those that act on this computer
-/// itself — its desktop, its own paths, its account link, the client's
-/// installation beside it and the daemon's process. Served on loopback
-/// only.
+/// Loopback only.
 pub fn local_router(state: SharedState) -> Router {
     manage_router(state.clone()).merge(
         Router::new()
@@ -271,9 +263,6 @@ pub fn local_router(state: SharedState) -> Router {
     )
 }
 
-/// A request over iroh reaches the management routes only from a peer
-/// that manages this Server, checked on each request; a request over
-/// loopback carries no peer.
 async fn require_manager(
     State(state): State<SharedState>,
     req: axum::extract::Request,
@@ -292,8 +281,6 @@ async fn require_manager(
     next.run(req).await
 }
 
-/// The refusal of a request over iroh to a management route that changes
-/// what belongs to the Server's own computer; none over loopback.
 fn here_only(peer: &Option<axum::Extension<Peer>>, words: &str) -> Option<Response> {
     peer.as_ref().map(|_| {
         error(
@@ -303,8 +290,6 @@ fn here_only(peer: &Option<axum::Extension<Peer>>, words: &str) -> Option<Respon
     })
 }
 
-/// 204 to a caller that manages this Server: a computer asks it to learn
-/// whether it may show this Server's dashboard.
 async fn local_manage() -> Response {
     StatusCode::NO_CONTENT.into_response()
 }
@@ -2628,9 +2613,8 @@ struct KnockAnswer {
     manage: bool,
 }
 
-/// The one answer to one knock: approval writes the standing grant, with
-/// the right to manage this Server where the answer gives it; refusal is
-/// recorded; either way the frame tells every surface.
+/// The one answer to one knock: approval writes the standing grant,
+/// refusal is recorded; either way the frame tells every surface.
 async fn local_knock_answer(
     State(state): State<SharedState>,
     axum::extract::Path(endpoint_id): axum::extract::Path<String>,
@@ -2699,7 +2683,6 @@ async fn local_appearance() -> Response {
     Json(json!({ "scheme": scheme, "light": light, "dark": dark })).into_response()
 }
 
-/// One computer this Server allowed, and whether it manages this Server.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Grant {
@@ -2729,7 +2712,6 @@ struct Manages {
     manage: bool,
 }
 
-/// Lets a computer this Server allowed manage it, or stops it.
 async fn local_grant_manage(
     axum::extract::Path(endpoint_id): axum::extract::Path<String>,
     Json(body): Json<Manages>,
@@ -2798,9 +2780,6 @@ struct AccountQuery {
     challenge: Option<String>,
 }
 
-/// The account link's state, and with a challenge the proof the client on
-/// this computer reads to know this Server as its own; only loopback
-/// answers a challenge.
 async fn local_account(
     State(state): State<SharedState>,
     peer: Option<axum::Extension<Peer>>,

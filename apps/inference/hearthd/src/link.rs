@@ -287,9 +287,6 @@ impl Account {
     }
 }
 
-/// Starts a link a person approves in a browser, or takes the one that
-/// waits, and opens its page in this computer's browser; none where this
-/// Server is linked.
 pub async fn in_browser(state: &SharedState) -> Result<Option<String>> {
     let page = approval(state).await?;
     if let Some(page) = &page {
@@ -298,9 +295,6 @@ pub async fn in_browser(state: &SharedState) -> Result<Option<String>> {
     Ok(page)
 }
 
-/// The page a person approves this Server's link at, in a browser on any
-/// device: the link that waits, or a new one; none where this Server is
-/// linked.
 pub async fn approval(state: &SharedState) -> Result<Option<String>> {
     let _turn = state.account.starts.lock().await;
     if stored_token().is_some() {
@@ -320,8 +314,6 @@ pub async fn approval(state: &SharedState) -> Result<Option<String>> {
     Ok(Some(page))
 }
 
-/// Whether this Server has a manager: it is linked to an account, whose
-/// Hearthscale manages it, or a computer it allowed manages it.
 pub fn has_manager() -> bool {
     stored_token().is_some() || !crate::grants::managers().is_empty()
 }
@@ -568,9 +560,6 @@ fn forget(state: &SharedState, token: &str) {
     close_unallowed(state);
 }
 
-/// Whether a peer may manage this Server: Hearthscale on a computer of
-/// this Server's account, or a computer this Server allowed to manage it.
-/// Reads no network.
 pub fn manages(state: &SharedState, peer: &str) -> bool {
     state
         .account

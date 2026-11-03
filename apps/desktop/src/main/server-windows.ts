@@ -1,27 +1,16 @@
-/**
- * The dashboards of the Hearthscale Servers on other computers that this
- * computer manages: one window per Server, the dashboard the Server's own
- * window draws. The windows share a session no other page uses, whose
- * `hs-server://<server>/<path>` requests the main process relays to the
- * platform's route of that Server's management plane; no other page can
- * reach a Server's management routes.
- */
 import { BrowserWindow, ipcMain, session, shell, type WebContents } from 'electron';
 import { join } from 'node:path';
 
-/** The scheme a Server window's page reaches its Server by. */
 export const SERVER_SCHEME = 'hs-server';
 
+/** The only session that reaches a Server's management routes. */
 const PARTITION = 'server-windows';
 
-/** A Server this computer manages, as the rail names it. */
 export interface ManagedServer {
   id: string;
   name: string;
 }
 
-/** The look a Server window wears, as the dashboard reads it: the scheme,
- *  and each scheme's colourway with its sheet. */
 export interface ServerWindowAppearance {
   scheme: 'system' | 'light' | 'dark';
   light: { folder: string; sheet: string | null } | null;
@@ -29,17 +18,12 @@ export interface ServerWindowAppearance {
 }
 
 export interface ServerWindowOptions {
-  /** One request of a Server's management plane, relayed through the
-   *  platform. */
   relay: (server: string, path: string, request: Request) => Promise<Response>;
   appearance: () => ServerWindowAppearance;
-  /** The colour a new window paints before its page does. */
   background: () => string;
   icon: string;
 }
 
-/** The answer to a preflight, and the header on every answer: the page's
- *  origin is the dev server or a file, never the scheme's own. */
 const OPEN = {
   'access-control-allow-origin': '*',
   'access-control-allow-methods': 'GET, POST, PUT, PATCH, DELETE',
@@ -78,7 +62,6 @@ export class ServerWindows {
     });
   }
 
-  /** Shows a Server's window, opening it where none is open. */
   show(server: ManagedServer): void {
     const held = this.windows.get(server.id);
     if (held && !held.window.isDestroyed()) {

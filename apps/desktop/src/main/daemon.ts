@@ -536,9 +536,6 @@ export class Daemon {
     });
   }
 
-  /** One request of the dashboard of a Server on another computer, sent on
-   *  the window's attachment to the platform's route of that Server's
-   *  management plane, its body and its answer streamed. */
   async serverResponse(server: string, path: string, request: Request): Promise<Response> {
     const attachment = this.window?.attachment;
     if (this.state.kind !== 'running' || !attachment) {

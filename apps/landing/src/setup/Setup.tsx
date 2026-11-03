@@ -1,13 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button, DocsCode, Mark, shortKey } from '@hearthscale/ui';
 
-/** A computer that asks to reach the Server. */
 interface Asking {
   endpointId: string;
   name?: string;
 }
 
-/** The Server's state, as its setup listener states it. */
 interface Shown {
   name: string;
   endpointId: string;
@@ -33,12 +31,6 @@ async function call(path: string, body?: unknown): Promise<unknown> {
   return data;
 }
 
-/**
- * The setup page of a Server with no screen, in the sign-in's column: it
- * links the Server to an account, or allows the first computer that asks
- * to reach it, which then manages it. Once the Server has a manager, the
- * page says so and shows its endpoint id.
- */
 export function Setup() {
   const [shown, setShown] = useState<Shown | null>(null);
   const [busy, setBusy] = useState(false);

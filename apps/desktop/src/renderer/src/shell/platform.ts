@@ -327,9 +327,6 @@ export function usePlatform() {
     return off;
   }, []);
 
-  /** The Servers on other computers this computer manages, which the rail
-   *  lists: read again whenever such a Server comes, goes or changes
-   *  state, and every minute, for a computer a Server lets manage it. */
   const [managed, setManaged] = useState<ModelServer[]>([]);
   const remoteServers = (models?.providers ?? [])
     .filter((p) => p.kind === 'hearthd' && p.remote)

@@ -62,8 +62,6 @@ function headers(body: boolean): Record<string, string> {
   };
 }
 
-/** The words of a refusal: the Server's, or in a window on another
- *  computer, Hearthscale's when it does not reach the Server. */
 async function responseError(response: Response): Promise<Error> {
   const body = await response.json().catch(() => null);
   const message =

@@ -66,7 +66,6 @@ impl Body {
         )
     }
 
-    /// Another body's frames, sent as they arrive.
     pub fn streamed<B>(body: B) -> Body
     where
         B: HttpBody<Data = Bytes> + Send + 'static,

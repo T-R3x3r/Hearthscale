@@ -382,8 +382,6 @@ const bridge = {
   /** Brings the Server window up, at one model's settings or at its
    *  Runtime page when named. */
   showServer: (target?: ServerTarget): void => ipcRenderer.send('hs:server:show', target),
-  /** Brings up the dashboard of a Server on another computer that this
-   *  computer manages. */
   showRemoteServer: (server: { id: string; name: string }): void =>
     ipcRenderer.send('hs:server:show-remote', server),
   /** Whether the client opens at sign-in and stays in the tray then;

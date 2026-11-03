@@ -80,7 +80,6 @@ export function LocalApiPage({
   const remote = windowHost().remote !== null;
   return (
     <>
-      {/* The Local API answers on the Server's own computer only. */}
       {!remote && (
         <>
           <SettingsSection first>Local API</SettingsSection>

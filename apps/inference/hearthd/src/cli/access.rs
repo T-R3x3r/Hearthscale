@@ -140,7 +140,6 @@ pub struct Computer {
     connected_at: Option<u64>,
     account: bool,
     pub allowed: bool,
-    /// An allowed computer that manages this Server.
     pub manages: bool,
     knock: Option<Knock>,
 }
@@ -327,7 +326,7 @@ async fn picked(question: &str, none: &str, fits: fn(&Computer) -> bool) -> Resu
 }
 
 /// Answers a computer that dialled: allowing it lets it reach this Server,
-/// and with `manage` manage it too; refusing allows nothing.
+/// refusing allows nothing.
 pub async fn answer(endpoint: &str, allow: bool, manage: bool) -> Result<String> {
     post::<IgnoredAny>(
         &format!("/local/knocks/{endpoint}"),
@@ -341,8 +340,6 @@ pub async fn answer(endpoint: &str, allow: bool, manage: bool) -> Result<String>
     })
 }
 
-/// Lets an allowed computer manage this Server from Hearthscale, or stops
-/// it.
 pub async fn manage(endpoint: &str, on: bool) -> Result<String> {
     put::<IgnoredAny>(
         &format!("/local/grants/{endpoint}/manage"),

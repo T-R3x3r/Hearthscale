@@ -6,8 +6,8 @@
 //! either plane carries the install's bearer token, and a browser page
 //! reaches nothing because only the dashboard's own origin passes CORS;
 //! over iroh the endpoint id, granted or a device of the account, is the
-//! principal and no token is sent, and the contract plane is served there
-//! with the management routes a peer that manages this Server reaches.
+//! principal and no token is sent, and the contract plane and the
+//! management routes are served there.
 
 use std::collections::BTreeSet;
 use std::sync::atomic::AtomicBool;

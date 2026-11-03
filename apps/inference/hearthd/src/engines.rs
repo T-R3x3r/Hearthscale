@@ -428,16 +428,16 @@ fn remove_recorded(record: &EngineSpec) {
 }
 
 /// A family's default rows for this host, in the engine set's order of
-/// preference. A default built for one maker's graphics devices is a
-/// default only where the probe finds such a device.
+/// preference.
 fn defaults<'a>(rows: &'a [EngineRow], kind: &str) -> Vec<&'a EngineRow> {
     shipped()
         .iter()
         .filter(|spec| spec.engine == kind && spec.is_default && ensure_host(spec).is_ok())
-        .filter(|spec| match spec.gpu.make.as_deref() {
-            None => true,
-            Some("NVIDIA") => crate::memory::probe::nvidia_present(),
-            Some(_) => false,
+        .filter(|spec| {
+            spec.gpu
+                .make
+                .as_deref()
+                .is_none_or(crate::memory::probe::has_devices_of)
         })
         .filter_map(|spec| {
             rows.iter()

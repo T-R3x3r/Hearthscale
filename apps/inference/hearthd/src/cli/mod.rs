@@ -210,8 +210,8 @@ fn hide_console() {
     }
 }
 
-/// The daemon itself, until Ctrl-C or a `stop` from another terminal, with
-/// the setup page where `setup` names its address.
+/// The daemon itself, until Ctrl-C, SIGTERM or a `stop` from another
+/// terminal.
 async fn serve(#[cfg(windows)] hidden: bool, setup: Option<std::net::SocketAddr>) -> Result<()> {
     #[cfg(windows)]
     if hidden {
@@ -287,8 +287,6 @@ async fn serve(#[cfg(windows)] hidden: bool, setup: Option<std::net::SocketAddr>
     Ok(())
 }
 
-/// SIGTERM, which a service manager or a container runtime sends to stop
-/// the daemon, ends it as Ctrl-C does.
 #[cfg(unix)]
 async fn terminated() {
     use tokio::signal::unix::{signal, SignalKind};
@@ -518,8 +516,6 @@ fn summary(
     lines
 }
 
-/// Installs the newer version over this Server and waits until it serves
-/// again.
 async fn update(check: bool) -> Result<()> {
     let shown: Shown = post("/local/server-update/check", Value::Null).await?;
     let Some(available) = shown.available else {

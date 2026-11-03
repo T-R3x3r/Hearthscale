@@ -225,8 +225,6 @@ const ASKED: Duration = Duration::from_secs(5);
 /// The local-plane deadline of a call that waits on the account service.
 const ACCOUNT_DEADLINE: Duration = Duration::from_secs(20);
 
-/// How long a Server on another computer has to say whether this computer
-/// manages it.
 const MANAGE_PROBE: Duration = Duration::from_secs(5);
 
 const LOCAL_SERVER: &str = "This computer\u{2019}s Server";
@@ -3175,10 +3173,6 @@ impl Registry {
         Ok(Some((answer.bytes(None).await?.to_vec(), media)))
     }
 
-    /// The Hearthscale Servers on other computers that this computer
-    /// manages: each one that serves and lets it in to its management
-    /// routes, and each Server of the account while it does not serve,
-    /// whose window says so.
     pub async fn managed(&self) -> Vec<ModelServer> {
         let remote: Vec<(ModelServer, Option<Endpoint>, bool)> = self
             .lock()
@@ -3220,9 +3214,6 @@ impl Registry {
         probed.into_iter().flatten().collect()
     }
 
-    /// A Hearthscale Server on another computer by its id while it
-    /// serves, for a request of its management routes; or the reason in
-    /// words.
     pub(crate) fn remote_server(&self, id: &str) -> Result<Endpoint, String> {
         match self.server(id)? {
             (_, _, true) => {

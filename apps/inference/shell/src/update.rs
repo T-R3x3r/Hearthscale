@@ -11,25 +11,22 @@ struct Progress {
     total: u64,
 }
 
-/// Downloads the newer window app, stops the daemon, installs and starts
-/// the app again.
 #[tauri::command]
 pub async fn install_update(
     app: AppHandle,
     host: tauri::State<'_, Arc<Lifecycle>>,
 ) -> Result<(), String> {
-    let text = |e: &dyn std::fmt::Display| e.to_string();
     let endpoint =
-        tauri::Url::parse(hearthd::server_update::manifest_url()).map_err(|e| text(&e))?;
+        tauri::Url::parse(hearthd::server_update::manifest_url()).map_err(|e| e.to_string())?;
     let update = app
         .updater_builder()
         .endpoints(vec![endpoint])
-        .map_err(|e| text(&e))?
+        .map_err(|e| e.to_string())?
         .build()
-        .map_err(|e| text(&e))?
+        .map_err(|e| e.to_string())?
         .check()
         .await
-        .map_err(|e| text(&e))?
+        .map_err(|e| e.to_string())?
         .ok_or("No newer version is available.")?;
     let mut received = 0u64;
     let bytes = update
@@ -47,8 +44,8 @@ pub async fn install_update(
             || {},
         )
         .await
-        .map_err(|e| text(&e))?;
+        .map_err(|e| e.to_string())?;
     host.stopped().await;
-    update.install(bytes).map_err(|e| text(&e))?;
+    update.install(bytes).map_err(|e| e.to_string())?;
     app.restart()
 }

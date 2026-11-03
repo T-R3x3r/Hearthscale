@@ -1,9 +1,3 @@
-//! The Server's own updates. Every package but the client's copy reads the
-//! release's `server.json`, Tauri's updater manifest, at start and every
-//! hour. The command-line archive installs itself and starts again; the
-//! window app installs through Tauri's updater; a container only says a newer
-//! image exists.
-
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -18,7 +12,7 @@ use crate::events::LocalEvent;
 use crate::fail::fail;
 use crate::state::SharedState;
 
-pub const PUBLIC_KEY: &str = env!("HEARTHSCALE_UPDATE_KEY");
+const PUBLIC_KEY: &str = env!("HEARTHSCALE_UPDATE_KEY");
 
 const CHECK_EVERY: Duration = Duration::from_secs(3600);
 
@@ -32,7 +26,6 @@ pub enum Package {
 }
 
 impl Package {
-    /// What a `hearthd` command runs from.
     pub fn of_command() -> Package {
         if std::env::var_os("HEARTHSCALE_CONTAINER").is_some() {
             Package::Container
@@ -122,8 +115,6 @@ impl Updates {
         }
     }
 
-    /// The program to start in place of this one once the daemon has shut
-    /// down: the archive's new `hearthd`.
     pub fn restart(&self) -> Option<PathBuf> {
         self.held.lock().unwrap().restart.clone()
     }
@@ -175,8 +166,6 @@ pub async fn check(state: &SharedState) -> Result<()> {
     Ok(())
 }
 
-/// This install's place among every install, 0 to 99, which a staged
-/// release reaches when its share is above it.
 fn share_of_install() -> u8 {
     let path = crate::paths::data_dir().join("update-share");
     if let Some(share) = std::fs::read_to_string(&path)
@@ -191,8 +180,6 @@ fn share_of_install() -> u8 {
     share
 }
 
-/// Starts installing the newer archive over this one; once it is in place
-/// the daemon shuts down for `restart` to start the new program.
 pub fn install(state: &SharedState) -> Result<()> {
     let updates = &state.server_update;
     if updates.package != Package::Archive {
@@ -350,8 +337,6 @@ fn unpack(bytes: &[u8], url: &str, into: &Path) -> Result<()> {
     Ok(())
 }
 
-/// A running program cannot be overwritten on Windows, but it can be moved
-/// aside; the moved copy goes at the next start.
 fn replace_running(new: &Path, exe: &Path) -> Result<()> {
     if cfg!(windows) {
         let aside = exe.with_extension("old");
@@ -371,8 +356,6 @@ fn tidy() {
     }
 }
 
-/// Starts the new program with this one's arguments: in this process's
-/// place on Unix, beside it on Windows, where this process then exits.
 pub fn restart(exe: &Path) -> Result<()> {
     let mut command = std::process::Command::new(exe);
     command.args(std::env::args_os().skip(1));

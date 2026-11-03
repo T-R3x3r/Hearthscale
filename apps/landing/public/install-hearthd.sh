@@ -62,8 +62,6 @@ published=$(grep " $archive\$" "$work/SHA256SUMS" | cut -d' ' -f1)
 
 say "Installing into $bin"
 mkdir -p "$bin" "$link"
-# The setup page's files carry their build in their names, so the old page
-# goes before the new one arrives.
 rm -rf "$bin/setup"
 tar -xzf "$work/$archive" -C "$bin"
 chmod +x "$bin/hearthd"

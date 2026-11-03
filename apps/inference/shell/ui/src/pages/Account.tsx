@@ -96,8 +96,6 @@ export function AccountPage({ account, onChanged }: { account: Account; onChange
     return () => clearInterval(timer);
   }, [account.linking, onChanged]);
 
-  // The Server's own computer signs it in and out, and names itself as
-  // this computer.
   const remote = host().remote;
   return (
     <>
