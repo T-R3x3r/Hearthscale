@@ -8,7 +8,7 @@ A computer on this Server's account can use its models right away. Any other com
 ## Allow a computer {#allow}
 
 ```sh
-hearthd access               # every computer that reached or dialled this Server
+hearthd access               # computers on the account, allowed, or that dialled
 hearthd access allow         # pick a computer that asked
 hearthd access refuse
 hearthd access revoke        # take an allowance back

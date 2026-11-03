@@ -2643,9 +2643,9 @@ async fn local_hf_token(
 }
 
 /// Who may let a computer manage this Server: its own computer, or any
-/// manager of a Server in a container, which has no person at it.
+/// manager of a headless Server, which has no person at it.
 fn lets_manage(state: &SharedState, peer: &Option<axum::Extension<Peer>>) -> bool {
-    peer.is_none() || state.server_update.in_container()
+    peer.is_none() || state.headless
 }
 
 /// How the asker can change a computer's management.
@@ -2655,11 +2655,10 @@ pub enum Switch {
     Any,
     /// Only the Server's own computer switches it on.
     Off,
-    /// Hearthscale on the account of a Server in a container always
-    /// manages it.
+    /// Hearthscale on the account of a headless Server always manages it.
     Account,
-    /// A Server in a container with no account keeps the one computer
-    /// that manages it.
+    /// A headless Server with no Hearthscale on its account keeps the one
+    /// computer that manages it.
     Only,
 }
 
@@ -2670,12 +2669,12 @@ impl Switch {
 }
 
 fn kept(state: &SharedState, id: &str, on_account: bool) -> Option<Switch> {
-    if !state.server_update.in_container() {
+    if !state.headless {
         None
     } else if on_account {
         Some(Switch::Account)
     } else {
-        (crate::link::stored_token().is_none() && crate::grants::managers() == [id])
+        (state.account.computers().is_empty() && crate::grants::managers() == [id])
             .then_some(Switch::Only)
     }
 }
@@ -2876,9 +2875,8 @@ struct Manages {
 
 const LET_MANAGE_HERE: &str = "Only the Server's own computer can let a computer manage it.";
 const KEPT_ACCOUNT: &str =
-    "Hearthscale on the Server's account always manages a Server in a container.";
-const KEPT_ONLY: &str =
-    "A Server in a container with no account keeps the one computer that manages it.";
+    "Hearthscale on the Server's account always manages a Server that has a setup page.";
+const KEPT_ONLY: &str = "A Server that has a setup page keeps one computer that can manage it.";
 
 /// Held across each check of who keeps managing and the change it allows.
 static MANAGERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -2889,6 +2887,10 @@ async fn local_manager(
     axum::extract::Path(endpoint_id): axum::extract::Path<String>,
     Json(body): Json<Manages>,
 ) -> Response {
+    let endpoint_id = match crate::grants::normal(&endpoint_id) {
+        Ok(id) => id,
+        Err(e) => return error(StatusCode::BAD_REQUEST, e),
+    };
     let on_account = state
         .account
         .computers()
@@ -2918,15 +2920,19 @@ async fn local_manager(
 
 /// Revokes a grant and ends the peer's connection with it.
 async fn local_revoke(State(state): State<SharedState>, Json(g): Json<GrantRef>) -> Response {
+    let id = match crate::grants::normal(&g.id) {
+        Ok(id) => id,
+        Err(e) => return error(StatusCode::BAD_REQUEST, e),
+    };
     let _turn = MANAGERS.lock().unwrap_or_else(|e| e.into_inner());
-    if kept(&state, &g.id, false) == Some(Switch::Only) {
+    if kept(&state, &id, false) == Some(Switch::Only) {
         return error(StatusCode::CONFLICT, fail("invalid_request", KEPT_ONLY));
     }
-    match crate::grants::remove(&g.id) {
+    match crate::grants::remove(&id) {
         Ok(()) => {
-            state.drop_peer(&g.id);
-            if let Err(e) = crate::knocks::answer(&g.id, false, false) {
-                tracing::warn!("the revoked {} was not recorded as refused: {e:#}", g.id);
+            state.drop_peer(&id);
+            if let Err(e) = crate::knocks::answer(&id, false, false) {
+                tracing::warn!("the revoked {id} was not recorded as refused: {e:#}");
             }
             state.events.local(LocalEvent::GrantsChanged);
             state.events.local(LocalEvent::KnocksChanged);

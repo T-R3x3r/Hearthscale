@@ -15,7 +15,7 @@ Choose **Revoke** beside a computer to remove its access and end its connection.
 | ------------------------------------------------- | --------------------------------------------------------------------------------- |
 | Stop a computer you allowed from using the Server | **Revoke** it on the Server.                                                      |
 | Stop a computer on your account from using it     | Sign out on that computer, or choose **Unlink** on the Server's **Account** page. |
-| Stop a computer from managing the Server          | Turn off **Can manage** under it.                                                 |
+| Stop a computer from managing the Server          | Turn off **Can manage** under it. In Docker, sign out a computer on your account. |
 | Stop a computer from using a Server you added     | Choose **Detach** in that computer's **Settings → Providers**.                    |
 | Remove the Server from your account               | Choose **Unlink** on the Server's **Account** page.                               |
 

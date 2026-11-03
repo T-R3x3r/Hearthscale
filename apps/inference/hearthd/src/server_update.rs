@@ -112,10 +112,6 @@ pub struct Updates {
 }
 
 impl Updates {
-    pub fn in_container(&self) -> bool {
-        self.package == Package::Container
-    }
-
     pub fn new(package: Package) -> Updates {
         Updates {
             package,

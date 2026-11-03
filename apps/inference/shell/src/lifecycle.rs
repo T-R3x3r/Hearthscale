@@ -230,7 +230,7 @@ impl Lifecycle {
         } else {
             hearthd::server_update::Package::Window
         };
-        let daemon = hearthd::daemon::start(package).await?;
+        let daemon = hearthd::daemon::start(package, false).await?;
         tokio::spawn(crate::raise_requests(
             self.app.clone(),
             daemon.state.clone(),

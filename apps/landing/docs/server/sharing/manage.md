@@ -34,11 +34,12 @@ Only the Server's own computer can turn **Can manage** back on. In the Server wi
 
 ### A Server in Docker {#docker}
 
-A Server in Docker has no screen of its own, so it works a little differently:
+A Server in Docker, or any Server you run with `hearthd run --setup`, has nobody at it, so it works a little differently:
 
 - Hearthscale on the Server's account can always manage it. To stop one of those computers, sign it out.
 - Any computer that manages the Server can turn **Can manage** on or off for a computer you allowed.
-- Without an account, the Server always keeps one computer that can manage it. You can't turn that computer off or revoke it until another computer can manage the Server.
+- The Server always keeps one computer that can manage it. You can't turn the last one off or revoke it.
+- If no computer can manage the Server, for example after you remove it from your account, its [setup page](/docs/cli/start/docker#setup) opens again.
 
 ## What only the Server's computer can do {#local}
 

@@ -227,7 +227,7 @@ async fn serve(
     }
     starting();
     hearthd::log::init(true)?;
-    let daemon = daemon::start(Package::of_command()).await?;
+    let daemon = daemon::start(Package::of_command(), setup.is_some()).await?;
     let fetching = daemon
         .state
         .engines

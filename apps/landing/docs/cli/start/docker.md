@@ -154,7 +154,7 @@ docker exec -it hearthscale hearthd             # the dashboard
 docker exec hearthscale hearthd status
 ```
 
-Hearthscale on your account can always manage the Server. Without an account, the Server always keeps one computer that can manage it. See [A Server in Docker](/docs/server/sharing/manage#docker).
+Hearthscale on your account can always manage the Server, and the Server always keeps one computer that can manage it. See [A Server in Docker](/docs/server/sharing/manage#docker).
 
 If you lose the only computer that manages the Server, let another computer manage it from inside the container. If that computer can't use the Server yet, add the Server there first.
 

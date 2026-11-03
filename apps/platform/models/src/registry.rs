@@ -3209,7 +3209,7 @@ impl Registry {
                     },
                     s.serial,
                     s.endpoint.clone().filter(|_| ready),
-                    s.manages.unwrap_or(s.record.account),
+                    s.manages == Some(true),
                 )
             })
             .collect();

@@ -221,6 +221,9 @@ pub struct AppState {
     /// What starts once the daemon has shut down on a quit.
     pub restart: std::sync::Mutex<Option<Restart>>,
     pub server_update: crate::server_update::Updates,
+    /// Served with its setup page: nobody sits at the Server, and
+    /// Hearthscale manages it.
+    pub headless: bool,
     /// Where the models live, and a move of them to another folder.
     pub folder: crate::models_folder::Folder,
     /// The device keypair; account linking signs with it.
@@ -524,6 +527,7 @@ impl AppState {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         catalog: &library::Catalog,
         models: Vec<ModelRecord>,
@@ -532,6 +536,7 @@ impl AppState {
         token: String,
         key: iroh::SecretKey,
         package: crate::server_update::Package,
+        headless: bool,
     ) -> Result<SharedState> {
         let download_intents = crate::download_intents::read()?;
         let models = with_intents(models, &download_intents);
@@ -602,6 +607,7 @@ impl AppState {
             quit_asked: AtomicBool::new(false),
             restart: std::sync::Mutex::new(None),
             server_update: crate::server_update::Updates::new(package),
+            headless,
             folder: crate::models_folder::Folder::default(),
             key,
             account: crate::link::Account::load(),

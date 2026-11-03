@@ -2,7 +2,6 @@
 //! `knocks.json` beside the grants. Nothing is granted by itself, and
 //! only pending records give way past `KEPT`.
 
-use std::str::FromStr;
 use std::sync::Mutex;
 
 use anyhow::Result;
@@ -114,12 +113,8 @@ pub fn ask(
 /// The one answer: approval writes the standing grant, refusal is kept on
 /// the record. Answers the record as it then stands.
 pub fn answer(endpoint_id: &str, approve: bool, manage: bool) -> Result<Knock> {
-    iroh::EndpointId::from_str(endpoint_id).map_err(|_| {
-        crate::fail::fail(
-            "invalid_request",
-            format!("{endpoint_id} is not an endpoint id"),
-        )
-    })?;
+    let endpoint_id = crate::grants::normal(endpoint_id)?;
+    let endpoint_id = endpoint_id.as_str();
     if approve {
         crate::grants::add(endpoint_id)?;
         if manage {

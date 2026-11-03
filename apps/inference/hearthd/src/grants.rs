@@ -25,8 +25,16 @@ pub fn list() -> Vec<String> {
     read(&paths::grants_file())
 }
 
+/// The id as iroh prints it, whichever form it came in.
+pub fn normal(id: &str) -> Result<String> {
+    Ok(EndpointId::from_str(id)
+        .map_err(|_| crate::fail::fail("invalid_request", format!("{id} is not an endpoint id")))?
+        .to_string())
+}
+
 pub fn add(id: &str) -> Result<()> {
-    EndpointId::from_str(id)?;
+    let id = normal(id)?;
+    let id = id.as_str();
     let _file = FILE.lock().unwrap_or_else(|e| e.into_inner());
     let mut grants = list();
     if !grants.iter().any(|g| g == id) {
@@ -37,6 +45,8 @@ pub fn add(id: &str) -> Result<()> {
 }
 
 pub fn remove(id: &str) -> Result<()> {
+    let id = normal(id)?;
+    let id = id.as_str();
     let _file = FILE.lock().unwrap_or_else(|e| e.into_inner());
     let grants: Vec<String> = list().into_iter().filter(|g| g != id).collect();
     crate::atomic::write_json(&paths::grants_file(), &grants)?;
@@ -57,11 +67,18 @@ pub fn managers() -> Vec<String> {
         .collect()
 }
 
-pub fn stopped() -> Vec<String> {
-    read(&paths::stopped_managers_file())
+/// A file that can't be read stops every computer on the account.
+pub fn stopped() -> Result<Vec<String>> {
+    match std::fs::read_to_string(paths::stopped_managers_file()) {
+        Ok(text) => Ok(serde_json::from_str(&text)?),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(e) => Err(e.into()),
+    }
 }
 
 pub fn set_manages(id: &str, manages: bool, on_account: bool) -> Result<()> {
+    let id = normal(id)?;
+    let id = id.as_str();
     let _file = FILE.lock().unwrap_or_else(|e| e.into_inner());
     let granted = list().iter().any(|g| g == id);
     if !granted && !on_account {
@@ -70,6 +87,7 @@ pub fn set_manages(id: &str, manages: bool, on_account: bool) -> Result<()> {
             "only a computer on the account or one this Server allowed can manage it",
         ));
     }
+    let mut stopped = stopped()?;
     let mut managers: Vec<String> = read(&paths::managers_file())
         .into_iter()
         .filter(|m| m != id)
@@ -78,8 +96,9 @@ pub fn set_manages(id: &str, manages: bool, on_account: bool) -> Result<()> {
         managers.push(id.to_string());
     }
     crate::atomic::write_json(&paths::managers_file(), &managers)?;
-    let mut stopped: Vec<String> = stopped().into_iter().filter(|s| s != id).collect();
-    if !manages && on_account {
+    if manages {
+        stopped.retain(|s| s != id);
+    } else if on_account && !stopped.iter().any(|s| s == id) {
         stopped.push(id.to_string());
     }
     crate::atomic::write_json(&paths::stopped_managers_file(), &stopped)?;

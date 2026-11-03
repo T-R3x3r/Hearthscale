@@ -682,16 +682,18 @@ account linking, logs. On loopback it needs the install token. Its
 management routes (`server::manage_router`, the dashboard's) are served
 over iroh too, to a peer that manages this Server: Hearthscale on a
 computer of the account (a directory row of kind `platform`) unless it is
-in `stopped-managers.json`, or a granted peer in `managers.json`
-(`grants.rs`, the API & access page's Can manage, `hearthd access
-manage`). `require_manager` checks each request, so a switch turned off
-refuses the next one. A peer may turn Can manage off, but only loopback
-turns it on, and only loopback answers a knock with management. A
-container (`Package::Container`) has nobody at it, so there any manager
-turns it on, every computer of the account always manages, and a
-container with no account keeps its one manager: neither switch nor
-revoke removes the last (`server::kept`, under one lock with the
-change). `/local/surfaces` names each row's `switch` for the asker; the
+in `stopped-managers.json` (a file that can't be read stops them all), or
+a granted peer in `managers.json` (`grants.rs`, the API & access page's
+Can manage, `hearthd access manage`). Ids are kept as iroh prints them
+(`grants::normal`). `require_manager` checks each request, so a switch
+turned off refuses the next one. A peer may turn Can manage off, but only
+loopback turns it on, and only loopback answers a knock with management.
+A Server served with its setup page (`AppState::headless`: the image, or
+`run --setup`) has nobody at it, so there any manager turns it on, every
+computer of the account always manages, and while the account has no
+Hearthscale the Server keeps its one manager: neither switch nor revoke
+removes the last (`server::kept`, under one lock with the change).
+`/local/surfaces` names each row's `switch` for the asker; the
 window, `hearthd access` and the dashboard read it. The window's page
 comes from the client, so the route keeps its path across versions and a
 row without `switch` shows none. The routes that act on this

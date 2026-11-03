@@ -582,8 +582,8 @@ pub fn manages(state: &SharedState, peer: &str) -> bool {
         .account
         .device(peer)
         .is_some_and(|device| device.kind == "platform")
-        && (state.server_update.in_container()
-            || !crate::grants::stopped().iter().any(|id| id == peer));
+        && (state.headless
+            || crate::grants::stopped().is_ok_and(|stopped| !stopped.iter().any(|id| id == peer)));
     by_account || crate::grants::managers().iter().any(|id| id == peer)
 }
 

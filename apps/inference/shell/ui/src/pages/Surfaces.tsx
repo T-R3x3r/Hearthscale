@@ -21,8 +21,8 @@ const MANAGES =
 
 const LOCKED = {
   off: "Only the Server's own computer can switch this on.",
-  account: 'Hearthscale on your account always manages a Server in a container.',
-  only: 'A Server in a container always keeps one computer that can manage it.',
+  account: 'Hearthscale on your account always manages a Server that has a setup page.',
+  only: 'A Server that has a setup page always keeps one computer that can manage it.',
 };
 
 export function SurfacesPage({

@@ -33,7 +33,7 @@ pub struct Daemon {
 }
 
 /// Bring the whole daemon up.
-pub async fn start(package: crate::server_update::Package) -> Result<Daemon> {
+pub async fn start(package: crate::server_update::Package, headless: bool) -> Result<Daemon> {
     paths::ensure_dirs()?;
     #[cfg(windows)]
     crate::supervise::fail_critical_errors();
@@ -54,6 +54,7 @@ pub async fn start(package: crate::server_update::Package) -> Result<Daemon> {
         token,
         key.clone(),
         package,
+        headless,
     )?;
     if crate::models_folder::available().is_ok() {
         if let Err(error) = crate::shared_files::discard_interrupted_copies() {

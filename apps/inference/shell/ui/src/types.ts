@@ -211,7 +211,7 @@ export interface SurfaceRow {
   models: string[];
   manages: boolean;
   /** How this window can change `manages`: either way, only off, or not at
-   *  all because a Server in a container keeps it (`account`, `only`).
+   *  all because a Server with a setup page keeps it (`account`, `only`).
    *  With none, the row shows no switch. */
   switch?: 'any' | 'off' | 'account' | 'only' | null;
 }

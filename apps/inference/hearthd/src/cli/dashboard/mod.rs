@@ -34,7 +34,7 @@ pub async fn run() -> Result<Option<hearthd::state::Restart>> {
     } else {
         super::starting();
         hearthd::log::init(false)?;
-        Some(daemon::start(hearthd::server_update::Package::of_command()).await?)
+        Some(daemon::start(hearthd::server_update::Package::of_command(), false).await?)
     };
     let closed = show(owned.as_ref()).await;
     let mut restart = None;

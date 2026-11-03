@@ -87,8 +87,8 @@ pub async fn run(command: Option<Command>, json: bool) -> Result<()> {
                 None => {
                     picked(
                         "Take which computer's allowance back?",
-                        "No computer is allowed to reach this Server.",
-                        |computer| computer.allowed,
+                        "No computer's allowance can be taken back.",
+                        Computer::revocable,
                     )
                     .await?
                 }
@@ -146,8 +146,7 @@ pub struct Computer {
     account: bool,
     pub allowed: bool,
     pub manages: bool,
-    /// How this Server lets its management change; none for a computer
-    /// it keeps managing.
+    /// The Server's switch on its row, where it has one.
     pub switch: Option<Switch>,
     knock: Option<Knock>,
 }
