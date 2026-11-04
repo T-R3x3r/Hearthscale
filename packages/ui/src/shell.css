@@ -80,9 +80,10 @@
   display: flex;
   min-height: var(--h-ctl);
   flex-shrink: 0;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: calc(var(--space) * 3);
+  gap: calc(var(--space) * 2) calc(var(--space) * 3);
   font-size: var(--fs-md);
   font-weight: var(--fw-semi);
   color: var(--mut);
@@ -97,6 +98,7 @@
   font-weight: 400;
   margin-left: auto;
   min-width: 0;
+  max-width: 100%;
   flex-wrap: wrap;
   justify-content: flex-end;
 }
@@ -120,6 +122,13 @@
 .hs-select-wrap {
   position: relative;
   flex: none;
+  max-width: 100%;
+}
+
+.hs-select-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .hs-select > :is(svg, .hs-icon),
@@ -141,6 +150,7 @@
   align-items: center;
   gap: calc(var(--space) * 2);
   height: var(--h-ctl);
+  max-width: 100%;
   box-sizing: border-box;
   padding: 0 calc(var(--space) * 2.5);
   border: var(--bw) solid var(--tipline);
@@ -182,19 +192,35 @@
   overflow-wrap: anywhere;
 }
 
+/* The value drops under the label when the two no longer fit side by side.
+   The label's least width decides that, whatever the length of its words,
+   which wrap inside it. */
 .hs-info-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--gap-row);
+  gap: var(--gap-stack) var(--gap-row);
+}
+.hs-info-row > .hs-setting-label {
+  min-width: min(calc(var(--space) * 28), 100%);
+}
+.hs-info-row > .hs-setting-value {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  margin-left: auto;
 }
 
+/* The value drops under the label when less than its least width is left. */
 .hs-fact-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--gap-row);
+  gap: var(--gap-label) var(--gap-row);
 }
 .hs-fact-label {
   width: calc(var(--space) * 32.5);
+  max-width: 100%;
   flex: none;
   font-size: var(--fs-body);
   color: var(--mut);
@@ -203,7 +229,8 @@
    URL breaks inside the column instead of widening it, and prose still
    breaks between words. */
 .hs-fact-value {
-  flex: 1;
+  flex: 1 1 calc(var(--space) * 20);
+  min-width: 0;
   font-size: var(--fs-body);
   color: var(--text);
   overflow-wrap: anywhere;
@@ -946,7 +973,7 @@
   min-height: 0;
   overflow: hidden auto;
   scrollbar-gutter: stable both-edges;
-  padding: calc(var(--space) * 4.5) calc(var(--space) * 7.25) calc(var(--space) * 9);
+  padding: calc(var(--space) * 4.5) min(calc(var(--space) * 7.25), 4%) calc(var(--space) * 9);
 }
 
 .hs-settings-content {
@@ -5224,6 +5251,7 @@ span.hs-chip[data-tone]:hover {
   position: relative;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: var(--gap-stack);
   padding: calc(var(--space) * 2);
   border-radius: var(--r-card);
@@ -5233,18 +5261,19 @@ span.hs-chip[data-tone]:hover {
   outline: 1px solid var(--cardb);
 }
 
+/* The container whose width scales the shell a preview draws; the ratio is
+   the one `ShellPreview` lays its parts out in. */
 .hs-theme-preview {
   position: relative;
-  height: calc(var(--space) * 26);
+  container-type: inline-size;
+  aspect-ratio: 235 / 104;
   border-radius: var(--r-card);
   overflow: hidden;
 }
 
 .hs-theme-caption {
-  display: flex;
-  flex-direction: column;
-  gap: calc(var(--space) * 0.5);
   text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .hs-theme-name {
@@ -5290,8 +5319,8 @@ span.hs-chip[data-tone]:hover {
   bottom: calc(var(--space) * -0.75);
   display: grid;
   place-items: center;
-  width: calc(var(--space) * 5.5);
-  height: calc(var(--space) * 5.5);
+  width: clamp(calc(var(--space) * 4.5), 34%, calc(var(--space) * 5.5));
+  aspect-ratio: 1;
   border-radius: var(--r-round);
   background: var(--tipbg);
   box-shadow: var(--ring);
@@ -5308,12 +5337,14 @@ span.hs-chip[data-tone]:hover {
   color: var(--dim);
 }
 
+/* The top padding clears the remove control, so it never lies on an orb. */
 .hs-colourway-tile {
   position: relative;
   display: flex;
   flex-direction: column;
+  min-width: 0;
   gap: calc(var(--space) * 2.5);
-  padding: calc(var(--space) * 4.5) calc(var(--space) * 2) calc(var(--space) * 2.5);
+  padding: calc(var(--space) * 6.5) calc(var(--space) * 2) calc(var(--space) * 2.5);
   border-radius: var(--r-card);
   background: var(--card);
   outline: 1px solid var(--cardb);
@@ -5321,22 +5352,27 @@ span.hs-chip[data-tone]:hover {
   user-select: none;
 }
 
+/* The side padding keeps a selected orb's ring and its mark in the tile, and
+   the least gap keeps the rings of two selected orbs apart. */
 .hs-colourway-orbs {
   display: flex;
   justify-content: center;
   gap: calc(var(--space) * 5.5);
+  padding: 0 calc(var(--space) * 2);
+}
+.hs-colourway-orbs > .hs-orb {
+  flex: 0 1 calc(var(--space) * 16.5);
+  width: auto;
+  height: auto;
+  min-width: 0;
+  aspect-ratio: 1;
 }
 
-.hs-colourway-name,
-.hs-colourway-tile > .hs-label {
+.hs-colourway-name {
   font-size: var(--fs-body);
   color: var(--mut);
   text-align: center;
-}
-.hs-colourway-tile > .hs-label {
-  margin-top: calc(var(--space) * -1.5);
-  font-size: var(--fs-sm);
-  color: var(--dim);
+  overflow-wrap: anywhere;
 }
 
 .hs-colour-slider {
@@ -5369,6 +5405,7 @@ span.hs-chip[data-tone]:hover {
 
 .hs-colour-editor-label {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: calc(var(--space) * 2.25);
 }
@@ -5386,6 +5423,7 @@ span.hs-chip[data-tone]:hover {
 }
 
 .hs-button.hs-size-step {
+  flex: none;
   width: var(--h-ctl);
   padding: 0;
   font-size: var(--fs-dialog);
@@ -5398,7 +5436,9 @@ span.hs-chip[data-tone]:hover {
 }
 
 .hs-size-value {
-  min-width: calc(var(--space) * 11.5);
+  flex: 0 1 auto;
+  width: calc(var(--space) * 11.5);
+  min-width: 0;
   text-align: center;
   font-size: var(--fs-sm);
   color: var(--text);
@@ -5441,7 +5481,7 @@ span.hs-chip[data-tone]:hover {
   flex-direction: column;
   gap: calc(var(--space) * 3.5);
   margin: var(--space) 0 calc(var(--space) * 2);
-  padding: calc(var(--space) * 4);
+  padding: calc(var(--space) * 4) min(calc(var(--space) * 4), 6%);
   border-radius: var(--r-card);
   background: var(--card);
   border: var(--bw) solid var(--cardb);
@@ -5449,6 +5489,7 @@ span.hs-chip[data-tone]:hover {
 
 .hs-colourway-editor-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--gap-stack);
 }
@@ -5460,7 +5501,15 @@ span.hs-chip[data-tone]:hover {
 }
 
 .hs-colourway-editor-toolbar > .hs-input {
-  width: calc(var(--space) * 50);
+  flex: 0 1 calc(var(--space) * 50);
+  width: auto;
+  min-width: 0;
+}
+.hs-colourway-editor-toolbar > .hs-button {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--h-ctl);
+  white-space: normal;
 }
 
 .hs-colourway-error {
@@ -5475,6 +5524,10 @@ span.hs-chip[data-tone]:hover {
   font-size: var(--fs-sm);
   color: var(--text);
 }
+.hs-range-value > .hs-range {
+  flex: 0 1 auto;
+  min-width: 0;
+}
 
 .hs-provider-box {
   padding: var(--pad-row-y) var(--pad-row-x);
@@ -5484,11 +5537,21 @@ span.hs-chip[data-tone]:hover {
   gap: calc(var(--space) * 2);
 }
 
+/* As many columns as fit tiles of the least width, and never more than three. */
 .hs-appearance-grid {
+  --tile-min: calc(var(--space) * 32);
+  --tile-gap: calc(var(--space) * 3);
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: calc(var(--space) * 3);
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, max(var(--tile-min), calc((100% - 2 * var(--tile-gap)) / 3))), 1fr)
+  );
+  gap: var(--tile-gap);
   margin: calc(var(--space) * 2) 0 calc(var(--space) * 1.5);
+}
+/* Three short names hold one row longer than a list of any length. */
+.hs-appearance-grid-schemes {
+  --tile-min: calc(var(--space) * 22);
 }
 .hs-appearance-tile[data-sel='true'] {
   outline: 2px solid var(--mut);
@@ -9871,6 +9934,7 @@ a.hs-docs-card:hover {
 /* A field as a row's value: one width on every settings page. */
 .hs-info-row > .hs-setting-value > .hs-input {
   width: calc(var(--space) * 70);
+  max-width: 100%;
 }
 
 /* Keeps a long model name from pushing the row's title aside. */
@@ -9885,6 +9949,7 @@ a.hs-docs-card:hover {
    glance. */
 .hs-info-row > .hs-setting-value > .hs-meter[data-variant='bar'] {
   width: calc(var(--space) * 40);
+  max-width: 100%;
   height: calc(var(--space) * 1.5);
 }
 

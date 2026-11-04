@@ -62,6 +62,13 @@ export function shapeOf(css: string | null): Shape {
   };
 }
 
+/** The width a preview's parts are measured in, and the `.hs-theme-preview`
+ *  ratio it keeps with its height of 104. */
+const PREVIEW_WIDTH = 235;
+
+/** A length of a preview's drawing, which scales with the preview's width. */
+const unit = (n: number) => `calc(${n} * 100cqw / ${PREVIEW_WIDTH})`;
+
 export function ShellPreview({ p, shape, clip }: { p: Palette; shape: Shape; clip?: string }) {
   // The window's own layout: the rail of app plates at the left edge, and
   // two tiles beside it, each a lane holding its breadcrumb above a panel:
@@ -72,12 +79,12 @@ export function ShellPreview({ p, shape, clip }: { p: Palette; shape: Shape; cli
   const GAP = 3;
   /** The left tile's share of the workspace. */
   const SHARE = 0.58;
-  const workspace = `(100% - ${RAIL} - ${EDGE + GAP}px)`;
+  const workspace = `(100% - ${RAIL} - ${unit(EDGE + GAP)})`;
   const leftWidth = `calc(${workspace} * ${SHARE})`;
   /** Where the right tile begins. */
-  const right = `${RAIL} + ${workspace} * ${SHARE} + ${GAP}px`;
+  const right = `${RAIL} + ${workspace} * ${SHARE} + ${unit(GAP)}`;
   const bar = (
-    left: number | string,
+    left: number,
     top: number,
     width: number | string,
     colour: string,
@@ -87,11 +94,11 @@ export function ShellPreview({ p, shape, clip }: { p: Palette; shape: Shape; cli
     <div
       style={{
         position: 'absolute',
-        left,
-        top,
-        width,
-        height,
-        borderRadius: height / 2,
+        left: unit(left),
+        top: unit(top),
+        width: typeof width === 'number' ? unit(width) : width,
+        height: unit(height),
+        borderRadius: unit(height / 2),
         background: colour,
         opacity,
       }}
@@ -101,11 +108,11 @@ export function ShellPreview({ p, shape, clip }: { p: Palette; shape: Shape; cli
     <div
       style={{
         position: 'absolute',
-        left: `calc(${RAIL} / 2 - 4px)`,
-        top,
-        width: 8,
-        height: 8,
-        borderRadius: 2.5,
+        left: `calc(${RAIL} / 2 - ${unit(4)})`,
+        top: unit(top),
+        width: unit(8),
+        height: unit(8),
+        borderRadius: unit(2.5),
         background: active ? p.mut : 'transparent',
         opacity: active ? 0.35 : 0.9,
         boxShadow: active ? undefined : `inset 0 0 0 1px ${p.winb}`,
@@ -113,15 +120,23 @@ export function ShellPreview({ p, shape, clip }: { p: Palette; shape: Shape; cli
     />
   );
   const crumb = (left: string, width: number) => (
-    <div style={{ position: 'absolute', left, top: 0, height: LANE, width: width + 7 }}>
+    <div
+      style={{
+        position: 'absolute',
+        left,
+        top: 0,
+        height: unit(LANE),
+        width: unit(width + 7),
+      }}
+    >
       <div
         style={{
           position: 'absolute',
-          left: 2,
-          top: 4,
-          width: 3,
-          height: 3,
-          borderRadius: 1.5,
+          left: unit(2),
+          top: unit(4),
+          width: unit(3),
+          height: unit(3),
+          borderRadius: unit(1.5),
           background: p.text,
           opacity: 0.7,
         }}
@@ -131,9 +146,9 @@ export function ShellPreview({ p, shape, clip }: { p: Palette; shape: Shape; cli
   );
   const tile = {
     position: 'absolute',
-    top: LANE,
-    bottom: EDGE,
-    borderRadius: shape.radius,
+    top: unit(LANE),
+    bottom: unit(EDGE),
+    borderRadius: `min(${shape.radius}, ${unit(12)})`,
     background: p.win,
     border: `var(--bw) solid ${p.winb}`,
     boxShadow: shape.shadow,
@@ -145,11 +160,11 @@ export function ShellPreview({ p, shape, clip }: { p: Palette; shape: Shape; cli
       <div
         style={{
           position: 'absolute',
-          left: `calc(${RAIL} / 2 - 3px)`,
-          top: 2,
-          width: 6,
-          height: 6,
-          borderRadius: 1.5,
+          left: `calc(${RAIL} / 2 - ${unit(3)})`,
+          top: unit(2),
+          width: unit(6),
+          height: unit(6),
+          borderRadius: unit(1.5),
           background: p.accent,
         }}
       />
@@ -157,7 +172,7 @@ export function ShellPreview({ p, shape, clip }: { p: Palette; shape: Shape; cli
       {plate(LANE + 16, false)}
       {plate(LANE + 28, false)}
 
-      {crumb(`calc(${RAIL} + 2px)`, 22)}
+      {crumb(`calc(${RAIL} + ${unit(2)})`, 22)}
       <div style={{ ...tile, left: RAIL, width: leftWidth }}>
         {bar(8, 8, 28, p.text, 0.85, 4)}
         {bar(8, 16, '58%', p.mut, 0.5)}
@@ -165,11 +180,11 @@ export function ShellPreview({ p, shape, clip }: { p: Palette; shape: Shape; cli
         <div
           style={{
             position: 'absolute',
-            right: 7,
-            top: 31,
+            right: unit(7),
+            top: unit(31),
             width: '34%',
-            height: 12,
-            borderRadius: 4,
+            height: unit(12),
+            borderRadius: unit(4),
             background: p.capt,
             opacity: 0.55,
           }}
@@ -178,21 +193,21 @@ export function ShellPreview({ p, shape, clip }: { p: Palette; shape: Shape; cli
         <div
           style={{
             position: 'absolute',
-            left: 7,
-            right: 7,
-            bottom: 6,
-            height: 15,
-            borderRadius: 5,
+            left: unit(7),
+            right: unit(7),
+            bottom: unit(6),
+            height: unit(15),
+            borderRadius: unit(5),
             border: `var(--bw) solid ${p.winb}`,
           }}
         >
           <div
             style={{
               position: 'absolute',
-              right: 3,
-              top: 3,
-              width: 8,
-              height: 8,
+              right: unit(3),
+              top: unit(3),
+              width: unit(8),
+              height: unit(8),
               borderRadius: '50%',
               background: p.accent,
             }}
@@ -200,16 +215,16 @@ export function ShellPreview({ p, shape, clip }: { p: Palette; shape: Shape; cli
         </div>
       </div>
 
-      {crumb(`calc(${right} + 2px)`, 16)}
-      <div style={{ ...tile, left: `calc(${right})`, right: EDGE }}>
+      {crumb(`calc(${right} + ${unit(2)})`, 16)}
+      <div style={{ ...tile, left: `calc(${right})`, right: unit(EDGE) }}>
         <div
           style={{
             position: 'absolute',
-            left: 5,
-            right: 5,
-            top: 8,
-            height: 9,
-            borderRadius: 4,
+            left: unit(5),
+            right: unit(5),
+            top: unit(8),
+            height: unit(9),
+            borderRadius: unit(4),
             background: p.capt,
             opacity: 0.5,
           }}
