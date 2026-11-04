@@ -73,6 +73,11 @@ decision or on a step outside the repository.
 - **Staged releases of the Server image.** The release moves the image's
   `latest` tag at once, so a container that pulls takes a staged release
   whatever its share; `rollout.mjs` moves no registry tag.
+- **Two faults in `tests/platform/24-accounts`.** About half its runs fail on
+  this PC. The sign-in's token leaves the keychain some 35 ms after the
+  detach answers, which the test reads too early, and now and then the app
+  host ends as an app starts ("Mailer did not start: the app host ended"),
+  whose cause is not found.
 
 ## Other platforms
 
