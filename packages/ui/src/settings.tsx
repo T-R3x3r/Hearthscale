@@ -238,7 +238,7 @@ export function SettingsSelect<T extends string>({
           setAnchor((current) => (current ? null : next));
         }}
       >
-        {current?.label ?? (value || placeholder)}
+        <span className="hs-select-label">{current?.label ?? (value || placeholder)}</span>
         <ChevronDownGlyph size={11} />
       </button>
       {anchor && (

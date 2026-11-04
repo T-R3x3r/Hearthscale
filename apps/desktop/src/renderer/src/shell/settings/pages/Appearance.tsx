@@ -1,8 +1,8 @@
 /**
  * Scheme, theme, colourway, icon set, font, glass and text sizes. A scheme
  * tile draws the shell in that palette; a theme tile draws it in that
- * theme's shape and names what the theme supplies, and picking it wears
- * the theme's whole look, the built-in one on each axis it supplies
+ * theme's shape, its name's tip says what the theme supplies, and picking
+ * it wears the theme's whole look, the built-in one on each axis it supplies
  * nothing for; a colourway tile shows its two palettes as orbs, each
  * picked on its own. A colourway in the
  * making is picked one scheme at a time on the maker tile's orbs, previews
@@ -14,7 +14,6 @@ import {
   Button,
   FolderGlyph,
   InfoRow,
-  Label,
   MoonGlyph,
   PlusGlyph,
   SettingsSection,
@@ -45,7 +44,7 @@ function Tile({
   onClick,
   onPreview,
   label,
-  sub,
+  about,
   corner,
   children,
 }: {
@@ -53,10 +52,12 @@ function Tile({
   onClick?: () => void;
   onPreview?: (on: boolean) => void;
   label: string;
-  sub?: string;
+  /** The tip of the name: what the look supplies, or why it fails. */
+  about?: string;
   corner?: ReactNode;
   children: ReactNode;
 }) {
+  const { hover, tip } = useFloatingTips()('about', about);
   return (
     <div
       className="hs-tile hs-hovbox hs-appearance-tile"
@@ -75,9 +76,9 @@ function Tile({
       data-interactive={onClick && !selected ? 'true' : 'false'}
     >
       <div className="hs-theme-preview">{children}</div>
-      <span className="hs-theme-caption">
+      <span className="hs-theme-caption" {...hover}>
         <span className="hs-theme-name">{label}</span>
-        {sub && <Label>{sub}</Label>}
+        {tip}
       </span>
       {corner}
     </div>
@@ -103,23 +104,26 @@ function EmptyOrb({ scheme, onPick }: { scheme: 'light' | 'dark'; onPick: () => 
 /** A colourway: its name over two orbs, each picked on its own. */
 function ColourwayTile({
   label,
-  sub,
+  about,
   children,
   corner,
   tileRef,
 }: {
   label: string;
-  /** A line under the name: where the folder came from. */
-  sub?: string;
+  /** The tip of the name: where the folder came from. */
+  about?: string;
   children: ReactNode;
   corner?: ReactNode;
   tileRef?: (el: HTMLDivElement | null) => void;
 }) {
+  const { hover, tip } = useFloatingTips()('about', about);
   return (
     <div ref={tileRef} className="hs-waytile hs-colourway-tile">
       <div className="hs-colourway-orbs">{children}</div>
-      <span className="hs-colourway-name">{label}</span>
-      {sub && <Label>{sub}</Label>}
+      <span className="hs-colourway-name" {...hover}>
+        {label}
+        {tip}
+      </span>
       {corner}
     </div>
   );
@@ -388,7 +392,7 @@ export function AppearancePage() {
         <SettingsSection first>Colour scheme</SettingsSection>
       </span>
       <div
-        className="hs-appearance-grid"
+        className="hs-appearance-grid hs-appearance-grid-schemes"
         ref={(el) => {
           maker.current[2] = el;
         }}
@@ -434,9 +438,9 @@ export function AppearancePage() {
             <Tile
               key={t.folder}
               label={t.name}
-              sub={
+              about={
                 failed
-                  ? undefined
+                  ? t.problems[0]
                   : [themeAxes(t), t.author && `by ${t.author}`, t.market && 'from the Marketplace']
                       .filter(Boolean)
                       .join(', ')
@@ -469,7 +473,7 @@ export function AppearancePage() {
           <Tile
             key={b.folder}
             label={b.folder}
-            sub="From the Marketplace"
+            about={`From the Marketplace\n${b.problem}`}
             selected={prefs.theme === b.folder}
             corner={removeCorner(b.folder, b.folder)}
           >
@@ -500,7 +504,7 @@ export function AppearancePage() {
           <ColourwayTile
             key={c.folder}
             label={c.name}
-            {...(c.market && { sub: 'From the Marketplace' })}
+            {...(c.market && { about: 'From the Marketplace' })}
             corner={removeCorner(c.folder, c.name)}
           >
             {c.problems.length > 0 ? (
