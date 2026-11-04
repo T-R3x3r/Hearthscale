@@ -211,13 +211,16 @@
   margin-left: auto;
 }
 
+/* The value drops under the label when less than its least width is left. */
 .hs-fact-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--gap-row);
+  gap: var(--gap-label) var(--gap-row);
 }
 .hs-fact-label {
   width: calc(var(--space) * 32.5);
+  max-width: 100%;
   flex: none;
   font-size: var(--fs-body);
   color: var(--mut);
@@ -226,7 +229,8 @@
    URL breaks inside the column instead of widening it, and prose still
    breaks between words. */
 .hs-fact-value {
-  flex: 1;
+  flex: 1 1 calc(var(--space) * 20);
+  min-width: 0;
   font-size: var(--fs-body);
   color: var(--text);
   overflow-wrap: anywhere;
