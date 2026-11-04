@@ -13,7 +13,10 @@ repository.
   Seatbelt code. The fence's proxy stays, because MXC has no host rules. MXC
   needs Windows 11 24H2 with the August 2026 update, and on Linux `slirp4netns`
   and `iptables` for a proxy. Python's `asyncio` hangs in its Windows container
-  until a Windows update fixes microsoft/mxc#1261.
+  until a Windows update fixes microsoft/mxc#1261. On Linux it refuses
+  credentials in the proxy address and leaves a unix socket in a granted folder
+  open, so each process gets its own proxy port, and the fence's Landlock and
+  seccomp stay as a layer inside.
 - **A shell that ships with Hearthscale.** Agent commands and an app's `exec`
   need a `bash.exe` from Git for Windows or on PATH, and nothing installs one:
   without it they fail, and the fence reports "Not enforced". Stock Git Bash
