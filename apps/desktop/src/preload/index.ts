@@ -523,9 +523,10 @@ const bridge = {
   /** Each download of an app's pages as it starts, moves and ends. */
   onWebDownload: (fn: (note: WebDownloadNote) => void): (() => void) =>
     subscribe('hs:web-download', fn),
-  /** A side button pressed over a guest page: back or forward. Returns
-   *  the way to stop listening. */
-  onSideButton: (fn: (combo: string) => void): (() => void) => subscribe('hs:side-button', fn),
+  /** A side button pressed anywhere in the window: its combination and the
+   *  pointer's place. Returns the way to stop listening. */
+  onSideButton: (fn: (combo: string, x: number, y: number) => void): (() => void) =>
+    subscribe('hs:side-button', fn),
   /** Which of the system's caption buttons the pointer is on, counting
    *  from the left of the strip; -1 for none. Returns the way to stop
    *  listening. */

@@ -76,10 +76,10 @@ export function useCommands({
     // A side button acts on the tile under the pointer, as a click would. The
     // window's document hears its own presses, behind a binding's recorder;
     // the main process names those over a frame or a guest page.
-    const onSideButton = (combo: string) => {
+    const onSideButton = (combo: string, target: Element) => {
       const command = commandFor(combo);
       if (!command) return;
-      const tab = document.querySelector<HTMLElement>('.hs-surface:hover')?.dataset.surface;
+      const tab = target.closest<HTMLElement>('.hs-surface')?.dataset.surface;
       if (tab) flushSync(() => focusTab.current(tab));
       commandRef.current(command);
     };
@@ -87,11 +87,12 @@ export function useCommands({
       const combo = comboFromPointer(e);
       if (!combo) return;
       e.preventDefault();
-      onSideButton(combo);
+      onSideButton(combo, e.target as Element);
     };
     window.addEventListener('mousedown', onPointer);
-    const offFrames = window.hearthscale.onSideButton((combo) => {
-      if (document.querySelector('iframe:hover, webview:hover')) onSideButton(combo);
+    const offFrames = window.hearthscale.onSideButton((combo, x, y) => {
+      const target = document.elementFromPoint(x, y);
+      if (target?.matches('iframe, webview')) onSideButton(combo, target);
     });
     return () => {
       window.removeEventListener('keydown', onKey);

@@ -560,15 +560,22 @@ async function start(): Promise<void> {
   });
   /** A frame or a guest page takes the pointer's own events, so a side button
    *  pressed over one reaches neither the window's document nor its window;
-   *  this process hears the press first and names it to the shell. */
+   *  this process hears the press first and names it to the shell, with the
+   *  pointer's place in the window, since the event's own place is the frame's. */
   const relaySideButton = (_event: Electron.Event, mouse: Electron.MouseInputEvent) => {
     if (mouse.type !== 'mouseDown' || quitting) return;
     // The side buttons arrive as `back` and `forward`, which Electron's
     // types leave out.
     const { button } = mouse as { button?: string };
-    if (button === 'back' || button === 'forward') {
-      win.webContents.send('hs:side-button', SIDE_BUTTONS[button]);
-    }
+    if (button !== 'back' && button !== 'forward') return;
+    const pointer = screen.getCursorScreenPoint();
+    const content = win.getContentBounds();
+    win.webContents.send(
+      'hs:side-button',
+      SIDE_BUTTONS[button],
+      pointer.x - content.x,
+      pointer.y - content.y,
+    );
   };
   win.webContents.on('before-mouse-event', relaySideButton);
 
