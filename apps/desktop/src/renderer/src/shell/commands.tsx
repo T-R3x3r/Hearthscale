@@ -5,12 +5,14 @@
  * or on a press of a notification about an app.
  */
 import { useEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { textDraft } from '@hearthscale/ui';
 import { surfaceOf } from '../../../shared/commands.ts';
 import type { FrameState } from './frame.ts';
 import {
   bindingOf,
   comboFromEvent,
+  comboFromPointer,
   commandFor,
   displayCombo,
   useKeybindingOverrides,
@@ -61,6 +63,8 @@ export function useCommands({
   const { selAppId, shellApps, newSession, openApp } = sessions;
   const { setMemory, keepComposer } = memory;
   const commandRef = useRef<(command: string) => boolean>(() => false);
+  const focusTab = useRef(workspace.focusTab);
+  focusTab.current = workspace.focusTab;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const combo = comboFromEvent(e);
@@ -69,9 +73,31 @@ export function useCommands({
     };
     window.addEventListener('keydown', onKey);
     const offGuests = window.hearthscale.onCommand((command) => commandRef.current(command));
+    // A side button acts on the tile under the pointer, as a click would. The
+    // window's document hears its own presses, behind a binding's recorder;
+    // the main process names those over a frame or a guest page.
+    const onSideButton = (combo: string) => {
+      const command = commandFor(combo);
+      if (!command) return;
+      const tab = document.querySelector<HTMLElement>('.hs-surface:hover')?.dataset.surface;
+      if (tab) flushSync(() => focusTab.current(tab));
+      commandRef.current(command);
+    };
+    const onPointer = (e: MouseEvent) => {
+      const combo = comboFromPointer(e);
+      if (!combo) return;
+      e.preventDefault();
+      onSideButton(combo);
+    };
+    window.addEventListener('mousedown', onPointer);
+    const offFrames = window.hearthscale.onSideButton((combo) => {
+      if (document.querySelector('iframe:hover, webview:hover')) onSideButton(combo);
+    });
     return () => {
       window.removeEventListener('keydown', onKey);
       offGuests();
+      window.removeEventListener('mousedown', onPointer);
+      offFrames();
     };
   }, []);
 

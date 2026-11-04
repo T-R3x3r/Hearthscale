@@ -38,7 +38,13 @@ import {
   type TriggerState,
   type ViewAppearance,
 } from '@hearthscale/contract';
-import { FIXED_COMMANDS, comboOf, commandIn, takesFromPages } from '../shared/commands.ts';
+import {
+  FIXED_COMMANDS,
+  SIDE_BUTTONS,
+  comboOf,
+  commandIn,
+  takesFromPages,
+} from '../shared/commands.ts';
 import { readKeybindings } from '../shared/keybindings.ts';
 import type { Notice } from '../shared/notice.ts';
 import { BUILT_IN } from '../shared/palette.ts';
@@ -550,6 +556,19 @@ async function start(): Promise<void> {
   win.webContents.on('before-input-event', (event, input) => {
     if (win.webContents.focusedFrame?.parent) relayKey(event, input);
   });
+  /** A frame or a guest page takes the pointer's own events, so a side button
+   *  pressed over one reaches neither the window's document nor its window;
+   *  this process hears the press first and names it to the shell. */
+  const relaySideButton = (_event: Electron.Event, mouse: Electron.MouseInputEvent) => {
+    if (mouse.type !== 'mouseDown' || quitting) return;
+    // The side buttons arrive as `back` and `forward`, which Electron's
+    // types leave out.
+    const { button } = mouse as { button?: string };
+    if (button === 'back' || button === 'forward') {
+      win.webContents.send('hs:side-button', SIDE_BUTTONS[button]);
+    }
+  };
+  win.webContents.on('before-mouse-event', relaySideButton);
 
   // The shell's window admits one kind of `<webview>` guest, an app's web
   // page on its web partition at a web address, and sets its preferences
@@ -587,17 +606,7 @@ async function start(): Promise<void> {
       win.webContents.send('hs:web-key', contents.id, combo);
     });
     if (owner) darkPages.attach(owner, contents);
-    // A page takes the pointer's own events, so a side button pressed over
-    // a guest reaches neither the document nor the window; the guest names
-    // it before any of its frames sees it, and the shell moves the tab in
-    // front of the focused tile.
-    contents.on('before-mouse-event', (_event, mouse) => {
-      if (mouse.type !== 'mouseDown' || quitting) return;
-      // The side buttons arrive as `back` and `forward`, which Electron's
-      // types leave out.
-      const { button } = mouse as { button?: string };
-      if (button === 'back' || button === 'forward') win.webContents.send('hs:tab-step', button);
-    });
+    contents.on('before-mouse-event', relaySideButton);
     // An app's web page navigates within the hosts its app declares. A
     // popup it opens with a size of its own, as a sign-in does, opens as a
     // window on the page's partition that keeps the page as its opener and

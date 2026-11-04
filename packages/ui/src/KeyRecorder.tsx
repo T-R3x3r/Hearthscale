@@ -17,6 +17,8 @@ interface KeyRecorderProps {
   keys: string | null;
   /** Reads a keydown or a keyup while the recorder records. */
   read: (e: KeyboardEvent) => KeyPressReading;
+  /** With it, a pointer press this reads as a combination records too. */
+  readPointer?: (e: MouseEvent) => string | null;
   onRecord: (combo: string) => void;
   /** Called when the recorder starts to record. */
   onStart?: () => void;
@@ -44,6 +46,7 @@ interface KeyRecorderProps {
 export function KeyRecorder({
   keys,
   read,
+  readPointer,
   onRecord,
   onStart,
   onEnd,
@@ -59,9 +62,11 @@ export function KeyRecorder({
   const change = tips('change', 'Press to change');
   const remove = tips('remove', 'Remove the shortcut');
   const reading = useRef(read);
+  const pointing = useRef(readPointer);
   const recorded = useRef(onRecord);
   const ended = useRef(onEnd);
   reading.current = read;
+  pointing.current = readPointer;
   recorded.current = onRecord;
   ended.current = onEnd;
 
@@ -88,7 +93,14 @@ export function KeyRecorder({
     };
     const onUp = (e: KeyboardEvent) => setHeld(reading.current(e).held);
     const onPress = (e: PointerEvent) => {
-      if (!own.current?.contains(e.target as Node)) stop();
+      const combo = pointing.current?.(e);
+      if (combo) {
+        // A pointerdown the page refuses sends no mousedown, so the press
+        // records and runs nothing it is bound to.
+        e.preventDefault();
+        stop();
+        recorded.current(combo);
+      } else if (!own.current?.contains(e.target as Node)) stop();
     };
     window.addEventListener('keydown', onKey, true);
     window.addEventListener('keyup', onUp, true);

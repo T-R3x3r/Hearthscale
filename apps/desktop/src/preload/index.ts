@@ -525,7 +525,7 @@ const bridge = {
     subscribe('hs:web-download', fn),
   /** A side button pressed over a guest page: back or forward. Returns
    *  the way to stop listening. */
-  onTabStep: (fn: (step: 'back' | 'forward') => void): (() => void) => subscribe('hs:tab-step', fn),
+  onSideButton: (fn: (combo: string) => void): (() => void) => subscribe('hs:side-button', fn),
   /** Which of the system's caption buttons the pointer is on, counting
    *  from the left of the strip; -1 for none. Returns the way to stop
    *  listening. */

@@ -23,6 +23,7 @@ import {
   ShieldGlyph,
   SettingsBreadcrumbs,
   SidebarAction,
+  usePlaceHistory,
 } from '@hearthscale/ui';
 import type {
   CatalogModel,
@@ -115,6 +116,18 @@ export function App() {
     shown: 0,
   });
   const selectedModel = models.find((model) => model.id === selectedModelId);
+  const places = usePlaceHistory({ page, model: selectedModelId }, (place) => {
+    setPage(place.page);
+    setSelectedModelId(place.model);
+  });
+  useEffect(() => {
+    const onPress = (e: MouseEvent) => {
+      if (e.button === 3) places.back();
+      else if (e.button === 4) places.forward();
+    };
+    window.addEventListener('mousedown', onPress);
+    return () => window.removeEventListener('mousedown', onPress);
+  }, [places]);
   const navigate = (next: string) => {
     setSelectedModelId(null);
     setPage(next);
