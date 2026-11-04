@@ -51,9 +51,8 @@ decision or on a step outside the repository.
 - **Kept messages after a full disk.** When a turn fails on a full disk, its
   kept messages wait for the next post or start, and the conversation shows
   no sign of them.
-- **A plan on a paired Server.** A decline on the paired computer sends no
-  event, so the client shows "Waiting for" until the window loads again, and
-  no app API reads the state of a plan.
+- **A plan on a paired Server.** No app API reads the state of a plan, so an
+  app does not learn that the person on the paired computer declined.
 - **A render job of a paired Server that comes back.** It is cancelled at
   the next start, not when the Server answers again.
 - **Installed models after a Server update.** An installed catalogue model
@@ -126,9 +125,9 @@ decision or on a step outside the repository.
 - **The approval card of an app's tool.** It shows the tool's raw input and
   names the app twice. A title and a plain summary change what the person
   approves.
-- **The data root of 0.1.0.** The platform refuses it, and the client closes
-  at every start until the person moves or deletes the folder. Whether the
-  client moves the folder aside and starts clean is open.
+- **The data root of 0.1.0.** The platform refuses it, and the window shows
+  the reason and Restart until the person moves or deletes the folder.
+  Whether the client moves the folder aside and starts clean is open.
 
 ## Blocked on something outside the repository
 
