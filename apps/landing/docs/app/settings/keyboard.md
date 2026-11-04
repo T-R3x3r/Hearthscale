@@ -6,7 +6,7 @@ description: Work with tiles and tabs from the keyboard, and change the bindings
 Open **Settings → Keybindings** to see or change the bindings on this computer.
 
 :::figure{caption="Select a binding in Settings → Keybindings to change it."}
-![The Keybindings page in a Settings tab, with the commands to fold the Settings navigation, open a new browser tab, Settings, Split right, Maximize or restore tile and Close tab, and the composer's keys below them.](/docs/images/keybindings-light.jpg)
+![The Keybindings page in a Settings tab, with the commands to fold the Settings navigation, open a new browser tab, Settings, Split right, Maximize or restore tile, Close tab, Go back with Mouse 4 and Go forward with Mouse 5, and a command to open each app below them.](/docs/images/keybindings-light.jpg)
 :::
 
 ## Default shortcuts
@@ -23,11 +23,10 @@ Open **Settings → Keybindings** to see or change the bindings on this computer
 
 A binding you change in Settings replaces the default. The bindings work wherever the focus is in the window, including inside a web page or an app's screen.
 
-- **Go back** and **Go forward** move through the tile under the pointer, or the active tile for a key: the pages of Settings, Help and the Marketplace, a web page's history, and the places of an app that supports it. To set them, click the binding and press a key or a mouse's side button. The Server's window always uses the side buttons.
-
 - **New browser tab** opens a page of your [browser app](/docs/app/use/browser) as a tab in the active tile. It does nothing while web links open in your system's browser.
 - **Open settings** opens Settings as a tab, or brings its tab to the front.
 - **Split right**, **Maximize or restore tile** and **Close tab** act on the active tile ([Tiles, tabs and the rail](/docs/app/use/workspace)).
+- **Go back** and **Go forward** move through the tile under the pointer, or the active tile for a key: the pages of Settings, Help and the Marketplace, a web page's history, and the places of an app that supports it. To set them, click the binding and press a key or a mouse's side button. The Server's window always uses the side buttons.
 
 Each app's screen in the rail or a tab has its own command, such as **Open Files**, which opens it in the active tile. These commands have no shortcut until you assign one. While the app is off, its command is not listed and its shortcut does nothing; the shortcut works again when you turn the app on. An app's own hotkeys, which work in any program, are set on the app's settings page: see [What starts an app](/docs/app/use/apps#triggers).
 

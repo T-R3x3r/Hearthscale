@@ -15,7 +15,7 @@ Under **Colour scheme**, choose **Light** or **Dark**, or **System** to follow y
 
 ## Choose a theme {#theme}
 
-A theme can change shapes, typography and motion. It can also include colours, icons or fonts. Under **Theme**, each tile shows what the theme includes and who made it.
+A theme can change shapes, typography and motion. It can also include colours, icons or fonts. Under **Theme**, hover over a tile's name to see what the theme includes and who made it.
 
 Hover over a tile to preview it, then select it to apply its colourway, icons and font. For anything the theme doesn't include, Hearthscale uses the built-in option. After that, you can change the colourway, the icon set or the font separately. **Hearthscale** is the built-in theme. Select it to restore the built-in appearance.
 
