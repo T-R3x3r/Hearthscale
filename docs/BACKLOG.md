@@ -16,7 +16,9 @@ repository.
   until a Windows update fixes microsoft/mxc#1261. On Linux it refuses
   credentials in the proxy address and leaves a unix socket in a granted folder
   open, so each process gets its own proxy port, and the fence's Landlock and
-  seccomp stay as a layer inside.
+  seccomp stay as a layer inside. Its denial logs answer "not implemented" on
+  Windows build 26300, so the fence keeps reading refusals from a command's
+  output.
 - **A shell that ships with Hearthscale.** Agent commands and an app's `exec`
   need a `bash.exe` from Git for Windows or on PATH, and nothing installs one:
   without it they fail, and the fence reports "Not enforced". Stock Git Bash
