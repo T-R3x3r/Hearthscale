@@ -45,6 +45,9 @@ decision or on a step outside the repository.
 
 ## Faults
 
+- **No shell on a new Windows PC.** Agent commands and an app's `exec` need a
+  `bash.exe` from Git for Windows or on PATH, and nothing installs one. Without
+  it they fail, and the fence reports "Not enforced".
 - **WMI in a fenced command.** `Get-CimInstance` and `tasklist /fi` fail in
   the fence. The setup must give the sandbox group read access to the WMI
   namespaces.
@@ -148,8 +151,6 @@ decision or on a step outside the repository.
 - **Linux on a real desktop.** It is checked only under WSL2: Vulkan,
   AppArmor on Ubuntu 24.04, the memory probe's GPU readings and the systemd
   unit of `hearthd service` are not seen.
-- **A second machine.** Pairing, proxying, remote plan approval and rooms are
-  tested only on one machine.
 - **Cloud models.** No real OpenAI-compatible API key has been tried.
 - **A signed DPA with PostHog.** The privacy policy names PostHog Cloud EU as
   processor, and no Art. 28 GDPR agreement is signed (`posthog.com/dpa`).
