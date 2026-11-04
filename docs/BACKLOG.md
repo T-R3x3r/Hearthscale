@@ -1,9 +1,31 @@
 # Backlog
 
-What is not built, one entry each, in the order to build it: first what is
-unsafe or wrong in what ships, then the platforms no release builds, then
-the foundations still planned. The last two sections wait on a person's
-decision or on a step outside the repository.
+What is not built, one entry each, in the order to build it: first what a
+person chose to build next, then what is unsafe or wrong in what ships, then
+the platforms no release builds, then the foundations still planned. The
+last two sections wait on a person's decision or on a step outside the
+repository.
+
+## Next
+
+- **The fence on MXC, on every system.** Microsoft's MXC replaces `srt-win`,
+  its sandbox account and its folder walk, and the fence's own bubblewrap and
+  Seatbelt code. The fence's proxy stays, because MXC has no host rules. MXC
+  needs Windows 11 24H2 with the August 2026 update, and on Linux `slirp4netns`
+  and `iptables` for a proxy. Python's `asyncio` hangs in its Windows container
+  until a Windows update fixes microsoft/mxc#1261.
+- **A shell that ships with Hearthscale.** Agent commands and an app's `exec`
+  need a `bash.exe` from Git for Windows or on PATH, and nothing installs one:
+  without it they fail, and the fence reports "Not enforced". Stock Git Bash
+  does not start in MXC's container (microsoft/mxc#1061), so Hearthscale ships
+  Bash, its tools and Git with the patched MSYS runtime, built from source,
+  with each program rebuilt that carries no relocations, as `gawk` does.
+- **The approval card of an app's tool.** It shows the tool's raw input and
+  repeats the app's name. The utility model writes one plain sentence over the
+  raw input, which stays one press away, and the card does not wait for it.
+- **Cloud models.** No real API key has been tried. The first test uses an
+  Anthropic key through its OpenAI-compatible endpoint, which refuses some
+  sampling fields.
 
 ## Safety
 
@@ -20,18 +42,6 @@ decision or on a step outside the repository.
 - **Checks and opens.** Root, mount and floor checks resolve a path, and the
   file is then opened by its path, so a link put in place between the two is
   not caught. Opens relative to a handle of the checked folder close this.
-- **The sandbox helper's folder.** Another user can make
-  `C:\ProgramData\hearthscale` first and so stop the fence. The elevated
-  setup must make the folder, owned by Administrators.
-- **One sandbox account per Windows computer.** All Windows users share
-  `hs-sandbox` and its folder grants, so one user's agent reaches another
-  user's folders, and any local user can decrypt the account's password.
-- **Users and Everyone in a fenced command.** A fenced command reads folders
-  that a drive root opens to `Users` (`C:\temp`, a second drive) and writes
-  folders that installers open to `Users` or `Everyone`.
-- **A drive root that takes no new folder.** Where the person cannot make a
-  folder in the root of the temp folder's drive, the fence probe fails and
-  the fence reports "Not enforced".
 - **Site permissions in an app's web page.** Every site gets the camera, the
   microphone, the location and clipboard writes that its app declares, with
   no question. A card on the tab must ask for each site.
@@ -45,12 +55,8 @@ decision or on a step outside the repository.
 
 ## Faults
 
-- **No shell on a new Windows PC.** Agent commands and an app's `exec` need a
-  `bash.exe` from Git for Windows or on PATH, and nothing installs one. Without
-  it they fail, and the fence reports "Not enforced".
 - **WMI in a fenced command.** `Get-CimInstance` and `tasklist /fi` fail in
-  the fence. The setup must give the sandbox group read access to the WMI
-  namespaces.
+  the fence, and also in MXC's container.
 - **Kept messages after a full disk.** When a turn fails on a full disk, its
   kept messages wait for the next post or start, and the conversation shows
   no sign of them.
@@ -83,17 +89,20 @@ decision or on a step outside the repository.
 
 ## Other platforms
 
-- **ARM Linux.** No runtime of the engine set has a linux-arm64 build, and
-  no leg of `release.yml` builds `hearthd` or the Server image for ARM
-  Linux.
+- **ARM Linux.** No leg of `release.yml` builds `hearthd` or the Server image
+  for ARM Linux, and the engine set pins no linux-arm64 row, although
+  llama.cpp, whisper.cpp, sherpa-onnx and NeMo-Speech.cpp publish them.
+  stable-diffusion.cpp and audio.cpp do not.
 - **Windows on Arm.** No leg of `release.yml` builds the client, `hearthp`
-  and `hearthd` for it, and its runtimes run on the processor only.
+  and `hearthd` for it. The engine set pins only processor rows, although
+  llama.cpp, whisper.cpp and NeMo-Speech.cpp publish CUDA builds.
+  stable-diffusion.cpp and audio.cpp publish no build for it.
 
 ## Foundations
 
 - **Desktop context on Windows and macOS.** The program in front, the
-  selected text and typing report as not built. Typing on Windows needs a
-  system-input helper, which needs Windows code signing.
+  selected text and typing report as not built. Only typing into a program
+  that runs as administrator needs Windows code signing.
 - **The native helper on macOS and Linux.** Held hotkeys, programs, devices
   in use or connected, game controllers, media keys and a view's HID and USB
   devices work on Windows only.
@@ -125,9 +134,6 @@ decision or on a step outside the repository.
 - **A scheduled run that schedules again.** A run can make a new schedule,
   so an every-minute schedule that does so multiplies. Whether a run may make
   schedules is open; the guard belongs to the Schedules app.
-- **The approval card of an app's tool.** It shows the tool's raw input and
-  names the app twice. A title and a plain summary change what the person
-  approves.
 - **The data root of 0.1.0.** The platform refuses it, and the window shows
   the reason and Restart until the person moves or deletes the folder.
   Whether the client moves the folder aside and starts clean is open.
@@ -143,15 +149,11 @@ decision or on a step outside the repository.
   or the Server bundle. It needs an Azure Trusted Signing account.
 - **Signed directory reads.** They need a key whose private half a person
   makes a secret of the api's deployment.
-- **A Windows fence for each process.** A Microsoft-signed minifilter driver,
-  or MXC's process container once Git Bash starts in it (microsoft/mxc#1061),
-  replaces the shared sandbox account and its folder walk.
 - **The macOS release.** `release.yml` has no Mac leg, and nothing has run on
   a Mac.
 - **Linux on a real desktop.** It is checked only under WSL2: Vulkan,
   AppArmor on Ubuntu 24.04, the memory probe's GPU readings and the systemd
   unit of `hearthd service` are not seen.
-- **Cloud models.** No real OpenAI-compatible API key has been tried.
 - **A signed DPA with PostHog.** The privacy policy names PostHog Cloud EU as
   processor, and no Art. 28 GDPR agreement is signed (`posthog.com/dpa`).
 - **The controller's identity and the legal notice.** The privacy policy
