@@ -102,7 +102,7 @@ off for individual apps.
 - **Reconnect** retries a failed connection.
 - **Remove** signs out and deletes configuration, the copied folder and secrets
   after confirmation.
-- A new version in the Marketplace installs on its own, as an app's does;
+- A new version in the Marketplace installs automatically, as an app's does;
   **Update** installs it at once. A version that asks for more than the
   installed one, such as another network address, waits until you choose
   **Update**. After an update, new or changed tools need acceptance as in

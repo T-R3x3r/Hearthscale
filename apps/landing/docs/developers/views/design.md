@@ -1,6 +1,6 @@
 ---
 title: Design your views
-description: Keep Hearthscale's styling in every view, with its spacing, type, colour, corners, depth, motion, parts, icons and words, and lay each view out as its kind of app needs.
+description: Use Hearthscale's spacing, type, colour, corners, depth, motion, parts, icons and words in every view, and lay out each view to suit your app.
 ---
 
 A view has two layers. Its **styling** is Hearthscale's in every app: the

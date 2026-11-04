@@ -26,14 +26,14 @@ The [releases page](https://github.com/T-R3x3r/hearthscale-releases/releases/lat
 
 ### Install on Linux
 
-Hearthscale for Linux is an AppImage. It needs FUSE 2, and its sandbox needs bubblewrap:
+Hearthscale for Linux is an AppImage. It needs FUSE 2, and the sandbox needs bubblewrap:
 
 ```sh
 sudo apt install libfuse2t64 bubblewrap   # Ubuntu 24.04 and later
 sudo apt install libfuse2 bubblewrap      # Ubuntu 22.04
 ```
 
-On Ubuntu 23.10 or later, also download `hearthscale.apparmor` from the same release and install it. Without it, Hearthscale and its sandbox cannot start.
+On Ubuntu 23.10 or later, also download `hearthscale.apparmor` from the same release and install it. Without it, Hearthscale and the sandbox can't start.
 
 ```sh
 sudo install -m 644 hearthscale.apparmor /etc/apparmor.d/hearthscale

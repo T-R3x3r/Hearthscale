@@ -9,7 +9,7 @@ description: Serve in a terminal or with your session, and see what the Server d
 hearthd run
 ```
 
-The Server starts, shows its log, and serves until you press **Ctrl+C**. If a Server already runs on this computer, `hearthd run` says so and leaves it running.
+The Server starts, shows the log, and serves until you press **Ctrl+C**. If a Server already runs on this computer, `hearthd run` says so and leaves it running.
 
 :::figure{caption="hearthd run after the Server has started."}
 ![hearthd run: the Hearthscale mark, three log lines, then Serving 3 models on http://127.0.0.1:7283, with 4 runtimes running.](/docs/images/cli-run.png)
@@ -43,7 +43,7 @@ hearthd service uninstall    # stop starting it
 | `hearthd status` | The machine, runtimes, loaded models, account and connected computers. |
 | `hearthd logs`   | The last 40 log lines. `-n 100` shows more; `--follow` keeps watching. |
 
-Log times are in UTC. `hearthd logs` reads the last 1,000 lines the running Server keeps. The Server also writes its log to the `logs/hearthd.log` file in its [data folder](/docs/server/troubleshooting#data).
+Log times are in UTC. `hearthd logs` reads the last 1,000 lines the running Server keeps. The Server also writes the log to the `logs/hearthd.log` file in the [data folder](/docs/server/troubleshooting#data).
 
 ## Use the local API {#api}
 

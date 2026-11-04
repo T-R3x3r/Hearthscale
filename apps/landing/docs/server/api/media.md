@@ -65,7 +65,7 @@ Download a Diffusers music model in Explore and install the Diffusers runtime in
 `duration` is an upper limit, from 1 to 300 seconds. Keep the request open until it completes. The response is stereo WAV audio. Put each lyrics section tag, such as `[verse]`, on its own line, with its lyrics on the lines after it.
 
 :::callout{type="info" title="What Diffusers music needs"}
-An NVIDIA graphics card with bfloat16 support. Server uses its own worker to run the model. It doesn't run code from the model's repository on your computer.
+An NVIDIA graphics card with bfloat16 support. Server runs the model in a separate worker. It doesn't run code from the model's repository on your computer.
 :::
 
 `/v1/audio/speech` makes music with a Diffusers model. An audio.cpp music model, such as Stable Audio 3 or ACE-Step, runs only as a [`music` job](#jobs).

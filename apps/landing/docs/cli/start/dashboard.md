@@ -17,7 +17,7 @@ Type `hearthd` with no command to open the dashboard. It shows the Server on one
 | **Explore**      | What trends on the Hugging Face Hub, your searches, and whether a Hugging Face token is saved.        |
 | **My models**    | The models on this computer, and requests from other computers.                                       |
 | **Runtime**      | The runtime builds this computer holds, and the newer build of each.                                  |
-| **API & access** | The local API address, this computer's endpoint id, the computers that reach the Server, and its log. |
+| **API & access** | The local API address, this computer's endpoint id, the computers that reach the Server, and the Server's log. |
 | **Account**      | Whether this computer is linked to your Hearthscale account.                                          |
 
 A number beside **My models** or **API & access** counts the requests or the computers that wait for your answer.

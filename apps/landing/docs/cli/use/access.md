@@ -3,7 +3,7 @@ title: Other computers
 description: Allow computers to use this Server, and answer their install requests.
 ---
 
-A computer on this Server's account can use its models right away. Any other computer with Hearthscale can use them once you allow it. [Share models between computers](/docs/server/sharing) explains the whole flow.
+A computer on this Server's account can use the models right away. Any other computer with Hearthscale can use them once you allow it. [Share models between computers](/docs/server/sharing) explains the whole flow.
 
 ## Allow a computer {#allow}
 

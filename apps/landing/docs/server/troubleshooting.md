@@ -66,13 +66,13 @@ Check that the Server is running and that both computers are online. For a compu
 :::
 
 :::accordion{title="The window waits for the Server"}
-Give the Server a moment to start, then read its log. Another program using port 7283 or an unavailable keychain can prevent the Server from starting. A runtime startup failure is logged and prevents that runtime from serving models. Do not start a second Server to work around a busy port.
+Give the Server a moment to start, then read the Server's log. Another program using port 7283 or an unavailable keychain can prevent the Server from starting. A runtime startup failure is logged and prevents that runtime from serving models. Do not start a second Server to work around a busy port.
 
 If the window shows "The dashboard and server are incompatible.", update both to the same version, quit the older Server and choose **Retry connection**.
 :::
 
 :::accordion{title="Hearthscale says the Server is older"}
-The **Server** button at the bottom of Hearthscale's rail shows a dot, and its name says that the Server is older than Hearthscale. Another Server runs on this computer at an older version, such as one you installed on its own or with `hearthd`. Update it, then start it again.
+The **Server** button at the bottom of Hearthscale's rail shows a dot, and the button's name says that the Server is older than Hearthscale. Another Server runs on this computer at an older version, such as a standalone Server or with `hearthd`. Update it, then start it again.
 :::
 
 ## Data folder and logs {#data}

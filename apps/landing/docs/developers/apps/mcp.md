@@ -25,7 +25,7 @@ Set `entry` to a packaged JavaScript file that speaks MCP over stdio:
 
 Packaging includes the entry's folder and that `package.json`, including
 view documents beside the entry. A root-level entry is included without a folder.
-The server runs only on computers where Hearthscale can enforce its network limits.
+The server runs only on computers where Hearthscale can enforce network limits.
 
 ### Node APIs a bundled server can use
 

@@ -22,7 +22,7 @@ A vision model with a separate projector needs it as well: choose **Choose proje
 
 ### Import
 
-Choose **Import**. Server checks the file and copies it into its library. Your original file stays where it is.
+Choose **Import**. Server checks the file and copies it into the library. Your original file stays where it is.
 :::
 ::::
 

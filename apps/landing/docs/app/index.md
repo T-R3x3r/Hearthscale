@@ -42,7 +42,7 @@ The [Marketplace](/docs/marketplace) has apps for other kinds of work, such as b
 
 ## What is free
 
-Hearthscale and its first-party apps are free: Ash, Browser, Files, Diff, Terminal, Schedules and Artifacts. [Pricing](/pricing) describes the optional Supporter plan and the licence for organisations.
+Hearthscale and the first-party apps are free: Ash, Browser, Files, Diff, Terminal, Schedules and Artifacts. [Pricing](/pricing) describes the optional Supporter plan and the licence for organisations.
 
 ## Other documentation {#looking-for-something-else}
 

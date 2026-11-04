@@ -3,7 +3,7 @@ title: How apps work
 description: Learn how apps are packaged, enabled and run in Hearthscale.
 ---
 
-An app is a folder with `app.json`. Hearthscale reads its manifest and asks
+An app is a folder with `app.json`. Hearthscale reads the manifest and asks
 the user to approve access before running code.
 
 ## Words in these pages {#words}

@@ -1,9 +1,9 @@
 ---
 title: Install Hearthscale Server
-description: Open Server from the desktop app, install it on its own, or run it on a computer with no screen.
+description: Open Server from the desktop app, install it as a standalone app, or run it on a computer with no screen.
 ---
 
-Install Server on the computer that runs the models. It needs free disk space for the downloads and enough memory for the models you choose. On its first start, it downloads a build of each runtime this computer can run, so it needs a network connection the first time.
+Install Server on the computer that runs the models. It needs free disk space for the downloads and enough memory for the models you choose. The first time it starts, it downloads a build of each runtime this computer can run, so it needs a network connection the first time.
 
 ::::tabs
 :::tab{title="With the desktop app"}
@@ -11,11 +11,11 @@ The desktop app includes Server. To open the Server window, click the system but
 
 If **Settings → General → Start Server automatically** is on, Hearthscale starts the Server for you. If it is off, the window opens with the Server stopped. Choose **Start Server** at the bottom left to start it.
 :::
-:::tab{title="On its own"}
+:::tab{title="Standalone"}
 On the [download page](/download), under **Download Hearthscale Server**, choose the download for your system. On Windows, run the installer and open Server. On Linux, the download is an AppImage. Like [Hearthscale](/docs/app/start/install#install-on-linux), it needs FUSE 2. Make it executable and run it. When you close the window, Server keeps running in the system tray.
 :::
 :::tab{title="With no screen"}
-One command installs the Server and `hearthd`, its terminal command. See [Install hearthd](/docs/cli/start/install).
+One command installs the Server and `hearthd`, the terminal command. See [Install hearthd](/docs/cli/start/install).
 :::
 ::::
 
@@ -26,7 +26,7 @@ One command installs the Server and `hearthd`, its terminal command. See [Instal
 | Server started by | It stops when                                       |
 | ----------------- | --------------------------------------------------- |
 | The desktop app   | You quit the desktop app.                           |
-| Server on its own | You choose **Quit Hearthscale Server** in the tray. |
+| Standalone Server | You choose **Quit Hearthscale Server** in the tray. |
 | `hearthd`         | See [Run the Server](/docs/cli/use/serve).          |
 
 A computer that sleeps cannot answer requests.
@@ -36,7 +36,7 @@ A computer that sleeps cannot answer requests.
 | Server from       | How it updates                                                                                                                                               |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | The desktop app   | With Hearthscale.                                                                                                                                            |
-| Server on its own | When a newer version is out, **Update to** and the version show at the bottom left of the window. Choose it, and the Server starts again on the new version. |
+| Standalone Server | When a newer version is out, **Update to** and the version show at the bottom left of the window. Choose it, and the Server starts again on the new version. |
 | `hearthd`         | Run `hearthd update`. See [Install hearthd](/docs/cli/start/install#update).                                                                                 |
 | Docker            | Pull the newer image and start the container again. See [Run in Docker](/docs/cli/start/docker#update).                                                      |
 

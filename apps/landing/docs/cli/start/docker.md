@@ -1,6 +1,6 @@
 ---
 title: Run in Docker
-description: Run Hearthscale Server on a home server or a NAS, and use its models from every computer with Hearthscale.
+description: Run Hearthscale Server on a home server or a NAS, and use the models from every computer with Hearthscale.
 ---
 
 Run Hearthscale Server on a home server or a NAS, and every computer with Hearthscale can use the models it runs. The home server doesn't need a screen. You set it up once in a browser, then manage it from Hearthscale on any of your computers.
@@ -123,7 +123,7 @@ This computer can now use and manage the Server. To add another computer, add th
 
 ## Open the Server in Hearthscale {#open}
 
-Click the **System** button near the bottom of the rail. Your home server appears by name, with the first letter of its name on the Server icon. Click it to open the Server window. It works just like the Server window on a computer with a screen.
+Click the **System** button near the bottom of the rail. Your home server appears by name, with the first letter of the name on the Server icon. Click it to open the Server window. It works just like the Server window on a computer with a screen.
 
 :::figure{caption="The system menu with this computer's Server and a Server named homelab."}
 ![The lower part of the rail with the buttons unfolded above the system button: Server, homelab with an H on its icon and its tip, Help and docs, Account and Settings, and Marketplace below.](/docs/images/server-remote-rung-light.jpg)
@@ -198,4 +198,4 @@ Your models and settings stay in the volume.
 - **Memory:** if you set a memory limit on the container, such as `mem_limit: 16g`, the Server stays within it.
 - **Network:** your computers reach the Server over encrypted connections, so you don't need to open any ports. Port 7285 is only for the setup page.
 - **Finding the Server on your network:** **Add a computer** lists the Server automatically only when the container uses the host's network, with `network_mode: host`. Otherwise, use your account or the endpoint id.
-- **Data:** everything the Server keeps, including its endpoint id, is in the volume. Back up the volume to keep it.
+- **Data:** everything the Server keeps, including the endpoint id, is in the volume. Back up the volume to keep it.

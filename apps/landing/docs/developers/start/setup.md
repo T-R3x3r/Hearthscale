@@ -1,6 +1,6 @@
 ---
 title: Set up your environment
-description: Install Hearthscale, start its daemon for app links, and add the SDK packages.
+description: Install Hearthscale, start the daemon for app links, and add the SDK packages.
 ---
 
 You build apps with the Hearthscale you already have installed. It includes the `hearthscale` command. To link an app while you work on it, start Hearthscale's daemon yourself with `--dev`, then open Hearthscale. The SDK packages are on npm.
@@ -22,7 +22,7 @@ Hearthscale for Linux is an AppImage and doesn't add a `hearthscale` command to 
 
 ### Quit Hearthscale
 
-Quit Hearthscale from its tray icon. Closing the window leaves it running. When Hearthscale starts its own daemon, it can't link apps in development.
+Quit Hearthscale from the tray icon. Closing the window leaves it running. When Hearthscale starts the daemon, you can't link apps in development.
 :::
 :::step
 
@@ -43,7 +43,7 @@ Leave the terminal open. To stop the daemon, run `hearthscale stop` in another t
 
 ### Open Hearthscale
 
-Start Hearthscale from the Start menu. It connects to the daemon you started. If Hearthscale opened on its own when you signed in, quit it and do these steps again.
+Start Hearthscale from the Start menu. It connects to the daemon you started. If Hearthscale opened automatically when you signed in, quit it and do these steps again.
 :::
 ::::
 

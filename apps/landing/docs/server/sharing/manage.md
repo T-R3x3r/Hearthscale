@@ -7,7 +7,7 @@ Hearthscale can manage a Server that runs on another computer, such as a home se
 
 ## Open the Server window {#open}
 
-Click the **System** button near the bottom of the rail. Each Server you manage appears by name, with the first letter of its name on the Server icon. Click one to open its window.
+Click the **System** button near the bottom of the rail. Each Server you manage appears by name, with the first letter of the name on the Server icon. Click one to open the Server window.
 
 :::figure{caption="The system menu with this computer's Server and a Server named homelab."}
 ![The lower part of the rail with the buttons unfolded above the system button: Server, homelab with an H on its icon and its tip, Help and docs, Account and Settings, and Marketplace below.](/docs/images/server-remote-rung-light.jpg)
@@ -39,14 +39,14 @@ A Server in Docker, or any Server you run with `hearthd run --setup`, has nobody
 - Hearthscale on the Server's account can always manage it. To stop one of those computers, sign it out.
 - Any computer that manages the Server can turn **Can manage** on or off for a computer you allowed.
 - The Server always keeps one computer that can manage it. You can't turn the last one off or revoke it.
-- If no computer can manage the Server, for example after you remove it from your account, its [setup page](/docs/cli/start/docker#setup) opens again.
+- If no computer can manage the Server, for example after you remove it from your account, the [setup page](/docs/cli/start/docker#setup) opens again.
 
 ## What only the Server's computer can do {#local}
 
 Some things act on the Server's own computer, so the Server window on another computer leaves them out:
 
 - starting and stopping the Server
-- updating a Server you [installed on its own](/docs/server/start/install#update)
+- updating a [standalone Server](/docs/server/start/install#update)
 - the local API's address and token
 - importing a model file and moving the models folder
 - opening the logs folder

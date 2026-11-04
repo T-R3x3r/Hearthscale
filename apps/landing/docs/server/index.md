@@ -3,7 +3,7 @@ title: Hearthscale Server
 description: Run AI models on your computer and use them from your apps.
 ---
 
-Hearthscale Server downloads models and runs them on your computer. The Hearthscale desktop app uses it for conversations. Other applications can use it through its local API. Your other computers on the same Hearthscale account can use its models. Any other computer can use them once you allow it.
+Hearthscale Server downloads models and runs them on your computer. The Hearthscale desktop app uses it for conversations. Other applications can use it through a local API. Your other computers on the same Hearthscale account can use the models. Any other computer can use them once you allow it.
 
 :::figure{caption="The Server window. Use the pages under Models to find, keep and run models, and the pages under Server for runtimes, access, your account and privacy."}
 ![The Hearthscale Server window on My models, with Qwen3 4B running and the other models installed, each with the memory it takes.](/docs/images/server-models.jpg)
@@ -13,7 +13,7 @@ Hearthscale Server downloads models and runs them on your computer. The Hearthsc
 
 ::::cards
 :::card{title="Install Server" href="/docs/server/start/install" icon="download-2-line"}
-With the desktop app, on its own, or on a computer with no screen.
+With the desktop app, as a standalone app, or on a computer with no screen.
 :::
 :::card{title="Run your first model" href="/docs/server/start/first-model" icon="chat-3-line"}
 Download a model and try it.

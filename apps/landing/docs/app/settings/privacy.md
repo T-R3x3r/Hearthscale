@@ -24,7 +24,7 @@ To see which apps can use them, check [connectors](/docs/app/extend/connectors) 
 
 ## Where conversations and files are kept {#conversations-and-files}
 
-The platform stores conversations and app data in its local data folder. Files an app writes stay in the workspace or the folder you gave it access to.
+The platform stores conversations and app data in a local data folder. Files an app writes stay in the workspace or the folder you gave it access to.
 
 Archiving a conversation hides it from the app's list of conversations. It does not delete it. Deleting a conversation does not undo an email sent, an action completed on a website, or a file edited outside the conversation's stored history.
 
@@ -32,9 +32,9 @@ Archiving a conversation hides it from the app's list of conversations. It does 
 
 A computer signed in to your account uses the models of every Server on that account. There is nothing more to approve. A computer that is not on your account connects only after you allow it on the Server. Serving a model does not give that computer access to the Server's files, commands or credentials.
 
-While a computer is signed in, its desktop app and its Server each get the list of your computers from hearthscale.com. For each one, hearthscale.com keeps its name, whether it is the desktop app or a Server, its public key, which two programs run on the same computer, and when its link ends. It records nothing about when your computers are used or online. Your computers tell one another directly over iroh whether they are online and which models a Server has. This never goes through hearthscale.com.
+While a computer is signed in, the desktop app and the Server on it each get the list of your computers from hearthscale.com. For each one, hearthscale.com keeps its name, whether it is the desktop app or a Server, its public key, which two programs run on the same computer, and when its link ends. It records nothing about when your computers are used or online. Your computers tell one another directly over iroh whether they are online and which models a Server has. This never goes through hearthscale.com.
 
-While the Server runs, it announces its computer's name and its endpoint id on every local network the computer is on, so the desktop app on another computer there finds it. The desktop app announces nothing until you turn on **Let paired computers control this computer** in [Permissions](/docs/app/settings/permissions#paired); while that is on, it announces its endpoint id on the local network. The Server, and the desktop app while that switch is on, also keep a connection to a public relay and publish their endpoint id with the relay's address to a public DNS service, so a computer elsewhere reaches them. The relay and the DNS service are run by n0, the maker of iroh, the network library Hearthscale uses. Neither receives the computer's name.
+While the Server runs, it announces the computer's name and the Server's endpoint id on every local network the computer is on, so the desktop app on another computer there finds it. The desktop app announces nothing until you turn on **Let paired computers control this computer** in [Permissions](/docs/app/settings/permissions#paired); while that is on, it announces an endpoint id on the local network. The Server, and the desktop app while that switch is on, also keep a connection to a public relay and publish their endpoint id with the relay's address to a public DNS service, so a computer elsewhere reaches them. The relay and the DNS service are run by n0, the maker of iroh, the network library Hearthscale uses. Neither receives the computer's name.
 
 ## Downloads and updates
 
@@ -42,7 +42,7 @@ Downloading an app update, a runtime or a model connects to the host it comes fr
 
 ## What the Marketplace connects to {#the-marketplace}
 
-Opening the Marketplace downloads its catalogue from hearthscale.com. While you have packages installed from it, Hearthscale also checks the catalogue when it starts and every six hours after that. These requests can include the cached catalogue version to avoid downloading it again.
+Opening the Marketplace downloads the catalogue from hearthscale.com. While you have packages installed from it, Hearthscale also checks the catalogue when it starts and every six hours after that. These requests can include the cached catalogue version to avoid downloading it again.
 
 A listing's images and README load from GitHub. Installing an app, a connector or a theme downloads the publisher's release from GitHub. These requests go to GitHub, not to hearthscale.com.
 
@@ -54,7 +54,7 @@ Hearthscale and the Server send usage data: which features you use, how models r
 - The **Privacy** page of the Server window. It sets only that Server.
 - `hearthd telemetry off` on a computer with no screen. It also sets only that Server.
 
-A Server on another computer has its own switch.
+A Server on another computer has a separate switch.
 
 Turning the switch off deletes the events that wait to be sent and stops sending. Nothing is recorded while it is off, so turning it on again starts from that moment. Your choice stays across restarts and updates.
 
@@ -125,7 +125,7 @@ Usage events and reports name a model from the catalogue, from Hugging Face or f
 
 While a sender's switch is off, the dialog shows **Sharing is off.** in place of its lists.
 
-On a computer with no screen, `hearthd telemetry` prints whether the Server shares usage data and its ID. While sharing is on, it also prints the events not sent yet and the next weekly report. `hearthd telemetry sent` prints the sent events and reports as JSON.
+On a computer with no screen, `hearthd telemetry` prints whether the Server shares usage data and the Server's ID. While sharing is on, it also prints the events not sent yet and the next weekly report. `hearthd telemetry sent` prints the sent events and reports as JSON.
 
 ### Deleting your data {#deleting-your-data}
 
@@ -133,6 +133,6 @@ Turning off **Share usage data** deletes the events that wait to be sent.
 
 When you delete your account on hearthscale.com, its usage ID is deleted with it. The usage data already sent then has nothing that links it to you, and it stays only as anonymous statistics.
 
-hearthscale.com keeps nothing in your browser for its analytics, so there is nothing to delete there. To object to the website's analytics, write to the address in the [privacy policy](/legal/privacy), or turn on Do Not Track or Global Privacy Control in your browser: the website then does not record your visits.
+hearthscale.com keeps nothing in your browser for analytics, so there is nothing to delete there. To object to the website's analytics, write to the address in the [privacy policy](/legal/privacy), or turn on Do Not Track or Global Privacy Control in your browser: the website then does not record your visits.
 
 The [privacy policy](/legal/privacy) covers the website and the service, including where usage data is kept and for how long. This page describes what the product does.

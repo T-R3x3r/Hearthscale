@@ -188,7 +188,7 @@ await call('hearthscale/ui/slots', {
 ```
 
 `model` names a kind your manifest declares in `models`, or your agent's kind.
-Hearthscale draws its picker in the slot's top left: your app's model of that
+Hearthscale draws a picker in the slot's top left: your app's model of that
 kind with its publisher's picture, and on a press the models it may run, the
 ones a Server can download or install for it, the memory each takes and a
 download's progress. A pick sets your app's model of that kind, the choice

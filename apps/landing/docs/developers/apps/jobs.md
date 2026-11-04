@@ -96,7 +96,7 @@ another provider is refused.
 A recording can be any length: a whole song to separate, or a whole
 meeting to transcribe and diarize. Before the job starts, Hearthscale
 streams each asset to the Server, on this computer or another one, so the
-job waits while a large file travels. The Server refuses a file its disk
+job waits while a large file travels. The Server refuses a file the disk
 has no space for, and a job that needs more memory than the Server's
 computer has fails with the reason. How each engine hears a long recording
 is in [Long recordings](/docs/server/api/media#long).

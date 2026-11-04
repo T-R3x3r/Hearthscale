@@ -85,7 +85,7 @@ export default {
 };
 ```
 
-Hearthscale runs this file in its JavaScript engine. You don't start it yourself.
+Hearthscale runs this file in a JavaScript engine. You don't start it yourself.
 
 ## Write the view
 
@@ -191,7 +191,7 @@ Edit `backend.js` and save. The next message runs the new code. For view changes
 | What you see                                               | What to do                                                                                                                                             |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `no daemon is running on …`                                | Run `hearthscale serve --dev`, check that your shell uses the same `HEARTHSCALE_DATA_ROOT`, and run the command again.                                 |
-| `the daemon was not started with --dev`                    | The command reached the daemon Hearthscale started. Quit Hearthscale from its tray icon and [start the daemon](/docs/developers/start/setup#start-it). |
+| `the daemon was not started with --dev`                    | The command reached the daemon Hearthscale started. Quit Hearthscale from the tray icon and [start the daemon](/docs/developers/start/setup#start-it). |
 | An error about `app.json`, and the command stops           | Fix the manifest field it names and run the command again.                                                                                             |
 | The view stays empty                                       | The view's module failed. [Debug the view](/docs/developers/start/workflow#views) to read its error.                                                   |
 | The view shows no count                                    | `uses` does not name `sessions`, so the extension call is refused.                                                                                     |

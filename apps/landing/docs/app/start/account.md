@@ -23,23 +23,23 @@ While you complete these steps, the Account tab says "Waiting for the approval i
 
 After you approve, the tab shows your account's name and "Signed in". The Server on this computer signs in too, without a second approval. If the Server isn't running, it signs in when it starts.
 
-**Your computers** lists each computer on your account, with this computer first. Each row shows the computer's name. The rows of this computer and of each computer whose Server it uses also show **Online** or **Offline**. Point to a row to see whether the computer runs Hearthscale, the Server or both, and how many of its Server's models this computer can use. **Manage your account** opens your account on hearthscale.com in your browser.
+**Your computers** lists each computer on your account, with this computer first. Each row shows the computer's name. The rows of this computer and of each computer whose Server it uses also show **Online** or **Offline**. Point to a row to see whether the computer runs Hearthscale, the Server or both, and how many of that Server's models this computer can use. **Manage your account** opens your account on hearthscale.com in your browser.
 
 ## Sign in from the Server {#programs}
 
 Click the **System** button near the bottom of the rail and choose **Server**. In the Server window, open **Account** and choose **Sign in and link**. Approve the link in your browser. Hearthscale on this computer signs in too.
 
-The **Account** page then lists your computers, with this computer first. Under each computer, it shows the Server with **Online** or **Offline** and its models. Hearthscale shows **Connected** while it is connected to this Server.
+The **Account** page then lists your computers, with this computer first. Under each computer, it shows the Server with **Online** or **Offline** and the Server's models. Hearthscale shows **Connected** while it is connected to this Server.
 
 On a computer with no screen, run `hearthd account link`. See [Account and token](/docs/cli/use/account).
 
 ## Use the models of your other computers {#computers}
 
-On each of your computers, every Server on your account appears in **Settings → Providers → Other computers**. You don't add or approve it. Its row says **Ready** and how many of its models are ready, or **Offline** when its computer is off or not connected. Its models are listed below the row.
+On each of your computers, every Server on your account appears in **Settings → Providers → Other computers**. You don't add or approve it. The row says **Ready** and how many models are ready, or **Offline** when that computer is off or not connected. The models are listed below the row.
 
 In a conversation's model picker, these models show **On** and the computer's name. See [Choose a model](/docs/app/extend/models#computers).
 
-A Server that is not on your account still needs approval on its own computer. See [Share models between computers](/docs/server/sharing#elsewhere).
+A Server that is not on your account still needs approval on that computer. See [Share models between computers](/docs/server/sharing#elsewhere).
 
 ## Your computers are missing {#if-your-computers-are-missing}
 

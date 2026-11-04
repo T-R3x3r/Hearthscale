@@ -3,7 +3,7 @@ title: Runtimes and builds
 description: The programs that run your models, and how to install, switch and update them.
 ---
 
-A runtime is the program that runs a model. On its first start, Server installs a build of each runtime that this computer can run. Open **Runtime** to see and change them.
+A runtime is the program that runs a model. The first time it starts, Server installs a build of each runtime that this computer can run. Open **Runtime** to see and change them.
 
 On Windows and Linux x64, Server first installs the Vulkan build of a runtime that has one. If that build cannot run on this computer, for example because it has no Vulkan driver, Server removes it and installs the runtime's CPU build. The chat runtime starts as soon as its own build is installed, so chat does not wait for the other downloads.
 
@@ -35,7 +35,7 @@ Server knows a build by its release files, not by its name. If a Server update l
 
 On Windows, Server sets each runtime program it installs to the UTF-8 code page. Paths and text with letters such as é, ü or 田, for example in your Windows user name, then reach the runtime unchanged. A program that already sets a code page or has a digital signature stays as it is.
 
-If Server cannot read its record of installed runtimes, each runtime uses the build on the disk, the newest where there are several, and that start removes nothing.
+If Server cannot read the record of installed runtimes, each runtime uses the build on the disk, the newest where there are several, and that start removes nothing.
 
 The build in use reads every model of its runtime before the model loads. A model it cannot read shows **unavailable** in [My models](/docs/server/models/library#build). The reason names an installed build that can read it, if there is one.
 
@@ -53,7 +53,7 @@ When a newer build is available:
 
 - Its card shows the version, for example **b12000 available**.
 - **My models** shows a notice with **Open Runtime**, and the Server's tray menu shows a line that opens **Runtime**.
-- In Hearthscale, the **Server** button at the bottom of the left rail shows a dot, and its name says which runtimes to update. Choose it to open **Runtime**.
+- In Hearthscale, the **Server** button at the bottom of the left rail shows a dot, and the button's name says which runtimes to update. Choose it to open **Runtime**.
 
 You see each new version once, whatever acceleration you use. The notices go away when you open **Runtime**.
 

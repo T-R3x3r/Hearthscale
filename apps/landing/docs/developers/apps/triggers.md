@@ -200,8 +200,8 @@ On Windows:
   of a program, and each fires `start`.
 - `front` fires when a window of another program than the last one comes
   to the front.
-- Hearthscale's own programs, the desktop app, the platform and its
-  workers, the native helper and the Server, fire no `program` trigger,
+- Hearthscale's own programs, the desktop app, the platform and the
+  platform workers, the native helper and the Server, fire no `program` trigger,
   and their use of the microphone or the camera fires no `device-in-use`
   trigger. A command an app runs fires like any other program.
 - The microphone is in use while another program records from any

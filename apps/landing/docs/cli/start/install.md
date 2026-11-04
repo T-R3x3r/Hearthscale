@@ -1,6 +1,6 @@
 ---
 title: Install hearthd
-description: Install Hearthscale Server and its command on Linux or Windows.
+description: Install Hearthscale Server and the hearthd command on Linux or Windows.
 ---
 
 One command installs Hearthscale Server and `hearthd` for your user account. It needs no root or administrator rights, and runs on 64-bit x86 (x64) computers. Run it again at any time to update.
@@ -51,7 +51,7 @@ The Server stops when you quit the dashboard. To start it each time you sign in,
 
 ### Check it
 
-`hearthd status` shows the machine, its runtimes and its models.
+`hearthd status` shows the machine, the runtimes and the models.
 :::
 ::::
 

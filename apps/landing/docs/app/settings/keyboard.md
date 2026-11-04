@@ -26,7 +26,7 @@ A binding you change in Settings replaces the default. The bindings work whereve
 - **New browser tab** opens a page of your [browser app](/docs/app/use/browser) as a tab in the active tile. It does nothing while web links open in your system's browser.
 - **Open settings** opens Settings as a tab, or brings its tab to the front.
 - **Split right**, **Maximize or restore tile** and **Close tab** act on the active tile ([Tiles, tabs and the rail](/docs/app/use/workspace)).
-- **Go back** and **Go forward** move through the tile under the pointer, or the active tile for a key: the pages of Settings, Help and the Marketplace, a web page's history, and the places of an app that supports it. To set them, click the binding and press a key or a mouse's side button. The Server's window always uses the side buttons.
+- **Go back** and **Go forward** work like the back and forward buttons in a web browser. They work in Settings, Help, the Marketplace, web pages and apps that support them. A mouse button acts on the tile under the pointer, and a key acts on the active tile. In the Hearthscale Server window, the side buttons always go back and forward.
 
 Each app's screen in the rail or a tab has its own command, such as **Open Files**, which opens it in the active tile. These commands have no shortcut until you assign one. While the app is off, its command is not listed and its shortcut does nothing; the shortcut works again when you turn the app on. An app's own hotkeys, which work in any program, are set on the app's settings page: see [What starts an app](/docs/app/use/apps#triggers).
 
@@ -34,7 +34,7 @@ Each app's screen in the rail or a tab has its own command, such as **Open Files
 
 ## Change a binding
 
-To find a command, type in **Filter shortcuts**. Click the command's binding, which shows **Not set** when it has none, and press the keys you want. **Escape** cancels, so Escape itself cannot be a binding.
+To find a command, type in **Filter shortcuts**. Click the command's binding, which shows **Not set** when it has none, and press the keys you want, or a side button on your mouse. **Escape** cancels, so Escape itself cannot be a binding.
 
 If another command already uses those keys, a line under the command says which one:
 
@@ -43,7 +43,7 @@ If another command already uses those keys, a line under the command says which 
 
 **Reset** returns one changed command to its default, and **Reset all to defaults** returns them all. The **×** beside a binding removes it, so the command has no shortcut.
 
-The **Composer** section shows the composer's keys, **Send message** and **New line**. You cannot change them. Hearthscale stores the bindings in `keybindings.json` in its [shared folder](/docs/app/settings/troubleshooting#data). If you edit that file, the change applies when you next start Hearthscale.
+The **Composer** section shows the composer's keys, **Send message** and **New line**. You cannot change them. Hearthscale stores the bindings in `keybindings.json` in the [shared folder](/docs/app/settings/troubleshooting#data). If you edit that file, the change applies when you next start Hearthscale.
 
 ## Keys in a conversation {#in-a-conversation}
 

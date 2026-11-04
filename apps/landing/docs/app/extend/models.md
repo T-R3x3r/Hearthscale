@@ -82,9 +82,9 @@ Using a computer's models grants no access to its files or shell.
 
 Use **Add a computer** for a Server that is not on your account. Choose
 **Add a computer** in Providers, then choose **Add** beside the Server. A
-Server on the same network shows its computer's name and the start and end
-of its endpoint id. The Server window shows the full id under **API &
-access**. For a Server on another network, enter its endpoint id and a name,
+Server on the same network shows the computer's name and the start and end
+of the endpoint id. The Server window shows the full id under **API &
+access**. For a Server on another network, enter the Server's endpoint id and a name,
 then choose **Add by endpoint id**. See
 [Share models](/docs/server/sharing#elsewhere).
 

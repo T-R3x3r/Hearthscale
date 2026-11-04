@@ -3,7 +3,7 @@ title: hearthscale CLI
 description: hearthscale commands, arguments, output and exit status.
 ---
 
-`hearthscale` runs the platform daemon and provides its command-line client. Start the daemon with `serve`. Most other commands connect to it; commands marked **Standalone** don't need a running daemon. `logs`, `fsck`, `backup` and `restore` read or write the data root, `pack`, `publish` and `import` work on your folder, and `pair` with an endpoint id reaches the other computer directly.
+`hearthscale` runs the platform daemon and provides the command-line client. Start the daemon with `serve`. Most other commands connect to it; commands marked **Standalone** don't need a running daemon. `logs`, `fsck`, `backup` and `restore` read or write the data root, `pack`, `publish` and `import` work on your folder, and `pair` with an endpoint id reaches the other computer directly.
 
 The Windows installer adds the command to your user `PATH`. See [Set up your environment](/docs/developers/start/setup). The command includes the bundler and the JavaScript host, so `dev`, `pack`, `publish` and `import` need nothing else. `dev` needs a daemon started with `--dev`.
 
@@ -25,7 +25,7 @@ The Windows installer adds the command to your user `PATH`. See [Set up your env
 | `hearthscale pack [dir]`                                     | Writes the release zips of an app, a headless app, a connector, a theme, or of every package in a folder. **Standalone.**                                                   |
 | `hearthscale publish [dir]`                                  | Packs, tags the commit and creates the GitHub release. **Standalone.**                                                                                                      |
 | `hearthscale import <dir>`                                   | Writes the `app.json` of a ChatGPT app's folder and lists what it could not carry over. See [Port an OpenAI app](/docs/developers/start/port). **Standalone.**              |
-| `hearthscale sandbox status\|setup`                          | Shows what the sandbox enforces, from the running daemon, or from its own checks when none runs. `setup` runs the one elevated Windows step, **Standalone**.                |
+| `hearthscale sandbox status\|setup`                          | Shows what the sandbox enforces, from the running daemon, or from a local check when none runs. `setup` runs the one elevated Windows step, **Standalone**.                |
 | `hearthscale fsck`                                           | Checks and repairs a data root while no daemon runs on it. **Standalone.**                                                                                                  |
 | `hearthscale backup <file>`                                  | Writes the profile of the data root and the shared settings to a `.tar.gz` file while no daemon runs on it. See [backup and restore](#backup). **Standalone.**              |
 | `hearthscale restore [--replace] <file>`                     | Unpacks a backup into an empty data root, or with `--replace` in place of the profile there, while no daemon runs on it. See [backup and restore](#backup). **Standalone.** |
@@ -61,7 +61,7 @@ hello-hearthscale: enabled
 
 A change of a file's content or name rebuilds, except in hidden folders, such as `.git`, and `node_modules`. `rebuilt` prints only when the build changed a file of the package; a build that changes nothing writes nothing, so the app is not linked again. The `app login` and `connector login` questions follow the same rule: with no terminal, the card waits for a window.
 
-`dev` needs a daemon you [started with `hearthscale serve --dev`](/docs/developers/start/setup#start-it). The daemon that Hearthscale starts on its own runs without `--dev`. Any other daemon refuses with `the daemon refused the link: the daemon was not started with --dev`. See [Develop and debug](/docs/developers/start/workflow).
+`dev` needs a daemon you [started with `hearthscale serve --dev`](/docs/developers/start/setup#start-it). The daemon that Hearthscale starts automatically runs without `--dev`. Any other daemon refuses with `the daemon refused the link: the daemon was not started with --dev`. See [Develop and debug](/docs/developers/start/workflow).
 
 ## Sign in to a connector (`connector login`) {#connector-login}
 
@@ -194,14 +194,14 @@ ash: Auto
 
 ## Move a profile to another computer (`backup`, `restore`) {#backup}
 
-Quit Hearthscale from its tray icon, then write the backup:
+Quit Hearthscale from the tray icon, then write the backup:
 
 ```powershell
 hearthscale backup $HOME\hearthscale-profile.tar.gz
 ```
 
 Copy the file to the other computer and install Hearthscale there. The
-installer opens Hearthscale when it finishes; quit it from its tray icon.
+installer opens Hearthscale when it finishes; quit it from the tray icon.
 Then restore the backup in place of the new, empty profile:
 
 ```powershell
@@ -241,7 +241,7 @@ It leaves out what belongs to one computer, and every secret:
   with the desktop app, so the first run on the new computer sets up its
   Server;
 - every link in the profile's folders, which points at a place on this
-  computer; Hearthscale makes its own links again when it needs them;
+  computer; Hearthscale makes new links when it needs them;
 - the secrets in the system's keychain, and the desktop app's own data:
   its start at sign-in, its usage-data ids, each conversation's draft and
   reading place, and the browser data of app views and web pages, saved
@@ -284,7 +284,7 @@ $ hearthscale cards 3c2d9e41-7a0b-4f6e-9d2c-1b8a5f3e6c70 once
 answered
 ```
 
-`no` refuses a card. A pairing card is answered only in a window on its own computer.
+`no` refuses a card. A pairing card is answered only in a window on that computer.
 
 ## Chat from the terminal (`chat`) {#chat}
 

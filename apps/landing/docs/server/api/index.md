@@ -1,6 +1,6 @@
 ---
 title: Connect an app
-description: Use Server's models from another application through its OpenAI-compatible API.
+description: Use Server's models from another application through an OpenAI-compatible API.
 ---
 
 Server provides an OpenAI-compatible Chat Completions API. You can use your local models in applications that support this API and let you set a custom base URL. Open **API & access** to copy the address and the token.

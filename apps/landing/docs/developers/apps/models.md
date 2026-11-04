@@ -77,12 +77,12 @@ Selection uses the first configured choice:
 2. The app's model for the kind.
 3. The user's default for the kind.
 4. The agent's recommended models meeting its requirements.
-5. The model the Server recommends for its computer for the kind.
+5. The model the Server recommends for that computer and kind.
 6. The first other suitable catalogue model that leaves half of its
    computer's memory free.
 
 Hearthscale ships a list of recommended models for each kind of computer;
-the Server reads its computer's memory and recommends from that list.
+the Server reads the computer's memory and recommends from that list.
 Explicit choices are never replaced; unavailable models return an explanation.
 A model installed for your app, from its
 [introduction card](/docs/developers/apps/manifest#onboarding) or with
@@ -112,7 +112,7 @@ and never returns source `session`.
 
 Draw no model picker of your own. Where your view lets the user choose the
 model of a kind, place a [model slot](/docs/developers/views/slots#model):
-Hearthscale draws its own picker there, with each model's publisher picture,
+Hearthscale draws a picker there, with each model's publisher picture,
 the memory it takes and its download, and a pick sets your app's model of
 that kind, the same choice as your app's page in **Settings → Apps**. Your
 requests then run on it without naming `model`. To show the Server's models
@@ -147,7 +147,7 @@ not as rejected promises.
 A completion, a job, a transcription stream, a Discover search or an install
 whose provider does not answer fails in words that name it as the user knows
 it, which you can show as they are: `This computer’s Hearthscale Server does
-not answer. Start it, then try again.`, a paired Server by its computer's
+not answer. Start it, then try again.`, a paired Server by the computer's
 name, or another provider by its name. The technical cause goes to the log.
 
 Work a person waits on runs first. A completion or a job that your backend
@@ -275,9 +275,9 @@ const listing = await ctx.models.repository(server.id, found[0].repo);
 const file = listing.candidates.find((c) => c.verifiable && !c.reason);
 ```
 
-Your app can offer any model a Server runs, not only the ones its
+Your app can offer any model a Server runs, not only the ones the
 catalogue lists. `discover(server, { task, search?, sort? })` searches
-Hugging Face through that Server, as the Explore page of its window does.
+Hugging Face through that Server, as the Explore page of the Server window does.
 It answers at most 30 repositories of the task, each with its publisher,
 tasks, formats, downloads, likes, and whether it is gated. `search` is the
 text to look for; leave it out for the whole list. `sort` is `trending`,

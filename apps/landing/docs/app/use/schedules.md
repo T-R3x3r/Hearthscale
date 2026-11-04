@@ -48,7 +48,7 @@ Runs use the chosen app's [permission level](/docs/app/settings/permissions#leve
 Unanswered permission requests expire after ten minutes, except requests
 raised with no window open, which wait until you open one.
 
-Schedules runs in the background while Hearthscale is running, even with its
+Schedules runs in the background while Hearthscale is running, even with the
 window closed. If the selected app is removed, disabled or lacks an agent,
 the schedule pauses at its next run and shows why. A notification appears
 unless notifications are set to **None**.

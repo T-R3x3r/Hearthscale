@@ -22,7 +22,7 @@ On each computer, the Servers of your other computers appear with their models i
 :::
 ::::
 
-A Server lets in every computer on its own account without a request. Your account keeps the list of your computers, and the models go directly from computer to computer.
+A Server lets in every computer on the same account without a request. Your account keeps the list of your computers, and the models go directly from computer to computer.
 
 ## A computer that is not on your account {#elsewhere}
 
@@ -31,9 +31,9 @@ A Server lets in every computer on its own account without a request. Your accou
 
 ### Add the Server
 
-In the desktop app, open **Settings → Providers → Add a computer**. A Server on the same network shows its computer's name and the start and end of its endpoint id. This works with no account and no internet. Any device on the network can give itself a name, so check the id against the one in the Server window's **API & access** page, under **This device**. Then choose **Add** beside it.
+In the desktop app, open **Settings → Providers → Add a computer**. A Server on the same network shows the computer's name and the start and end of the endpoint id. This works with no account and no internet. Any device on the network can give itself a name, so check the id against the one in the Server window's **API & access** page, under **This device**. Then choose **Add** beside it.
 
-To add a Server on another network, use its endpoint id. Copy the id from the Server window's **API & access** page, under **This device**, or run `hearthd id` on its computer. In **Add a computer**, enter it under **Endpoint id**, give the computer a name, and choose **Add by endpoint id**.
+To add a Server on another network, use the Server's endpoint id. Copy the id from the Server window's **API & access** page, under **This device**, or run `hearthd id` on that computer. In **Add a computer**, enter it under **Endpoint id**, give the computer a name, and choose **Add by endpoint id**.
 :::
 :::step
 

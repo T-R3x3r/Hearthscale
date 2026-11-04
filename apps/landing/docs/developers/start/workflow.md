@@ -68,7 +68,7 @@ Write logs with `ctx.log(level, message)`: `debug`, `info`, `warn` or `error`. D
 
 ## Debug a view {#views}
 
-Quit Hearthscale from its tray icon, then start it with a debugging port:
+Quit Hearthscale from the tray icon, then start it with a debugging port:
 
 ```powershell
 & "$env:LOCALAPPDATA\Programs\Hearthscale\Hearthscale.exe" --remote-debugging-port=9222
@@ -84,7 +84,7 @@ Use this port only for development: any local program can control the window thr
 
 Run [`hearthscale doctor`](/docs/developers/reference/cli#doctor) to see daemon, sandbox, app, provider and model status. Unavailable apps show a reason.
 
-## Where Hearthscale keeps its data {#data}
+## Where Hearthscale keeps data {#data}
 
 | System  | Platform data folder                  |
 | ------- | ------------------------------------- |

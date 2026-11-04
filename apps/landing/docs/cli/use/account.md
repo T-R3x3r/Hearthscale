@@ -11,7 +11,7 @@ hearthd account link
 hearthd account unlink
 ```
 
-`account link` shows an address. Open it in a browser on any device and approve this computer. The command waits until you do, then prints **Linked**. Once linked, every computer on your account finds this Server without its endpoint id and can use its models without an allowance.
+`account link` shows an address. Open it in a browser on any device and approve this computer. The command waits until you do, then prints **Linked**. Once linked, every computer on your account finds this Server without an endpoint id and can use the Server's models without an allowance.
 
 If Hearthscale runs on this computer, it shares the link. `account link` signs it in too, and `account unlink` signs it out.
 

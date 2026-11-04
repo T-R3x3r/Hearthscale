@@ -21,4 +21,4 @@ Choose **Revoke** beside a computer to remove its access and end its connection.
 
 **Unlink** also signs out Hearthscale on the Server's computer. After you unlink the Server, the computers on your account can't connect to it. The computers you allowed keep their access. Use **Revoke** to end it.
 
-**This device** shows the Server's endpoint id: its address and key in one.
+**This device** shows the Server's endpoint id: the address and key in one.
