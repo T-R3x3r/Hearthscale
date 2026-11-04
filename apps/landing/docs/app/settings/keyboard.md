@@ -18,8 +18,12 @@ Open **Settings → Keybindings** to see or change the bindings on this computer
 | Split right              | Ctrl+\       |
 | Maximize or restore tile | Ctrl+Shift+M |
 | Close tab                | Ctrl+W       |
+| Go back                  | Mouse 4      |
+| Go forward               | Mouse 5      |
 
 A binding you change in Settings replaces the default. The bindings work wherever the focus is in the window, including inside a web page or an app's screen.
+
+- **Go back** and **Go forward** move through the tile under the pointer, or the active tile for a key: the pages of Settings, Help and the Marketplace, a web page's history, and the places of an app that supports it. To set them, click the binding and press a key or a mouse's side button. The Server's window always uses the side buttons.
 
 - **New browser tab** opens a page of your [browser app](/docs/app/use/browser) as a tab in the active tile. It does nothing while web links open in your system's browser.
 - **Open settings** opens Settings as a tab, or brings its tab to the front.

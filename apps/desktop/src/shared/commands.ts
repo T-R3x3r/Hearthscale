@@ -3,8 +3,9 @@
  * shared by the shell's dispatcher and recorder and by the main process,
  * which reads the keys pressed inside a guest page, so the three can never
  * disagree. A combination is the modifiers in the fixed order Control,
- * Shift, Alt, Meta, then the physical key from `KeyboardEvent.code`,
- * joined by `+`. A command the overrides do not name uses its default; a
+ * Shift, Alt, Meta, then the physical key from `KeyboardEvent.code` or a
+ * side button of the pointer, joined by `+`. A command the overrides do not
+ * name uses its default; a
  * null override is an unbound command. Beside the fixed commands, each
  * surface an app places in the rail or a tab has a command that opens it.
  */
@@ -23,6 +24,8 @@ export const COMMANDS: ShellCommand[] = [
   { id: 'tile.split', title: 'Split right', default: 'Control+\\' },
   { id: 'tile.maximize', title: 'Maximize or restore tile', default: 'Control+Shift+M' },
   { id: 'tile.close', title: 'Close tab', default: 'Control+W' },
+  { id: 'navigate.back', title: 'Go back', default: 'Mouse4' },
+  { id: 'navigate.forward', title: 'Go forward', default: 'Mouse5' },
 ];
 
 /** One key press as a DOM keydown and Electron's input event both
@@ -84,6 +87,11 @@ export function comboOf(press: KeyPress): string | null {
   if (MODIFIER_CODES.has(press.code) || !press.code || press.code === 'Escape') return null;
   return [...modifierNames(press), keyName(press.code)].join('+');
 }
+
+/** The combination of each side button of the pointer. It takes no modifiers:
+ *  the main process, which hears a press over a frame or a guest page, is not
+ *  told them. */
+export const SIDE_BUTTONS = { back: 'Mouse4', forward: 'Mouse5' };
 
 /** The command that opens a surface an app places in the rail or a tab,
  *  which starts unbound. */

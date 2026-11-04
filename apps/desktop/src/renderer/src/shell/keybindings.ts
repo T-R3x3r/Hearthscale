@@ -14,6 +14,7 @@ import {
   comboOf,
   commandIn,
   modifierNames,
+  SIDE_BUTTONS,
   surfaceCommand,
   type KeyPress,
 } from '../../../shared/commands.ts';
@@ -30,15 +31,25 @@ export function comboFromEvent(e: KeyboardEvent): string | null {
   return comboOf(pressOf(e));
 }
 
+/** The combination of a press of the pointer's side button; null for any
+ *  other button. */
+export function comboFromPointer(e: MouseEvent): string | null {
+  return e.button === 3 ? SIDE_BUTTONS.back : e.button === 4 ? SIDE_BUTTONS.forward : null;
+}
+
 /** The modifiers held during a keydown, for the recorder's live pill. */
 export function modifiersOf(e: KeyboardEvent): string[] {
   return modifierNames(pressOf(e));
 }
 
 const MAC = window.hearthscale.platformName === 'darwin';
-const LABELS: Record<string, string> = MAC
-  ? { Control: '⌃', Shift: '⇧', Alt: '⌥', Meta: '⌘' }
-  : { Control: 'Ctrl', Shift: 'Shift', Alt: 'Alt', Meta: 'Win' };
+const LABELS: Record<string, string> = {
+  Mouse4: 'Mouse 4',
+  Mouse5: 'Mouse 5',
+  ...(MAC
+    ? { Control: '⌃', Shift: '⇧', Alt: '⌥', Meta: '⌘' }
+    : { Control: 'Ctrl', Shift: 'Shift', Alt: 'Alt', Meta: 'Win' }),
+};
 
 /** A combination as the user reads it on this platform. */
 export function displayCombo(combo: string): string {

@@ -114,6 +114,12 @@ Notifications: `hearthscale/ui/slot-size` (`{ id, height }`) and
 `hearthscale/ui/slot-session` (`{ id, session }`; `null` for a new conversation).
 See [Host slots](/docs/developers/views/slots).
 
+`hearthscale/ui/history` (`{ direction }`, `back` or `forward`) tells a view
+that fills a tab that the user pressed a back or forward button or key. It
+needs no slot and no `uses` entry. Move through your view's own places when
+you hear it. While the tab has a web page loaded, the page goes back or
+forward instead, and your view does not hear it.
+
 ## The tab's web page (`hearthscale/web/*`) {#web}
 
 Tab-filling views can control their web page without a `uses` entry.

@@ -36,7 +36,7 @@ import { SettingsView } from '../settings/SettingsView.tsx';
 import { ViewTab } from '../slots.tsx';
 import { KeptTab } from '../transcriptViews.tsx';
 import { WebSurface } from '../web.tsx';
-import type { TabHistory } from './history.ts';
+import { useTabPlaces, type TabHistory } from './history.ts';
 import { widgetStateOf } from './widgetState.ts';
 import {
   shownTiles,
@@ -183,7 +183,7 @@ function AppSurface({
   return (
     <div className="hs-app-surface">
       {usable && record.manifest.agent ? (
-        <ChatSurface tab={tab} app={record} />
+        <ChatSurface tab={tab} app={record} history={history} />
       ) : (
         <div className="hs-main-view">
           <EnableCard
@@ -200,8 +200,17 @@ function AppSurface({
 }
 
 /** An app's chat on the conversation its tab shows. */
-function ChatSurface({ tab, app }: { tab: AppTab; app: AppRecord }) {
+function ChatSurface({
+  tab,
+  app,
+  history,
+}: {
+  tab: AppTab;
+  app: AppRecord;
+  history: (h: TabHistory | null) => void;
+}) {
   const { sessions, workspace } = useShell();
+  useTabPlaces(tab.session, (session) => workspace.showSession(tab.id, session, true), history);
   return (
     <div className="hs-main-view">
       <AppChat
@@ -223,10 +232,19 @@ function ChatSurface({ tab, app }: { tab: AppTab; app: AppRecord }) {
 
 /** A page of the shell's own at the place its tab names; it names that
  *  place in its tab. `front` is whether it is in front of its tile. */
-function ShellPageSurface({ tab, front }: { tab: PageTab; front: boolean }) {
+function ShellPageSurface({
+  tab,
+  front,
+  history,
+}: {
+  tab: PageTab;
+  front: boolean;
+  history: (h: TabHistory | null) => void;
+}) {
   const { platform, pages, workspace, walk, frame, commands } = useShell();
   const { apps, refreshApps, subscribeTurn } = platform;
   const { page } = tab;
+  useTabPlaces(page, (at) => workspace.setPage(tab.id, at), history);
   const title = (name: string) => workspace.titlePage(tab.id, name);
   const external = (url: string) => void window.hearthscale.openExternal(url);
   switch (page.kind) {
@@ -353,7 +371,7 @@ export const TabSurface = memo(function TabSurface({
       ) : tab.kind === 'app' ? (
         <AppSurface tab={tab} front={front} history={history} />
       ) : tab.kind === 'page' ? (
-        <ShellPageSurface tab={tab} front={front} />
+        <ShellPageSurface tab={tab} front={front} history={history} />
       ) : (
         <PlacedSurface tab={tab} history={history} />
       )}

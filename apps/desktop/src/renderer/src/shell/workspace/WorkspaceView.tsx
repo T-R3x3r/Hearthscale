@@ -1,16 +1,14 @@
 /**
  * The workspace on screen: the tiles of the window's split tree, each tab
  * described for its lane and its hover card's picture and drawn once in the
- * stable layer unless its surface is discarded, the person's gestures
- * handed to the workspace's actions, and the back and forward presses
- * routed to the tab they belong to.
+ * stable layer unless its surface is discarded, and the person's gestures
+ * handed to the workspace's actions.
  */
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { Workspace, type LaneControl } from '@hearthscale/ui';
 import { useShell } from '../context.ts';
 import { appOpened } from '../telemetry.ts';
 import { TranscriptViews } from '../transcriptViews.tsx';
-import type { TabHistory } from './history.ts';
 import { useDiscarded } from './lifecycle.ts';
 import { shownTiles, type Tab } from './model.ts';
 import { usePictures } from './previews.ts';
@@ -22,56 +20,6 @@ export function WorkspaceView() {
   const describe = useDescriptor();
   const { state } = workspace;
 
-  // Each body registers its history under its tab's id, with one identity
-  // of the registrar for its whole life; a back or forward press goes to
-  // the tab it was made over, or, from a guest page, to the tab in front
-  // of the tile with focus.
-  const histories = useRef(new Map<string, TabHistory>());
-  const registrars = useRef(new Map<string, (history: TabHistory | null) => void>());
-  const registrarFor = (id: string) => {
-    let register = registrars.current.get(id);
-    if (!register) {
-      register = (history) => {
-        if (history) histories.current.set(id, history);
-        else histories.current.delete(id);
-      };
-      registrars.current.set(id, register);
-    }
-    return register;
-  };
-  const step = (tab: string, direction: 'back' | 'forward') => {
-    const history = histories.current.get(tab);
-    (direction === 'back' ? history?.back : history?.forward)?.();
-  };
-  const stateRef = useRef(state);
-  stateRef.current = state;
-  useEffect(
-    () =>
-      window.hearthscale.onTabStep((direction) => {
-        const s = stateRef.current;
-        const tile = shownTiles(s).find((t) => t.id === s.focus);
-        if (tile) step(tile.active, direction);
-      }),
-    [],
-  );
-  // A surface's id is its tab's.
-  useEffect(() => {
-    const onDown = (e: MouseEvent) => {
-      if (e.button !== 3 && e.button !== 4) return;
-      const tab = (e.target as Element | null)?.closest<HTMLElement>('.hs-surface')?.dataset
-        .surface;
-      if (!tab) return;
-      e.preventDefault();
-      step(tab, e.button === 3 ? 'back' : 'forward');
-    };
-    window.addEventListener('mousedown', onDown);
-    return () => window.removeEventListener('mousedown', onDown);
-  }, []);
-  useEffect(() => {
-    for (const id of [...registrars.current.keys()]) {
-      if (!(id in state.tabs)) registrars.current.delete(id);
-    }
-  }, [state.tabs]);
   // A view's saved state and its page's address go with its tab.
   useEffect(
     () =>
@@ -115,7 +63,9 @@ export function WorkspaceView() {
     .filter((tab) => !discarded.has(tab.id))
     .map((tab) => ({
       id: tab.id,
-      content: <TabSurface tab={tab} front={fronts.has(tab.id)} history={registrarFor(tab.id)} />,
+      content: (
+        <TabSurface tab={tab} front={fronts.has(tab.id)} history={workspace.historyOf(tab.id)} />
+      ),
     }));
   const shortcut = (control: LaneControl) =>
     control === 'split'

@@ -424,6 +424,10 @@ export type HostSlotNotification =
    *  window opened there. The shell shows it at once; the view's next
    *  report of the slot names it. */
   | { method: 'hearthscale/ui/slot-session'; params: { id: string; session: string | null } }
+  /** The person asked to go back or forward in the tab, whose web page has
+   *  loaded none. Every view that fills a tab hears it, with or without a
+   *  slot, and moves through its own places. */
+  | { method: 'hearthscale/ui/history'; params: { direction: 'back' | 'forward' } }
   /** The tab's web page changed: its address, title, icon, load, history
    *  or zoom. Sent once when the view starts and at each change. */
   | { method: 'hearthscale/web/page'; params: WebPageState }

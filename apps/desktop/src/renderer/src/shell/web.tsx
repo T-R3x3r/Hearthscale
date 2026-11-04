@@ -803,15 +803,19 @@ export function useTabPage({
 
   const paged = address !== null;
   useEffect(() => {
-    if (!paged) return;
-    const step = (to: 'back' | 'forward') => () =>
+    const step = (direction: 'back' | 'forward') => () => {
+      if (!paged) {
+        tell({ method: 'hearthscale/ui/history', params: { direction } });
+        return;
+      }
       void panels.webPages.ready(tab, 0).then((page) => {
-        if (to === 'back' && page?.canGoBack()) page.goBack();
-        if (to === 'forward' && page?.canGoForward()) page.goForward();
+        if (direction === 'back' && page?.canGoBack()) page.goBack();
+        if (direction === 'forward' && page?.canGoForward()) page.goForward();
       });
+    };
     history({ back: step('back'), forward: step('forward') });
     return () => history(null);
-  }, [paged, tab, history]);
+  }, [paged, tab, history, tell]);
 
   return {
     paged,

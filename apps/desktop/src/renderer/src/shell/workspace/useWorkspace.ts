@@ -14,6 +14,7 @@ import { client } from '../../platform.ts';
 import { appTabTitle, onRail, railSurface, type PlatformState } from '../platform.ts';
 import { shellsOf } from '../slotShells.ts';
 import { record, tabKind } from '../telemetry.ts';
+import type { TabHistory } from './history.ts';
 import {
   activate,
   addTab,
@@ -120,6 +121,26 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
    *  focus, or the one that was there before the focus moved to a tab of
    *  another kind. */
   const [recent, setRecent] = useState<string | null>(null);
+  /** Each body registers its history under its tab's id, with one identity
+   *  of the registrar for its whole life. */
+  const histories = useRef(new Map<string, TabHistory>());
+  const registrars = useRef(new Map<string, (history: TabHistory | null) => void>());
+  const historyOf = (id: string) => {
+    let register = registrars.current.get(id);
+    if (!register) {
+      register = (history) => {
+        if (history) histories.current.set(id, history);
+        else histories.current.delete(id);
+      };
+      registrars.current.set(id, register);
+    }
+    return register;
+  };
+  useEffect(() => {
+    for (const id of [...registrars.current.keys()]) {
+      if (!(id in state.tabs)) registrars.current.delete(id);
+    }
+  }, [state.tabs]);
 
   /** The rules of the last layout; before the first one, no tile has room
    *  and none has a neighbour. */
@@ -426,6 +447,11 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     /** Brings a tab to the front of its tile; the focus stays. */
     front: (tab: string) => setState((s) => activate(s, tab, false)),
     focusTile: (tile: string) => setState((s) => focusTile(s, tile)),
+    focusTab: (tab: string) =>
+      setState((s) => {
+        const tile = tileOf(s, tab);
+        return tile ? focusTile(s, tile.id) : s;
+      }),
     resize: (split: string, ratio: number) => setState((s) => resize(s, split, ratio)),
     drop: (at: TabDrop) => splitWith((s) => drop(s, rules(s), at)),
     laidOut: (layout: WorkspaceLayout) => {
@@ -461,6 +487,14 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
       case 'tile.close': {
         const tile = shownTiles(s).find((t) => t.id === s.focus);
         if (tile) actions.closeTab(tile.active);
+        return true;
+      }
+      case 'navigate.back':
+      case 'navigate.forward': {
+        const tile = shownTiles(s).find((t) => t.id === s.focus);
+        const history = tile && histories.current.get(tile.active);
+        if (command === 'navigate.back') history?.back();
+        else history?.forward();
         return true;
       }
     }
@@ -650,6 +684,7 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     tileCount: tilesOf(state.tree).length,
     boot,
     runCommand,
+    historyOf,
     openSurface: (...args: Parameters<typeof openSurface.current>) => openSurface.current(...args),
     /** Settles once the platform answered the last report the window sent. */
     reported: () => answered.current,

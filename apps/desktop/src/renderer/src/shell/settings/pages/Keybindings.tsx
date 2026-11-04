@@ -20,6 +20,7 @@ import {
   bindingOf,
   commandList,
   comboFromEvent,
+  comboFromPointer,
   displayCombo,
   modifiersOf,
   resetAllBindings,
@@ -81,6 +82,7 @@ export function KeybindingsPage() {
                       combo: comboFromEvent(e),
                       held: displayCombo(modifiersOf(e).join('+')),
                     })}
+                    readPointer={comboFromPointer}
                     onRecord={(recorded) => record(c.id, recorded)}
                     onStart={() => setClash(null)}
                     {...(c.id in overrides && {
