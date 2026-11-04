@@ -46,6 +46,7 @@ import { readAppearance } from '../shared/preference.ts';
 import { manifestOf, readSheets, type ThemeDir } from '../shared/theme.ts';
 import { covered, onCover, whileDialog, windowAsks } from './cover.ts';
 import { Daemon } from './daemon.ts';
+import { registerEditMenu } from './edit-menu.ts';
 import { registerFiles } from './files.ts';
 import { registerFormPictures } from './form-pictures.ts';
 import { isViewProxy, ViewNetwork } from './view-network.ts';
@@ -252,6 +253,7 @@ async function start(): Promise<void> {
   // Electron ends a process whose last window closed unless something
   // listens; the tray's Quit is what stops this one.
   app.on('window-all-closed', () => {});
+  registerEditMenu();
 
   // The preload script re-reads appearance from these paths. They travel as
   // environment variables because Windows re-parses a child's command line,
