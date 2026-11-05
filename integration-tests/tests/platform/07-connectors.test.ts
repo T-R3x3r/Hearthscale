@@ -686,7 +686,10 @@ test('Supervised asks before each connector call; Always allow pins the tool and
     app: 'beta',
     message: { parts: [{ kind: 'text', text: 'Echo, after asking.' }] },
   });
-  const ask = await openAsk(daemon, (a) => a.kind === 'tool' && a.session === session.id);
+  const ask = await openAsk(
+    daemon,
+    (a) => a.kind === 'tool' && a.session === session.id && a.facts.plain !== undefined,
+  );
   const pin = (await daemon.client.capabilities.list('beta')).find(
     (e) => e.name === 'echo_echo',
   )!.pin!;
@@ -698,6 +701,7 @@ test('Supervised asks before each connector call; Always allow pins the tool and
     source: 'echo',
     sourceName: 'Echo server',
     arguments: '{"text":"ask first"}',
+    plain: 'scripted',
   });
   assert.deepEqual(ask.options, [
     { id: 'once', label: 'Allow once' },

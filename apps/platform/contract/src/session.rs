@@ -142,6 +142,9 @@ pub struct AskFacts {
     /// reported it.
     pub label: Option<String>,
     pub arguments: Option<String>,
+    /// On a card of an app's or a connector's tool: what the call would do,
+    /// in one sentence the utility model wrote once the card was open.
+    pub plain: Option<String>,
     /// The absolute path a file call would touch.
     pub path: Option<String>,
     pub command: Option<String>,

@@ -1936,6 +1936,11 @@
   color: var(--text);
 }
 
+.hs-ask-fold {
+  align-self: flex-start;
+  margin-left: calc(var(--space) * -3.5);
+}
+
 .hs-ask-command {
   max-height: calc(var(--space) * 30);
   margin: 0;

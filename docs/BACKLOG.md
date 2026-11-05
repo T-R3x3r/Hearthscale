@@ -33,9 +33,6 @@ repository.
   for the best model for this person, and manual install stays. Where the api
   does not answer, the Server says so and offers its search. The privacy policy
   names the request. An installed model then takes a new revision the same way.
-- **The approval card of an app's tool.** It shows the tool's raw input and
-  repeats the app's name. The utility model writes one plain sentence over the
-  raw input, which stays one press away, and the card does not wait for it.
 - **Cloud models.** No real API key has been tried. The first test uses an
   Anthropic key through its OpenAI-compatible endpoint, which refuses some
   sampling fields.

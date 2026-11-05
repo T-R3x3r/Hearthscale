@@ -944,7 +944,10 @@ test("inside a turn, Supervised asks before another app's tool changes something
     app: 'careful',
     message: { parts: [{ kind: 'text', text: 'Save flint.' }] },
   });
-  const ask = await openAsk(daemon, (a) => a.kind === 'tool' && a.session === session.id);
+  const ask = await openAsk(
+    daemon,
+    (a) => a.kind === 'tool' && a.session === session.id && a.facts.plain !== undefined,
+  );
   assert.deepEqual(ask.principal, { kind: 'app', id: 'careful' });
   assert.deepEqual(ask.chain, [
     { kind: 'app', id: 'careful' },
@@ -956,6 +959,7 @@ test("inside a turn, Supervised asks before another app's tool changes something
     source: 'lookup',
     sourceName: 'Lookup desk',
     arguments: JSON.stringify({ word: 'flint', meaning: 'a stone' }),
+    plain: 'scripted',
   });
   await daemon.client.asks.answer(ask.id, { allow: true, option: 'once' });
   const entries = await daemon.waitFor(session.id, (es) =>

@@ -38,7 +38,7 @@ use toolkit::addresses::address_words;
 use toolkit::js;
 use toolkit::paths::reaches_any;
 
-use crate::asks::Asks;
+use crate::asks::{Asks, Describe};
 use crate::judge::judge;
 use crate::reviewer::Reviewer;
 
@@ -309,6 +309,7 @@ struct Card<'a> {
     origin: Origin,
     signal: &'a CancellationToken,
     restore: Option<&'a Ask>,
+    describe: Option<Describe>,
 }
 
 impl<'a> Card<'a> {
@@ -321,6 +322,7 @@ impl<'a> Card<'a> {
             origin: input.origin,
             signal: &input.signal,
             restore: input.restore.as_ref(),
+            describe: None,
         }
     }
 }
@@ -363,7 +365,7 @@ impl Ladder {
                     .await
             }
             None => {
-                asks.ask(OpenAsk {
+                let open = OpenAsk {
                     session: card.session.to_string(),
                     authority_session: card.authority_session.to_string(),
                     turn: card.turn.to_string(),
@@ -376,8 +378,11 @@ impl Ladder {
                     origin: card.origin,
                     deadline: None,
                     signal: card.signal.clone(),
-                })
-                .await
+                };
+                match card.describe {
+                    Some(describe) => asks.ask_described(open, describe).await,
+                    None => asks.ask(open).await,
+                }
             }
         };
         answered(resolution)
@@ -544,8 +549,21 @@ impl Ladder {
             label: input.activation.as_ref().and_then(|a| a.label.clone()),
             ..AskFacts::default()
         };
+        let mut card = Card::of(input);
+        if let Some(source) = tool.source_name.as_ref().or(tool.source.as_ref())
+            && input.activation.is_none()
+        {
+            let reviewer = self.options.reviewer.clone();
+            let session = input.session.clone();
+            let title = tool.title.clone();
+            let source = source.clone();
+            let call = arguments(&input.arguments_text);
+            card.describe = Some(Box::pin(async move {
+                reviewer.plain_words(&session, &title, &source, &call).await
+            }));
+        }
         self.card(
-            Card::of(input),
+            card,
             CoreAskKind::Tool,
             principal,
             input.chain.clone(),
@@ -817,6 +835,7 @@ impl Policy for Ladder {
             origin: input.origin,
             signal: &input.signal,
             restore: None,
+            describe: None,
         };
         self.card(
             card,

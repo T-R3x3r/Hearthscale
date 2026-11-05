@@ -202,6 +202,31 @@ function CallShown({ ask }: { ask: Ask }) {
   ) : null;
 }
 
+/** What an app's or a connector's tool call would do, as its input stands,
+ *  one press away; nothing for a call that takes none. */
+function FoldedCall({ ask }: { ask: Ask }) {
+  const [open, setOpen] = useState(false);
+  const { arguments: input } = ask.facts;
+  const args = argumentsOf(input);
+  if (!input || (args !== null && Object.keys(args).length === 0)) return null;
+  return (
+    <>
+      <span className="hs-ask-fold">
+        <Button
+          size="sm"
+          variant="ghost"
+          trailingIcon={<ChevronDownGlyph size={10} />}
+          aria-expanded={open}
+          onClick={() => setOpen((shown) => !shown)}
+        >
+          {open ? 'Hide the input' : 'Show the input'}
+        </Button>
+      </span>
+      {open && <CallShown ask={ask} />}
+    </>
+  );
+}
+
 /** The host of a sign-in's address, as the person knows the service. */
 export function serviceOf(address: string | undefined): string {
   return (address && URL.parse(address)?.host) || 'a service';
@@ -424,16 +449,23 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
     );
   }
   const tool = facts.title ?? facts.tool;
-  const from = facts.sourceName ? ` from ${facts.sourceName}` : '';
-  return facts.via?.length ? (
+  const from = facts.sourceName && facts.sourceName !== appName ? ` from ${facts.sourceName}` : '';
+  if (facts.via?.length) {
+    return (
+      <>
+        {appName} asked {facts.via.join(' and ')}, which wants to use {tool}
+        {from}.{facts.plain && ` ${facts.plain}`}
+      </>
+    );
+  }
+  return (
     <>
-      {appName} asked {facts.via.join(' and ')}, which wants to use {tool}
-      {from}.
-    </>
-  ) : (
-    <>
-      {appName} wants to use {tool}
-      {from}.
+      {facts.plain ?? (
+        <>
+          {appName} wants to use {tool}
+          {from}.
+        </>
+      )}
     </>
   );
 }
@@ -642,6 +674,8 @@ export function AskPanel({
           </div>
           {data !== undefined ? (
             <pre className="hs-ask-command hs-scroll">{data}</pre>
+          ) : ask.kind === 'tool' && facts.source !== undefined && !facts.label ? (
+            <FoldedCall ask={ask} />
           ) : (
             ask.kind === 'tool' && <CallShown ask={ask} />
           )}

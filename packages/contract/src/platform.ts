@@ -2238,6 +2238,11 @@ export interface AskFacts {
   label?: string;
   arguments?: string;
   /**
+   * On a card of an app's or a connector's tool: what the call would do,
+   * in one sentence the utility model wrote once the card was open.
+   */
+  plain?: string;
+  /**
    * The absolute path a file call would touch.
    */
   path?: string;

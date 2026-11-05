@@ -147,6 +147,10 @@ answering:
 - **More** offers lasting permissions. Remove these later in
   [Settings → Permissions](/docs/app/settings/permissions#access).
 
+For a tool of an app or a connector, one sentence says what the call would do.
+A model writes that sentence, so choose **Show the input** to see the call
+itself.
+
 Requests cannot be covered by an app. If their conversation is not visible,
 they appear on the app's tab or over the window. They ignore input for half
 a second after appearing or moving to prevent accidental answers.
