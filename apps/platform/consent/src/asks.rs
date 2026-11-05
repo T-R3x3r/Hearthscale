@@ -17,9 +17,7 @@
 //! app, lives in memory only, so a restart drops it, and windows learn of
 //! it through `ask.changed`.
 
-use std::future::Future;
 use std::path::Path;
-use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -62,9 +60,6 @@ pub enum AnswerError {
 
 pub type Emit = Arc<dyn Fn(PlatformEvent) + Send + Sync>;
 
-/// What writes the sentence of an open card; none where no sentence came.
-pub type Describe = Pin<Box<dyn Future<Output = Option<String>> + Send>>;
-
 pub struct AsksOptions {
     pub store: Arc<SessionStore>,
     pub grants: Arc<GrantStore>,
@@ -81,19 +76,17 @@ struct Open {
     timer: Option<JoinHandle<()>>,
     /// Closes the ask when its signal is cancelled.
     watcher: Option<JoinHandle<()>>,
-    /// Writes the card's sentence while the ask stays open.
-    describer: Option<JoinHandle<()>>,
     signal: CancellationToken,
     resolve: oneshot::Sender<Resolution>,
 }
 
 impl Open {
     fn disarm(&self) {
-        for task in [&self.timer, &self.watcher, &self.describer]
-            .into_iter()
-            .flatten()
-        {
-            task.abort();
+        if let Some(timer) = &self.timer {
+            timer.abort();
+        }
+        if let Some(watcher) = &self.watcher {
+            watcher.abort();
         }
     }
 }
@@ -156,16 +149,6 @@ impl Asks {
     /// Opens a durable ask in a conversation and parks the caller on its
     /// answer.
     pub async fn ask(self: &Arc<Self>, input: OpenAsk) -> Resolution {
-        self.opened(input, None).await
-    }
-
-    /// `ask` with a sentence that follows: the card opens at once, and
-    /// windows learn of the sentence when it comes.
-    pub async fn ask_described(self: &Arc<Self>, input: OpenAsk, describe: Describe) -> Resolution {
-        self.opened(input, Some(describe)).await
-    }
-
-    async fn opened(self: &Arc<Self>, input: OpenAsk, describe: Option<Describe>) -> Resolution {
         let now = now_millis();
         let parked = (self.options.windows)() == 0;
         let question = input.kind == AskKind::Core(CoreAskKind::Question);
@@ -251,7 +234,22 @@ impl Asks {
                 buttons: None,
             });
         }
-        self.wait(ask, input.origin, input.signal, describe).await
+        self.wait(ask, input.origin, input.signal).await
+    }
+
+    /// Writes the sentence on a call's open card, if it is still open.
+    pub fn set_plain(&self, session: &str, call_id: &str, plain: String) {
+        let mut held = self.held();
+        let open = held.values_mut().find(|open| {
+            open.ask.session.as_deref() == Some(session)
+                && open.ask.call_id.as_deref() == Some(call_id)
+        });
+        let Some(open) = open else {
+            return;
+        };
+        open.ask.facts.plain = Some(plain);
+        drop(held);
+        self.emit(PlatformEvent::AskChanged);
     }
 
     /// Opens a card outside every conversation and waits for its answer;
@@ -272,7 +270,7 @@ impl Asks {
             opened_at: iso(now),
             deadline: Some(iso(input.deadline.unwrap_or(now + ASK_DEADLINE_MS))),
         };
-        self.wait(ask, Origin::User, input.signal, None).await
+        self.wait(ask, Origin::User, input.signal).await
     }
 
     /// Registers an ask the log holds open after a restart and parks the
@@ -283,7 +281,7 @@ impl Asks {
         origin: Origin,
         signal: CancellationToken,
     ) -> Resolution {
-        self.wait(ask, origin, signal, None).await
+        self.wait(ask, origin, signal).await
     }
 
     async fn wait(
@@ -291,7 +289,6 @@ impl Asks {
         ask: Ask,
         origin: Origin,
         signal: CancellationToken,
-        describe: Option<Describe>,
     ) -> Resolution {
         let id = ask.id.clone();
         let outside = ask.session.is_none();
@@ -303,7 +300,6 @@ impl Asks {
                 origin,
                 timer: None,
                 watcher: None,
-                describer: None,
                 signal,
                 resolve,
             },
@@ -314,34 +310,9 @@ impl Asks {
             self.emit(PlatformEvent::AskChanged);
         }
         self.arm(&id);
-        if let Some(describe) = describe {
-            self.describe(&id, describe);
-        }
         answered
             .await
             .unwrap_or_else(|_| closing(&id, AskOutcome::Closed))
-    }
-
-    /// Writes an open card's sentence once it comes, unless the card closes
-    /// first.
-    fn describe(self: &Arc<Self>, id: &str, describe: Describe) {
-        let asks = self.clone();
-        let key = id.to_string();
-        let task = tokio::spawn(async move {
-            let Some(plain) = describe.await else {
-                return;
-            };
-            if let Some(open) = asks.held().get_mut(&key) {
-                open.ask.facts.plain = Some(plain);
-            } else {
-                return;
-            }
-            asks.emit(PlatformEvent::AskChanged);
-        });
-        match self.held().get_mut(id) {
-            Some(open) => open.describer = Some(task),
-            None => task.abort(),
-        }
     }
 
     /// Starts what closes an open ask: the timer of its deadline, when it

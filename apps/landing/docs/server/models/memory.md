@@ -69,8 +69,8 @@ fits once they finish. On the graphics card, a load still takes what is free
 and puts the rest in system memory.
 
 The system now decides what fits. It moves other programs to the page file,
-so the computer can get slow. A model larger than memory and page file
-together fails as it loads, with the runtime's error.
+so the computer can get slow. A model larger than the computer's memory stays
+refused.
 
 ## Graphics and system memory {#split}
 

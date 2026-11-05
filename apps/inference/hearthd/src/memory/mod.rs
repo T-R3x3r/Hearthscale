@@ -48,8 +48,7 @@ pub struct Limits {
     pub system_limit_mib: Option<u64>,
     /// The most models loaded at once.
     pub max_loaded: Option<usize>,
-    /// The person gives models the whole computer: nothing is kept free, and
-    /// what other programs hold refuses no load and stops no job.
+    /// What other programs hold refuses no load and stops no job.
     pub all_memory: bool,
 }
 
@@ -66,8 +65,7 @@ const SYSTEM_RESERVE_MIB: u64 = 1024;
 /// What the system can still commit that the Server keeps for other
 /// programs, in MiB. A program that cannot commit fails its allocation
 /// rather than slowing the computer, and Windows grows a page file it
-/// manages on demand beyond what the Server counts on, so this is less
-/// than what it keeps free of RAM.
+/// manages on demand beyond what the Server counts on.
 const COMMIT_RESERVE_MIB: u64 = 1024;
 
 /// The same limits without the ones the person set on graphics and system
@@ -81,26 +79,16 @@ pub fn unlimited(limits: &Limits) -> Limits {
 }
 
 pub fn limits(settings: &Settings) -> Limits {
-    let max_loaded = settings.max_loaded.map(|n| n as usize);
-    if settings.all_memory {
-        return Limits {
-            reserve_mib: 0,
-            device_limit_mib: None,
-            system_reserve_mib: 0,
-            commit_reserve_mib: 0,
-            system_limit_mib: None,
-            max_loaded,
-            all_memory: true,
-        };
-    }
+    let all = settings.all_memory;
+    let unless_all = |mib: u64| if all { 0 } else { mib };
     Limits {
-        reserve_mib: settings.reserve_mib.map_or(GRAPHICS_RESERVE_MIB, u64::from),
-        device_limit_mib: settings.device_limit_mib.map(u64::from),
-        system_reserve_mib: SYSTEM_RESERVE_MIB,
-        commit_reserve_mib: COMMIT_RESERVE_MIB,
-        system_limit_mib: settings.system_limit_mib.map(u64::from),
-        max_loaded,
-        all_memory: false,
+        reserve_mib: unless_all(settings.reserve_mib.map_or(GRAPHICS_RESERVE_MIB, u64::from)),
+        device_limit_mib: settings.device_limit_mib.filter(|_| !all).map(u64::from),
+        system_reserve_mib: unless_all(SYSTEM_RESERVE_MIB),
+        commit_reserve_mib: unless_all(COMMIT_RESERVE_MIB),
+        system_limit_mib: settings.system_limit_mib.filter(|_| !all).map(u64::from),
+        max_loaded: settings.max_loaded.map(|n| n as usize),
+        all_memory: all,
     }
 }
 
@@ -311,7 +299,7 @@ pub fn decide(
     };
     let best = pools.best(need);
     let floor = pools.system_need(need, &best);
-    if floor > pools.system_cap() && !limits.all_memory {
+    if floor > pools.system_cap() {
         return Decision::Refuse {
             reason: beyond_cap(name, floor, need, snapshot, limits),
         };
@@ -370,11 +358,6 @@ pub fn decide(
         .filter(|h| h.busy && pools.frees(h, &short))
         .collect();
     let enough = kept * SHRINK_FLOOR.1 >= full * SHRINK_FLOOR.0 || busy.is_empty();
-    let others = if limits.reserve_mib > 0 {
-        "other programs and the memory kept free for them take the rest"
-    } else {
-        "other programs use the rest"
-    };
     if enough && pools.fits(need, &smaller, &chosen) {
         let held = holders
             .iter()
@@ -382,7 +365,7 @@ pub fn decide(
         let cause = if held {
             "other models in use hold the rest"
         } else {
-            others
+            "other programs use the rest"
         };
         return pools.load(need, smaller, chosen, Some(cause));
     }
@@ -404,7 +387,7 @@ pub fn decide(
     let cause = if held {
         "other models in use hold the rest"
     } else {
-        others
+        "other programs use the rest"
     };
     if kept * SHRINK_FLOOR.1 >= full * SHRINK_FLOOR.0 || busy.is_empty() {
         if let Some(chosen) = pools.enough(need, &smaller, &required, &all) {
@@ -568,12 +551,8 @@ pub fn cramped_words(
 /// memory less what other programs keep there, takes the model first, and
 /// the rest takes at most half of the system's total memory, within the
 /// person's own limit. Free memory plays no part, so the answer is the same
-/// at every start of one computer. A person who gives models all memory
-/// keeps none of it for other programs, and every model holds.
+/// at every start of one computer.
 fn roomy(snapshot: &Snapshot, limits: &Limits, model_mib: u64) -> bool {
-    if limits.all_memory {
-        return true;
-    }
     let pools = Pools {
         snapshot,
         limits,
@@ -913,11 +892,10 @@ impl Pools<'_> {
             .iter()
             .all(|(device, mib)| *mib <= self.device_available(device, gone))
             && system <= self.system_available(gone)
-            && (self.limits.all_memory
-                || (system <= self.system_free(gone)
-                    && self
-                        .commit_free(gone)
-                        .is_none_or(|commit| self.commit_need(need, budget) <= commit)))
+            && system <= self.system_free(gone)
+            && self
+                .commit_free(gone)
+                .is_none_or(|commit| self.commit_need(need, budget) <= commit)
     }
 
     /// The pools a load's full budget does not fit as memory stands.
@@ -930,12 +908,10 @@ impl Pools<'_> {
                 .filter(|(device, mib)| **mib > self.device_available(device, &none))
                 .map(|(device, _)| device.clone())
                 .collect(),
-            system: system > self.system_available(&none)
-                || (!self.limits.all_memory
-                    && (system > self.system_free(&none)
-                        || self
-                            .commit_free(&none)
-                            .is_some_and(|commit| self.commit_need(need, budget) > commit))),
+            system: system > self.system_available(&none).min(self.system_free(&none))
+                || self
+                    .commit_free(&none)
+                    .is_some_and(|commit| self.commit_need(need, budget) > commit),
         }
     }
 

@@ -130,8 +130,8 @@ pub struct Running {
     hosts: Weak<Hosts>,
     idle: Mutex<Option<JoinHandle<()>>>,
     stopping: AtomicBool,
-    /// Mounts were added while calls ran: the backend restarts with them
-    /// when the last of those calls ends.
+    /// Grants moved past what the backend holds: it restarts with them, when
+    /// the last call in flight ends where only mounts were added.
     behind: AtomicBool,
 }
 
@@ -409,8 +409,7 @@ impl Hosts {
     }
 
     /// The app's running backend, started and activated on first need. A
-    /// grant that changes during an activation stops the backend, whose
-    /// context holds the grants before the change, and it starts again.
+    /// backend whose grants moved during its activation starts again.
     async fn ensure(&self, app: &str) -> Result<Arc<Running>, String> {
         let gate = locked(&self.starting)
             .entry(app.to_string())
@@ -429,8 +428,8 @@ impl Hosts {
         }
     }
 
-    /// Starts and activates the backend; none where a stop from elsewhere
-    /// ended it during its activation.
+    /// Starts and activates the backend; none where its grants moved during
+    /// its activation.
     async fn start(&self, app: &str) -> Result<Option<Arc<Running>>, String> {
         let catalogue = &self.options.deps.catalogue;
         if let Some(refused) = catalogue.runnable(app) {
@@ -572,7 +571,7 @@ impl Hosts {
         )
         .await
         .unwrap_or_else(|_| Err(format!("activate timed out after {ACTIVATE_MS} ms")));
-        if running.stopping.load(Ordering::SeqCst) {
+        if running.stopping.load(Ordering::SeqCst) && running.behind.load(Ordering::SeqCst) {
             return Ok(None);
         }
         if let Err(reason) = activation {
@@ -996,6 +995,7 @@ impl Hosts {
                     one.set_reach(reach);
                     continue;
                 }
+                one.behind.store(true, Ordering::SeqCst);
                 self.stop(&one.app, "hosts.changed").await;
                 self.restart_service(&one.app, Duration::ZERO);
                 continue;
@@ -1007,9 +1007,8 @@ impl Hosts {
                         && (n.mode == m.mode || n.mode == MountMode::ReadWrite)
                 })
             });
-            if added && one.busy() {
-                one.behind.store(true, Ordering::SeqCst);
-            } else {
+            one.behind.store(true, Ordering::SeqCst);
+            if !added || !one.busy() {
                 self.stop(&one.app, "mounts.changed").await;
                 self.restart_service(&one.app, Duration::ZERO);
             }

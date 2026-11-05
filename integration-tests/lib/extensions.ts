@@ -120,9 +120,10 @@ export async function keychainGone(
   account: string,
   service = platformService(daemon.dataRoot),
 ): Promise<void> {
-  const end = Date.now() + 2_000;
-  while (keychainValue(daemon, account, service) !== null) {
-    if (Date.now() > end) throw new Error(`the keychain still holds ${account}`);
-    await new Promise((r) => setTimeout(r, 5));
-  }
+  await until(
+    `the keychain to let go of ${account}`,
+    async () => keychainValue(daemon, account, service) === null,
+    2_000,
+    5,
+  );
 }

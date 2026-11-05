@@ -139,53 +139,13 @@ pub struct Endpoint {
     /// it last answered, so an outage writes one line.
     logged: Arc<AtomicBool>,
     /// What this provider's models refused of a request, by model.
-    refused: Arc<Mutex<HashSet<(String, Refused)>>>,
+    refused: Arc<Mutex<HashSet<(String, &'static str)>>>,
 }
 
-/// What a provider's model refuses of a request where the words of its 400
-/// name it. Models differ here: some take no temperature at all, and some
-/// take a structured answer only with `strict`.
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-enum Refused {
-    Temperature,
-    TopP,
-    NotStrict,
-}
-
-impl Refused {
-    fn named_in(words: &str) -> Option<Refused> {
-        [
-            ("temperature", Refused::Temperature),
-            ("top_p", Refused::TopP),
-            (".strict", Refused::NotStrict),
-        ]
-        .into_iter()
-        .find_map(|(name, refused)| words.contains(name).then_some(refused))
-    }
-
-    fn fit(self, wire: &mut Value) {
-        let Some(fields) = wire.as_object_mut() else {
-            return;
-        };
-        match self {
-            Refused::Temperature => {
-                fields.remove("temperature");
-            }
-            Refused::TopP => {
-                fields.remove("top_p");
-            }
-            Refused::NotStrict => {
-                if let Some(format) = fields
-                    .get_mut("response_format")
-                    .and_then(|format| format.get_mut("json_schema"))
-                    .and_then(Value::as_object_mut)
-                {
-                    format.insert("strict".into(), json!(true));
-                }
-            }
-        }
-    }
-}
+/// What a provider's model may refuse of a request, as the words of its 400 name
+/// it: a field, or a structured answer without `strict`.
+const REFUSABLE: [&str; 3] = ["temperature", "top_p", ".strict"];
+const JSON_SCHEMA: &str = "/response_format/json_schema";
 
 impl Endpoint {
     #[allow(clippy::too_many_arguments)]
@@ -214,24 +174,35 @@ impl Endpoint {
         }
     }
 
-    /// Keeps what a refusal's words name of the request; whether that is new,
-    /// which makes the request worth sending again without it.
-    fn learn(&self, model: &str, words: &str) -> bool {
-        let Some(refused) = Refused::named_in(words) else {
-            return false;
-        };
-        self.refused
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert((model.to_string(), refused))
+    /// Keeps what a refusal's words name of the request sent; whether that is
+    /// new, which makes the request worth sending again without it.
+    fn learn(&self, model: &str, words: &str, wire: &Value) -> bool {
+        let named = REFUSABLE.into_iter().find(|name| {
+            words.contains(name)
+                && if *name == ".strict" {
+                    wire.pointer(JSON_SCHEMA).is_some()
+                } else {
+                    wire.get(name).is_some()
+                }
+        });
+        named.is_some_and(|name| {
+            self.refused
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .insert((model.to_string(), name))
+        })
     }
 
     /// A request's wire form within what this provider's model refused.
     fn fit(&self, model: &str, wire: &mut Value) {
         let refused = self.refused.lock().unwrap_or_else(|e| e.into_inner());
-        for (of, what) in refused.iter() {
-            if of == model {
-                what.fit(wire);
+        for (_, name) in refused.iter().filter(|(of, _)| of == model) {
+            if *name == ".strict" {
+                if let Some(format) = wire.pointer_mut(JSON_SCHEMA) {
+                    format["strict"] = json!(true);
+                }
+            } else if let Some(fields) = wire.as_object_mut() {
+                fields.remove(*name);
             }
         }
     }
@@ -1002,7 +973,7 @@ pub async fn stream_chat(
         }
         let status = answer.status;
         let error = refusal(answer, provider, sent_tools).await;
-        if status != 400 || !endpoint.learn(model, &error.message) {
+        if status != 400 || !endpoint.learn(model, &error.message, &body) {
             return Err(error);
         }
     };
