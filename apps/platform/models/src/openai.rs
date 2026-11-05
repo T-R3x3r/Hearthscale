@@ -138,6 +138,53 @@ pub struct Endpoint {
     /// Whether the log holds the cause of the provider not answering since
     /// it last answered, so an outage writes one line.
     logged: Arc<AtomicBool>,
+    /// What this provider's models refused of a request, by model.
+    refused: Arc<Mutex<HashSet<(String, Refused)>>>,
+}
+
+/// What a provider's model refuses of a request where the words of its 400
+/// name it. Models differ here: some take no temperature at all, and some
+/// take a structured answer only with `strict`.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum Refused {
+    Temperature,
+    TopP,
+    NotStrict,
+}
+
+impl Refused {
+    fn named_in(words: &str) -> Option<Refused> {
+        [
+            ("temperature", Refused::Temperature),
+            ("top_p", Refused::TopP),
+            (".strict", Refused::NotStrict),
+        ]
+        .into_iter()
+        .find_map(|(name, refused)| words.contains(name).then_some(refused))
+    }
+
+    fn fit(self, wire: &mut Value) {
+        let Some(fields) = wire.as_object_mut() else {
+            return;
+        };
+        match self {
+            Refused::Temperature => {
+                fields.remove("temperature");
+            }
+            Refused::TopP => {
+                fields.remove("top_p");
+            }
+            Refused::NotStrict => {
+                if let Some(format) = fields
+                    .get_mut("response_format")
+                    .and_then(|format| format.get_mut("json_schema"))
+                    .and_then(Value::as_object_mut)
+                {
+                    format.insert("strict".into(), json!(true));
+                }
+            }
+        }
+    }
 }
 
 impl Endpoint {
@@ -163,6 +210,29 @@ impl Endpoint {
             away,
             log,
             logged: Arc::new(AtomicBool::new(false)),
+            refused: Arc::new(Mutex::new(HashSet::new())),
+        }
+    }
+
+    /// Keeps what a refusal's words name of the request; whether that is new,
+    /// which makes the request worth sending again without it.
+    fn learn(&self, model: &str, words: &str) -> bool {
+        let Some(refused) = Refused::named_in(words) else {
+            return false;
+        };
+        self.refused
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert((model.to_string(), refused))
+    }
+
+    /// A request's wire form within what this provider's model refused.
+    fn fit(&self, model: &str, wire: &mut Value) {
+        let refused = self.refused.lock().unwrap_or_else(|e| e.into_inner());
+        for (of, what) in refused.iter() {
+            if of == model {
+                what.fit(wire);
+            }
         }
     }
 
@@ -203,7 +273,9 @@ impl Endpoint {
         token
     }
 
-    /// The headers of a request: the token, and the media type of a body.
+    /// The headers of a request: the token, the media type of a body, and
+    /// the version Anthropic's compatible interface wants on its list of
+    /// models.
     fn headers(&self, media_type: Option<&str>) -> Vec<(&'static str, String)> {
         let mut headers = Vec::new();
         if let Some(media_type) = media_type {
@@ -211,6 +283,9 @@ impl Endpoint {
         }
         if let Some(token) = self.token() {
             headers.push(("authorization", format!("Bearer {token}")));
+        }
+        if self.base.starts_with("https://api.anthropic.com") {
+            headers.push(("anthropic-version", "2023-06-01".to_string()));
         }
         headers
     }
@@ -904,25 +979,33 @@ pub async fn stream_chat(
         .and_then(|o| o.get("logprobs"))
         .and_then(Value::as_bool)
         == Some(true);
-    let body = to_wire(request, model, endpoint.hearthd, priority);
     let mut idle = Idle::new(hold, model);
     let url = format!("{}/chat/completions", endpoint.openai);
     let headers = endpoint.headers(Some("application/json"));
-    let sending = net::http::request(
-        &endpoint.http,
-        Method::POST,
-        &url,
-        &headers,
-        Some(body.to_string().into()),
-    );
-    let answer = match idle.run(cancel, sending).await {
-        Err(why) => return Err(ended(why, provider)),
-        Ok(Err(words)) => return Err(endpoint.away(&words)),
-        Ok(Ok(answer)) => answer,
+    let answer = loop {
+        let mut body = to_wire(request, model, endpoint.hearthd, priority);
+        endpoint.fit(model, &mut body);
+        let sending = net::http::request(
+            &endpoint.http,
+            Method::POST,
+            &url,
+            &headers,
+            Some(body.to_string().into()),
+        );
+        let answer = match idle.run(cancel, sending).await {
+            Err(why) => return Err(ended(why, provider)),
+            Ok(Err(words)) => return Err(endpoint.away(&words)),
+            Ok(Ok(answer)) => answer,
+        };
+        if answer.ok() {
+            break answer;
+        }
+        let status = answer.status;
+        let error = refusal(answer, provider, sent_tools).await;
+        if status != 400 || !endpoint.learn(model, &error.message) {
+            return Err(error);
+        }
     };
-    if !answer.ok() {
-        return Err(refusal(answer, provider, sent_tools).await);
-    }
 
     let mut calls: BTreeMap<u64, ToolCall> = BTreeMap::new();
     let mut usage: Option<Usage> = None;

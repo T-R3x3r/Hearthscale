@@ -33,9 +33,6 @@ repository.
   for the best model for this person, and manual install stays. Where the api
   does not answer, the Server says so and offers its search. The privacy policy
   names the request. An installed model then takes a new revision the same way.
-- **Cloud models.** No real API key has been tried. The first test uses an
-  Anthropic key through its OpenAI-compatible endpoint, which refuses some
-  sampling fields.
 - **A Debian package.** A `.deb` of the client that installs its AppArmor
   profile, `slirp4netns` and `iptables`. Ubuntu 24.04 refuses every sandbox
   without the profile.
