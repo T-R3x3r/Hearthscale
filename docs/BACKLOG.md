@@ -34,6 +34,12 @@ repository.
 - **An update check at every start.** The client's first check runs 15 seconds
   after it starts and then every 6 hours, so the rail shows no update for those
   first seconds. The check runs at once, and the start does not wait for it.
+- **Less memory kept free, and a switch for all of it.** The Server keeps a
+  tenth of system memory free, at least 2 GB, and 1,536 MiB of each graphics
+  card on Windows, on top of what other programs hold, and no setting lowers
+  the system part. It keeps less. A switch in Model defaults lets a model use
+  the whole computer: nothing is kept free, and no load is refused for what
+  other programs hold.
 
 ## Safety
 
