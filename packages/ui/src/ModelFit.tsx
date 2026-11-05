@@ -50,8 +50,8 @@ export function ModelFit({
   );
   const weights = bytes / 1024 ** 2;
   const overhead = Math.max(1536, weights * 0.15);
-  const gpuBudget = Math.max(0, (gpu?.totalMib ?? 0) - 1536);
-  const ramBudget = Math.max(0, memoryMib - 4096);
+  const gpuBudget = Math.max(0, (gpu?.totalMib ?? 0) - 512);
+  const ramBudget = Math.max(0, memoryMib - 1024);
   const full = weights + overhead <= gpuBudget;
   const partial = !!gpu && weights + overhead <= ramBudget && gpuBudget >= 2048;
   const cpu = !gpu && !acceleratorRequired && weights + overhead <= ramBudget;
