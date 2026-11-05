@@ -152,6 +152,7 @@ export interface DaemonSettings {
   reserveMib: number | null;
   deviceLimitMib: number | null;
   systemLimitMib: number | null;
+  allMemory: boolean;
   fitMinContext: number;
 }
 

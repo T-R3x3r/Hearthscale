@@ -9,6 +9,7 @@ import {
   SettingsInput,
   SettingsSection,
   SettingsSelect,
+  ToggleRow,
   TrashGlyph,
   percentWords,
   sizeWords,
@@ -44,6 +45,7 @@ export function RuntimePage({
   const [pending, setPending] = useState<string | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
   const [defaults, setDefaults] = useState<Partial<DaemonSettings>>({});
+  const allMemory = defaults.allMemory ?? settings.allMemory;
   const [forkInput, setForkInput] = useState<Record<string, string>>({});
   const [checked, setChecked] = useState<Record<string, boolean>>({});
   const kinds = [...new Set(engines.engines.map((engine) => engine.engine))];
@@ -444,6 +446,12 @@ export function RuntimePage({
               />
             }
           />
+          <ToggleRow
+            title="Use all memory"
+            help="Keeps no memory free and refuses no model for what other programs hold. The computer may get slow, and a model larger than it can hold fails as it loads."
+            on={allMemory}
+            onFlip={() => setDefaults((current) => ({ ...current, allMemory: !allMemory }))}
+          />
           {(
             [
               [
@@ -455,7 +463,7 @@ export function RuntimePage({
               [
                 'reserveMib',
                 'Graphics memory kept free (MiB)',
-                'For other programs on each graphics card. Empty: 1,536 MiB on Windows and 1,024 MiB elsewhere; a Mac keeps system memory free instead.',
+                'For other programs on each graphics card. Empty: 512 MiB; a Mac keeps system memory free instead.',
                 0,
               ],
               [
@@ -467,7 +475,7 @@ export function RuntimePage({
               [
                 'systemLimitMib',
                 'System memory for models (MiB)',
-                'The most models may use of system memory. Empty: all but a tenth of it, and at least 2 GB, kept free.',
+                'The most models may use of system memory. Empty: all but 1 GB kept free.',
                 1,
               ],
               [
@@ -488,6 +496,7 @@ export function RuntimePage({
                   type="number"
                   min={min}
                   step={1}
+                  disabled={allMemory && key !== 'maxLoaded' && key !== 'cacheRamMib'}
                   placeholder="Automatic"
                   value={(key in defaults ? defaults[key] : settings[key]) ?? ''}
                   onChange={(event) =>

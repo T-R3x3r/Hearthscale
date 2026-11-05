@@ -34,8 +34,8 @@ or folder, so it can be ready when you send.
 ## How the Server plans a load {#plan}
 
 Before loading, the Server estimates memory for the model, runtime and prompt
-cache at the requested context length. It reserves at least 2 GB and 10% of
-system memory for other programs. On Windows, the load must also fit what
+cache at the requested context length. It reserves 1 GB of system memory for
+other programs, beside what they hold now. On Windows, the load must also fit what
 the system can still commit: Windows' commit limit, RAM and page file
 together, which counts graphics memory too. This includes what the page
 files can still grow by, up to their largest size: no more than the
@@ -58,6 +58,19 @@ page file's disk, or set a larger size for it in Windows' settings. Check the es
 Before a runtime build's first load, the estimate counts the size of the
 build's files for the runtime's own memory; later loads use the measured
 overhead.
+
+## Use all memory {#all-memory}
+
+Turn on **Use all memory** in [Model defaults](/docs/server/runtime/defaults)
+to run a model the Server would otherwise refuse. The Server then keeps no
+memory free, and what other programs hold refuses no load and stops no job.
+It still unloads idle models first, and waits for busy ones where the load
+fits once they finish. On the graphics card, a load still takes what is free
+and puts the rest in system memory.
+
+The system now decides what fits. It moves other programs to the page file,
+so the computer can get slow. A model larger than memory and page file
+together fails as it loads, with the runtime's error.
 
 ## Graphics and system memory {#split}
 

@@ -54,7 +54,7 @@ describe('the memory view', () => {
     const memory = await view();
     assert.ok(memory.system.totalMib > 0);
     assert.ok(memory.system.availableMib <= memory.system.totalMib);
-    assert.equal(memory.systemReserveMib, Math.max(Math.floor(memory.system.totalMib / 10), 2048));
+    assert.equal(memory.systemReserveMib, 1024);
     assert.equal(typeof memory.reserveMib, 'number');
     assert.equal(typeof memory.headroom.systemMib, 'number');
     assert.ok(Array.isArray(memory.devices));

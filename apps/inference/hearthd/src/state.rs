@@ -1516,7 +1516,7 @@ impl AppState {
             )
         };
         let snapshot = crate::memory::probe::snapshot(&devices);
-        let limits = crate::memory::limits(&settings, &snapshot.system);
+        let limits = crate::memory::limits(&settings);
         let recommendation = self.recommendation();
         let runtime = self.runtime.lock().unwrap();
         let models = self
@@ -1985,7 +1985,7 @@ impl AppState {
         let settings_now = self.settings.read().unwrap().clone();
         let holders = self.memory_holders().await;
         let snapshot = crate::memory::probe::snapshot(&estimate.listed);
-        let limits = crate::memory::limits(&settings_now, &snapshot.system);
+        let limits = crate::memory::limits(&settings_now);
         let (floor, floor_settings) = floored(&config, &settings_now, least);
         let inputs = |snapshot, asked| crate::memory::plan::Inputs {
             snapshot,
@@ -2335,7 +2335,7 @@ impl AppState {
     ) -> Result<(String, crate::memory::media::Planned, MemoryPlan)> {
         let (build, build_mib, device) =
             self.engines.lock().unwrap().selected_build(&model.engine)?;
-        let limits = crate::memory::limits(settings, &snapshot.system);
+        let limits = crate::memory::limits(settings);
         let history = self.media.lock().unwrap();
         let models = self.models();
         let weights_of = |id: &str| {
@@ -2413,7 +2413,7 @@ impl AppState {
         let (devices, ceiling, unlimited) = {
             let listed = self.engines.lock().unwrap().devices.clone();
             let snapshot = crate::memory::probe::snapshot(&listed);
-            let limits = crate::memory::limits(&settings, &snapshot.system);
+            let limits = crate::memory::limits(&settings);
             let holders = self.memory_holders().await;
             let ceiling = |limits: &crate::memory::Limits| {
                 crate::memory::job_ceiling(&snapshot, limits, &holders, need, &budget)
@@ -2541,7 +2541,7 @@ impl AppState {
         let listed = self.engines.lock().unwrap().devices.clone();
         let snapshot = crate::memory::probe::snapshot(&listed);
         let settings = self.settings.read().unwrap().clone();
-        let limits = crate::memory::limits(&settings, &snapshot.system);
+        let limits = crate::memory::limits(&settings);
         let holders = self.memory_holders().await;
         let (need, decision) = resident_decision(&snapshot, &limits, &holders, needs, name);
         let admission = self
@@ -2579,7 +2579,7 @@ impl AppState {
                 .note(format!("Refused {label}: {}", memory.words));
             return Err(fail("model_unavailable", memory.words));
         }
-        let limits = crate::memory::limits(&settings, &snapshot.system);
+        let limits = crate::memory::limits(&settings);
         // The job has the whole device: what its plan puts there stays there.
         let ceiling = |limits: &crate::memory::Limits| {
             let devices = &planned.need.devices;
@@ -2635,7 +2635,7 @@ impl AppState {
         let kind = crate::render::Kind::of_role(&model.role)?;
         if crate::resident::serves(&self.engines.lock().unwrap(), model) {
             let (needs, _) = crate::resident::needs_of(self, model).ok()?;
-            let limits = crate::memory::limits(settings, &snapshot.system);
+            let limits = crate::memory::limits(settings);
             let (need, decision) = resident_decision(snapshot, &limits, holders, &needs, SUBJECT);
             let request = crate::memory::media::Request {
                 kind,
@@ -2917,7 +2917,7 @@ impl AppState {
         let shape = shape(model, config, &self.models.read().unwrap());
         let contexts = self.contexts.lock().unwrap().clone();
         let base_mib = self.base(&build, &model.id);
-        let limits = crate::memory::limits(settings, &snapshot.system);
+        let limits = crate::memory::limits(settings);
         let inputs = Inputs {
             snapshot,
             limits: &limits,

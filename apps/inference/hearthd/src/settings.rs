@@ -28,6 +28,9 @@ pub struct Settings {
     pub device_limit_mib: Option<u32>,
     /// The most system memory models may take, in MiB.
     pub system_limit_mib: Option<u32>,
+    /// Models may take all of the computer's memory: nothing is kept free,
+    /// no limit above applies, and what other programs hold refuses nothing.
+    pub all_memory: bool,
     pub fit_min_context: u32,
     /// The model with vision support that describes images for a text-only
     /// chat model, or null.
@@ -65,6 +68,7 @@ impl Default for Settings {
             reserve_mib: None,
             device_limit_mib: None,
             system_limit_mib: None,
+            all_memory: false,
             fit_min_context: 4096,
             vision_model: None,
             jit: true,

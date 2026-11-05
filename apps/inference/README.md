@@ -288,9 +288,11 @@ weights at its first request, not at its start.
 
 `decide` in `memory/mod.rs` gives a load its budget, or unloads idle models
 first, or has it wait for busy ones where it fits once they finish, or
-refuses it. A load must fit what is free now (system memory less a tenth of
-it, at least 2 GB, kept free, less what loaded models may still fill) and
-on Windows what can still be committed, less 1 GiB kept for other
+refuses it. With `allMemory` on, nothing is kept free, neither free memory
+nor the commit nor a limit refuses it, and past what the system can hold
+the runtime's allocation fails. Otherwise a load must fit what is free now
+(system memory less 1 GiB kept free, less what loaded models may still
+fill) and on Windows what can still be committed, less 1 GiB kept for other
 programs: a program that cannot commit fails its allocation rather than
 slowing the computer, and Windows still grows its page file into the disk
 space the Server does not count on. Where it does not fit, the plan
@@ -386,7 +388,7 @@ graphics memory it needs now, the plan draws it in tiles; past that the
 job is refused before its process starts, in the words of a language
 model's load. While a job runs within its plan it runs on. Past its plan,
 `job.rs` stops it at once where the system's free memory falls below what
-the Server keeps free (a tenth of system memory, at least 2 GB) and what
+the Server keeps free (1 GiB of system memory) and what
 the other models and jobs could still take as it started, or on Windows
 what the system can still commit falls below the 1 GiB kept and what the
 others could still commit, or
@@ -428,8 +430,8 @@ The reports follow the Share usage data switch (`telemetry.rs`): while it
 is on, `<data>/telemetry/reports.json` holds when it turned on, the last
 week reported and a report the api has not taken yet; the Server posts
 each finished week, Monday to Monday in UTC, to the api's `/api/reports`,
-tries again within the hour when it cannot, and keeps every sent report in
-`<data>/reports/`.
+tries again within the hour when it cannot, and keeps the last 26 sent
+reports in `<data>/reports/`.
 
 `telemetry.rs` keeps the Server's id (a random UUID made at the first
 start, never the iroh key), the switch (on from the first start), the
@@ -751,8 +753,8 @@ machine with no screen, named with the Server window's words; each listing takes
 in an `inquire` picker, but only when stdin and stdout are both a terminal;
 a script gets an error naming what to pass. `hello` checks a device's
 handshake and `chat` streams one prompt's answer, over loopback or, with
-`--node`, over iroh to another device. `run`, `id`, `service` and the two
-verbs with `--node` work with no daemon: `id` reads the key files,
+`--node`, over iroh to another device. `run`, `id`, `token`, `service` and
+the two verbs with `--node` work with no daemon: `id` reads the key files,
 `service` writes what the platform uses to start a person's own programs —
 a systemd user unit, a launchd agent, a logon entry — and everything else
 says which command starts one.

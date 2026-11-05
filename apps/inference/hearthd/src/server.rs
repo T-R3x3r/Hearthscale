@@ -2231,7 +2231,7 @@ async fn local_memory(State(state): State<SharedState>) -> Response {
     let listed = state.engines.lock().unwrap().devices.clone();
     let snapshot = crate::memory::probe::snapshot(&listed);
     let settings = state.settings.read().unwrap().clone();
-    let limits = crate::memory::limits(&settings, &snapshot.system);
+    let limits = crate::memory::limits(&settings);
     let holders = state.memory_holders().await;
     let headroom = crate::memory::headroom(&snapshot, &limits, &holders);
     let spills = state.spills().await;
