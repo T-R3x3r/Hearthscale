@@ -55,11 +55,10 @@ helper  {"id":12,"error":"<why the request does not fit, or why it cannot be don
 ```
 
 `own` names Hearthscale's programs by their paths: the client, the helper,
-and the folders of the platform and its workers and of the Server; the
-helper adds the folder of the sandbox helper's copies, which it asks
-Windows for as `apps/srt-win` does. The client sends it first, after each
-start of the helper. No event names their windows or processes, and no
-capture takes their sound; a command an app runs is not among them.
+and the folders of the platform and its workers and of the Server. The
+client sends it first, after each start of the helper. No event names their
+windows or processes, and no capture takes their sound. The shell a command
+runs through is in the platform's folder, so it is among them.
 
 A `watch` request replaces every watch of the last one. `data` is the body
 the client posts to the platform's fire route for that trigger. A held
@@ -153,9 +152,9 @@ with the reason it is not built there.
   waits for messages; the keyboard hook must answer fast, or Windows drops
   it. Lines reach stdout through a channel, so a hook never waits on the
   client.
-- **The sandbox's processes cannot be opened.** The jshost worker and the
-  sandbox helper's runner run as the sandbox account, and the user cannot
-  open them to read their paths. `NtQuerySystemInformation` with
+- **The sandbox's processes cannot be opened.** The jshost worker and every
+  fenced command run in a container, and the user cannot open them to read
+  their paths. `NtQuerySystemInformation` with
   `SystemProcessIdInformation` names any process's image file without a
   handle, as a device path (`\Device\HarddiskVolume3\…`), so the own
   paths are written in that form too.

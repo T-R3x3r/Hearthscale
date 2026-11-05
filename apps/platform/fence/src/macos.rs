@@ -9,9 +9,10 @@ use std::sync::Arc;
 use contract::events::FenceTry;
 use ports::Log;
 
+pub use crate::posix::temp_name;
 use crate::posix::{self, KEEPS};
-pub use crate::posix::{REACHES_HOME, setup, temp_name};
 use crate::proxy::{FenceProxy, ProxyPass};
+use crate::reach::reach;
 use crate::runs::{RunOutcome, find_bash, shell_quote};
 use crate::seatbelt::{Profile, profile};
 use crate::{Floor, Opened, RunPolicy, Wrapped};
@@ -33,7 +34,7 @@ pub struct Sandbox {
 }
 
 impl Sandbox {
-    pub fn new(floor: Floor, _log: Arc<dyn Log>) -> Sandbox {
+    pub fn new(floor: Floor) -> Sandbox {
         Sandbox { floor }
     }
 
@@ -49,10 +50,6 @@ impl Sandbox {
         })
     }
 
-    pub async fn ready(&self, _label: &str, _policy: &RunPolicy) -> Result<(), String> {
-        Ok(())
-    }
-
     /// One command under a policy, with the run's own folder as its home
     /// and its temp.
     pub async fn wrap(
@@ -60,12 +57,10 @@ impl Sandbox {
         command: &str,
         policy: &RunPolicy,
         pass: &ProxyPass,
-        _label: &str,
-        _on_wait: Option<&(dyn Fn(&str) + Send + Sync)>,
         env: &[(String, String)],
     ) -> Result<Wrapped, String> {
         let own = posix::run_folder(&self.floor.temp_dir)?;
-        let reach = posix::reach(&self.floor, policy);
+        let reach = reach(&self.floor, policy);
         let people: Vec<PathBuf> = PEOPLE.iter().map(PathBuf::from).collect();
         let ports = pass.ports();
         // A profile names a path that does not exist yet as it names any
@@ -91,17 +86,6 @@ impl Sandbox {
             own: Some(own),
             live: None,
         })
-    }
-
-    pub async fn forget(&self, _owner: &str) -> Result<(), String> {
-        Ok(())
-    }
-
-    pub async fn forget_gone(
-        &self,
-        _gone: &(dyn Fn(&str) -> bool + Send + Sync),
-    ) -> Result<(), String> {
-        Ok(())
     }
 }
 

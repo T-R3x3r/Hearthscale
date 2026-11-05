@@ -67,45 +67,14 @@ const RUN_TRY: Record<SandboxReport['tries']['node'], Try> = {
   untested: { tone: 'dim', words: 'Not tried' },
 };
 
-/** The fence's state in its words, the three tries as rows, and the one
- *  elevated step on Windows while the fence is not enforced. */
-function Fence({ report, onSetUp }: { report: SandboxReport; onSetUp: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState<string | null>(null);
-  const setUp = async () => {
-    setBusy(true);
-    try {
-      const outcome = await client.sandbox.setup();
-      setNote(
-        outcome.cancelled
-          ? outcome.status
-          : `${outcome.status} A restart of Hearthscale applies it.`,
-      );
-      onSetUp();
-    } catch (e) {
-      setNote(problemWords(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+/** The fence's state in its words, and the three tries as rows. */
+function Fence({ report }: { report: SandboxReport }) {
   const fact = (label: string, t: Try) => (
     <FactRow label={label} value={<StatusWord tone={t.tone}>{t.words}</StatusWord>} />
   );
   return (
     <>
-      <InfoRow
-        id="sandbox"
-        title={report.status}
-        help={FENCE_HELP}
-        {...(note && { sub: note })}
-        value={
-          !report.enforced && window.hearthscale.platformName === 'win32' ? (
-            <Button variant="primary" disabled={busy} onClick={() => void setUp()}>
-              {busy ? 'Waiting for the administrator prompt…' : 'Set up (administrator)'}
-            </Button>
-          ) : null
-        }
-      />
+      <InfoRow id="sandbox" title={report.status} help={FENCE_HELP} value={null} />
       {fact('Reads the keychain', BLOCK_TRY[report.tries.keychain])}
       {fact('Reaches Hearthscale', BLOCK_TRY[report.tries.port])}
       {fact('Starts an app', RUN_TRY[report.tries.node])}
@@ -387,7 +356,7 @@ export function PermissionsPage({
   return (
     <>
       <SettingsSection first>The fence</SettingsSection>
-      {report && <Fence report={report} onSetUp={refreshReport} />}
+      {report && <Fence report={report} />}
       {levels && <LevelRow levels={levels} />}
       {offline !== null && (
         <ToggleRow

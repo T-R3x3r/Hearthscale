@@ -131,17 +131,12 @@ through** a method, or **Not enforced** with a reason. Startup checks should
 show keychain access and access to Hearthscale as **Blocked**, and starting
 an app as **Works**.
 
-On Windows, choose **Set up (administrator)** and restart Hearthscale to
-apply the one-time setup. Granting a large folder can take a few seconds.
-When you uninstall Hearthscale, the uninstaller asks whether to remove the
-sandbox too. Removing it needs administrator rights. Choose **No** if another
-account on this computer uses Hearthscale: the sandbox serves every account.
+On Windows, the sandbox needs Windows 11 24H2 with the August 2026 update or
+later. On an older version the status says **Not enforced**, and commands run
+with your own access.
 
-Sandboxed commands can work in granted folders and the app's data. On
-Windows, they can also read folders outside your home that Windows opens to
-all users, and write folders that installers made writable by everyone.
-The sandbox uses a shared account: a folder granted to one app's commands
-can be reached by another app's commands until that grant is removed.
+Sandboxed commands can work in granted folders and the app's data. Each
+command reaches only the folders it started with.
 
 Network requests use the permission level:
 

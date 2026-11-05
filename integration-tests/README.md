@@ -29,13 +29,8 @@ process list and holds no key. Its program case runs two copies of Node,
 with no window, from its temporary folder, and is skipped on a system other
 than Windows, where the helper hears no programs.
 
-Set up the sandbox once, with its one elevated step:
-
-```
-apps/platform/target/release/hearthp sandbox setup
-```
-
-Many tests need the fence enforced, and a machine without it fails them
+On Windows, make the shell the fence runs commands through once, with
+`node tools/release/shell.mjs`. Many tests need the fence enforced, and a machine without it fails them
 rather than skipping them: parts of `01-attach`, `03-turns`,
 `04-consent-auto`, `04-consent-floor` and `16-cli`, and every fence card
 in `04-consent-supervised` and `23-fence`.

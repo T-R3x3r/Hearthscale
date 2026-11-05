@@ -7,7 +7,7 @@
 # layer).
 #
 # `apps/platform` (the platform daemon and the `hearthscale` CLI),
-# `apps/inference`, `apps/installer` and `apps/srt-win` are separate Cargo
+# `apps/inference`, `apps/installer` and `apps/helper` are separate Cargo
 # workspaces; pnpm's only business inside them is `shell/ui` and `ui`, the
 # two Tauri programs' webview frontends, which consume the design system and
 # build with Vite like every other UI.

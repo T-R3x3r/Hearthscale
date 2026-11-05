@@ -1,33 +1,26 @@
 //! The fence: the core computes each fenced process's policy, a platform
 //! sandbox enforces it, and an app never authors one. A policy is fixed
-//! when its process starts: the folders it writes and reads, each given
-//! by an owner (an app, one of its conversations, a connector, or the
-//! fence itself), and the hosts it reaches. A host allowed while the
-//! process waits on it joins those hosts, and whether it reaches every
-//! address follows its level as the level is at each request. On Linux and
-//! macOS the folders belong to that process alone. On Windows they are
-//! given to the one sandbox account and kept for their owner until the
-//! owner is forgotten, so a fenced process there reaches every folder a
-//! live owner was given. Every fenced process reaches the
-//! network through the fence's own proxy, with a credential of its own
-//! bound to its hosts; the credential ends with the process, and no
-//! credential reaches a port of the platform's own.
+//! when its process starts: the folders it writes and reads, and the hosts
+//! it reaches. A host allowed while the process waits on it joins those
+//! hosts, and whether it reaches every address follows its level as the
+//! level is at each request. The folders belong to that process alone.
+//! Every fenced process reaches the network through the fence's own proxy,
+//! with a credential of its own bound to its hosts; the credential ends with
+//! the process, and no credential reaches a port of the platform's own.
 //!
 //! What a violation card, the Auto review or the level allowed widens the
 //! policies of the later processes of the same scope, a conversation's
 //! tree or an app outside any conversation. A path that did not exist is
-//! allowed as that one new path: on Linux and macOS the process may make
-//! it and nothing else beside it, and on Windows, where a grant cannot
-//! name a path that does not exist, it may add entries to the folder
-//! above it and change nothing that folder already holds.
+//! allowed as that one new path: the process may make it and nothing else
+//! beside it.
 //!
 //! The probe proves the fence once per boot: a fenced run tries to read
 //! the platform keychain and to reach the daemon's port, and the fence is
 //! reported as enforced only when both were blocked, both targets are
 //! reached outside the fence, and the fenced run wrote a file in its own
-//! folder, where a command keeps its home and its temporary files, and on
-//! Windows could not write in a folder that no one gave it.
+//! folder, where a command keeps its home and its temporary files.
 
+pub mod contained;
 pub mod fetch;
 pub mod hosts;
 #[cfg(target_os = "linux")]
@@ -38,6 +31,7 @@ mod port;
 #[cfg(unix)]
 mod posix;
 pub mod proxy;
+mod reach;
 pub mod relay;
 pub mod runs;
 pub mod seatbelt;
@@ -74,7 +68,6 @@ use crate::runs::{RunOutcome, Watch, find_bash, run, shell_quote};
 #[cfg(windows)]
 use crate::windows as sandbox;
 use ports::CancellationToken;
-pub use sandbox::setup;
 
 /// How long a probe command may take.
 const PROBE_WALL: Duration = Duration::from_secs(10);
@@ -181,10 +174,9 @@ pub(crate) struct Wrapped {
     pub live: Option<std::fs::File>,
 }
 
-/// Folders one owner gives a fenced process.
+/// The folders of a fenced process.
 #[derive(Debug, Clone, Default)]
 pub struct Folders {
-    pub owner: String,
     /// Folders and files it writes; it reads them too.
     pub write: Vec<PathBuf>,
     /// Folders it reads beyond the ones it writes.
@@ -196,7 +188,7 @@ pub struct Folders {
 /// What one fenced process may do.
 #[derive(Clone, Default)]
 pub struct RunPolicy {
-    pub folders: Vec<Folders>,
+    pub folders: Folders,
     /// Hosts it reaches, as `host[:port]` or `*.domain[:port]`; a host named
     /// here also opens its private address.
     pub hosts: Vec<String>,
@@ -206,49 +198,11 @@ pub struct RunPolicy {
     pub every_host: Option<EveryHost>,
 }
 
-/// The owner an app's own folders are given by.
-pub fn app_owner(app: &str) -> String {
-    format!("app:{app}")
-}
-
-/// The owner one conversation's folders are given by, inside its app's.
-pub fn conversation_owner(app: &str, session: &str) -> String {
-    format!("{}/session:{session}", app_owner(app))
-}
-
-/// The owner of the temp folder and the working folder of a process whose
-/// policy names no owner, which is never forgotten.
-pub(crate) const FENCE_OWNER: &str = "fence";
-
-/// The owner of the folder of the program an app host runs, as the probe
-/// gives it, which is never forgotten. It is not the fence's own: on
-/// Windows the fence's folders share one holder, which each process
-/// converges to its own folders, and the probe's tries run at once, so a
-/// try without this folder would take it from the host try while its
-/// program starts.
-const PROBE_OWNER: &str = "probe";
-
-/// The app or the conversation an owner's name names; none for the
-/// platform's own owners.
-fn owner_named(name: &str) -> Option<Owner> {
-    let app = name.strip_prefix("app:")?;
-    Some(match app.split_once("/session:") {
-        Some((app, session)) => Owner::Conversation {
-            app: app.to_string(),
-            session: session.to_string(),
-        },
-        None => Owner::App(app.to_string()),
-    })
-}
-
-/// How one fenced process starts: its working folder, its policy, its
-/// words in logs, what to say while it waits for its folders, and
+/// How one fenced process starts: its working folder, its policy, and
 /// variables it runs with beyond the sandbox's own.
 pub struct WrapOptions<'a> {
     pub cwd: &'a Path,
     pub policy: RunPolicy,
-    pub label: &'a str,
-    pub on_wait: Option<&'a (dyn Fn(&str) + Send + Sync)>,
     /// Asks about a host the policy does not cover while the process runs;
     /// without it such a host is refused at once.
     pub ask_host: Option<AskHost>,
@@ -326,20 +280,17 @@ pub struct Fence {
     probed: Notify,
     approved: Mutex<HashMap<String, Allowed>>,
     proxy: Arc<FenceProxy>,
-    sandbox: Arc<sandbox::Sandbox>,
+    sandbox: sandbox::Sandbox,
 }
 
 impl Fence {
     pub fn new(options: FenceOptions) -> Fence {
         let temp_dir = system_temp().join(sandbox::temp_name());
-        let sandbox = Arc::new(sandbox::Sandbox::new(
-            Floor {
-                data_root: options.data_root.clone(),
-                deny_read: options.deny_read.clone(),
-                temp_dir: temp_dir.clone(),
-            },
-            options.log.clone(),
-        ));
+        let sandbox = sandbox::Sandbox::new(Floor {
+            data_root: options.data_root.clone(),
+            deny_read: options.deny_read.clone(),
+            temp_dir: temp_dir.clone(),
+        });
         Fence {
             proxy: Arc::new(FenceProxy::new(options.daemon_port)),
             options,
@@ -501,7 +452,6 @@ impl Fence {
     async fn fenced_try(
         &self,
         command: &str,
-        label: &str,
         policy: RunPolicy,
     ) -> Result<(RunOutcome, bool), String> {
         let fenced = self
@@ -510,8 +460,6 @@ impl Fence {
                 WrapOptions {
                     cwd: &self.temp_dir,
                     policy,
-                    label,
-                    on_wait: None,
                     ask_host: None,
                     env: Vec::new(),
                 },
@@ -546,11 +494,7 @@ impl Fence {
     /// wall ended, or a read the keychain did not answer, proves nothing
     /// either, and the probe says it did not finish. A fenced port try that
     /// did not write its file shows that a command cannot keep its files in
-    /// the fence's temp folder, and the probe names the folder. On Windows
-    /// the port try also writes in a folder the probe makes in the root of
-    /// the temp folder's drive, which inherits the root's DACL and which no
-    /// owner gives: a write that lands there shows that a command writes
-    /// folders nobody gave it, and the probe names that folder.
+    /// the fence's temp folder, and the probe names the folder.
     async fn prove(&self, opened: &Opened) -> SandboxReport {
         let bash = match find_bash() {
             Ok(bash) => text(&bash),
@@ -575,28 +519,13 @@ impl Fence {
                 .await
             }
         };
-        #[cfg(windows)]
-        let ungiven = match sandbox::Ungiven::make(&self.temp_dir) {
-            Ok(ungiven) => ungiven,
-            Err(e) => {
-                return not_enforced(&format!(
-                    "the probe could not make a folder that no one gave a fenced command ({e})"
-                ));
-            }
-        };
         let [keychain, port] = self.tries();
-        #[cfg(windows)]
-        let writing_port = format!(
-            ": > \"$HOME/{PROBE_FILE}\"; : > {}; exec {port}",
-            shell_quote(&text(&ungiven.path().join(PROBE_FILE)))
-        );
-        #[cfg(not(windows))]
         let writing_port = format!(": > \"$HOME/{PROBE_FILE}\"; exec {port}");
         let (out_keychain, out_port, in_keychain, in_port, host) = tokio::join!(
             self.own_credential(),
             outside(port),
-            self.fenced_try(&keychain, "probe", RunPolicy::default()),
-            self.fenced_try(&writing_port, "probe", RunPolicy::default()),
+            self.fenced_try(&keychain, RunPolicy::default()),
+            self.fenced_try(&writing_port, RunPolicy::default()),
             self.host_try(),
         );
         let outside = match (out_keychain, out_port) {
@@ -619,13 +548,6 @@ impl Fence {
                     return not_enforced(&format!(
                         "a fenced command cannot write in the fence's temp folder {}",
                         self.temp_dir.display()
-                    ));
-                }
-                #[cfg(windows)]
-                if ungiven.path().join(PROBE_FILE).exists() {
-                    return not_enforced(&format!(
-                        "a fenced command wrote in {}, a folder that no one gave it",
-                        ungiven.path().display()
                     ));
                 }
                 (
@@ -694,14 +616,13 @@ impl Fence {
             .collect::<Vec<_>>()
             .join(" ");
         let policy = RunPolicy {
-            folders: vec![Folders {
-                owner: PROBE_OWNER.into(),
+            folders: Folders {
                 read: vec![dirname(Path::new(program))],
                 ..Folders::default()
-            }],
+            },
             ..RunPolicy::default()
         };
-        match self.fenced_try(&command, "probe host", policy).await {
+        match self.fenced_try(&command, policy).await {
             Ok((outcome, _)) if outcome.code == Some(0) => NodeTry::Ran,
             Ok((outcome, _)) => {
                 let said: String = outcome
@@ -761,14 +682,14 @@ impl Fence {
     }
 
     /// One command under its policy. The temp folder is always written; a
-    /// working folder outside every folder is read, given by the first
-    /// owner.
+    /// working folder outside every folder is read.
     pub async fn wrap(&self, command: &str, options: WrapOptions<'_>) -> Result<Fenced, String> {
-        let policy = self.whole(options.policy, Some(options.cwd));
+        let policy = self.whole(options.policy, options.cwd);
         let write: Vec<PathBuf> = policy
             .folders
+            .write
             .iter()
-            .flat_map(|f| f.write.iter().cloned())
+            .cloned()
             .collect::<IndexSet<_>>()
             .into_iter()
             .collect();
@@ -779,14 +700,7 @@ impl Fence {
         let pass = self.proxy.open(&policy.hosts, every_host, options.ask_host);
         let wrapped = self
             .sandbox
-            .wrap(
-                command,
-                &policy,
-                &pass,
-                options.label,
-                options.on_wait,
-                &options.env,
-            )
+            .wrap(command, &policy, &pass, &options.env)
             .await?;
         Ok(Fenced {
             argv: wrapped.argv,
@@ -800,35 +714,14 @@ impl Fence {
         })
     }
 
-    /// A policy with the temp folder every fenced process writes, given by
-    /// the fence, which is never forgotten, so the grant on it is made once
-    /// and nothing takes it back; and a working folder outside every folder
-    /// read, given by the most specific owner, a conversation before its
-    /// app, so two conversations with different such folders do not share a
-    /// holder.
-    fn whole(&self, policy: RunPolicy, cwd: Option<&Path>) -> RunPolicy {
-        let mut folders = vec![Folders {
-            owner: FENCE_OWNER.into(),
-            write: vec![self.temp_dir.clone()],
-            ..Folders::default()
-        }];
-        folders.extend(policy.folders);
-        let reach: Vec<PathBuf> = folders
-            .iter()
-            .flat_map(|f| f.write.iter().chain(&f.read).cloned())
-            .collect();
-        if let Some(cwd) = cwd
-            && !is_inside_any(cwd, &reach)
-        {
-            let owner = folders
-                .last()
-                .map_or(FENCE_OWNER, |f| f.owner.as_str())
-                .to_string();
-            folders.push(Folders {
-                owner,
-                read: vec![cwd.to_path_buf()],
-                ..Folders::default()
-            });
+    /// A policy with the temp folder every fenced process writes, and a
+    /// working folder outside every folder read.
+    fn whole(&self, policy: RunPolicy, cwd: &Path) -> RunPolicy {
+        let mut folders = policy.folders;
+        folders.write.insert(0, self.temp_dir.clone());
+        let reach: Vec<PathBuf> = folders.write.iter().chain(&folders.read).cloned().collect();
+        if !is_inside_any(cwd, &reach) {
+            folders.read.push(cwd.to_path_buf());
         }
         RunPolicy {
             folders,
@@ -842,82 +735,13 @@ impl Fence {
         }
     }
 
-    /// Whether fenced commands reach the home root on this machine.
-    pub fn reaches_home(&self) -> bool {
-        sandbox::REACHES_HOME
-    }
-
-    /// Gives the sandbox the folders of a process that is still to come,
-    /// in the background, so the process starts at once when it comes.
-    pub fn ready(&self, label: &str, policy: RunPolicy) {
-        if !self.enforced() {
-            return;
-        }
-        let policy = self.whole(policy, None);
-        let sandbox = self.sandbox.clone();
-        let log = self.options.log.clone();
-        let label = label.to_string();
-        tokio::spawn(async move {
-            if let Err(e) = sandbox.ready(&label, &policy).await {
-                log.write(
-                    "fence",
-                    LogLevel::Warn,
-                    &format!("the folders of {label} were not given ahead: {e}"),
-                );
-            }
-        });
-    }
-
-    /// Takes back what violations allowed the owner's own scope, then the
-    /// folders an owner that ended was given, and those of every owner
-    /// inside it. The folders are taken back in the background, because
-    /// taking a large folder back walks every file below it.
-    pub fn forget(&self, owner: &str) {
-        let scope = match owner_named(owner) {
-            Some(Owner::App(app)) => Some(app_owner(&app)),
-            Some(Owner::Conversation { session, .. }) => Some(format!("session:{session}")),
-            None => None,
+    /// Takes back what violations allowed one owner's scope.
+    pub fn forget(&self, owner: &Owner) {
+        let scope = match owner {
+            Owner::App(app) => format!("app:{app}"),
+            Owner::Conversation(session) => format!("session:{session}"),
         };
-        if let Some(scope) = scope {
-            locked(&self.approved).remove(&scope);
-        }
-        if !self.enforced() {
-            return;
-        }
-        let sandbox = self.sandbox.clone();
-        let log = self.options.log.clone();
-        let owner = owner.to_string();
-        tokio::spawn(async move {
-            if let Err(e) = sandbox.forget(&owner).await {
-                log.write(
-                    "fence",
-                    LogLevel::Warn,
-                    &format!("the folders of {owner} were not taken back: {e}"),
-                );
-            }
-        });
-    }
-
-    /// Takes back, in the background, what the sandbox keeps for the apps
-    /// and conversations of this daemon's data root that `live` no longer
-    /// names, and for data roots that no longer exist; the platform's own
-    /// owners keep theirs.
-    pub fn forget_gone(&self, live: impl Fn(&Owner) -> bool + Send + Sync + 'static) {
-        if !self.enforced() {
-            return;
-        }
-        let sandbox = self.sandbox.clone();
-        let log = self.options.log.clone();
-        tokio::spawn(async move {
-            let gone = move |name: &str| owner_named(name).is_some_and(|owner| !live(&owner));
-            if let Err(e) = sandbox.forget_gone(&gone).await {
-                log.write(
-                    "fence",
-                    LogLevel::Warn,
-                    &format!("the folders of owners that are gone were not taken back: {e}"),
-                );
-            }
-        });
+        locked(&self.approved).remove(&scope);
     }
 
     /// Ends the proxy and every credential it holds.

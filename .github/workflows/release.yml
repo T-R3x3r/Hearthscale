@@ -172,12 +172,46 @@ jobs:
       # beside `hearthp`, so it precedes the cargo build.
       - run: pnpm --filter @hearthscale/app-ui build
 
-      # `hearthp` and what it reads beside itself: the JS host, the Windows
-      # sandbox helper, the kit, and the esbuild program for this leg's
-      # target, which the build script fetches.
+      # `hearthp` and what it reads beside itself: the JS host, the program
+      # that starts a container on Windows, the kit, and the esbuild program
+      # for this leg's target, which the build script fetches.
       - name: The platform
         working-directory: apps/platform
         run: cargo build --release
+
+      # The shell every fenced command runs through on Windows: Git for
+      # Windows with its MSYS runtime and gawk built from source. That build
+      # takes many minutes and changes only with its recipe.
+      - name: The shell's runtime, kept from an earlier release
+        if: runner.os == 'Windows'
+        id: shell-runtime
+        uses: actions/cache@v4
+        with:
+          path: |
+            build-output/shell-runtime/msys-2.0.dll
+            build-output/shell-runtime/gawk.exe
+          key: shell-runtime-${{ hashFiles('tools/release/shell/*') }}
+
+      - name: MSYS2 for the shell's runtime
+        if: runner.os == 'Windows' && steps.shell-runtime.outputs.cache-hit != 'true'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MSYS
+          update: true
+          install: >-
+            msys2-devel base-devel autotools cocom diffutils gcc gettext-devel
+            libiconv-devel make mingw-w64-cross-crt mingw-w64-cross-gcc
+            mingw-w64-cross-zlib perl zlib-devel xmlto docbook-xsl libzstd-devel
+            git
+
+      - name: The shell's runtime
+        if: runner.os == 'Windows' && steps.shell-runtime.outputs.cache-hit != 'true'
+        shell: msys2 {0}
+        run: bash tools/release/shell/build-runtime.sh build-output/shell-runtime
+
+      - name: The shell
+        if: runner.os == 'Windows'
+        run: node tools/release/shell.mjs build-output/shell-runtime
 
       # The client's native helper, which the client starts from its
       # resources.
@@ -277,7 +311,7 @@ jobs:
               res="build-output/win-unpacked/resources"
               own=(tray.ico tray-sensing.ico inference/hearthd.exe 'inference/Hearthscale Server.exe'
                    ../bin/hearthscale.cmd ../bin/hearthd.cmd hearthp/hearthp.exe hearthp/hearthscale-jshost.exe
-                   hearthp/esbuild.exe hearthp/srt-win.exe helper/hearthscale-helper.exe)
+                   hearthp/esbuild.exe hearthp/hearthscale-fence.exe hearthp/shell/usr/bin/bash.exe helper/hearthscale-helper.exe)
               programs=()
               ;;
             Linux)

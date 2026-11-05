@@ -47,8 +47,8 @@ after(async () => {
   await daemon?.stop();
 });
 
-/** What the system says of a write the fence blocked: the sandbox account
- *  has no right on Windows, the system is bound read-only on Linux, and
+/** What the system says of a write the fence blocked: the container has no
+ *  right on Windows, the system is bound read-only on Linux, and
  *  the sandbox refuses the operation on macOS. */
 const BLOCKED_WRITE =
   process.platform === 'win32'
@@ -94,11 +94,12 @@ test('the fence status says whether it is enforced, and what each level does wit
   const { sandbox } = await daemon.client.hello();
   if (sandbox.enforced) {
     assert.match(sandbox.status, /^Enforced through /);
-    const keeps =
-      process.platform === 'win32'
-        ? 'each one reaches the hosts it started with and those allowed while it runs, and the folders given to any of them until their app or conversation is removed'
-        : 'each one reaches the hosts it started with and those allowed while it runs, and only the folders it started with';
-    assert.ok(sandbox.status.includes(keeps), sandbox.status);
+    assert.ok(
+      sandbox.status.includes(
+        'each one reaches the hosts it started with and those allowed while it runs, and only the folders it started with',
+      ),
+      sandbox.status,
+    );
   } else {
     assert.match(sandbox.status, /^Not enforced: /);
     assert.ok(

@@ -1,7 +1,6 @@
-//! `hearthscale sandbox status|setup`: the fence's probe, both tries
-//! printed, and the one elevated step that provisions the Windows sandbox
-//! account and its network fence. Runs alone; a running daemon on the same
-//! root is asked for its own report instead of probing a second time.
+//! `hearthscale sandbox status`: the fence's probe, both tries printed. Runs
+//! alone; a running daemon on the same root is asked for its own report
+//! instead of probing a second time.
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -74,17 +73,8 @@ async fn probe_with(data_root: &Path, keychain_service: String) -> Result<Sandbo
 
 pub async fn sandbox(data_root: PathBuf, verb: Option<String>) -> Outcome {
     match verb.as_deref() {
-        Some("setup") => {
-            let (cancelled, status) = fence::setup().await?;
-            println!("{status}");
-            return Ok(if cancelled {
-                ExitCode::FAILURE
-            } else {
-                ExitCode::SUCCESS
-            });
-        }
         None | Some("status") => {}
-        Some(_) => return Err("usage: hearthscale sandbox <status | setup>".into()),
+        Some(_) => return Err("usage: hearthscale sandbox [status]".into()),
     }
     let report = if read_discovery(&data_root).is_some() {
         with_daemon(&Target::local(data_root.clone()), |client| async move {

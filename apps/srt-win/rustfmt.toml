@@ -1,3 +1,0 @@
-# Pins the crate to the `cargo fmt` defaults, so format-on-save in any editor
-# gives the same result as `cargo fmt`.
-edition = "2024"

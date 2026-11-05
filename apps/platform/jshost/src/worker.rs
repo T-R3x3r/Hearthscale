@@ -26,9 +26,6 @@ use crate::wire::{self, Line, What};
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
-/// The owner the worker's folders are kept under in the fence.
-const OWNER: &str = "jshost";
-
 pub type Answer = Result<Value, String>;
 pub type Pending = Pin<Box<dyn Future<Output = Answer> + Send>>;
 /// What answers an isolate's requests: the method, its parameters and the
@@ -358,16 +355,13 @@ impl Worker {
                         WrapOptions {
                             cwd: &cwd,
                             policy: RunPolicy {
-                                folders: vec![Folders {
-                                    owner: OWNER.into(),
+                                folders: Folders {
                                     read: vec![folder],
                                     ..Folders::default()
-                                }],
+                                },
                                 hosts: Vec::new(),
                                 every_host: None,
                             },
-                            label: "worker",
-                            on_wait: None,
                             ask_host: None,
                             env: Vec::new(),
                         },

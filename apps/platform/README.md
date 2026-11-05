@@ -39,8 +39,7 @@ consent/     the policy port: the ladder every call of a turn climbs at
              its app's level, the cards in a conversation and outside one
              and their answers, the grants a yes mints, the levels with
              GET and PUT /levels, Auto's judge (tree-sitter-bash and
-             its rule table, checked at boot) and reviewer, and
-             POST /sandbox/setup, the fence's one elevated step
+             its rule table, checked at boot) and reviewer
 apps/        the manifest read and checked against the generated schema
              and the checks that are code, the consent facts, the
              catalogue of installed folders and dev-links with its folder
@@ -83,8 +82,8 @@ fence/       the fence: the probe, each fenced command's policy and the
              the relay an app's backend reaches it through, which also
              listens on the loopback ports an app's manifest declares, the
              pinned downloads the platform makes itself, and the sandbox of
-             each system: on Windows `apps/srt-win` linked as a library, with
-             the `srt-win` helper built beside `hearthp`; on Linux
+             each system: on Windows Microsoft's MXC, through the
+             `hearthscale-fence` program built beside `hearthp`; on Linux
              bubblewrap, Landlock and seccomp, with `hearthp` itself as the
              first program inside; on macOS sandbox-exec with a profile
              written for each command
@@ -307,15 +306,11 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   structured content, a resource's `_meta`) is in them, but a content part
   of a kind `rmcp` does not know fails the whole answer.
 
-- The fence places `target/release/srt-win.exe`, built beside `hearthp`,
-  in `%ProgramData%\hearthscale` as `srt-win-<16 hex of its SHA-256>.exe`
-  and holds that file open while the daemon runs, so a helper of another
-  build that still runs a command is never written over, and every fenced
-  command starts through that copy; the grants are kept in the daemon's
-  own process, under holder names that start with the data root, so two
-  daemons of one Windows user never take each other's grants. Its checks
-  run only from a shell outside Claude Code's sandbox, in a folder the run
-  is given.
+- On Windows a fenced command starts through
+  `target/release/hearthscale-fence.exe`, built beside `hearthp`, and runs
+  through the shell in `target/release/shell`, which
+  `tools/release/shell.mjs` makes: a stock Git Bash does not start in a
+  container. Its checks run only from a shell outside Claude Code's sandbox.
 - The probe's fenced keychain try lists `bootstrap.*` with `cmdkey`; the
   daemon reads its own credential in process rather than through a second
   `cmdkey`, whose listing of every data root's credential takes seconds on

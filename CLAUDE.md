@@ -190,10 +190,6 @@ apps/
                crate's types into the TypeScript of `packages/contract`.
   installer/   The Windows bootstrapper — its own Cargo workspace; `ui` is
                the pnpm member.
-  srt-win/     The Windows sandbox helper — its own Cargo workspace. It runs
-               each fenced process as a sandbox account; the platform's
-               fence links it, and the platform's build places `srt-win.exe`
-               beside `hearthp`.
   helper/      The client's native helper `hearthscale-helper` — its own
                Cargo workspace. The client starts it and talks to it over
                stdio, one JSON object per line, for the system hooks of the
@@ -246,10 +242,10 @@ have already cost a day. A stale note is worse than none.
 
 ## Commands
 
-**Six workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui`,
+**Five workspaces.** pnpm covers `apps/*`, `apps/inference/shell/ui`,
 `apps/installer/ui` and `packages/*`. `apps/inference`, `apps/installer`,
-`apps/platform`, `apps/srt-win` and `apps/helper` are **separate Cargo
-workspaces** that no pnpm command touches.
+`apps/platform` and `apps/helper` are **separate Cargo workspaces** that no
+pnpm command touches.
 
 ```
 pnpm install
@@ -274,7 +270,6 @@ before it:
 cd apps/inference && cargo check --workspace
 cd apps/installer && cargo check
 cd apps/platform && cargo build --release
-cd apps/srt-win && cargo check
 cd apps/helper && cargo build --release
 ```
 

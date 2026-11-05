@@ -1,0 +1,532 @@
+diff --git a/winsup/cygwin/fork.cc b/winsup/cygwin/fork.cc
+index 722d21bdb..3e95961b6 100644
+--- a/winsup/cygwin/fork.cc
++++ b/winsup/cygwin/fork.cc
+@@ -425,6 +425,12 @@ frok::parent (volatile char * volatile stack_here)
+       /* Wait for subproc to initialize itself. */
+       if (!ch.sync (pi.dwProcessId, hchild, FORK_WAIT_TIMEOUT))
+ 	{
++	  /* Honor proc_retry for transient child initialization failures. */
++	  if (ch.retry > 0 && !ch.proc_retry (hchild))
++	    {
++	      *with_forkables = dlls.setup_forkables (*with_forkables);
++	      continue;
++	    }
+ 	  if (!error ("forked process %u died unexpectedly, retry %d, exit code %y",
+ 		      pi.dwProcessId, ch.retry, ch.exit_code))
+ 	    continue;
+@@ -796,7 +802,8 @@ child_copy (HANDLE hp, bool write, bool silentfail, ...)
+ 	    {
+ 	      if (!res)
+ 		__seterrno ();
+-	      if (silentfail)
++	      if (silentfail || (!write && child_proc_info
++				 && child_proc_info->retry))
+ 		debug_printf ("%s %s copy failed, %p..%p, done %lu, windows pid %u, %E",
+ 			     what, huh[write], low, high, done, myself->dwProcessId);
+ 	      else
+@@ -815,7 +822,9 @@ child_copy (HANDLE hp, bool write, bool silentfail, ...)
+ 
+  err:
+   va_end (args);
+-  TerminateProcess (hp, 1);
++  /* On the read side HP is the parent; terminate the incomplete child. */
++  TerminateProcess (write ? hp : GetCurrentProcess (),
++		    write ? 1 : EXITCODE_RETRY);
+   set_errno (EAGAIN);
+   return false;
+ }
+diff --git a/winsup/cygwin/local_includes/security.h b/winsup/cygwin/local_includes/security.h
+index b31edfe26..f0302e396 100644
+--- a/winsup/cygwin/local_includes/security.h
++++ b/winsup/cygwin/local_includes/security.h
+@@ -48,7 +48,7 @@ bool check_token_membership (PSID);
+ #define MAX_DACL_LEN(n) (sizeof (ACL) \
+ 		   + (n) * (sizeof (ACCESS_ALLOWED_ACE) - sizeof (DWORD) \
+ 			    + SECURITY_MAX_SID_SIZE))
+-#define SD_MIN_SIZE (sizeof (SECURITY_DESCRIPTOR) + MAX_DACL_LEN (1))
++#define SD_MIN_SIZE (sizeof (SECURITY_DESCRIPTOR) + MAX_DACL_LEN (2))
+ #define ACL_MAXIMUM_SIZE 65532	/* Yeah, right.  64K - sizeof (DWORD). */
+ #define SD_MAXIMUM_SIZE 65536
+ #define NO_SID ((PSID)NULL)
+@@ -367,6 +367,7 @@ public:
+ 
+ extern cygpsid well_known_null_sid;
+ extern cygpsid well_known_world_sid;
++extern cygpsid well_known_any_package_sid;
+ extern cygpsid well_known_local_sid;
+ extern cygpsid well_known_console_logon_sid;
+ extern cygpsid well_known_creator_owner_sid;
+diff --git a/winsup/cygwin/local_includes/shared_info.h b/winsup/cygwin/local_includes/shared_info.h
+index 4316717a9..9afb4d680 100644
+--- a/winsup/cygwin/local_includes/shared_info.h
++++ b/winsup/cygwin/local_includes/shared_info.h
+@@ -89,6 +89,7 @@ HANDLE get_shared_parent_dir ();
+ HANDLE get_session_parent_dir ();
+ char *shared_name (char *, const char *, int);
+ WCHAR *shared_name (WCHAR *, const WCHAR *, int);
++HANDLE open_shared_mutex (const WCHAR *, int);
+ void *open_shared (const WCHAR *, int, HANDLE&, DWORD,
+ 		   shared_locations, PSECURITY_ATTRIBUTES = &sec_all,
+ 		   DWORD = FILE_MAP_READ | FILE_MAP_WRITE);
+diff --git a/winsup/cygwin/mm/cygheap.cc b/winsup/cygwin/mm/cygheap.cc
+index 1c9b8037b..a368b517e 100644
+--- a/winsup/cygwin/mm/cygheap.cc
++++ b/winsup/cygwin/mm/cygheap.cc
+@@ -84,18 +84,27 @@ static void *_csbrk (int);
+ void
+ cygheap_fixup_in_child (bool execed)
+ {
+-  SIZE_T commit_size = CYGHEAP_STORAGE_INITIAL - CYGHEAP_STORAGE_LOW;
+-
+-  if (child_proc_info->cygheap_max > (void *) CYGHEAP_STORAGE_INITIAL)
+-    commit_size = allocsize ((char *) child_proc_info->cygheap_max
+-                   - CYGHEAP_STORAGE_LOW);
++  SIZE_T commit_size = allocsize ((char *) child_proc_info->cygheap_max
++				  - CYGHEAP_STORAGE_LOW);
++  /* If a partial occupant blocks the full reservation, reserve and commit
++     only the used range. */
+   cygheap = (init_cygheap *) VirtualAlloc ((LPVOID) CYGHEAP_STORAGE_LOW,
+ 					   CYGHEAP_STORAGE_HIGH
+ 					   - CYGHEAP_STORAGE_LOW,
+ 					   MEM_RESERVE, PAGE_NOACCESS);
+   cygheap = (init_cygheap *) VirtualAlloc ((LPVOID) CYGHEAP_STORAGE_LOW,
+-					   commit_size, MEM_COMMIT,
++					   commit_size,
++					   cygheap ? MEM_COMMIT
++						   : MEM_RESERVE | MEM_COMMIT,
+ 					   PAGE_READWRITE);
++  if (!cygheap)
++    {
++      if (child_proc_info->retry)
++	debug_printf ("cygheap: VirtualAlloc failed in child, %E");
++      else
++	system_printf ("cygheap: VirtualAlloc failed in child, %E");
++      TerminateProcess (GetCurrentProcess (), EXITCODE_RETRY);
++    }
+   if (dynamically_loaded && execed)
+     spawn_info->moreinfo->myself_pinfo = NULL;
+   cygheap_max = child_proc_info->cygheap_max;
+diff --git a/winsup/cygwin/mm/shared.cc b/winsup/cygwin/mm/shared.cc
+index 7977df382..535fc4346 100644
+--- a/winsup/cygwin/mm/shared.cc
++++ b/winsup/cygwin/mm/shared.cc
+@@ -29,6 +29,102 @@ user_info NO_COPY *user_shared;
+ HANDLE NO_COPY cygwin_shared_h;
+ HANDLE NO_COPY cygwin_user_h;
+ 
++static HANDLE
++open_shared_dir (PUNICODE_STRING name, HANDLE root, NTSTATUS *status)
++{
++  OBJECT_ATTRIBUTES attr;
++  HANDLE dir = NULL;
++
++  InitializeObjectAttributes (&attr, name, OBJ_OPENIF, root,
++			      everyone_sd (CYG_SHARED_DIR_ACCESS));
++  *status = NtCreateDirectoryObject (&dir, CYG_SHARED_DIR_ACCESS, &attr);
++  return NT_SUCCESS (*status) ? dir : NULL;
++}
++
++static bool
++get_appcontainer_sid (cygsid &sid)
++{
++  static bool queried;
++  static cygsid cached_sid (NO_SID);
++
++  if (!queried)
++    {
++      HANDLE token = NULL;
++      ULONG size = 0;
++      NTSTATUS status;
++      queried = true;
++      if (NT_SUCCESS (NtOpenProcessToken (NtCurrentProcess (), TOKEN_QUERY,
++					  &token)))
++	{
++	  status = NtQueryInformationToken (token, TokenAppContainerSid,
++					    NULL, 0, &size);
++	  if (status == STATUS_BUFFER_TOO_SMALL
++	      || status == STATUS_BUFFER_OVERFLOW)
++	    {
++	      PTOKEN_APPCONTAINER_INFORMATION pac
++		= (PTOKEN_APPCONTAINER_INFORMATION) alloca (size);
++	      status = NtQueryInformationToken (token, TokenAppContainerSid,
++						pac, size, &size);
++	      if (NT_SUCCESS (status) && pac->TokenAppContainer)
++		cached_sid = pac->TokenAppContainer;
++	    }
++	  NtClose (token);
++	}
++    }
++  sid = cached_sid;
++  return PSID (sid) != NO_SID;
++}
++
++static bool
++in_appcontainer ()
++{
++  cygsid sid (NO_SID);
++  return get_appcontainer_sid (sid);
++}
++
++/* AppContainer processes cannot create objects in \\BaseNamedObjects.
++   Use their private named-object directory instead. */
++static HANDLE
++get_appcontainer_parent_dir (NTSTATUS *status)
++{
++  HANDLE root = NULL, dir = NULL;
++  cygsid sid (NO_SID);
++
++  *status = STATUS_NOT_FOUND;
++  if (!get_appcontainer_sid (sid))
++    return NULL;
++
++  PROCESS_SESSION_INFORMATION psi;
++  *status = NtQueryInformationProcess (NtCurrentProcess (),
++				       ProcessSessionInformation,
++				       &psi, sizeof psi, NULL);
++  if (!NT_SUCCESS (*status))
++    return NULL;
++
++  UNICODE_STRING usid;
++  *status = RtlConvertSidToUnicodeString (&usid, sid, TRUE);
++  if (!NT_SUCCESS (*status))
++    return NULL;
++  WCHAR path[MAX_PATH];
++  __small_swprintf (path, L"\\Sessions\\%u\\AppContainerNamedObjects\\%S",
++		    psi.SessionId, &usid);
++  RtlFreeUnicodeString (&usid);
++
++  UNICODE_STRING uname;
++  RtlInitUnicodeString (&uname, path);
++  root = open_shared_dir (&uname, NULL, status);
++  if (root)
++    {
++      __small_swprintf (path, L"%s%s-%S", cygwin_version.shared_id,
++			_cygwin_testing ? cygwin_version.dll_build_date : "",
++			&cygheap->installation_key);
++      RtlInitUnicodeString (&uname, path);
++      dir = open_shared_dir (&uname, root, status);
++      NtClose (root);
++    }
++  return dir;
++}
++
+ /* This function returns a handle to the top-level directory in the global
+    NT namespace used to implement global objects including shared memory. */
+ 
+@@ -43,18 +139,27 @@ get_shared_parent_dir ()
+ 
+   if (!shared_parent_dir)
+     {
+-      WCHAR bnoname[MAX_PATH];
+-      __small_swprintf (bnoname, L"\\BaseNamedObjects\\%s%s-%S",
+-			cygwin_version.shared_id,
+-			_cygwin_testing ? cygwin_version.dll_build_date : "",
+-			&cygheap->installation_key);
+-      RtlInitUnicodeString (&uname, bnoname);
+-      InitializeObjectAttributes (&attr, &uname, OBJ_OPENIF, NULL,
+-				  everyone_sd (CYG_SHARED_DIR_ACCESS));
+-      status = NtCreateDirectoryObject (&shared_parent_dir,
+-					CYG_SHARED_DIR_ACCESS, &attr);
+-      if (!NT_SUCCESS (status))
+-	api_fatal ("NtCreateDirectoryObject(%S): %y", &uname, status);
++      if (in_appcontainer ())
++	{
++	  shared_parent_dir = get_appcontainer_parent_dir (&status);
++	  if (!shared_parent_dir)
++	    api_fatal ("NtCreateDirectoryObject(AppContainer): %y", status);
++	}
++      else
++	{
++	  WCHAR bnoname[MAX_PATH];
++	  __small_swprintf (bnoname, L"\\BaseNamedObjects\\%s%s-%S",
++			    cygwin_version.shared_id,
++			    _cygwin_testing ? cygwin_version.dll_build_date : "",
++			    &cygheap->installation_key);
++	  RtlInitUnicodeString (&uname, bnoname);
++	  InitializeObjectAttributes (&attr, &uname, OBJ_OPENIF, NULL,
++				      everyone_sd (CYG_SHARED_DIR_ACCESS));
++	  status = NtCreateDirectoryObject (&shared_parent_dir,
++					    CYG_SHARED_DIR_ACCESS, &attr);
++	  if (!NT_SUCCESS (status))
++	    api_fatal ("NtCreateDirectoryObject(%S): %y", &uname, status);
++	}
+     }
+   return shared_parent_dir;
+ }
+@@ -90,7 +195,7 @@ get_session_parent_dir ()
+ 	  status = NtCreateDirectoryObject (&session_parent_dir,
+ 					    CYG_SHARED_DIR_ACCESS, &attr);
+ 	  if (!NT_SUCCESS (status))
+-	    api_fatal ("NtCreateDirectoryObject(%S): %y", &uname, status);
++	    session_parent_dir = get_shared_parent_dir ();
+ 	}
+     }
+   return session_parent_dir;
+@@ -110,6 +215,84 @@ shared_name (WCHAR *ret_buf, const WCHAR *str, int num)
+   return ret_buf;
+ }
+ 
++/* Create or open a named section in the AppContainer object directory. */
++static HANDLE
++open_shared_section (const WCHAR *name, DWORD size, DWORD access,
++		     bool create, bool &created, PSECURITY_ATTRIBUTES psa)
++{
++  UNICODE_STRING uname;
++  OBJECT_ATTRIBUTES attr;
++  HANDLE h = NULL;
++  NTSTATUS status;
++  PSECURITY_DESCRIPTOR sd = psa ? (PSECURITY_DESCRIPTOR)
++				  psa->lpSecurityDescriptor : NULL;
++
++  /* Use explicit DACLs so sibling AppContainer processes can reopen
++     sections. */
++  if (create)
++    {
++      if (!sd)
++	{
++	  psa = sec_user_nih ((PSECURITY_ATTRIBUTES) alloca (1024),
++			      cygheap->user.sid ());
++	  sd = (PSECURITY_DESCRIPTOR) psa->lpSecurityDescriptor;
++	}
++      else
++	{
++	  BOOLEAN present = FALSE, defaulted = FALSE;
++	  PACL dacl = NULL;
++	  if (NT_SUCCESS (RtlGetDaclSecurityDescriptor (sd, &present, &dacl,
++						       &defaulted))
++	      && present && !dacl)
++	    sd = everyone_sd (FILE_MAP_ALL_ACCESS);
++	}
++    }
++  RtlInitUnicodeString (&uname, name);
++  InitializeObjectAttributes (&attr, &uname, 0, get_shared_parent_dir (), sd);
++  if (create)
++    {
++      LARGE_INTEGER max;
++      max.QuadPart = size;
++      status = NtCreateSection (&h, SECTION_ALL_ACCESS, &attr, &max,
++				PAGE_READWRITE, SEC_COMMIT, NULL);
++      if (status == STATUS_OBJECT_NAME_COLLISION
++	  || status == STATUS_OBJECT_NAME_EXISTS)
++	{
++	  created = false;
++	  status = NtOpenSection (&h, SECTION_ALL_ACCESS, &attr);
++	}
++    }
++  else
++    status = NtOpenSection (&h, access | SECTION_QUERY, &attr);
++  if (!NT_SUCCESS (status))
++    {
++      SetLastError (RtlNtStatusToDosError (status));
++      return NULL;
++    }
++  return h;
++}
++
++HANDLE
++open_shared_mutex (const WCHAR *name, int n)
++{
++  WCHAR buf[MAX_PATH];
++  shared_name (buf, name, n);
++  if (!in_appcontainer ())
++    return CreateMutexW (&sec_all_nih, FALSE, buf);
++
++  UNICODE_STRING uname;
++  OBJECT_ATTRIBUTES attr;
++  HANDLE h = NULL;
++  RtlInitUnicodeString (&uname, buf);
++  InitializeObjectAttributes (&attr, &uname, OBJ_OPENIF,
++			      get_shared_parent_dir (),
++			      everyone_sd (CYG_MUTANT_ACCESS));
++  NTSTATUS status = NtCreateMutant (&h, CYG_MUTANT_ACCESS, &attr, FALSE);
++  if (!NT_SUCCESS (status))
++    SetLastError (RtlNtStatusToDosError (status));
++  return h;
++}
++
+ #define page_const ((ptrdiff_t) 65535)
+ #define pround(n) ((ptrdiff_t)(((n) + page_const) & ~page_const))
+ 
+@@ -132,13 +315,22 @@ open_shared (const WCHAR *name, int n, HANDLE& shared_h, DWORD size,
+   WCHAR *mapname = NULL;
+   void *shared;
+   void *addr;
++  const bool ac = name && in_appcontainer ();
+ 
++  if (ac)
++    shared_h = NULL;
+   created = false;
+   if (!shared_h)
+     {
+       if (name)
+ 	mapname = shared_name (map_buf, name, n);
+-      if (m == SH_JUSTOPEN)
++      if (ac)
++	{
++	  created = m != SH_JUSTOPEN;
++	  shared_h = open_shared_section (mapname, size, access,
++					  m != SH_JUSTOPEN, created, psa);
++	}
++      else if (m == SH_JUSTOPEN)
+ 	shared_h = OpenFileMappingW (access, FALSE, mapname);
+       else
+ 	{
+@@ -231,7 +423,7 @@ user_info::create (bool reinit)
+       cygwin_user_h = NULL;
+     }
+ 
+-  if (!cygwin_user_h)
++  if (!cygwin_user_h || in_appcontainer ())
+     cygheap->user.get_windows_id (name);
+ 
+   user_shared = (user_info *) open_shared (name, USER_VERSION,
+@@ -322,6 +514,7 @@ shared_info::initialize ()
+ void
+ memory_init ()
+ {
++  get_shared_parent_dir ();
+   shared_info::create ();	/* Initialize global shared memory */
+   cygheap->user_heap.init ();	/* Initialize user heap */
+   user_info::create (false);	/* Initialize per-user shared memory */
+diff --git a/winsup/cygwin/sec/helper.cc b/winsup/cygwin/sec/helper.cc
+index 89090fc92..da14f2034 100644
+--- a/winsup/cygwin/sec/helper.cc
++++ b/winsup/cygwin/sec/helper.cc
+@@ -42,6 +42,9 @@ MKSID (well_known_null_sid, "S-1-0-0",
+        SECURITY_NULL_SID_AUTHORITY, 1, SECURITY_NULL_RID);
+ MKSID (well_known_world_sid, "S-1-1-0",
+        SECURITY_WORLD_SID_AUTHORITY, 1, SECURITY_WORLD_RID);
++MKSID (well_known_any_package_sid, "S-1-15-2-1",
++       SECURITY_APP_PACKAGE_AUTHORITY, SECURITY_BUILTIN_APP_PACKAGE_RID_COUNT,
++       SECURITY_APP_PACKAGE_BASE_RID, SECURITY_BUILTIN_PACKAGE_ANY_PACKAGE);
+ MKSID (well_known_local_sid, "S-1-2-0",
+        SECURITY_LOCAL_SID_AUTHORITY, 1, SECURITY_LOCAL_RID);
+ MKSID (well_known_console_logon_sid, "S-1-2-1",
+@@ -547,7 +550,7 @@ bool
+ sec_acl (PACL acl, bool original, bool admins, PSID sid1, PSID sid2, DWORD access2)
+ {
+   NTSTATUS status;
+-  size_t acl_len = MAX_DACL_LEN (5);
++  size_t acl_len = MAX_DACL_LEN (6);
+   LPVOID pAce;
+   cygpsid psid;
+ 
+@@ -591,6 +594,11 @@ sec_acl (PACL acl, bool original, bool admins, PSID sid1, PSID sid2, DWORD acces
+ 				   well_known_system_sid);
+   if (!NT_SUCCESS (status))
+     debug_printf ("RtlAddAccessAllowedAce(system) %y", status);
++  /* Allow AppContainer clients to access objects shared with their parent. */
++  status = RtlAddAccessAllowedAce (acl, ACL_REVISION, GENERIC_ALL,
++				   well_known_any_package_sid);
++  if (!NT_SUCCESS (status))
++    debug_printf ("RtlAddAccessAllowedAce(any package) %y", status);
+   status = RtlFirstFreeAce (acl, &pAce);
+   if (NT_SUCCESS (status) && pAce)
+     acl->AclSize = (char *) pAce - (char *) acl;
+@@ -693,7 +701,7 @@ _everyone_sd (void *buf, ACCESS_MASK access)
+     {
+       RtlCreateSecurityDescriptor (psd, SECURITY_DESCRIPTOR_REVISION);
+       PACL dacl = (PACL) (psd + 1);
+-      RtlCreateAcl (dacl, MAX_DACL_LEN (1), ACL_REVISION);
++      RtlCreateAcl (dacl, MAX_DACL_LEN (2), ACL_REVISION);
+       status = RtlAddAccessAllowedAce (dacl, ACL_REVISION, access,
+ 				       well_known_world_sid);
+       if (!NT_SUCCESS (status))
+@@ -701,6 +709,14 @@ _everyone_sd (void *buf, ACCESS_MASK access)
+ 	  debug_printf ("RtlAddAccessAllowedAce: %y", status);
+ 	  return NULL;
+ 	}
++      /* AppContainer processes are not covered by the world SID. */
++      status = RtlAddAccessAllowedAce (dacl, ACL_REVISION, access,
++				       well_known_any_package_sid);
++      if (!NT_SUCCESS (status))
++	{
++	  debug_printf ("RtlAddAccessAllowedAce(any package): %y", status);
++	  return NULL;
++	}
+       LPVOID ace;
+       status = RtlFirstFreeAce (dacl, &ace);
+       if (!NT_SUCCESS (status))
+diff --git a/winsup/cygwin/syscalls.cc b/winsup/cygwin/syscalls.cc
+index 5ca02c0a1..e955923d9 100644
+--- a/winsup/cygwin/syscalls.cc
++++ b/winsup/cygwin/syscalls.cc
+@@ -3661,7 +3661,7 @@ seteuid (uid_t uid)
+ 	debug_printf ("NtSetInformationToken (user.token, TokenPrimaryGroup),"
+ 		      "%y", status);
+       /* Try setting default DACL */
+-      PACL dacl_buf = (PACL) alloca (MAX_DACL_LEN (5));
++      PACL dacl_buf = (PACL) alloca (MAX_DACL_LEN (6));
+       if (sec_acl (dacl_buf, true, true, usersid))
+ 	{
+ 	  TOKEN_DEFAULT_DACL tdacl = { dacl_buf };
+diff --git a/winsup/cygwin/tty.cc b/winsup/cygwin/tty.cc
+index ba65aca3d..c1a6fbefb 100644
+--- a/winsup/cygwin/tty.cc
++++ b/winsup/cygwin/tty.cc
+@@ -71,7 +71,7 @@ tty_list::init_session ()
+   char *name = shared_name (mutex_name, "tty_list::mutex", 0);
+ 
+   /* tty_list::mutex is used while searching for a tty slot */
+-  if (!(mutex = CreateMutex (&sec_all_nih, FALSE, name)))
++  if (!(mutex = open_shared_mutex (L"tty_list::mutex", 0)))
+     api_fatal ("can't create tty_list::mutex '%s', %E", name);
+   ProtectHandle (mutex);
+ }
+diff --git a/winsup/cygwin/uinfo.cc b/winsup/cygwin/uinfo.cc
+index 5c0616a8a..9b0ec1cec 100644
+--- a/winsup/cygwin/uinfo.cc
++++ b/winsup/cygwin/uinfo.cc
+@@ -2529,9 +2529,20 @@ pwdgrp::fetch_account_from_windows (fetch_user_arg_t &arg, bool ugid_caching, cy
+ 	      if (acc_type == SidTypeUser)
+ 		{
+ 		  nas = NetUserGetInfo (NULL, name, 3, (PBYTE *) &ui);
++		  if (nas == ERROR_ACCESS_DENIED)
++		    {
++		      /* SAM may be inaccessible to restricted tokens.  Still honor
++			 nsswitch settings which do not depend on SAM. */
++		      home = cygheap->pg.get_home ((PUSER_INFO_3) NULL, sid, dom,
++						   name, fully_qualified_name);
++		      shell = cygheap->pg.get_shell ((PUSER_INFO_3) NULL, sid, dom,
++						     name, fully_qualified_name);
++		      gecos = cygheap->pg.get_gecos ((PUSER_INFO_3) NULL, sid, dom,
++						     name, fully_qualified_name);
++		    }
+ 		  if (nas != NERR_Success)
+ 		    {
+ 		      debug_printf ("NetUserGetInfo(%W) %u", name, nas);
+ 		      break;
+ 		    }
+ 		  /* Overwrite name to be sure case is same as in SAM */
+diff --git a/winsup/cygwin/wincap.cc b/winsup/cygwin/wincap.cc
+index f94b9f60b..588a29d73 100644
+--- a/winsup/cygwin/wincap.cc
++++ b/winsup/cygwin/wincap.cc
+@@ -282,14 +282,25 @@ wincapc wincap __attribute__((section (".cygwin_dll_common"), shared));
+ extern IMAGE_DOS_HEADER
+ __image_base__;
+ 
++/* The shared wincap structure may contain a caps pointer into another
++   process' image after exec.  Ignore it if this DLL was relocated. */
++static bool
++in_this_image (const void *p)
++{
++  MEMORY_BASIC_INFORMATION mbi;
++  return VirtualQuery (p, &mbi, sizeof mbi)
++	 && mbi.AllocationBase == &__image_base__;
++}
++
+ void
+ wincapc::init ()
+ {
+   PIMAGE_NT_HEADERS ntheader;
+   USHORT emul_mach;
+ 
+-  if (caps)
++  if (caps && in_this_image (caps))
+     return;		// already initialized
++  caps = NULL;
+ 
+   GetSystemInfo (&system_info);
+   version.dwOSVersionInfoSize = sizeof (RTL_OSVERSIONINFOEXW);

@@ -14,10 +14,9 @@
 //! the index or the contents of files: an fsmonitor hook, a clean filter,
 //! a textconv, a diff driver. A command inside the fence can write that
 //! config, so where the fence is enforced, `diff` and `show` run inside it
-//! with a read of the repository alone, under the owner of the app that
-//! asked, and what they start writes nothing outside the fence. Finding
-//! the repository and its branches reads no index and no file, and runs
-//! no such program.
+//! with a read of the repository alone, and what they start writes nothing
+//! outside the fence. Finding the repository and its branches reads no index
+//! and no file, and runs no such program.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -26,7 +25,7 @@ use std::time::Duration;
 use contract::files::{VcsCommit, VcsDiff, VcsFile, VcsLog, VcsRefs, VcsRepo, VcsScope};
 use contract::schema::JsNumber;
 use fence::runs::shell_quote;
-use fence::{Fence, Folders, RunPolicy, WrapOptions, app_owner};
+use fence::{Fence, Folders, RunPolicy, WrapOptions};
 use tokio::io::AsyncReadExt;
 use tokio::process::{Child, Command};
 use toolkit::paths::{is_inside, is_inside_any, resolve};
@@ -51,13 +50,6 @@ struct Outcome {
     /// stdout reached the cap and the tail was dropped.
     truncated: bool,
     timed_out: bool,
-}
-
-/// The fence a read of an index or of files runs in, and the app that
-/// asked for it.
-pub struct Reader<'a> {
-    pub fence: &'a Fence,
-    pub app: &'a str,
 }
 
 /// The refusal of a folder that is not there.
@@ -87,10 +79,8 @@ async fn git(args: &[&str], cwd: &Path) -> Result<Outcome, String> {
 }
 
 /// The folders a `git` run in `cwd` reads: the top of its repository, its
-/// git folder and the git folder its worktrees share. Where the fence does
-/// not reach the home folder, a folder that is the home folder or holds it
-/// is left out.
-async fn repository_of(cwd: &Path, fence: &Fence) -> Result<Vec<PathBuf>, String> {
+/// git folder and the git folder its worktrees share.
+async fn repository_of(cwd: &Path) -> Result<Vec<PathBuf>, String> {
     let named = git(
         &[
             "rev-parse",
@@ -102,12 +92,10 @@ async fn repository_of(cwd: &Path, fence: &Fence) -> Result<Vec<PathBuf>, String
         cwd,
     )
     .await?;
-    let home = std::env::home_dir().unwrap_or_default();
     let mut folders: Vec<PathBuf> = Vec::new();
     for line in answered(named, "read this repository\u{2019}s changes")?.lines() {
         let folder = resolve(Path::new(toolkit::js::trim(line)));
-        if !is_inside_any(&folder, &folders) && (fence.reaches_home() || !is_inside(&home, &folder))
-        {
+        if !is_inside_any(&folder, &folders) {
             folders.push(folder);
         }
     }
@@ -117,40 +105,30 @@ async fn repository_of(cwd: &Path, fence: &Fence) -> Result<Vec<PathBuf>, String
 /// One `git` run in `cwd` that reads the index or the contents of files:
 /// inside the fence where it is enforced, given a read of the repository
 /// alone and no host.
-async fn git_reading(args: &[&str], cwd: &Path, reader: &Reader<'_>) -> Result<Outcome, String> {
-    if !reader.fence.enforced() {
+async fn git_reading(args: &[&str], cwd: &Path, fence: &Fence) -> Result<Outcome, String> {
+    if !fence.enforced() {
         return git(args, cwd).await;
     }
     missing(cwd)?;
-    let read = repository_of(cwd, reader.fence).await?;
-    let label = format!(
-        "vcs {}",
-        read.first()
-            .map_or_else(|| cwd.to_path_buf(), PathBuf::clone)
-            .display()
-    );
+    let read = repository_of(cwd).await?;
     let line = std::iter::once("git")
         .chain(args.iter().copied())
         .map(shell_quote)
         .collect::<Vec<_>>()
         .join(" ");
-    let fenced = reader
-        .fence
+    let fenced = fence
         .wrap(
             &line,
             WrapOptions {
                 cwd,
                 policy: RunPolicy {
-                    folders: vec![Folders {
-                        owner: app_owner(reader.app),
+                    folders: Folders {
                         read,
                         ..Folders::default()
-                    }],
+                    },
                     hosts: Vec::new(),
                     every_host: None,
                 },
-                label: &label,
-                on_wait: None,
                 ask_host: None,
                 env: vec![("GIT_OPTIONAL_LOCKS".into(), "0".into())],
             },
@@ -378,7 +356,7 @@ const LOG_COMMITS: usize = 200;
 
 /// The commits of the current branch that `base` does not hold, newest
 /// first, at most `LOG_COMMITS`.
-pub async fn log_of(root: &Path, base: &str, reader: &Reader<'_>) -> Result<VcsLog, String> {
+pub async fn log_of(root: &Path, base: &str, fence: &Fence) -> Result<VcsLog, String> {
     let range = format!("{base}..HEAD");
     let count = format!("--max-count={}", LOG_COMMITS + 1);
     let outcome = git_reading(
@@ -391,7 +369,7 @@ pub async fn log_of(root: &Path, base: &str, reader: &Reader<'_>) -> Result<VcsL
             "--",
         ],
         root,
-        reader,
+        fence,
     )
     .await?;
     let text = answered(outcome, "read this branch\u{2019}s commits")?;
@@ -449,7 +427,7 @@ pub async fn diff_of(
     against: Option<&str>,
     paths: &[String],
     hidden: &[PathBuf],
-    reader: &Reader<'_>,
+    fence: &Fence,
 ) -> Result<VcsDiff, String> {
     let (command, range) = scope_args(scope, against);
     let scoped: Vec<&str> = range.iter().map(String::as_str).collect();
@@ -463,7 +441,7 @@ pub async fn diff_of(
             args.push("--");
             args.extend(pathspecs.iter().map(String::as_str));
             let names = answered(
-                git_reading(&args, root, reader).await?,
+                git_reading(&args, root, fence).await?,
                 "read this repository\u{2019}s changes",
             )?;
             Ok::<usize, String>(names.split('\0').filter(|n| !n.is_empty()).count())
@@ -474,7 +452,7 @@ pub async fn diff_of(
     args.push("--");
     args.extend(literal.iter().map(String::as_str));
     args.extend(exclusions.iter().map(String::as_str));
-    let outcome = git_reading(&args, root, reader).await?;
+    let outcome = git_reading(&args, root, fence).await?;
     let truncated = outcome.truncated;
     let patch = if truncated {
         whole_prefix(&outcome.stdout)
@@ -518,7 +496,7 @@ pub async fn file_of(
     scope: VcsScope,
     commit: Option<&str>,
     path: &str,
-    reader: &Reader<'_>,
+    fence: &Fence,
 ) -> Result<VcsFile, FileFailure> {
     if scope == VcsScope::Working {
         let full = root.join(path);
@@ -538,7 +516,7 @@ pub async fn file_of(
         _ => "HEAD",
     };
     let named = format!("{at}:{path}");
-    let outcome = git_reading(&["--no-pager", "show", &named], root, reader)
+    let outcome = git_reading(&["--no-pager", "show", &named], root, fence)
         .await
         .map_err(FileFailure::Words)?;
     if outcome.truncated {

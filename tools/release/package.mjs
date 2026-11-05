@@ -26,6 +26,7 @@ run('pnpm', ['--filter', '@hearthscale/ui', 'build']);
 run('pnpm', ['--filter', '@hearthscale/app-ui', 'build']);
 run('pnpm', ['--filter', '@hearthscale/inference-ui', 'build']);
 run('cargo', ['build', '--release'], join(repo, 'apps', 'platform'));
+run('node', ['tools/release/shell.mjs', join(output, 'shell-runtime')]);
 run('cargo', ['build', '--release'], join(repo, 'apps', 'helper'));
 run('pnpm', ['--filter', '@hearthscale/desktop', 'build']);
 run('pnpm', ['--filter', '@hearthscale/landing', 'build']);

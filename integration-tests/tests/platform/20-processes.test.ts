@@ -92,7 +92,7 @@ test('a command that ends within yield_s answers its output and its exit code', 
 
 test('a command that runs past yield_s answers its number, and bash_wait reads its end', async () => {
   const { session, entries } = await run(
-    bash('echo start; sleep 2; echo end', { yield_s: 0.5 }),
+    bash('echo start; sleep 4; echo end', { yield_s: 2 }),
     wait({ process: 1, yield_s: 20 }),
     { text: 'It ended.' },
   );
@@ -105,7 +105,7 @@ test('a command that runs past yield_s answers its number, and bash_wait reads i
   const started = only(entries, 'process.started');
   assert.deepEqual(
     [started.process, started.callId, started.command],
-    [1, id, 'echo start; sleep 2; echo end'],
+    [1, id, 'echo start; sleep 4; echo end'],
   );
   assert.ok(started.pid > 0);
   const ended = only(entries, 'process.ended');

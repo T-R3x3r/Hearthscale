@@ -1695,55 +1695,6 @@ impl Harness {
         Ok((roots, skills))
     }
 
-    /// Gives the fence the folders the session's next command reaches,
-    /// ahead of that command and in the background, when its agent runs
-    /// commands.
-    pub fn ready_commands(&self, session: &str) {
-        if !self.ports.sandbox.enforced() {
-            return;
-        }
-        let harness = self.this();
-        let session = session.to_string();
-        tokio::spawn(async move {
-            let readied = harness.ready_now(&session);
-            if let Err(e) = readied {
-                harness.log(
-                    "fence",
-                    LogLevel::Warn,
-                    &format!("the folders of {session} were not given ahead: {e}"),
-                );
-            }
-        });
-    }
-
-    fn ready_now(&self, session: &str) -> Result<(), String> {
-        let Some(state) = self.ports.sessions.open(session)? else {
-            return Ok(());
-        };
-        let Ok(agent) = self
-            .ports
-            .agents
-            .agent_of(&state.created.app, &state.created.agent)
-        else {
-            return Ok(());
-        };
-        if !agent.agent.tools.iter().flatten().any(|t| t == "bash") {
-            return Ok(());
-        }
-        let (roots, _) = self.reach_of(session)?;
-        self.ports.sandbox.ready(
-            &crate::tools::bash::command_label(&state.created.app),
-            crate::tools::bash::command_policy(
-                &*self.ports.sandbox,
-                &state.created.app,
-                &state.created.authority_session,
-                &roots,
-                None,
-            ),
-        );
-        Ok(())
-    }
-
     /// The project's instructions and the AGENTS.md at the project folder's
     /// root, or at the workspace root when the session has no project.
     fn project_text(&self, state: &SessionState) -> String {
@@ -1898,7 +1849,7 @@ impl Harness {
             Vec::new()
         };
         tools.extend(
-            crate::tools::core_tools(&names, &*self.ports.sandbox, &agents, &jobs)
+            crate::tools::core_tools(&names, &agents, &jobs)
                 .into_iter()
                 .map(Arc::new),
         );

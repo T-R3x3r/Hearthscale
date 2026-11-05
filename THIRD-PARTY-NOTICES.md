@@ -12,7 +12,8 @@ full.
 | ------------------------------------ | --------------------------------------------------------------- | --------------------------------------- |
 | Electron (with Chromium and Node.js) | `Hearthscale.exe` and the runtime beside it                     | MIT; Chromium BSD-3-Clause; Node.js MIT |
 | Tauri                                | `Hearthscale Server.exe`, the installer                         | MIT OR Apache-2.0                       |
-| srt-win, the Windows sandbox helper  | `srt-win.exe` beside the platform's bundle                      | Apache-2.0                              |
+| Microsoft's MXC SDK                  | `hearthscale-fence.exe` beside the platform's bundle            | MIT                                     |
+| Git for Windows, its MSYS2 runtime and GNU Awk | `shell` beside the platform's bundle, on Windows; `shell/SOURCES.txt` names where the source of each is | GPL-2.0, LGPL-3.0-or-later and GPL-3.0-or-later |
 | esbuild                              | `esbuild` beside the platform, for `hearthscale pack` and `dev` | MIT                                     |
 
 ## Programs the Server downloads on first use
@@ -118,13 +119,10 @@ installer.
 
 ### Anthropic
 
-`apps/srt-win` is derived from srt-win of Anthropic's sandbox-runtime,
-Copyright 2025 Anthropic, and is used under the Apache License 2.0, whose full
-text is under Paper Shaders below. Its files are modified; each says so in its
-first lines. `apps/platform/fence/src/linux.rs` and
-`apps/platform/fence/src/seatbelt.rs` are derived from the Linux and macOS
-sandboxes of the same project, under the same licence, and say so in their
-first lines.
+`apps/platform/fence/src/linux.rs` and `apps/platform/fence/src/seatbelt.rs`
+are derived from the Linux and macOS sandboxes of Anthropic's sandbox-runtime,
+Copyright 2025 Anthropic, used under the Apache License 2.0, whose full text
+is under Paper Shaders below, and say so in their first lines.
 
 ### T3 Tools Inc.
 

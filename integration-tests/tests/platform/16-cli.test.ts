@@ -1053,7 +1053,7 @@ test('sandbox status reads the running daemon, and refuses a wrong word', async 
   assert.deepEqual(await cli(['sandbox', 'open']), {
     code: 1,
     stdout: '',
-    stderr: 'usage: hearthscale sandbox <status | setup>\n',
+    stderr: 'usage: hearthscale sandbox [status]\n',
   });
 });
 

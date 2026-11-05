@@ -393,7 +393,7 @@ async fn boot(
                     }
                     if change == AppChange::Removed {
                         stops.harness.app_skills().forget(&id);
-                        fence.forget(&fence::app_owner(&id));
+                        fence.forget(&Owner::App(id.clone()));
                         if let Some(index) = &index {
                             index.forget(&id);
                         }
@@ -426,7 +426,6 @@ async fn boot(
         projects: projects.clone(),
     });
     catalogue.init().await.map_err(BootError::Failed)?;
-    let (installed, sessions) = (catalogue.clone(), store.clone());
     let emit = events.clone();
     let settings = Arc::new(
         AppSettings::load(
@@ -1032,12 +1031,6 @@ async fn boot(
         LogLevel::Warn
     };
     log.write("fence", level, &report.status);
-    // An app removed or a conversation deleted while its forget did not
-    // run keeps its folders until here.
-    fence.forget_gone(move |owner| match owner {
-        Owner::App(app) => installed.dir_of(app).is_some(),
-        Owner::Conversation { session, .. } => !matches!(sessions.summary(session), Ok(None)),
-    });
     // The connectors and the apps' MCP servers connect once the fence is
     // known.
     mcp.start();

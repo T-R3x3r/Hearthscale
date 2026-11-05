@@ -1,7 +1,7 @@
 //! One argv run to its end: the combined output kept within a bound and
 //! its tail clipped to the caller's cap, a wall, and the whole process
-//! tree killed when the wall ends it. On Windows commands run through Git
-//! Bash; the WSL stub in System32 is never used.
+//! tree killed when the wall ends it. On Windows commands run through the
+//! shell that ships with Hearthscale; the WSL stub in System32 is never used.
 
 use std::collections::VecDeque;
 use std::ffi::OsString;
@@ -27,36 +27,34 @@ pub fn find_bash() -> Result<PathBuf, String> {
     if let Some(found) = BASH.get() {
         return Ok(found.clone());
     }
-    let found = locate_bash()
-        .ok_or("no bash shell was found; install Git for Windows or add bash to PATH")?;
+    let found = locate_bash()?;
     Ok(BASH.get_or_init(|| found).clone())
 }
 
+/// The shell that ships beside this program, whose runtime and programs are
+/// built to start in a container.
 #[cfg(windows)]
-fn locate_bash() -> Option<PathBuf> {
-    let git = |var: &str| {
-        std::env::var_os(var).map(|dir| PathBuf::from(dir).join("Git").join("bin").join("bash.exe"))
-    };
-    let path = std::env::var("PATH").unwrap_or_default();
-    let on_path = path
-        .split(';')
-        .filter(|dir| {
-            let lower = dir.to_lowercase();
-            !dir.is_empty()
-                && !lower.contains("\\windows\\system32")
-                && !lower.contains("\\windows\\sysnative")
-        })
-        .map(|dir| PathBuf::from(dir).join("bash.exe"));
-    [git("ProgramFiles"), git("ProgramFiles(x86)")]
-        .into_iter()
-        .flatten()
-        .chain(on_path)
-        .find(|candidate| candidate.exists())
+pub(crate) fn shell_root() -> Result<PathBuf, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    Ok(crate::dirname(&exe).join("shell"))
+}
+
+#[cfg(windows)]
+fn locate_bash() -> Result<PathBuf, String> {
+    let bash = shell_root()?.join("usr").join("bin").join("bash.exe");
+    if bash.is_file() {
+        Ok(bash)
+    } else {
+        Err(format!(
+            "the shell that ships with Hearthscale is missing: {}",
+            bash.display()
+        ))
+    }
 }
 
 #[cfg(not(windows))]
-fn locate_bash() -> Option<PathBuf> {
-    Some(PathBuf::from("/bin/bash"))
+fn locate_bash() -> Result<PathBuf, String> {
+    Ok(PathBuf::from("/bin/bash"))
 }
 
 /// POSIX single-quoting, for an argv joined into one bash command.

@@ -44,9 +44,10 @@ use seccompiler::{
 use tokio::io::{AsyncWriteExt, Interest};
 use toolkit::ids::random_hex;
 
-use crate::posix::{self, KEEPS, Reach};
-pub use crate::posix::{REACHES_HOME, setup, temp_name};
+pub use crate::posix::temp_name;
+use crate::posix::{self, KEEPS};
 use crate::proxy::{FenceProxy, ProxyPass};
+use crate::reach::{Reach, reach};
 use crate::runs::{RunOutcome, find_bash};
 use crate::{Floor, Opened, RunPolicy, Wrapped};
 
@@ -200,7 +201,7 @@ fn layout(reach: &Reach) -> Vec<String> {
 }
 
 impl Sandbox {
-    pub fn new(floor: Floor, _log: Arc<dyn Log>) -> Sandbox {
+    pub fn new(floor: Floor) -> Sandbox {
         Sandbox {
             floor,
             found: OnceLock::new(),
@@ -241,10 +242,6 @@ impl Sandbox {
         })
     }
 
-    pub async fn ready(&self, _label: &str, _policy: &RunPolicy) -> Result<(), String> {
-        Ok(())
-    }
-
     /// One command under a policy, with the run's own folder as its home
     /// and its temp.
     pub async fn wrap(
@@ -252,13 +249,11 @@ impl Sandbox {
         command: &str,
         policy: &RunPolicy,
         pass: &ProxyPass,
-        _label: &str,
-        _on_wait: Option<&(dyn Fn(&str) + Send + Sync)>,
         env: &[(String, String)],
     ) -> Result<Wrapped, String> {
         let found = self.found.get().ok_or("the sandbox is not open")?;
         let own = posix::run_folder(&self.floor.temp_dir)?;
-        let mut reach = posix::reach(&self.floor, policy);
+        let mut reach = reach(&self.floor, policy);
         // Bubblewrap binds only what exists, so a new path the process may
         // make is made here as an empty file and given alone.
         let made: Vec<PathBuf> = reach
@@ -331,17 +326,6 @@ impl Sandbox {
             own: Some(own),
             live: None,
         })
-    }
-
-    pub async fn forget(&self, _owner: &str) -> Result<(), String> {
-        Ok(())
-    }
-
-    pub async fn forget_gone(
-        &self,
-        _gone: &(dyn Fn(&str) -> bool + Send + Sync),
-    ) -> Result<(), String> {
-        Ok(())
     }
 }
 

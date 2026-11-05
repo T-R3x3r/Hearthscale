@@ -17,22 +17,19 @@
 //! have changed files before that. Without a fence, or at Bypass all
 //! permissions, the command runs with the person's own access.
 
-use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ports::async_trait;
 use ports::contract::authority::PermissionLevel;
-use ports::contract::session::{Content, DecisionBy, MountMode, RootKind, SessionRoot};
+use ports::contract::session::{Content, DecisionBy, MountMode, SessionRoot};
 use ports::policy::{Kept, Policy};
-use ports::sandbox::{EveryHost, Folders, Owner, RunPolicy, Sandbox, Wrap};
+use ports::sandbox::{EveryHost, Folders, RunPolicy, Sandbox, Wrap};
 use serde_json::{Value, json};
 use toolkit::addresses::address_words;
-use toolkit::paths::is_inside;
 
 use crate::dispatch::{ToolRun, Violation};
 use crate::processes::{Exit, Got, HostAsks, Proc, Spec};
-use crate::roots::home;
 use crate::tools::{
     Answer, Args, Body, Failure, Outcome, Tool, definition, number_arg, output_cap, string_arg,
 };
@@ -155,17 +152,11 @@ fn seconds(elapsed: Duration) -> String {
     format!("{:.1} s", elapsed.as_secs_f64())
 }
 
-/// The label a command of an app runs under.
-pub fn command_label(app: &str) -> String {
-    format!("bash {app}")
-}
-
 /// The folders and hosts a command of one conversation reaches: the app's
-/// own data, its roots and what was allowed in the conversation. The roots
-/// the manifest names are the app's in every conversation; the rest belong
-/// to the conversation. Where the fence does not reach the home folder, a
-/// root that is the home folder or holds it is left out.
-pub fn command_policy(
+/// own data, its roots and what was allowed in the conversation. Where the
+/// fence does not reach the home folder, a root that is the home folder or
+/// holds it is left out.
+fn command_policy(
     sandbox: &dyn Sandbox,
     app: &str,
     conversation: &str,
@@ -173,46 +164,21 @@ pub fn command_policy(
     every_host: Option<EveryHost>,
 ) -> RunPolicy {
     let allowed = sandbox.approved_in(&format!("session:{conversation}"));
-    let home = home();
-    let reach: Vec<&SessionRoot> = if sandbox.reaches_home() {
-        roots.iter().collect()
-    } else {
-        roots
+    let reach: Vec<&SessionRoot> = roots.iter().collect();
+    let mut write = vec![sandbox.app_data_dir().join(app)];
+    write.extend(
+        reach
             .iter()
-            .filter(|r| !is_inside(&home, Path::new(&r.path)))
-            .collect()
-    };
-    let (own, theirs): (Vec<&SessionRoot>, Vec<&SessionRoot>) = reach
-        .into_iter()
-        .partition(|r| r.kind == RootKind::Home || r.kind == RootKind::Workspace);
-    let writable = |of: &[&SessionRoot]| {
-        of.iter()
             .filter(|r| r.mode == MountMode::ReadWrite)
-            .map(|r| r.path.clone().into())
-            .collect::<Vec<std::path::PathBuf>>()
-    };
-    let mut own_write = vec![sandbox.app_data_dir().join(app)];
-    own_write.extend(writable(&own));
-    let mut their_write = writable(&theirs);
-    their_write.extend(allowed.write);
+            .map(|r| std::path::PathBuf::from(&r.path)),
+    );
+    write.extend(allowed.write);
     RunPolicy {
-        folders: vec![
-            Folders {
-                owner: Owner::App(app.to_string()),
-                write: own_write,
-                read: own.iter().map(|r| r.path.clone().into()).collect(),
-                create: Vec::new(),
-            },
-            Folders {
-                owner: Owner::Conversation {
-                    app: app.to_string(),
-                    session: conversation.to_string(),
-                },
-                write: their_write,
-                read: theirs.iter().map(|r| r.path.clone().into()).collect(),
-                create: allowed.create,
-            },
-        ],
+        folders: Folders {
+            write,
+            read: reach.iter().map(|r| r.path.clone().into()).collect(),
+            create: allowed.create,
+        },
         hosts: allowed.hosts,
         every_host,
     }
@@ -424,8 +390,6 @@ impl Body for Bash {
                                 &run.roots,
                                 Some(every_host),
                             ),
-                            label: command_label(&run.app),
-                            on_wait: Some(progress_of(run)),
                             ask_host: Some(asks.ask_host()),
                             env: SHELL_ENV
                                 .iter()
@@ -449,23 +413,6 @@ impl Body for Bash {
         let proc = harness.start_command(run, build).await?;
         wait_and_reply(&proc, wait_of(args, YIELD_MAX_S)?, run).await
     }
-}
-
-/// Words the fence shows while it waits, as the call's output.
-fn progress_of(run: &ToolRun) -> ports::sandbox::OnWait {
-    let harness = run.harness().clone();
-    let session = run.session.clone();
-    let call = run.call.clone();
-    Arc::new(move |output: &str| {
-        harness
-            .ports
-            .outlet
-            .emit(ports::contract::events::PlatformEvent::RunOutput {
-                session: session.clone(),
-                call_id: call.clone(),
-                output: output.to_string(),
-            });
-    })
 }
 
 struct BashWait;
@@ -518,19 +465,14 @@ impl Body for BashWait {
     }
 }
 
-pub fn bash_tools(sandbox: &dyn Sandbox) -> Vec<Tool> {
+pub fn bash_tools() -> Vec<Tool> {
     let on_windows = if cfg!(windows) { ON_WINDOWS } else { "" };
-    let no_home = if sandbox.reaches_home() {
-        ""
-    } else {
-        " In the sandbox a command reaches the session's folders but not the home folder: read files elsewhere with read, grep and find."
-    };
     vec![
         Tool::core(
             definition(
                 "bash",
                 &format!(
-                    "Runs a bash command in the session's working folder and answers its output with the exit code. A command still running after yield_s seconds keeps running in the background and answers its output so far with its process number; bash_wait then reads it, answers what it asks on its input, or stops it. So to start a long command without waiting for it, run it as it is with a small yield_s: never add &, nohup or a redirect of its output to a file, since what a command leaves running ends with it. A timeout kills the command after that many seconds, so leave it out for a command that should run to its end. Prefer read, grep and find for files.{on_windows}{no_home}"
+                    "Runs a bash command in the session's working folder and answers its output with the exit code. A command still running after yield_s seconds keeps running in the background and answers its output so far with its process number; bash_wait then reads it, answers what it asks on its input, or stops it. So to start a long command without waiting for it, run it as it is with a small yield_s: never add &, nohup or a redirect of its output to a file, since what a command leaves running ends with it. A timeout kills the command after that many seconds, so leave it out for a command that should run to its end. Prefer read, grep and find for files.{on_windows}"
                 ),
                 json!({
                     "type": "object",

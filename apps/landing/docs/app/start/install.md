@@ -60,8 +60,6 @@ Hearthscale [updates itself](#keep-hearthscale-up-to-date). To install a version
 
 Open Hearthscale and follow the first-run steps. They introduce Hearthscale and Hearthscale Server, offer an optional sign-in so your computers can find one another, and explain where your data goes. One step shows the **Share usage data** switch, which is on. Turn it off there if you don't want to [share usage data](/docs/app/settings/privacy#share-reports).
 
-On Windows, choose **Enable the sandbox (Needs administrator rights)** to set up the [sandbox](/docs/app/settings/permissions#sandbox). Windows asks once for administrator rights and names `srt-win.exe` from an unknown publisher. Choose **Yes**.
-
 If a model you chose is still downloading, a step shows its progress. **Finish** closes the steps.
 
 Setup checks this computer's current state and marks completed steps as done. To see the steps again, choose **Show** beside **Show onboarding** in **Settings → General**.

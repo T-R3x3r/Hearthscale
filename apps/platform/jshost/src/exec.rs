@@ -19,7 +19,7 @@ use contract::authority::PermissionLevel;
 use contract::principal::PrincipalRef;
 use contract::session::{AskFacts, AskKind, AskOption, CoreAskKind};
 use fence::runs::{Watch, find_bash, run, shell_quote};
-use fence::{Folders, RunPolicy, WrapOptions, app_owner, conversation_owner};
+use fence::{Folders, RunPolicy, WrapOptions};
 use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, Shared};
 use ports::CancellationToken;
@@ -51,7 +51,6 @@ struct Start {
     argv: Vec<String>,
     cwd: PathBuf,
     wall: Duration,
-    session: Option<String>,
     scope: String,
     level_app: String,
     outbound: bool,
@@ -139,7 +138,6 @@ impl Hosts {
             argv,
             cwd,
             wall: Duration::from_millis(wall as u64),
-            session: session.clone(),
             scope,
             level_app,
             outbound: call.is_none_or(|c| c.flags.outbound),
@@ -184,14 +182,10 @@ impl Hosts {
             return unfenced(&command, &start, &on_output).await;
         }
         let approved = deps.fence.approved_in(&start.scope);
-        let mut hosts = approved.hosts.clone();
+        let mut hosts = approved.hosts;
         if start.outbound {
             hosts.extend(self.network_of(&start.app));
         }
-        let owner = match &start.session {
-            Some(session) => conversation_owner(&start.app, session),
-            None => app_owner(&start.app),
-        };
         let data = self.options.app_data_dir.join(&start.app);
         let mut write = vec![data];
         write.extend(
@@ -201,6 +195,7 @@ impl Hosts {
                 .filter(|m| m.mode == contract::session::MountMode::ReadWrite)
                 .map(|m| PathBuf::from(&m.path)),
         );
+        write.extend(approved.write);
         let mut read: Vec<PathBuf> = self
             .options
             .deps
@@ -212,20 +207,11 @@ impl Hosts {
         let levels = deps.levels.clone();
         let level_app = start.level_app.clone();
         let policy = RunPolicy {
-            folders: vec![
-                Folders {
-                    owner: app_owner(&start.app),
-                    write,
-                    read,
-                    create: Vec::new(),
-                },
-                Folders {
-                    owner,
-                    write: approved.write.clone(),
-                    read: Vec::new(),
-                    create: approved.create.clone(),
-                },
-            ],
+            folders: Folders {
+                write,
+                read,
+                create: approved.create,
+            },
             hosts,
             every_host: Some(Arc::new(move || {
                 matches!(
@@ -234,7 +220,6 @@ impl Hosts {
                 )
             })),
         };
-        let label = format!("exec {}", start.app);
         let fenced = deps
             .fence
             .wrap(
@@ -242,8 +227,6 @@ impl Hosts {
                 WrapOptions {
                     cwd: &start.cwd,
                     policy,
-                    label: &label,
-                    on_wait: Some(&|words: &str| on_output(words.to_string())),
                     ask_host: None,
                     env: Vec::new(),
                 },

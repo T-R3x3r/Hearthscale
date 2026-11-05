@@ -6,32 +6,19 @@ use std::path::PathBuf;
 
 use ports::async_trait;
 use ports::sandbox::{
-    Approved, FencedRun, Folders as PortFolders, Owner, RunPolicy as PortPolicy, Sandbox,
-    Violations, Wrap, Wrapped,
+    Approved, FencedRun, RunPolicy as PortPolicy, Sandbox, Violations, Wrap, Wrapped,
 };
 
 use crate::runs::{find_bash, kill_tree};
-use crate::{Fence, Fenced, Folders, RunPolicy, WrapOptions, app_owner, conversation_owner};
-
-fn owner_of(owner: &Owner) -> String {
-    match owner {
-        Owner::App(app) => app_owner(app),
-        Owner::Conversation { app, session } => conversation_owner(app, session),
-    }
-}
+use crate::{Fence, Fenced, Folders, RunPolicy, WrapOptions};
 
 fn policy_of(policy: PortPolicy) -> RunPolicy {
     RunPolicy {
-        folders: policy
-            .folders
-            .into_iter()
-            .map(|f: PortFolders| Folders {
-                owner: owner_of(&f.owner),
-                write: f.write,
-                read: f.read,
-                create: f.create,
-            })
-            .collect(),
+        folders: Folders {
+            write: policy.folders.write,
+            read: policy.folders.read,
+            create: policy.folders.create,
+        },
         hosts: policy.hosts,
         every_host: policy.every_host,
     }
@@ -56,10 +43,6 @@ impl Sandbox for Fence {
         Fence::enforced(self)
     }
 
-    fn reaches_home(&self) -> bool {
-        Fence::reaches_home(self)
-    }
-
     fn app_data_dir(&self) -> PathBuf {
         Fence::app_data_dir(self).to_path_buf()
     }
@@ -72,24 +55,13 @@ impl Sandbox for Fence {
         Fence::approve(self, scope, paths, hosts);
     }
 
-    fn ready(&self, label: &str, policy: PortPolicy) {
-        Fence::ready(self, label, policy_of(policy));
-    }
-
-    fn forget(&self, owner: &Owner) {
-        Fence::forget(self, &owner_of(owner));
-    }
-
     async fn wrap(&self, command: &str, wrap: Wrap) -> Result<Wrapped, String> {
-        let on_wait = wrap.on_wait.clone();
         let fenced = Fence::wrap(
             self,
             command,
             WrapOptions {
                 cwd: &wrap.cwd,
                 policy: policy_of(wrap.policy),
-                label: &wrap.label,
-                on_wait: on_wait.as_deref(),
                 ask_host: wrap.ask_host,
                 env: wrap.env,
             },

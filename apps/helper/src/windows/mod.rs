@@ -26,8 +26,6 @@ use std::sync::RwLock;
 use windows::Wdk::System::SystemInformation::{NtQuerySystemInformation, SYSTEM_INFORMATION_CLASS};
 use windows::Win32::Foundation::{HANDLE, UNICODE_STRING};
 use windows::Win32::Storage::FileSystem::QueryDosDeviceW;
-use windows::Win32::System::Com::CoTaskMemFree;
-use windows::Win32::UI::Shell::{FOLDERID_ProgramData, KF_FLAG_DONT_VERIFY, SHGetKnownFolderPath};
 use windows::core::{PCWSTR, PWSTR};
 
 use crate::protocol::{ProgramEvent, Watch};
@@ -65,13 +63,10 @@ impl ProgramWatch {
     }
 }
 
-/// Names Hearthscale's own programs, and the folder of the sandbox
-/// helper's copies, in place of the last ones.
+/// Names Hearthscale's own programs in place of the last ones.
 pub fn own(own: &[String]) {
     *OWN.write().expect("the own programs are never poisoned") = own
         .iter()
-        .cloned()
-        .chain(sandbox_helpers())
         .map(|path| device_path(path.trim_end_matches('\\')).to_lowercase())
         .collect();
 }
@@ -117,17 +112,6 @@ pub fn media_keys(on: bool) -> Result<(), String> {
 /// The vendor's and the product's ids of every keyboard and mouse present.
 pub fn input_devices() -> Result<Vec<(String, String)>, String> {
     Ok(devices::input_devices())
-}
-
-/// The folder the platform places the copies of its sandbox helper in,
-/// which run as the sandbox account: `hearthscale` in the system's
-/// ProgramData folder, as `apps/srt-win` names it.
-fn sandbox_helpers() -> Option<String> {
-    let found =
-        unsafe { SHGetKnownFolderPath(&FOLDERID_ProgramData, KF_FLAG_DONT_VERIFY, None) }.ok()?;
-    let base = unsafe { found.to_string() };
-    unsafe { CoTaskMemFree(Some(found.0 as *const c_void)) };
-    Some(format!("{}\\hearthscale", base.ok()?))
 }
 
 /// Whether a program's path, as `program_path` names it, is one of

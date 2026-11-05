@@ -373,10 +373,6 @@ export interface Client {
     system(state: SystemState): Promise<void>;
     mediaKey(press: MediaKeyPress): Promise<void>;
   };
-  sandbox: {
-    /** The one elevated step on Windows. */
-    setup(): Promise<{ cancelled: boolean; status: string }>;
-  };
   assets: {
     /** Uploads bytes into a session; the answer is the asset. */
     upload(session: string, name: string, mediaType: string, bytes: Uint8Array): Promise<Asset>;
@@ -930,9 +926,6 @@ export function connect(
       controllers: (change) => act('POST', '/sensors/controllers', change),
       system: (state) => act('POST', '/sensors/system', state),
       mediaKey: (press) => act('POST', '/sensors/media-keys', press),
-    },
-    sandbox: {
-      setup: () => call('POST', '/sandbox/setup'),
     },
     assets: {
       upload: async (session, name, mediaType, bytes) => {

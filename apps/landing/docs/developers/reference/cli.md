@@ -25,7 +25,7 @@ The Windows installer adds the command to your user `PATH`. See [Set up your env
 | `hearthscale pack [dir]`                                     | Writes the release zips of an app, a headless app, a connector, a theme, or of every package in a folder. **Standalone.**                                                   |
 | `hearthscale publish [dir]`                                  | Packs, tags the commit and creates the GitHub release. **Standalone.**                                                                                                      |
 | `hearthscale import <dir>`                                   | Writes the `app.json` of a ChatGPT app's folder and lists what it could not carry over. See [Port an OpenAI app](/docs/developers/start/port). **Standalone.**              |
-| `hearthscale sandbox status\|setup`                          | Shows what the sandbox enforces, from the running daemon, or from a local check when none runs. `setup` runs the one elevated Windows step, **Standalone**.                |
+| `hearthscale sandbox status`                                 | Shows what the sandbox enforces, from the running daemon, or from a local check when none runs, **Standalone**.                                                             |
 | `hearthscale fsck`                                           | Checks and repairs a data root while no daemon runs on it. **Standalone.**                                                                                                  |
 | `hearthscale backup <file>`                                  | Writes the profile of the data root and the shared settings to a `.tar.gz` file while no daemon runs on it. See [backup and restore](#backup). **Standalone.**              |
 | `hearthscale restore [--replace] <file>`                     | Unpacks a backup into an empty data root, or with `--replace` in place of the profile there, while no daemon runs on it. See [backup and restore](#backup). **Standalone.** |
@@ -44,7 +44,7 @@ If a command needs the daemon and finds none, it fails with ``no daemon is runni
 - An unknown command prints the usage line and exits with status 1. Rejected command arguments also exit with status 1.
 - A flag with no value fails with `<flag> needs a value`, such as `--port needs a value`.
 - A command that fails prints its reason on standard error and exits with status 1.
-- These commands also exit with status 1 when they report a problem: `doctor` when the data root is in a synced folder, `fsck` when it finds a problem, `level <app> bypass` without `--confirm`, `sandbox status` when the sandbox is not enforced, `sandbox setup` when you dismiss the administrator prompt, `account link` when the link ends without approval, `app login` when the app is not signed in, `import` when the new `app.json` needs fixes, and `serve` when another daemon holds the data root (it prints `refused: <holder>`).
+- These commands also exit with status 1 when they report a problem: `doctor` when the data root is in a synced folder, `fsck` when it finds a problem, `level <app> bypass` without `--confirm`, `sandbox status` when the sandbox is not enforced, `account link` when the link ends without approval, `app login` when the app is not signed in, `import` when the new `app.json` needs fixes, and `serve` when another daemon holds the data root (it prints `refused: <holder>`).
 
 ## Link an app for development (`dev`) {#dev}
 

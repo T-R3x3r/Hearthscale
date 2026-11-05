@@ -48,15 +48,11 @@ The command reports missing enforcement and its reason. The app's
 
 ## The sandbox on Windows, Linux and macOS
 
-Windows uses a shared sandbox account with file permissions and a network
-fence. Set it up during onboarding, under **Settings → Permissions**, or
-with `hearthscale sandbox setup`, then restart. Setup requires administrator
-access. Grants remain until the app or conversation is removed; sandboxed
-processes can access folders granted to other sandboxed processes.
-
-Linux uses bubblewrap, Landlock and seccomp; macOS uses `sandbox-exec`.
-Processes can read system folders. Access to home folders, temporary folders
-and other drives is limited to grants.
+Windows uses a Windows container from Microsoft's MXC, which needs Windows 11
+24H2 with the August 2026 update or later. Python's `asyncio` hangs in it until
+a Windows update fixes that. Linux uses bubblewrap, Landlock and seccomp; macOS
+uses `sandbox-exec`. Processes can read system folders. Access to home folders,
+temporary folders and other drives is limited to grants.
 
 Without a fence, backends run unfenced. Apps declaring network hosts or
 listening ports and connectors running from folders become unavailable;
@@ -179,11 +175,10 @@ additional access. Credential and browser-profile folders remain protected
 below Bypass. Allowed access applies to later runs in the conversation, or
 the app when no conversation exists. Retry the program to use it.
 
-Programs run through `bash` (Git Bash on Windows), with quoted arguments.
+Programs run through `bash` (on Windows, the shell that ships with Hearthscale), with quoted arguments.
 Their environment contains Hearthscale's PATH and locale, per-run HOME and
 TMPDIR folders, and the network proxy. Per-run folders are deleted on exit;
-save persistent files in `data`. Windows TEMP and TMP use a shared `/tmp`,
-cleaned of entries older than a day when the fence starts.
+save persistent files in `data`.
 
 Bypass runs programs with the user's own access and environment, outside the sandbox.
 

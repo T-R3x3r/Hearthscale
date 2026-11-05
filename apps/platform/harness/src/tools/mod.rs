@@ -204,7 +204,6 @@ impl Tool {
 /// app can run on.
 pub fn core_tools(
     names: &[String],
-    sandbox: &dyn ports::sandbox::Sandbox,
     agents: &indexmap::IndexMap<String, ports::contract::app::AgentDefinition>,
     jobs: &[ports::models::JobCard],
 ) -> Vec<Tool> {
@@ -215,7 +214,7 @@ pub fn core_tools(
         find::find_tool(),
         grep::grep_tool(),
     ];
-    all.extend(bash::bash_tools(sandbox));
+    all.extend(bash::bash_tools());
     all.push(generate::generate_tool(jobs));
     all.extend(crate::helpers::helper_tools(agents));
     all.push(ask::ask_tool());

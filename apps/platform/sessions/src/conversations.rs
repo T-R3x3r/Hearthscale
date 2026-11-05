@@ -30,6 +30,7 @@ use contract::surface::ErrorCode;
 use harness::{Posted, file_root, folder_root, is_absolute, resolve_in, writable_holder};
 use ports::CancellationToken;
 use ports::policy::Target;
+use ports::sandbox::Owner;
 use ports::sessions::{AppendOptions, CreateOptions};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -385,7 +386,6 @@ impl Sessions {
         self.emit(PlatformEvent::SessionChanged {
             session: id.to_string(),
         });
-        self.harness.ready_commands(id);
         Ok(())
     }
 
@@ -413,14 +413,9 @@ impl Sessions {
     }
 
     /// Deletes a session, the helpers it started, the grants its tree held
-    /// and the folders the fence kept for it.
+    /// and what violations allowed it in the fence.
     async fn remove_session(&self, id: &str, by: &PrincipalRef) -> Result<(), Error> {
         let route = "DELETE /sessions";
-        let app = self
-            .store
-            .summary(id)
-            .map_err(|e| self.fault(route, e))?
-            .map(|s| s.app);
         let mut doomed = vec![id.to_string()];
         doomed.extend(
             self.store
@@ -484,9 +479,7 @@ impl Sessions {
         if !dropped.is_empty() {
             self.emit(PlatformEvent::GrantChanged);
         }
-        if let Some(app) = app {
-            self.fence.forget(&fence::conversation_owner(&app, id));
-        }
+        self.fence.forget(&Owner::Conversation(id.to_string()));
         Ok(())
     }
 }
@@ -1328,7 +1321,7 @@ async fn patch(
             .append(
                 &id,
                 EntryBody::SessionFiling {
-                    project: project.clone(),
+                    project,
                     pinned,
                     archived,
                     rank: JsNumber(rank),
@@ -1339,9 +1332,6 @@ async fn patch(
         s.emit(PlatformEvent::Entry {
             entry: Box::new(entry),
         });
-        if project != summary.project {
-            s.harness.ready_commands(&id);
-        }
         // The helpers a session started follow it into the archive and out.
         if archived != summary.archived {
             for helper in s.store.helpers(&id).map_err(|e| s.fault(route, e))? {

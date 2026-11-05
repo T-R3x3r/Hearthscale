@@ -472,8 +472,6 @@ export function ClientOnboarding({
   const [accountProblem, setAccountProblem] = useState<string | null>(null);
   /** The elevated sandbox step: whether its prompt is up, and what it
    *  answered. */
-  const [sandboxBusy, setSandboxBusy] = useState(false);
-  const [sandboxNote, setSandboxNote] = useState<string | null>(null);
   const [at, setAt] = useState<number | null>(null);
   const [showModels, setShowModels] = useState(false);
   // Null until the main process has answered.
@@ -488,17 +486,6 @@ export function ClientOnboarding({
       .then((hello) => setSandbox(hello.sandbox))
       .catch(() => setSandbox(null));
   }, []);
-  const enableSandbox = async () => {
-    setSandboxBusy(true);
-    try {
-      const outcome = await client.sandbox.setup();
-      setSandboxNote(outcome.status);
-    } catch (e) {
-      setSandboxNote(problemWords(e));
-    }
-    setSandboxBusy(false);
-    readSandbox();
-  };
   const readAccount = useCallback(() => {
     void client.account
       .state()
@@ -707,27 +694,11 @@ export function ClientOnboarding({
       <div className="hs-onboarding-body">
         <GlassRow
           icon={<ShieldGlyph size={20} />}
-          label={
-            sandbox.enforced
-              ? 'Sandbox'
-              : sandboxBusy
-                ? 'Waiting for the administrator prompt…'
-                : 'Enable the sandbox (Needs administrator rights)'
-          }
+          label="Sandbox"
           settled={sandbox.enforced}
           settledLabel="Enabled"
-          onPress={
-            window.hearthscale.platformName === 'win32' && !sandboxBusy
-              ? () => void enableSandbox()
-              : undefined
-          }
         />
-        {sandboxNote !== null ? (
-          <FinePrint>{sandboxNote} A restart of Hearthscale applies it.</FinePrint>
-        ) : (
-          !sandbox.enforced &&
-          window.hearthscale.platformName !== 'win32' && <FinePrint>{sandbox.status}</FinePrint>
-        )}
+        {!sandbox.enforced && <FinePrint>{sandbox.status}</FinePrint>}
       </div>
     ) : (
       <Retry message="The command sandbox status is unavailable." onRetry={readSandbox} />

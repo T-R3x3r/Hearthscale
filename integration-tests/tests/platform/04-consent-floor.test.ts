@@ -133,7 +133,7 @@ test('Full access runs a file outside the roots with no card and no review', asy
   }
 });
 
-test('Full access still fences a command: on Windows another account, no platform port, no keychain', async () => {
+test('Full access still fences a command: no platform port, no keychain', async () => {
   await daemon.client.levels.set(APP, 'skip');
   try {
     const { file } = await folderWith(daemon, 'full-fenced', 'private words\n');
@@ -146,13 +146,6 @@ test('Full access still fences a command: on Windows another account, no platfor
     assert.equal(call.result.outcome, 'completed');
     const lines = textOf(call.result.content).split('\n');
     assert.ok(lines[0], 'whoami answered');
-    if (process.platform === 'win32') {
-      assert.notEqual(
-        lines[0]!.toLowerCase(),
-        userInfo().username.toLowerCase(),
-        'the command does not run as the person',
-      );
-    }
     assert.deepEqual(lines.slice(1), [
       'port:blocked',
       'keychain:blocked',
