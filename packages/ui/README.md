@@ -155,7 +155,7 @@ the code and actions remain readable when those styles are stripped.
 Import any Paper shader, preset, or its types from `@hearthscale/ui/shaders`.
 This separate entry works in the Electron renderer and in any Vite page;
 consumers bundle only the shaders they import. It pins `@paper-design/shaders-react`
-and its shader engine to 0.0.80. React 18/19 and WebGL2 are required; no service,
+and its shader engine to 0.0.80. React 19 and WebGL2 are required; no service,
 native runtime, or model is involved. Mount shaders on the client and give them
 an explicit size or a sized container.
 

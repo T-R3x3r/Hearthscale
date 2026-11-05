@@ -20,8 +20,8 @@ and over the ownership pipe when it changes. Off leaves inference stopped after
 shutdown or desktop relaunch; the ladder's Server rung still opens the
 dashboard with its Start Server action. Independent Server processes retain their own lifetime.
 `ServerApp` starts before the daemon and keeps probing the engine's port;
-its one state (`starting`, `running`, `attached`, `conflict`, `stopped`)
-reaches the renderer on every change.
+its one state (`starting`, `running`, `attached`, `older`, `conflict`,
+`stopped`) reaches the renderer on every change.
 
 ## Layout
 
@@ -401,7 +401,7 @@ or the address the page showed.
   the connectors import) is an entry of its own, beside the one of
   `resources/hearthp`.
 - `dependencies` names only what the client itself loads: the ad blocker,
-  the keychain, `electron-updater` and koffi. electron-builder packs those
+  the keychain, `electron-updater`, koffi and undici. electron-builder packs those
   packages with their own dependencies, and `asarUnpack` keeps every module
   outside the archive, where a native binary loads.
 - `HEARTHSCALE_SHOT` and `HEARTHSCALE_DRIVE` are verification hooks read by the

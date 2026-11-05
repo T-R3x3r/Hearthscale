@@ -117,7 +117,7 @@ import '@hearthscale/app-ui/remixicon.css';
 
 ## The rail icon
 
-The rail shows the `icon` of your `app.json` 18 pixels square, beside
+The rail shows the `icon` of your `app.json` 20 pixels square, beside
 Hearthscale's own marks. Draw it to sit among them:
 
 - **A 20 px grid.** A square `viewBox="0 0 24 24"` with the shape inside the

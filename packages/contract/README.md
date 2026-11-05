@@ -148,8 +148,10 @@ the difference.
   chat the shell draws for the app's own agent, or a `web` page. Its
   `placements` say where it shows: `rail` (one surface per app), `tab`
   (the launcher), `inline` (a view under the result of each of the app's
-  tools whose `view` names it) and `modal` (a view over its app's tile,
-  which a view of the app opens). A tool's `view` names a view surface
+  tools whose `view` names it), `modal` (a view over its app's tile,
+  which a view of the app opens), `overlay` (a view over the person's other
+  programs, in a window that never takes the focus, which the app's backend
+  shows) and `popover` (a view at the tray icon, whose menu opens it). A tool's `view` names a view surface
   placed `inline`, the one form of a result's view; with `rail`, `tab`
   or `modal` beside `inline`, the view may also move into a tab or over
   the chat (`ViewSize` `fullscreen`).
@@ -254,9 +256,8 @@ picks and uploads.
 app names them in `uses`. A view acts as its app: it reads and changes its
 app's own conversations, projects, store and terminals, and its terminal
 lines go at the app's level. An act that sends the person's words,
-deletes, or opens something on screen needs a click inside the view. A view is `inline`, a
-`tab` or a `modal`; a tab and a modal are the MCP Apps `fullscreen`, and the
-host offers no `pip`.
+deletes, or opens something on screen needs a click inside the view. A tab
+and a modal are the MCP Apps `fullscreen`, and the host offers no `pip`.
 
 ## Workspace
 
