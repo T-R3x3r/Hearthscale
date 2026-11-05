@@ -264,6 +264,10 @@ text. A row's title is a few words, with no full stop.
 2. The app's main parts, as rows.
 3. What it is good for, with real examples, as rows.
 
+A card's `image` fills the band across the top of the card, edge to edge, so
+draw it at 1038 by 448 pixels or the same shape, with no frame and no margin of
+its own. The card's close button may lie over it.
+
 ```json title="app.json"
 "onboarding": {
   "version": 1,
