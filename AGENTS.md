@@ -324,3 +324,15 @@ TAURI_CONFIG='{"build":{"devUrl":"http://localhost:5173"}}' cargo run --features
 - **Something not built goes into `docs/BACKLOG.md`**, one line, standalone,
   or, for the payments, into `docs/payment/PLAN.md`. Nothing else in `docs/`
   is created.
+
+## Copy
+
+Every word a person reads, in the product, on the site, in the docs and in any
+description, reads as Apple would write it: neutral, professional, concise.
+
+- Speak to the reader and name things by their names: "Hold the key and
+  speak", not "the app lets you dictate". An app is never the one who acts.
+- No "its" for Hearthscale, the Server or an app: "Quit Hearthscale from the
+  tray icon", not "from its tray icon".
+- No personified lines, filler, hype or AI slop. Read an untouched page first
+  and match it.
