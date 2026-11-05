@@ -4,9 +4,8 @@
 //! the background, where `bash_wait` reads it, writes to its input and
 //! stops it. Under the fence a command runs once, to its end, and writes
 //! the session's read-write roots, the app's own data and what was allowed
-//! in this conversation, reads the session's roots (all but the home root
-//! where the fence does not reach it), and reaches the hosts allowed in
-//! it, and every address while its app is at Full access. A host it meets
+//! in this conversation, reads the session's roots, and reaches the hosts
+//! allowed in it, and every address while its app is at Full access. A host it meets
 //! beyond those is held while the call waits for the command: at
 //! Supervised a card asks, at Auto the reviewer decides, and what is
 //! allowed reaches this command and the later ones of the conversation.

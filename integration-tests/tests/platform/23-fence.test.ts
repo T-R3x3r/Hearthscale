@@ -17,7 +17,15 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
-import { appWith, exchange, ofType, turnsDone, until } from '../../lib/sessions.ts';
+import {
+  appWith,
+  exchange,
+  ofType,
+  shellApp,
+  toolText,
+  turnsDone,
+  until,
+} from '../../lib/sessions.ts';
 import type { Entry, PermissionLevel } from '../../../packages/contract/src/index.ts';
 
 let daemon: Daemon;
@@ -183,38 +191,54 @@ test("with the fence, a command keeps writing its folder while another conversat
   assert.equal(existsSync(join(nobodys, 'b.txt')), false, 'the second run never reached it');
 });
 
-test('with the fence, a command reaches no other run’s folder', async (t) => {
+test('with the fence, a command reaches no other run’s folder, even inside a folder it was given', async (t) => {
   if (!needs(t, true)) return;
-  await level('skip');
-  model.queue(
-    {
-      toolCalls: [
-        {
-          name: 'bash',
-          arguments: {
-            command: 'cd "$HOME"; echo "home=$(pwd -W 2>/dev/null || pwd)"; sleep 20',
-            yield_s: 1,
+  const temp = join(daemon.scratch, 'fence-temp');
+  await mkdir(temp, { recursive: true });
+  const other = await startWithModel({ env: { TEMP: temp, TMP: temp } });
+  try {
+    await shellApp(other.daemon, 'runs');
+    other.model.queue(
+      {
+        toolCalls: [
+          {
+            name: 'bash',
+            arguments: {
+              command: 'cd "$HOME"; echo "home=$(pwd -W 2>/dev/null || pwd)"; sleep 20',
+              yield_s: 1,
+            },
           },
-        },
-      ],
-    },
-    { text: 'It runs.' },
-  );
-  const { id } = await daemon.client.sessions.create({ app: 'fenced' });
-  const started = await exchange(daemon, id, 'Run it in the background.');
-  const home = /home=(.+)/.exec(bashResult(started).text)![1]!.trim();
-  const job = join(home, '.job.json');
-  const before = await readFile(job, 'utf8');
-  const other = await turnsDone(
-    daemon,
-    await start(
-      `cat '${home}/.job.json'; echo changed > '${home}/.job.json'; ls '${home}/..'; echo end`,
-    ),
-  );
-  const { text } = bashResult(other);
-  assert.ok(text.split('\n').includes('end'), text);
-  assert.ok(!text.includes('"command"'), text);
-  assert.equal(await readFile(job, 'utf8'), before, 'the job file stays as the daemon wrote it');
+        ],
+      },
+      { text: 'It runs.' },
+    );
+    const first = await other.daemon.client.sessions.create({ app: 'runs' });
+    const started = await exchange(other.daemon, first.id, 'Run it in the background.');
+    const home = /home=(.+)/.exec(toolText(started))![1]!.trim();
+    const job = join(home, '.job.json');
+    const before = await readFile(job, 'utf8');
+    other.model.queue(
+      {
+        toolCalls: [
+          {
+            name: 'bash',
+            arguments: {
+              command: `cat '${home}/.job.json'; echo changed > '${home}/.job.json'; ls '${home}/..'; echo end`,
+            },
+          },
+        ],
+      },
+      { text: 'Ran it.' },
+    );
+    const second = await other.daemon.client.sessions.create({ app: 'runs' });
+    await other.daemon.client.sessions.attachRoot(second.id, temp, 'read');
+    const text = toolText(await exchange(other.daemon, second.id, 'Read the other run.'));
+    assert.ok(text.split('\n').includes('end'), text);
+    assert.ok(!text.includes('"command"'), text);
+    assert.equal(await readFile(job, 'utf8'), before, 'the job file stays as the daemon wrote it');
+  } finally {
+    await other.daemon.stop();
+  }
 });
 
 test('with the fence, a command at Supervised that reaches outside runs once, and its card follows its end', async (t) => {

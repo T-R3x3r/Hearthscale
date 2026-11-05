@@ -239,9 +239,13 @@ pub struct Fence {
 impl Fence {
     pub fn new(options: FenceOptions) -> Fence {
         let temp_dir = system_temp().join(sandbox::temp_name());
+        // The system's temp folder can lie inside a folder a process is given,
+        // so another run's folder and its credential are closed here.
+        let mut deny_read = options.deny_read.clone();
+        deny_read.push(temp_dir.clone());
         let sandbox = sandbox::Sandbox::new(Floor {
             data_root: options.data_root.clone(),
-            deny_read: options.deny_read.clone(),
+            deny_read,
         });
         Fence {
             proxy: Arc::new(FenceProxy::new(options.daemon_port)),
@@ -265,6 +269,14 @@ impl Fence {
     /// The folder that holds each app's own data.
     pub fn app_data_dir(&self) -> &Path {
         &self.options.app_data_dir
+    }
+
+    /// Whether a path lies in what no fenced process is given unasked.
+    pub fn floored(&self, path: &Path) -> bool {
+        let real = toolkit::paths::real(path);
+        is_inside_any(&real, &self.options.deny_read)
+            || is_inside_any(&real, std::slice::from_ref(&self.options.data_root))
+            || is_inside_any(&real, std::slice::from_ref(&self.temp_dir))
     }
 
     /// An empty working folder, for a process that works in none of its own.

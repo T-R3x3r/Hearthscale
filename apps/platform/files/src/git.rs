@@ -108,20 +108,23 @@ async fn repository_of(cwd: &Path) -> Result<Vec<PathBuf>, String> {
 
 /// One `git` run in `cwd` that reads the index or the contents of files:
 /// inside the fence where it is enforced, given the repository alone and no
-/// host. A Windows container refuses a read-only folder as a current directory,
-/// and `git` enters its work tree, so there the repository is given to write:
-/// `GIT_OPTIONAL_LOCKS` keeps `git` from writing, and a setting of the
-/// repository's that runs a program reaches nothing but that repository.
+/// host. A repository names its own git folders, so one outside it can name any
+/// folder, and each is read at most. A Windows container refuses a read-only
+/// folder as a current directory, and `git` enters its work tree, so there the
+/// top is given to write: `GIT_OPTIONAL_LOCKS` keeps `git` from writing, and a
+/// setting of the repository's that runs a program reaches nothing else.
 async fn git_reading(args: &[&str], cwd: &Path, fence: &Fence) -> Result<Outcome, String> {
     if !fence.enforced() {
         return git(args, cwd).await;
     }
     missing(cwd)?;
-    let repository = repository_of(cwd).await?;
+    let mut repository = repository_of(cwd).await?.into_iter();
+    let top: Vec<PathBuf> = repository.next().into_iter().collect();
+    let beyond = repository.filter(|folder| !fence.floored(folder));
     let (read, write) = if cfg!(windows) {
-        (Vec::new(), repository)
+        (beyond.collect(), top)
     } else {
-        (repository, Vec::new())
+        (top.into_iter().chain(beyond).collect(), Vec::new())
     };
     let line = std::iter::once("git")
         .chain(args.iter().copied())
