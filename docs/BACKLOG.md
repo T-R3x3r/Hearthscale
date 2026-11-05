@@ -26,6 +26,10 @@ repository.
 
 ## Safety
 
+- **The removal of the old sandbox.** The installer takes the sandbox of earlier
+  versions off a computer with the old `srt-win.exe`. `tools/release/old-sandbox.mjs`
+  and `removeOldSandbox` go once no one runs such a version.
+
 - **Commands with no fence.** Where no fence is enforced (Windows before 11
   24H2 with the August 2026 update, Linux without bubblewrap or Landlock), a command
   runs with the person's own access, and Auto refuses what a Supervised card
@@ -74,7 +78,8 @@ repository.
 - **Windows code signing.** Nothing signs the installers, the client package
   or the Server bundle. It needs an Azure Trusted Signing account.
 - **The macOS release.** `release.yml` has no Mac leg, and nothing has run on
-  a Mac.
+  a Mac. Its fence moves to MXC's Seatbelt backend as it ships, and
+  `fence/src/macos.rs` and `seatbelt.rs` go, so every system has one sandbox.
 - **Linux on a real desktop.** It is checked under WSL2 and on server images
   of Ubuntu 24.04 and Debian 13: Vulkan, a desktop session, the memory probe's
   GPU readings and the systemd unit of `hearthd service` are not seen.

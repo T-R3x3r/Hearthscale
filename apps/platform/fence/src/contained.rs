@@ -182,13 +182,24 @@ fn run(job: Job) -> i32 {
     NOT_STARTED
 }
 
-/// Starts the job in the file the one argument names.
+/// Starts the job in the file the first argument names; on Windows on a desktop
+/// of its own, where the second argument says it is on it.
 pub fn main(args: impl Iterator<Item = OsString>) -> i32 {
     let args: Vec<OsString> = args.skip(1).collect();
-    let [path] = args.as_slice() else {
+    let Some(path) = args.first() else {
         eprint!("usage: hearthscale-fence <job file>");
         return NOT_STARTED;
     };
+    #[cfg(windows)]
+    if args
+        .get(1)
+        .is_none_or(|word| word != crate::desktop::ON_DESKTOP)
+    {
+        return crate::desktop::rerun(path).unwrap_or_else(|why| {
+            eprint!("{why}");
+            NOT_STARTED
+        });
+    }
     let job = std::fs::read(path)
         .map_err(|e| e.to_string())
         .and_then(|bytes| serde_json::from_slice(&bytes).map_err(|e| e.to_string()));

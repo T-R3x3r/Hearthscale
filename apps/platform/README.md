@@ -322,6 +322,10 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   which never starts a probe: the JS host's worker does, since the first
   catalogue read can install an app update and start a service host
   before the probe ends.
+- On Windows `hearthscale-fence` starts itself again on a desktop of the
+  command's own, because a container on the person's desktop can read their
+  screen, and a process takes its desktop from its parent's start. A window a
+  fenced program opens shows on that desktop, not to the person.
 - On Linux a fenced process has no network of its own. The first program
   inside the container, `hearthp` started with `fence-inside`, opens the
   process's two proxy ports on the namespace's loopback and passes them to

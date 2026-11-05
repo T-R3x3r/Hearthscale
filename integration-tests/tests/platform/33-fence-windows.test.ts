@@ -3,8 +3,9 @@
  * Its tools run with no shell installed on the computer. Pipes, substitutions
  * and many programs at once start, which the patched runtime is for. A command
  * has a temp folder of its own that ends with it, reaches the programs on the
- * person's path, and runs as the person, and PowerShell 7 on the path opens no
- * drive. A person with no git of their own still reads a repository.
+ * person's path, and runs as the person. It sees no screen and no clipboard, and
+ * PowerShell 7 on the path opens no drive. A person with no git of their own
+ * still reads a repository.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -82,6 +83,24 @@ test('a command runs as the person and reaches the programs on their path', { sk
     `the person's name: ${lines.join('\n')}`,
   );
   assert.ok(lines.includes(process.version), lines.join('\n'));
+});
+
+test('a command sees no screen and no clipboard', { skip }, async () => {
+  const probe = [
+    'Add-Type -AssemblyName System.Drawing, System.Windows.Forms',
+    '$b = New-Object Drawing.Bitmap 200,200',
+    'try { [Drawing.Graphics]::FromImage($b).CopyFromScreen(0,0,0,0,$b.Size); "captured" } catch { "no capture" }',
+    '$c = @{}; for($x=0;$x -lt 200;$x+=9){for($y=0;$y -lt 200;$y+=7){ $c[$b.GetPixel($x,$y).ToArgb()]=1 }}',
+    '"colours " + $c.Count',
+    'try { [Windows.Forms.Clipboard]::SetText("hs"); "wrote the clipboard" } catch { "no clipboard" }',
+  ].join('; ');
+  const encoded = Buffer.from(probe, 'utf16le').toString('base64');
+  const lines = (await run(`powershell.exe -STA -NoProfile -EncodedCommand ${encoded} 2>&1`)).split(
+    '\n',
+  );
+  assert.ok(lines.includes('no capture'), lines.join('\n'));
+  assert.ok(lines.includes('colours 1'), lines.join('\n'));
+  assert.ok(lines.includes('no clipboard'), lines.join('\n'));
 });
 
 test('PowerShell 7 on the path opens no drive', { skip }, async () => {

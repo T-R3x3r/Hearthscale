@@ -1,5 +1,6 @@
 ; The CLI folder, with `hearthscale` and `hearthd`, on the user PATH, the
-; start at sign-in on uninstall, and the uninstaller's first page.
+; start at sign-in on uninstall, the sandbox of earlier versions, and the
+; uninstaller's first page.
 !include "LogicLib.nsh"
 !include "StrFunc.nsh"
 !include "WinMessages.nsh"
@@ -10,6 +11,20 @@
 !else
   ${StrRep}
 !endif
+
+; Earlier versions set up a sandbox of the computer's: one account, its
+; firewall filters, its grants and its helper folder. Its helper asks Windows
+; for administrator rights to take it all back, and a dismissed prompt leaves it
+; for the next install. A computer that never set it up sees nothing.
+!macro removeOldSandbox
+  SetRegView 64
+  ClearErrors
+  EnumRegKey $0 HKLM "SOFTWARE\Hearthscale\Sandbox" 0
+  ${IfNot} ${Errors}
+    ExecWait '"$INSTDIR\resources\hearthp\srt-win.exe" uninstall' $0
+  ${EndIf}
+  SetRegView lastused
+!macroend
 
 ; A shell reads its environment when it starts, so the broadcast is what
 ; makes `hearthscale` and `hearthd` resolve in the next one rather than
@@ -33,6 +48,7 @@
     WriteRegExpandStr HKCU "Environment" "Path" "$1;$INSTDIR\bin"
   ${EndIf}
   !insertmacro broadcastEnvironment
+  !insertmacro removeOldSandbox
 !macroend
 
 !macro customUnInstall
@@ -51,6 +67,7 @@
   ${IfNot} ${isUpdated}
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_ID}"
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "${APP_ID}"
+    !insertmacro removeOldSandbox
   ${EndIf}
 !macroend
 

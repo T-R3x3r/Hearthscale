@@ -80,8 +80,9 @@ function stageSdk(into) {
 }
 
 /** The platform's program and what it reads beside itself: the JS host,
- *  esbuild, the program that starts a container and on Windows the shell
- *  every command runs through, the kit every view loads, and the MCP SDK. */
+ *  esbuild, the program that starts a container, on Windows the shell every
+ *  command runs through and the helper the installer takes the old sandbox off
+ *  with, the kit every view loads, and the MCP SDK. */
 function stagePlatform(into) {
   const release = releaseOf('platform');
   rmSync(into, { recursive: true, force: true });
@@ -89,6 +90,7 @@ function stagePlatform(into) {
   const programs = ['hearthp', 'hearthscale-jshost', 'esbuild'];
   if (process.platform !== 'darwin') programs.push('hearthscale-fence');
   if (process.platform === 'win32') {
+    programs.push('srt-win');
     cpSync(join(release, 'shell'), join(into, 'shell'), { recursive: true });
   }
   for (const program of programs) {

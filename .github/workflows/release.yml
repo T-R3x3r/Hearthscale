@@ -209,6 +209,10 @@ jobs:
         shell: msys2 {0}
         run: bash tools/release/shell/build-runtime.sh build-output/shell-runtime
 
+      - name: The helper that takes the old sandbox off a computer
+        if: runner.os == 'Windows'
+        run: node tools/release/old-sandbox.mjs
+
       - name: The shell
         if: runner.os == 'Windows'
         run: node tools/release/shell.mjs build-output/shell-runtime
@@ -311,7 +315,7 @@ jobs:
               res="build-output/win-unpacked/resources"
               own=(tray.ico tray-sensing.ico inference/hearthd.exe 'inference/Hearthscale Server.exe'
                    ../bin/hearthscale.cmd ../bin/hearthd.cmd hearthp/hearthp.exe hearthp/hearthscale-jshost.exe
-                   hearthp/esbuild.exe hearthp/hearthscale-fence.exe hearthp/shell/usr/bin/bash.exe helper/hearthscale-helper.exe)
+                   hearthp/esbuild.exe hearthp/hearthscale-fence.exe hearthp/srt-win.exe hearthp/shell/usr/bin/bash.exe helper/hearthscale-helper.exe)
               programs=()
               ;;
             Linux)

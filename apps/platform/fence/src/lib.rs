@@ -20,6 +20,8 @@
 //! reached outside the fence.
 
 pub mod contained;
+#[cfg(windows)]
+mod desktop;
 pub mod fetch;
 pub mod hosts;
 #[cfg(target_os = "linux")]
