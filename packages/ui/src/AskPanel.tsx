@@ -211,17 +211,16 @@ function FoldedCall({ ask }: { ask: Ask }) {
   if (!input || (args !== null && Object.keys(args).length === 0)) return null;
   return (
     <>
-      <span className="hs-ask-fold">
-        <Button
-          size="sm"
-          variant="ghost"
-          trailingIcon={<ChevronDownGlyph size={10} />}
-          aria-expanded={open}
-          onClick={() => setOpen((shown) => !shown)}
-        >
-          {open ? 'Hide the input' : 'Show the input'}
-        </Button>
-      </span>
+      <Button
+        className="hs-ask-fold"
+        size="sm"
+        variant="ghost"
+        trailingIcon={<ChevronDownGlyph size={10} />}
+        aria-expanded={open}
+        onClick={() => setOpen((shown) => !shown)}
+      >
+        {open ? 'Hide the input' : 'Show the input'}
+      </Button>
       {open && <CallShown ask={ask} />}
     </>
   );
@@ -450,22 +449,23 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
   }
   const tool = facts.title ?? facts.tool;
   const from = facts.sourceName && facts.sourceName !== appName ? ` from ${facts.sourceName}` : '';
-  if (facts.via?.length) {
+  if (facts.plain && !facts.via?.length) {
     return (
       <>
-        {appName} asked {facts.via.join(' and ')}, which wants to use {tool}
-        {from}.{facts.plain && ` ${facts.plain}`}
+        {facts.plain}
+        {from && ` (${facts.sourceName})`}
       </>
     );
   }
-  return (
+  return facts.via?.length ? (
     <>
-      {facts.plain ?? (
-        <>
-          {appName} wants to use {tool}
-          {from}.
-        </>
-      )}
+      {appName} asked {facts.via.join(' and ')}, which wants to use {tool}
+      {from}.{facts.plain && ` ${facts.plain}`}
+    </>
+  ) : (
+    <>
+      {appName} wants to use {tool}
+      {from}.
     </>
   );
 }
@@ -674,7 +674,7 @@ export function AskPanel({
           </div>
           {data !== undefined ? (
             <pre className="hs-ask-command hs-scroll">{data}</pre>
-          ) : ask.kind === 'tool' && facts.source !== undefined && !facts.label ? (
+          ) : facts.plain ? (
             <FoldedCall ask={ask} />
           ) : (
             ask.kind === 'tool' && <CallShown ask={ask} />

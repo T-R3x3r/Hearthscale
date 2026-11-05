@@ -4,9 +4,8 @@
  * renderer never imports `electron-updater`; it sees `UpdateState` and the
  * `hs:update:*` channels.
  *
- * The check runs at start and every six hours, and the start does not wait
- * for it; the General toggle stops it. A version it finds downloads on a press, or on its own
- * once no turn runs and the machine has been idle for ten minutes while
+ * The check runs at start and every six hours, and the General toggle stops
+ * it. A version it finds downloads on a press, or on its own once no turn runs and the machine has been idle for ten minutes while
  * the automatic check is on. A finished download installs at the person's
  * quit, silently and without starting the app again, or at once through
  * the restart sheet; one a past session left behind installs at the next
@@ -252,7 +251,10 @@ async function pending(): Promise<{ fileName: string; sha512: string } | null> {
     autoUpdater as unknown as {
       getOrCreateDownloadHelper(): Promise<{ cacheDirForPendingUpdate: string }>;
     }
-  ).getOrCreateDownloadHelper();
+  )
+    .getOrCreateDownloadHelper()
+    .catch(() => null);
+  if (!helper) return null;
   const folder = helper.cacheDirForPendingUpdate;
   const info = (await readFile(join(folder, 'update-info.json'), 'utf8')
     .then((text) => JSON.parse(text) as unknown)
@@ -353,7 +355,7 @@ export class Updates {
    */
   async installLeftBehind(): Promise<boolean> {
     if (this.state.status === 'disabled') return false;
-    const left = await pending().catch(() => null);
+    const left = await pending();
     if (!left || left.fileName.split('-').includes(app.getVersion())) return false;
     const found = await Promise.race([
       aim(this.state.channel)

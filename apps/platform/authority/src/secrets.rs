@@ -9,7 +9,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use contract::names::PLATFORM_SERVICE;
 use keyring::Entry;
@@ -18,12 +18,9 @@ use toolkit::ids::random_hex;
 /// The most UTF-16 units one part holds.
 const PART: usize = 1280;
 
-/// How often a delete looks whether the credential went, how long it waits
-/// before it deletes it again, and how long before it says the keychain
-/// keeps it.
-const DELETE_LOOK: Duration = Duration::from_millis(5);
-const DELETE_AGAIN: Duration = Duration::from_millis(200);
-const DELETE_WAIT: Duration = Duration::from_secs(1);
+/// How often a delete looks whether the credential went, and deletes it again.
+const DELETE_LOOK: Duration = Duration::from_millis(50);
+const DELETE_LOOKS: usize = 20;
 
 pub type Result<T> = std::result::Result<T, keyring::Error>;
 
@@ -120,37 +117,30 @@ impl KeychainStore {
         Ok(())
     }
 
-    /// Deletes a secret and answers once the keychain no longer shows it.
-    /// Windows' credential manager does not sequence the work of different
-    /// threads and programs: a deleted credential can show for some
-    /// milliseconds more, and while others use the manager a delete can be
-    /// lost.
+    /// Deletes a secret and answers once the keychain no longer shows it:
+    /// Windows' credential manager can show a deleted credential for some
+    /// milliseconds more, and can lose a delete while others use it.
     pub fn delete(&self, account: &str) -> Result<()> {
         let before = self.head(account)?;
-        self.delete_first(account)?;
+        self.delete_part(account)?;
         if before.as_deref().is_some_and(full) {
             self.drop_parts(account, 1)?;
         }
-        let began = Instant::now();
-        let mut again = DELETE_AGAIN;
-        while self.head(account)?.is_some() {
-            if began.elapsed() >= DELETE_WAIT {
-                return Err(keyring::Error::PlatformFailure(
-                    "the credential stays after its delete".into(),
-                ));
-            }
-            if began.elapsed() >= again {
-                self.delete_first(account)?;
-                again += DELETE_AGAIN;
+        for _ in 0..DELETE_LOOKS {
+            if self.head(account)?.is_none() {
+                return Ok(());
             }
             std::thread::sleep(DELETE_LOOK);
+            self.delete_part(account)?;
         }
-        Ok(())
+        Err(keyring::Error::PlatformFailure(
+            "the credential stays after its delete".into(),
+        ))
     }
 
-    /// Deletes the account's first part; a secret that never existed deletes
-    /// to the same end state.
-    fn delete_first(&self, account: &str) -> Result<()> {
+    /// Deletes one part; a part that never existed deletes to the same end
+    /// state.
+    fn delete_part(&self, account: &str) -> Result<()> {
         match self.entry(account)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(e) => Err(e),
@@ -173,7 +163,7 @@ impl KeychainStore {
                 && n >= from
                 && of == account
             {
-                self.entry(&name)?.delete_credential()?;
+                self.delete_part(&name)?;
             }
         }
         Ok(())
