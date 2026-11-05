@@ -209,7 +209,9 @@ export function logLines(dataRoot: string): string[] {
   for (const offset of [1, 0]) {
     const iso = new Date(Date.now() - offset * 86_400_000).toISOString();
     const file = join(dataRoot, 'logs', iso.slice(0, 7), `${iso.slice(0, 10)}.log`);
-    if (existsSync(file)) lines.push(...readFileSync(file, 'utf8').split('\n').filter(Boolean));
+    if (!existsSync(file)) continue;
+    const text = readFileSync(file, 'utf8');
+    lines.push(...text.slice(0, text.lastIndexOf('\n') + 1).split('\n').filter(Boolean));
   }
   return lines;
 }

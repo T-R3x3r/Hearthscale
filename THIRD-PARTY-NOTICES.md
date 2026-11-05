@@ -8,13 +8,13 @@ full.
 
 ## Programs in this install
 
-| Component                            | Where                                                           | Licence                                 |
-| ------------------------------------ | --------------------------------------------------------------- | --------------------------------------- |
-| Electron (with Chromium and Node.js) | `Hearthscale.exe` and the runtime beside it                     | MIT; Chromium BSD-3-Clause; Node.js MIT |
-| Tauri                                | `Hearthscale Server.exe`, the installer                         | MIT OR Apache-2.0                       |
-| Microsoft's MXC SDK                  | `hearthscale-fence.exe` beside the platform's bundle            | MIT                                     |
+| Component                                      | Where                                                                                                   | Licence                                         |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ----------------------------------------------- |
+| Electron (with Chromium and Node.js)           | `Hearthscale.exe` and the runtime beside it                                                             | MIT; Chromium BSD-3-Clause; Node.js MIT         |
+| Tauri                                          | `Hearthscale Server.exe`, the installer                                                                 | MIT OR Apache-2.0                               |
+| Microsoft's MXC SDK                            | `hearthscale-fence.exe` beside the platform's bundle                                                    | MIT                                             |
 | Git for Windows, its MSYS2 runtime and GNU Awk | `shell` beside the platform's bundle, on Windows; `shell/SOURCES.txt` names where the source of each is | GPL-2.0, LGPL-3.0-or-later and GPL-3.0-or-later |
-| esbuild                              | `esbuild` beside the platform, for `hearthscale pack` and `dev` | MIT                                     |
+| esbuild                                        | `esbuild` beside the platform, for `hearthscale pack` and `dev`                                         | MIT                                             |
 
 ## Programs the Server downloads on first use
 

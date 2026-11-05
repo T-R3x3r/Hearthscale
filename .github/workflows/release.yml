@@ -317,7 +317,7 @@ jobs:
             Linux)
               res="build-output/linux-unpacked/resources"
               own=(tray.png tray@2x.png tray-sensing.png tray-sensing@2x.png)
-              programs=(bin/hearthscale bin/hearthd hearthp/hearthp hearthp/hearthscale-jshost hearthp/esbuild
+              programs=(bin/hearthscale bin/hearthd hearthp/hearthp hearthp/hearthscale-jshost hearthp/hearthscale-fence hearthp/esbuild
                         inference/hearthd inference/hearthscale-server helper/hearthscale-helper)
               ;;
           esac

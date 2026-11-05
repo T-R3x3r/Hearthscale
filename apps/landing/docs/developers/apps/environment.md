@@ -50,8 +50,8 @@ The command reports missing enforcement and its reason. The app's
 
 Windows uses a Windows container from Microsoft's MXC, which needs Windows 11
 24H2 with the August 2026 update or later. Python's `asyncio` hangs in it until
-a Windows update fixes that. Linux uses bubblewrap, Landlock and seccomp; macOS
-uses `sandbox-exec`. Processes can read system folders. Access to home folders,
+a Windows update fixes that. Linux uses a bubblewrap container from MXC, with
+Landlock and seccomp inside it; macOS uses `sandbox-exec`. Processes can read system folders. Access to home folders,
 temporary folders and other drives is limited to grants.
 
 Without a fence, backends run unfenced. Apps declaring network hosts or

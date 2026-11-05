@@ -16,11 +16,11 @@ use contract::events::FenceTry;
 use indexmap::IndexMap;
 use toolkit::ids::random_hex;
 
-use crate::contained::{Job, NOT_STARTED, PROBE, TOOLS};
+use crate::contained::{self, Job, PROBE, TOOLS};
 use crate::proxy::{FenceProxy, ProxyPass};
 use crate::reach::reach;
 use crate::runs::{CREATE_NO_WINDOW, RunOutcome, find_bash, shell_root};
-use crate::{Floor, Opened, RunPolicy, Wrapped, dirname};
+use crate::{Floor, Opened, RunPolicy, Wrapped};
 
 /// The name of the fence's temp folder, inside the user's own temp.
 pub fn temp_name() -> String {
@@ -52,24 +52,8 @@ pub fn read_keychain(service: &str, keychain: &RunOutcome) -> FenceTry {
     }
 }
 
-/// Why a run's command did not start: the words of `hearthscale-fence`.
-pub fn not_started(outcome: &RunOutcome) -> Option<String> {
-    (outcome.code == Some(NOT_STARTED)).then(|| outcome.stderr.trim().to_string())
-}
-
 fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
-}
-
-/// The program that starts a container, beside this one.
-fn fence_program() -> Result<PathBuf, String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let program = dirname(&exe).join("hearthscale-fence.exe");
-    if program.is_file() {
-        Ok(program)
-    } else {
-        Err(format!("{} is missing", program.display()))
-    }
 }
 
 /// The file a live run holds open in its own folder, shared with no other
@@ -195,7 +179,7 @@ impl Sandbox {
     /// not; a build of Windows before the first with MXC's container says so
     /// here.
     pub async fn open(&self, _proxy: &Arc<FenceProxy>) -> Result<Opened, String> {
-        let program = fence_program()?;
+        let program = contained::program()?;
         find_bash()?;
         let answer = tokio::process::Command::new(&program)
             .arg(PROBE)
@@ -306,7 +290,7 @@ impl Sandbox {
             read,
             write: reach.write,
             denied: reach.hidden,
-            proxy: pass.http.clone(),
+            proxy: Some(pass.http.clone()),
             env: all.into_iter().collect(),
         };
         let file = own.join(".job.json");

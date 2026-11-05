@@ -82,9 +82,9 @@ fence/       the fence: the probe, each fenced command's policy and the
              the relay an app's backend reaches it through, which also
              listens on the loopback ports an app's manifest declares, the
              pinned downloads the platform makes itself, and the sandbox of
-             each system: on Windows Microsoft's MXC, through the
-             `hearthscale-fence` program built beside `hearthp`; on Linux
-             bubblewrap, Landlock and seccomp, with `hearthp` itself as the
+             each system: on Windows and Linux Microsoft's MXC, through the
+             `hearthscale-fence` program built beside `hearthp`, and on
+             Linux Landlock and seccomp too, with `hearthp` itself as the
              first program inside; on macOS sandbox-exec with a profile
              written for each command
 jshost/      the JS host, the daemon's side: the worker process, started
@@ -323,13 +323,17 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   catalogue read can install an app update and start a service host
   before the probe ends.
 - On Linux a fenced process has no network of its own. The first program
-  inside the sandbox, `hearthp` started with `fence-inside`, opens the
+  inside the container, `hearthp` started with `fence-inside`, opens the
   process's two proxy ports on the namespace's loopback and passes them to
   the daemon over a unix socket in a folder of the daemon's own under the
   system's temp folder, before seccomp refuses the process every new unix
-  socket. A blocked write reads "Read-only file system", because the
-  system is bound read-only beneath Landlock; a blocked read reads
-  "Permission denied". The platform needs a Secret Service (GNOME Keyring
+  socket. MXC binds only part of the system of its own accord, so the fence
+  gives it the rest; a folder left out reads "No such file or directory",
+  which raises no card. The folders of people are bound for that reason, and
+  Landlock closes them. A blocked write reads "Read-only file system", because
+  the system is bound read-only beneath Landlock; a blocked read reads
+  "Permission denied". Links such as `/lib64` are real folders in the
+  container, so Landlock's list names them too. The platform needs a Secret Service (GNOME Keyring
   or KWallet) on Linux: WSL has none until `gnome-keyring` is installed
   and running on a session bus (`dbus-run-session`).
 - The macOS profile is written by `fence/src/seatbelt.rs`, which every

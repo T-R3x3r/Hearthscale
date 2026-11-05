@@ -29,7 +29,7 @@ import {
   readFile,
   rename,
   rm,
-  rmdir,
+  unlink,
   symlink,
   writeFile,
 } from 'node:fs/promises';
@@ -1000,7 +1000,7 @@ test('a watch follows no link: a junction that leads out of the folder fires its
   ]);
 
   from = count('inbox', 'inbox');
-  await rmdir(join(granted, 'portal'));
+  await unlink(join(granted, 'portal'));
   assert.deepEqual(changes(await heardAfter(daemon, 'inbox', 'inbox', from, 1)), [
     { root, path: 'portal', change: 'removed' },
   ]);
@@ -1014,7 +1014,11 @@ test('a watch outside the app’s mounts, of a place that is not there or of a t
     await inbox([
       { op: 'watch', name: 'inbox', at: { root: 'folder-00000000', path: '' } },
       { op: 'watch', name: 'inbox', at: { root: 'data', path: '../escape' } },
-      { op: 'watch', name: 'inbox', at: { root: 'data', path: 'C:\\Windows' } },
+      {
+        op: 'watch',
+        name: 'inbox',
+        at: { root: 'data', path: process.platform === 'win32' ? 'C:\\Windows' : '/etc' },
+      },
       { op: 'watch', name: 'inbox', at: { root, path: 'missing' } },
       { op: 'watch', name: 'nope', at: { root, path: '' } },
       { op: 'unwatch', name: 'inbox', at: { root, path: 'missing' } },

@@ -12,7 +12,7 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readFile, rename, rmdir, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rename, symlink, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { startDaemon, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ChatRequest, ScriptedModel } from '../../lib/model.ts';
@@ -827,7 +827,7 @@ test('each read checks that the giver still reaches the file by its real path', 
       'the grant stays while no grant changed',
     );
   } finally {
-    await rmdir(sub);
+    await unlink(sub);
     await rename(moved, sub);
   }
   const again = await daemon.client.views.read(instance, file.resourceUri);
@@ -1012,7 +1012,7 @@ test('a hand-off is refused in words: from a window, of what the giver does not 
       error.message,
     );
   } finally {
-    await rmdir(alias);
+    await unlink(alias);
   }
 
   const { entries } = await runSession(daemon, model, 'giver', 'Open the report in Taker.', [

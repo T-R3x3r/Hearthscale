@@ -981,10 +981,11 @@ test('publish refuses without the GitHub CLI, outside a repository, with changes
   await mkdir(bin, { recursive: true });
   await mkdir(empty, { recursive: true });
   // A stand-in `gh` that answers `--version`; publish never gets further.
-  copyFileSync(process.execPath, join(bin, 'gh.exe'));
+  const exe = process.platform === 'win32' ? '.exe' : '';
+  copyFileSync(process.execPath, join(bin, `gh${exe}`));
   const gitDir = (process.env.PATH ?? '')
     .split(delimiter)
-    .find((d) => d && existsSync(join(d, 'git.exe')));
+    .find((d) => d && existsSync(join(d, `git${exe}`)));
   assert.ok(gitDir, 'git is on the PATH');
   const path = [bin, gitDir].join(delimiter);
   const source = await writeApp(daemon, {
@@ -1011,7 +1012,7 @@ test('publish refuses without the GitHub CLI, outside a repository, with changes
 
   const git = (...args: string[]) =>
     execFileSync(
-      join(gitDir, 'git.exe'),
+      join(gitDir, `git${exe}`),
       ['-c', 'user.name=Test', '-c', 'user.email=t@example.com', ...args],
       {
         cwd: source,

@@ -68,13 +68,17 @@ fn missing(cwd: &Path) -> Result<(), String> {
 /// is missing.
 async fn git(args: &[&str], cwd: &Path) -> Result<Outcome, String> {
     missing(cwd)?;
-    let child = command_in("git", cwd).args(args).spawn().map_err(|e| {
-        if e.kind() == std::io::ErrorKind::NotFound {
-            "git is not on this computer\u{2019}s PATH. Install git to read a repository.".into()
-        } else {
-            e.to_string()
-        }
-    })?;
+    let child = command_in(fence::runs::git_program()?, cwd)
+        .args(args)
+        .spawn()
+        .map_err(|e| {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                "git is not on this computer\u{2019}s PATH. Install git to read a repository."
+                    .into()
+            } else {
+                e.to_string()
+            }
+        })?;
     capture(child).await
 }
 
@@ -103,14 +107,22 @@ async fn repository_of(cwd: &Path) -> Result<Vec<PathBuf>, String> {
 }
 
 /// One `git` run in `cwd` that reads the index or the contents of files:
-/// inside the fence where it is enforced, given a read of the repository
-/// alone and no host.
+/// inside the fence where it is enforced, given the repository alone and no
+/// host. A Windows container refuses a read-only folder as a current directory,
+/// and `git` enters its work tree, so there the repository is given to write:
+/// `GIT_OPTIONAL_LOCKS` keeps `git` from writing, and a setting of the
+/// repository's that runs a program reaches nothing but that repository.
 async fn git_reading(args: &[&str], cwd: &Path, fence: &Fence) -> Result<Outcome, String> {
     if !fence.enforced() {
         return git(args, cwd).await;
     }
     missing(cwd)?;
-    let read = repository_of(cwd).await?;
+    let repository = repository_of(cwd).await?;
+    let (read, write) = if cfg!(windows) {
+        (Vec::new(), repository)
+    } else {
+        (repository, Vec::new())
+    };
     let line = std::iter::once("git")
         .chain(args.iter().copied())
         .map(shell_quote)
@@ -124,6 +136,7 @@ async fn git_reading(args: &[&str], cwd: &Path, fence: &Fence) -> Result<Outcome
                 policy: RunPolicy {
                     folders: Folders {
                         read,
+                        write,
                         ..Folders::default()
                     },
                     hosts: Vec::new(),

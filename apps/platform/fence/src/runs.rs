@@ -31,6 +31,15 @@ pub fn find_bash() -> Result<PathBuf, String> {
     Ok(BASH.get_or_init(|| found).clone())
 }
 
+/// The `git` this program runs itself: on Windows the one in the shell that
+/// ships, which every person has, and elsewhere the computer's.
+pub fn git_program() -> Result<PathBuf, String> {
+    #[cfg(windows)]
+    return Ok(shell_root()?.join("ucrt64").join("bin").join("git.exe"));
+    #[cfg(not(windows))]
+    Ok(PathBuf::from("git"))
+}
+
 /// The shell that ships beside this program, whose runtime and programs are
 /// built to start in a container.
 #[cfg(windows)]

@@ -246,6 +246,11 @@ pub(crate) fn dirname(path: &Path) -> PathBuf {
         .map_or_else(|| path.to_path_buf(), Path::to_path_buf)
 }
 
+/// Why a run's command did not start, in the words of what starts it.
+fn not_started(outcome: &RunOutcome) -> Option<String> {
+    (outcome.code == Some(contained::NOT_STARTED)).then(|| outcome.stderr.trim().to_string())
+}
+
 fn untested() -> SandboxTries {
     SandboxTries {
         keychain: FenceTry::Untested,
@@ -540,8 +545,7 @@ impl Fence {
                 return not_enforced("the fenced probe did not finish");
             }
             (Ok((k, _)), Ok((p, wrote))) => {
-                #[cfg(windows)]
-                if let Some(why) = sandbox::not_started(&k).or_else(|| sandbox::not_started(&p)) {
+                if let Some(why) = not_started(&k).or_else(|| not_started(&p)) {
                     return not_enforced(&why);
                 }
                 if !wrote {

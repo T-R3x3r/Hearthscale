@@ -1,10 +1,11 @@
 // Derived from the Linux sandbox of Anthropic's sandbox-runtime,
 // Copyright 2025 Anthropic, licensed under Apache-2.0; modified for Hearthscale.
 
-//! The fence on Linux. Every fenced process starts in bubblewrap with
-//! namespaces of its own, over a read-only view of the system in which the
-//! data root and the floor's folders are empty and the folders it writes
-//! are bound writable. This program starts first inside: it opens the
+//! The fence on Linux. Every fenced process starts in a container of
+//! Microsoft's MXC, which is bubblewrap with namespaces of its own and no
+//! network, over a read-only view of the system in which the data root and
+//! the floor's folders are empty and the folders it writes are bound
+//! writable. This program starts first inside: it opens the
 //! process's two proxy ports on the namespace's own loopback and hands them
 //! to the daemon, which serves the fence's proxy on them, so the network is
 //! reached only through the proxy. It then keeps the process to the
@@ -32,7 +33,6 @@ use landlock::{
     ABI, Access, AccessFs, Ruleset, RulesetAttr, RulesetCreatedAttr, RulesetStatus,
     path_beneath_rules,
 };
-use ports::Log;
 use rustix::net::{
     RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, SendAncillaryBuffer,
     SendAncillaryMessage, SendFlags, recvmsg, sendmsg,
@@ -44,12 +44,13 @@ use seccompiler::{
 use tokio::io::{AsyncWriteExt, Interest};
 use toolkit::ids::random_hex;
 
+use crate::contained::{self, Job};
 pub use crate::posix::temp_name;
 use crate::posix::{self, KEEPS};
 use crate::proxy::{FenceProxy, ProxyPass};
-use crate::reach::{Reach, reach};
-use crate::runs::{RunOutcome, find_bash};
-use crate::{Floor, Opened, RunPolicy, Wrapped};
+use crate::reach::reach;
+use crate::runs::{RunOutcome, find_bash, shell_quote};
+use crate::{Floor, Opened, RunPolicy, Wrapped, dirname};
 
 /// The first argument `hearthp` starts with inside the sandbox.
 pub const INSIDE: &str = "fence-inside";
@@ -77,13 +78,10 @@ const RIGHTS: ABI = ABI::V3;
 /// The flag of `landlock_create_ruleset` that asks for the version.
 const LANDLOCK_VERSION: u32 = 1;
 
-/// The exit of this program when it could not start the command.
-const NOT_STARTED: u8 = 125;
-
-/// What the fence found when it opened: bubblewrap, this program, and the
-/// socket the processes hand their listeners over on.
+/// What the fence found when it opened: the program that starts a container,
+/// this program, and the socket the processes hand their listeners over on.
 struct Found {
-    bwrap: PathBuf,
+    fence: PathBuf,
     program: PathBuf,
     handover: PathBuf,
 }
@@ -143,61 +141,51 @@ fn system_folders() -> Vec<PathBuf> {
     out
 }
 
-/// How bubblewrap lays one path out over the read-only system.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Layout {
-    Write,
-    Read,
-    Hide,
-}
+/// What the container makes real folders of, where the system may hold links.
+const CONTAINER_FOLDERS: [&str; 6] = ["/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32"];
 
-/// The bubblewrap arguments that lay out what a process sees: the folders
-/// it writes bound writable, what is hidden made empty and closed to it,
-/// and a folder given inside a hidden one bound again. A shallower path is
-/// laid out first, and at the same path the hiding comes last.
-fn layout(reach: &Reach) -> Vec<String> {
-    let mut paths: Vec<(&Path, Layout)> = reach
-        .write
-        .iter()
-        .map(|p| (p.as_path(), Layout::Write))
-        .chain(
-            reach
-                .read
+/// The rest of what the container binds of its own accord. `/run` is here, and
+/// only the resolver's folders of it are bound: a command reaches no socket of
+/// the system's services.
+const CONTAINER_BINDS: [&str; 11] = [
+    "/proc",
+    "/dev",
+    "/etc",
+    "/run",
+    "/usr/bin",
+    "/usr/sbin",
+    "/usr/lib",
+    "/usr/lib32",
+    "/usr/lib64",
+    "/usr/libexec",
+    "/usr/share",
+];
+
+/// The folders of the system the container does not bind of its own accord.
+/// The folders of people are among them, closed by Landlock: a command that
+/// reaches into one is refused rather than told it does not exist, and the
+/// refusal is what raises a card. A container binds only what this user reads.
+fn beyond_the_container() -> Vec<PathBuf> {
+    let usr = std::fs::read_dir("/usr")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.file_type().is_ok_and(|t| !t.is_symlink()))
+        .map(|entry| entry.path());
+    let people = PEOPLE.iter().map(PathBuf::from).filter(|p| p.is_dir());
+    system_folders()
+        .into_iter()
+        .filter(|path| path != Path::new("/usr"))
+        .chain(usr)
+        .chain(people)
+        .filter(|path| {
+            !CONTAINER_FOLDERS
                 .iter()
-                .filter(|p| reach.hidden.iter().any(|h| p.starts_with(h) && *p != h))
-                .map(|p| (p.as_path(), Layout::Read)),
-        )
-        .chain(reach.hidden.iter().map(|p| (p.as_path(), Layout::Hide)))
-        .collect();
-    paths.sort_by_key(|(path, how)| (path.components().count(), *how));
-    let text = |p: &Path| p.to_string_lossy().into_owned();
-    let mut args = Vec::new();
-    let mut closed = Vec::new();
-    for (path, how) in paths {
-        match how {
-            Layout::Write => args.extend(["--bind".into(), text(path), text(path)]),
-            Layout::Read => args.extend(["--ro-bind".into(), text(path), text(path)]),
-            Layout::Hide if path.is_dir() => {
-                let given_inside = reach
-                    .write
-                    .iter()
-                    .chain(&reach.read)
-                    .any(|p| p.starts_with(path) && p != path);
-                args.extend([
-                    "--perms".into(),
-                    if given_inside { "0111" } else { "0000" }.into(),
-                    "--tmpfs".into(),
-                    text(path),
-                ]);
-                closed.push(text(path));
-            }
-            Layout::Hide => args.extend(["--ro-bind".into(), "/dev/null".into(), text(path)]),
-        }
-    }
-    for path in closed {
-        args.extend(["--remount-ro".into(), path]);
-    }
-    args
+                .chain(&CONTAINER_BINDS)
+                .any(|own| path.starts_with(own))
+                && rustix::fs::access(path, rustix::fs::Access::READ_OK).is_ok()
+        })
+        .collect()
 }
 
 impl Sandbox {
@@ -208,12 +196,13 @@ impl Sandbox {
         }
     }
 
-    /// Finds bubblewrap and Landlock, and opens the socket the processes
-    /// hand their listeners over on, in a folder of this daemon's own
-    /// outside every folder a process writes.
+    /// Finds what starts a container and Landlock, and opens the socket the
+    /// processes hand their listeners over on, in a folder of this daemon's
+    /// own outside every folder a process writes.
     pub async fn open(&self, proxy: &Arc<FenceProxy>) -> Result<Opened, String> {
         posix::hold_temp(&self.floor.temp_dir)?;
-        let bwrap = on_path("bwrap").ok_or("bubblewrap (bwrap) is not installed")?;
+        on_path("bwrap").ok_or("bubblewrap (bwrap) is not installed")?;
+        let fence = contained::program()?;
         if landlock_version() < 1 {
             return Err(
                 "this kernel does not run Landlock, which keeps a fenced command to its folders"
@@ -231,13 +220,13 @@ impl Sandbox {
             .map_err(|e| format!("{}: {e}", handover.display()))?;
         tokio::spawn(take_handovers(listener, proxy.clone(), folder));
         let _ = self.found.set(Found {
-            bwrap,
+            fence,
             program,
             handover,
         });
         Ok(Opened {
             ports: vec![0, 0],
-            enforced_through: "bubblewrap, Landlock and seccomp",
+            enforced_through: "a bubblewrap container, Landlock and seccomp",
             keeps: KEEPS,
         })
     }
@@ -254,8 +243,8 @@ impl Sandbox {
         let found = self.found.get().ok_or("the sandbox is not open")?;
         let own = posix::run_folder(&self.floor.temp_dir)?;
         let mut reach = reach(&self.floor, policy);
-        // Bubblewrap binds only what exists, so a new path the process may
-        // make is made here as an empty file and given alone.
+        // A container is given only what exists, so a new path the process
+        // may make is made here as an empty file and given alone.
         let made: Vec<PathBuf> = reach
             .create
             .drain(..)
@@ -270,28 +259,7 @@ impl Sandbox {
         reach.write.extend(made);
         let text = |p: &Path| p.to_string_lossy().into_owned();
         let ports = pass.ports();
-        let mut argv: Vec<String> = [
-            text(&found.bwrap).as_str(),
-            "--new-session",
-            "--die-with-parent",
-            "--unshare-all",
-            "--unshare-user",
-            "--cap-drop",
-            "ALL",
-            "--ro-bind",
-            "/",
-            "/",
-            "--dev",
-            "/dev",
-            "--proc",
-            "/proc",
-        ]
-        .into_iter()
-        .map(String::from)
-        .collect();
-        argv.extend(layout(&reach));
-        argv.extend([
-            "--".into(),
+        let mut argv: Vec<String> = vec![
             text(&found.program),
             INSIDE.into(),
             "--handover".into(),
@@ -302,9 +270,12 @@ impl Sandbox {
             ports.http.to_string(),
             "--socks".into(),
             ports.socks.to_string(),
-        ]);
-        for path in system_folders().iter().chain(&reach.read) {
-            argv.extend(["--read".into(), text(path)]);
+        ];
+        let system = system_folders()
+            .into_iter()
+            .chain(CONTAINER_FOLDERS.map(PathBuf::from));
+        for path in system.chain(reach.read.iter().cloned()) {
+            argv.extend(["--read".into(), text(&path)]);
         }
         for path in reach
             .write
@@ -320,9 +291,37 @@ impl Sandbox {
             "-c".into(),
             command.into(),
         ]);
+        let environment = posix::environment(&own, pass, env);
+        let mut read = beyond_the_container();
+        read.extend(reach.read);
+        read.push(dirname(&found.program));
+        read.push(dirname(&found.handover));
+        let job = Job {
+            command: argv
+                .iter()
+                .map(|arg| shell_quote(arg))
+                .collect::<Vec<_>>()
+                .join(" "),
+            read,
+            write: reach.write,
+            denied: reach.hidden,
+            proxy: None,
+            env: environment
+                .iter()
+                .map(|(key, value)| {
+                    (
+                        key.to_string_lossy().into_owned(),
+                        value.to_string_lossy().into_owned(),
+                    )
+                })
+                .collect(),
+        };
+        let file = own.join(".job.json");
+        let bytes = serde_json::to_vec(&job).map_err(|e| e.to_string())?;
+        std::fs::write(&file, bytes).map_err(|e| format!("{}: {e}", file.display()))?;
         Ok(Wrapped {
-            argv,
-            env: posix::environment(&own, pass, env),
+            argv: vec![text(&found.fence), text(&file)],
+            env: environment,
             own: Some(own),
             live: None,
         })
@@ -570,5 +569,5 @@ fn enter(args: impl Iterator<Item = OsString>) -> Result<Infallible, String> {
 pub fn inside(args: impl Iterator<Item = OsString>) -> ExitCode {
     let Err(why) = enter(args);
     eprintln!("the fence did not start the command: {why}");
-    ExitCode::from(NOT_STARTED)
+    ExitCode::from(contained::NOT_STARTED as u8)
 }

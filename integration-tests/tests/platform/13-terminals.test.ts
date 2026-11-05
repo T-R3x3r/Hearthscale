@@ -12,7 +12,7 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, mkdir, stat } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { userInfo } from 'node:os';
 import { startDaemon, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ScriptedModel } from '../../lib/model.ts';
@@ -25,13 +25,43 @@ import { hostView, isRefusal } from '../../lib/workspace.ts';
 import { ClientError, type Client } from '../../../packages/client/src/index.ts';
 import type { Ask, TerminalFrame, TerminalSnapshot } from '../../../packages/contract/src/index.ts';
 
-const SHELL_PATH = join(
-  process.env.SystemRoot ?? 'C:\\Windows',
-  'System32',
-  'WindowsPowerShell',
-  'v1.0',
-  'powershell.exe',
-);
+const POWERSHELL = process.platform === 'win32';
+
+const SHELL_PATH = POWERSHELL
+  ? join(
+      process.env.SystemRoot ?? 'C:\\Windows',
+      'System32',
+      'WindowsPowerShell',
+      'v1.0',
+      'powershell.exe',
+    )
+  : process.env.SHELL!;
+
+const SHELL_NAME = POWERSHELL ? 'PowerShell' : basename(SHELL_PATH);
+
+/** The line end of a file the shell writes. */
+const LINE_END = POWERSHELL ? '\r\n' : '\n';
+
+/** The shell's own process number, as typed. */
+const OWN_PID = POWERSHELL ? '$PID' : '$$';
+
+/** What a fresh shell's prompt holds, for a Bourne shell whatever the person set. */
+const promptOf = (cwd: string) => (POWERSHELL ? `PS ${cwd}>` : '$ ');
+
+/** A line that writes one value into a file. */
+const put = (name: string, value: string) =>
+  POWERSHELL ? `Set-Content -Path ${name} -Value ${value}` : `echo ${value} > ${name}`;
+
+/** A line that prints a text the shell computes. */
+const say = (text: string) => (POWERSHELL ? `Write-Output "${text}"` : `echo "${text}"`);
+
+/** A line that writes the terminal's size into a file, and what it writes. */
+const putSize = (name: string) =>
+  POWERSHELL
+    ? `"$($Host.UI.RawUI.WindowSize.Width)x$($Host.UI.RawUI.WindowSize.Height)" | Set-Content ${name}`
+    : `stty size > ${name}`;
+const sizeLine = (cols: number, rows: number) =>
+  POWERSHELL ? `${cols}x${rows}\r\n` : `${rows} ${cols}\n`;
 
 /** Control sequences a console writes around its text. */
 const ESCAPES =
@@ -70,12 +100,12 @@ async function until<T>(
   }
 }
 
-/** A file a shell wrote with `Set-Content`, once it holds a whole line. */
+/** A file a shell wrote, once it holds a whole line. */
 function fileLine(path: string, ms = 30_000): Promise<string> {
   return until(
     async () => {
       const text = await readFile(path, 'utf8').catch(() => '');
-      return text.endsWith('\r\n') ? text : undefined;
+      return text.endsWith(LINE_END) ? text : undefined;
     },
     `the shell to write ${path}`,
     ms,
@@ -153,13 +183,13 @@ async function openShell(
 ): Promise<{ snapshot: TerminalSnapshot; tail: Tail }> {
   const snapshot = await client.terminals.open({ cols: 80, rows: 24, ...body });
   const tail = await Tail.open(client, body.id);
-  await tail.waitText(`PS ${snapshot.cwd}>`);
+  await tail.waitText(promptOf(snapshot.cwd));
   return { snapshot, tail };
 }
 
 /** The shell's process id, written to a file in its folder. */
 async function shellPid(client: Client, id: string, folder: string, name: string): Promise<number> {
-  await client.terminals.write(id, `Set-Content -Path ${name} -Value $PID\r`);
+  await client.terminals.write(id, `${put(name, OWN_PID)}\r`);
   return Number((await fileLine(join(folder, name))).trim());
 }
 
@@ -215,7 +245,7 @@ describe('a window opens the person’s own shell', () => {
       id: 'w-1',
       app: 'term-app',
       cwd,
-      shell: 'PowerShell',
+      shell: SHELL_NAME,
       status: 'running',
       history: '',
       exitCode: null,
@@ -231,12 +261,12 @@ describe('a window opens the person’s own shell', () => {
       id: 'w-1',
       app: 'term-app',
       cwd,
-      shell: 'PowerShell',
+      shell: SHELL_NAME,
       status: 'running',
       exitCode: null,
     });
     assert.equal(typeof history, 'string');
-    await tail.waitText(`PS ${cwd}>`);
+    await tail.waitText(promptOf(cwd));
   });
 
   test('a typed command runs in the folder, as this account, with the terminal environment', async () => {
@@ -244,18 +274,22 @@ describe('a window opens the person’s own shell', () => {
     const tail = tails[0]!;
     await daemon.client.terminals.write(
       'w-1',
-      'Set-Content -Path pid.txt -Value $PID; $env:TERM | Set-Content term.txt; ' +
-        '$env:COLORTERM | Set-Content color.txt; (Get-Location).Path | Set-Content where.txt; ' +
-        '[Environment]::UserName | Set-Content user.txt; Write-Output "hs-$((6*7))"\r',
+      POWERSHELL
+        ? 'Set-Content -Path pid.txt -Value $PID; $env:TERM | Set-Content term.txt; ' +
+            '$env:COLORTERM | Set-Content color.txt; (Get-Location).Path | Set-Content where.txt; ' +
+            '[Environment]::UserName | Set-Content user.txt\r'
+        : 'echo $$ > pid.txt; echo $TERM > term.txt; echo $COLORTERM > color.txt; ' +
+            'pwd > where.txt; id -un > user.txt\r',
     );
+    await daemon.client.terminals.write('w-1', `${say('hs-$((6*7))')}\r`);
     await tail.waitLine('hs-42');
     assert.ok(
-      plain(tail.output).includes('Write-Output "hs-$((6*7))"'),
+      plain(tail.output).includes(say('hs-$((6*7))')),
       'the typed line is echoed as typed, so the 42 is the shell computing it',
     );
-    assert.equal(await fileLine(join(cwd, 'term.txt')), 'xterm-256color\r\n');
-    assert.equal(await fileLine(join(cwd, 'color.txt')), 'truecolor\r\n');
-    assert.equal(await fileLine(join(cwd, 'where.txt')), `${cwd}\r\n`);
+    assert.equal(await fileLine(join(cwd, 'term.txt')), `xterm-256color${LINE_END}`);
+    assert.equal(await fileLine(join(cwd, 'color.txt')), `truecolor${LINE_END}`);
+    assert.equal(await fileLine(join(cwd, 'where.txt')), `${cwd}${LINE_END}`);
     assert.equal(
       (await fileLine(join(cwd, 'user.txt'))).trim(),
       userInfo().username,
@@ -289,13 +323,12 @@ describe('a window opens the person’s own shell', () => {
     assert.ok(replay.type === 'snapshot' && linesOf(replay.snapshot.history).includes('hs-42'));
     await daemon.client.terminals.write(
       'w-1',
-      'Set-Content -Path pid2.txt -Value $PID; ' +
-        '"$($Host.UI.RawUI.WindowSize.Width)x$($Host.UI.RawUI.WindowSize.Height)" | Set-Content size.txt\r',
+      `${put('pid2.txt', OWN_PID)}; ${putSize('size.txt')}\r`,
     );
     assert.equal(Number((await fileLine(join(cwd, 'pid2.txt'))).trim()), pid, 'no new shell');
-    assert.equal(await fileLine(join(cwd, 'size.txt')), '120x40\r\n');
-    await second.waitText('Set-Content -Path pid2.txt');
-    await tails[0]!.waitText('Set-Content -Path pid2.txt');
+    assert.equal(await fileLine(join(cwd, 'size.txt')), sizeLine(120, 40));
+    await second.waitText('pid2.txt');
+    await tails[0]!.waitText('pid2.txt');
   });
 
   test('resize reaches the shell, and a bad size or an unknown terminal is refused', async () => {
@@ -303,11 +336,8 @@ describe('a window opens the person’s own shell', () => {
     const answer = await daemon.raw('POST', '/terminals/w-1/resize', { cols: 100, rows: 30 });
     assert.equal(answer.status, 200);
     assert.deepEqual(answer.body, { ok: true });
-    await daemon.client.terminals.write(
-      'w-1',
-      '"$($Host.UI.RawUI.WindowSize.Width)x$($Host.UI.RawUI.WindowSize.Height)" | Set-Content size2.txt\r',
-    );
-    assert.equal(await fileLine(join(cwd, 'size2.txt')), '100x30\r\n');
+    await daemon.client.terminals.write('w-1', `${putSize('size2.txt')}\r`);
+    assert.equal(await fileLine(join(cwd, 'size2.txt')), sizeLine(100, 30));
     await refused(
       daemon.client.terminals.resize('w-1', 100, 0),
       400,
@@ -483,7 +513,7 @@ describe('a window opens the person’s own shell', () => {
       await refused(other.client.terminals.write('w-1', 'dir\r'), 409, 'terminal.bound', bound);
       await refused(other.client.terminals.resize('w-1', 50, 10), 409, 'terminal.bound', bound);
       await refused(other.client.terminals.close('w-1'), 409, 'terminal.bound', bound);
-      await daemon.client.terminals.write('w-1', 'Write-Output "still-$((2+3))"\r');
+      await daemon.client.terminals.write('w-1', `${say('still-$((2+3))')}\r`);
       await tails[0]!.waitLine('still-5');
     } finally {
       await holding.close();
@@ -619,7 +649,7 @@ describe('an app view opens a shell at its app level', () => {
     ];
     reading.abort();
     const wrote = await daemon.raw('POST', view.path('/terminals/win-y/write'), {
-      data: 'Set-Content -Path leaked.txt -Value 1\r',
+      data: `${put('leaked.txt', '1')}\r`,
     });
     answers.write = [wrote.status, code(wrote.body)];
     const resized = await daemon.raw('POST', view.path('/terminals/win-y/resize'), {
@@ -637,7 +667,7 @@ describe('an app view opens a shell at its app level', () => {
       resize: [403, 'scope'],
       close: [403, 'scope'],
     });
-    await daemon.client.terminals.write('win-y', 'Write-Output "mine-$((1+1))"\r');
+    await daemon.client.terminals.write('win-y', `${say('mine-$((1+1))')}\r`);
     await tail.waitLine('mine-2');
     await assert.rejects(stat(join(cwd, 'leaked.txt')), 'the view typed nothing into the shell');
   });
@@ -673,7 +703,7 @@ describe('an app view opens a shell at its app level', () => {
     try {
       const left = (await hostView(daemon, 'page-app', other)).client;
       await left.terminals.open({ id: 'p-again', app: 'page-app', cwd, cols: 80, rows: 24 });
-      await left.terminals.write('p-again', 'Set-Content -Path left.txt -Value ');
+      await left.terminals.write('p-again', put('left.txt', ''));
       await other.client.detach(other.id);
     } finally {
       await holding.close();
@@ -682,13 +712,13 @@ describe('an app view opens a shell at its app level', () => {
     await client.terminals.open({ id: 'p-again', app: 'page-app', cwd, cols: 80, rows: 24 });
     const tail = await Tail.open(daemon.client, 'p-again');
     tails.push(tail);
-    await tail.waitText(`PS ${cwd}>`);
-    await client.terminals.write('p-again', 'Set-Content -Path again.txt -Value fresh\r');
-    assert.equal(await fileLine(join(cwd, 'again.txt')), 'fresh\r\n');
+    await tail.waitText(promptOf(cwd));
+    await client.terminals.write('p-again', `${put('again.txt', 'fresh')}\r`);
+    assert.equal(await fileLine(join(cwd, 'again.txt')), `fresh${LINE_END}`);
     const lines = (await authoritySince(daemon, mark)).filter((e) => e.type === 'terminal.line');
     assert.deepEqual(
       lines.map((e) => e.type === 'terminal.line' && [e.terminal, e.line]),
-      [['p-again', 'Set-Content -Path again.txt -Value fresh']],
+      [['p-again', put('again.txt', 'fresh')]],
     );
     await daemon.client.terminals.close('p-again');
     await daemon.client.levels.set('page-app', null);
@@ -751,32 +781,33 @@ describe('an app view opens a shell at its app level', () => {
     const cwd = join(daemon.scratch, 'terminals', 'supervised');
     const tail = await Tail.open(daemon.client, 'p-once');
     tails.push(tail);
-    await tail.waitText(`PS ${cwd}>`);
+    await tail.waitText(promptOf(cwd));
     const mark = await authorityMark(daemon);
 
-    await client.terminals.write('p-once', 'Set-Content -Path typed.txt');
+    const typed = put('typed.txt', 'one');
+    await client.terminals.write('p-once', typed.slice(0, 6));
     await noAsks(daemon);
-    const typing = client.terminals.write('p-once', ' -Value one\r');
+    const typing = client.terminals.write('p-once', `${typed.slice(6)}\r`);
     const lineAsk = await answerAsk(daemon, isTerminalAsk, { allow: true, option: 'once' });
     await typing;
     assert.deepEqual(lineAsk.facts, {
       title: 'Type a line into your shell',
       path: cwd,
-      command: 'Set-Content -Path typed.txt -Value one',
+      command: put('typed.txt', 'one'),
     });
     assert.deepEqual(lineAsk.options, [{ id: 'once', label: 'Run it' }]);
-    assert.equal(await fileLine(join(cwd, 'typed.txt')), 'one\r\n');
+    assert.equal(await fileLine(join(cwd, 'typed.txt')), `one${LINE_END}`);
 
-    const denied = client.terminals.write('p-once', 'Set-Content -Path denied.txt -Value two\r');
+    const denied = client.terminals.write('p-once', `${put('denied.txt', 'two')}\r`);
     await answerAsk(daemon, isTerminalAsk, { allow: false });
     await refused(denied, 403, 'refused', 'The person did not allow this line.');
 
     await client.terminals.write('p-once', '\r');
     await noAsks(daemon);
-    const marker = client.terminals.write('p-once', 'Set-Content -Path marker.txt -Value three\r');
+    const marker = client.terminals.write('p-once', `${put('marker.txt', 'three')}\r`);
     await answerAsk(daemon, isTerminalAsk, { allow: true, option: 'once' });
     await marker;
-    assert.equal(await fileLine(join(cwd, 'marker.txt')), 'three\r\n');
+    assert.equal(await fileLine(join(cwd, 'marker.txt')), `three${LINE_END}`);
     await assert.rejects(stat(join(cwd, 'denied.txt')), 'the refused line never reached the shell');
 
     const lines = (await authoritySince(daemon, mark)).filter((e) => e.type === 'terminal.line');
@@ -784,9 +815,9 @@ describe('an app view opens a shell at its app level', () => {
     assert.deepEqual(
       lines.map((e) => e.type === 'terminal.line' && [e.app, e.terminal, e.line, e.allowed, e.by]),
       [
-        ['page-app', 'p-once', 'Set-Content -Path typed.txt -Value one', true, by],
-        ['page-app', 'p-once', 'Set-Content -Path denied.txt -Value two', false, by],
-        ['page-app', 'p-once', 'Set-Content -Path marker.txt -Value three', true, by],
+        ['page-app', 'p-once', put('typed.txt', 'one'), true, by],
+        ['page-app', 'p-once', put('denied.txt', 'two'), false, by],
+        ['page-app', 'p-once', put('marker.txt', 'three'), true, by],
       ],
     );
   });
@@ -891,7 +922,7 @@ describe('an app view opens a shell at its app level', () => {
     const cwd = join(daemon.scratch, 'terminals', 'auto');
     const tail = await Tail.open(daemon.client, 'p-auto');
     tails.push(tail);
-    await tail.waitText(`PS ${cwd}>`);
+    await tail.waitText(promptOf(cwd));
     const mark = await authorityMark(daemon);
 
     const before = verdicts(model).length;
@@ -899,16 +930,16 @@ describe('an app view opens a shell at its app level', () => {
     assert.equal(verdicts(model).length, before, 'the judge passes pwd with no review');
     await tail.waitLine(cwd);
 
-    await client.terminals.write('p-auto', 'Set-Content -Path auto.txt -Value 3\r');
+    await client.terminals.write('p-auto', `${put('auto.txt', '3')}\r`);
     assert.equal(verdicts(model).length, before + 1);
     const review = reviewText(model, before);
     assert.ok(
       review.includes(
-        `<data>\nShell command typed into the person's own shell in ${cwd}:\nSet-Content -Path auto.txt -Value 3\n</data>`,
+        `<data>\nShell command typed into the person's own shell in ${cwd}:\n${put('auto.txt', '3')}\n</data>`,
       ),
       review,
     );
-    assert.equal(await fileLine(join(cwd, 'auto.txt')), '3\r\n');
+    assert.equal(await fileLine(join(cwd, 'auto.txt')), `3${LINE_END}`);
 
     model.respond((r) =>
       r.response_format?.json_schema?.name === 'verdict'
@@ -923,7 +954,7 @@ describe('an app view opens a shell at its app level', () => {
     );
     try {
       await refused(
-        client.terminals.write('p-auto', 'Set-Content -Path refused.txt -Value 4\r'),
+        client.terminals.write('p-auto', `${put('refused.txt', '4')}\r`),
         403,
         'refused',
         'refused by the review: It writes a file nobody asked for.',
@@ -937,7 +968,7 @@ describe('an app view opens a shell at its app level', () => {
     );
     try {
       await refused(
-        client.terminals.write('p-auto', 'Set-Content -Path unreviewed.txt -Value 5\r'),
+        client.terminals.write('p-auto', `${put('unreviewed.txt', '5')}\r`),
         403,
         'refused',
         'refused: Auto could not check this, because the model that checks it gave no answer ' +
@@ -948,8 +979,8 @@ describe('an app view opens a shell at its app level', () => {
       model.respond(null);
     }
 
-    await client.terminals.write('p-auto', 'Set-Content -Path after.txt -Value 6\r');
-    assert.equal(await fileLine(join(cwd, 'after.txt')), '6\r\n');
+    await client.terminals.write('p-auto', `${put('after.txt', '6')}\r`);
+    assert.equal(await fileLine(join(cwd, 'after.txt')), `6${LINE_END}`);
     await assert.rejects(stat(join(cwd, 'refused.txt')));
     await assert.rejects(stat(join(cwd, 'unreviewed.txt')));
 
@@ -958,10 +989,10 @@ describe('an app view opens a shell at its app level', () => {
       lines.map((e) => e.type === 'terminal.line' && [e.line, e.allowed]),
       [
         ['pwd', true],
-        ['Set-Content -Path auto.txt -Value 3', true],
-        ['Set-Content -Path refused.txt -Value 4', false],
-        ['Set-Content -Path unreviewed.txt -Value 5', false],
-        ['Set-Content -Path after.txt -Value 6', true],
+        [put('auto.txt', '3'), true],
+        [put('refused.txt', '4'), false],
+        [put('unreviewed.txt', '5'), false],
+        [put('after.txt', '6'), true],
       ],
     );
     await daemon.client.terminals.close('p-auto');
@@ -984,15 +1015,15 @@ describe('an app view opens a shell at its app level', () => {
       assert.equal(snapshot.status, 'running');
       const tail = await Tail.open(daemon.client, `p-${level}`);
       tails.push(tail);
-      await tail.waitText(`PS ${cwd}>`);
-      await client.terminals.write(`p-${level}`, `Set-Content -Path ${level}.txt -Value free\r`);
-      assert.equal(await fileLine(join(cwd, `${level}.txt`)), 'free\r\n');
+      await tail.waitText(promptOf(cwd));
+      await client.terminals.write(`p-${level}`, `${put(`${level}.txt`, 'free')}\r`);
+      assert.equal(await fileLine(join(cwd, `${level}.txt`)), `free${LINE_END}`);
       await noAsks(daemon);
       assert.equal(verdicts(model).length, before, 'no review');
       const lines = (await authoritySince(daemon, mark)).filter((e) => e.type === 'terminal.line');
       assert.deepEqual(
         lines.map((e) => e.type === 'terminal.line' && [e.app, e.terminal, e.line, e.allowed]),
-        [['page-app', `p-${level}`, `Set-Content -Path ${level}.txt -Value free`, true]],
+        [['page-app', `p-${level}`, put(`${level}.txt`, 'free'), true]],
       );
       await daemon.client.terminals.close(`p-${level}`);
     });
@@ -1024,21 +1055,14 @@ describe('an app view opens a shell at its app level', () => {
     assert.equal(snapshot.status, 'running');
     const tail = await Tail.open(daemon.client, 'n-1');
     tails.push(tail);
-    await tail.waitText(`PS ${cwd}>`);
-    await client.terminals.write('n-1', 'Set-Content -Path granted.txt -Value yes\r');
-    assert.equal(await fileLine(join(cwd, 'granted.txt')), 'yes\r\n');
+    await tail.waitText(promptOf(cwd));
+    await client.terminals.write('n-1', `${put('granted.txt', 'yes')}\r`);
+    assert.equal(await fileLine(join(cwd, 'granted.txt')), `yes${LINE_END}`);
     await noAsks(daemon);
     const lines = (await authoritySince(daemon, mark)).filter((e) => e.type === 'terminal.line');
     assert.deepEqual(
       lines.map((e) => e.type === 'terminal.line' && [e.app, e.line, e.allowed, e.by]),
-      [
-        [
-          'page-only',
-          'Set-Content -Path granted.txt -Value yes',
-          true,
-          { kind: 'app', id: 'page-only' },
-        ],
-      ],
+      [['page-only', put('granted.txt', 'yes'), true, { kind: 'app', id: 'page-only' }]],
     );
     const elsewhere = await folder(daemon, 'no-agent-elsewhere');
     await refused(
@@ -1073,11 +1097,21 @@ describe('an app view opens a shell at its app level', () => {
     const windowPid = await shellPid(daemon.client, 'g-w', cwd, 'window-pid.txt');
     const kept = await openShell(daemon.client, { id: 'g-other', app: 'window-app', cwd });
     let ended = false;
+    let attached!: () => void;
+    const streaming = new Promise<void>((resolve) => {
+      attached = resolve;
+    });
     const reading = (async () => {
-      for await (const frame of daemon.client.terminals.stream('g-w', new AbortController().signal))
+      for await (const frame of daemon.client.terminals.stream(
+        'g-w',
+        new AbortController().signal,
+      )) {
         void frame;
+        attached();
+      }
       ended = true;
     })();
+    await streaming;
     await daemon.client.apps.remove('gone-app');
     await gone(pagePid);
     await gone(windowPid);

@@ -1,15 +1,15 @@
 //! One command in a container of Microsoft's MXC, as `hearthscale-fence`
 //! starts it: the daemon writes the command's policy to a file of the run's
 //! own folder, which names everything the container reaches. A killed
-//! program ends its container, whose job closes with it.
+//! program ends its container, which dies with it.
 
 use std::ffi::OsString;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 use std::sync::atomic::{AtomicBool, Ordering};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
@@ -19,10 +19,24 @@ use serde::{Deserialize, Serialize};
 pub const NOT_STARTED: i32 = 125;
 
 /// The verb that answers whether this computer runs a container.
+#[cfg(windows)]
 pub const PROBE: &str = "probe";
 
 /// The verb that lists the folders of the programs on the daemon's path.
+#[cfg(windows)]
 pub const TOOLS: &str = "tools";
+
+/// The program that starts a container, beside this one.
+pub(crate) fn program() -> Result<PathBuf, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let program =
+        crate::dirname(&exe).join(format!("hearthscale-fence{}", std::env::consts::EXE_SUFFIX));
+    if program.is_file() {
+        Ok(program)
+    } else {
+        Err(format!("{} is missing", program.display()))
+    }
+}
 
 /// One command as the container starts it.
 #[derive(Serialize, Deserialize)]
@@ -32,28 +46,29 @@ pub struct Job {
     pub write: Vec<PathBuf>,
     pub denied: Vec<PathBuf>,
     /// The fence's proxy with the command's credential, the one address it
-    /// reaches.
-    pub proxy: String,
+    /// reaches; none for a container with no network, whose command serves
+    /// the proxy on its own loopback.
+    pub proxy: Option<String>,
     pub env: Vec<(String, String)>,
 }
 
 /// The exit code of a program whose libraries did not start, so none of its
 /// code ran. The MSYS runtime's start fails so about once in 150 in a
 /// container, and the runtime itself starts a child again for it.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 const NEVER_RAN: u32 = 0xC000_0142;
 
 /// How many times a command that never ran is started.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 const STARTS: u32 = 3;
 
 /// The most input kept for a later start; past it a command is not started
 /// again.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 const KEPT_INPUT: usize = 1024 * 1024;
 
 /// Copies one stream until it ends, as it arrives, and marks that some came.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn pump(mut from: impl Read, mut to: impl Write, came: &AtomicBool) {
     let mut chunk = [0u8; 8192];
     while let Ok(read) = from.read(&mut chunk) {
@@ -68,7 +83,7 @@ fn pump(mut from: impl Read, mut to: impl Write, came: &AtomicBool) {
 }
 
 /// This program's input, which outlives a start of the command.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 #[derive(Default)]
 struct Input {
     to: Option<Box<dyn Write + Send>>,
@@ -76,7 +91,7 @@ struct Input {
     ended: bool,
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 impl Input {
     /// Gives a new start all that was read so far, and what is read next.
     fn hand_to(&mut self, mut to: Box<dyn Write + Send>) {
@@ -93,7 +108,7 @@ impl Input {
 }
 
 /// Reads this program's input until it ends, for the start that runs now.
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn feed(input: &Mutex<Input>) {
     let mut chunk = [0u8; 8192];
     let mut stdin = std::io::stdin();
@@ -159,7 +174,7 @@ fn tools() -> i32 {
     0
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux"))]
 fn run(job: Job) -> i32 {
     use mxc_sdk::v1::policy::{
         FilesystemPolicy, NetworkAction, NetworkEgressPolicy, NetworkIngressPolicy, NetworkPolicy,
@@ -180,18 +195,23 @@ fn run(job: Job) -> i32 {
         denied_paths: text(job.denied),
         ..Default::default()
     });
-    // Windows' proxy mode opens the loopback to the proxy alone.
+    // With a proxy, the open loopback is the proxy alone.
+    let open = if job.proxy.is_some() {
+        NetworkAction::Allow
+    } else {
+        NetworkAction::Deny
+    };
     request.network = Some(NetworkPolicy {
         egress: Some(NetworkEgressPolicy {
             default: Some(NetworkAction::Deny),
             ..Default::default()
         }),
         ingress: Some(NetworkIngressPolicy {
-            default: Some(NetworkAction::Allow),
-            host_loopback: Some(NetworkAction::Allow),
+            default: Some(open),
+            host_loopback: Some(open),
         }),
-        runtime_config: Some(NetworkRuntimeConfig {
-            network_proxy: Some(job.proxy),
+        runtime_config: job.proxy.map(|proxy| NetworkRuntimeConfig {
+            network_proxy: Some(proxy),
         }),
     });
     // With the desktop closed, every program that loads the user interface's
@@ -249,20 +269,10 @@ fn run(job: Job) -> i32 {
     }
 }
 
-#[cfg(not(windows))]
-fn probe() -> i32 {
-    eprint!("hearthscale-fence runs on Windows");
-    NOT_STARTED
-}
-
-#[cfg(not(windows))]
-fn tools() -> i32 {
-    probe()
-}
-
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
 fn run(_job: Job) -> i32 {
-    probe()
+    eprint!("hearthscale-fence does not run on macOS");
+    NOT_STARTED
 }
 
 fn job_at(path: &Path) -> Result<Job, String> {
@@ -270,17 +280,19 @@ fn job_at(path: &Path) -> Result<Job, String> {
     serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// What the program does: `probe`, `tools`, or the job in the file its one
-/// argument names.
+/// What the program does: on Windows `probe` or `tools`, or the job in the
+/// file its one argument names.
 pub fn main(args: impl Iterator<Item = OsString>) -> i32 {
     let args: Vec<OsString> = args.skip(1).collect();
     let [one] = args.as_slice() else {
         eprint!("usage: hearthscale-fence <probe | tools | job file>");
         return NOT_STARTED;
     };
+    #[cfg(windows)]
     if one == PROBE {
         return probe();
     }
+    #[cfg(windows)]
     if one == TOOLS {
         return tools();
     }

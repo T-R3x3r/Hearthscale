@@ -40,7 +40,6 @@ On Linux the fence needs bubblewrap, a kernel with Landlock and systemd's
 has none: install `gnome-keyring`, then run the tests as a user other than
 root inside `dbus-run-session`, after
 `printf <password> | gnome-keyring-daemon --unlock --components=secrets`.
-The publish test of `16-cli` stands in a Windows `gh.exe` and fails there.
 
 Quit the Hearthscale Server before a run: the tests expect nothing on
 `127.0.0.1:7283`, and every test fails at the start of its daemon while
