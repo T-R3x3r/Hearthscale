@@ -74,7 +74,7 @@ For image models, **Generation** sets size, steps, guidance, seed, sampler and s
 
 ## Audio settings {#audio}
 
-For a transcription model, set a language, or leave the field empty to detect it. A transcription model can also translate into English. English-only Whisper files, named `.en`, support neither setting, and a NeMo-Speech.cpp model does not translate. For a speech model, set a speaker number and a speed.
+For a transcription model, set a language, or leave the field empty to detect it. A transcription model can also translate into English. English-only Whisper files, named `.en`, support neither setting, and a NeMo-Speech.cpp or transcribe.cpp model does not translate. For a speech model, set a speaker number and a speed.
 
 ## Music settings {#music}
 

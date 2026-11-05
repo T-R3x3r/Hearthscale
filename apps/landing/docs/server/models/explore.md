@@ -57,7 +57,7 @@ Server offers only files it can run. An original repository may hold weights in 
 | Draft weights            | EAGLE3, DFlash, DSpark or MTP GGUF weights                                                                         |
 | LoRA adapters            | GGUF LoRA adapters of a language model, whose file name says LoRA, and safetensors LoRA adapters of an image model |
 | Image generation         | GGUF or safetensors files of a model family stable-diffusion.cpp draws pictures with                               |
-| Transcription            | Whisper GGML for whisper.cpp, Whisper ONNX for sherpa-onnx, or NeMo speech GGUF                                    |
+| Transcription            | Whisper GGML for whisper.cpp, Whisper ONNX for sherpa-onnx, NeMo speech GGUF, or speech GGUF for transcribe.cpp    |
 | Speaker diarization      | Sortformer GGUF for NeMo-Speech.cpp                                                                                |
 | Speech synthesis         | Kokoro or VITS voices, and the curated speech packs                                                                |
 | Music generation         | audio.cpp music GGUF, or text-to-audio pipelines the Diffusers runtime lists                                       |

@@ -173,15 +173,27 @@ Server window's Runtime page, and a load of it is refused as
 
 Three shapes (`Shape` in `engines.rs`): a **server** family (llama.cpp) runs
 one router child (`router.rs`) on a loopback port with a per-start key; a
-**resident** family (NeMo-Speech.cpp) runs one child per model, started on
-first need, held in the memory broker and stopped after the keep-alive
-(`resident.rs`); a **job** family (stable-diffusion.cpp, whisper.cpp,
+**resident** family (NeMo-Speech.cpp, transcribe.cpp) runs one child per model,
+started on first need, held in the memory broker and stopped after the
+keep-alive (`resident.rs`); a **job** family (stable-diffusion.cpp, whisper.cpp,
 sherpa-onnx, audio.cpp, the managed-Python Diffusers worker under
 `hearthd/runtimes/`) runs one process per request through `job.rs`. A
 family keeps only what it puts on the command line and reads from the
 output. NeMo-Speech.cpp's resident engine serves transcription only; a
 Sortformer diarization model runs one `nemo-speech diarize` per job on the
 CPU.
+
+transcribe.cpp ships libraries and no program, so its child is the Server
+relaunched: `transcribe-host` as the first argument (`transcribe_host.rs`) loads
+`transcribe.dll` through its C ABI and serves the same routes as
+NeMo-Speech.cpp's engine, so `resident.rs` drives both alike. Each release's
+`contract.json` states the hash of its header, and a build with another hash is
+refused with the reason until the mirrored types follow. Its GGUFs name their
+network in `general.architecture` (`parakeet`, `qwen3_asr`) and carry
+`stt.variant`, by which a local file is recognised; a Hub repository is
+recognised by the pipeline tag `automatic-speech-recognition` on a GGUF whose
+architecture is not `asr`. The file names one runtime when it is downloaded, as
+every file does.
 
 An audio.cpp model is what the spec in its GGUF header says
 (`audiocpp.rs`): `general.architecture = audiocpp`, the family, the tasks
@@ -334,8 +346,10 @@ never what is free at the moment, so it reads the same at every start.
 Where nothing recommends a model, the platform's pick passes over a
 cramped row, and names its words when every row is cramped.
 
-Media jobs run on two lanes (`render.rs`): images and music on the first
-graphics device, speech and transcription on the CPU. A job follows a plan
+Media jobs run on three lanes (`render.rs`): images and music on the first
+graphics device, speech and transcription on the CPU, and the transcriptions of
+a resident engine on their own, so a person's dictation never waits behind
+another app's speaker diarization. A job follows a plan
 too (`memory/media.rs`), which the same broker weighs (`reserve_job`), and
 the catalogue states the same plan for each present media model: for a
 picture of the size its settings ask, a clip of the length they ask, else

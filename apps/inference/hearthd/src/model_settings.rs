@@ -411,7 +411,10 @@ impl ModelSettings {
             {
                 return Err(fail("invalid_config", ENGLISH_ONLY));
             }
-            if model.engine == "nemo-speech" {
+            if matches!(
+                model.engine.as_str(),
+                "nemo-speech" | crate::transcribe_host::ENGINE
+            ) {
                 if self.audio.translate.is_some() {
                     return Err(fail("invalid_config", NO_TRANSLATION));
                 }

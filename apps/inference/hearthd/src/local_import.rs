@@ -109,6 +109,13 @@ fn task(info: &GgufInfo, path: &Path) -> Result<(&'static str, &'static str)> {
         );
         return Ok(("nemo-speech", role));
     }
+    if info.stt {
+        anyhow::ensure!(
+            info.split_count.unwrap_or(1) == 1,
+            "A transcribe.cpp GGUF must be one file"
+        );
+        return Ok((crate::transcribe_host::ENGINE, "transcription"));
+    }
     if let Some(role @ ("draft-eagle3" | "draft-dflash" | "draft-dspark")) = info.draft_type {
         return Ok(("llama.cpp", role));
     }

@@ -62,6 +62,17 @@ const MODELS: {
     kind: 'short-transcription',
     hf: { repo: 'csukuangfj/sherpa-onnx-whisper-tiny.en', file: 'tiny.en-encoder.int8.onnx' },
   },
+  {
+    kind: 'transcribe-job',
+    hf: { repo: 'handy-computer/moonshine-tiny-gguf', file: 'moonshine-tiny-Q8_0.gguf' },
+  },
+  {
+    kind: 'transcribe-live',
+    hf: {
+      repo: 'handy-computer/moonshine-streaming-tiny-gguf',
+      file: 'moonshine-streaming-tiny-Q8_0.gguf',
+    },
+  },
   { kind: 'diarization', catalogue: 'nvidia/sortformer-4spk-v2' },
   { kind: 'separation', catalogue: 'audio-cpp/htdemucs' },
   { kind: 'upscale', catalogue: 'comfy-org/real-esrgan-x4plus' },

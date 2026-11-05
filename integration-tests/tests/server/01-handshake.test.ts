@@ -36,6 +36,8 @@ const JOBS: Record<ModelKind, string[]> = {
   embedding: [],
   transcription: ['transcription'],
   'short-transcription': ['transcription'],
+  'transcribe-job': ['transcription'],
+  'transcribe-live': ['transcription'],
   diarization: ['diarization'],
   separation: ['separation'],
   upscale: ['upscale'],
@@ -53,6 +55,8 @@ const TASKS: Record<ModelKind, string> = {
   embedding: 'feature-extraction',
   transcription: 'automatic-speech-recognition',
   'short-transcription': 'automatic-speech-recognition',
+  'transcribe-job': 'automatic-speech-recognition',
+  'transcribe-live': 'automatic-speech-recognition',
   diarization: 'voice-activity-detection',
   separation: 'audio-to-audio',
   upscale: 'image-to-image',
@@ -65,6 +69,8 @@ const TASKS: Record<ModelKind, string> = {
 /** The role of each cached model's row, where it is not its kind. */
 const ROLES: Partial<Record<ModelKind, string>> = {
   'short-transcription': 'transcription',
+  'transcribe-job': 'transcription',
+  'transcribe-live': 'transcription',
   edit: 'image',
 };
 

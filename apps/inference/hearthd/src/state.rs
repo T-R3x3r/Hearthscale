@@ -947,7 +947,10 @@ impl AppState {
                 unavailable_settings.insert(field.to_owned(), why.to_owned());
             }
         }
-        if model.engine == "nemo-speech" {
+        if matches!(
+            model.engine.as_str(),
+            "nemo-speech" | crate::transcribe_host::ENGINE
+        ) {
             unavailable_settings.insert(
                 "audio.translate".to_owned(),
                 model_settings::NO_TRANSLATION.to_owned(),

@@ -995,6 +995,11 @@ fn engine_of(
         "gguf" if architecture == Some(DIARIZATION_ARCHITECTURE) => {
             Some(("nemo-speech", "gguf", "diarization"))
         }
+        // Every other speech recognition GGUF holds its own network, which
+        // `transcribe.cpp` reads by its header.
+        "gguf" if metadata.hub.pipeline_tag.as_deref() == Some("automatic-speech-recognition") => {
+            Some((crate::transcribe_host::ENGINE, "gguf", "transcription"))
+        }
         "gguf" => gguf_role(&name, &repo, &metadata.hub).map(|role| ("llama.cpp", "gguf", role)),
         "safetensors" | "ckpt"
             if image && !path.contains('/') && !companion_role && weights_file(path) =>
@@ -1345,6 +1350,9 @@ fn gguf_role(name: &str, repo: &str, metadata: &SearchRow) -> Option<&'static st
         .and_then(|gguf| gguf.architecture.as_deref());
     let identified =
         |kind: &str| filename_segment(name, kind) || filename_segment(repo, kind) || tagged(kind);
+    // The Hub names one architecture for a whole repository, so a file with no
+    // word of a drafter in its name may be the model the drafter serves.
+    let drafter = name.is_empty() || name.contains("draft") || name.contains("flash");
     // A repository's name and tags describe all its files, so only the
     // file's own name marks an adapter; a merged LoRA is a whole model.
     if filename_segment(name, "lora") && !filename_segment(name, "merged") {
@@ -1356,7 +1364,7 @@ fn gguf_role(name: &str, repo: &str, metadata: &SearchRow) -> Option<&'static st
     if identified("dspark") {
         return Some("draft-dspark");
     }
-    if architecture == Some("dflash") || identified("dflash") {
+    if (architecture == Some("dflash") && drafter) || identified("dflash") {
         return Some("draft-dflash");
     }
     if identified("mtp") {

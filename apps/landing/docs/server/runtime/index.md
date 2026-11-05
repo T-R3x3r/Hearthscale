@@ -18,6 +18,7 @@ On Windows and Linux x64, Server first installs the Vulkan build of a runtime th
 | **whisper.cpp**          | Whisper transcription, on Windows and Linux                                                       |
 | **sherpa-onnx**          | Whisper ONNX transcription, and Kokoro or VITS voices                                             |
 | **NeMo-Speech.cpp**      | NeMo speech transcription, live for a model that streams, and speaker diarization with Sortformer |
+| **transcribe.cpp**       | Parakeet, Qwen3-ASR, Moonshine and other speech GGUF models, live for a model that streams        |
 | **audio.cpp**            | Music generation and stem separation with audio.cpp GGUF models                                   |
 | **Diffusers**            | Music generation, on Windows or Linux with an NVIDIA graphics card                                |
 

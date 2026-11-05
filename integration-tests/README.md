@@ -91,6 +91,13 @@ is needed because the client's source uses parameter properties.
   that drops every connection, or with a test's stand-in that answers as
   the Server, so the client starts no Server.
 
+- `lib/scratch-window.ts` opens a window of another program with one text box,
+  and presses keys with no mark, as a keyboard or a remapper does.
+  `tests/platform/34-helper-input` and `tests/desktop/22-typing` send real keys
+  to the system through it, and put text on the clipboard for a moment. Keep off
+  the keyboard during those two files: a key pressed meanwhile lands in the box
+  and fails the case.
+
 The tests use the real Windows sandbox, the real keychain and real
 processes; they need no network and no model on the machine. They do not
 touch the data root the desktop client uses day to day.
@@ -111,7 +118,7 @@ It downloads about 10.5 GB into `.cache/server/`: the runtimes this
 computer takes by default, a second build of whisper.cpp for the update
 cases, and Qwen3 0.6B, Qwen3 Embedding 0.6B, Whisper tiny.en for
 whisper.cpp and for sherpa-onnx (which hears a long recording in parts),
-Sortformer, HTDemucs, Real-ESRGAN, the Amy voice, Stable Diffusion 1.5 in 4 bits,
+Moonshine tiny and Moonshine streaming tiny for transcribe.cpp, Sortformer, HTDemucs, Real-ESRGAN, the Amy voice, Stable Diffusion 1.5 in 4 bits,
 FLUX.2 klein 4B in 4 bits with Qwen3 4B and its VAE (5.3 GB, for the
 reference pictures) and Stable Audio 3 Small. A run refuses a cache filled
 for another engine set or catalogue, or one that lacks a model the tests

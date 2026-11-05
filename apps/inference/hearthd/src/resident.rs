@@ -476,7 +476,14 @@ async fn start<'a>(state: &'a SharedState, model: &ModelRecord) -> Result<(Engin
     let name = state.label(model);
     let (needs, build) = needs_of(state, model)?;
     let (reserved, need) = reserve(state, model, &name, &needs).await?;
-    let spawned = spawn(&state.loopback, &binary, &weights, !need.devices.is_empty()).await?;
+    let spawned = spawn(
+        &state.loopback,
+        &model.engine,
+        &binary,
+        &weights,
+        !need.devices.is_empty(),
+    )
+    .await?;
     let (graphics, system) = spawned.process.held();
     tracing::info!(
         "{} started on {build} in {:.1} s, port {}",
@@ -541,6 +548,7 @@ pub const SERVE: crate::engines::Required = crate::engines::Required {
 /// without it.
 async fn spawn(
     http: &reqwest::Client,
+    family: &str,
     binary: &Path,
     weights: &Path,
     on_device: bool,
@@ -549,25 +557,38 @@ async fn spawn(
         .local_addr()?
         .port();
     let key = hex::encode(rand::random::<[u8; 16]>());
-    let mut command = Command::new(binary);
+    let folder = binary.parent().unwrap_or(Path::new("."));
+    let mut command = if family == crate::transcribe_host::ENGINE {
+        let mut host = Command::new(std::env::current_exe()?);
+        host.env(crate::transcribe_host::KEY_VARIABLE, &key)
+            .arg(crate::transcribe_host::COMMAND)
+            .arg("--runtime")
+            .arg(folder)
+            .arg("--model")
+            .arg(weights)
+            .args(["--port", &port.to_string()]);
+        host
+    } else {
+        let mut nemo = Command::new(binary);
+        nemo.env("NEMO_SPEECH_HTTP_API_KEY", &key)
+            .args([
+                "serve",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                &port.to_string(),
+                "--no-ui",
+                "--no-warmup",
+                "--max-upload-mb",
+                &UPLOAD_MIB.to_string(),
+            ])
+            .arg("--asr-model")
+            .arg(weights)
+            .arg("--asr.endpointing.enable=true");
+        nemo
+    };
     crate::supervise::group(&mut command);
-    command
-        .current_dir(binary.parent().unwrap_or(Path::new(".")))
-        .env("NEMO_SPEECH_HTTP_API_KEY", &key)
-        .args([
-            "serve",
-            "--host",
-            "127.0.0.1",
-            "--port",
-            &port.to_string(),
-            "--no-ui",
-            "--no-warmup",
-            "--max-upload-mb",
-            &UPLOAD_MIB.to_string(),
-        ])
-        .arg("--asr-model")
-        .arg(weights)
-        .arg("--asr.endpointing.enable=true");
+    command.current_dir(folder);
     if !on_device {
         command.args(["--device", "cpu"]);
     }
@@ -575,15 +596,16 @@ async fn spawn(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .context("spawning nemo-speech serve")?;
+        .with_context(|| format!("spawning the {family} engine"))?;
     let last_line = Arc::new(Mutex::new(String::new()));
     for stream in [
         Box::new(child.stdout.take().expect("stdout is piped")) as Box<dyn std::io::Read + Send>,
         Box::new(child.stderr.take().expect("stderr is piped")),
     ] {
         let last_line = last_line.clone();
+        let family_name = family.to_owned();
         std::thread::spawn(move || {
-            crate::diagnostics::relay("nemo-speech", stream, |line| {
+            crate::diagnostics::relay(&family_name, stream, |line| {
                 *last_line.lock().unwrap() = line.trim().to_owned();
             })
         });
@@ -598,7 +620,7 @@ async fn spawn(
     while began.elapsed() < START {
         if !process.alive() {
             let line = last_line.lock().unwrap().clone();
-            bail!("nemo-speech stopped during startup: {line}");
+            bail!("{family} stopped during startup: {line}");
         }
         let ready = http
             .get(format!("http://127.0.0.1:{port}/ready"))
@@ -618,7 +640,7 @@ async fn spawn(
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
-    bail!("nemo-speech did not answer within {} s", START.as_secs())
+    bail!("{family} did not answer within {} s", START.as_secs())
 }
 
 /// How strongly the engine favours hint words: the score nemo-speech's

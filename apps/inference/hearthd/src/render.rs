@@ -91,6 +91,9 @@ pub enum Lane {
     Device = 0,
     /// The jobs that run on the CPU.
     Cpu = 1,
+    /// The transcriptions of a resident engine, which holds its own memory
+    /// and so need not wait behind a job of the other lanes.
+    Engine = 2,
 }
 
 #[derive(Clone, Serialize)]
@@ -269,6 +272,7 @@ pub struct Job {
     /// requester alone.
     pub requester: String,
     pub kind: Kind,
+    lane: Lane,
     pub model: String,
     /// The prompt of an image or music job, the text of a speech job, and
     /// the length of a transcription job's audio.
@@ -298,18 +302,20 @@ impl Job {
         priority: Priority,
     ) -> Self {
         let (units, about) = input.size(&prompt);
+        let kind = match &input {
+            Input::Image(_) => Kind::Image,
+            Input::Music { .. } => Kind::Music,
+            Input::Speech { .. } => Kind::Speech,
+            Input::Transcription { .. } => Kind::Transcription,
+            Input::AudioCpp(request) => request.kind,
+            Input::Upscale(_) => Kind::Upscale,
+            Input::Diarization { .. } => Kind::Diarization,
+        };
         Self {
             submitted: 0,
             requester: requester.to_owned(),
-            kind: match &input {
-                Input::Image(_) => Kind::Image,
-                Input::Music { .. } => Kind::Music,
-                Input::Speech { .. } => Kind::Speech,
-                Input::Transcription { .. } => Kind::Transcription,
-                Input::AudioCpp(request) => request.kind,
-                Input::Upscale(_) => Kind::Upscale,
-                Input::Diarization { .. } => Kind::Diarization,
-            },
+            kind,
+            lane: kind.lane(),
             model,
             prompt,
             units,
@@ -322,6 +328,12 @@ impl Job {
             memory: None,
             priority,
         }
+    }
+
+    /// Sends the job to the lane of a resident engine.
+    pub fn on_engine(mut self) -> Self {
+        self.lane = Lane::Engine;
+        self
     }
 }
 
@@ -450,7 +462,9 @@ pub struct Renders {
     pub queue: Mutex<VecDeque<String>>,
     pub gate: Mutex<(Gate, Option<String>)>,
     /// Woken when a job for a lane arrives, by lane.
-    wake: [tokio::sync::Notify; 2],
+    wake: [tokio::sync::Notify; 3],
+    /// Woken when a job ends.
+    ended: tokio::sync::Notify,
     stopping: AtomicBool,
     /// Workers still running.
     workers: std::sync::atomic::AtomicUsize,
@@ -472,7 +486,7 @@ impl Renders {
         job.submitted = self
             .counter
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let lane = job.kind.lane();
+        let lane = job.lane;
         jobs.insert(id.clone(), job);
         self.queue.lock().unwrap().push_back(id.clone());
         self.wake[lane as usize].notify_one();
@@ -663,6 +677,7 @@ impl Renders {
         }
         if ended {
             self.uploads.release(id);
+            self.ended.notify_waiters();
         }
     }
 
@@ -691,6 +706,7 @@ impl Renders {
             };
         }
         self.uploads.release(id);
+        self.ended.notify_waiters();
     }
 }
 
@@ -715,6 +731,10 @@ pub async fn output(state: &SharedState, id: String) -> anyhow::Result<Vec<u8>> 
         id,
     };
     loop {
+        // Waits from before the read, so an end during the read still wakes it.
+        let ended = state.renders.ended.notified();
+        tokio::pin!(ended);
+        ended.as_mut().enable();
         let taken = {
             let mut jobs = state.renders.jobs.lock().unwrap();
             let job = jobs
@@ -737,7 +757,7 @@ pub async fn output(state: &SharedState, id: String) -> anyhow::Result<Vec<u8>> 
         if let Some(file) = taken {
             return Ok(std::fs::read(&file)?);
         }
-        tokio::time::sleep(Duration::from_millis(150)).await;
+        ended.await;
     }
 }
 
@@ -791,7 +811,7 @@ pub async fn worker(state: SharedState, lane: Lane) {
             let of = |priority: Priority| {
                 queue.iter().position(|id| {
                     jobs.get(id)
-                        .is_some_and(|job| job.kind.lane() == lane && job.priority == priority)
+                        .is_some_and(|job| job.lane == lane && job.priority == priority)
                 })
             };
             let at = of(Priority::Interactive).or_else(|| of(Priority::Batch));

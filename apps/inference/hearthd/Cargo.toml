@@ -17,7 +17,7 @@ tauri-winres = "0.3"
 
 [dependencies]
 anyhow = "1"
-axum = { version = "0.8", features = ["multipart"] }
+axum = { version = "0.8", features = ["multipart", "ws"] }
 base64 = "0.22"
 bzip2 = "0.6"
 # The local time a limit of GitHub's reads ends, in its words.
@@ -32,6 +32,7 @@ fs4 = "0.13"
 futures-util = "0.3"
 gethostname = "1.1.0"
 hex = "0.4"
+libloading = "0.8"
 http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1"] }
 hyper-util = { version = "0.1", features = ["tokio", "service", "server"] }

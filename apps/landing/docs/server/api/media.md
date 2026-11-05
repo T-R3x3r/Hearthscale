@@ -13,7 +13,7 @@ The response is a `jobId`, not the image. Poll `GET /control/renders/{jobId}` un
 
 Send a multipart form with `model` and `file` to `POST /v1/audio/transcriptions`. The file must be mono, 16-bit PCM WAV, up to 25 MiB. You can add `language`. The response contains the transcript in `text`.
 
-A NeMo-Speech.cpp model runs in its own engine process, which the Server starts when a request first needs the model and stops after the keep-alive time without use. The first request waits for the start, which takes under a second. The first time a computer runs the model on its graphics card, the first answer takes about 15 seconds longer while the engine prepares the card.
+A NeMo-Speech.cpp or transcribe.cpp model runs in its own engine process, which the Server starts when a request first needs the model and stops after the keep-alive time without use. The first request waits for the start, which takes under a second. The first time a computer runs the model on its graphics card, the first answer takes about 15 seconds longer while the engine prepares the card.
 
 ### Names and terms to expect {#transcription-words}
 
@@ -32,7 +32,7 @@ A word must not be blank or hold a control character. The `words` field of a mod
 3. Send the sound to `POST /v1/audio/transcriptions/streams/{id}/audio` as `{ "pcm": "…" }`: 16 kHz mono 16-bit little-endian PCM in base64, at most 10 seconds in one request.
 4. Send `POST /v1/audio/transcriptions/streams/{id}/end` when the sound ends. `DELETE /v1/audio/transcriptions/streams/{id}` drops the stream at once.
 
-A NeMo-Speech.cpp model whose GGUF sets `asr.encoder.cache_supported`, such as Nemotron 3.5 ASR Streaming, is live: its engine hears the sound as it arrives and, with `pauses`, ends a segment after 600 ms of quiet. For any other model, the Server cuts the sound into segments. A segment starts with 200 ms before the first 20 ms that is louder than -45 dBFS. With `pauses`, it ends after 600 ms of quiet or at 20 seconds. Without `pauses`, it ends when the stream ends, or once it holds the most sound one transcription takes, about 14 minutes. Each segment runs as one interactive transcription. The events are:
+A NeMo-Speech.cpp model whose GGUF sets `asr.encoder.cache_supported`, such as Nemotron 3.5 ASR Streaming, or a transcribe.cpp model whose GGUF sets `stt.capability.streaming`, is live: its engine hears the sound as it arrives and, with `pauses`, ends a segment after 600 ms of quiet. For any other model, the Server cuts the sound into segments. A segment starts with 200 ms before the first 20 ms that is louder than -45 dBFS. With `pauses`, it ends after 600 ms of quiet or at 20 seconds. Without `pauses`, it ends when the stream ends, or once it holds the most sound one transcription takes, about 14 minutes. Each segment runs as one interactive transcription. The events are:
 
 | `type`    | Fields                          | When                                                                                                                    |
 | --------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
@@ -47,7 +47,7 @@ A stream is dropped after 60 seconds with no audio request and no open events re
 
 Send `model` and `input` to `POST /v1/audio/speech`. You can add `voice`, a speaker number as text such as `"0"`, and `speed`, from 0.25 to 4. The response is WAV audio.
 
-Speech, and transcription with whisper.cpp or sherpa-onnx, run on the processor. Speech and transcription jobs run one at a time in the Server's media queue. Closing a request cancels its work.
+Speech, and transcription with whisper.cpp or sherpa-onnx, run on the processor. Speech and transcription jobs run one at a time in the Server's media queue. A NeMo-Speech.cpp or transcribe.cpp model has a queue of its own, so it does not wait behind them. Closing a request cancels its work.
 
 ## Music {#music}
 

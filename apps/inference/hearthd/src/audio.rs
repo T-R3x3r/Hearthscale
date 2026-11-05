@@ -211,7 +211,12 @@ pub async fn submit_speech(
 }
 
 /// The runtimes a transcription model runs on.
-const TRANSCRIBERS: [&str; 3] = ["whisper.cpp", "sherpa-onnx", "nemo-speech"];
+const TRANSCRIBERS: [&str; 4] = [
+    "whisper.cpp",
+    "sherpa-onnx",
+    "nemo-speech",
+    crate::transcribe_host::ENGINE,
+];
 
 /// The input of a transcription job, its language's default the model's
 /// saved language. Weights that transcribe English only take no language,
@@ -404,7 +409,8 @@ pub async fn submit_transcription(
         seconds
     };
     let seconds = seconds.round() as u64;
-    state.renders.submit(Job::new(
+    let on_engine = crate::resident::serves(&state.engines.lock().unwrap(), &model);
+    let job = Job::new(
         requester,
         model.id,
         format!("{}:{:02} of audio", seconds / 60, seconds % 60),
@@ -416,7 +422,10 @@ pub async fn submit_transcription(
             words,
         },
         priority,
-    ))
+    );
+    state
+        .renders
+        .submit(if on_engine { job.on_engine() } else { job })
 }
 
 /// The input of a diarization job on a model nemo-speech diarizes with,

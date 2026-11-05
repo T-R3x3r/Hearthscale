@@ -512,6 +512,9 @@ pub fn binary(spec: &EngineSpec) -> PathBuf {
     if spec.engine == "diffusers" {
         return crate::managed_python::python(&dir(spec));
     }
+    if spec.engine == crate::transcribe_host::ENGINE {
+        return dir(spec).join(crate::transcribe_host::library_file());
+    }
     let stem = match spec.engine.as_str() {
         "llama.cpp" => "llama-server",
         "stable-diffusion.cpp" => "sd-cli",
@@ -1331,6 +1334,9 @@ fn unusable(state: Compat, reason: String) -> Survey {
 pub async fn survey(spec: &EngineSpec) -> Survey {
     if let Err(error) = ensure_host(spec) {
         return unusable(Compat::IncompatiblePlatform, error.to_string());
+    }
+    if spec.engine == crate::transcribe_host::ENGINE {
+        return crate::transcribe_host::survey(spec).await;
     }
     let exe = binary(spec);
     if !exe.exists() {

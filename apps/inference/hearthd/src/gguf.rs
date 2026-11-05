@@ -33,6 +33,8 @@ pub struct GgufInfo {
     /// A speech model's encoder keeps a cache from one stretch of sound to
     /// the next, so the model transcribes sound as it comes.
     pub streams: bool,
+    /// A speech model in `transcribe.cpp`'s layout.
+    pub stt: bool,
     /// A speech model's decoder favours the phrases a request names: an
     /// RNNT head, with the SentencePiece model it reads phrases with.
     pub boosts: bool,
@@ -219,6 +221,7 @@ pub(crate) fn inspect_reader(
     let mut draft_block_size = None;
     let mut sample_from_anchor = None;
     let mut streams = false;
+    let mut stt = false;
     let mut speakers = None;
     let mut rnnt = false;
     let mut phrase_tokenizer = false;
@@ -306,10 +309,12 @@ pub(crate) fn inspect_reader(
                 );
                 sample_from_anchor = Some(value != 0);
             }
-        } else if key == "asr.encoder.cache_supported" {
+        } else if key == "asr.encoder.cache_supported" || key == "stt.capability.streaming" {
             if let Value::Int(value) = value {
                 streams = value != 0;
             }
+        } else if key == "stt.variant" {
+            stt = true;
         } else if key == "sortformer.num_speakers" {
             if let Value::Int(value) = value {
                 speakers = u32::try_from(value).ok();
@@ -389,6 +394,7 @@ pub(crate) fn inspect_reader(
         expert_count,
         pooling_type,
         streams,
+        stt,
         boosts: rnnt && phrase_tokenizer,
         speakers,
         draft_type: None,

@@ -284,7 +284,12 @@ pub fn release_name(spec: &EngineSpec) -> Option<String> {
 pub fn native(engine: &str) -> bool {
     matches!(
         engine,
-        "llama.cpp" | "stable-diffusion.cpp" | "whisper.cpp" | "sherpa-onnx" | "audio.cpp"
+        "llama.cpp"
+            | "stable-diffusion.cpp"
+            | "whisper.cpp"
+            | "sherpa-onnx"
+            | "audio.cpp"
+            | crate::transcribe_host::ENGINE
     )
 }
 
@@ -398,6 +403,21 @@ fn classify(engine: &str, tag: &str, name: &str) -> Option<(&'static str, &'stat
                 return None;
             }
             Some((platform, arch, backend.into()))
+        }
+        crate::transcribe_host::ENGINE => {
+            let tail = name
+                .strip_prefix("transcribe-native-")?
+                .strip_suffix(".tar.gz")?;
+            let (release, tail) = tail.split_once('-')?;
+            if !version(release) {
+                return None;
+            }
+            match tail {
+                "windows-x86_64-cpu-vulkan" => Some(("win32", "x64", "vulkan".into())),
+                "linux-x86_64-cpu-vulkan" => Some(("linux", "x64", "vulkan".into())),
+                "macos-arm64-metal" => Some(("darwin", "arm64", "metal".into())),
+                _ => None,
+            }
         }
         "sherpa-onnx" => {
             let tail = name.strip_prefix("sherpa-onnx-v")?;

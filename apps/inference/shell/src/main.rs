@@ -105,6 +105,9 @@ fn pick_models_folder(window: tauri::Window) -> Option<String> {
 }
 
 fn main() {
+    if std::env::args().nth(1).as_deref() == Some(hearthd::transcribe_host::COMMAND) {
+        std::process::exit(hearthd::transcribe_host::main());
+    }
     if let Err(e) = hearthd::paths::ensure_dirs().and_then(|_| hearthd::log::init(false)) {
         rfd::MessageDialog::new()
             .set_title("Hearthscale Server")

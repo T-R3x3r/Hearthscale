@@ -87,14 +87,17 @@ export const engineSet = (): { engines: EngineRecord[] } =>
   JSON.parse(readFileSync(ENGINE_SET, 'utf8'));
 
 /** The models the cache holds, by the work each is there for: one of each
- *  job kind, `edit`, an image model that reads reference pictures, and
+ *  job kind, `edit`, an image model that reads reference pictures,
  *  `short-transcription`, a transcription model that hears at most 30 s at
- *  once, so the Server hears a longer recording in parts. */
+ *  once, so the Server hears a longer recording in parts, and a model of
+ *  transcribe.cpp that streams and one that does not. */
 const MODEL_KINDS = [
   'chat',
   'embedding',
   'transcription',
   'short-transcription',
+  'transcribe-job',
+  'transcribe-live',
   'diarization',
   'separation',
   'upscale',
@@ -732,7 +735,7 @@ export class Server {
   take = (id: string, index: number) => this.raw('GET', `/control/renders/${id}/outputs/${index}`);
 
   /** Reads an event stream from the moment it answers until `stop`. */
-  async watch(path: '/control/events' | '/local/events'): Promise<Watch> {
+  async watch(path: string): Promise<Watch> {
     const controller = new AbortController();
     const frames: Frame[] = [];
     const res = await fetch(`${BASE}${path}`, {

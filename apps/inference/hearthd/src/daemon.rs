@@ -144,6 +144,10 @@ pub async fn start(package: crate::server_update::Package, headless: bool) -> Re
         state.clone(),
         crate::render::Lane::Cpu,
     ));
+    tokio::spawn(crate::render::worker(
+        state.clone(),
+        crate::render::Lane::Engine,
+    ));
     tokio::spawn(crate::model_identity::refresh_models(state.clone()));
     tokio::spawn(crate::reports::run(state.clone()));
     tokio::spawn(crate::telemetry::run(state.clone()));
