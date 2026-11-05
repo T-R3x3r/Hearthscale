@@ -48,6 +48,23 @@ repository.
   audio.cpp runs only `--help`, so where `vulkan-1.dll` loads but no Vulkan
   device answers, their Vulkan build stays selected and fails at its first
   job instead of giving way to the CPU build.
+- **A dictation behind a batch job.** The transcriptions of a resident engine
+  run one at a time, so a person's job on a model waits behind a long batch job
+  that runs on the same lane.
+- **Streams at once on a NeMo-Speech model.** Two on Nemotron EN give each only
+  the first word and no error, and four across two engines stop one with a
+  `GGML_ASSERT`.
+- **A language an English model cannot hear.** Nemotron EN takes `de` with no
+  refusal and writes wrong text, for `english_only` reads only whisper.cpp.
+- **A spare key held across the secure desktop.** A hotkey of one key the hook
+  keeps from programs hears no key-up there, so it stays down until its next
+  press, or until an app ends what the press began.
+- **Whisper on the graphics card.** whisper.cpp runs on the CPU with no thread
+  count, 15 s for a clip of 3 s on an RTX 3080.
+- **The name of an imported model.** A local GGUF takes `general.name`, so a
+  fine-tuned model can read "Merged".
+- **`models install --yes` with one file.** The command refuses a repository
+  that holds one runnable file and asks for `--file`.
 
 ## Foundations
 
