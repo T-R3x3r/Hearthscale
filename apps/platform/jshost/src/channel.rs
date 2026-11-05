@@ -285,14 +285,13 @@ fn needs(manifest: &Manifest, namespace: Uses) -> Result<(), String> {
 }
 
 /// The priority of the work a backend asks for: interactive inside a tool
-/// call that a person's turn or view started, batch when the backend works
-/// on its own or for another backend.
-fn priority_of(call: Option<&RunningCall>) -> Priority {
+/// call that a person's turn or view started, and shortly after a press of
+/// the app's hotkey, when a person waits for it; batch when the backend
+/// works on its own or for another backend.
+fn priority_of(call: Option<&RunningCall>, pressed: bool) -> Priority {
     match call.map(|call| call.context.origin) {
-        None | Some(Origin::App | Origin::Core) => Priority::Batch,
-        Some(Origin::User | Origin::Steer | Origin::Agent | Origin::View | Origin::Surface) => {
-            Priority::Interactive
-        }
+        None | Some(Origin::App | Origin::Core) if !pressed => Priority::Batch,
+        _ => Priority::Interactive,
     }
 }
 
@@ -1376,11 +1375,16 @@ impl Hosts {
                             .map_err(|_| "\"words\" is a list of strings".to_string())?,
                     ),
                 };
-                let stream = deps
+                let pauses = match params.get("pauses") {
+                    None => true,
+                    Some(Value::Bool(pauses)) => *pauses,
+                    Some(_) => return Err("\"pauses\" is true or false".into()),
+                };
+                let (stream, live) = deps
                     .models
-                    .listen(app, model, language, words, tell)
+                    .listen(app, model, language, words, pauses, tell)
                     .await?;
-                Ok(json!({ "stream": stream }))
+                Ok(json!({ "stream": stream, "live": live }))
             }
             "models.listen.audio" => {
                 needs(manifest, Uses::Models)?;
@@ -1520,7 +1524,7 @@ impl Hosts {
                         app,
                         session: call.and_then(|c| c.context.session.as_deref()),
                         call: call.and_then(|c| c.context.call.as_deref()),
-                        priority: priority_of(call),
+                        priority: priority_of(call, self.pressed_lately(app)),
                     })
                     .map_err(models::JobRefusal::words)?;
                 serde_json::to_value(job).map_err(|e| e.to_string())
@@ -2385,9 +2389,13 @@ impl Hosts {
                 .event("models.delta", json!({ "stream": stream, "delta": delta }));
         };
         let ended = {
-            let completing =
-                deps.models
-                    .complete_on(&card, &request, &cancel, &out, priority_of(call));
+            let completing = deps.models.complete_on(
+                &card,
+                &request,
+                &cancel,
+                &out,
+                priority_of(call, self.pressed_lately(&running.app)),
+            );
             tokio::pin!(completing);
             loop {
                 tokio::select! {

@@ -36,7 +36,7 @@ import type {
 } from '@hearthscale/contract';
 
 /** The protocol this client speaks. */
-const PROTOCOL = 5;
+const PROTOCOL = 6;
 
 /** How long a started helper has to name its protocol. */
 const HELLO_MS = 10_000;
@@ -202,6 +202,32 @@ export class Helper {
   /** Runs a controller's motors, each from 0 to 1, for `ms` milliseconds. */
   async rumble(controller: string, strong: number, weak: number, ms: number): Promise<void> {
     const answer = await this.ask({ request: 'rumble', controller, strong, weak, ms });
+    if ('error' in answer) throw new Error(answer.error);
+  }
+
+  /** Types text into the window `front`, by its handle. A signal that
+   *  aborts ends the typing. */
+  async typeText(text: string, front: number, signal: AbortSignal): Promise<void> {
+    const stop = () => void this.ask({ request: 'type-stop' });
+    signal.addEventListener('abort', stop, { once: true });
+    try {
+      const answer = await this.ask({ request: 'type', text, front });
+      if ('error' in answer) throw new Error(answer.error);
+    } finally {
+      signal.removeEventListener('abort', stop);
+    }
+  }
+
+  /** Presses one combination in the window in front. */
+  async press(modifiers: string[], key: string): Promise<void> {
+    const answer = await this.ask({ request: 'press', modifiers, key });
+    if ('error' in answer) throw new Error(answer.error);
+  }
+
+  /** Pastes text into the window `front`, by its handle, and puts back
+   *  what the clipboard held once the program has read it. */
+  async paste(text: string, front: number): Promise<void> {
+    const answer = await this.ask({ request: 'paste', text, front });
     if ('error' in answer) throw new Error(answer.error);
   }
 

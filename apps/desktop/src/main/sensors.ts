@@ -11,8 +11,9 @@
  * choice alone. A picture, a part of sound or a change the platform no
  * longer takes ends what sent it, and typing stops at the stop of all
  * sensors, at the platform's cancel of its request and once another
- * window is in front. No action or capture reaches a window of
- * Hearthscale's own, where the person answers the apps' requests.
+ * window is in front. No capture and no key reaches a window of
+ * Hearthscale's own, where the person answers the apps' requests: text
+ * reaches a field there with no key event, so it presses nothing.
  */
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
@@ -51,6 +52,7 @@ import {
   KEY_NAMES,
   MODIFIER_NAMES,
   type Combination,
+  type Desktop,
   type Platform,
   type Sense,
 } from './platform/platform.ts';
@@ -61,9 +63,15 @@ const WATCH_MS = 500;
 const SYSTEM_WATCH_MS = 1000;
 /** The most characters of a selection or the clipboard a reading carries. */
 const TEXT_MOST = 32_768;
-/** How long a paste leaves the text on the clipboard before it puts back
- *  what the clipboard held. */
-const PASTE_SETTLE_MS = 250;
+/** Whether the focus in a frame lies in a field that takes text. */
+const FOCUS_IN_FIELD = `(() => {
+  const focus = document.activeElement;
+  if (!focus) return false;
+  if (focus.isContentEditable) return true;
+  if (focus.disabled || focus.readOnly) return false;
+  if (focus.tagName === 'TEXTAREA') return true;
+  return focus.tagName === 'INPUT' && /^(text|search|url|email|tel|number)?$/.test(focus.type);
+})()`;
 /** Tells this process's names of the window in front from another
  *  process's names, which may be the same numbers. */
 const PROCESS = randomUUID();
@@ -141,6 +149,7 @@ export interface SensorsShown {
 export type DisplayChoice = { window: string } | { sound: true };
 
 export class ComputerSensors {
+  private readonly desktop: Desktop;
   private readonly frames = new Map<string, { stop: boolean }>();
   /** The captures of a program's sound, each with the count of its
    *  parts. */
@@ -166,6 +175,7 @@ export class ComputerSensors {
      *  media handler. */
     private readonly shell: WebContents,
   ) {
+    this.desktop = platform.desktop(helper);
     helper.hearControllers((change) => this.controllerChanged(change));
     helper.hearMediaKeys((key) => {
       void this.client()
@@ -190,7 +200,7 @@ export class ComputerSensors {
    *  and adds the region it reads. */
   report(): Omit<ComputerReport, 'region'> {
     const reason = (sense: Sense) => this.platform.senseReason(sense);
-    const desktop = this.platform.desktop();
+    const desktop = this.desktop;
     const unread = [desktop.frontReason, desktop.selectionReason].filter((r) => r !== null);
     const untold = [
       this.platform.systemEventReason('lock'),
@@ -282,10 +292,14 @@ export class ComputerSensors {
       case 'type': {
         const text = textOf(args);
         const front = this.target(args);
+        if (this.ownInFront()) {
+          await this.insertInOwn(text, front);
+          return null;
+        }
         const typing = new AbortController();
         this.typing.set(request.id, typing);
         try {
-          await this.platform.desktop().type(text, front, typing.signal);
+          await this.desktop.type(text, front, typing.signal);
         } finally {
           this.typing.delete(request.id);
         }
@@ -293,8 +307,9 @@ export class ComputerSensors {
       }
       case 'paste': {
         const text = textOf(args);
-        this.target(args);
-        await this.paste(text);
+        const front = this.target(args);
+        if (this.ownInFront()) await this.insertInOwn(text, front);
+        else await this.desktop.paste(text, front);
         return null;
       }
       case 'front': {
@@ -318,12 +333,15 @@ export class ComputerSensors {
         return null;
       case 'keys': {
         const combinations = (args.keys as string[]).map(combinationOf);
+        if (this.ownInFront()) {
+          throw new Error('A Hearthscale window is in front, and no app presses keys in it.');
+        }
         const front = this.target(args);
         for (const combination of combinations) {
-          if (this.platform.desktop().frontId() !== front) {
+          if (this.desktop.frontId() !== front) {
             throw new Error('The window in front changed, so the keys stopped.');
           }
-          await this.platform.desktop().press(combination);
+          await this.desktop.press(combination);
         }
         return null;
       }
@@ -348,14 +366,28 @@ export class ComputerSensors {
     this.viewWindows.closeOverlays('the person stopped all sensors and actions');
   }
 
-  /** The window an action goes to: the window in front, refused when it
-   *  is one of Hearthscale's own; an action held to the window in front at
-   *  its start, `front`, is refused once another window is in front. */
-  private target(args: Record<string, unknown>): string | null {
-    if (this.ownInFront()) {
-      throw new Error('A Hearthscale window is in front, and no app acts on it.');
+  /** Puts text in the focused field of a Hearthscale window with no key
+   *  event, so it presses no button of a request and sends nothing: the
+   *  client's own windows take it straight, and the Server app's through
+   *  the paste keys, which act only on a field. */
+  private async insertInOwn(text: string, front: string | null): Promise<void> {
+    if (this.desktop.frontProcess()?.pid !== process.pid) {
+      await this.desktop.paste(text, front);
+      return;
     }
-    const window = this.platform.desktop().frontId();
+    const focused = webContents.getFocusedWebContents();
+    const field = await focused?.focusedFrame?.executeJavaScript(FOCUS_IN_FIELD);
+    if (!focused || field !== true) {
+      throw new Error('No text field has the focus in Hearthscale.');
+    }
+    focused.insertText(text);
+  }
+
+  /** The window an action goes to: the window in front; an action held to
+   *  the window in front at its start, `front`, is refused once another
+   *  window is in front. */
+  private target(args: Record<string, unknown>): string | null {
+    const window = this.desktop.frontId();
     if (args.front !== undefined && (window === null || args.front !== `${PROCESS}:${window}`)) {
       throw new Error('The window in front changed after the handoff started.');
     }
@@ -365,7 +397,7 @@ export class ComputerSensors {
   /** Whether the window in front is the client's own, as its windows and
    *  notes are, or the Server app's. */
   private ownInFront(): boolean {
-    return this.isOwn(this.platform.desktop().frontProcess());
+    return this.isOwn(this.desktop.frontProcess());
   }
 
   /** Whether a process is the client's own, which shows its windows and
@@ -381,7 +413,7 @@ export class ComputerSensors {
    *  window, which is neither listed nor captured. */
   private otherWindow(source: string): { pid: number; path: string | null } | null {
     const native = nativeWindow(source);
-    const shown = native === null ? null : this.platform.desktop().windowProcess(native);
+    const shown = native === null ? null : this.desktop.windowProcess(native);
     return shown === null || this.isOwn(shown) ? null : shown;
   }
 
@@ -591,7 +623,7 @@ export class ComputerSensors {
   }
 
   private context(): DesktopContext {
-    const desktop = this.platform.desktop();
+    const desktop = this.desktop;
     const front = desktop.frontReason === null ? desktop.front() : {};
     const selection = clip(this.platform.selection());
     const text = clip(clipboard.readText());
@@ -731,32 +763,4 @@ export class ComputerSensors {
     }
   }
 
-  /** Pastes through the clipboard, and puts back the text, HTML, rich text
-   *  and picture it held. */
-  private async paste(text: string) {
-    const desktop = this.platform.desktop();
-    if (desktop.typingReason) throw new Error(desktop.typingReason);
-    const held = {
-      text: clipboard.readText(),
-      html: clipboard.readHTML(),
-      rtf: clipboard.readRTF(),
-      image: clipboard.readImage(),
-    };
-    clipboard.writeText(text);
-    try {
-      await desktop.press({
-        modifiers: [this.platform.commandKey],
-        key: 'v',
-      });
-      await sleep(PASTE_SETTLE_MS);
-    } finally {
-      clipboard.clear();
-      clipboard.write({
-        ...(held.text && { text: held.text }),
-        ...(held.html && { html: held.html }),
-        ...(held.rtf && { rtf: held.rtf }),
-        ...(!held.image.isEmpty() && { image: held.image }),
-      });
-    }
-  }
 }

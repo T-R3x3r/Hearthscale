@@ -54,7 +54,7 @@ export function useSensors({ platform }: { platform: PlatformState }): SensorsWi
 
   useEffect(() => {
     if (!instance) return;
-    const captures = new Map<string, () => void>();
+    const captures = new Map<string, () => void | Promise<void>>();
     const refresh = () => void client.sensors.get().then(setState, () => {});
     const report = async () => {
       const base = await window.hearthscale.sensors.report();
@@ -83,8 +83,8 @@ export function useSensors({ platform }: { platform: PlatformState }): SensorsWi
       }
       const stop = captures.get(capture);
       if (request.op === 'capture.stop' && stop) {
-        stop();
         captures.delete(capture);
+        await stop();
         return null;
       }
       return window.hearthscale.sensors.perform(request);
@@ -113,7 +113,7 @@ export function useSensors({ platform }: { platform: PlatformState }): SensorsWi
       off();
       window.removeEventListener('focus', again);
       navigator.mediaDevices.removeEventListener('devicechange', again);
-      for (const stop of captures.values()) stop();
+      for (const stop of captures.values()) void stop();
     };
   }, [subscribeTurn, instance]);
 

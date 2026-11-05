@@ -523,14 +523,22 @@ impl Sensors {
     /// Stops an app's capture; answers whether it ran, or for a capture
     /// with `keep` the id of the recording's asset.
     pub async fn stop_capture(&self, app: &str, capture: &str) -> Result<Value, String> {
-        let taken = self.take(|u| u.id == capture && u.app == app && u.kind == Kind::Capture);
-        let Some(stopped) = taken.into_iter().next() else {
+        let running = self
+            .held()
+            .uses
+            .iter()
+            .find(|u| u.id == capture && u.app == app && u.kind == Kind::Capture)
+            .cloned();
+        let Some(stopped) = running else {
             return Ok(Value::Bool(false));
         };
+        // The window sends the last part of the sound before it answers, so
+        // the capture still runs while the window is asked.
         let args = Map::from_iter([("capture".to_string(), json!(capture))]);
         let _ = self
             .ask(&stopped.attachment, app, SensorOp::CaptureStop, args)
             .await;
+        self.take(|u| u.id == capture);
         self.log
             .record(app, stopped.sensor, SensorAct::Stopped, None);
         let kept = self.kept(capture).await;

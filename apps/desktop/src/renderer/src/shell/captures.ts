@@ -18,10 +18,11 @@ import {
   deviceOf,
   intervalOf,
   JPEG_QUALITY,
+  partOf,
   sourceOf,
   type CaptureSource,
 } from '../../../shared/capture.ts';
-import { loudness, PART, RATE, voiced } from '../../../shared/sound.ts';
+import { loudness, RATE, voiced } from '../../../shared/sound.ts';
 import { client } from '../platform.ts';
 import { capture, openInput, pcm16, release } from './sound.ts';
 
@@ -159,42 +160,47 @@ async function soundStream(source: CaptureSource, args: Record<string, unknown>)
 /** A capture the page runs: how to stop it, and when its first sample or
  *  picture was taken, in milliseconds since the Unix epoch. */
 export interface OpenedCapture {
-  stop: () => void;
+  stop: () => void | Promise<void>;
   startedAt: number;
 }
 
-/** Opens a sound source, sends its parts, and answers how to stop it. */
+/** Opens a sound source, sends its parts, and answers how to stop it: the
+ *  stop answers once the last part has reached the platform. */
 async function openSound(request: SensorRequest, source: CaptureSource): Promise<OpenedCapture> {
   const id = String(request.args.capture);
+  const size = partOf(request.args.part);
   const stream = await soundStream(source, request.args);
   let seq = 0;
   let ended = false;
-  let stopCapture = () => {};
-  const end = (reason?: string) => {
+  let stopCapture: () => Promise<void> = () => Promise.resolve();
+  let sending: Promise<unknown> = Promise.resolve();
+  const end = async (reason?: string) => {
     if (ended) return;
     ended = true;
-    stopCapture();
+    await stopCapture();
+    await sending;
     if (reason) void client.sensors.chunk(id, { kind: 'ended', reason }).catch(() => {});
   };
   const send = (part: Float32Array) => {
-    void client.sensors
+    const sent = client.sensors
       .chunk(id, {
         kind: 'audio',
         seq,
-        at: (seq * PART * 1000) / RATE,
+        at: (seq * size * 1000) / RATE,
         pcm: base64Of(new Uint8Array(pcm16(part).buffer)),
         level: loudness(part),
         voice: voiced(part),
       })
       .catch((e: unknown) => {
-        if (e instanceof ClientError && e.status === 404) end();
+        if (e instanceof ClientError && e.status === 404) void end();
       });
+    sending = Promise.all([sending, sent]);
     seq += 1;
   };
-  stopCapture = await capture(stream, PART, send);
+  stopCapture = await capture(stream, size, send);
   const startedAt = Date.now();
   for (const track of stream.getTracks()) {
-    track.addEventListener('ended', () => end('The device stopped.'));
+    track.addEventListener('ended', () => void end('The device stopped.'));
   }
   return { stop: () => end(), startedAt };
 }

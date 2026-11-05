@@ -1,0 +1,173 @@
+# A window with one text box for a test to type into, driven over its standard
+# streams, one JSON object per line. `lib/scratch-window.ts` starts it. Each
+# request names an id, which its answer repeats; the box's text and the keys it
+# hears are told as they happen. It also presses keys on the test's behalf, with
+# no mark, as a keyboard or another program does.
+
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Web.Extensions
+Add-Type -ReferencedAssemblies System.Windows.Forms, System.Web.Extensions, System.Drawing -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+
+public static class Scratch {
+  const string CUSTOM = "HearthscaleTestFormat";
+  const uint KEYEVENTF_EXTENDEDKEY = 1;
+  const uint KEYEVENTF_KEYUP = 2;
+  const ushort NEUTRAL = 0xe8;
+
+  [StructLayout(LayoutKind.Sequential)]
+  struct KEYBDINPUT {
+    public ushort wVk;
+    public ushort wScan;
+    public uint dwFlags;
+    public uint time;
+    public UIntPtr dwExtraInfo;
+  }
+
+  [StructLayout(LayoutKind.Explicit, Size = 40)]
+  struct INPUT {
+    [FieldOffset(0)] public uint type;
+    [FieldOffset(8)] public KEYBDINPUT ki;
+  }
+
+  [DllImport("user32.dll")] static extern uint SendInput(uint count, INPUT[] inputs, int size);
+  [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+  [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+
+  static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
+  // A character outside the basic plane arrives as two units, so the box
+  // holds half of one between them, which this encoding does not refuse.
+  static readonly StreamWriter Out =
+    new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false, false)) { AutoFlush = true };
+  static TextBox box;
+  static Form form;
+  static string copyOnChange;
+
+  static void Say(Dictionary<string, object> line) {
+    Out.WriteLine(Json.Serialize(line));
+  }
+
+  static void Key(ushort vk, ushort scan, bool up, bool extended) {
+    uint flags = (up ? KEYEVENTF_KEYUP : 0) | (extended ? KEYEVENTF_EXTENDEDKEY : 0);
+    INPUT input = new INPUT { type = 1, ki = new KEYBDINPUT { wVk = vk, wScan = scan, dwFlags = flags } };
+    SendInput(1, new[] { input }, Marshal.SizeOf(typeof(INPUT)));
+  }
+
+  static void Front(IntPtr window) {
+    // The system gives the front to the program that sent the last input,
+    // and another program may be sending keys at the same moment.
+    for (int tries = 0; tries < 50 && GetForegroundWindow() != window; tries++) {
+      Key(NEUTRAL, 0, false, false);
+      Key(NEUTRAL, 0, true, false);
+      SetForegroundWindow(window);
+      System.Threading.Thread.Sleep(10);
+    }
+  }
+
+  static void Copy(string text) {
+    DataObject data = new DataObject();
+    data.SetText(text);
+    data.SetData(CUSTOM, "kept beside the text");
+    Clipboard.SetDataObject(data, true);
+  }
+
+  static Dictionary<string, object> Handle(Dictionary<string, object> asked) {
+    Dictionary<string, object> answer = new Dictionary<string, object>();
+    switch ((string)asked["do"]) {
+      case "front":
+        Front(form.Handle);
+        box.Focus();
+        answer["front"] = GetForegroundWindow().ToInt64();
+        break;
+      case "give-front":
+        IntPtr given = new IntPtr(Convert.ToInt64(asked["window"]));
+        Front(given);
+        answer["front"] = GetForegroundWindow().ToInt64();
+        break;
+      case "key":
+        Key(
+          Convert.ToUInt16(asked["vk"]),
+          Convert.ToUInt16(asked["scan"]),
+          (bool)asked["up"],
+          (bool)asked["extended"]
+        );
+        break;
+      case "copy":
+        Copy((string)asked["text"]);
+        break;
+      case "copy-on-change":
+        copyOnChange = (string)asked["text"];
+        break;
+      case "clipboard":
+        IDataObject held = Clipboard.GetDataObject();
+        answer["text"] = Clipboard.GetText();
+        answer["custom"] = held != null && held.GetDataPresent(CUSTOM) ? held.GetData(CUSTOM) : null;
+        break;
+      case "clear":
+        box.Clear();
+        break;
+      case "read-only":
+        box.ReadOnly = (bool)asked["on"];
+        break;
+      case "quit":
+        Application.Exit();
+        break;
+    }
+    return answer;
+  }
+
+  public static void Run() {
+    // A failure ends the program, and the test reports it, with no dialog.
+    Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+    form = new Form { Text = "Hearthscale test window", Width = 640, Height = 320, KeyPreview = true };
+    box = new TextBox { Multiline = true, AcceptsReturn = true, AcceptsTab = true, Dock = DockStyle.Fill };
+    form.Controls.Add(box);
+    box.TextChanged += (sender, e) => {
+      Say(new Dictionary<string, object> { { "text", box.Text } });
+      if (copyOnChange != null) {
+        string text = copyOnChange;
+        copyOnChange = null;
+        // The box still holds the clipboard open while it pastes.
+        form.BeginInvoke((Action)(() => Copy(text)));
+      }
+    };
+    // A box of many lines has no Ctrl+A of its own.
+    box.KeyDown += (sender, e) => {
+      if (e.Control && e.KeyCode == Keys.A) {
+        box.SelectAll();
+        e.SuppressKeyPress = true;
+      }
+    };
+    form.KeyDown += (sender, e) => Say(new Dictionary<string, object> { { "key", e.KeyValue } });
+    form.Shown += (sender, e) => Say(new Dictionary<string, object> { { "window", form.Handle.ToInt64() } });
+    StreamReader reader = new StreamReader(Console.OpenStandardInput());
+    Task<string> next = reader.ReadLineAsync();
+    Timer timer = new Timer { Interval = 5 };
+    timer.Tick += (sender, e) => {
+      while (next.IsCompleted) {
+        string line = next.Result;
+        if (line == null) {
+          Application.Exit();
+          return;
+        }
+        next = reader.ReadLineAsync();
+        Dictionary<string, object> asked = Json.Deserialize<Dictionary<string, object>>(line);
+        Dictionary<string, object> answer = Handle(asked);
+        answer["id"] = asked["id"];
+        Say(answer);
+      }
+    };
+    timer.Start();
+    Application.Run(form);
+  }
+}
+'@
+
+[Scratch]::Run()

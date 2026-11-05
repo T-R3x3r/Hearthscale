@@ -1,0 +1,262 @@
+/**
+ * An app's hands on the desktop, through the client, on Windows. Text reaches
+ * another program's window through the native helper, and a hotkey of one key
+ * reaches the app's backend. A window of Hearthscale's own takes text only in
+ * a field, with no key event, so a line break sends nothing, no button is
+ * pressed, and the clipboard stays as it was; keys are refused there. A
+ * scratch window of another program takes the text and presses the keys, so
+ * this file sends real keys to the system: nobody uses the keyboard meanwhile.
+ */
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { startWithModel, type Daemon } from '../../lib/daemon.ts';
+import { linkApp, railChatApp, writeApp } from '../../lib/fixtures.ts';
+import { composer, launchDesktop, visible, type Desktop } from '../../lib/desktop.ts';
+import { until } from '../../lib/extensions.ts';
+import { heard, heardAfter, hearing } from '../../lib/triggers.ts';
+import {
+  KEY_Q,
+  RIGHT_CONTROL,
+  openScratchWindow,
+  type ScratchWindow,
+} from '../../lib/scratch-window.ts';
+
+const windows = process.platform === 'win32';
+const onWindows = { skip: !windows && 'the helper sends keys on Windows only' };
+
+/** A backend that acts from its hotkey, as an app does when a person presses
+ *  one: `plan` names the action, and the outcome stays for `outcome` to read. */
+const BACKEND = `'use strict';
+let ctx;
+let plan = null;
+let outcome = null;
+module.exports = {
+  activate(context) {
+    ctx = context;
+    ctx.triggers.on('go', () => {
+      ctx.desktop[plan.action](plan.value).then(
+        () => { outcome = { ok: true }; },
+        (e) => { outcome = { error: e.message }; },
+      );
+    });
+    ${hearing(['talk', 'tap'])}
+  },
+  tools: {
+    plan(input) {
+      plan = input;
+      outcome = null;
+      return { planned: true };
+    },
+    outcome: () => ({ outcome }),
+  },
+};
+`;
+
+const tool = (name: string, properties: Record<string, unknown>) => ({
+  name,
+  title: name,
+  description: `Does ${name}.`,
+  input: { type: 'object', properties },
+  mutating: false,
+  outbound: false,
+});
+
+let daemon: Daemon;
+let desktop: Desktop;
+let box: ScratchWindow;
+
+interface Outcome {
+  ok?: boolean;
+  error?: string;
+}
+
+/** Runs one action from the app's hotkey and answers how it ended. */
+async function call(action: 'type' | 'paste' | 'keys', value: string | string[]): Promise<Outcome> {
+  await daemon.client.capabilities.call('typer', 'typer_plan', { action, value });
+  await daemon.client.triggers.fire('typer', 'go', { phase: 'pressed' });
+  return until(
+    `the ${action} to end`,
+    async () =>
+      (
+        (await daemon.client.capabilities.call('typer', 'typer_outcome', {}))
+          .structured as unknown as { outcome: Outcome | null }
+      ).outcome,
+    30_000,
+    50,
+  );
+}
+
+/** Brings the client's window to the front and the focus into the composer. */
+async function focusComposer(): Promise<void> {
+  await bringClientFront();
+  const field = composer(desktop.page);
+  await visible(desktop.page, field, 'the composer');
+  await field.click();
+  await field.press('Control+A');
+  await field.press('Backspace');
+}
+
+async function bringClientFront(): Promise<void> {
+  const shell = await desktop.app.browserWindow(desktop.page);
+  const handle = await shell.evaluate((window) =>
+    Number(window.getNativeWindowHandle().readBigUInt64LE()),
+  );
+  await box.giveFront(handle);
+  await shell.evaluate((window) => window.focus());
+}
+
+before(async () => {
+  if (!windows) return;
+  ({ daemon } = await startWithModel());
+  await railChatApp(daemon, 'writer');
+  await linkApp(
+    daemon,
+    await writeApp(
+      daemon,
+      {
+        id: 'typer',
+        name: 'Typer',
+        version: '1.0.0',
+        description: 'Types into the program in front.',
+        environment: { kind: 'process', lifetime: 'service' },
+        uses: ['desktop.actions'],
+        triggers: [
+          { name: 'go', kind: 'hotkey', keys: 'Control+Alt+Shift+F20' },
+          { name: 'talk', kind: 'hotkey', hold: true },
+          { name: 'tap', kind: 'hotkey' },
+        ],
+        tools: [tool('plan', { action: { type: 'string' }, value: {} }), tool('outcome', {})],
+        capabilities: { tools: ['plan', 'outcome'] },
+      },
+      { 'backend.js': BACKEND },
+    ),
+  );
+  desktop = await launchDesktop({ dataRoot: daemon.dataRoot });
+  await until(
+    'the window to report the computer that serves the sensors',
+    async () => ((await daemon.client.sensors.get()).computers.length > 0 ? true : undefined),
+    30_000,
+  );
+  box = await openScratchWindow();
+});
+
+after(async () => {
+  await box?.close();
+  await desktop?.close();
+  await daemon?.stop();
+});
+
+// ---- Another program -------------------------------------------------------
+
+test('text and keys reach the program in front', onWindows, async () => {
+  await box.front();
+  await box.clear();
+  assert.deepEqual(await call('type', 'Grüße 🔥\nzweite'), { ok: true });
+  await box.holds('Grüße 🔥\r\nzweite');
+  assert.deepEqual(await call('keys', ['ctrl+a', 'backspace']), { ok: true });
+  await box.holds('');
+  await box.copy('the person’s copy');
+  assert.deepEqual(await call('paste', 'Eingefügt'), { ok: true });
+  await box.holds('Eingefügt');
+  await until(
+    'the clipboard to come back',
+    async () => (await box.clipboard()).text === 'the person’s copy',
+    5_000,
+  );
+});
+
+// ---- Hearthscale's own window ----------------------------------------------
+
+test('text reaches the composer, and a line break sends nothing', onWindows, async () => {
+  await focusComposer();
+  const clipboard = 'kept through the insert';
+  await desktop.app.evaluate(({ clipboard: board }, text) => board.writeText(text), clipboard);
+
+  assert.deepEqual(await call('type', 'first line\nsecond line'), { ok: true });
+  await until(
+    'the text in the composer',
+    async () => (await composer(desktop.page).innerText()).includes('second line'),
+    5_000,
+  );
+  assert.match(await composer(desktop.page).innerText(), /first line\s+second line/);
+
+  assert.deepEqual(await call('paste', ' and pasted'), { ok: true });
+  await until(
+    'the pasted text in the composer',
+    async () => (await composer(desktop.page).innerText()).includes('and pasted'),
+    5_000,
+  );
+  assert.equal(
+    await desktop.app.evaluate(({ clipboard: board }) => board.readText()),
+    clipboard,
+    'the clipboard is not used in a window of Hearthscale’s own',
+  );
+  assert.deepEqual(await daemon.client.sessions.list({ app: 'writer' }), [], 'nothing was sent');
+});
+
+test('a button that has the focus takes nothing', onWindows, async () => {
+  await bringClientFront();
+  await desktop.page.evaluate(() => {
+    const button = document.querySelector('button');
+    if (!button) throw new Error('no button on the page');
+    button.focus();
+  });
+  const outcome = await call('type', 'typed at a button\n');
+  assert.deepEqual(outcome, { error: 'capability.denied: No text field has the focus in Hearthscale.' });
+  assert.deepEqual(await call('paste', 'pasted at a button\n'), {
+    error: 'capability.denied: No text field has the focus in Hearthscale.',
+  });
+});
+
+test('keys are refused in a window of Hearthscale’s own', onWindows, async () => {
+  await focusComposer();
+  assert.deepEqual(await call('keys', ['enter']), {
+    error: 'capability.denied: A Hearthscale window is in front, and no app presses keys in it.',
+  });
+});
+
+// ---- A hotkey of one key ---------------------------------------------------
+
+test('a held key alone reaches the backend, and a second key cancels it', onWindows, async () => {
+  await box.front();
+  await daemon.client.triggers.setKeys('typer', 'talk', 'RightControl');
+  await new Promise((done) => setTimeout(done, 1_000));
+
+  let from = heard(daemon, 'typer', 'talk').length;
+  await box.key(RIGHT_CONTROL, false);
+  await new Promise((done) => setTimeout(done, 300));
+  await box.key(RIGHT_CONTROL, true);
+  assert.deepEqual(
+    (await heardAfter(daemon, 'typer', 'talk', from, 2)).map((fire) => fire.data),
+    [{ phase: 'pressed' }, { phase: 'released' }],
+  );
+
+  from = heard(daemon, 'typer', 'talk').length;
+  await box.key(RIGHT_CONTROL, false);
+  await box.key(KEY_Q, false);
+  await box.key(KEY_Q, true);
+  await box.key(RIGHT_CONTROL, true);
+  assert.deepEqual(
+    (await heardAfter(daemon, 'typer', 'talk', from, 2)).map((fire) => fire.data),
+    [{ phase: 'pressed' }, { phase: 'cancelled' }],
+  );
+  await daemon.client.triggers.setKeys('typer', 'talk', null);
+});
+
+test('a key alone that is not held fires pressed when it comes up, unless a second key came', onWindows, async () => {
+  await box.front();
+  await daemon.client.triggers.setKeys('typer', 'tap', 'RightControl');
+  await new Promise((done) => setTimeout(done, 1_000));
+
+  const from = heard(daemon, 'typer', 'tap').length;
+  await box.key(RIGHT_CONTROL, false);
+  await box.key(KEY_Q, false);
+  await box.key(KEY_Q, true);
+  await box.key(RIGHT_CONTROL, true);
+  await box.key(RIGHT_CONTROL, false);
+  await box.key(RIGHT_CONTROL, true);
+  assert.deepEqual(
+    (await heardAfter(daemon, 'typer', 'tap', from, 1)).map((fire) => fire.data),
+    [{ phase: 'pressed' }],
+  );
+});

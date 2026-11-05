@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 /// The protocol the helper speaks, which its first line names; a client
 /// that speaks another refuses the helper.
-pub const PROTOCOL: u32 = 5;
+pub const PROTOCOL: u32 = 6;
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "request", rename_all = "kebab-case", deny_unknown_fields)]
@@ -80,6 +80,31 @@ pub enum Request {
         id: u64,
         on: bool,
     },
+    /// Types text into the window `front`, answered when it ends: it stops
+    /// once another window is in front.
+    Type {
+        id: u64,
+        text: String,
+        front: i64,
+    },
+    /// Ends the typing that runs or waits.
+    TypeStop {
+        id: u64,
+    },
+    /// Presses one combination in the window in front, answered when it
+    /// ends.
+    Press {
+        id: u64,
+        modifiers: Vec<String>,
+        key: String,
+    },
+    /// Pastes text into the window `front`, and puts back what the
+    /// clipboard held.
+    Paste {
+        id: u64,
+        text: String,
+        front: i64,
+    },
 }
 
 /// A program whose sound can be captured.
@@ -100,7 +125,8 @@ pub struct SoundProgram {
     deny_unknown_fields
 )]
 pub enum Watch {
-    /// Keys held down and let go, in Electron's accelerator words.
+    /// Keys held down and let go, in Electron's accelerator words, or one
+    /// key alone.
     Hotkey { watch: String, keys: String },
     /// Programs that start, end or come to the front: the file names
     /// `programs` names, or every program.
@@ -196,6 +222,14 @@ fn out() -> &'static Sender<Value> {
 pub fn send(line: Value) {
     // The writer thread ends only with the process.
     let _ = out().send(line);
+}
+
+/// The answer to a request that ended on a thread of its own.
+pub fn answered(id: u64, result: Result<(), String>) {
+    send(match result {
+        Ok(()) => json!({ "id": id, "ok": true }),
+        Err(why) => json!({ "id": id, "error": why }),
+    });
 }
 
 /// A trigger's event, with the data its kind fires with.

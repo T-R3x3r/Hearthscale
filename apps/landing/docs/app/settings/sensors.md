@@ -38,7 +38,7 @@ Settings lists each computer that has a Hearthscale window open, with **Availabl
 | System  | What is not available                                                                                                                                                                                                                |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Linux   | Game controllers and the sound of other apps. On Wayland, the screen, windows of other apps, the program in front, typing into other apps and notes over them. Of the state of the computer, the lock, the power and the media keys. |
-| Windows | Typing into other apps. Of what other programs show, only the clipboard and the pointer are available.                                                                                                                               |
+| Windows | The text you select in other programs.                                                                                                                                                                                               |
 
 On Linux, the sound the computer plays comes from the monitor device of PulseAudio or PipeWire. The sound of other apps needs Windows 10 version 2004 or later, and no app hears Hearthscale's own programs.
 

@@ -1,0 +1,417 @@
+//! Pasting through the clipboard with read receipts, after Handy's
+//! `paste_tx` (MIT, Copyright (c) 2025 CJ Pais; `LICENSE-Handy` beside this
+//! crate's manifest). A paste key is only queued when it is sent, and the
+//! program reads the clipboard whenever it gets to it, so a fixed wait can
+//! put the old clipboard back first. The text is promised instead, with
+//! delayed rendering, and `WM_RENDERFORMAT` tells this window when a program
+//! reads it. What the clipboard held comes back once the reads go quiet, and
+//! only while the clipboard is still this paste's: a person's newer copy
+//! wins. Only a read after the paste keys counts: one before is a clipboard
+//! manager that heard the change.
+//!
+//! Clipboard ownership and delayed rendering belong to a thread with a
+//! message loop, so each paste runs on one of its own, and the keys go from
+//! another, for the program blocks in its read until this loop answers.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::sync::Once;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, MutexGuard};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde_json::json;
+use windows::Win32::Foundation::{
+    ERROR_SUCCESS, GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, LRESULT, SetLastError, WPARAM,
+};
+use windows::Win32::System::DataExchange::{
+    CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData, GetClipboardOwner,
+    GetClipboardSequenceNumber, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
+};
+use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Memory::{
+    GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock,
+};
+use windows::Win32::System::Ole::{
+    CF_BITMAP, CF_DSPBITMAP, CF_DSPENHMETAFILE, CF_DSPMETAFILEPICT, CF_DSPTEXT, CF_ENHMETAFILE,
+    CF_OWNERDISPLAY, CF_PALETTE, CF_UNICODETEXT,
+};
+use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_V};
+use windows::Win32::UI::WindowsAndMessaging::{
+    CopyImage, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GDI_IMAGE_TYPE,
+    GetMessageW, HWND_MESSAGE, IMAGE_FLAGS, KillTimer, MSG, PostQuitMessage, RegisterClassW,
+    SetTimer, WINDOW_EX_STYLE, WINDOW_STYLE, WM_DESTROYCLIPBOARD, WM_RENDERALLFORMATS,
+    WM_RENDERFORMAT, WM_TIMER, WNDCLASSW,
+};
+use windows::core::{PCWSTR, w};
+
+use super::input::{ACTING, chord, ready};
+use super::wide_z;
+use crate::protocol::{answered, send};
+
+/// How long after the last read the text stays: some programs read twice.
+const QUIET: Duration = Duration::from_millis(200);
+/// The longest the text stays on the clipboard with no read.
+const LONGEST: Duration = Duration::from_secs(8);
+/// How long the text stays when the keys could not be sent.
+const UNSENT: Duration = Duration::from_millis(500);
+/// How long the answer waits for the first read.
+const ANSWER_BY: Duration = Duration::from_millis(500);
+const TICK_MS: u32 = 25;
+const TIMER: usize = 1;
+/// The largest clipboard format kept to put back.
+const MOST_FORMAT_BYTES: usize = 64 * 1024 * 1024;
+
+const CLASS: PCWSTR = w!("HearthscalePaste");
+const IMAGE_BITMAP: GDI_IMAGE_TYPE = GDI_IMAGE_TYPE(0);
+const LR_CREATEDIBSECTION: IMAGE_FLAGS = IMAGE_FLAGS(0x2000);
+
+/// The pastes that wait for this one: a waiting paste ends this one's wait.
+static WAITING: AtomicUsize = AtomicUsize::new(0);
+
+struct Paste {
+    id: u64,
+    text: String,
+    formats: RefCell<Vec<(u32, Vec<u8>)>>,
+    bitmap: Cell<Option<HANDLE>>,
+    /// The clipboard's sequence number once it held this text.
+    sequence: Cell<u32>,
+    published: Instant,
+    /// When the paste keys went out.
+    sent: Cell<Option<Instant>>,
+    unsent: Arc<AtomicBool>,
+    last_read: Cell<Option<Instant>>,
+    /// Another program took the clipboard.
+    lost: Cell<bool>,
+    answered: Cell<bool>,
+}
+
+thread_local! {
+    static NOW: RefCell<Option<Rc<Paste>>> = const { RefCell::new(None) };
+}
+
+impl Paste {
+    fn answer(&self) {
+        if !self.answered.replace(true) {
+            send(json!({ "id": self.id, "ok": true }));
+        }
+    }
+
+    /// Whether the wait is over at this tick.
+    fn over(&self, now: Instant) -> bool {
+        if self.lost.get() || WAITING.load(Ordering::SeqCst) > 0 {
+            return true;
+        }
+        if self.unsent.load(Ordering::SeqCst) {
+            return now.duration_since(self.published) >= UNSENT;
+        }
+        self.last_read
+            .get()
+            .is_some_and(|read| now.duration_since(read) >= QUIET)
+            || now.duration_since(self.published) >= LONGEST
+    }
+
+    fn tick(&self, window: HWND) {
+        let now = Instant::now();
+        if self.last_read.get().is_some()
+            || self
+                .sent
+                .get()
+                .is_some_and(|sent| now.duration_since(sent) >= ANSWER_BY)
+        {
+            self.answer();
+        }
+        if !self.over(now) {
+            return;
+        }
+        let ours =
+            !self.lost.get() && unsafe { GetClipboardSequenceNumber() } == self.sequence.get();
+        if ours {
+            unsafe { self.put_back(window) };
+        }
+        self.answer();
+        unsafe {
+            let _ = KillTimer(Some(window), TIMER);
+            PostQuitMessage(0);
+        }
+    }
+
+    unsafe fn render(&self) {
+        let text: Vec<u16> = self.text.encode_utf16().chain(Some(0)).collect();
+        unsafe {
+            let Ok(memory) = GlobalAlloc(GMEM_MOVEABLE, text.len() * 2) else {
+                return;
+            };
+            let target = GlobalLock(memory).cast::<u16>();
+            if target.is_null() {
+                let _ = GlobalFree(Some(memory));
+                return;
+            }
+            std::ptr::copy_nonoverlapping(text.as_ptr(), target, text.len());
+            let _ = GlobalUnlock(memory);
+            if SetClipboardData(u32::from(CF_UNICODETEXT.0), Some(HANDLE(memory.0))).is_err() {
+                let _ = GlobalFree(Some(memory));
+            }
+        }
+    }
+
+    /// Reads what the clipboard holds now, to put it back.
+    unsafe fn keep(&self, window: HWND) -> Result<(), String> {
+        unsafe {
+            OpenClipboard(Some(window)).map_err(|_| "The clipboard could not be opened.")?;
+            let mut formats = Vec::new();
+            let mut format = 0;
+            loop {
+                format = EnumClipboardFormats(format);
+                if format == 0 {
+                    break;
+                }
+                if format == u32::from(CF_BITMAP.0) {
+                    if let Ok(handle) = GetClipboardData(format)
+                        && let Ok(copy) = CopyImage(handle, IMAGE_BITMAP, 0, 0, LR_CREATEDIBSECTION)
+                    {
+                        self.bitmap.set(Some(copy));
+                    }
+                    continue;
+                }
+                if [
+                    CF_ENHMETAFILE,
+                    CF_DSPENHMETAFILE,
+                    CF_DSPBITMAP,
+                    CF_DSPMETAFILEPICT,
+                    CF_DSPTEXT,
+                    CF_OWNERDISPLAY,
+                    CF_PALETTE,
+                ]
+                .iter()
+                .any(|kind| u32::from(kind.0) == format)
+                {
+                    continue;
+                }
+                let Ok(handle) = GetClipboardData(format) else {
+                    continue;
+                };
+                let memory = HGLOBAL(handle.0);
+                let size = GlobalSize(memory);
+                if size == 0 || size > MOST_FORMAT_BYTES {
+                    continue;
+                }
+                let bytes = GlobalLock(memory).cast::<u8>();
+                if bytes.is_null() {
+                    continue;
+                }
+                formats.push((format, std::slice::from_raw_parts(bytes, size).to_vec()));
+                let _ = GlobalUnlock(memory);
+            }
+            let _ = CloseClipboard();
+            *self.formats.borrow_mut() = formats;
+        }
+        Ok(())
+    }
+
+    /// Promises the text, kept out of the clipboard's history and of its
+    /// cloud copy; answers the clipboard's sequence number.
+    unsafe fn publish(&self, window: HWND) -> Result<u32, String> {
+        unsafe {
+            OpenClipboard(Some(window)).map_err(|_| "The clipboard could not be opened.")?;
+            let emptied = EmptyClipboard();
+            for (name, value) in [
+                ("ExcludeClipboardContentFromMonitorProcessing", 1u32),
+                ("CanIncludeInClipboardHistory", 0),
+                ("CanUploadToCloudClipboard", 0),
+            ] {
+                let format = RegisterClipboardFormatW(PCWSTR(wide_z(name).as_ptr()));
+                if format == 0 {
+                    continue;
+                }
+                let Ok(memory) = GlobalAlloc(GMEM_MOVEABLE, size_of::<u32>()) else {
+                    continue;
+                };
+                let target = GlobalLock(memory).cast::<u32>();
+                if target.is_null() {
+                    let _ = GlobalFree(Some(memory));
+                    continue;
+                }
+                *target = value;
+                let _ = GlobalUnlock(memory);
+                if SetClipboardData(format, Some(HANDLE(memory.0))).is_err() {
+                    let _ = GlobalFree(Some(memory));
+                }
+            }
+            SetLastError(ERROR_SUCCESS);
+            let promised = SetClipboardData(u32::from(CF_UNICODETEXT.0), None);
+            let _ = CloseClipboard();
+            emptied.map_err(|_| "The clipboard could not be emptied.")?;
+            if let Err(e) = promised
+                && e.code().is_err()
+            {
+                return Err("The clipboard did not take the text.".into());
+            }
+            Ok(GetClipboardSequenceNumber())
+        }
+    }
+
+    unsafe fn put_back(&self, window: HWND) {
+        unsafe {
+            if OpenClipboard(Some(window)).is_err() {
+                return;
+            }
+            let _ = EmptyClipboard();
+            for (format, bytes) in self.formats.borrow().iter() {
+                let Ok(memory) = GlobalAlloc(GMEM_MOVEABLE, bytes.len()) else {
+                    continue;
+                };
+                let target = GlobalLock(memory).cast::<u8>();
+                if target.is_null() {
+                    let _ = GlobalFree(Some(memory));
+                    continue;
+                }
+                std::ptr::copy_nonoverlapping(bytes.as_ptr(), target, bytes.len());
+                let _ = GlobalUnlock(memory);
+                if SetClipboardData(*format, Some(HANDLE(memory.0))).is_err() {
+                    let _ = GlobalFree(Some(memory));
+                }
+            }
+            if let Some(bitmap) = self.bitmap.take() {
+                let _ = SetClipboardData(u32::from(CF_BITMAP.0), Some(bitmap));
+            }
+            let _ = CloseClipboard();
+        }
+    }
+}
+
+unsafe extern "system" fn messages(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT {
+    let now = NOW.with_borrow(Clone::clone);
+    match (message, now) {
+        (WM_RENDERFORMAT, Some(paste)) => {
+            if paste.sent.get().is_some() {
+                paste.last_read.set(Some(Instant::now()));
+            }
+            if wparam.0 as u32 == u32::from(CF_UNICODETEXT.0) {
+                unsafe { paste.render() };
+            }
+            LRESULT(0)
+        }
+        (WM_RENDERALLFORMATS, Some(paste)) => unsafe {
+            if OpenClipboard(Some(window)).is_ok() {
+                if GetClipboardOwner().is_ok_and(|owner| owner == window) {
+                    paste.render();
+                }
+                let _ = CloseClipboard();
+            }
+            LRESULT(0)
+        },
+        (WM_DESTROYCLIPBOARD, Some(paste)) => {
+            paste.lost.set(true);
+            LRESULT(0)
+        }
+        (WM_TIMER, Some(paste)) => {
+            paste.tick(window);
+            LRESULT(0)
+        }
+        _ => unsafe { DefWindowProcW(window, message, wparam, lparam) },
+    }
+}
+
+fn message_window() -> Result<HWND, String> {
+    static CLASS_ONCE: Once = Once::new();
+    let module = unsafe { GetModuleHandleW(None) }.map_err(|e| e.message())?;
+    CLASS_ONCE.call_once(|| {
+        let class = WNDCLASSW {
+            lpfnWndProc: Some(messages),
+            hInstance: module.into(),
+            lpszClassName: CLASS,
+            ..Default::default()
+        };
+        unsafe { RegisterClassW(&class) };
+    });
+    unsafe {
+        CreateWindowExW(
+            WINDOW_EX_STYLE::default(),
+            CLASS,
+            w!("Hearthscale paste"),
+            WINDOW_STYLE::default(),
+            0,
+            0,
+            0,
+            0,
+            Some(HWND_MESSAGE),
+            None,
+            Some(module.into()),
+            None,
+        )
+    }
+    .map_err(|e| e.message())
+}
+
+fn run(id: u64, text: String, front: i64, _one: MutexGuard<'static, ()>) -> Result<(), String> {
+    ready(front)?;
+    let window = message_window()?;
+    let paste = Rc::new(Paste {
+        id,
+        text,
+        formats: RefCell::default(),
+        bitmap: Cell::new(None),
+        sequence: Cell::new(0),
+        published: Instant::now(),
+        sent: Cell::new(None),
+        unsent: Arc::default(),
+        last_read: Cell::new(None),
+        lost: Cell::new(false),
+        answered: Cell::new(false),
+    });
+    NOW.set(Some(paste.clone()));
+    let published = unsafe {
+        paste.keep(window).and_then(|()| {
+            paste
+                .publish(window)
+                .inspect_err(|_| paste.put_back(window))
+        })
+    };
+    let sequence = match published {
+        Ok(sequence) => sequence,
+        Err(words) => {
+            NOW.set(None);
+            let _ = unsafe { DestroyWindow(window) };
+            return Err(words);
+        }
+    };
+    paste.sequence.set(sequence);
+    paste.sent.set(Some(Instant::now()));
+    let unsent = paste.unsent.clone();
+    thread::spawn(move || {
+        if chord(&[VK_CONTROL], VK_V, false).is_err() {
+            unsent.store(true, Ordering::SeqCst);
+        }
+    });
+    unsafe {
+        let _ = SetTimer(Some(window), TIMER, TICK_MS, None);
+        let mut message = MSG::default();
+        while GetMessageW(&mut message, None, 0, 0).0 > 0 {
+            DispatchMessageW(&message);
+        }
+        NOW.set(None);
+        let _ = DestroyWindow(window);
+    }
+    Ok(())
+}
+
+/// Pastes text into the window `front`. The answer comes at the first read,
+/// or soon after the keys go out where no read is seen, as when a clipboard
+/// manager read the text first; what the clipboard held comes back later.
+pub fn paste(id: u64, text: String, front: i64) {
+    WAITING.fetch_add(1, Ordering::SeqCst);
+    thread::spawn(move || {
+        let one = ACTING.lock().unwrap_or_else(|e| e.into_inner());
+        WAITING.fetch_sub(1, Ordering::SeqCst);
+        if let Err(words) = run(id, text, front, one) {
+            answered(id, Err(words));
+        }
+    });
+}

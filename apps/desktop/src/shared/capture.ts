@@ -4,6 +4,7 @@
  * any other is refused.
  */
 import type { Sensor } from '@hearthscale/contract';
+import { PART, RATE } from './sound.ts';
 
 /** A source of captures, as its sensor names it. */
 export type CaptureSource = Extract<Sensor, `capture.${string}`>;
@@ -17,13 +18,17 @@ export const TIMER_MOST_MS = 2 ** 31 - 1;
 const FRAME_MS = 1000;
 const FRAME_LEAST_MS = 250;
 
+/** The shortest and the longest part of sound an app may name. */
+const PART_LEAST_MS = 50;
+const PART_MOST_MS = 500;
+
 /** The quality of each JPEG picture, out of 100. */
 export const JPEG_QUALITY = 80;
 
 /** The options each source takes. */
 const OPTIONS: Record<CaptureSource, readonly string[]> = {
-  'capture.microphone': ['device', 'echo'],
-  'capture.system-sound': ['device'],
+  'capture.microphone': ['device', 'echo', 'part'],
+  'capture.system-sound': ['device', 'part'],
   'capture.program-sound': ['device'],
   'capture.screen': ['device', 'interval', 'region'],
   'capture.window': ['device', 'interval'],
@@ -53,6 +58,22 @@ export function deviceOf(args: Record<string, unknown>): string | undefined {
     throw new Error('"device" is the id of a device that devices lists');
   }
   return args.device;
+}
+
+/** The samples of a part of sound an app names in milliseconds. */
+export function partOf(value: unknown): number {
+  if (value === undefined) return PART;
+  if (
+    typeof value !== 'number' ||
+    !Number.isInteger(value) ||
+    value < PART_LEAST_MS ||
+    value > PART_MOST_MS
+  ) {
+    throw new Error(
+      `"part" is a whole number of milliseconds from ${PART_LEAST_MS} to ${PART_MOST_MS}`,
+    );
+  }
+  return (value * RATE) / 1000;
 }
 
 /** The pause between two pictures an app names, no shorter than the

@@ -89,10 +89,39 @@ function acceleratorKey(code: string): string | null {
   return NAMED_KEYS[code] ?? null;
 }
 
+/** The keys a hotkey may be alone, by the code of the key pressed: those
+ *  of the platform's rule, which do not type text. */
+const KEYS_ALONE: Record<string, string> = {
+  ControlLeft: 'LeftControl',
+  ControlRight: 'RightControl',
+  ShiftLeft: 'LeftShift',
+  ShiftRight: 'RightShift',
+  AltLeft: 'LeftAlt',
+  AltRight: 'RightAlt',
+  MetaLeft: 'LeftSuper',
+  MetaRight: 'RightSuper',
+  CapsLock: 'CapsLock',
+  NumLock: 'NumLock',
+  ScrollLock: 'ScrollLock',
+  Pause: 'Pause',
+  ContextMenu: 'Menu',
+  Insert: 'Insert',
+};
+
+/** The keys of a hotkey as the person reads them: a key alone in two words. */
+export function keysShown(keys: string): string {
+  return keys.replace(/^([A-Z][a-z]+)([A-Z][a-z]+)$/, '$1 $2');
+}
+
 /** A key press as the keys of a hotkey: the modifiers held and the key,
  *  or null while only modifiers are down, with no modifier, or for a key
- *  no hotkey ends with. */
-export function acceleratorOf(e: KeyboardEvent): { combo: string | null; held: string } {
+ *  no hotkey ends with; and the key as a hotkey alone, where it may be
+ *  one. */
+export function acceleratorOf(e: KeyboardEvent): {
+  combo: string | null;
+  held: string;
+  alone: { keys: string; shown: string } | null;
+} {
   const modifiers = [
     e.ctrlKey && 'Control',
     e.altKey && 'Alt',
@@ -100,8 +129,10 @@ export function acceleratorOf(e: KeyboardEvent): { combo: string | null; held: s
     e.metaKey && (MAC ? 'Command' : 'Super'),
   ].filter((word) => word !== false);
   const key = acceleratorKey(e.code);
+  const alone = /^F([1-9]|1[0-9]|2[0-4])$/.test(e.code) ? e.code : KEYS_ALONE[e.code];
   return {
     combo: key && modifiers.length > 0 ? [...modifiers, key].join('+') : null,
     held: modifiers.join('+'),
+    alone: alone ? { keys: alone, shown: keysShown(alone) } : null,
   };
 }

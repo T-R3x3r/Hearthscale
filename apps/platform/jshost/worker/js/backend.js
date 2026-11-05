@@ -422,12 +422,13 @@ function buildContext(params) {
     for: (app) => rpc('models.for', app ? { app } : {}),
     effective: (kind, app) => rpc('models.effective', { kind, ...(app && { app }) }),
     listen: async (options) => {
-      const { stream } = await rpc('models.listen', options ?? {});
+      const { stream, live } = await rpc('models.listen', options ?? {});
       // Each part leaves after the one before it has reached the Server,
       // so the Server hears the sound in the order it was written.
       let sending = Promise.resolve();
       return {
         id: stream,
+        live,
         write: (pcm) => {
           const body = { stream, pcm: toBase64(asBytes(pcm)) };
           const sent = sending.then(() => rpc('models.listen.audio', body));

@@ -20,7 +20,7 @@
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { existsSync, realpathSync } from 'node:fs';
 import {
   appendFile,
@@ -34,14 +34,13 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { createInterface } from 'node:readline';
 import { startDaemon, type Daemon } from '../../lib/daemon.ts';
 import { PAGE_SURFACE, linkApp, writeApp } from '../../lib/fixtures.ts';
 import { exited, logLines } from '../../lib/attach.ts';
 import { until } from '../../lib/extensions.ts';
 import { pathHash, refused } from '../../lib/sessions.ts';
 import { hostView, isRefusal } from '../../lib/workspace.ts';
-import { assertBuilt, endTree, repo } from '../../lib/repo.ts';
+import { startHelper } from '../../lib/helper.ts';
 import { heard, heardAfter, hearing, type Heard } from '../../lib/triggers.ts';
 import type {
   Alarm,
@@ -306,7 +305,13 @@ test('a hotkey declared without keys has none until the person sets some, and fi
     await daemon.raw('POST', '/triggers/bare/dictate', { phase: 'released' }),
     400,
     'invalid',
-    'only a hotkey declared with "hold" fires released',
+    'only a hotkey declared with "hold" fires released or cancelled',
+  );
+  isRefusal(
+    await daemon.raw('POST', '/triggers/bare/dictate', { phase: 'cancelled' }),
+    400,
+    'invalid',
+    'only a hotkey declared with "hold" fires released or cancelled',
   );
 
   const view = await hostView(daemon, 'bare');
@@ -354,7 +359,7 @@ test('the keys a person sets follow the manifest’s rules: a modifier, and no k
       `${keys}, ${why}, cannot be a hotkey`,
     );
   }
-  for (const keys of ['F1', 'Control+Shift+Banana', 'Control+']) {
+  for (const keys of ['K', 'Control+Shift+Banana', 'Control+']) {
     await refused(
       daemon.client.triggers.setKeys('bare', 'dictate', keys),
       400,
@@ -519,81 +524,6 @@ test('a backend reads the keys of its hotkeys, declared or the person’s, none 
 
 // ---- Programs ------------------------------------------------------------------
 
-/** The native helper over its standard streams, as the desktop client
- *  drives it: requests by id, and each fired watch posted to the
- *  platform's fire route, one after the other. */
-interface HelperRun {
-  protocol: unknown;
-  ask(request: Record<string, unknown>): Promise<Record<string, unknown>>;
-  fired: { watch: string; data: Record<string, unknown> }[];
-  /** Waits for every fire posted so far; answers the failed posts. */
-  posted(): Promise<unknown[]>;
-  stop(): Promise<void>;
-}
-
-async function startHelper(): Promise<HelperRun> {
-  const program = join(repo, 'apps', 'helper', 'target', 'release', 'hearthscale-helper.exe');
-  assertBuilt(program, 'cargo build --release in apps/helper');
-  const child: ChildProcess = spawn(program, [], {
-    stdio: ['pipe', 'pipe', 'ignore'],
-    windowsHide: true,
-  });
-  const answers = new Map<number, (line: Record<string, unknown>) => void>();
-  const fired: HelperRun['fired'] = [];
-  const failures: unknown[] = [];
-  let posting = Promise.resolve();
-  let hello: (line: Record<string, unknown>) => void = () => {};
-  const said = new Promise<Record<string, unknown>>((resolve) => (hello = resolve));
-  createInterface({ input: child.stdout! }).on('line', (text) => {
-    const line = JSON.parse(text) as Record<string, unknown>;
-    if (line.event === 'hello') return hello(line);
-    if (line.event === 'fired') {
-      const fire = { watch: String(line.watch), data: line.data as Record<string, unknown> };
-      fired.push(fire);
-      const [app, name] = fire.watch.split('/') as [string, string];
-      posting = posting
-        .then(() => daemon.client.triggers.fire(app, name, fire.data as never))
-        .catch((e: unknown) => {
-          failures.push(e);
-        });
-      return;
-    }
-    if (typeof line.id === 'number') answers.get(line.id)?.(line);
-  });
-  let next = 1;
-  const ask = (request: Record<string, unknown>) =>
-    new Promise<Record<string, unknown>>((resolve) => {
-      const id = next++;
-      answers.set(id, ({ id: _id, ...answer }) => resolve(answer));
-      child.stdin!.write(`${JSON.stringify({ id, ...request })}\n`);
-    });
-  const stop = async () => {
-    child.stdin!.end();
-    await exited(child, 10_000).catch(() => endTree(child));
-  };
-  try {
-    const first = await Promise.race([
-      said,
-      sleep(15_000).then(() => {
-        throw new Error('the helper said no hello in 15 s');
-      }),
-    ]);
-    return {
-      protocol: first.protocol,
-      ask,
-      fired,
-      posted: async () => {
-        await posting;
-        return failures;
-      },
-      stop,
-    };
-  } catch (e) {
-    await stop();
-    throw e;
-  }
-}
-
 /** Runs a copy of Node for about two and a half seconds, with no window. */
 async function runProbe(program: string): Promise<void> {
   const child = spawn(program, ['-e', 'setTimeout(() => {}, 2500)'], {
@@ -621,9 +551,18 @@ test(
       trigger: { name: 'probe', kind: 'program', events: ['start', 'end'], programs: [PROBE] },
     });
     const trigger = state!.trigger as Extract<TriggerState['trigger'], { kind: 'program' }>;
-    const helper = await startHelper();
+    const failures: unknown[] = [];
+    let posting = Promise.resolve();
+    const helper = await startHelper((fire) => {
+      const [app, name] = fire.watch.split('/') as [string, string];
+      posting = posting
+        .then(() => daemon.client.triggers.fire(app, name, fire.data as never))
+        .catch((e: unknown) => {
+          failures.push(e);
+        });
+    });
     try {
-      assert.equal(helper.protocol, 5, 'the helper speaks the protocol these requests are in');
+      assert.equal(helper.protocol, 6, 'the helper speaks the protocol these requests are in');
       assert.deepEqual(
         await helper.ask({ request: 'own', own: [realpathSync.native(dirname(own))] }),
         { ok: true },
@@ -661,7 +600,8 @@ test(
         { watch: 'launcher/probe', data: { event: 'start', program: PROBE } },
         { watch: 'launcher/probe', data: { event: 'end', program: PROBE } },
       ]);
-      assert.deepEqual(await helper.posted(), [], 'the platform took each fire');
+      await posting;
+      assert.deepEqual(failures, [], 'the platform took each fire');
       const fires = await heardAfter(daemon, 'launcher', 'probe', from, 2);
       assert.deepEqual(
         shown(fires).sort((a, b) =>

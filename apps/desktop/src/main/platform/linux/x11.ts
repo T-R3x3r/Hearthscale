@@ -13,6 +13,7 @@
 import { readFileSync, readlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type * as Koffi from 'koffi';
+import { pasteThroughClipboard } from '../clipboard-paste.ts';
 import { unreachableDesktop, type Combination, type Desktop, type KeyName } from '../platform.ts';
 
 /** The pause after each key, so the program in front reads a change of
@@ -392,6 +393,20 @@ export function x11Desktop(): Desktop {
     const window = frontWindow(x);
     return window === null ? null : String(window);
   };
+  const press = async ({ modifiers, key }: Combination) => {
+    const keys = new Keys(x);
+    try {
+      const held: number[] = [];
+      for (const modifier of modifiers) held.push((await keys.code(MODIFIERS[modifier])).code);
+      const keysym = key in NAMED ? NAMED[key as KeyName] : keysymOf(key);
+      const { code, shift } = await keys.code(keysym);
+      const shiftCode = (await keys.code(MODIFIERS.shift)).code;
+      if (shift && !held.includes(shiftCode)) held.push(shiftCode);
+      await keys.tap(held, code);
+    } finally {
+      await keys.release();
+    }
+  };
   return {
     frontReason: null,
     selectionReason: null,
@@ -432,19 +447,7 @@ export function x11Desktop(): Desktop {
         await keys.release();
       }
     },
-    async press({ modifiers, key }) {
-      const keys = new Keys(x);
-      try {
-        const held: number[] = [];
-        for (const modifier of modifiers) held.push((await keys.code(MODIFIERS[modifier])).code);
-        const keysym = key in NAMED ? NAMED[key as KeyName] : keysymOf(key);
-        const { code, shift } = await keys.code(keysym);
-        const shiftCode = (await keys.code(MODIFIERS.shift)).code;
-        if (shift && !held.includes(shiftCode)) held.push(shiftCode);
-        await keys.tap(held, code);
-      } finally {
-        await keys.release();
-      }
-    },
+    press,
+    paste: (text) => pasteThroughClipboard(text, press),
   };
 }

@@ -312,10 +312,13 @@ export type CapturedPart =
       height: number;
     };
 
-/** A transcription stream. The Server cuts the sound at pauses, and
- *  each part becomes a segment. */
+/** A transcription stream. The sound is cut at pauses unless `pauses` is
+ *  false, and each part becomes a segment. */
 export interface Listening {
   readonly id: string;
+  /** Whether the model hears the sound as it comes, and sends `partial`
+   *  with the words while they are spoken. */
+  readonly live: boolean;
   /** 16 kHz mono 16-bit little-endian PCM, at most 10 s at a time, such
    *  as a part of `ctx.capture`. */
   write(pcm: Uint8Array): Promise<void>;
@@ -555,7 +558,9 @@ export interface AppContext {
      *  taken in milliseconds since the Unix epoch on the computer that
      *  captures, the clock every capture there shares: a part's moment is
      *  `startedAt + at`. Sound comes as 16 kHz mono 16-bit PCM in parts of
-     *  half a second, one after another, silence included; the screen, a window and the camera as a JPEG
+     *  half a second, or `part` ms from 50 to 500 for the microphone and
+     *  the computer's sound, one after another, silence included; the last
+     *  part may be shorter; the screen, a window and the camera as a JPEG
      *  picture every `interval` ms (1000 unless named, at least 250), the
      *  screen cut to `region` when named. `device` names a device of
      *  `devices`; a window and a program need one. `echo` takes the
@@ -571,6 +576,7 @@ export interface AppContext {
         region?: { x: number; y: number; width: number; height: number };
         echo?: boolean;
         keep?: boolean;
+        part?: number;
       },
     ): Promise<{ capture: string; startedAt: number }>;
     /** Answers whether the capture ran; for a capture with `keep`, the id
@@ -807,8 +813,14 @@ export interface AppContext {
      *  the app's transcription model, which runs on a Hearthscale Server:
      *  the sound written in goes out as text while it is spoken. Rejects
      *  when the model is not on a Server. `words` are hint words, such as
-     *  names, for a model whose engine takes them. */
-    listen(options?: { language?: string; model?: string; words?: string[] }): Promise<Listening>;
+     *  names, for a model whose engine takes them. With `pauses: false`, a
+     *  pause ends no segment, and one segment runs until `end`. */
+    listen(options?: {
+      language?: string;
+      model?: string;
+      words?: string[];
+      pauses?: boolean;
+    }): Promise<Listening>;
   };
   /** With `sessions.create`: the projects of an app this one may start
    *  conversations in. */

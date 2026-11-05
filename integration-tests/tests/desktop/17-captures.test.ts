@@ -8,6 +8,8 @@
  * computer plays nothing; a picture's time is when it was taken. Each
  * part's moment, the capture's start and its time, comes before the
  * backend hears it and not long before, on the clock both captures share.
+ * A capture of sound may name a shorter part, and a stop hands over the
+ * unfinished part before it answers.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -45,6 +47,19 @@ module.exports = {
     });
   },
   tools: {
+    async short(input) {
+      parts.length = 0;
+      const { capture } = await ctx.capture.start('system-sound', { part: input.part });
+      await new Promise((done) => setTimeout(done, input.ms));
+      await ctx.capture.stop(capture);
+      return { parts: parts.filter((part) => part.capture === capture) };
+    },
+    async refused() {
+      return ctx.capture.start('system-sound', { part: 20 }).then(
+        () => ({ words: 'started' }),
+        (e) => ({ words: e.message }),
+      );
+    },
     async run(input) {
       parts.length = 0;
       const before = Date.now();
@@ -103,8 +118,27 @@ before(async () => {
             mutating: false,
             outbound: false,
           },
+          {
+            name: 'short',
+            title: 'Short',
+            description: 'Captures sound in short parts.',
+            input: {
+              type: 'object',
+              properties: { part: { type: 'number' }, ms: { type: 'number' } },
+            },
+            mutating: false,
+            outbound: false,
+          },
+          {
+            name: 'refused',
+            title: 'Refused',
+            description: 'Asks for a part too short.',
+            input: { type: 'object', properties: {} },
+            mutating: false,
+            outbound: false,
+          },
         ],
-        capabilities: { tools: ['run'] },
+        capabilities: { tools: ['run', 'short', 'refused'] },
       },
       { 'backend.js': BACKEND },
     ),
@@ -137,11 +171,13 @@ test('two captures state their start and each part its time on one clock, and th
   assert.ok(sound.length >= SECONDS * 2 - 2, `the sound sends each half second: ${sound.length}`);
   for (const [index, part] of sound.entries()) {
     assert.deepEqual(
-      [part.kind, part.seq, part.at, part.bytes],
-      ['audio', index, index * PART_MS, 16000],
+      [part.kind, part.seq, part.at],
+      ['audio', index, index * PART_MS],
       'each sound part follows the one before it with no gap',
     );
+    if (index < sound.length - 1) assert.equal(part.bytes, 16000, 'a part is half a second');
   }
+  assert.ok(sound.at(-1)!.bytes <= 16000, 'the last part holds what was left at the stop');
   const silent = sound.filter((p) => (p.level ?? 0) < -90).length;
   t.diagnostic(`${silent} of ${sound.length} sound parts were silence`);
 
@@ -154,7 +190,7 @@ test('two captures state their start and each part its time on one clock, and th
   }
 
   for (const [part, start, end] of [
-    ...sound.map((p) => [p, ran.sound.startedAt, PART_MS] as const),
+    ...sound.map((p) => [p, ran.sound.startedAt, p.bytes / 32] as const),
     ...screen.map((p) => [p, ran.screen.startedAt, 0] as const),
   ]) {
     const moment = start + part.at + end;
@@ -163,4 +199,30 @@ test('two captures state their start and each part its time on one clock, and th
       `a ${part.kind} part ${part.seq} is heard after its moment and soon: ${part.heard - moment} ms`,
     );
   }
+});
+
+test('a capture of sound names a shorter part, and a stop hands over the unfinished part first', async () => {
+  const { parts } = (
+    await daemon.client.capabilities.call('recorder', 'recorder_short', { part: 100, ms: 1_230 })
+  ).structured as unknown as { parts: Part[] };
+  assert.ok(parts.length >= 8, `the sound sends each tenth of a second: ${parts.length}`);
+  const whole = 100 * 32;
+  let at = 0;
+  for (const [index, part] of parts.entries()) {
+    assert.deepEqual([part.seq, part.at], [index, at], 'each part follows the one before it');
+    at += part.bytes / 32;
+    if (index < parts.length - 1) assert.equal(part.bytes, whole, 'a part is the length named');
+  }
+  const last = parts.at(-1)!;
+  assert.ok(
+    last.bytes > 0 && last.bytes <= whole && last.bytes % 2 === 0,
+    `the last part holds what the worklet held: ${last.bytes} bytes`,
+  );
+  assert.ok(at >= 1_100, `every sample came before the stop answered: ${at} ms`);
+});
+
+test('a part outside what a capture takes is refused in words', async () => {
+  const { words } = (await daemon.client.capabilities.call('recorder', 'recorder_refused', {}))
+    .structured as unknown as { words: string };
+  assert.match(words, /"part" is .*50.*500/);
 });

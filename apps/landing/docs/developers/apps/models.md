@@ -151,8 +151,9 @@ not answer. Start it, then try again.`, a paired Server by the computer's
 name, or another provider by its name. The technical cause goes to the log.
 
 Work a person waits on runs first. A completion or a job that your backend
-starts inside a tool call of a conversation or a view, or that a view starts
-from a press or a key, is interactive. One your backend starts on its own,
+starts inside a tool call of a conversation or a view, or within 30 seconds of
+a press of your app's hotkey, or that a view starts from a press or a key, is
+interactive. One your backend starts on its own,
 from a trigger, a timer or another app's call, is batch: on a Hearthscale
 Server it waits while a person's request runs on the same model. The
 platform decides this; your app does not name it. A job's `priority` shows
@@ -512,6 +513,12 @@ spoken; other models send each segment once it ends. A segment that fails
 sends `error` with its `index` and the reason. A stream that fails sends
 `error` with the reason, then `done`. `close()` drops the stream at
 once. The streams of an app close when its backend stops.
+
+`listen()` answers with `live`, true for a model that sends `partial`, so you
+can show words as they come or wait for the text. With `pauses: false`, the
+stream holds one segment until `end()`, however long the speaker pauses, for
+speech that is one thought, such as a dictated message. For a model that is not
+live, the whole text then comes at the end.
 
 Open one stream for each source, such as the microphone and the sound of a
 call: streams run side by side, each with its own segments.

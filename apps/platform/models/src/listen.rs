@@ -242,16 +242,21 @@ impl Models {
 
     /// Opens a transcription stream on the Server of the transcription
     /// card the backend names or else the app's, whose segments end at
-    /// pauses, with the hint words the backend names; answers its id.
+    /// pauses where `pauses` says so, with the hint words the backend names;
+    /// answers its id and whether its words come while they are spoken.
     pub async fn listen(
         &self,
         app: &str,
         model: Option<&str>,
         language: Option<String>,
         words: Option<Vec<String>>,
+        pauses: bool,
         tell: Tell,
-    ) -> Result<String, String> {
-        let Some(opened) = self.open_stream(app, model, language, words, true).await? else {
+    ) -> Result<(String, bool), String> {
+        let Some(opened) = self
+            .open_stream(app, model, language, words, pauses)
+            .await?
+        else {
             let card = self.registry.card_named(Some(app), TRANSCRIPTION, model)?;
             return Err(format!(
                 "{} transcribes only whole recordings; streaming runs on a Hearthscale Server",
@@ -259,6 +264,7 @@ impl Models {
             ));
         };
         let stream = format!("listen-{}", random_hex(8));
+        let live = opened.live;
         // The relay lets the stream go once it ends, so its entry is in
         // place before the relay can take the lock.
         let mut held = self.listens.held();
@@ -279,7 +285,7 @@ impl Models {
                 reader,
             },
         );
-        Ok(stream)
+        Ok((stream, live))
     }
 
     fn listened(&self, app: &str, stream: &str) -> Result<(Endpoint, String), String> {

@@ -1,6 +1,7 @@
 import type { ChildProcess } from 'node:child_process';
 import type { BrowserWindow } from 'electron';
 import type { SystemEvent } from '@hearthscale/contract';
+import type { Helper } from '../helper.ts';
 
 /** The argument the OS's start at sign-in carries, so the client knows
  *  such a start from one the person made. */
@@ -29,6 +30,9 @@ export interface Desktop {
   type(text: string, front: string | null, signal: AbortSignal): Promise<void>;
   /** Presses one combination of keys. */
   press(combination: Combination): Promise<void>;
+  /** Pastes text into the window `front` through the clipboard, and puts
+   *  back what the clipboard held. */
+  paste(text: string, front: string | null): Promise<void>;
   /** The process that shows a window, by the native id its capture
    *  source names (`window:<id>:0`), and the path of its program, as far
    *  as known; null where the window names no process. */
@@ -58,6 +62,7 @@ export function unreachableDesktop(reasons: {
     frontProcess: () => null,
     type: () => Promise.reject(new Error(reasons.typing)),
     press: () => Promise.reject(new Error(reasons.typing)),
+    paste: () => Promise.reject(new Error(reasons.typing)),
     windowProcess: () => null,
   };
 }
@@ -187,8 +192,6 @@ export interface Platform {
   /** The person's locale for dates and numbers, with the first day of the
    *  week and the hour cycle the system's settings state. */
   regionLocale(): string;
-  /** The modifier of the system's own shortcuts, such as paste. */
-  readonly commandKey: 'ctrl' | 'meta';
   /** Whether the OS opens the client when the person signs in. */
   opensAtLogin(): Promise<boolean>;
   /** Registers the client's start at sign-in, or removes it. */
@@ -198,6 +201,7 @@ export interface Platform {
   renewLoginEntry(): Promise<void>;
   /** Whether this process is the OS's start at sign-in. */
   startedAtLogin(): boolean;
-  /** Other programs, opened at the first call. */
-  desktop(): Desktop;
+  /** Other programs, opened at the first call, through the native helper
+   *  where the system needs it. */
+  desktop(helper: Helper): Desktop;
 }

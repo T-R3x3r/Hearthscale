@@ -5,11 +5,13 @@ import { CloseGlyph } from './shell-icons.js';
 import { useFloatingTips } from './ShellMenu.js';
 
 /** What the recorder reads from a key press: the combination it makes,
- *  or null while only modifiers are down, and the modifiers held, as the
- *  person reads them. */
+ *  or null while only modifiers are down, the modifiers held, as the
+ *  person reads them, and the key as a shortcut alone, where it may be
+ *  one, with how the person reads it. */
 interface KeyPressReading {
   combo: string | null;
   held: string;
+  alone?: { keys: string; shown: string } | null;
 }
 
 interface KeyRecorderProps {
@@ -39,8 +41,9 @@ interface KeyRecorderProps {
  * A combination of keys the person changes in place: press the keys,
  * press a combination, done. While it records, every keydown belongs to
  * it: modifiers alone show in the pill, the first other key records, and
- * Escape or a press elsewhere cancels. The caller reads each key press,
- * so one recorder serves combinations of any shape.
+ * Escape or a press elsewhere cancels. A key that may stand alone records
+ * when it comes up with no other key pressed. The caller reads each key
+ * press, so one recorder serves combinations of any shape.
  * @category Settings
  */
 export function KeyRecorder({
@@ -76,6 +79,8 @@ export function KeyRecorder({
       setRecording(false);
       setHeld('');
     };
+    const down = new Set<string>();
+    let alone: { keys: string; shown: string } | null = null;
     const onKey = (e: KeyboardEvent) => {
       e.preventDefault();
       e.stopPropagation();
@@ -83,15 +88,29 @@ export function KeyRecorder({
         stop();
         return;
       }
-      const { combo, held: modifiers } = reading.current(e);
+      const { combo, held: modifiers, alone: single } = reading.current(e);
       if (!combo) {
-        setHeld(modifiers);
+        // The system sends a left Ctrl ahead of AltGr, which no one pressed.
+        if (e.key === 'AltGraph') down.clear();
+        down.add(e.code);
+        alone = down.size === 1 ? (single ?? null) : null;
+        setHeld(alone?.shown ?? modifiers);
         return;
       }
       stop();
       recorded.current(combo);
     };
-    const onUp = (e: KeyboardEvent) => setHeld(reading.current(e).held);
+    const onUp = (e: KeyboardEvent) => {
+      e.preventDefault();
+      down.delete(e.code);
+      if (down.size === 0 && alone) {
+        const single = alone.keys;
+        stop();
+        recorded.current(single);
+        return;
+      }
+      setHeld(reading.current(e).held);
+    };
     const onPress = (e: PointerEvent) => {
       const combo = pointing.current?.(e);
       if (combo) {

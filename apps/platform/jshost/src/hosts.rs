@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use contract::app::{AppState, Lifetime, Manifest, Uses};
 use contract::authority::Right;
@@ -44,6 +44,9 @@ const CRASH_PAUSE_MAX: Duration = Duration::from_secs(300);
 const CRASH_SPELL: Duration = Duration::from_secs(600);
 /// The most events one app's backend holds while it starts.
 const PENDING_EVENTS: usize = 256;
+/// How long after a press of an app's hotkey its work runs before batch
+/// work.
+const PERSON_WAITS: Duration = Duration::from_secs(30);
 
 /// The events that wait for one backend `deliver` starts, in order, and
 /// how many came past the most it holds.
@@ -272,6 +275,8 @@ pub struct Hosts {
     starting: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// The events that wait for a backend `deliver` starts, in order.
     pending: Mutex<HashMap<String, Pending>>,
+    /// When each app's hotkey last fired: a person waits for what follows.
+    pressed: Mutex<HashMap<String, Instant>>,
     /// Each crashed service's last pause before its start, and when it
     /// crashed.
     crashes: Mutex<HashMap<String, (Duration, std::time::Instant)>>,
@@ -294,6 +299,7 @@ impl Hosts {
             running: Mutex::new(HashMap::new()),
             starting: Mutex::new(HashMap::new()),
             pending: Mutex::new(HashMap::new()),
+            pressed: Mutex::new(HashMap::new()),
             crashes: Mutex::new(HashMap::new()),
             me: me.clone(),
         })
@@ -830,6 +836,14 @@ impl Hosts {
         }
     }
 
+    /// Whether an app's hotkey fired so lately that a person waits for what
+    /// the backend asks now.
+    pub(crate) fn pressed_lately(&self, app: &str) -> bool {
+        locked(&self.pressed)
+            .get(app)
+            .is_some_and(|pressed| pressed.elapsed() < PERSON_WAITS)
+    }
+
     /// Tells an app's backend an event, starting the backend when it is
     /// not up, as a call would; the events of one app reach it in the
     /// order they came, and each keeps it up as a call does. While the
@@ -837,6 +851,9 @@ impl Hosts {
     /// each one after those, counted in its log once it started. An app
     /// with no backend, or one that cannot run, hears nothing.
     pub fn deliver(&self, app: &str, name: &str, data: Value) {
+        if name == "trigger" && data.get("kind").and_then(Value::as_str) == Some("hotkey") {
+            locked(&self.pressed).insert(app.to_string(), Instant::now());
+        }
         {
             let mut pending = locked(&self.pending);
             if let Some(queue) = pending.get_mut(app) {

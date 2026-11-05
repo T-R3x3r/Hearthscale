@@ -6,13 +6,17 @@
 //! sound of one program comes from the system's process loopback
 //! (`sound`), and the game controllers from XInput (`controllers`). No
 //! watch hears Hearthscale's own programs, and no capture takes their
-//! sound; the `own` request names them by their paths.
+//! sound; the `own` request names them by their paths. Keys go to the
+//! program in front through `input`, and text through the clipboard
+//! through `paste`.
 
 pub mod controllers;
 mod devices;
 mod front;
 mod in_use;
+pub mod input;
 mod keys;
+pub mod paste;
 mod programs;
 pub mod sound;
 mod ui;

@@ -61,8 +61,8 @@ fn tray(data: Value) -> Checked {
 
 fn hotkey(hold: bool, data: Value) -> Checked {
     let fire: HotkeyFire = shaped(data)?;
-    if fire.phase == HotkeyPhase::Released && !hold {
-        return Err("only a hotkey declared with \"hold\" fires released".into());
+    if fire.phase != HotkeyPhase::Pressed && !hold {
+        return Err("only a hotkey declared with \"hold\" fires released or cancelled".into());
     }
     written(fire)
 }

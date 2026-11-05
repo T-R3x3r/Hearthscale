@@ -24,9 +24,11 @@ as **Starts when you press CommandOrControl+Shift+Space in any program**.
 ```javascript
 export default {
   activate(ctx) {
-    ctx.triggers.on('dictate', ({ phase }) =>
-      phase === 'pressed' ? startDictation() : stopDictation(),
-    );
+    ctx.triggers.on('dictate', ({ phase }) => {
+      if (phase === 'pressed') startDictation();
+      else if (phase === 'released') stopDictation();
+      else dropDictation();
+    });
     ctx.triggers.on('record', () => startRecording());
     ctx.triggers.on('reminder', ({ alarm, data }) => remind(data));
     ctx.triggers.on('inbox', ({ root, path, change }) => file(root, path, change));
@@ -83,9 +85,19 @@ as well as with `Control`. When two hotkeys hold the same keys, the one that
 held them first keeps them. `CommandOrControl+K` and `Control+K` are the
 same keys on Windows and Linux.
 
+On Windows, the user can also record one key alone on the settings page: a
+modifier of one side, such as `RightControl` or `LeftShift`, `CapsLock`,
+`NumLock`, `ScrollLock`, `Pause`, `Menu`, `Insert` or `F1` to `F24`. A manifest
+cannot name a key alone. A modifier still reaches the program in front, so
+`Control+C` copies and `AltGr+Q` types as usual. Any other key alone stays from
+the program in front.
+
 A hotkey with `"hold": true` fires `pressed` when the keys go down and
-`released` when they come up, for push-to-talk. Any other hotkey fires only
-`pressed`.
+`released` when they come up, for push-to-talk. On a key alone, it fires
+`cancelled` in place of `released` when another key goes down with it: the user
+meant that combination, so drop what `pressed` started. Any other hotkey fires
+only `pressed`, and on a key alone, when the key comes up with no other key
+pressed.
 
 #### Show the keys of a hotkey {#hotkey-keys}
 
@@ -409,7 +421,7 @@ result is `{ session, text, stopReason }`.
 
 A destination is refused before the turn runs when the manifest does not
 use what it needs, or when the user's computer cannot take it, such as
-typing on Windows. A `caret` or `selection` answer goes only to the window
+typing on macOS. A `caret` or `selection` answer goes only to the window
 that was in front when the handoff started: when the user moved to
 another window meanwhile, the answer is refused, and the result of the
 turn stays in its conversation. A `caret` answer types at most 2000

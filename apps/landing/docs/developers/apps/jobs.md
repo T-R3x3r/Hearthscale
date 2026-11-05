@@ -293,7 +293,7 @@ A job's record has these fields:
 | `session`     | The conversation it belongs to, if a tool's function submitted it.                                                                                                                      |
 | `callId`      | The tool call that submitted it, if a tool's function submitted it.                                                                                                                     |
 | `model`       | The model that runs it, by card id.                                                                                                                                                     |
-| `priority`    | `interactive` for a job the user waits on, submitted inside a tool call of the user's turn or from a view; `batch` for one your backend submits on its own. Interactive jobs run first. |
+| `priority`    | `interactive` for a job the user waits on, submitted inside a tool call of the user's turn, from a view or within 30 seconds of a press of the app's hotkey; `batch` for one your backend submits on its own. Interactive jobs run first. |
 | `status`      | `queued`, `running`, `completed`, `failed` or `cancelled`.                                                                                                                              |
 | `submittedAt` | When it was submitted.                                                                                                                                                                  |
 | `waiting`     | Why a running job has not started on its machine, such as busy models holding the memory it needs.                                                                                      |

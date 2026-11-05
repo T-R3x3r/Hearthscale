@@ -1,0 +1,297 @@
+/**
+ * The native helper's keys, on Windows: text typed and pasted into the window
+ * in front, and hotkeys held. A scratch window of another program takes the
+ * text and presses keys with no mark, as a keyboard or a remapper does, so
+ * this file sends real keys to the system: nobody uses the keyboard meanwhile.
+ * Keys alone fire `pressed` and `released`, and `cancelled` once another key
+ * goes down with them. A spare key is kept from the program in front, and the
+ * helper's own keys start no hotkey.
+ */
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { startHelper, type HelperRun } from '../../lib/helper.ts';
+import {
+  ALT,
+  F20,
+  F24,
+  KEY_Q,
+  LEFT_CONTROL,
+  LEFT_SHIFT,
+  RIGHT_ALT,
+  RIGHT_CONTROL,
+  SPACE,
+  openScratchWindow,
+  type Key,
+  type ScratchWindow,
+} from '../../lib/scratch-window.ts';
+import { until } from '../../lib/extensions.ts';
+
+const windows = process.platform === 'win32';
+
+let helper: HelperRun;
+let box: ScratchWindow;
+let other: ScratchWindow;
+
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/** Holds the keys down in order for a while, and lets go in reverse. */
+async function hold(keys: Key[], ms = 300): Promise<void> {
+  for (const key of keys) await box.key(key, false);
+  await sleep(ms);
+  for (const key of [...keys].reverse()) await box.key(key, true);
+  await sleep(150);
+}
+
+/** The phases fired since `from` for one watch. */
+const phases = (watch: string, from: number) =>
+  helper.fired
+    .slice(from)
+    .filter((fire) => fire.watch === watch)
+    .map((fire) => fire.data.phase);
+
+async function watching(hotkeys: Record<string, string>): Promise<void> {
+  const watches = Object.entries(hotkeys).map(([watch, keys]) => ({ kind: 'hotkey', watch, keys }));
+  const answer = await helper.ask({ request: 'watch', watches });
+  assert.deepEqual(answer.refused ?? {}, {}, 'every hotkey is held');
+}
+
+const typing = (text: string, front: number) => helper.ask({ request: 'type', text, front });
+const pasting = (text: string, front: number) => helper.ask({ request: 'paste', text, front });
+
+before(async () => {
+  if (!windows) return;
+  helper = await startHelper();
+  box = await openScratchWindow();
+  other = await openScratchWindow();
+});
+
+after(async () => {
+  await box?.close();
+  await other?.close();
+  await helper?.stop();
+});
+
+const onWindows = { skip: !windows && 'the helper sends keys on Windows only' };
+
+test('the helper speaks protocol 6', onWindows, () => {
+  assert.equal(helper.protocol, 6);
+});
+
+// ---- Typing ----------------------------------------------------------------
+
+test('typing reaches the window in front in any script, with line breaks and tabs', onWindows, async () => {
+  await box.front();
+  await box.clear();
+  const text = 'Grüße, ça va? 你好 こんにちは 🔥\nzweite Zeile\tEnde';
+  assert.deepEqual(await typing(text, box.window), { ok: true });
+  await box.holds(text.replace('\n', '\r\n'));
+});
+
+test('typing is refused when the named window is not in front, and types nothing', onWindows, async () => {
+  await other.front();
+  await other.clear();
+  await box.clear();
+  assert.deepEqual(await typing('nothing', box.window), {
+    error: 'The window in front changed, so nothing was typed.',
+  });
+  await sleep(200);
+  assert.equal(other.text(), '');
+  assert.equal(box.text(), '');
+  assert.deepEqual(await typing('nothing', 0), { error: 'No window is in front to type into.' });
+});
+
+test('typing ends once another window comes to the front', onWindows, async () => {
+  await box.front();
+  await box.clear();
+  await other.clear();
+  const text = 'long '.repeat(4000);
+  const answer = typing(text, box.window);
+  await box.changed();
+  await other.front();
+  assert.deepEqual(await answer, { error: 'The window in front changed, so the typing stopped.' });
+  assert.ok(box.text().length < text.length, 'the typing stopped short');
+  await sleep(200);
+  assert.ok(other.text().length <= 1, `no text followed the front: ${other.text().length}`);
+});
+
+test('a stop ends the typing', onWindows, async () => {
+  await box.front();
+  await box.clear();
+  const text = 'long '.repeat(4000);
+  const answer = typing(text, box.window);
+  await box.changed();
+  assert.deepEqual(await helper.ask({ request: 'type-stop' }), { ok: true });
+  assert.deepEqual(await answer, { error: 'The typing stopped.' });
+  assert.ok(box.text().length < text.length, 'the typing stopped short');
+});
+
+test('a combination acts on the window in front, in the keyboard’s own letters', onWindows, async () => {
+  await box.front();
+  await box.clear();
+  await typing('to go', box.window);
+  await box.holds('to go');
+  assert.deepEqual(await helper.ask({ request: 'press', modifiers: ['ctrl'], key: 'a' }), { ok: true });
+  assert.deepEqual(await helper.ask({ request: 'press', modifiers: [], key: 'backspace' }), {
+    ok: true,
+  });
+  await box.holds('');
+});
+
+// ---- Pasting ---------------------------------------------------------------
+
+test('a paste reaches the window and the clipboard comes back whole', onWindows, async () => {
+  await box.front();
+  await box.clear();
+  await box.copy('what the person copied');
+  const text = 'Pasted: Grüße 你好 🔥';
+  assert.deepEqual(await pasting(text, box.window), { ok: true });
+  await box.holds(text);
+  await until(
+    'the clipboard to come back',
+    async () => (await box.clipboard()).text === 'what the person copied',
+    5_000,
+  );
+  assert.deepEqual(await box.clipboard(), {
+    text: 'what the person copied',
+    custom: 'kept beside the text',
+  });
+});
+
+test('a copy the person makes while a paste waits stays on the clipboard', onWindows, async () => {
+  await box.front();
+  await box.clear();
+  await box.copy('the old copy');
+  await box.copyOnChange('the newer copy');
+  await pasting('Pasted', box.window);
+  await box.holds('Pasted');
+  await sleep(600);
+  assert.equal((await box.clipboard()).text, 'the newer copy');
+});
+
+test('a window that never reads the clipboard gets its clipboard back in the end', onWindows, async () => {
+  await box.front();
+  await box.clear();
+  await box.readOnly(true);
+  try {
+    await box.copy('still here');
+    const started = Date.now();
+    assert.deepEqual(await pasting('unread', box.window), { ok: true });
+    assert.ok(Date.now() - started < 2_000, 'the answer does not wait for a read');
+    assert.equal(box.text(), '');
+    await until(
+      'the clipboard to come back',
+      async () => (await box.clipboard()).text === 'still here',
+      15_000,
+    );
+  } finally {
+    await box.readOnly(false);
+  }
+});
+
+test('a paste is refused when the named window is not in front, and the clipboard stays', onWindows, async () => {
+  await other.front();
+  await box.copy('untouched');
+  assert.deepEqual(await pasting('nothing', box.window), {
+    error: 'The window in front changed, so nothing was typed.',
+  });
+  assert.equal((await box.clipboard()).text, 'untouched');
+});
+
+// ---- Hotkeys ---------------------------------------------------------------
+
+test('a combination held fires pressed and released once, whatever the auto-repeat', onWindows, async () => {
+  await box.front();
+  await watching({ 'a/held': 'Control+Shift+F20' });
+  const from = helper.fired.length;
+  await hold([LEFT_CONTROL, LEFT_SHIFT, F20], 800);
+  assert.deepEqual(phases('a/held', from), ['pressed', 'released']);
+});
+
+test('a modifier alone fires pressed and released, and reaches the program', onWindows, async () => {
+  await box.front();
+  await watching({ 'a/right': 'RightControl' });
+  const from = helper.fired.length;
+  box.keys.length = 0;
+  await hold([RIGHT_CONTROL], 700);
+  assert.deepEqual(phases('a/right', from), ['pressed', 'released']);
+  assert.ok(box.keys.includes(0x11), 'the program hears the modifier');
+});
+
+test('a second key cancels a key alone, and does what it does anyway', onWindows, async () => {
+  await box.front();
+  await box.clear();
+  await typing('selected', box.window);
+  await box.holds('selected');
+  await watching({ 'a/left': 'LeftControl' });
+  const from = helper.fired.length;
+  await hold([LEFT_CONTROL, { vk: 0x41, scan: 0x1e }], 200);
+  assert.deepEqual(phases('a/left', from), ['pressed', 'cancelled']);
+
+  await typing('replaced', box.window);
+  await box.holds('replaced');
+});
+
+test('a spare key alone stays held past the ticks and is kept from the program', onWindows, async () => {
+  await box.front();
+  await watching({ 'a/spare': 'F24' });
+  const from = helper.fired.length;
+  box.keys.length = 0;
+  await box.key(F24, false);
+  await sleep(600);
+  assert.deepEqual(phases('a/spare', from), ['pressed'], 'it stays down between the ticks');
+  await box.key(F24, true);
+  await sleep(150);
+  assert.deepEqual(phases('a/spare', from), ['pressed', 'released']);
+  assert.ok(!box.keys.includes(F24.vk), 'the program does not hear it');
+});
+
+test('AltGr is one key: its false left Ctrl presses nothing, and a letter with it cancels', onWindows, async (t) => {
+  await box.front();
+  await watching({ 'a/alt-gr': 'RightAlt', 'a/left': 'LeftControl' });
+  let from = helper.fired.length;
+  box.keys.length = 0;
+  await hold([RIGHT_ALT], 400);
+  assert.deepEqual(phases('a/alt-gr', from), ['pressed', 'released']);
+  assert.deepEqual(phases('a/left', from), [], 'the left Ctrl of AltGr is no person’s press');
+  t.diagnostic(
+    box.keys.includes(0x11)
+      ? 'this keyboard layout sends the false left Ctrl of AltGr'
+      : 'this keyboard layout has no AltGr',
+  );
+
+  from = helper.fired.length;
+  await hold([RIGHT_ALT, KEY_Q], 200);
+  assert.deepEqual(phases('a/alt-gr', from), ['pressed', 'cancelled']);
+  assert.deepEqual(phases('a/left', from), []);
+});
+
+test('a key alone that is an accelerator’s word still is a combination', onWindows, async () => {
+  await watching({ 'a/space': 'Control+Shift+Space' });
+  await box.front();
+  const from = helper.fired.length;
+  await hold([LEFT_CONTROL, LEFT_SHIFT, SPACE], 300);
+  assert.deepEqual(phases('a/space', from), ['pressed', 'released']);
+});
+
+test('the helper’s own keys start no hotkey', onWindows, async () => {
+  await box.front();
+  await box.clear();
+  await watching({ 'a/left': 'LeftControl', 'a/alt': 'LeftAlt' });
+  const from = helper.fired.length;
+  await typing('typed', box.window);
+  await box.holds('typed');
+  await helper.ask({ request: 'press', modifiers: ['ctrl'], key: 'a' });
+  await box.copy('kept');
+  await pasting('pasted', box.window);
+  await box.holds('pasted');
+  await sleep(300);
+  assert.deepEqual(helper.fired.slice(from), []);
+});
+
+test('a key another program sends counts, as a remapper’s does', onWindows, async () => {
+  await box.front();
+  await watching({ 'a/alt': 'LeftAlt' });
+  const from = helper.fired.length;
+  await hold([ALT], 200);
+  assert.deepEqual(phases('a/alt', from), ['pressed', 'released']);
+});

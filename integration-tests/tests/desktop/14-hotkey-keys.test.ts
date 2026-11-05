@@ -2,8 +2,10 @@
  * The keys of an app's hotkey, which the person records on the app's
  * settings page. A hotkey declared without keys reads Not set and is not
  * active. While the recorder records, the modifiers held show in it, a
- * key without a modifier and Escape record nothing, and every hotkey is
- * let go so its keys reach the window. Keys that type text or that other
+ * letter alone and Escape record nothing, and every hotkey is let go so
+ * its keys reach the window. A modifier of one side or a spare key records
+ * alone when it comes up, which the native helper then holds, with no key
+ * registered and no key pressed on the system. Keys that type text or that other
  * programs or the system use are refused in the platform's words and
  * kept nowhere; keys the rules take are kept by the platform, shown on the
  * page and registered by the main process. The first app to hold a
@@ -184,7 +186,7 @@ test('a hotkey declared without keys reads Not set, and is not active until it h
   assert.deepEqual((await shortcuts()).held, []);
 });
 
-test('while it records, the recorder shows the modifiers held, and a key without one or Escape records nothing', async () => {
+test('while it records, the recorder shows the modifiers held, and a letter alone or Escape records nothing', async () => {
   const page = desktop.page;
   const row = keysRow(page, 'talk');
   await record(page, row);
@@ -203,11 +205,48 @@ test('while it records, the recorder shows the modifiers held, and a key without
 
   await page.keyboard.press('k');
   await new Promise((r) => setTimeout(r, 300));
-  assert.equal(await pill.count(), 1, 'a key without a modifier is no hotkey; it still records');
+  assert.equal(await pill.count(), 1, 'a letter alone is no hotkey; it still records');
   await page.keyboard.press('Escape');
   await until(page, 'the recorder to stop', async () => ((await pill.count()) === 0 ? true : null));
   assert.equal(await shownKeys(row), 'Not set');
   assert.equal((await stateOf('dictation', 'talk'))?.keys, undefined, 'nothing was kept');
+});
+
+test('a modifier of one side and a spare key record alone, and the page names them', async () => {
+  const page = desktop.page;
+  const row = keysRow(page, 'talk');
+  for (const [press, kept, shown] of [
+    ['ControlRight', 'RightControl', 'Right Control'],
+    ['AltRight', 'RightAlt', 'Right Alt'],
+    ['ShiftLeft', 'LeftShift', 'Left Shift'],
+    ['F9', 'F9', 'F9'],
+  ] as const) {
+    await record(page, row);
+    await page.keyboard.press(press);
+    await until(page, `the recorder to take ${press}`, async () =>
+      (await row.locator('.hs-key-record').count()) === 0 ? true : null,
+    );
+    await until(page, `${shown} on the page`, async () =>
+      (await shownKeys(row)) === shown ? true : null,
+    );
+    assert.equal((await stateOf('dictation', 'talk'))?.keys, kept);
+    assert.deepEqual((await shortcuts()).held, [], 'the helper holds a key alone');
+  }
+
+  await record(page, row);
+  await page.keyboard.down('ControlRight');
+  await page.keyboard.press('k');
+  await page.keyboard.up('ControlRight');
+  await until(page, 'the recorder to take the combination', async () =>
+    (await row.locator('.hs-key-record').count()) === 0 ? true : null,
+  );
+  await until(page, 'a second key to make it a combination', async () =>
+    (await shownKeys(row)) === 'Control+K' ? true : null,
+  );
+  await row.getByRole('button', { name: 'Reset' }).click();
+  await until(page, 'the keys to go', async () =>
+    (await shownKeys(row)) === 'Not set' ? true : null,
+  );
 });
 
 test('keys that type text or that the system uses are refused in words and kept nowhere', async () => {

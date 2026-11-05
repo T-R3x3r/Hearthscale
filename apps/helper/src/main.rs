@@ -30,13 +30,18 @@ fn main() {
     protocol::send(json!({ "event": "hello", "protocol": PROTOCOL }));
     for line in io::stdin().lock().lines() {
         let Ok(line) = line else { break };
-        if !line.trim().is_empty() {
-            protocol::send(answer(&line));
+        if line.trim().is_empty() {
+            continue;
+        }
+        let answer = answer(&line);
+        if !answer.is_null() {
+            protocol::send(answer);
         }
     }
 }
 
-/// The answer to one request line.
+/// The answer to one request line; null for a request that answers from a
+/// thread of its own when it ends.
 fn answer(line: &str) -> Value {
     let value: Value = match serde_json::from_str(line) {
         Ok(value) => value,
@@ -103,6 +108,22 @@ fn answer(line: &str) -> Value {
             Ok(()) => json!({ "id": id, "ok": true }),
             Err(why) => json!({ "id": id, "error": why }),
         },
+        Ok(Request::Type { id, text, front }) => {
+            system::input::type_text(id, text, front);
+            Value::Null
+        }
+        Ok(Request::TypeStop { id }) => {
+            system::input::type_stop();
+            json!({ "id": id, "ok": true })
+        }
+        Ok(Request::Press { id, modifiers, key }) => {
+            system::input::press(id, modifiers, key);
+            Value::Null
+        }
+        Ok(Request::Paste { id, text, front }) => {
+            system::paste::paste(id, text, front);
+            Value::Null
+        }
         Err(e) => json!({ "id": id, "error": format!("the request does not fit: {e}") }),
     }
 }

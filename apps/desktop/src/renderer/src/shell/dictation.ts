@@ -75,7 +75,7 @@ export async function dictate(app: string, listener: DictationListener): Promise
   let sending = Promise.resolve();
   let lastVoice = Date.now();
   let first = true;
-  let stopCapture: () => void;
+  let stopCapture: () => Promise<void>;
   try {
     stopCapture = await capture(stream, PART, (samples) => {
       if (failure) return;
@@ -104,11 +104,11 @@ export async function dictate(app: string, listener: DictationListener): Promise
   }, 1000);
   const quiet = () => {
     clearInterval(silence);
-    stopCapture();
+    return stopCapture();
   };
   return {
     stop: async () => {
-      quiet();
+      await quiet();
       tone(false);
       try {
         await sending;
@@ -124,7 +124,7 @@ export async function dictate(app: string, listener: DictationListener): Promise
       return settled.filter(Boolean).join(' ');
     },
     cancel: () => {
-      quiet();
+      void quiet();
       reading.abort();
       void client.dictations.close(id).catch(() => {});
     },

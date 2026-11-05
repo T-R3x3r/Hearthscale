@@ -1153,6 +1153,11 @@ pub struct AskDeclaration {
 pub const ACCELERATOR: &str = r"^((Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Return|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Backspace|Delete|Insert|Plus)$";
 pub const ACCELERATOR_WORDS: &str = "must be keys such as Ctrl+Shift+Space";
 
+/// One key alone, which a person may set for a hotkey and a manifest may
+/// not: a modifier of one side, a lock key or a spare key. A key that types
+/// text alone is not among them.
+pub const SINGLE_KEY: &str = r"^((Left|Right)(Control|Shift|Alt|Super)|CapsLock|NumLock|ScrollLock|Pause|Menu|Insert|F([1-9]|1[0-9]|2[0-4]))$";
+
 /// The file name of a program, with no folder: `zoom.exe`. It holds no
 /// comma or colon, which separate the values of a consent fact.
 pub const PROGRAM: &str = r#"^[^\x00-\x1f\\/:*?"<>|,]{1,100}$"#;
@@ -1453,6 +1458,9 @@ pub struct HotkeyFire {
 pub enum HotkeyPhase {
     Pressed,
     Released,
+    /// Another key went down with a key alone, so the press was meant for
+    /// that key.
+    Cancelled,
 }
 
 /// What a device-in-use trigger fires with: one of its devices, and

@@ -18,7 +18,7 @@ a client of another protocol refuses it; `src/protocol.rs` and the client's
 on both sides.
 
 ```
-helper  {"event":"hello","protocol":5}
+helper  {"event":"hello","protocol":6}
 client  {"id":1,"request":"own","own":["<a program or a folder of Hearthscale>"]}
 helper  {"id":1,"ok":true}
 client  {"id":2,"request":"watch","watches":[
@@ -51,7 +51,15 @@ helper  {"id":10,"ok":true}
 client  {"id":11,"request":"media-keys","on":true}
 helper  {"id":11,"ok":true}
 helper  {"event":"media-key","key":"play-pause"}
-helper  {"id":12,"error":"<why the request does not fit, or why it cannot be done>"}
+client  {"id":12,"request":"type","text":"<text>","front":<window>}
+helper  {"id":12,"ok":true}
+client  {"id":13,"request":"type-stop"}
+helper  {"id":13,"ok":true}
+client  {"id":14,"request":"press","modifiers":["ctrl"],"key":"a"}
+helper  {"id":14,"ok":true}
+client  {"id":15,"request":"paste","text":"<text>","front":<window>}
+helper  {"id":15,"ok":true}
+helper  {"id":16,"error":"<why the request does not fit, or why it cannot be done>"}
 ```
 
 `own` names Hearthscale's programs by their paths: the client, the helper,
@@ -63,7 +71,16 @@ runs through is in the platform's folder, so it is among them.
 A `watch` request replaces every watch of the last one. `data` is the body
 the client posts to the platform's fire route for that trigger. A held
 hotkey that goes while down fires nothing here: the client fires its
-`released`, and so when the helper ends.
+`released`, and so when the helper ends. `keys` with no `+` is one key alone,
+such as `RightControl`, and fires `cancelled` once another key goes down with
+it.
+
+`type`, `press` and `paste` run one at a time, each on a thread of its own, and
+are answered when they end, so the helper keeps reading its requests. `type`
+and `paste` name the window that takes the text, by its handle, and refuse any
+other in front; typing also stops once another comes to the front. The answer
+to a `paste` comes at the first read of the clipboard, and what the clipboard
+held comes back later.
 
 `sound-programs` names the processes that hold an audio session, one entry
 each, by program and then process. `sound-start` takes only a process
@@ -109,6 +126,29 @@ watches on again.
   times a second, which lets go of a combination whose key-up the hook
   never received, as when an elevated window or the secure desktop has
   the keyboard.
+- **Keys alone**: the same hook, for the system holds no hotkey of a modifier
+  alone. A modifier passes on, so a second key cancels and still does what it
+  does: AltGr+Q types @. A neutral key (`vkE8`) follows a modifier down, so Alt
+  or Win let go alone opens no menu, and Shift switches no input method. Any
+  other key alone is kept from the program, and so from the keys' state, so only
+  the hook tells when it comes up: a tick must not read it. The left Ctrl the
+  system sends ahead of AltGr, scan code `0x21d`, is no press. A program that
+  sends keys cannot produce that scan code, for `SendInput` drops the high bits,
+  so a test reaches it by sending Right Alt on a layout with AltGr.
+- **Typing**: Unicode key events, which follow no keyboard layout, sent one
+  character at a time after the person's modifiers come up, with the window in
+  front read before each one. A program above the helper's integrity level drops
+  the keys and does not say so, so the helper reads the window's elevation first
+  and refuses in words.
+- **Paste**: after Handy's `paste_tx` (MIT, `LICENSE-Handy`). The text is a
+  delayed-render promise on a thread with a message loop, so `WM_RENDERFORMAT`
+  tells when the program reads it. What the clipboard held comes back after 200
+  ms of quiet, at the latest after 8 s, and only while the clipboard's sequence
+  number is still this paste's. The text carries the formats that keep it out of
+  the clipboard's history and its cloud copy.
+- **The helper's own keys** carry a mark, `dwExtraInfo` `OWN_KEY`, that its hook
+  passes over. A key another program sends counts as pressed, as a remapper's
+  and a macro pad's do.
 - **Media keys**: the same hook, while they are watched, reports
   play/pause, next track, previous track and stop going down and acts on
   no other key; the key still reaches the program it is meant for.

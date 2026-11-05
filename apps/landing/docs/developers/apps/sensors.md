@@ -69,7 +69,11 @@ from the system's default input or the `device` you name, with no
 noise suppression or gain control, and no echo cancellation unless you ask
 for it. Each part carries its `seq`, its time `at`, its loudness `level` in
 dBFS and `voice`, which is true when a stretch of 20 ms in it is louder than
--45 dBFS. A capture
+-45 dBFS. Name `part`, in milliseconds from 50 to 500, for shorter parts of a
+microphone or the sound your computer plays, such as
+`ctx.capture.start('microphone', { part: 100 })` for a level meter or a live
+transcription. `ctx.capture.stop` answers after the last part, which holds the
+sound left over, so the last word before a stop stays. A capture
 keeps the backend running, also while the user works in other windows, until
 the app stops it, the user stops all sensors, or the window that captures
 closes. A capture that ends without the app stopping it, also when its device
@@ -86,7 +90,7 @@ stream](/docs/developers/apps/models#listen) for each.
 sample or picture was taken, in milliseconds since the Unix epoch on the
 computer that captures, and every capture on that computer shares the
 clock. Each part's `at` is its time from the capture's start, in
-milliseconds: for sound, `seq` times 500. A part's moment is
+milliseconds: for sound, `seq` times the length of a part. A part's moment is
 `startedAt + at`, so the parts of two captures line up:
 
 ```javascript
@@ -193,10 +197,10 @@ await ctx.desktop.watch();
 ctx.desktop.on('change', (context) => update(context));
 ```
 
-A field is missing where the computer cannot read it. The selected text and
-the program in front are read on Linux with X11; on Windows and macOS the
-user's **Settings → Sensors** shows what other programs show as partly
-available, with the reason. The selection and the clipboard are cut to
+A field is missing where the computer cannot read it. The program in front is
+read on Windows and on Linux with X11, and the selected text on Linux with X11.
+Elsewhere, the user's **Settings → Sensors** shows what other programs show as
+partly available, with the reason. The selection and the clipboard are cut to
 32,768 characters. `watch` sends each change, read twice a second, and keeps
 the backend running until `unwatch`. A watch that ends without `unwatch`, when
 the user stops all sensors or the window closes, sends `ended` with the
@@ -211,9 +215,11 @@ await ctx.desktop.keys(['ctrl+a', 'backspace']);
 ```
 
 `type` sends each character as a key press to the focused field of the
-program in front. `paste` puts the text on the clipboard, presses the paste
-keys, and puts back what the clipboard held. `keys` presses each
-combination in turn: a key, with `ctrl`, `shift`, `alt` or `meta` before it,
+program in front, in any script and on any keyboard layout. A line break
+presses Enter, so in a terminal it runs the line. `paste` puts the text on the
+clipboard, presses the paste keys, and puts back what the clipboard held; on
+Windows, that waits until the program has read the text, and a copy the user
+makes meanwhile stays. `keys` presses each combination in turn: a key, with `ctrl`, `shift`, `alt` or `meta` before it,
 such as `ctrl+shift+t`. A key is one character or `enter`, `tab`, `escape`,
 `backspace`, `delete`, `insert`, `space`, `up`, `down`, `left`, `right`,
 `home`, `end`, `pageup`, `pagedown` or `f1` to `f12`.
@@ -221,7 +227,15 @@ such as `ctrl+shift+t`. A key is one character or `enter`, `tab`, `escape`,
 `type` takes at most 2000 characters; `paste` a longer text. Typing stops
 when the user stops all sensors and actions. An action inside a tool body
 needs the tool to be declared `mutating`. `type`, `paste` and `keys` work on
-Linux with X11; elsewhere the request is refused with the reason.
+Windows and on Linux with X11; elsewhere the request is refused with the reason.
+Each stops once another window comes to the front. On Windows, a program that
+runs as administrator takes no keys from Hearthscale, and the request is refused
+with the reason.
+
+A Hearthscale window takes `type` and `paste` only in a text field, as inserted
+text with no key press: a line break sends nothing, no button is pressed, and
+the clipboard stays as it was. With no text field in focus, the request is
+refused. `keys` is refused in a Hearthscale window.
 
 ## Show a note over other programs {#overlay}
 

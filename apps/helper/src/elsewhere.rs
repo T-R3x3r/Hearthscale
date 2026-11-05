@@ -65,6 +65,36 @@ pub fn input_devices() -> Result<Vec<(String, String)>, String> {
     ))
 }
 
+/// Keys sent to the program in front, which the client sends itself where
+/// the system lets it.
+pub mod input {
+    use crate::protocol::answered;
+
+    pub fn type_text(id: u64, _text: String, _front: i64) {
+        answered(id, Err(super::no_keys()));
+    }
+
+    /// No typing runs, so none stops.
+    pub fn type_stop() {}
+
+    pub fn press(id: u64, _modifiers: Vec<String>, _key: String) {
+        answered(id, Err(super::no_keys()));
+    }
+}
+
+/// Pasting, which the client does itself where the system lets it.
+pub mod paste {
+    use crate::protocol::answered;
+
+    pub fn paste(id: u64, _text: String, _front: i64) {
+        answered(id, Err(super::no_keys()));
+    }
+}
+
+fn no_keys() -> String {
+    format!("The helper sends no keys on {}.", system())
+}
+
 /// The game controllers, which are not built here.
 pub mod controllers {
     use serde_json::Value;

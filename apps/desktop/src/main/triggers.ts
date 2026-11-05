@@ -41,6 +41,11 @@ function watchOf(state: TriggerState): string {
   return `${state.app}/${state.trigger.name}`;
 }
 
+/** Whether a hotkey fires `released` and `cancelled` of its own. */
+function holds(state: TriggerState): boolean {
+  return state.trigger.kind === 'hotkey' && state.trigger.hold === true;
+}
+
 /** The keys of a held hotkey's watch; none for any other watch. */
 function heldKeys(asked: HelperWatch | undefined): string | undefined {
   return asked?.kind === 'hotkey' ? asked.keys : undefined;
@@ -131,8 +136,10 @@ export class Triggers {
       switch (trigger.kind) {
         case 'hotkey':
           if (!keys || state.takenBy || this.suspended) break;
-          if (trigger.hold === true) watch(state, { kind: 'hotkey', watch: name, keys });
-          else shortcuts.push({ state, keys });
+          // A key alone is no accelerator, so the helper holds it.
+          if (trigger.hold === true || !keys.includes('+')) {
+            watch(state, { kind: 'hotkey', watch: name, keys });
+          } else shortcuts.push({ state, keys });
           break;
         case 'program':
           watch(state, {
@@ -191,19 +198,24 @@ export class Triggers {
   }
 
   /** A watch of the helper fired. A held hotkey fires `pressed` only while
-   *  it is up and `released` only while it is down. */
+   *  it is up, and `released` or `cancelled` only while it is down. A key
+   *  alone on a hotkey that is not held fires `pressed` when it comes up,
+   *  which a second key going down rules out. */
   private heard(watch: string, data: HelperFire): void {
     const state = this.watched.get(watch)?.state;
     if (!state) return;
-    if ('phase' in data) {
-      if (data.phase === 'pressed') {
-        if (this.pressed.has(watch)) return;
-        this.pressed.set(watch, state);
-      } else if (!this.pressed.delete(watch)) {
-        return;
-      }
+    if (!('phase' in data)) {
+      this.fire(state, data);
+      return;
     }
-    this.fire(state, data);
+    if (data.phase === 'pressed') {
+      if (this.pressed.has(watch)) return;
+      this.pressed.set(watch, state);
+    } else if (!this.pressed.delete(watch)) {
+      return;
+    }
+    if (holds(state)) this.fire(state, data);
+    else if (data.phase === 'released') this.fire(state, { phase: 'pressed' });
   }
 
   /** Fires `released` for each held hotkey down now that `goes` names. */
@@ -211,7 +223,7 @@ export class Triggers {
     for (const [watch, state] of this.pressed) {
       if (!goes(watch)) continue;
       this.pressed.delete(watch);
-      this.fire(state, { phase: 'released' });
+      if (holds(state)) this.fire(state, { phase: 'released' });
     }
   }
 

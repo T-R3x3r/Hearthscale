@@ -4,13 +4,13 @@ import { release } from 'node:os';
 import { join } from 'node:path';
 import { app, nativeImage } from 'electron';
 import { PLATFORM_NAMES } from '@hearthscale/contract';
-import { LOGIN_ARG, unbuiltDesktop, type Platform } from '../platform.ts';
+import { LOGIN_ARG, type Desktop, type Platform } from '../platform.ts';
 import { battery } from './battery.ts';
+import { windowsDesktop } from './desktop.ts';
 import { folderIcon } from './folder-icon.ts';
 import { regionLocale } from './region.ts';
-import { windowProcess } from './window-process.ts';
 
-const DESKTOP = { ...unbuiltDesktop('Windows'), windowProcess };
+let desktop: Desktop | null = null;
 
 /** The alternate data stream Windows reads as a file's Mark of the Web:
  *  zone 3 is the internet. */
@@ -80,7 +80,6 @@ export const platform: Platform = {
   systemEventReason: () => null,
   battery,
   selection: () => '',
-  commandKey: 'ctrl',
   async opensAtLogin() {
     const settings = app.getLoginItemSettings({ args: [LOGIN_ARG] });
     return settings.openAtLogin && settings.executableWillLaunchAtLogin;
@@ -94,7 +93,8 @@ export const platform: Platform = {
   startedAtLogin() {
     return process.argv.includes(LOGIN_ARG);
   },
-  desktop() {
-    return DESKTOP;
+  desktop(helper) {
+    desktop ??= windowsDesktop(helper);
+    return desktop;
   },
 };

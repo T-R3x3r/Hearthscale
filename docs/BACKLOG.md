@@ -51,10 +51,11 @@ repository.
 
 ## Foundations
 
-- **Desktop context on Windows and macOS.** The program in front, the
-  selected text and typing report as not built. Only typing into a program
-  that runs as administrator needs Windows code signing.
-- **The native helper on macOS and Linux.** Held hotkeys, programs, devices
+- **Desktop context on macOS, and the selected text on Windows.** On macOS,
+  the program in front, the selected text and typing report as not built; on
+  Windows, the selected text. Typing into a program that runs as administrator
+  needs Windows code signing.
+- **The native helper on macOS and Linux.** Held hotkeys, keys alone, programs, devices
   in use or connected, game controllers, media keys and a view's HID and USB
   devices work on Windows only.
 - **Remote surfaces.** Only the command line drives a paired computer

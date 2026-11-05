@@ -101,7 +101,6 @@ export const platform: Platform = {
     const day = first?.gregorian === undefined ? undefined : DAYS[first.gregorian - 1];
     return regionTag(app.getSystemLocale(), day, cycle);
   },
-  commandKey: 'meta',
   async opensAtLogin() {
     return app.getLoginItemSettings().openAtLogin;
   },

@@ -11,11 +11,23 @@
 //! down. A key-up the hook never receives, as when an elevated window or
 //! the secure desktop has the keyboard, is read from the keys' state each
 //! `TICK` while a main key, a media key or a combination is down: a key
-//! the system no longer counts down is up. Everything here runs on the
-//! `ui` thread.
+//! the system no longer counts down is up.
+//!
+//! A key alone, which only a person chooses, needs the hook itself, for the
+//! system holds no hotkey of a modifier alone. It fires `pressed` and
+//! `released`. A modifier passes on unchanged, so a second key that goes down
+//! fires `cancelled` and reaches its program as ever: Ctrl+C copies, and
+//! AltGr+Q types @. A neutral key follows a modifier down, so Alt or Win let
+//! go alone opens no menu and Shift switches no input method. A lock or spare
+//! key is kept from the program in front, and so from the keys' state: only
+//! the hook tells when it comes up. A key another program sends counts as
+//! pressed, as a remapper's and a macro pad's do, and the helper's own keys
+//! carry a mark the hook passes over. Everything here runs on the `ui`
+//! thread.
 
 use std::cell::RefCell;
 use std::collections::HashSet;
+use std::thread;
 
 use serde_json::json;
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
@@ -26,6 +38,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL,
 };
 
+use super::input::OWN_KEY;
 use crate::protocol::{fire, media_key};
 
 /// How often the keys' state is read while a main key or a combination is
@@ -40,6 +53,13 @@ const MEDIA_KEYS: [(VIRTUAL_KEY, &str); 4] = [
     (VK_MEDIA_PREV_TRACK, "previous"),
     (VK_MEDIA_STOP, "stop"),
 ];
+
+/// The scan code of the left Ctrl the system sends ahead of AltGr, which no
+/// person pressed.
+const ALT_GR_CONTROL: u32 = 0x21d;
+
+/// A key no keyboard carries, which programs read as no key.
+const NEUTRAL: VIRTUAL_KEY = VIRTUAL_KEY(0xe8);
 
 /// A combination as the system names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,9 +78,23 @@ struct Held {
     down: bool,
 }
 
+/// One key alone, held by the hook.
+#[derive(Debug)]
+struct Single {
+    watch: String,
+    keys: String,
+    key: VIRTUAL_KEY,
+    /// A lock or spare key, which the program in front does not get.
+    kept: bool,
+    down: bool,
+    /// Another key went down with it, and `cancelled` fired.
+    cancelled: bool,
+}
+
 #[derive(Debug, Default)]
 struct Keys {
     held: Vec<Held>,
+    singles: Vec<Single>,
     hook: Option<HHOOK>,
     next_id: i32,
     /// The main keys down now, so that their auto-repeat presses nothing.
@@ -111,9 +145,27 @@ impl Keys {
             }
             kept
         });
+        self.singles.retain(|single| {
+            asked
+                .iter()
+                .any(|(watch, keys)| *watch == single.watch && *keys == single.keys)
+        });
         let mut refused = vec![];
         for (watch, keys) in asked {
-            if self.held.iter().any(|held| held.watch == watch) {
+            if self.held.iter().any(|held| held.watch == watch)
+                || self.singles.iter().any(|single| single.watch == watch)
+            {
+                continue;
+            }
+            if let Some((key, kept)) = single(&keys) {
+                self.singles.push(Single {
+                    watch,
+                    keys,
+                    key,
+                    kept,
+                    down: false,
+                    cancelled: false,
+                });
                 continue;
             }
             let combination = match combination(&keys) {
@@ -146,6 +198,9 @@ impl Keys {
                 }
                 refused.push((held.watch, why.clone()));
             }
+            for single in self.singles.drain(..) {
+                refused.push((single.watch, why.clone()));
+            }
         }
         self.time();
         refused
@@ -164,7 +219,7 @@ impl Keys {
     /// Sets the hook while a combination is held or the media keys are
     /// watched, and takes it away otherwise.
     fn keep_hook(&mut self) -> Result<(), String> {
-        let needed = !self.held.is_empty() || self.media;
+        let needed = !self.held.is_empty() || !self.singles.is_empty() || self.media;
         match (needed, self.hook) {
             (true, None) => self.hook = Some(hook()?),
             (false, Some(hook)) => {
@@ -181,6 +236,36 @@ impl Keys {
             self.media_down.clear();
         }
         Ok(())
+    }
+
+    /// A key a person pressed or let go, for the keys alone; answers whether
+    /// the program in front does not get it.
+    fn heard_alone(&mut self, key: VIRTUAL_KEY, up: bool) -> bool {
+        let mut kept = false;
+        for single in &mut self.singles {
+            if key != single.key {
+                if !up && single.down && !single.cancelled {
+                    single.cancelled = true;
+                    fire(&single.watch, json!({ "phase": "cancelled" }));
+                }
+                continue;
+            }
+            kept |= single.kept;
+            if up {
+                if single.down && !single.cancelled {
+                    fire(&single.watch, json!({ "phase": "released" }));
+                }
+                single.down = false;
+                single.cancelled = false;
+            } else if !single.down {
+                single.down = true;
+                fire(&single.watch, json!({ "phase": "pressed" }));
+                if !single.kept {
+                    send_neutral();
+                }
+            }
+        }
+        kept
     }
 
     /// A key that went down or came up.
@@ -232,6 +317,15 @@ impl Keys {
                 fire(&held.watch, json!({ "phase": "released" }));
             }
         }
+        for single in &mut self.singles {
+            if single.down && !single.kept && !is_down(single.key) {
+                if !single.cancelled {
+                    fire(&single.watch, json!({ "phase": "released" }));
+                }
+                single.down = false;
+                single.cancelled = false;
+            }
+        }
         self.time();
     }
 
@@ -240,7 +334,8 @@ impl Keys {
     fn time(&mut self) {
         let needed = !self.keys_down.is_empty()
             || !self.media_down.is_empty()
-            || self.held.iter().any(|held| held.down);
+            || self.held.iter().any(|held| held.down)
+            || self.singles.iter().any(|single| single.down);
         match (needed, self.timer) {
             (true, None) => {
                 let timer = unsafe { SetTimer(None, 0, TICK, None) };
@@ -268,13 +363,76 @@ unsafe extern "system" fn heard(code: i32, wparam: WPARAM, lparam: LPARAM) -> LR
         let info = unsafe { &*(lparam.0 as *const KBDLLHOOKSTRUCT) };
         let key = VIRTUAL_KEY(info.vkCode as u16);
         let up = info.flags.contains(LLKHF_UP);
-        KEYS.with(|keys| {
-            if let Ok(mut keys) = keys.try_borrow_mut() {
-                keys.heard(key, up);
-            }
+        let person = info.dwExtraInfo != OWN_KEY && info.scanCode != ALT_GR_CONTROL;
+        let kept = KEYS.with(|keys| {
+            let Ok(mut keys) = keys.try_borrow_mut() else {
+                return false;
+            };
+            let kept = person && keys.heard_alone(key, up);
+            keys.heard(key, up);
+            kept
         });
+        if kept {
+            return LRESULT(1);
+        }
     }
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
+}
+
+/// Sends the neutral key, from another thread: the hook answers first, so
+/// the modifier reaches the system ahead of it.
+fn send_neutral() {
+    thread::spawn(|| {
+        let key = |flags| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: NEUTRAL,
+                    dwFlags: flags,
+                    dwExtraInfo: OWN_KEY,
+                    ..Default::default()
+                },
+            },
+        };
+        let keys = [key(KEYBD_EVENT_FLAGS(0)), key(KEYEVENTF_KEYUP)];
+        unsafe { SendInput(&keys, size_of::<INPUT>() as i32) };
+    });
+}
+
+/// One key alone in the words of the platform's rule, and whether the
+/// program in front does not get it; none for keys that are a combination.
+fn single(keys: &str) -> Option<(VIRTUAL_KEY, bool)> {
+    let word = keys.to_ascii_lowercase();
+    let modifier = match word.as_str() {
+        "leftcontrol" => Some(VK_LCONTROL),
+        "rightcontrol" => Some(VK_RCONTROL),
+        "leftshift" => Some(VK_LSHIFT),
+        "rightshift" => Some(VK_RSHIFT),
+        "leftalt" => Some(VK_LMENU),
+        "rightalt" => Some(VK_RMENU),
+        "leftsuper" => Some(VK_LWIN),
+        "rightsuper" => Some(VK_RWIN),
+        _ => None,
+    };
+    if let Some(key) = modifier {
+        return Some((key, false));
+    }
+    let spare = match word.as_str() {
+        "capslock" => VK_CAPITAL,
+        "numlock" => VK_NUMLOCK,
+        "scrolllock" => VK_SCROLL,
+        "pause" => VK_PAUSE,
+        "menu" => VK_APPS,
+        "insert" => VK_INSERT,
+        other => {
+            let number = other.strip_prefix('f')?.parse::<u16>().ok()?;
+            if !(1..=24).contains(&number) {
+                return None;
+            }
+            VIRTUAL_KEY(VK_F1.0 + number - 1)
+        }
+    };
+    Some((spare, true))
 }
 
 /// Whether the system counts a key down now; never while another desktop,

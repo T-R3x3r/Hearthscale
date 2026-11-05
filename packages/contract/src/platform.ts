@@ -1946,7 +1946,7 @@ export type NoticeAction =
       title: string;
       id: string;
     };
-export type HotkeyPhase = 'pressed' | 'released';
+export type HotkeyPhase = ('pressed' | 'released') | 'cancelled';
 export type DeviceEvent = 'connected' | 'removed';
 export type PowerSource = 'ac' | 'battery';
 /**
