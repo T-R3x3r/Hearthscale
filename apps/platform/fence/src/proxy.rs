@@ -260,11 +260,11 @@ impl FenceProxy {
         *locked(&self.ports)
     }
 
-    /// Starts both proxies on the first two free ports of `range`.
-    pub async fn start(&self, range: &[u16]) -> Result<(), String> {
-        let mut free = range.iter().copied();
-        let http = listen_on(&mut free).await?;
-        let socks = listen_on(&mut free).await?;
+    /// Starts both proxies on free ports of the loopback.
+    pub async fn start(&self) -> Result<(), String> {
+        let listen = || TcpListener::bind(("127.0.0.1", 0));
+        let http = listen().await.map_err(|e| e.to_string())?;
+        let socks = listen().await.map_err(|e| e.to_string())?;
         let ports = Ports {
             http: http.local_addr().map_err(|e| e.to_string())?.port(),
             socks: socks.local_addr().map_err(|e| e.to_string())?.port(),
@@ -356,16 +356,6 @@ impl FenceProxy {
         locked(&self.served).clear();
         let _ = self.close.send(true);
     }
-}
-
-/// Listens on the first port of `free` that takes.
-async fn listen_on(free: &mut impl Iterator<Item = u16>) -> Result<TcpListener, String> {
-    for port in free {
-        if let Ok(listener) = TcpListener::bind(("127.0.0.1", port)).await {
-            return Ok(listener);
-        }
-    }
-    Err("no port of the fence proxy range is free".into())
 }
 
 /// Serves each connection a listener accepts until `ended` or the proxy

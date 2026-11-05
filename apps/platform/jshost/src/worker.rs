@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use fence::runs::{kill_tree, shell_quote};
-use fence::{Fence, Folders, RunPolicy, WrapOptions};
+use fence::{Fence, Folders, RunPolicy, Wrap};
 use ports::{Log, LogLevel};
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
@@ -333,8 +333,8 @@ impl Worker {
     }
 
     /// Starts the worker once the fence is known, fenced where the fence
-    /// holds an app backend's program: it reads its own folder and writes
-    /// nothing beyond the fence's temp folder, and reaches no host.
+    /// holds an app backend's program: it reads its own folder, writes nothing
+    /// beyond its run's folder, and reaches no host.
     async fn start(&self) -> Result<Arc<Process>, String> {
         let WorkerOptions {
             program,
@@ -342,7 +342,7 @@ impl Worker {
             log,
         } = &self.options;
         fence.known().await;
-        let cwd = fence.temp_dir().to_path_buf();
+        let cwd = fence.idle_dir();
         std::fs::create_dir_all(&cwd).map_err(|e| format!("{}: {e}", cwd.display()))?;
         let fenced = if fence.hostable() {
             let folder = program
@@ -352,8 +352,8 @@ impl Worker {
                 fence
                     .wrap(
                         &shell_quote(&program.to_string_lossy()),
-                        WrapOptions {
-                            cwd: &cwd,
+                        Wrap {
+                            cwd: cwd.clone(),
                             policy: RunPolicy {
                                 folders: Folders {
                                     read: vec![folder],

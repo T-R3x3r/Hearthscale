@@ -18,7 +18,7 @@
 //!   hearthscale pack [dir]                               the release zips, the tag and the consent facts
 //!   hearthscale publish [dir]                            pack, tag, push and create the GitHub release
 //!   hearthscale import <dir>                             the app.json of an OpenAI app's folder
-//!   hearthscale sandbox status|setup                     the fence's probe; the one elevated step
+//!   hearthscale sandbox [status]                         the fence's probe
 //!   hearthscale fsck                                     check and repair a data root, alone
 //!   hearthscale backup <file>                            the profile and the shared settings, alone
 //!   hearthscale restore [--replace] <file>               a backup into this computer, alone
@@ -66,7 +66,7 @@ use toolkit::paths::resolve;
 use crate::paths::{platform_data_root, shared_root};
 use attach::Target;
 
-pub const USAGE: &str = "usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | cards [<card> <option>|no] | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | app login <app> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox status|setup | fsck | backup <file> | restore [--replace] <file> | pair [endpoint id] | unpair <computer>>, or --on <computer> <command>";
+pub const USAGE: &str = "usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | cards [<card> <option>|no] | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | app login <app> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox [status] | fsck | backup <file> | restore [--replace] <file> | pair [endpoint id] | unpair <computer>>, or --on <computer> <command>";
 
 #[derive(Parser)]
 #[command(

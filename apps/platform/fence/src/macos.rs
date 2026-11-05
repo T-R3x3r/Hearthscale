@@ -7,15 +7,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use contract::events::FenceTry;
-use ports::Log;
 
+use crate::posix;
 pub use crate::posix::temp_name;
-use crate::posix::{self, KEEPS};
 use crate::proxy::{FenceProxy, ProxyPass};
 use crate::reach::reach;
 use crate::runs::{RunOutcome, find_bash, shell_quote};
 use crate::seatbelt::{Profile, profile};
-use crate::{Floor, Opened, RunPolicy, Wrapped};
+use crate::{Floor, RunPolicy, Wrapped};
 
 const SANDBOX_EXEC: &str = "/usr/bin/sandbox-exec";
 
@@ -38,16 +37,11 @@ impl Sandbox {
         Sandbox { floor }
     }
 
-    pub async fn open(&self, _proxy: &Arc<FenceProxy>) -> Result<Opened, String> {
-        posix::hold_temp(&self.floor.temp_dir)?;
+    pub async fn open(&self, _proxy: &Arc<FenceProxy>) -> Result<&'static str, String> {
         if !Path::new(SANDBOX_EXEC).is_file() {
             return Err(format!("{SANDBOX_EXEC} is missing"));
         }
-        Ok(Opened {
-            ports: vec![0, 0],
-            enforced_through: "macOS sandbox-exec",
-            keeps: KEEPS,
-        })
+        Ok("macOS sandbox-exec")
     }
 
     /// One command under a policy, with the run's own folder as its home
@@ -55,11 +49,11 @@ impl Sandbox {
     pub async fn wrap(
         &self,
         command: &str,
+        own: &Path,
         policy: &RunPolicy,
         pass: &ProxyPass,
         env: &[(String, String)],
     ) -> Result<Wrapped, String> {
-        let own = posix::run_folder(&self.floor.temp_dir)?;
         let reach = reach(&self.floor, policy);
         let people: Vec<PathBuf> = PEOPLE.iter().map(PathBuf::from).collect();
         let ports = pass.ports();
@@ -82,9 +76,7 @@ impl Sandbox {
                 "-c".into(),
                 command.into(),
             ],
-            env: posix::environment(&own, pass, env),
-            own: Some(own),
-            live: None,
+            env: posix::environment(own, pass, env),
         })
     }
 }

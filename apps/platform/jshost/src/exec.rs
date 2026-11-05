@@ -19,7 +19,7 @@ use contract::authority::PermissionLevel;
 use contract::principal::PrincipalRef;
 use contract::session::{AskFacts, AskKind, AskOption, CoreAskKind};
 use fence::runs::{Watch, find_bash, run, shell_quote};
-use fence::{Folders, RunPolicy, WrapOptions};
+use fence::{Folders, RunPolicy, Wrap};
 use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, Shared};
 use ports::CancellationToken;
@@ -224,8 +224,8 @@ impl Hosts {
             .fence
             .wrap(
                 &command,
-                WrapOptions {
-                    cwd: &start.cwd,
+                Wrap {
+                    cwd: start.cwd.clone(),
                     policy,
                     ask_host: None,
                     env: Vec::new(),

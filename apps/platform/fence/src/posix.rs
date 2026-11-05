@@ -1,20 +1,13 @@
-//! What the fence shares on Linux and macOS. Each run gets
-//! a folder of its own inside the fence's temp folder as its home and its
-//! temp, so nothing one run leaves reaches the next, and starts with only
-//! the variables a program needs to run, so no token of the daemon's
-//! environment reaches it.
+//! What the fence shares on Linux and macOS. A run starts with only the
+//! variables a program needs to run, so no token of the daemon's environment
+//! reaches it.
 
 use std::ffi::OsString;
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
-use std::path::{Path, PathBuf};
-
-use indexmap::IndexMap;
-use toolkit::ids::random_hex;
+use std::path::Path;
 
 use crate::proxy::ProxyPass;
-
-/// The words of what one fenced command reaches.
-pub const KEEPS: &str = "each one reaches the hosts it started with and those allowed while it runs, and only the folders it started with";
+use indexmap::IndexMap;
 
 /// The variables of the daemon's environment a fenced command starts
 /// with: where its programs are, and its locale and time zone.
@@ -43,15 +36,6 @@ pub(crate) fn hold_temp(dir: &Path) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", dir.display()))
 }
 
-/// A new folder of one run's own inside the fence's temp folder, with the
-/// run's temp inside it.
-pub(crate) fn run_folder(temp_dir: &Path) -> Result<PathBuf, String> {
-    let own = temp_dir.join("runs").join(random_hex(8));
-    let temp = own.join("tmp");
-    std::fs::create_dir_all(&temp).map_err(|e| format!("{}: {e}", temp.display()))?;
-    Ok(own)
-}
-
 /// The variables a fenced command starts with: the daemon's path, locale
 /// and time zone, the caller's, then its own folder as its home and its
 /// temp, and the proxy addresses with its credential.
@@ -71,7 +55,7 @@ pub(crate) fn environment(
     }
     for (key, value) in [
         ("HOME", own.as_os_str().to_os_string()),
-        ("TMPDIR", own.join("tmp").into_os_string()),
+        ("TMPDIR", own.as_os_str().to_os_string()),
         ("HTTP_PROXY", pass.http.clone().into()),
         ("HTTPS_PROXY", pass.http.clone().into()),
         ("http_proxy", pass.http.clone().into()),

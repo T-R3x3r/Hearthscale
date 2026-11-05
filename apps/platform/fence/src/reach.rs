@@ -21,9 +21,26 @@ pub(crate) struct Reach {
     pub create: Vec<PathBuf>,
     /// What nothing it was given opens: the data root as a whole and the
     /// floor's paths outside it. A folder given inside one of them is
-    /// reached again: bubblewrap binds it again over what hides it, and the
-    /// rules of a macOS profile that open it come after those that close it.
+    /// reached again.
     pub hidden: Vec<PathBuf>,
+}
+
+/// A container is given only what exists, so each new path the process may
+/// make is made here, as an empty file, or as a folder where it ends in a
+/// separator, and given alone.
+pub(crate) fn make_new(reach: &mut Reach) {
+    let made = reach.create.drain(..).filter(|path| {
+        if crate::text(path).ends_with(std::path::MAIN_SEPARATOR) {
+            std::fs::create_dir(path).is_ok()
+        } else {
+            std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(path)
+                .is_ok()
+        }
+    });
+    reach.write.extend(made.collect::<Vec<_>>());
 }
 
 pub(crate) fn reach(floor: &Floor, policy: &RunPolicy) -> Reach {
@@ -47,10 +64,14 @@ pub(crate) fn reach(floor: &Floor, policy: &RunPolicy) -> Reach {
         .iter()
         .filter_map(|p| {
             let folder = p.parent()?;
-            folder
-                .exists()
-                .then(|| real(folder))
-                .map(|folder| folder.join(p.file_name().unwrap_or_default()))
+            folder.exists().then(|| real(folder)).map(|folder| {
+                let name = folder.join(p.file_name().unwrap_or_default());
+                if crate::text(p).ends_with(std::path::MAIN_SEPARATOR) {
+                    name.join("")
+                } else {
+                    name
+                }
+            })
         })
         .collect::<IndexSet<_>>()
         .into_iter()

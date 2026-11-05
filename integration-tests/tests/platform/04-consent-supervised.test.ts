@@ -42,7 +42,7 @@ const principal = { kind: 'app' as const, id: APP };
 const NOT_ALLOWED = 'The person did not allow this call.';
 
 /** How bash names itself in a refusal, and the words the system gives a
- *  write the fence blocked: Git Bash and the sandbox account's missing
+ *  write the fence blocked: the shipped bash and the container's missing
  *  right on Windows, the system's bash and its read-only binding on
  *  Linux, and the sandbox's refusal on macOS. */
 const [BASH, BLOCKED_WRITE] =

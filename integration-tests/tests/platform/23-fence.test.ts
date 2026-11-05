@@ -183,6 +183,40 @@ test("with the fence, a command keeps writing its folder while another conversat
   assert.equal(existsSync(join(nobodys, 'b.txt')), false, 'the second run never reached it');
 });
 
+test('with the fence, a command reaches no other run’s folder', async (t) => {
+  if (!needs(t, true)) return;
+  await level('skip');
+  model.queue(
+    {
+      toolCalls: [
+        {
+          name: 'bash',
+          arguments: {
+            command: 'cd "$HOME"; echo "home=$(pwd -W 2>/dev/null || pwd)"; sleep 20',
+            yield_s: 1,
+          },
+        },
+      ],
+    },
+    { text: 'It runs.' },
+  );
+  const { id } = await daemon.client.sessions.create({ app: 'fenced' });
+  const started = await exchange(daemon, id, 'Run it in the background.');
+  const home = /home=(.+)/.exec(bashResult(started).text)![1]!.trim();
+  const job = join(home, '.job.json');
+  const before = await readFile(job, 'utf8');
+  const other = await turnsDone(
+    daemon,
+    await start(
+      `cat '${home}/.job.json'; echo changed > '${home}/.job.json'; ls '${home}/..'; echo end`,
+    ),
+  );
+  const { text } = bashResult(other);
+  assert.ok(text.split('\n').includes('end'), text);
+  assert.ok(!text.includes('"command"'), text);
+  assert.equal(await readFile(job, 'utf8'), before, 'the job file stays as the daemon wrote it');
+});
+
 test('with the fence, a command at Supervised that reaches outside runs once, and its card follows its end', async (t) => {
   if (!needs(t, true)) return;
   await level('manual');
@@ -234,6 +268,36 @@ test('with the fence, a read it keeps a command from is told in words and never 
   if (text.includes('Permission denied')) {
     assert.ok(text.includes('The sandbox kept this command from reading'), text);
   }
+});
+
+test('with the fence, a yes for a new folder makes a folder', async (t) => {
+  if (!needs(t, true)) return;
+  await level('manual');
+  const parent = join(daemon.scratch, 'fence-new-folder');
+  await mkdir(parent, { recursive: true });
+  const fresh = join(parent, 'fresh');
+  const command = `mkdir '${fresh.replace(/\\/g, '/')}'; echo x > '${fresh.replace(/\\/g, '/')}/f.txt'`;
+  model.queue(
+    { toolCalls: [{ name: 'bash', arguments: { command } }] },
+    { toolCalls: [{ name: 'bash', arguments: { command } }] },
+    { text: 'Done.' },
+  );
+  const { id } = await daemon.client.sessions.create({ app: 'fenced' });
+  await daemon.client.sessions.post(id, {
+    type: 'user.message',
+    parts: [{ kind: 'text', text: 'Make the folder.' }],
+  });
+  const card = await until(
+    () => daemon.client.asks.list(),
+    (asks) => asks.some((a) => a.session === id),
+    'the sandbox card',
+  );
+  await daemon.client.asks.answer(card.find((a) => a.session === id)!.id, {
+    allow: true,
+    option: 'yes',
+  });
+  await turnsDone(daemon, id);
+  assert.equal(await readFile(join(fresh, 'f.txt'), 'utf8'), 'x\n');
 });
 
 test('with the fence, a yes for a new file lets the command create it, and nothing else in its folder', async (t) => {

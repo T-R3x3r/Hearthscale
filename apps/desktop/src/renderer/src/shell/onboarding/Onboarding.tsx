@@ -470,8 +470,6 @@ export function ClientOnboarding({
   const { library, problem: libraryProblem, pulling, retry: readLibrary } = useDeviceLibrary(true);
   const [modelProblem, setModelProblem] = useState<string | null>(null);
   const [accountProblem, setAccountProblem] = useState<string | null>(null);
-  /** The elevated sandbox step: whether its prompt is up, and what it
-   *  answered. */
   const [at, setAt] = useState<number | null>(null);
   const [showModels, setShowModels] = useState(false);
   // Null until the main process has answered.

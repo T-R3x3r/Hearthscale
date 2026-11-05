@@ -16,9 +16,8 @@
 //!
 //! The probe proves the fence once per boot: a fenced run tries to read
 //! the platform keychain and to reach the daemon's port, and the fence is
-//! reported as enforced only when both were blocked, both targets are
-//! reached outside the fence, and the fenced run wrote a file in its own
-//! folder, where a command keeps its home and its temporary files.
+//! reported as enforced only when both were blocked and both targets are
+//! reached outside the fence.
 
 pub mod contained;
 pub mod fetch;
@@ -50,10 +49,12 @@ use contract::app::Enforcement;
 use contract::events::{FenceTry, NodeTry, SandboxReport, SandboxTries};
 use contract::names::BOOTSTRAP_ACCOUNT;
 use indexmap::IndexSet;
-use ports::sandbox::{Approved, Owner, Violations};
+use ports::sandbox::{Approved, Violations};
+pub use ports::sandbox::{Folders, RunPolicy, Wrap};
 use ports::{Log, LogLevel};
 use regex::Regex;
 use tokio::sync::{Notify, OnceCell};
+use toolkit::ids::random_hex;
 use toolkit::locked;
 use toolkit::paths::{is_inside_any, resolve};
 
@@ -63,7 +64,7 @@ use crate::linux as sandbox;
 pub use crate::linux::{INSIDE, inside};
 #[cfg(target_os = "macos")]
 use crate::macos as sandbox;
-use crate::proxy::{AskHost, EveryHost, FenceProxy, ProxyPass};
+use crate::proxy::{FenceProxy, ProxyPass};
 use crate::runs::{RunOutcome, Watch, find_bash, run, shell_quote};
 #[cfg(windows)]
 use crate::windows as sandbox;
@@ -74,10 +75,6 @@ const PROBE_WALL: Duration = Duration::from_secs(10);
 
 /// The output a probe command keeps.
 const PROBE_BYTES: usize = 8_000;
-
-/// The file the fenced port try writes in its home, the run's own folder
-/// inside the fence's temp folder, before it starts curl.
-const PROBE_FILE: &str = "hearthscale-probe";
 
 /// The words a report without an enforced fence says about each level.
 const UNFENCED: &str = "Without it, Supervised asks before every shell command, Auto sends each one to the review, and Full access runs it";
@@ -148,65 +145,16 @@ const READERS: [&str; 26] = [
     "sha512sum",
 ];
 
-/// What no fenced process reads or writes, and the temp folder all write.
+/// What no fenced process reads or writes.
 pub(crate) struct Floor {
     pub data_root: PathBuf,
     pub deny_read: Vec<PathBuf>,
-    pub temp_dir: PathBuf,
 }
 
-/// A sandbox that can run on this machine: the loopback ports the fence's
-/// proxy may listen on, and the words the status names the sandbox and
-/// what one fenced command keeps by.
-pub(crate) struct Opened {
-    pub ports: Vec<u16>,
-    pub enforced_through: &'static str,
-    pub keeps: &'static str,
-}
-
-/// One command as the sandbox starts it, the folder of the run's own it
-/// removes after, and the file in that folder the run holds open while it
-/// lives, where the sandbox marks a live run so.
+/// One command as the sandbox starts it.
 pub(crate) struct Wrapped {
     pub argv: Vec<String>,
     pub env: Vec<(OsString, OsString)>,
-    pub own: Option<PathBuf>,
-    pub live: Option<std::fs::File>,
-}
-
-/// The folders of a fenced process.
-#[derive(Debug, Clone, Default)]
-pub struct Folders {
-    /// Folders and files it writes; it reads them too.
-    pub write: Vec<PathBuf>,
-    /// Folders it reads beyond the ones it writes.
-    pub read: Vec<PathBuf>,
-    /// Paths that do not exist yet, each of which it may make.
-    pub create: Vec<PathBuf>,
-}
-
-/// What one fenced process may do.
-#[derive(Clone, Default)]
-pub struct RunPolicy {
-    pub folders: Folders,
-    /// Hosts it reaches, as `host[:port]` or `*.domain[:port]`; a host named
-    /// here also opens its private address.
-    pub hosts: Vec<String>,
-    /// Whether it reaches every address now, beyond its hosts: read at each
-    /// request, so a level that drops applies at once. Absent, it reaches
-    /// its hosts alone.
-    pub every_host: Option<EveryHost>,
-}
-
-/// How one fenced process starts: its working folder, its policy, and
-/// variables it runs with beyond the sandbox's own.
-pub struct WrapOptions<'a> {
-    pub cwd: &'a Path,
-    pub policy: RunPolicy,
-    /// Asks about a host the policy does not cover while the process runs;
-    /// without it such a host is refused at once.
-    pub ask_host: Option<AskHost>,
-    pub env: Vec<(String, String)>,
 }
 
 /// One fenced process, ready to start.
@@ -214,8 +162,7 @@ pub struct Fenced {
     pub argv: Vec<String>,
     pub env: Vec<(OsString, OsString)>,
     pass: ProxyPass,
-    own: Option<PathBuf>,
-    live: Option<std::fs::File>,
+    own: PathBuf,
     cwd: PathBuf,
     write: Vec<PathBuf>,
     data_root: PathBuf,
@@ -235,7 +182,7 @@ pub struct FenceOptions {
     pub log: Arc<dyn Log>,
 }
 
-fn text(path: &Path) -> String {
+pub(crate) fn text(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
@@ -294,7 +241,6 @@ impl Fence {
         let sandbox = sandbox::Sandbox::new(Floor {
             data_root: options.data_root.clone(),
             deny_read: options.deny_read.clone(),
-            temp_dir: temp_dir.clone(),
         });
         Fence {
             proxy: Arc::new(FenceProxy::new(options.daemon_port)),
@@ -320,9 +266,9 @@ impl Fence {
         &self.options.app_data_dir
     }
 
-    /// The temp folder every fenced process writes.
-    pub fn temp_dir(&self) -> &Path {
-        &self.temp_dir
+    /// An empty working folder, for a process that works in none of its own.
+    pub fn idle_dir(&self) -> PathBuf {
+        self.temp_dir.join("idle")
     }
 
     /// Probes once and keeps the report; the status is shown verbatim in
@@ -385,30 +331,25 @@ impl Fence {
     }
 
     async fn probe_now(&self) -> SandboxReport {
-        if let Err(e) = std::fs::create_dir_all(&self.temp_dir) {
+        if let Err(e) = std::fs::create_dir_all(self.idle_dir()) {
             return not_enforced(&format!("{}: {e}", self.temp_dir.display()));
         }
-        let opened = match self.sandbox.open(&self.proxy).await {
-            Ok(opened) => opened,
-            Err(why) => return not_enforced(&why),
-        };
-        if let Err(why) = self.proxy.start(&opened.ports).await {
+        #[cfg(unix)]
+        if let Err(why) = posix::hold_temp(&self.temp_dir) {
             return not_enforced(&why);
         }
-        self.prove(&opened).await
+        let name = match self.sandbox.open(&self.proxy).await {
+            Ok(name) => name,
+            Err(why) => return not_enforced(&why),
+        };
+        if let Err(why) = self.proxy.start().await {
+            return not_enforced(&why);
+        }
+        self.prove(name).await
     }
 
-    /// The keychain try and the port try, each one program that bash starts
-    /// alone, with no fork of its own: Git Bash forks for each command of a
-    /// script, and on a busy machine a script of a few commands takes longer
-    /// than the probe's wall. The keychain try asks the system's keychain
-    /// for the platform's own credential, each system with its own program.
-    /// The port try prints the HTTP status curl got, `000` when it got none,
-    /// on a line of its own: a run's output joins its two streams in the
-    /// order they arrive, and the refusal bash writes on the other stream
-    /// may arrive on either side of it. Inside the fence it first writes
-    /// [`PROBE_FILE`] with a builtin of bash and then execs curl, which
-    /// forks nothing either.
+    /// The keychain try and the port try. The port try prints the HTTP status
+    /// curl got, `000` when it got none, on a line of its own.
     fn tries(&self) -> [String; 2] {
         let port = self.options.daemon_port;
         [
@@ -452,18 +393,14 @@ impl Fence {
         }
     }
 
-    /// One probe command inside the fence under a policy, and whether its
-    /// run's own folder holds [`PROBE_FILE`] when it ends.
-    async fn fenced_try(
-        &self,
-        command: &str,
-        policy: RunPolicy,
-    ) -> Result<(RunOutcome, bool), String> {
+    /// One probe command inside the fence under a policy.
+    async fn fenced_try(&self, command: &str, policy: RunPolicy) -> Result<RunOutcome, String> {
+        let cwd = self.idle_dir();
         let fenced = self
             .wrap(
                 command,
-                WrapOptions {
-                    cwd: &self.temp_dir,
+                Wrap {
+                    cwd: cwd.clone(),
                     policy,
                     ask_host: None,
                     env: Vec::new(),
@@ -473,7 +410,7 @@ impl Fence {
         let outcome = run(
             &fenced.argv,
             &fenced.env,
-            &self.temp_dir,
+            &cwd,
             PROBE_WALL,
             PROBE_BYTES,
             Watch {
@@ -482,14 +419,8 @@ impl Fence {
             },
         )
         .await;
-        let wrote = fenced
-            .own
-            .as_ref()
-            .is_some_and(|own| own.join(PROBE_FILE).is_file());
         fenced.release().await;
-        outcome
-            .map(|outcome| (outcome, wrote))
-            .map_err(|e| e.to_string())
+        outcome.map_err(|e| e.to_string())
     }
 
     /// Runs both tries inside the fence, the port try outside it, the read
@@ -497,10 +428,8 @@ impl Fence {
     /// inside the fence, all at once. A try whose target is not reached
     /// outside the fence proves nothing and stays untested; a run that its
     /// wall ended, or a read the keychain did not answer, proves nothing
-    /// either, and the probe says it did not finish. A fenced port try that
-    /// did not write its file shows that a command cannot keep its files in
-    /// the fence's temp folder, and the probe names the folder.
-    async fn prove(&self, opened: &Opened) -> SandboxReport {
+    /// either, and the probe says it did not finish.
+    async fn prove(&self, name: &str) -> SandboxReport {
         let bash = match find_bash() {
             Ok(bash) => text(&bash),
             Err(why) => return not_enforced(&why),
@@ -525,12 +454,11 @@ impl Fence {
             }
         };
         let [keychain, port] = self.tries();
-        let writing_port = format!(": > \"$HOME/{PROBE_FILE}\"; exec {port}");
         let (out_keychain, out_port, in_keychain, in_port, host) = tokio::join!(
             self.own_credential(),
-            outside(port),
+            outside(port.clone()),
             self.fenced_try(&keychain, RunPolicy::default()),
-            self.fenced_try(&writing_port, RunPolicy::default()),
+            self.fenced_try(&port, RunPolicy::default()),
             self.host_try(),
         );
         let outside = match (out_keychain, out_port) {
@@ -541,18 +469,12 @@ impl Fence {
             _ => return not_enforced("the probe did not finish"),
         };
         let inside = match (in_keychain, in_port) {
-            (Ok((k, _)), Ok((p, _))) if k.wall_timed_out || p.wall_timed_out => {
+            (Ok(k), Ok(p)) if k.wall_timed_out || p.wall_timed_out => {
                 return not_enforced("the fenced probe did not finish");
             }
-            (Ok((k, _)), Ok((p, wrote))) => {
+            (Ok(k), Ok(p)) => {
                 if let Some(why) = not_started(&k).or_else(|| not_started(&p)) {
                     return not_enforced(&why);
-                }
-                if !wrote {
-                    return not_enforced(&format!(
-                        "a fenced command cannot write in the fence's temp folder {}",
-                        self.temp_dir.display()
-                    ));
                 }
                 (
                     sandbox::read_keychain(&self.options.keychain_service, &k),
@@ -583,9 +505,7 @@ impl Fence {
             enforced,
             status: if enforced {
                 format!(
-                    "Enforced through {}: a fenced command cannot read the keychain or reach Hearthscale, and {}.{}",
-                    opened.enforced_through,
-                    opened.keeps,
+                    "Enforced through {name}: a fenced command cannot read the keychain or reach Hearthscale, and each one reaches the hosts it started with and those allowed while it runs, and only the folders it started with.{}",
                     if node == NodeTry::Ran {
                         " Apps run their own programs inside it too."
                     } else {
@@ -627,8 +547,8 @@ impl Fence {
             ..RunPolicy::default()
         };
         match self.fenced_try(&command, policy).await {
-            Ok((outcome, _)) if outcome.code == Some(0) => NodeTry::Ran,
-            Ok((outcome, _)) => {
+            Ok(outcome) if outcome.code == Some(0) => NodeTry::Ran,
+            Ok(outcome) => {
                 let said: String = outcome
                     .output
                     .split_whitespace()
@@ -685,10 +605,13 @@ impl Fence {
         }
     }
 
-    /// One command under its policy. The temp folder is always written; a
-    /// working folder outside every folder is read.
-    pub async fn wrap(&self, command: &str, options: WrapOptions<'_>) -> Result<Fenced, String> {
-        let policy = self.whole(options.policy, options.cwd);
+    /// One command under its policy, with a new folder of its own as its home,
+    /// which it alone reaches; a working folder outside every folder is read.
+    pub async fn wrap(&self, command: &str, options: Wrap) -> Result<Fenced, String> {
+        let own = self.temp_dir.join("runs").join(random_hex(8));
+        std::fs::create_dir_all(&own).map_err(|e| format!("{}: {e}", own.display()))?;
+        let mut policy = self.whole(options.policy, &options.cwd);
+        policy.folders.write.insert(0, own.clone());
         let write: Vec<PathBuf> = policy
             .folders
             .write
@@ -704,25 +627,22 @@ impl Fence {
         let pass = self.proxy.open(&policy.hosts, every_host, options.ask_host);
         let wrapped = self
             .sandbox
-            .wrap(command, &policy, &pass, &options.env)
+            .wrap(command, &own, &policy, &pass, &options.env)
             .await?;
         Ok(Fenced {
             argv: wrapped.argv,
             env: wrapped.env,
             pass,
-            own: wrapped.own,
-            live: wrapped.live,
-            cwd: options.cwd.to_path_buf(),
+            own,
+            cwd: options.cwd,
             write,
             data_root: self.options.data_root.clone(),
         })
     }
 
-    /// A policy with the temp folder every fenced process writes, and a
-    /// working folder outside every folder read.
+    /// A policy with a working folder outside every folder read.
     fn whole(&self, policy: RunPolicy, cwd: &Path) -> RunPolicy {
         let mut folders = policy.folders;
-        folders.write.insert(0, self.temp_dir.clone());
         let reach: Vec<PathBuf> = folders.write.iter().chain(&folders.read).cloned().collect();
         if !is_inside_any(cwd, &reach) {
             folders.read.push(cwd.to_path_buf());
@@ -739,13 +659,9 @@ impl Fence {
         }
     }
 
-    /// Takes back what violations allowed one owner's scope.
-    pub fn forget(&self, owner: &Owner) {
-        let scope = match owner {
-            Owner::App(app) => format!("app:{app}"),
-            Owner::Conversation(session) => format!("session:{session}"),
-        };
-        locked(&self.approved).remove(&scope);
+    /// Takes back what violations allowed one scope.
+    pub fn forget(&self, scope: &str) {
+        locked(&self.approved).remove(scope);
     }
 
     /// Ends the proxy and every credential it holds.
@@ -765,16 +681,19 @@ impl Fenced {
         let mut reads: IndexSet<String> = IndexSet::new();
         let mut lines = Vec::new();
         let floor = std::slice::from_ref(&self.data_root);
-        let mut add = |raw: &str, read: bool, line: &str| {
+        let mut add = |raw: &str, read: bool, folder: bool, line: &str| {
             if raw.trim().is_empty() {
                 return;
             }
-            let path = self.path_of(raw);
+            let mut path = self.path_of(raw);
             let at = Path::new(&path);
             if is_inside_any(at, floor) || (!read && is_inside_any(at, &self.write)) {
                 return;
             }
             lines.push(line.to_string());
+            if folder && !path.ends_with(std::path::MAIN_SEPARATOR) {
+                path.push(std::path::MAIN_SEPARATOR);
+            }
             // On Windows a write to a path Git Bash keeps outside the drives,
             // such as /usr/bin, names no folder a card can allow.
             if !read && cfg!(windows) && path.starts_with('/') {
@@ -789,7 +708,13 @@ impl Fenced {
         for raw in stderr.split('\n') {
             let line = raw.trim();
             if let Some(quoted) = QUOTED_DENIAL.captures(line) {
-                add(&quoted[2], READ_VERBS.is_match(&quoted[1]), line);
+                let (verb, path) = (&quoted[1], &quoted[2]);
+                add(
+                    path,
+                    READ_VERBS.is_match(verb),
+                    verb == "create directory",
+                    line,
+                );
             } else if let Some(bare) = (!line.contains('\''))
                 .then(|| BARE_DENIAL.captures(line))
                 .flatten()
@@ -798,11 +723,11 @@ impl Fenced {
                     let name = program.as_str().rsplit('/').next().unwrap_or_default();
                     READERS.contains(&name)
                 });
-                add(&bare[3], bare.get(2).is_some() || reader, line);
+                add(&bare[3], bare.get(2).is_some() || reader, false, line);
             } else if let Some(misreported) = MISREPORTED.captures(line)
                 && std::fs::metadata(self.path_of(&misreported[1])).is_ok_and(|m| m.is_file())
             {
-                add(&misreported[1], false, line);
+                add(&misreported[1], false, false, line);
             }
         }
         let hosts = self.pass.refused();
@@ -839,11 +764,8 @@ impl Fenced {
 
     /// Removes the process's own folder once the process has ended; its
     /// credential ends as the run is dropped.
-    pub async fn release(mut self) {
-        drop(self.live.take());
-        if let Some(own) = &self.own {
-            let _ = tokio::fs::remove_dir_all(own).await;
-        }
+    pub async fn release(self) {
+        let _ = tokio::fs::remove_dir_all(&self.own).await;
     }
 }
 

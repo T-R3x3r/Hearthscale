@@ -155,6 +155,43 @@ export async function appWith(
   return linkApp(daemon, dir);
 }
 
+/** A test app that runs commands, at Full access. */
+export async function shellApp(daemon: Daemon, id: string): Promise<void> {
+  await appWith(
+    daemon,
+    {
+      id,
+      agent: {
+        name: id,
+        model: { kind: 'chat', tools: true },
+        prompt: ['prompt.md'],
+        tools: ['bash', 'bash_wait'],
+        roots: ['workspace'],
+      },
+    },
+    { 'prompt.md': 'You run commands.' },
+  );
+  await daemon.client.levels.set(id, 'skip');
+}
+
+/** The text of a conversation's first tool result. */
+export function toolText(entries: Entry[]): string {
+  const [result] = ofType(entries, 'tool.result');
+  return (result!.content as { kind: string; text?: string }[]).map((p) => p.text ?? '').join('');
+}
+
+/** What one command answers, in a conversation of its own. */
+export async function runCommand(
+  daemon: Daemon,
+  model: ScriptedModel,
+  app: string,
+  command: string,
+): Promise<string> {
+  model.queue({ toolCalls: [{ name: 'bash', arguments: { command } }] }, { text: 'Ran it.' });
+  const { id } = await daemon.client.sessions.create({ app });
+  return toolText(await exchange(daemon, id, 'Run the command.'));
+}
+
 /**
  * Every event the daemon's stream carries from the moment it opened,
  * for as long as the recorder runs. `sync()` answers a position once

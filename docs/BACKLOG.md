@@ -8,23 +8,6 @@ repository.
 
 ## Next
 
-- **The fence on MXC, on every system.** Microsoft's MXC replaces `srt-win`,
-  its sandbox account and its folder walk, and the fence's own bubblewrap and
-  Seatbelt code. The fence's proxy stays, because MXC has no host rules. MXC
-  needs Windows 11 24H2 with the August 2026 update, and on Linux `slirp4netns`
-  and `iptables` for a proxy. Python's `asyncio` hangs in its Windows container
-  until a Windows update fixes microsoft/mxc#1261. On Linux it refuses
-  credentials in the proxy address and leaves a unix socket in a granted folder
-  open, so each process gets its own proxy port, and the fence's Landlock and
-  seccomp stay as a layer inside. Its denial logs answer "not implemented" on
-  Windows build 26300, so the fence keeps reading refusals from a command's
-  output.
-- **A shell that ships with Hearthscale.** Agent commands and an app's `exec`
-  need a `bash.exe` from Git for Windows or on PATH, and nothing installs one:
-  without it they fail, and the fence reports "Not enforced". Stock Git Bash
-  does not start in MXC's container (microsoft/mxc#1061), so Hearthscale ships
-  Bash, its tools and Git with the patched MSYS runtime, built from source,
-  with each program rebuilt that carries no relocations, as `gawk` does.
 - **Models without a catalogue.** `catalog.json` and the fixed offer at install
   go. An api route takes a computer's memory, graphics memory and graphics card
   and the kind of model, with no account and no id, and answers ranked Hugging
@@ -34,8 +17,8 @@ repository.
   does not answer, the Server says so and offers its search. The privacy policy
   names the request. An installed model then takes a new revision the same way.
 - **A Debian package.** A `.deb` of the client that installs its AppArmor
-  profile, `slirp4netns` and `iptables`. Ubuntu 24.04 refuses every sandbox
-  without the profile.
+  profile and needs `bubblewrap`. Ubuntu 24.04 refuses every sandbox without
+  the profile.
 - **Windows on Arm.** No leg of `release.yml` builds the client, `hearthp` and
   `hearthd` for it. An early build follows MXC, with Image and Music off:
   stable-diffusion.cpp and audio.cpp publish no build for it, and nobody can
@@ -43,15 +26,20 @@ repository.
 
 ## Safety
 
-- **Commands with no fence.** Where no fence is enforced (Windows before the
-  sandbox setup, Linux without bubblewrap, Landlock or `busctl`), a command
+- **Commands with no fence.** Where no fence is enforced (Windows before 11
+  24H2 with the August 2026 update, Linux without bubblewrap or Landlock), a command
   runs with the person's own access, and Auto refuses what a Supervised card
   can allow. One check below Bypass all permissions must hold the floor.
 
 ## Faults
 
 - **WMI in a fenced command.** `Get-CimInstance` and `tasklist /fi` fail in
-  the fence, and also in MXC's container.
+  a Windows container.
+- **Git in a read-only folder on Windows.** A container refuses a read-only
+  folder as a current directory, and `git status` and `git diff` enter their
+  work tree, so an agent's fail there with "must be run in a work tree".
+- **Python's `asyncio` on Windows.** It hangs in a container until a Windows
+  update fixes microsoft/mxc#1261.
 - **Vulkan job runtimes with no device.** The survey of NeMo-Speech.cpp and
   audio.cpp runs only `--help`, so where `vulkan-1.dll` loads but no Vulkan
   device answers, their Vulkan build stays selected and fails at its first

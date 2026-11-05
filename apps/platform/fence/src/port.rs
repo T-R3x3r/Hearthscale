@@ -5,24 +5,10 @@
 use std::path::PathBuf;
 
 use ports::async_trait;
-use ports::sandbox::{
-    Approved, FencedRun, RunPolicy as PortPolicy, Sandbox, Violations, Wrap, Wrapped,
-};
+use ports::sandbox::{Approved, FencedRun, Sandbox, Violations, Wrap, Wrapped};
 
 use crate::runs::{find_bash, kill_tree};
-use crate::{Fence, Fenced, Folders, RunPolicy, WrapOptions};
-
-fn policy_of(policy: PortPolicy) -> RunPolicy {
-    RunPolicy {
-        folders: Folders {
-            write: policy.folders.write,
-            read: policy.folders.read,
-            create: policy.folders.create,
-        },
-        hosts: policy.hosts,
-        every_host: policy.every_host,
-    }
-}
+use crate::{Fence, Fenced};
 
 struct Run(Fenced);
 
@@ -56,17 +42,7 @@ impl Sandbox for Fence {
     }
 
     async fn wrap(&self, command: &str, wrap: Wrap) -> Result<Wrapped, String> {
-        let fenced = Fence::wrap(
-            self,
-            command,
-            WrapOptions {
-                cwd: &wrap.cwd,
-                policy: policy_of(wrap.policy),
-                ask_host: wrap.ask_host,
-                env: wrap.env,
-            },
-        )
-        .await?;
+        let fenced = Fence::wrap(self, command, wrap).await?;
         Ok(Wrapped {
             argv: fenced.argv.clone(),
             env: fenced.env.clone(),

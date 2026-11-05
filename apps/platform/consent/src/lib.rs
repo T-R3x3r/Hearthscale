@@ -1,7 +1,6 @@
 //! Consent: the ladder every call of a turn climbs, the cards that ask the
 //! person and their answers, the lasting grants a yes mints, the levels,
-//! the Auto review's judge and reviewer, and the fence's one elevated
-//! set-up step.
+//! and the Auto review's judge and reviewer.
 
 pub mod asks;
 pub mod judge;

@@ -173,8 +173,8 @@ jobs:
       - run: pnpm --filter @hearthscale/app-ui build
 
       # `hearthp` and what it reads beside itself: the JS host, the program
-      # that starts a container on Windows, the kit, and the esbuild program
-      # for this leg's target, which the build script fetches.
+      # that starts a container, the kit, and the esbuild program for this
+      # leg's target, which the build script fetches.
       - name: The platform
         working-directory: apps/platform
         run: cargo build --release

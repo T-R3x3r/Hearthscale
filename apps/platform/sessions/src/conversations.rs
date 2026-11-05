@@ -30,7 +30,6 @@ use contract::surface::ErrorCode;
 use harness::{Posted, file_root, folder_root, is_absolute, resolve_in, writable_holder};
 use ports::CancellationToken;
 use ports::policy::Target;
-use ports::sandbox::Owner;
 use ports::sessions::{AppendOptions, CreateOptions};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -479,7 +478,7 @@ impl Sessions {
         if !dropped.is_empty() {
             self.emit(PlatformEvent::GrantChanged);
         }
-        self.fence.forget(&Owner::Conversation(id.to_string()));
+        self.fence.forget(&format!("session:{id}"));
         Ok(())
     }
 }

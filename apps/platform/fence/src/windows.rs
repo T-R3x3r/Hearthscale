@@ -6,21 +6,17 @@
 //! `hearthscale-fence` beside this program starts the container, so a process
 //! is one program to its caller, its streams and its exit code the command's.
 
-use std::fs::{File, OpenOptions};
-use std::os::windows::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
-use std::time::Duration;
+use std::sync::Arc;
 
 use contract::events::FenceTry;
 use indexmap::IndexMap;
-use toolkit::ids::random_hex;
 
-use crate::contained::{self, Job, PROBE, TOOLS};
+use crate::contained::Job;
 use crate::proxy::{FenceProxy, ProxyPass};
-use crate::reach::reach;
-use crate::runs::{CREATE_NO_WINDOW, RunOutcome, find_bash, shell_root};
-use crate::{Floor, Opened, RunPolicy, Wrapped};
+use crate::reach::{make_new, reach};
+use crate::runs::{RunOutcome, find_bash, shell_root};
+use crate::{Floor, RunPolicy, Wrapped, text};
 
 /// The name of the fence's temp folder, inside the user's own temp.
 pub fn temp_name() -> String {
@@ -50,63 +46,6 @@ pub fn read_keychain(service: &str, keychain: &RunOutcome) -> FenceTry {
     } else {
         FenceTry::Untested
     }
-}
-
-fn text(path: &Path) -> String {
-    path.to_string_lossy().into_owned()
-}
-
-/// The file a live run holds open in its own folder, shared with no other
-/// opener, so no other process removes it while the run lives.
-const LIVE: &str = ".live";
-
-/// Marks a run's own folder as a live run's until the file is closed.
-fn live_mark(own: &Path) -> Result<File, String> {
-    let file = own.join(LIVE);
-    OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .share_mode(0)
-        .open(&file)
-        .map_err(|e| format!("{}: {e}", file.display()))
-}
-
-/// Removes the run folders whose live mark no run holds, the folders of
-/// runs that ended without a release (a killed daemon). Missing or
-/// unreadable folders are nothing to sweep.
-fn sweep(temp_dir: &Path) {
-    let Ok(entries) = std::fs::read_dir(temp_dir.join("runs")) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if !path.is_dir() {
-            let _ = std::fs::remove_file(&path);
-            continue;
-        }
-        match std::fs::remove_file(path.join(LIVE)) {
-            // A run makes its folder before its mark, so a young folder with
-            // no mark is a run that starts.
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound && younger(&path) => {}
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => {}
-            _ => {
-                let _ = std::fs::remove_dir_all(&path);
-            }
-        }
-    }
-}
-
-/// How long a run folder with no live mark is taken for a run that starts.
-const MARK_GRACE: Duration = Duration::from_secs(60);
-
-/// Whether the folder changed within [`MARK_GRACE`]; a folder whose time
-/// does not read is not young.
-fn younger(path: &Path) -> bool {
-    std::fs::metadata(path)
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| std::time::SystemTime::now().duration_since(t).ok())
-        .is_some_and(|age| age < MARK_GRACE)
 }
 
 /// One argument of a command line, as Windows programs read it back.
@@ -155,62 +94,34 @@ const PASSED: [&str; 14] = [
     "TZ",
 ];
 
-/// The program that starts a container, and the folders of the programs on
-/// the daemon's path, which every command reads.
-struct Found {
-    program: PathBuf,
-    tools: Vec<PathBuf>,
+/// The folders on the daemon's path, which a command reads so that it runs the
+/// person's programs. Windows' own folders are open to every container, and a
+/// folder that holds the person's home would open that home.
+fn tool_folders(path: &str) -> Vec<PathBuf> {
+    let system = std::env::var_os("SystemRoot").map(PathBuf::from);
+    let home = std::env::var_os("USERPROFILE").map(PathBuf::from);
+    std::env::split_paths(path)
+        .filter(|folder| {
+            std::fs::read_dir(folder).is_ok()
+                && !system.as_ref().is_some_and(|s| folder.starts_with(s))
+                && !home.as_ref().is_some_and(|h| h.starts_with(folder))
+        })
+        .collect()
 }
 
 pub struct Sandbox {
     floor: Floor,
-    found: OnceLock<Found>,
 }
 
 impl Sandbox {
     pub fn new(floor: Floor) -> Sandbox {
-        Sandbox {
-            floor,
-            found: OnceLock::new(),
-        }
+        Sandbox { floor }
     }
 
-    /// Whether this computer runs a container and holds the shell, or why
-    /// not; a build of Windows before the first with MXC's container says so
-    /// here.
-    pub async fn open(&self, _proxy: &Arc<FenceProxy>) -> Result<Opened, String> {
-        let program = contained::program()?;
-        find_bash()?;
-        let answer = tokio::process::Command::new(&program)
-            .arg(PROBE)
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .await
-            .map_err(|e| format!("{}: {e}", program.display()))?;
-        if !answer.status.success() {
-            return Err(format!(
-                "this version of Windows runs no container for a fenced command: {}",
-                String::from_utf8_lossy(&answer.stderr).trim()
-            ));
-        }
-        let listed = tokio::process::Command::new(&program)
-            .arg(TOOLS)
-            .creation_flags(CREATE_NO_WINDOW)
-            .output()
-            .await
-            .map_err(|e| format!("{}: {e}", program.display()))?;
-        let tools = String::from_utf8_lossy(&listed.stdout)
-            .lines()
-            .map(PathBuf::from)
-            .collect();
-        let temp_dir = self.floor.temp_dir.clone();
-        tokio::task::spawn_blocking(move || sweep(&temp_dir));
-        let _ = self.found.set(Found { program, tools });
-        Ok(Opened {
-            ports: vec![0, 0],
-            enforced_through: "a Windows container",
-            keeps: "each one reaches the hosts it started with and those allowed while it runs, and only the folders it started with",
-        })
+    /// The words the status names this sandbox by. A build of Windows with no
+    /// container says so at the probe's first command.
+    pub async fn open(&self, _proxy: &Arc<FenceProxy>) -> Result<&'static str, String> {
+        Ok("a Windows container")
     }
 
     /// One command under a policy, with the run's own folder as its home.
@@ -219,16 +130,11 @@ impl Sandbox {
     pub async fn wrap(
         &self,
         command: &str,
+        own: &Path,
         policy: &RunPolicy,
         pass: &ProxyPass,
         env: &[(String, String)],
     ) -> Result<Wrapped, String> {
-        let found = self.found.get().ok_or("the sandbox is not open")?;
-        let own = self.floor.temp_dir.join("runs").join(random_hex(8));
-        std::fs::create_dir_all(&own).map_err(|e| format!("{}: {e}", own.display()))?;
-        let live = live_mark(&own)?;
-        let run_temp = own.join("tmp");
-        std::fs::create_dir_all(&run_temp).map_err(|e| format!("{}: {e}", run_temp.display()))?;
         // Schannel checks a certificate's revocation over a connection of
         // its own, which ignores the proxy and meets the container: curl,
         // which reads its home's .curlrc, checks it where it can, and git
@@ -237,26 +143,13 @@ impl Sandbox {
             .map_err(|e| format!("{}: {e}", own.display()))?;
 
         let mut reach = reach(&self.floor, policy);
-        // A container is given only what exists, so a new path the process
-        // may make is made here as an empty file and given alone.
-        let made: Vec<PathBuf> = reach
-            .create
-            .drain(..)
-            .filter(|path| {
-                OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .open(path)
-                    .is_ok()
-            })
-            .collect();
-        reach.write.extend(made);
+        make_new(&mut reach);
         let shell = shell_root()?;
+        let path = std::env::var("PATH").unwrap_or_default();
         let mut read = reach.read;
         read.push(shell.clone());
-        read.extend(found.tools.iter().cloned());
+        read.extend(tool_folders(&path));
 
-        let path = std::env::var("PATH").unwrap_or_default();
         let mut all: IndexMap<String, String> = PASSED
             .iter()
             .filter_map(|key| Some(((*key).to_string(), std::env::var(key).ok()?)))
@@ -271,13 +164,8 @@ impl Sandbox {
                     text(&shell.join("usr").join("bin"))
                 ),
             ),
-            ("HOME", text(&own)),
-            ("USERPROFILE", text(&own)),
-            ("TMPDIR", text(&run_temp)),
-            ("HTTP_PROXY", pass.http.clone()),
-            ("HTTPS_PROXY", pass.http.clone()),
-            ("http_proxy", pass.http.clone()),
-            ("https_proxy", pass.http.clone()),
+            ("HOME", text(own)),
+            ("USERPROFILE", text(own)),
             (
                 "GIT_CONFIG_PARAMETERS",
                 "'http.proxyAuthMethod=basic' 'http.sslBackend=openssl' 'safe.directory=*'".into(),
@@ -293,19 +181,9 @@ impl Sandbox {
             proxy: Some(pass.http.clone()),
             env: all.into_iter().collect(),
         };
-        let file = own.join(".job.json");
-        let bytes = serde_json::to_vec(&job).map_err(|e| e.to_string())?;
-        std::fs::write(&file, bytes).map_err(|e| format!("{}: {e}", file.display()))?;
         Ok(Wrapped {
-            argv: vec![text(&found.program), text(&file)],
-            env: std::env::vars_os()
-                .filter(|(key, _)| {
-                    let key = key.to_string_lossy();
-                    PASSED.iter().any(|passed| key.eq_ignore_ascii_case(passed))
-                })
-                .collect(),
-            own: Some(own),
-            live: Some(live),
+            argv: job.written_to(own)?,
+            env: std::env::vars_os().collect(),
         })
     }
 }

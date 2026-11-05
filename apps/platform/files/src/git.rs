@@ -25,7 +25,7 @@ use std::time::Duration;
 use contract::files::{VcsCommit, VcsDiff, VcsFile, VcsLog, VcsRefs, VcsRepo, VcsScope};
 use contract::schema::JsNumber;
 use fence::runs::shell_quote;
-use fence::{Fence, Folders, RunPolicy, WrapOptions};
+use fence::{Fence, Folders, RunPolicy, Wrap};
 use tokio::io::AsyncReadExt;
 use tokio::process::{Child, Command};
 use toolkit::paths::{is_inside, is_inside_any, resolve};
@@ -131,8 +131,8 @@ async fn git_reading(args: &[&str], cwd: &Path, fence: &Fence) -> Result<Outcome
     let fenced = fence
         .wrap(
             &line,
-            WrapOptions {
-                cwd,
+            Wrap {
+                cwd: cwd.to_path_buf(),
                 policy: RunPolicy {
                     folders: Folders {
                         read,

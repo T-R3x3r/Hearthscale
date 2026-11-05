@@ -273,6 +273,10 @@ cd apps/platform && cargo build --release
 cd apps/helper && cargo build --release
 ```
 
+On Windows every fenced command runs through a shell made once:
+`bash tools/release/shell/build-runtime.sh <out>` in MSYS2, then
+`node tools/release/shell.mjs <out>`.
+
 The dev client starts the helper from `apps/helper/target/release`, and its
 `dev` script builds it.
 

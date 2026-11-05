@@ -41,16 +41,17 @@ use seccompiler::{
     BpfProgram, SeccompAction, SeccompCmpArgLen, SeccompCmpOp, SeccompCondition, SeccompFilter,
     SeccompRule, TargetArch,
 };
+use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncWriteExt, Interest};
 use toolkit::ids::random_hex;
 
 use crate::contained::{self, Job};
+use crate::posix;
 pub use crate::posix::temp_name;
-use crate::posix::{self, KEEPS};
 use crate::proxy::{FenceProxy, ProxyPass};
-use crate::reach::reach;
+use crate::reach::{make_new, reach};
 use crate::runs::{RunOutcome, find_bash, shell_quote};
-use crate::{Floor, Opened, RunPolicy, Wrapped, dirname};
+use crate::{Floor, RunPolicy, Wrapped, dirname, text};
 
 /// The first argument `hearthp` starts with inside the sandbox.
 pub const INSIDE: &str = "fence-inside";
@@ -75,42 +76,9 @@ const PEOPLE: [&str; 8] = [
 /// keeps the rest.
 const RIGHTS: ABI = ABI::V3;
 
-/// The flag of `landlock_create_ruleset` that asks for the version.
-const LANDLOCK_VERSION: u32 = 1;
-
-/// What the fence found when it opened: the program that starts a container,
-/// this program, and the socket the processes hand their listeners over on.
-struct Found {
-    fence: PathBuf,
-    program: PathBuf,
-    handover: PathBuf,
-}
-
 pub struct Sandbox {
     floor: Floor,
-    found: OnceLock<Found>,
-}
-
-/// A program on `PATH`.
-fn on_path(name: &str) -> Option<PathBuf> {
-    std::env::var_os("PATH").and_then(|path| {
-        std::env::split_paths(&path)
-            .map(|dir| dir.join(name))
-            .find(|candidate| candidate.is_file())
-    })
-}
-
-/// The Landlock version the kernel runs, below 1 when it has none.
-fn landlock_version() -> i64 {
-    // SAFETY: a version query passes no ruleset and no memory.
-    unsafe {
-        libc::syscall(
-            libc::SYS_landlock_create_ruleset,
-            std::ptr::null::<libc::c_void>(),
-            0usize,
-            LANDLOCK_VERSION,
-        )
-    }
+    handover: OnceLock<PathBuf>,
 }
 
 /// The folders of the system a fenced process reads: every entry of `/`
@@ -144,44 +112,18 @@ fn system_folders() -> Vec<PathBuf> {
 /// What the container makes real folders of, where the system may hold links.
 const CONTAINER_FOLDERS: [&str; 6] = ["/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32"];
 
-/// The rest of what the container binds of its own accord. `/run` is here, and
-/// only the resolver's folders of it are bound: a command reaches no socket of
-/// the system's services.
-const CONTAINER_BINDS: [&str; 11] = [
-    "/proc",
-    "/dev",
-    "/etc",
-    "/run",
-    "/usr/bin",
-    "/usr/sbin",
-    "/usr/lib",
-    "/usr/lib32",
-    "/usr/lib64",
-    "/usr/libexec",
-    "/usr/share",
-];
-
-/// The folders of the system the container does not bind of its own accord.
-/// The folders of people are among them, closed by Landlock: a command that
-/// reaches into one is refused rather than told it does not exist, and the
-/// refusal is what raises a card. A container binds only what this user reads.
-fn beyond_the_container() -> Vec<PathBuf> {
-    let usr = std::fs::read_dir("/usr")
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter(|entry| entry.file_type().is_ok_and(|t| !t.is_symlink()))
-        .map(|entry| entry.path());
-    let people = PEOPLE.iter().map(PathBuf::from).filter(|p| p.is_dir());
+/// The folders of the system to bind. The folders of people are among them,
+/// closed by Landlock: a command that reaches into one is refused rather than
+/// told it does not exist, and the refusal is what raises a card. `/run` stays
+/// out, so a command reaches no socket of the system's services, and a container
+/// binds only what this user reads.
+fn bound_folders() -> Vec<PathBuf> {
     system_folders()
         .into_iter()
-        .filter(|path| path != Path::new("/usr"))
-        .chain(usr)
-        .chain(people)
+        .chain(PEOPLE.iter().map(PathBuf::from))
         .filter(|path| {
-            !CONTAINER_FOLDERS
+            !["/proc", "/dev", "/run"]
                 .iter()
-                .chain(&CONTAINER_BINDS)
                 .any(|own| path.starts_with(own))
                 && rustix::fs::access(path, rustix::fs::Access::READ_OK).is_ok()
         })
@@ -192,24 +134,13 @@ impl Sandbox {
     pub fn new(floor: Floor) -> Sandbox {
         Sandbox {
             floor,
-            found: OnceLock::new(),
+            handover: OnceLock::new(),
         }
     }
 
-    /// Finds what starts a container and Landlock, and opens the socket the
-    /// processes hand their listeners over on, in a folder of this daemon's
-    /// own outside every folder a process writes.
-    pub async fn open(&self, proxy: &Arc<FenceProxy>) -> Result<Opened, String> {
-        posix::hold_temp(&self.floor.temp_dir)?;
-        on_path("bwrap").ok_or("bubblewrap (bwrap) is not installed")?;
-        let fence = contained::program()?;
-        if landlock_version() < 1 {
-            return Err(
-                "this kernel does not run Landlock, which keeps a fenced command to its folders"
-                    .into(),
-            );
-        }
-        let program = std::env::current_exe().map_err(|e| e.to_string())?;
+    /// Opens the socket the processes hand their listeners over on, in a folder
+    /// of this daemon's own outside every folder a process writes.
+    pub async fn open(&self, proxy: &Arc<FenceProxy>) -> Result<&'static str, String> {
         let folder = std::env::temp_dir().join(format!("hearthscale-fence-{}", random_hex(8)));
         std::fs::DirBuilder::new()
             .mode(0o700)
@@ -219,16 +150,8 @@ impl Sandbox {
         let listener = tokio::net::UnixListener::bind(&handover)
             .map_err(|e| format!("{}: {e}", handover.display()))?;
         tokio::spawn(take_handovers(listener, proxy.clone(), folder));
-        let _ = self.found.set(Found {
-            fence,
-            program,
-            handover,
-        });
-        Ok(Opened {
-            ports: vec![0, 0],
-            enforced_through: "a bubblewrap container, Landlock and seccomp",
-            keeps: KEEPS,
-        })
+        let _ = self.handover.set(handover);
+        Ok("a bubblewrap container, Landlock and seccomp")
     }
 
     /// One command under a policy, with the run's own folder as its home
@@ -236,71 +159,42 @@ impl Sandbox {
     pub async fn wrap(
         &self,
         command: &str,
+        own: &Path,
         policy: &RunPolicy,
         pass: &ProxyPass,
         env: &[(String, String)],
     ) -> Result<Wrapped, String> {
-        let found = self.found.get().ok_or("the sandbox is not open")?;
-        let own = posix::run_folder(&self.floor.temp_dir)?;
+        let handover = self.handover.get().ok_or("the sandbox is not open")?;
         let mut reach = reach(&self.floor, policy);
-        // A container is given only what exists, so a new path the process
-        // may make is made here as an empty file and given alone.
-        let made: Vec<PathBuf> = reach
-            .create
-            .drain(..)
-            .filter(|path| {
-                std::fs::OpenOptions::new()
-                    .write(true)
-                    .create_new(true)
-                    .open(path)
-                    .is_ok()
-            })
-            .collect();
-        reach.write.extend(made);
-        let text = |p: &Path| p.to_string_lossy().into_owned();
+        make_new(&mut reach);
+        let program = std::env::current_exe().map_err(|e| e.to_string())?;
         let ports = pass.ports();
-        let mut argv: Vec<String> = vec![
-            text(&found.program),
-            INSIDE.into(),
-            "--handover".into(),
-            text(&found.handover),
-            "--user".into(),
-            pass.user().into(),
-            "--http".into(),
-            ports.http.to_string(),
-            "--socks".into(),
-            ports.socks.to_string(),
-        ];
-        let system = system_folders()
-            .into_iter()
-            .chain(CONTAINER_FOLDERS.map(PathBuf::from));
-        for path in system.chain(reach.read.iter().cloned()) {
-            argv.extend(["--read".into(), text(&path)]);
-        }
-        for path in reach
-            .write
-            .iter()
-            .map(PathBuf::as_path)
-            .chain([Path::new("/dev")])
-        {
-            argv.extend(["--write".into(), text(path)]);
-        }
-        argv.extend([
-            "--".into(),
-            text(&find_bash()?),
-            "-c".into(),
-            command.into(),
-        ]);
-        let environment = posix::environment(&own, pass, env);
-        let mut read = beyond_the_container();
-        read.extend(reach.read);
-        read.push(dirname(&found.program));
-        read.push(dirname(&found.handover));
-        let job = Job {
-            command: argv
+        let call = Call {
+            handover: handover.clone(),
+            user: pass.user().into(),
+            ports: [ports.http, ports.socks],
+            read: system_folders()
+                .into_iter()
+                .chain(CONTAINER_FOLDERS.map(PathBuf::from))
+                .chain(reach.read.iter().cloned())
+                .collect(),
+            write: reach
+                .write
                 .iter()
-                .map(|arg| shell_quote(arg))
-                .collect::<Vec<_>>()
+                .cloned()
+                .chain([PathBuf::from("/dev")])
+                .collect(),
+            command: vec![text(&find_bash()?), "-c".into(), command.into()],
+        };
+        let call = serde_json::to_string(&call).map_err(|e| e.to_string())?;
+        let environment = posix::environment(own, pass, env);
+        let mut read = bound_folders();
+        read.extend(reach.read);
+        read.push(dirname(&program));
+        read.push(dirname(handover));
+        let job = Job {
+            command: [text(&program).as_str(), INSIDE, call.as_str()]
+                .map(shell_quote)
                 .join(" "),
             read,
             write: reach.write,
@@ -316,14 +210,9 @@ impl Sandbox {
                 })
                 .collect(),
         };
-        let file = own.join(".job.json");
-        let bytes = serde_json::to_vec(&job).map_err(|e| e.to_string())?;
-        std::fs::write(&file, bytes).map_err(|e| format!("{}: {e}", file.display()))?;
         Ok(Wrapped {
-            argv: vec![text(&found.fence), text(&file)],
+            argv: job.written_to(own)?,
             env: environment,
-            own: Some(own),
-            live: None,
         })
     }
 }
@@ -436,42 +325,14 @@ fn received(stream: &tokio::net::UnixStream) -> std::io::Result<(String, Vec<Own
 }
 
 /// What the daemon asks of this program inside the sandbox.
-#[derive(Default)]
+#[derive(Serialize, Deserialize)]
 struct Call {
     handover: PathBuf,
     user: String,
     ports: [u16; 2],
     read: Vec<PathBuf>,
     write: Vec<PathBuf>,
-    command: Vec<OsString>,
-}
-
-fn parsed(mut args: impl Iterator<Item = OsString>) -> Result<Call, String> {
-    let mut call = Call::default();
-    while let Some(word) = args.next() {
-        let word = word.to_string_lossy().into_owned();
-        if word == "--" {
-            call.command = args.collect();
-            break;
-        }
-        let value = args.next().ok_or_else(|| format!("{word} needs a value"))?;
-        let port = |value: &OsString| {
-            value
-                .to_string_lossy()
-                .parse::<u16>()
-                .map_err(|e| format!("{word}: {e}"))
-        };
-        match word.as_str() {
-            "--handover" => call.handover = value.into(),
-            "--user" => call.user = value.to_string_lossy().into_owned(),
-            "--http" => call.ports[0] = port(&value)?,
-            "--socks" => call.ports[1] = port(&value)?,
-            "--read" => call.read.push(value.into()),
-            "--write" => call.write.push(value.into()),
-            _ => return Err(format!("{word} is not an argument of the fence")),
-        }
-    }
-    Ok(call)
+    command: Vec<String>,
 }
 
 /// Opens the process's proxy ports on the namespace's loopback and hands
@@ -555,11 +416,15 @@ fn block_unix_sockets() -> Result<(), String> {
     seccompiler::apply_filter(&program).map_err(failed)
 }
 
-fn enter(args: impl Iterator<Item = OsString>) -> Result<Infallible, String> {
-    let call = parsed(args)?;
+fn enter(mut args: impl Iterator<Item = OsString>) -> Result<Infallible, String> {
+    let call = args.next().ok_or("no call of the fence")?;
+    let call: Call = serde_json::from_str(&call.to_string_lossy()).map_err(|e| e.to_string())?;
     hand_over(&call).map_err(|e| format!("the fence's proxy did not take the network: {e}"))?;
     keep_to_folders(&call.read, &call.write)?;
     block_unix_sockets()?;
+    // SAFETY: setsid takes nothing. It leaves the person's terminal behind, so a
+    // command cannot type into it; a failure leaves the session as it was.
+    unsafe { libc::setsid() };
     let (program, rest) = call.command.split_first().ok_or("no command to start")?;
     Err(Command::new(program).args(rest).exec().to_string())
 }

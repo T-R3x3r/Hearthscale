@@ -1,13 +1,11 @@
 //! One argv run to its end: the combined output kept within a bound and
 //! its tail clipped to the caller's cap, a wall, and the whole process
-//! tree killed when the wall ends it. On Windows commands run through the
-//! shell that ships with Hearthscale; the WSL stub in System32 is never used.
+//! tree killed when the wall ends it.
 
 use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
-use std::sync::OnceLock;
 use std::time::Duration;
 
 use ports::CancellationToken;
@@ -19,17 +17,7 @@ const CAPTURE_BYTES: usize = 400_000;
 
 /// A process started with no console window of its own.
 #[cfg(windows)]
-pub(crate) const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
-/// The bash every command runs through.
-pub fn find_bash() -> Result<PathBuf, String> {
-    static BASH: OnceLock<PathBuf> = OnceLock::new();
-    if let Some(found) = BASH.get() {
-        return Ok(found.clone());
-    }
-    let found = locate_bash()?;
-    Ok(BASH.get_or_init(|| found).clone())
-}
+const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 /// The `git` this program runs itself: on Windows the one in the shell that
 /// ships, which every person has, and elsewhere the computer's.
@@ -48,8 +36,9 @@ pub(crate) fn shell_root() -> Result<PathBuf, String> {
     Ok(crate::dirname(&exe).join("shell"))
 }
 
+/// The bash every command runs through.
 #[cfg(windows)]
-fn locate_bash() -> Result<PathBuf, String> {
+pub fn find_bash() -> Result<PathBuf, String> {
     let bash = shell_root()?.join("usr").join("bin").join("bash.exe");
     if bash.is_file() {
         Ok(bash)
@@ -61,8 +50,9 @@ fn locate_bash() -> Result<PathBuf, String> {
     }
 }
 
+/// The bash every command runs through.
 #[cfg(not(windows))]
-fn locate_bash() -> Result<PathBuf, String> {
+pub fn find_bash() -> Result<PathBuf, String> {
     Ok(PathBuf::from("/bin/bash"))
 }
 

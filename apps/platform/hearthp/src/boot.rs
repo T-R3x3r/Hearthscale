@@ -69,7 +69,6 @@ use mcp::accounts::{Accounts, AccountsOptions};
 use mcp::{AppLogins, AppLoginsOptions, MarketHooks, Mcp, McpOptions, PlatformTools};
 use models::{AppCatalogue, EnabledApp, Models, ModelsOptions};
 use peers::Peers;
-use ports::sandbox::Owner;
 use ports::{Log, LogLevel, Ports};
 use remote::{Remote, RemoteOptions};
 use sensors::Sensors;
@@ -393,7 +392,7 @@ async fn boot(
                     }
                     if change == AppChange::Removed {
                         stops.harness.app_skills().forget(&id);
-                        fence.forget(&Owner::App(id.clone()));
+                        fence.forget(&format!("app:{id}"));
                         if let Some(index) = &index {
                             index.forget(&id);
                         }

@@ -10,22 +10,14 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 
-/// Whose scope of approvals the fence takes back.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Owner {
-    /// An app, by its id: what its programs were allowed outside any
-    /// conversation.
-    App(String),
-    /// A conversation, by its session id: what was allowed in it.
-    Conversation(String),
-}
-
 /// The folders a fenced command reaches.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Folders {
+    /// Folders and files it writes; it reads them too.
     pub write: Vec<PathBuf>,
+    /// Folders it reads beyond the ones it writes.
     pub read: Vec<PathBuf>,
-    /// Files approved in a folder that may only gain them.
+    /// Paths that do not exist yet, each of which it may make.
     pub create: Vec<PathBuf>,
 }
 
@@ -40,10 +32,14 @@ pub type AskHost =
     Arc<dyn Fn(String) -> Pin<Box<dyn Future<Output = Option<bool>> + Send>> + Send + Sync>;
 
 /// What a fenced command reaches.
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct RunPolicy {
     pub folders: Folders,
+    /// Hosts it reaches, as `host[:port]` or `*.domain[:port]`; a host named
+    /// here also opens its private address.
     pub hosts: Vec<String>,
+    /// Whether it reaches every address now, beyond its hosts; absent, it
+    /// reaches its hosts alone.
     pub every_host: Option<EveryHost>,
 }
 

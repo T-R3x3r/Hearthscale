@@ -9,6 +9,7 @@ name = "hearthscale-fence"
 path = "src/bin/hearthscale-fence.rs"
 
 [dependencies]
+mxc-sdk = "=1.0.1"
 contract.workspace = true
 toolkit.workspace = true
 ports.workspace = true
@@ -30,9 +31,6 @@ rustls = { version = "0.23.45", default-features = false, features = ["ring", "s
 rustls-platform-verifier = "0.7.1"
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring", "tls12"] }
 
-
-[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
-mxc-sdk = "=1.0.1"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Threading"] }

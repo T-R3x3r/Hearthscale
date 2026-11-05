@@ -38,9 +38,9 @@ const work = join(release, 'shell-work');
 const archive = join(release, `PortableGit-${VERSION}.7z.exe`);
 const shell = join(release, 'shell');
 
-/** What a command has no use for: the launchers, the documentation, what only
- *  a person at a terminal reads, and the first-start step, which would copy
- *  this computer's `hosts` file; the fence makes the links a shell needs. */
+/** What a command has no use for: the launchers, the documentation, the
+ *  editor, and the first-start step, which would copy this computer's
+ *  `hosts` file. */
 const UNUSED = [
   'git-bash.exe',
   'git-cmd.exe',
@@ -51,6 +51,8 @@ const UNUSED = [
   'usr/share/doc',
   'usr/share/man',
   'usr/share/info',
+  'usr/share/vim',
+  'usr/bin/vim.exe',
 ];
 
 /** Programs with no relocations that no command needs. */
@@ -78,24 +80,22 @@ function checkArchive() {
 
 const DYNAMIC_BASE = 0x0040;
 
-/** Sets the flag on one program: an answer of `relocations` is a program
- *  that cannot take it. */
+/** Sets the flag on one program, which fails where it has no relocations. */
 function flag(file) {
   const data = readFileSync(file);
-  if (data.length < 0x40 || data.toString('latin1', 0, 2) !== 'MZ') return 'other';
+  if (data.length < 0x40 || data.toString('latin1', 0, 2) !== 'MZ') return;
   const pe = data.readUInt32LE(0x3c);
-  if (pe + 0x100 > data.length || data.toString('latin1', pe, pe + 4) !== 'PE\0\0') return 'other';
+  if (pe + 0x100 > data.length || data.toString('latin1', pe, pe + 4) !== 'PE\0\0') return;
   const optional = pe + 24;
-  if (data.readUInt16LE(optional) !== 0x20b) return 'other';
+  if (data.readUInt16LE(optional) !== 0x20b) return;
   const at = optional + 70;
   const flags = data.readUInt16LE(at);
-  if (flags & DYNAMIC_BASE) return 'set';
+  if (flags & DYNAMIC_BASE) return;
   const stripped = data.readUInt16LE(pe + 22) & 1;
   const size = data.readUInt32LE(optional + 0x70 + 5 * 8 + 4);
-  if (stripped || size === 0) return 'relocations';
+  if (stripped || size === 0) throw new Error(`${file} has no relocations`);
   data.writeUInt16LE(flags | DYNAMIC_BASE, at);
   writeFileSync(file, data);
-  return 'set';
 }
 
 /** Every program and library below a folder. */
@@ -119,7 +119,7 @@ for (const [path, name] of programs(work)) {
     rmSync(path);
     continue;
   }
-  if (flag(path) === 'relocations') throw new Error(`${path} has no relocations`);
+  flag(path);
 }
 const patch = 'cygwin-winsup.patch';
 copyFileSync(join(repo, 'tools', 'release', 'shell', patch), join(work, patch));

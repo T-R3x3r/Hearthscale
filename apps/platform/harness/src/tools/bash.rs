@@ -153,21 +153,18 @@ fn seconds(elapsed: Duration) -> String {
 }
 
 /// The folders and hosts a command of one conversation reaches: the app's
-/// own data, its roots and what was allowed in the conversation. Where the
-/// fence does not reach the home folder, a root that is the home folder or
-/// holds it is left out.
+/// own data, its roots and what was allowed in the conversation.
 fn command_policy(
     sandbox: &dyn Sandbox,
     app: &str,
     conversation: &str,
     roots: &[SessionRoot],
-    every_host: Option<EveryHost>,
+    every_host: EveryHost,
 ) -> RunPolicy {
     let allowed = sandbox.approved_in(&format!("session:{conversation}"));
-    let reach: Vec<&SessionRoot> = roots.iter().collect();
     let mut write = vec![sandbox.app_data_dir().join(app)];
     write.extend(
-        reach
+        roots
             .iter()
             .filter(|r| r.mode == MountMode::ReadWrite)
             .map(|r| std::path::PathBuf::from(&r.path)),
@@ -176,11 +173,11 @@ fn command_policy(
     RunPolicy {
         folders: Folders {
             write,
-            read: reach.iter().map(|r| r.path.clone().into()).collect(),
+            read: roots.iter().map(|r| r.path.clone().into()).collect(),
             create: allowed.create,
         },
         hosts: allowed.hosts,
-        every_host,
+        every_host: Some(every_host),
     }
 }
 
@@ -388,7 +385,7 @@ impl Body for Bash {
                                 &run.app,
                                 &run.authority_session,
                                 &run.roots,
-                                Some(every_host),
+                                every_host,
                             ),
                             ask_host: Some(asks.ask_host()),
                             env: SHELL_ENV

@@ -1,6 +1,5 @@
 /**
- * The Permissions page: the fence with its three tries and its setup
- * step, the level every app follows, what every app may reach with the
+ * The Permissions page: the fence with its three tries, the level every app follows, what every app may reach with the
  * controls that grant files and folders, the switch that lets paired
  * computers control this one and the computers paired to drive it, the
  * file readers across apps, and what removed apps left behind. Every fact

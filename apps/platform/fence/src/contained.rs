@@ -1,42 +1,35 @@
 //! One command in a container of Microsoft's MXC, as `hearthscale-fence`
-//! starts it: the daemon writes the command's policy to a file of the run's
-//! own folder, which names everything the container reaches. A killed
-//! program ends its container, which dies with it.
+//! starts it. The daemon writes the command's policy to a file of the run's own
+//! folder, read before the command can reach that folder. A killed program ends
+//! its container, which dies with it.
 
 use std::ffi::OsString;
-#[cfg(any(windows, target_os = "linux"))]
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-#[cfg(any(windows, target_os = "linux"))]
-use std::sync::atomic::{AtomicBool, Ordering};
-#[cfg(any(windows, target_os = "linux"))]
 use std::sync::{Arc, Mutex};
 
+use mxc_sdk::v1::policy::{
+    FilesystemPolicy, NetworkAction, NetworkEgressPolicy, NetworkIngressPolicy, NetworkPolicy,
+    NetworkRuntimeConfig, UiPolicy,
+};
+use mxc_sdk::v1::{self, ContainerRequest, WaitResult};
 use serde::{Deserialize, Serialize};
 
 /// The exit code of a command that never started: what this program printed
 /// says why.
 pub const NOT_STARTED: i32 = 125;
 
-/// The verb that answers whether this computer runs a container.
-#[cfg(windows)]
-pub const PROBE: &str = "probe";
+/// The exit code of a program whose libraries did not start, so none of its
+/// code ran. The MSYS runtime's start fails so about once in 150 in a
+/// container.
+const NEVER_RAN: u32 = 0xC000_0142;
 
-/// The verb that lists the folders of the programs on the daemon's path.
-#[cfg(windows)]
-pub const TOOLS: &str = "tools";
+/// How many times a command that never ran is started.
+const STARTS: u32 = 3;
 
-/// The program that starts a container, beside this one.
-pub(crate) fn program() -> Result<PathBuf, String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let program =
-        crate::dirname(&exe).join(format!("hearthscale-fence{}", std::env::consts::EXE_SUFFIX));
-    if program.is_file() {
-        Ok(program)
-    } else {
-        Err(format!("{} is missing", program.display()))
-    }
-}
+/// The input kept for a later start. A command is only started again before its
+/// first program runs, so what comes past this is not needed.
+const KEPT_INPUT: usize = 1024 * 1024;
 
 /// One command as the container starts it.
 #[derive(Serialize, Deserialize)]
@@ -52,38 +45,30 @@ pub struct Job {
     pub env: Vec<(String, String)>,
 }
 
-/// The exit code of a program whose libraries did not start, so none of its
-/// code ran. The MSYS runtime's start fails so about once in 150 in a
-/// container, and the runtime itself starts a child again for it.
-#[cfg(any(windows, target_os = "linux"))]
-const NEVER_RAN: u32 = 0xC000_0142;
+impl Job {
+    /// The arguments that start this job, after writing it into the run's folder.
+    pub(crate) fn written_to(&self, own: &Path) -> Result<Vec<String>, String> {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let program =
+            crate::dirname(&exe).join(format!("hearthscale-fence{}", std::env::consts::EXE_SUFFIX));
+        let file = own.join(".job.json");
+        let bytes = serde_json::to_vec(self).map_err(|e| e.to_string())?;
+        std::fs::write(&file, bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+        Ok(vec![crate::text(&program), crate::text(&file)])
+    }
+}
 
-/// How many times a command that never ran is started.
-#[cfg(any(windows, target_os = "linux"))]
-const STARTS: u32 = 3;
-
-/// The most input kept for a later start; past it a command is not started
-/// again.
-#[cfg(any(windows, target_os = "linux"))]
-const KEPT_INPUT: usize = 1024 * 1024;
-
-/// Copies one stream until it ends, as it arrives, and marks that some came.
-#[cfg(any(windows, target_os = "linux"))]
-fn pump(mut from: impl Read, mut to: impl Write, came: &AtomicBool) {
+/// Copies one stream as it arrives, until it ends.
+fn pump(mut from: impl Read, mut to: impl Write) {
     let mut chunk = [0u8; 8192];
     while let Ok(read) = from.read(&mut chunk) {
-        if read == 0 {
-            break;
-        }
-        came.store(true, Ordering::SeqCst);
-        if to.write_all(&chunk[..read]).is_err() || to.flush().is_err() {
+        if read == 0 || to.write_all(&chunk[..read]).is_err() || to.flush().is_err() {
             break;
         }
     }
 }
 
 /// This program's input, which outlives a start of the command.
-#[cfg(any(windows, target_os = "linux"))]
 #[derive(Default)]
 struct Input {
     to: Option<Box<dyn Write + Send>>,
@@ -91,24 +76,7 @@ struct Input {
     ended: bool,
 }
 
-#[cfg(any(windows, target_os = "linux"))]
-impl Input {
-    /// Gives a new start all that was read so far, and what is read next.
-    fn hand_to(&mut self, mut to: Box<dyn Write + Send>) {
-        if to.write_all(&self.read).is_ok() && to.flush().is_ok() && !self.ended {
-            self.to = Some(to);
-        } else {
-            self.to = None;
-        }
-    }
-
-    fn kept_all(&self) -> bool {
-        self.read.len() <= KEPT_INPUT
-    }
-}
-
 /// Reads this program's input until it ends, for the start that runs now.
-#[cfg(any(windows, target_os = "linux"))]
 fn feed(input: &Mutex<Input>) {
     let mut chunk = [0u8; 8192];
     let mut stdin = std::io::stdin();
@@ -120,74 +88,19 @@ fn feed(input: &Mutex<Input>) {
             held.to = None;
             return;
         }
-        if held.kept_all() {
+        if held.read.len() < KEPT_INPUT {
             held.read.extend_from_slice(&chunk[..read]);
         }
-        let written = match held.to.as_mut() {
-            Some(to) => to.write_all(&chunk[..read]).is_ok() && to.flush().is_ok(),
-            None => true,
-        };
-        if !written {
+        if let Some(to) = held.to.as_mut()
+            && (to.write_all(&chunk[..read]).is_err() || to.flush().is_err())
+        {
             held.to = None;
         }
     }
 }
 
-#[cfg(windows)]
-fn probe() -> i32 {
-    match mxc_sdk::v1::probe(None) {
-        Ok(output) if output.error.is_none() && output.tier.is_some() => 0,
-        Ok(output) => {
-            eprint!(
-                "{}",
-                output
-                    .error
-                    .unwrap_or_else(|| "it has no container tier".into())
-            );
-            NOT_STARTED
-        }
-        Err(e) => {
-            eprint!("{e}");
-            NOT_STARTED
-        }
-    }
-}
-
-/// The folders of the programs on this program's path, one a line, which a
-/// command runs as it would outside the fence. Each folder's permissions are
-/// read, which takes seconds, so the daemon asks once.
-#[cfg(windows)]
-fn tools() -> i32 {
-    use mxc_sdk::v1::policy::filesystem::{
-        ToolsPolicyContainerType, ToolsPolicyOptions, available_tools_policy,
-    };
-
-    let found = available_tools_policy(
-        None,
-        ToolsPolicyOptions {
-            container_type: Some(ToolsPolicyContainerType::ProcessContainer),
-        },
-    );
-    for folder in found.readonly_paths {
-        println!("{folder}");
-    }
-    0
-}
-
-#[cfg(any(windows, target_os = "linux"))]
-fn run(job: Job) -> i32 {
-    use mxc_sdk::v1::policy::{
-        FilesystemPolicy, NetworkAction, NetworkEgressPolicy, NetworkIngressPolicy, NetworkPolicy,
-        NetworkRuntimeConfig, UiPolicy,
-    };
-    use mxc_sdk::v1::{self, ContainerRequest, WaitResult};
-
-    let text = |paths: Vec<PathBuf>| {
-        paths
-            .into_iter()
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect::<Vec<_>>()
-    };
+fn request_of(job: Job) -> ContainerRequest {
+    let text = |paths: Vec<PathBuf>| paths.iter().map(|p| crate::text(p)).collect();
     let mut request = ContainerRequest::new(job.command);
     request.filesystem = Some(FilesystemPolicy {
         readwrite_paths: text(job.write),
@@ -220,17 +133,19 @@ fn run(job: Job) -> i32 {
         disable: false,
         ..Default::default()
     });
-    request.working_directory = std::env::current_dir()
-        .ok()
-        .map(|cwd| cwd.to_string_lossy().into_owned());
+    request.working_directory = std::env::current_dir().ok().map(|cwd| crate::text(&cwd));
     request.environment = Some(job.env);
     request.inherit_default_environment = Some(false);
+    request
+}
+
+fn run(job: Job) -> i32 {
+    let request = request_of(job);
     let input = Arc::new(Mutex::new(Input::default()));
     let reading = input.clone();
     // The thread stays blocked on this program's input until the exit.
     std::thread::spawn(move || feed(&reading));
-    let mut start = 1;
-    loop {
+    for start in 1..=STARTS {
         let mut process = match v1::spawn(request.clone(), Default::default()) {
             Ok(process) => process,
             Err(e) => {
@@ -238,18 +153,17 @@ fn run(job: Job) -> i32 {
                 return NOT_STARTED;
             }
         };
-        if let Some(to) = process.take_stdin() {
-            input.lock().unwrap_or_else(|e| e.into_inner()).hand_to(to);
+        if let Some(mut to) = process.take_stdin() {
+            let mut held = input.lock().unwrap_or_else(|e| e.into_inner());
+            let fed = to.write_all(&held.read).is_ok() && to.flush().is_ok();
+            held.to = (fed && !held.ended).then_some(to);
         }
-        let came = Arc::new(AtomicBool::new(false));
-        let out = process.take_stdout().map(|from| {
-            let came = came.clone();
-            std::thread::spawn(move || pump(from, std::io::stdout(), &came))
-        });
-        let err = process.take_stderr().map(|from| {
-            let came = came.clone();
-            std::thread::spawn(move || pump(from, std::io::stderr(), &came))
-        });
+        let out = process
+            .take_stdout()
+            .map(|from| std::thread::spawn(move || pump(from, std::io::stdout())));
+        let err = process
+            .take_stderr()
+            .map(|from| std::thread::spawn(move || pump(from, std::io::stderr())));
         let code = match process.wait() {
             Ok(WaitResult::Exited(code)) => code,
             Ok(WaitResult::TimedOut) => 124,
@@ -261,45 +175,27 @@ fn run(job: Job) -> i32 {
         for reader in [out, err].into_iter().flatten() {
             let _ = reader.join();
         }
-        let kept = input.lock().unwrap_or_else(|e| e.into_inner()).kept_all();
-        if code as u32 != NEVER_RAN || came.load(Ordering::SeqCst) || !kept || start == STARTS {
+        if code as u32 != NEVER_RAN || start == STARTS {
             return code;
         }
-        start += 1;
     }
-}
-
-#[cfg(target_os = "macos")]
-fn run(_job: Job) -> i32 {
-    eprint!("hearthscale-fence does not run on macOS");
     NOT_STARTED
 }
 
-fn job_at(path: &Path) -> Result<Job, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))
-}
-
-/// What the program does: on Windows `probe` or `tools`, or the job in the
-/// file its one argument names.
+/// Starts the job in the file the one argument names.
 pub fn main(args: impl Iterator<Item = OsString>) -> i32 {
     let args: Vec<OsString> = args.skip(1).collect();
-    let [one] = args.as_slice() else {
-        eprint!("usage: hearthscale-fence <probe | tools | job file>");
+    let [path] = args.as_slice() else {
+        eprint!("usage: hearthscale-fence <job file>");
         return NOT_STARTED;
     };
-    #[cfg(windows)]
-    if one == PROBE {
-        return probe();
-    }
-    #[cfg(windows)]
-    if one == TOOLS {
-        return tools();
-    }
-    match job_at(Path::new(one)) {
+    let job = std::fs::read(path)
+        .map_err(|e| e.to_string())
+        .and_then(|bytes| serde_json::from_slice(&bytes).map_err(|e| e.to_string()));
+    match job {
         Ok(job) => run(job),
         Err(why) => {
-            eprint!("{why}");
+            eprint!("{}: {why}", Path::new(path).display());
             NOT_STARTED
         }
     }
