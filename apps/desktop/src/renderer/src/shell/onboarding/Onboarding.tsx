@@ -10,15 +10,16 @@
  */
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppsPicture, HeatmapPicture, ServerPicture } from '@hearthscale/ui/shaders';
-import type {
-  AccountState,
-  AppRecord,
-  CatalogModel,
-  HubFile,
-  HubListing,
-  ModelCatalog,
-  OnboardingDownload,
-  SandboxReport,
+import {
+  manifestKind,
+  type AccountState,
+  type AppRecord,
+  type CatalogModel,
+  type HubFile,
+  type HubListing,
+  type ModelCatalog,
+  type OnboardingDownload,
+  type SandboxReport,
 } from '@hearthscale/contract';
 import {
   ChartGlyph,
@@ -430,7 +431,14 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
       cards={cards}
       index={index}
       onIndex={setIndex}
-      onClose={onClose}
+      onClose={() => {
+        // A headless app has nothing to open, so its introduction would come
+        // back at each start: **Show introduction** in Settings reopens it.
+        if (manifestKind(app.manifest) === 'headless') {
+          window.hearthscale.markOnboardingSeen(id, intro.version);
+        }
+        onClose();
+      }}
       onDone={() => {
         // A card's model this computer already holds is the app's as much
         // as one its press downloads: the same install answers its card

@@ -232,6 +232,15 @@ Each stops once another window comes to the front. On Windows, a program that
 runs as administrator takes no keys from Hearthscale, and the request is refused
 with the reason.
 
+To keep a slow answer out of a window the user moved to, read the window first
+and name it. The request is refused once another window is in front:
+
+```javascript
+const front = await ctx.desktop.front();
+const answer = await writeAnswer();
+await ctx.desktop.type(answer, { front });
+```
+
 A Hearthscale window takes `type` and `paste` only in a text field, as inserted
 text with no key press: a line break sends nothing, no button is pressed, and
 the clipboard stays as it was. With no text field in focus, the request is

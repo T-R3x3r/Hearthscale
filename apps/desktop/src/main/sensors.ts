@@ -346,7 +346,7 @@ export class ComputerSensors {
           if (this.desktop.frontId() !== front) {
             throw new Error('The window in front changed, so the keys stopped.');
           }
-          await this.desktop.press(combination);
+          await this.desktop.press(combination, front);
         }
         return null;
       }
@@ -394,7 +394,7 @@ export class ComputerSensors {
   private target(args: Record<string, unknown>): string | null {
     const window = this.desktop.frontId();
     if (args.front !== undefined && (window === null || args.front !== `${PROCESS}:${window}`)) {
-      throw new Error('The window in front changed after the handoff started.');
+      throw new Error('The window in front changed, so nothing was typed.');
     }
     return window;
   }

@@ -514,11 +514,10 @@ sends `error` with its `index` and the reason. A stream that fails sends
 `error` with the reason, then `done`. `close()` drops the stream at
 once. The streams of an app close when its backend stops.
 
-`listen()` answers with `live`, true for a model that sends `partial`, so you
-can show words as they come or wait for the text. With `pauses: false`, the
-stream holds one segment until `end()`, however long the speaker pauses, for
-speech that is one thought, such as a dictated message. For a model that is not
-live, the whole text then comes at the end.
+With `pauses: false`, the stream holds one segment until `end()`, however long
+the speaker pauses, for speech that is one thought, such as a dictated message.
+A model that hears speech as it comes still sends `partial`; for any other, the
+whole text comes at the end.
 
 Open one stream for each source, such as the microphone and the sound of a
 call: streams run side by side, each with its own segments.

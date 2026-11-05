@@ -4,7 +4,10 @@ use hearthd::state::Restart;
 mod cli;
 
 fn main() -> Result<()> {
-    if std::env::args().nth(1).as_deref() == Some(hearthd::transcribe_host::COMMAND) {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|first| first == hearthd::transcribe_host::COMMAND)
+    {
         std::process::exit(hearthd::transcribe_host::main());
     }
     hearthd::paths::ensure_dirs()?;

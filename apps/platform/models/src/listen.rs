@@ -243,7 +243,7 @@ impl Models {
     /// Opens a transcription stream on the Server of the transcription
     /// card the backend names or else the app's, whose segments end at
     /// pauses where `pauses` says so, with the hint words the backend names;
-    /// answers its id and whether its words come while they are spoken.
+    /// answers its id.
     pub async fn listen(
         &self,
         app: &str,
@@ -252,7 +252,7 @@ impl Models {
         words: Option<Vec<String>>,
         pauses: bool,
         tell: Tell,
-    ) -> Result<(String, bool), String> {
+    ) -> Result<String, String> {
         let Some(opened) = self
             .open_stream(app, model, language, words, pauses)
             .await?
@@ -264,7 +264,6 @@ impl Models {
             ));
         };
         let stream = format!("listen-{}", random_hex(8));
-        let live = opened.live;
         // The relay lets the stream go once it ends, so its entry is in
         // place before the relay can take the lock.
         let mut held = self.listens.held();
@@ -285,7 +284,7 @@ impl Models {
                 reader,
             },
         );
-        Ok((stream, live))
+        Ok(stream)
     }
 
     fn listened(&self, app: &str, stream: &str) -> Result<(Endpoint, String), String> {

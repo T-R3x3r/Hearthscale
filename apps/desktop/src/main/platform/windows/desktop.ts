@@ -52,7 +52,7 @@ export function windowsDesktop(helper: Helper): Desktop {
     },
     windowProcess,
     type: async (text, front, signal) => helper.typeText(text, handle(front), signal),
-    press: ({ modifiers, key }) => helper.press(modifiers, key),
+    press: async ({ modifiers, key }, front) => helper.press(modifiers, key, handle(front)),
     paste: async (text, front) => helper.paste(text, handle(front)),
   };
 }

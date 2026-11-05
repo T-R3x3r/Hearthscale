@@ -116,8 +116,13 @@ fn answer(line: &str) -> Value {
             system::input::type_stop();
             json!({ "id": id, "ok": true })
         }
-        Ok(Request::Press { id, modifiers, key }) => {
-            system::input::press(id, modifiers, key);
+        Ok(Request::Press {
+            id,
+            modifiers,
+            key,
+            front,
+        }) => {
+            system::input::press(id, modifiers, key, front);
             Value::Null
         }
         Ok(Request::Paste { id, text, front }) => {

@@ -7,7 +7,7 @@
 //! reads it. What the clipboard held comes back once the reads go quiet, and
 //! only while the clipboard is still this paste's: a person's newer copy
 //! wins. Only a read after the paste keys counts: one before is a clipboard
-//! manager that heard the change.
+//! manager that heard the change, so the keys wait a moment for it.
 //!
 //! Clipboard ownership and delayed rendering belong to a thread with a
 //! message loop, so each paste runs on one of its own, and the keys go from
@@ -16,17 +16,16 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Once;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, MutexGuard};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde_json::json;
 use windows::Win32::Foundation::{
     ERROR_SUCCESS, GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, LRESULT, SetLastError, WPARAM,
 };
 use windows::Win32::System::DataExchange::{
-    CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData, GetClipboardOwner,
+    CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
     GetClipboardSequenceNumber, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
@@ -35,20 +34,20 @@ use windows::Win32::System::Memory::{
 };
 use windows::Win32::System::Ole::{
     CF_BITMAP, CF_DSPBITMAP, CF_DSPENHMETAFILE, CF_DSPMETAFILEPICT, CF_DSPTEXT, CF_ENHMETAFILE,
-    CF_OWNERDISPLAY, CF_PALETTE, CF_UNICODETEXT,
+    CF_METAFILEPICT, CF_OWNERDISPLAY, CF_PALETTE, CF_UNICODETEXT,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_V};
 use windows::Win32::UI::WindowsAndMessaging::{
     CopyImage, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GDI_IMAGE_TYPE,
     GetMessageW, HWND_MESSAGE, IMAGE_FLAGS, KillTimer, MSG, PostQuitMessage, RegisterClassW,
-    SetTimer, WINDOW_EX_STYLE, WINDOW_STYLE, WM_DESTROYCLIPBOARD, WM_RENDERALLFORMATS,
-    WM_RENDERFORMAT, WM_TIMER, WNDCLASSW,
+    SetTimer, WINDOW_EX_STYLE, WINDOW_STYLE, WM_DESTROYCLIPBOARD, WM_RENDERFORMAT, WM_TIMER,
+    WNDCLASSW,
 };
 use windows::core::{PCWSTR, w};
 
-use super::input::{ACTING, chord, ready};
+use super::input::{chord, one_at_a_time, others_wait, ready};
 use super::wide_z;
-use crate::protocol::{answered, send};
+use crate::protocol::answered;
 
 /// How long after the last read the text stays: some programs read twice.
 const QUIET: Duration = Duration::from_millis(200);
@@ -58,6 +57,11 @@ const LONGEST: Duration = Duration::from_secs(8);
 const UNSENT: Duration = Duration::from_millis(500);
 /// How long the answer waits for the first read.
 const ANSWER_BY: Duration = Duration::from_millis(500);
+/// How long the keys wait for a clipboard manager to read the new text.
+const MANAGERS: Duration = Duration::from_millis(30);
+/// How long a busy clipboard is tried, and at what pause.
+const OPEN_TRIES: u32 = 40;
+const OPEN_PAUSE: Duration = Duration::from_millis(25);
 const TICK_MS: u32 = 25;
 const TIMER: usize = 1;
 /// The largest clipboard format kept to put back.
@@ -67,9 +71,6 @@ const CLASS: PCWSTR = w!("HearthscalePaste");
 const IMAGE_BITMAP: GDI_IMAGE_TYPE = GDI_IMAGE_TYPE(0);
 const LR_CREATEDIBSECTION: IMAGE_FLAGS = IMAGE_FLAGS(0x2000);
 
-/// The pastes that wait for this one: a waiting paste ends this one's wait.
-static WAITING: AtomicUsize = AtomicUsize::new(0);
-
 struct Paste {
     id: u64,
     text: String,
@@ -77,14 +78,19 @@ struct Paste {
     bitmap: Cell<Option<HANDLE>>,
     /// The clipboard's sequence number once it held this text.
     sequence: Cell<u32>,
-    published: Instant,
-    /// When the paste keys went out.
+    published: Cell<Instant>,
+    /// The paste keys are on their way, and a read from now on is the program's.
+    keys_out: Arc<AtomicBool>,
+    /// When a tick first saw the keys out.
     sent: Cell<Option<Instant>>,
-    unsent: Arc<AtomicBool>,
+    /// Why the paste keys could not go out.
+    unsent: Arc<Mutex<Option<String>>>,
     last_read: Cell<Option<Instant>>,
     /// Another program took the clipboard.
     lost: Cell<bool>,
     answered: Cell<bool>,
+    /// The ticks a busy clipboard kept what it held from coming back.
+    back_tries: Cell<u32>,
 }
 
 thread_local! {
@@ -92,45 +98,58 @@ thread_local! {
 }
 
 impl Paste {
-    fn answer(&self) {
+    fn answer(&self, result: Result<(), String>) {
         if !self.answered.replace(true) {
-            send(json!({ "id": self.id, "ok": true }));
+            answered(self.id, result);
         }
     }
 
     /// Whether the wait is over at this tick.
-    fn over(&self, now: Instant) -> bool {
-        if self.lost.get() || WAITING.load(Ordering::SeqCst) > 0 {
+    fn over(&self, now: Instant, unsent: bool) -> bool {
+        if self.lost.get() || others_wait() {
             return true;
         }
-        if self.unsent.load(Ordering::SeqCst) {
-            return now.duration_since(self.published) >= UNSENT;
+        let published = now.duration_since(self.published.get());
+        if unsent {
+            return published >= UNSENT;
         }
         self.last_read
             .get()
             .is_some_and(|read| now.duration_since(read) >= QUIET)
-            || now.duration_since(self.published) >= LONGEST
+            || published >= LONGEST
     }
 
     fn tick(&self, window: HWND) {
         let now = Instant::now();
-        if self.last_read.get().is_some()
-            || self
-                .sent
-                .get()
-                .is_some_and(|sent| now.duration_since(sent) >= ANSWER_BY)
-        {
-            self.answer();
+        if self.keys_out.load(Ordering::SeqCst) && self.sent.get().is_none() {
+            self.sent.set(Some(now));
         }
-        if !self.over(now) {
+        let unsent = self
+            .unsent
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        if unsent.is_none()
+            && (self.last_read.get().is_some()
+                || self
+                    .sent
+                    .get()
+                    .is_some_and(|sent| now.duration_since(sent) >= ANSWER_BY))
+        {
+            self.answer(Ok(()));
+        }
+        if !self.over(now, unsent.is_some()) {
             return;
         }
         let ours =
             !self.lost.get() && unsafe { GetClipboardSequenceNumber() } == self.sequence.get();
-        if ours {
-            unsafe { self.put_back(window) };
+        if ours && !unsafe { self.put_back(window) } {
+            self.back_tries.set(self.back_tries.get() + 1);
+            if self.back_tries.get() < OPEN_TRIES {
+                return;
+            }
         }
-        self.answer();
+        self.answer(unsent.map_or(Ok(()), Err));
         unsafe {
             let _ = KillTimer(Some(window), TIMER);
             PostQuitMessage(0);
@@ -159,7 +178,7 @@ impl Paste {
     /// Reads what the clipboard holds now, to put it back.
     unsafe fn keep(&self, window: HWND) -> Result<(), String> {
         unsafe {
-            OpenClipboard(Some(window)).map_err(|_| "The clipboard could not be opened.")?;
+            open(window)?;
             let mut formats = Vec::new();
             let mut format = 0;
             loop {
@@ -177,6 +196,7 @@ impl Paste {
                 }
                 if [
                     CF_ENHMETAFILE,
+                    CF_METAFILEPICT,
                     CF_DSPENHMETAFILE,
                     CF_DSPBITMAP,
                     CF_DSPMETAFILEPICT,
@@ -214,7 +234,7 @@ impl Paste {
     /// cloud copy; answers the clipboard's sequence number.
     unsafe fn publish(&self, window: HWND) -> Result<u32, String> {
         unsafe {
-            OpenClipboard(Some(window)).map_err(|_| "The clipboard could not be opened.")?;
+            open(window)?;
             let emptied = EmptyClipboard();
             for (name, value) in [
                 ("ExcludeClipboardContentFromMonitorProcessing", 1u32),
@@ -252,10 +272,11 @@ impl Paste {
         }
     }
 
-    unsafe fn put_back(&self, window: HWND) {
+    /// Puts back what the clipboard held; false while the clipboard is busy.
+    unsafe fn put_back(&self, window: HWND) -> bool {
         unsafe {
             if OpenClipboard(Some(window)).is_err() {
-                return;
+                return false;
             }
             let _ = EmptyClipboard();
             for (format, bytes) in self.formats.borrow().iter() {
@@ -278,7 +299,19 @@ impl Paste {
             }
             let _ = CloseClipboard();
         }
+        true
     }
+}
+
+/// Opens the clipboard, which another program may hold for a moment.
+unsafe fn open(window: HWND) -> Result<(), String> {
+    for _ in 0..OPEN_TRIES {
+        if unsafe { OpenClipboard(Some(window)) }.is_ok() {
+            return Ok(());
+        }
+        thread::sleep(OPEN_PAUSE);
+    }
+    Err("The clipboard could not be opened.".into())
 }
 
 unsafe extern "system" fn messages(
@@ -290,7 +323,7 @@ unsafe extern "system" fn messages(
     let now = NOW.with_borrow(Clone::clone);
     match (message, now) {
         (WM_RENDERFORMAT, Some(paste)) => {
-            if paste.sent.get().is_some() {
+            if paste.keys_out.load(Ordering::SeqCst) {
                 paste.last_read.set(Some(Instant::now()));
             }
             if wparam.0 as u32 == u32::from(CF_UNICODETEXT.0) {
@@ -298,15 +331,6 @@ unsafe extern "system" fn messages(
             }
             LRESULT(0)
         }
-        (WM_RENDERALLFORMATS, Some(paste)) => unsafe {
-            if OpenClipboard(Some(window)).is_ok() {
-                if GetClipboardOwner().is_ok_and(|owner| owner == window) {
-                    paste.render();
-                }
-                let _ = CloseClipboard();
-            }
-            LRESULT(0)
-        },
         (WM_DESTROYCLIPBOARD, Some(paste)) => {
             paste.lost.set(true);
             LRESULT(0)
@@ -359,19 +383,21 @@ fn run(id: u64, text: String, front: i64, _one: MutexGuard<'static, ()>) -> Resu
         formats: RefCell::default(),
         bitmap: Cell::new(None),
         sequence: Cell::new(0),
-        published: Instant::now(),
+        published: Cell::new(Instant::now()),
+        keys_out: Arc::default(),
         sent: Cell::new(None),
         unsent: Arc::default(),
         last_read: Cell::new(None),
         lost: Cell::new(false),
         answered: Cell::new(false),
+        back_tries: Cell::new(0),
     });
     NOW.set(Some(paste.clone()));
     let published = unsafe {
         paste.keep(window).and_then(|()| {
-            paste
-                .publish(window)
-                .inspect_err(|_| paste.put_back(window))
+            paste.publish(window).inspect_err(|_| {
+                paste.put_back(window);
+            })
         })
     };
     let sequence = match published {
@@ -383,11 +409,17 @@ fn run(id: u64, text: String, front: i64, _one: MutexGuard<'static, ()>) -> Resu
         }
     };
     paste.sequence.set(sequence);
-    paste.sent.set(Some(Instant::now()));
-    let unsent = paste.unsent.clone();
+    paste.published.set(Instant::now());
+    let (keys_out, unsent) = (paste.keys_out.clone(), paste.unsent.clone());
     thread::spawn(move || {
-        if chord(&[VK_CONTROL], VK_V, false).is_err() {
-            unsent.store(true, Ordering::SeqCst);
+        thread::sleep(MANAGERS);
+        // The person may have moved on while the old clipboard was read.
+        let sent = ready(front).and_then(|()| {
+            keys_out.store(true, Ordering::SeqCst);
+            chord(&[VK_CONTROL], VK_V, false)
+        });
+        if let Err(why) = sent {
+            *unsent.lock().unwrap_or_else(|e| e.into_inner()) = Some(why);
         }
     });
     unsafe {
@@ -406,11 +438,9 @@ fn run(id: u64, text: String, front: i64, _one: MutexGuard<'static, ()>) -> Resu
 /// or soon after the keys go out where no read is seen, as when a clipboard
 /// manager read the text first; what the clipboard held comes back later.
 pub fn paste(id: u64, text: String, front: i64) {
-    WAITING.fetch_add(1, Ordering::SeqCst);
+    let turn = one_at_a_time();
     thread::spawn(move || {
-        let one = ACTING.lock().unwrap_or_else(|e| e.into_inner());
-        WAITING.fetch_sub(1, Ordering::SeqCst);
-        if let Err(words) = run(id, text, front, one) {
+        if let Err(words) = run(id, text, front, turn()) {
             answered(id, Err(words));
         }
     });

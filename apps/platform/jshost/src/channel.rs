@@ -1239,6 +1239,15 @@ impl Hosts {
                     .map_err(|words| denied(&words))?;
                 Ok(Value::Null)
             }
+            "desktop.front" => {
+                needs(manifest, Uses::DesktopActions)?;
+                let ready = deps
+                    .sensors
+                    .ready(app, SensorOp::Type)
+                    .await
+                    .map_err(|words| denied(&words))?;
+                Ok(ready.get("front").cloned().unwrap_or(Value::Null))
+            }
             "desktop.type" | "desktop.paste" | "desktop.keys" => {
                 needs(manifest, Uses::DesktopActions)?;
                 mutating(call)?;
@@ -1380,11 +1389,11 @@ impl Hosts {
                     Some(Value::Bool(pauses)) => *pauses,
                     Some(_) => return Err("\"pauses\" is true or false".into()),
                 };
-                let (stream, live) = deps
+                let stream = deps
                     .models
                     .listen(app, model, language, words, pauses, tell)
                     .await?;
-                Ok(json!({ "stream": stream, "live": live }))
+                Ok(json!({ "stream": stream }))
             }
             "models.listen.audio" => {
                 needs(manifest, Uses::Models)?;

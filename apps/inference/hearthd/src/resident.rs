@@ -3,9 +3,9 @@
 //! model, held in the memory broker beside the loaded models, and stopped
 //! once it has been idle past the keep-alive, when the broker needs its
 //! memory, when its family's build changes, and as the Server stops.
-//! `nemo-speech serve` is the one resident family: it transcribes a whole
-//! WAV on `/v1/audio/transcriptions`, and sound as it comes on the realtime
-//! WebSocket of `/v1/audio/transcriptions/realtime`.
+//! `nemo-speech serve` and the `transcribe.cpp` host are the resident families:
+//! each transcribes a whole WAV on `/v1/audio/transcriptions`, and sound as it
+//! comes on the realtime WebSocket of `/v1/audio/transcriptions/realtime`.
 //!
 //! A use of an engine is taken under the residency lock, so an engine the
 //! broker weighed as idle stays idle while its decision runs, and only an
@@ -542,8 +542,8 @@ pub const SERVE: crate::engines::Required = crate::engines::Required {
     ],
 };
 
-/// Spawns `nemo-speech serve` for the weights, on the graphics device or
-/// on the CPU, and waits for `/ready`. The engine's warmup run is skipped:
+/// Spawns the family's engine for the weights, on the graphics device or
+/// on the CPU, and waits for `/ready`. `nemo-speech`'s warmup run is skipped:
 /// it costs seconds at each start, and the first words come as soon
 /// without it.
 async fn spawn(

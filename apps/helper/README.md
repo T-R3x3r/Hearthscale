@@ -55,7 +55,7 @@ client  {"id":12,"request":"type","text":"<text>","front":<window>}
 helper  {"id":12,"ok":true}
 client  {"id":13,"request":"type-stop"}
 helper  {"id":13,"ok":true}
-client  {"id":14,"request":"press","modifiers":["ctrl"],"key":"a"}
+client  {"id":14,"request":"press","modifiers":["ctrl"],"key":"a","front":<window>}
 helper  {"id":14,"ok":true}
 client  {"id":15,"request":"paste","text":"<text>","front":<window>}
 helper  {"id":15,"ok":true}
@@ -76,11 +76,11 @@ such as `RightControl`, and fires `cancelled` once another key goes down with
 it.
 
 `type`, `press` and `paste` run one at a time, each on a thread of its own, and
-are answered when they end, so the helper keeps reading its requests. `type`
-and `paste` name the window that takes the text, by its handle, and refuse any
-other in front; typing also stops once another comes to the front. The answer
-to a `paste` comes at the first read of the clipboard, and what the clipboard
-held comes back later.
+are answered when they end, so the helper keeps reading its requests. Each
+names the window that takes the keys, by its handle, and refuses any other in
+front, at the moment its turn comes; typing also stops once another comes to the
+front. The answer to a `paste` comes at the first read of the clipboard, and
+what the clipboard held comes back later.
 
 `sound-programs` names the processes that hold an audio session, one entry
 each, by program and then process. `sound-start` takes only a process

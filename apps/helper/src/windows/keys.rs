@@ -1,7 +1,7 @@
 //! Hotkeys held down and let go, and the media keys. Each combination is
 //! a system hotkey of the helper, which keeps it from the program in front
 //! and tells when another program holds it. A low-level keyboard hook,
-//! set only while some combination is held or the media keys are watched,
+//! set only while some combination or key alone is held or the media keys are watched,
 //! receives every key, passes every key on unchanged, and acts only on
 //! these: the main keys and the modifiers of the held combinations,
 //! `pressed` when a main key goes down, not by auto-repeat, with exactly a
@@ -216,8 +216,8 @@ impl Keys {
         hooked
     }
 
-    /// Sets the hook while a combination is held or the media keys are
-    /// watched, and takes it away otherwise.
+    /// Sets the hook while a combination or a key alone is held or the media
+    /// keys are watched, and takes it away otherwise.
     fn keep_hook(&mut self) -> Result<(), String> {
         let needed = !self.held.is_empty() || !self.singles.is_empty() || self.media;
         match (needed, self.hook) {

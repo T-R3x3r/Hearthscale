@@ -29,7 +29,7 @@ export interface Desktop {
    *  once another window is in front or the signal aborts. */
   type(text: string, front: string | null, signal: AbortSignal): Promise<void>;
   /** Presses one combination of keys. */
-  press(combination: Combination): Promise<void>;
+  press(combination: Combination, front: string | null): Promise<void>;
   /** Pastes text into the window `front` through the clipboard, and puts
    *  back what the clipboard held. */
   paste(text: string, front: string | null): Promise<void>;

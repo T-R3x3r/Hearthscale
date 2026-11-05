@@ -316,9 +316,6 @@ export type CapturedPart =
  *  false, and each part becomes a segment. */
 export interface Listening {
   readonly id: string;
-  /** Whether the model hears the sound as it comes, and sends `partial`
-   *  with the words while they are spoken. */
-  readonly live: boolean;
   /** 16 kHz mono 16-bit little-endian PCM, at most 10 s at a time, such
    *  as a part of `ctx.capture`. */
   write(pcm: Uint8Array): Promise<void>;
@@ -602,10 +599,13 @@ export interface AppContext {
     unwatch(): Promise<boolean>;
     on(event: 'change', fn: (context: DesktopContext) => void): () => void;
     on(event: 'ended', fn: (ended: { reason: string }) => void): () => void;
+    /** The window in front now, to name to `type` or `paste`, which then
+     *  refuse once another window is in front. */
+    front(): Promise<string>;
     /** Types the text into the focused field of the program in front. */
-    type(text: string): Promise<void>;
+    type(text: string, options?: { front?: string }): Promise<void>;
     /** Pastes the text there through the clipboard, which it restores. */
-    paste(text: string): Promise<void>;
+    paste(text: string, options?: { front?: string }): Promise<void>;
     /** Presses each combination in turn, such as `ctrl+a` or `enter`: a
      *  key with `ctrl`, `shift`, `alt` or `meta` before it. */
     keys(keys: string[]): Promise<void>;

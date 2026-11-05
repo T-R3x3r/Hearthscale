@@ -67,7 +67,7 @@ A headless app can declare an agent and named agents. Another app starts their c
 
 ## Work in the background {#background}
 
-An app that needs no screen of its own can start from a [trigger](/docs/developers/apps/triggers) and keep its choices on its page in **Settings → Apps**. That page already holds its [models](/docs/developers/apps/models), its hotkey's keys and its [settings](/docs/developers/apps/settings), and a `tool` item there adds a button.
+With no screen to open, the work starts from a [trigger](/docs/developers/apps/triggers), and the choices sit on the app's page in **Settings → Apps**. That page already holds the [models](/docs/developers/apps/models), the hotkey's keys and the [settings](/docs/developers/apps/settings), and a `tool` item there adds a button.
 
 ```json title="app.json"
 {
@@ -82,7 +82,7 @@ An app that needs no screen of its own can start from a [trigger](/docs/develope
 }
 ```
 
-A [view over other programs](/docs/developers/views/display#overlay) and a [view at the tray icon](/docs/developers/views/display#popover) keep the app headless too. With nothing to open, its [introduction](/docs/developers/apps/manifest#onboarding) shows as soon as the user enables it, so a card there can offer the model it needs.
+A [view over other programs](/docs/developers/views/display#overlay) and a [view at the tray icon](/docs/developers/views/display#popover) keep the app headless too. The [introduction](/docs/developers/apps/manifest#onboarding) shows as soon as the user enables the app, so a card there can offer the model to download.
 
 ## Permissions and disabling {#lifecycle-and-consent}
 

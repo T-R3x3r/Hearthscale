@@ -4,8 +4,8 @@
 //! reading its requests. An action first waits for the person's modifiers
 //! to come up, or the program reads Ctrl plus the text.
 
-use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -22,7 +22,9 @@ use crate::protocol::answered;
 /// How long an action waits for the person's modifiers to come up.
 const KEYS_UP: Duration = Duration::from_secs(2);
 /// How long a combination stays down: systems drop one released faster.
-pub const CHORD_HOLD: Duration = Duration::from_millis(100);
+const CHORD_HOLD: Duration = Duration::from_millis(100);
+/// How often keys that went down are let go again, when Windows refuses that.
+const LIFT_TRIES: usize = 20;
 /// The characters typed before a pause, so a program keeps up.
 const BURST: usize = 32;
 const BURST_PAUSE: Duration = Duration::from_millis(1);
@@ -32,7 +34,10 @@ const BURST_PAUSE: Duration = Duration::from_millis(1);
 pub const OWN_KEY: usize = 0x4853_4b59;
 
 /// Held while an action sends keys, so two never mix.
-pub static ACTING: Mutex<()> = Mutex::new(());
+static ACTING: Mutex<()> = Mutex::new(());
+/// The actions that wait for that one: a paste waiting for its read ends the
+/// wait for them.
+static WAITING: AtomicUsize = AtomicUsize::new(0);
 /// Counts the stops of typing: a typing that began before one ends.
 static STOPS: AtomicU64 = AtomicU64::new(0);
 
@@ -48,7 +53,7 @@ const MODIFIERS: [VIRTUAL_KEY; 8] = [
 ];
 
 /// The named keys of a combination, and whether each is an extended key.
-const NAMED: [(&str, VIRTUAL_KEY, bool); 16] = [
+const NAMED: [(&str, VIRTUAL_KEY, bool); 15] = [
     ("enter", VK_RETURN, false),
     ("tab", VK_TAB, false),
     ("escape", VK_ESCAPE, false),
@@ -64,8 +69,23 @@ const NAMED: [(&str, VIRTUAL_KEY, bool); 16] = [
     ("end", VK_END, true),
     ("pageup", VK_PRIOR, true),
     ("pagedown", VK_NEXT, true),
-    ("meta", VK_LWIN, true),
 ];
+
+/// Queues an action, from the moment it is asked; the answer takes the turn,
+/// on the action's own thread.
+pub fn one_at_a_time() -> impl FnOnce() -> MutexGuard<'static, ()> + Send {
+    WAITING.fetch_add(1, Ordering::SeqCst);
+    || {
+        let turn = ACTING.lock().unwrap_or_else(|e| e.into_inner());
+        WAITING.fetch_sub(1, Ordering::SeqCst);
+        turn
+    }
+}
+
+/// Whether an action waits for the one that runs.
+pub fn others_wait() -> bool {
+    WAITING.load(Ordering::SeqCst) > 0
+}
 
 /// The window in front, by its handle; 0 where none is.
 pub fn in_front() -> i64 {
@@ -223,6 +243,7 @@ fn typed(text: &str, front: i64, began: u64) -> Result<(), String> {
         send(&keys_of(character))?;
         if at % BURST == BURST - 1 {
             thread::sleep(BURST_PAUSE);
+            keys_up()?;
         }
     }
     Ok(())
@@ -231,8 +252,9 @@ fn typed(text: &str, front: i64, began: u64) -> Result<(), String> {
 /// Types text into the window `front`, and answers when it ends.
 pub fn type_text(id: u64, text: String, front: i64) {
     let began = STOPS.load(Ordering::SeqCst);
+    let turn = one_at_a_time();
     thread::spawn(move || {
-        let _one = ACTING.lock().unwrap_or_else(|e| e.into_inner());
+        let _one = turn();
         answered(id, typed(&text, front, began));
     });
 }
@@ -249,7 +271,7 @@ fn key_of(word: &str) -> Option<(VIRTUAL_KEY, bool, Vec<VIRTUAL_KEY>)> {
         return Some((key, extended, vec![]));
     }
     if let Some(number) = word.strip_prefix('f').and_then(|n| n.parse::<u16>().ok())
-        && (1..=24).contains(&number)
+        && (1..=12).contains(&number)
     {
         return Some((VIRTUAL_KEY(VK_F1.0 + number - 1), false, vec![]));
     }
@@ -294,11 +316,19 @@ pub fn chord(
     if !modifiers.is_empty() {
         thread::sleep(CHORD_HOLD);
     }
-    send(&up)
+    let mut lifted = send(&up);
+    for _ in 0..LIFT_TRIES {
+        if lifted.is_ok() {
+            break;
+        }
+        thread::sleep(CHORD_HOLD);
+        lifted = send(&up);
+    }
+    lifted
 }
 
-fn pressed(modifiers: &[String], word: &str) -> Result<(), String> {
-    keys_up()?;
+fn pressed(modifiers: &[String], word: &str, front: i64) -> Result<(), String> {
+    ready(front)?;
     let mut held = modifiers
         .iter()
         .map(|word| modifier(word))
@@ -320,9 +350,10 @@ fn pressed(modifiers: &[String], word: &str) -> Result<(), String> {
 }
 
 /// Presses one combination, and answers when it ends.
-pub fn press(id: u64, modifiers: Vec<String>, word: String) {
+pub fn press(id: u64, modifiers: Vec<String>, word: String, front: i64) {
+    let turn = one_at_a_time();
     thread::spawn(move || {
-        let _one = ACTING.lock().unwrap_or_else(|e| e.into_inner());
-        answered(id, pressed(&modifiers, &word));
+        let _one = turn();
+        answered(id, pressed(&modifiers, &word, front));
     });
 }

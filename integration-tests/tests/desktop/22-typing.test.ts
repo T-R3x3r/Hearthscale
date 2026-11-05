@@ -33,8 +33,13 @@ let outcome = null;
 module.exports = {
   activate(context) {
     ctx = context;
+    let held;
     ctx.triggers.on('go', () => {
-      ctx.desktop[plan.action](plan.value).then(
+      const act =
+        plan.action === 'hold'
+          ? ctx.desktop.front().then((front) => { held = front; })
+          : ctx.desktop[plan.action](plan.value, plan.held ? { front: held } : undefined);
+      act.then(
         () => { outcome = { ok: true }; },
         (e) => { outcome = { error: e.message }; },
       );
@@ -71,8 +76,12 @@ interface Outcome {
 }
 
 /** Runs one action from the app's hotkey and answers how it ended. */
-async function call(action: 'type' | 'paste' | 'keys', value: string | string[]): Promise<Outcome> {
-  await daemon.client.capabilities.call('typer', 'typer_plan', { action, value });
+async function call(
+  action: 'hold' | 'type' | 'paste' | 'keys',
+  value?: string | string[],
+  held = false,
+): Promise<Outcome> {
+  await daemon.client.capabilities.call('typer', 'typer_plan', { action, value, held });
   await daemon.client.triggers.fire('typer', 'go', { phase: 'pressed' });
   return until(
     `the ${action} to end`,
@@ -125,7 +134,10 @@ before(async () => {
           { name: 'talk', kind: 'hotkey', hold: true },
           { name: 'tap', kind: 'hotkey' },
         ],
-        tools: [tool('plan', { action: { type: 'string' }, value: {} }), tool('outcome', {})],
+        tools: [
+          tool('plan', { action: { type: 'string' }, value: {}, held: { type: 'boolean' } }),
+          tool('outcome', {}),
+        ],
         capabilities: { tools: ['plan', 'outcome'] },
       },
       { 'backend.js': BACKEND },
@@ -163,6 +175,21 @@ test('text and keys reach the program in front', onWindows, async () => {
     async () => (await box.clipboard()).text === 'the person’s copy',
     5_000,
   );
+});
+
+test('text held to one window never reaches another that came to the front later', onWindows, async () => {
+  await box.front();
+  await box.clear();
+  assert.deepEqual(await call('hold'), { ok: true });
+  assert.deepEqual(await call('type', 'kept here', true), { ok: true });
+  await box.holds('kept here');
+
+  await bringClientFront();
+  await box.clear();
+  const refused = { error: 'capability.denied: The window in front changed, so nothing was typed.' };
+  assert.deepEqual(await call('type', 'gone', true), refused);
+  assert.deepEqual(await call('paste', 'gone', true), refused);
+  assert.equal(box.text(), '');
 });
 
 // ---- Hearthscale's own window ----------------------------------------------

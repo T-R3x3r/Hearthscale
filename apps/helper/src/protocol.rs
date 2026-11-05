@@ -91,12 +91,13 @@ pub enum Request {
     TypeStop {
         id: u64,
     },
-    /// Presses one combination in the window in front, answered when it
+    /// Presses one combination in the window `front`, answered when it
     /// ends.
     Press {
         id: u64,
         modifiers: Vec<String>,
         key: String,
+        front: i64,
     },
     /// Pastes text into the window `front`, and puts back what the
     /// clipboard held.

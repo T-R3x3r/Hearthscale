@@ -149,7 +149,11 @@ pub fn sweep() {
                 && std::path::Path::new(&image)
                     .starts_with(crate::paths::data_dir().join("python"))
                 && name.starts_with("python");
+            // An engine with no program of its own runs this program.
+            let hosted = pid != std::process::id()
+                && std::env::current_exe().is_ok_and(|own| own == std::path::Path::new(&image));
             if managed_python
+                || hosted
                 || [
                     "llama-server",
                     "sd-cli",

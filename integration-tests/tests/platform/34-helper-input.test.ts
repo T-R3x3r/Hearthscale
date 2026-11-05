@@ -130,11 +130,18 @@ test('a combination acts on the window in front, in the keyboard’s own letters
   await box.clear();
   await typing('to go', box.window);
   await box.holds('to go');
-  assert.deepEqual(await helper.ask({ request: 'press', modifiers: ['ctrl'], key: 'a' }), { ok: true });
-  assert.deepEqual(await helper.ask({ request: 'press', modifiers: [], key: 'backspace' }), {
-    ok: true,
-  });
+  const press = (modifiers: string[], key: string, front: number) =>
+    helper.ask({ request: 'press', modifiers, key, front });
+  assert.deepEqual(await press(['ctrl'], 'a', box.window), { ok: true });
+  assert.deepEqual(await press([], 'backspace', box.window), { ok: true });
   await box.holds('');
+
+  await typing('stays', box.window);
+  await box.holds('stays');
+  assert.deepEqual(await press([], 'backspace', other.window), {
+    error: 'The window in front changed, so nothing was typed.',
+  });
+  await box.holds('stays');
 });
 
 // ---- Pasting ---------------------------------------------------------------
@@ -280,7 +287,7 @@ test('the helper’s own keys start no hotkey', onWindows, async () => {
   const from = helper.fired.length;
   await typing('typed', box.window);
   await box.holds('typed');
-  await helper.ask({ request: 'press', modifiers: ['ctrl'], key: 'a' });
+  await helper.ask({ request: 'press', modifiers: ['ctrl'], key: 'a', front: box.window });
   await box.copy('kept');
   await pasting('pasted', box.window);
   await box.holds('pasted');

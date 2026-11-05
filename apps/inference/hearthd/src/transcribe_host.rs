@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::path::{Path, PathBuf};
 use std::ptr::{null, null_mut};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use anyhow::{bail, Context, Result};
@@ -24,7 +25,6 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Json;
 use libloading::Library;
-use serde::Deserialize;
 use serde_json::{json, Value};
 
 use crate::engines::{Compat, EngineSpec, Status, Survey};
@@ -43,6 +43,9 @@ const RATE: u32 = 16_000;
 const FRAME: usize = 320;
 const OK: u32 = 0;
 const BACKEND_CPU: u32 = 1;
+/// How long a build may take to load in the survey.
+const CHECK_MOST: std::time::Duration = std::time::Duration::from_secs(60);
+const BUSY: &str = "This speech model hears one stream at a time. Try again when the other ends.";
 
 /// The library's file in a build's folder.
 pub fn library_file() -> &'static str {
@@ -179,12 +182,30 @@ impl Api {
     }
 }
 
-/// A model in memory. The library runs one transcription at a time here.
+/// A model in memory. The library takes one run or one active stream at a time
+/// on a model, across its sessions: `compute` keeps the calls apart, and
+/// `streaming` keeps out what would overlap a stream between its calls.
 struct Engine {
     api: Api,
     model: *mut c_void,
     key: String,
     compute: Mutex<()>,
+    streaming: AtomicBool,
+}
+
+/// A socket's hold on the model's one active stream.
+struct StreamTurn(Arc<Engine>);
+
+impl StreamTurn {
+    fn take(engine: &Arc<Engine>) -> Option<StreamTurn> {
+        (!engine.streaming.swap(true, Ordering::SeqCst)).then(|| StreamTurn(engine.clone()))
+    }
+}
+
+impl Drop for StreamTurn {
+    fn drop(&mut self) {
+        self.0.streaming.store(false, Ordering::SeqCst);
+    }
 }
 
 // The library's model and sessions are used under `compute`, from any thread.
@@ -225,6 +246,7 @@ impl Session {
             .compute
             .lock()
             .unwrap_or_else(|e| e.into_inner());
+        anyhow::ensure!(!self.engine.streaming.load(Ordering::SeqCst), BUSY);
         let api = &self.engine.api;
         let run = unsafe { (api.run)(self.raw, pcm.as_ptr(), pcm.len() as c_int, &params) };
         api.check(run, "the transcription failed")?;
@@ -357,7 +379,14 @@ pub async fn survey(spec: &EngineSpec) -> Survey {
         .current_dir(&runtime);
     crate::supervise::hidden(&mut command);
     command.kill_on_drop(true);
-    match command.output().await {
+    let checked = tokio::time::timeout(CHECK_MOST, command.output()).await;
+    let Ok(checked) = checked else {
+        return unusable(
+            Compat::MissingLibraries,
+            "This build of transcribe.cpp did not load.".to_owned(),
+        );
+    };
+    match checked {
         Ok(output) if output.status.success() => Survey {
             status: Status {
                 state: Compat::Compatible,
@@ -393,11 +422,7 @@ fn samples_of(wav: &[u8]) -> Result<Vec<f32>> {
                 channels == 1 && bits == 16,
                 "the sound is not mono 16-bit PCM"
             );
-            let data = &wav[body..(body + size).min(wav.len())];
-            let read: Vec<f32> = data
-                .chunks_exact(2)
-                .map(|pair| f32::from(i16::from_le_bytes([pair[0], pair[1]])) / 32768.0)
-                .collect();
+            let read = pcm_of(&wav[body..(body + size).min(wav.len())]);
             if rate == RATE {
                 return Ok(read);
             }
@@ -536,6 +561,7 @@ async fn realtime(engine: Arc<Engine>, mut socket: WebSocket) {
     };
     let mut language = None;
     let mut hearing = Hearing::default();
+    let mut turn = None;
     let mut begun = false;
     let mut told = 0;
     while let Some(Ok(message)) = socket.recv().await {
@@ -547,10 +573,10 @@ async fn realtime(engine: Arc<Engine>, mut socket: WebSocket) {
                     Some("session.update") => {
                         let asked = &event["session"];
                         language = language_of(asked["language"].as_str());
-                        let quiet = asked["endpointing_ms"].as_u64().unwrap_or(u64::MAX);
-                        hearing.pause = usize::try_from(quiet * u64::from(RATE) / 1000)
-                            .ok()
-                            .filter(|_| quiet < 3_600_000);
+                        hearing.pause = asked["endpointing_ms"]
+                            .as_u64()
+                            .filter(|quiet| *quiet < 3_600_000)
+                            .map(|quiet| quiet as usize * RATE as usize / 1000);
                         continue;
                     }
                     Some("input_audio_buffer.commit") => (None, true),
@@ -562,6 +588,14 @@ async fn realtime(engine: Arc<Engine>, mut socket: WebSocket) {
         };
         let mut end_segment = commit && begun;
         if !begun && pcm.is_some() {
+            if turn.is_none() {
+                turn = StreamTurn::take(&engine);
+            }
+            if turn.is_none() {
+                let event = json!({ "type": "error", "error": { "message": BUSY } });
+                let _ = send(&mut socket, event).await;
+                return;
+            }
             let (opened, asked) = (session.clone(), language.clone());
             let began = tokio::task::spawn_blocking(move || opened.begin(asked.as_ref())).await;
             if let Ok(Err(e)) = began {
@@ -638,7 +672,7 @@ async fn socket(
     upgrade.on_upgrade(move |socket| realtime(engine, socket))
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Default)]
 struct Arguments {
     runtime: Option<PathBuf>,
     model: Option<PathBuf>,
@@ -690,6 +724,7 @@ fn serve(asked: Arguments) -> Result<()> {
         model: loaded,
         key,
         compute: Mutex::new(()),
+        streaming: AtomicBool::new(false),
     });
     let routes = axum::Router::new()
         .route("/ready", get(|| async { Json(json!({ "ready": true })) }))

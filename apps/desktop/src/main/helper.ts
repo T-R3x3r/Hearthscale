@@ -219,8 +219,8 @@ export class Helper {
   }
 
   /** Presses one combination in the window in front. */
-  async press(modifiers: string[], key: string): Promise<void> {
-    const answer = await this.ask({ request: 'press', modifiers, key });
+  async press(modifiers: string[], key: string, front: number): Promise<void> {
+    const answer = await this.ask({ request: 'press', modifiers, key, front });
     if ('error' in answer) throw new Error(answer.error);
   }
 

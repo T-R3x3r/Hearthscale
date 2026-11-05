@@ -160,6 +160,47 @@ test('quiet gives no words, whatever the model makes of it', async () => {
   }
 });
 
+test('a second stream on a model that streams is refused in words, and works once the first ends', async () => {
+  const model = cache.models['transcribe-live'];
+  const open = async () => {
+    const opened = await server.post<Opened>('/v1/audio/transcriptions/streams', {
+      model,
+      pauses: false,
+    });
+    return {
+      id: opened.id,
+      events: await server.watch(`/v1/audio/transcriptions/streams/${opened.id}/events`),
+    };
+  };
+  const first = await open();
+  await stream(first.id, said.subarray(0, PART * 10), false);
+  const second = await open();
+  await stream(second.id, said.subarray(0, PART * 2), false).catch(() => {});
+  const end = Date.now() + 30_000;
+  while (!second.events.frames.some((frame) => frame.type === 'error')) {
+    assert.ok(Date.now() < end, `the second stream hears why: ${JSON.stringify(second.events.frames)}`);
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  assert.match(
+    JSON.stringify(second.events.frames),
+    /hears one stream at a time/,
+    'the refusal is in words',
+  );
+  await second.events.stop();
+  await server.post(`/v1/audio/transcriptions/streams/${first.id}/end`);
+  while (!first.events.frames.some((frame) => frame.type === 'done')) {
+    assert.ok(Date.now() < end, 'the first stream ends');
+    await new Promise((done) => setTimeout(done, 100));
+  }
+  await first.events.stop();
+  const { live, frames } = await listen(model, false, said);
+  assert.equal(live, true);
+  assert.ok(
+    frames.some((frame) => frame.type === 'segment'),
+    `a next stream works: ${JSON.stringify(frames)}`,
+  );
+});
+
 test('words are refused, for this runtime takes none', async () => {
   const answer = await server.raw('POST', '/v1/audio/transcriptions/streams', {
     model: cache.models['transcribe-live'],
