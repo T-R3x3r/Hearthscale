@@ -28,6 +28,7 @@ pub(crate) struct Reach {
 /// A container is given only what exists, so each new path the process may
 /// make is made here, as an empty file, or as a folder where it ends in a
 /// separator, and given alone.
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn make_new(reach: &mut Reach) {
     let made = reach.create.drain(..).filter(|path| {
         if crate::text(path).ends_with(std::path::MAIN_SEPARATOR) {

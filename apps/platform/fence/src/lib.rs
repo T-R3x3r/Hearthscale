@@ -480,6 +480,12 @@ impl Fence {
                 (
                     sandbox::read_keychain(&self.options.keychain_service, &k),
                     Self::read_port(&p),
+                    p.output
+                        .trim()
+                        .lines()
+                        .next()
+                        .unwrap_or_default()
+                        .to_string(),
                 )
             }
             (Err(e), _) | (_, Err(e)) => {
@@ -515,9 +521,14 @@ impl Fence {
                 )
             } else {
                 format!(
-                    "Not enforced: keychain {}, platform port {}. {UNFENCED}.",
+                    "Not enforced: keychain {}, platform port {}{}. {UNFENCED}.",
                     words(keychain),
-                    words(port)
+                    words(port),
+                    if port == FenceTry::Untested {
+                        format!(" ({})", inside.2)
+                    } else {
+                        String::new()
+                    }
                 )
             },
             tries: SandboxTries {
