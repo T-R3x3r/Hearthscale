@@ -194,6 +194,27 @@ test('text reaches the composer, and a line break sends nothing', onWindows, asy
   assert.deepEqual(await daemon.client.sessions.list({ app: 'writer' }), [], 'nothing was sent');
 });
 
+test('a terminal takes the text as one line, so a line break runs nothing', onWindows, async () => {
+  await bringClientFront();
+  await desktop.page.evaluate(() => {
+    const terminal = document.createElement('div');
+    terminal.className = 'xterm';
+    terminal.id = 'test-terminal';
+    const field = document.createElement('textarea');
+    terminal.append(field);
+    document.body.append(terminal);
+    field.focus();
+  });
+  assert.deepEqual(await call('type', 'first line\nsecond line'), { ok: true });
+  const value = await desktop.page.evaluate(() => {
+    const terminal = document.getElementById('test-terminal')!;
+    const typed = terminal.querySelector('textarea')!.value;
+    terminal.remove();
+    return typed;
+  });
+  assert.equal(value, 'first line second line');
+});
+
 test('a button that has the focus takes nothing', onWindows, async () => {
   await bringClientFront();
   await desktop.page.evaluate(() => {

@@ -549,3 +549,16 @@ test('a view that asks to close is closed, and its backend hears it', async () =
   );
   assert.deepEqual(await shownUses(), []);
 });
+
+test('quitting with a view open ends the client with no error', async () => {
+  await show(
+    { at: 'rect', x: area.x + 64, y: area.y + 64, width: 120, height: 60 },
+    { size: { width: 120, height: 60 } },
+  );
+  const { clean } = await desktop.quit();
+  assert.ok(clean, 'the client ended by itself');
+  assert.deepEqual(
+    desktop.log.filter((line) => line.includes('Object has been destroyed')),
+    [],
+  );
+});

@@ -1575,8 +1575,9 @@ const CONNECTOR_FIELDS = new Set<string>([
 /** What an `app.json` makes: an app, which has a surface placed in the
  *  rail or a tab; a connector, which holds MCP servers and nothing else;
  *  every other package is a headless app, whose tools, skills, agents and
- *  the views it draws under its tool results serve other apps. A theme
- *  has a manifest of its own. */
+ *  the views it draws under its tool results serve other apps, and which
+ *  may work on its own from its triggers. A theme has a manifest of its
+ *  own. */
 export function manifestKind(manifest: Manifest): ManifestKind {
   const shown = (manifest.surfaces ?? []).some((s) =>
     s.placements.some((p) => p === 'rail' || p === 'tab'),

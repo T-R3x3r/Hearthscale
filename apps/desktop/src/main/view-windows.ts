@@ -333,8 +333,8 @@ export class ViewWindows {
     this.held.delete(id);
     if (held.waiting) clearTimeout(held.waiting);
     if (held.window && !held.window.isDestroyed()) held.window.destroy();
-    const contents = this.options.shell.webContents;
-    if (!contents.isDestroyed()) contents.send('hs:view-windows:gone', id);
+    const { shell } = this.options;
+    if (!shell.isDestroyed()) shell.webContents.send('hs:view-windows:gone', id);
     if (held.placement.kind === 'overlay' && reason !== null) {
       void this.options
         .client()

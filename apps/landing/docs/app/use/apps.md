@@ -84,7 +84,9 @@ pointer onto the question mark to see why one is not active.
 
 To change a hotkey, click its keys beside **Keys for** and the hotkey's
 name, then press the new keys. They need at least one of Ctrl, Alt, Shift
-or the Windows key. While you record, no app's hotkey fires.
+or the Windows key. On Windows, one key alone also works: press and let go of
+one side's Ctrl, Alt, Shift or Windows key, Caps Lock, Num Lock, Scroll Lock,
+Pause, Menu, Insert or a function key. While you record, no app's hotkey fires.
 **Escape** or a click elsewhere cancels. **Reset** returns to the keys the
 app came with. A hotkey that shows **Not set** works once you set its keys.
 If another app holds the same keys, the question mark names it.

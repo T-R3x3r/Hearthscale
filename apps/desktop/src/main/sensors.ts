@@ -63,14 +63,19 @@ const WATCH_MS = 500;
 const SYSTEM_WATCH_MS = 1000;
 /** The most characters of a selection or the clipboard a reading carries. */
 const TEXT_MOST = 32_768;
-/** Whether the focus in a frame lies in a field that takes text. */
-const FOCUS_IN_FIELD = `(() => {
+/** How the field with the focus in a frame takes text: \`lines\`, \`line\` for
+ *  one line alone, as in a terminal, where a line break runs the line, or null
+ *  outside a field. */
+const FOCUS_TAKES = `(() => {
   const focus = document.activeElement;
-  if (!focus) return false;
-  if (focus.isContentEditable) return true;
-  if (focus.disabled || focus.readOnly) return false;
-  if (focus.tagName === 'TEXTAREA') return true;
-  return focus.tagName === 'INPUT' && /^(text|search|url|email|tel|number)?$/.test(focus.type);
+  if (!focus) return null;
+  if (focus.closest('.xterm')) return 'line';
+  if (focus.isContentEditable) return 'lines';
+  if (focus.disabled || focus.readOnly) return null;
+  if (focus.tagName === 'TEXTAREA') return 'lines';
+  return focus.tagName === 'INPUT' && /^(text|search|url|email|tel|number)?$/.test(focus.type)
+    ? 'line'
+    : null;
 })()`;
 /** Tells this process's names of the window in front from another
  *  process's names, which may be the same numbers. */
@@ -376,11 +381,11 @@ export class ComputerSensors {
       return;
     }
     const focused = webContents.getFocusedWebContents();
-    const field = await focused?.focusedFrame?.executeJavaScript(FOCUS_IN_FIELD);
-    if (!focused || field !== true) {
+    const takes = await focused?.focusedFrame?.executeJavaScript(FOCUS_TAKES);
+    if (!focused || !takes) {
       throw new Error('No text field has the focus in Hearthscale.');
     }
-    focused.insertText(text);
+    focused.insertText(takes === 'line' ? text.replace(/\s*\r?\n\s*/g, ' ') : text);
   }
 
   /** The window an action goes to: the window in front; an action held to

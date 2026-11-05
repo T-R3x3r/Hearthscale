@@ -1,10 +1,11 @@
 /**
  * The walkthrough on screen: the client's own first run, then the
- * introduction of an enabled app the person opened; and the tour of the
- * window, which the first run's end starts and Settings starts again.
+ * introduction of an enabled app the person opened or of a headless app; and
+ * the tour of the window, which the first run's end starts and Settings starts
+ * again.
  */
 import { useEffect, useRef, useState } from 'react';
-import type { AppRecord } from '@hearthscale/contract';
+import { manifestKind, type AppRecord } from '@hearthscale/contract';
 import { Tour, type TourStop } from '@hearthscale/ui';
 import { useShell } from '../context.ts';
 import { shownTiles, type WorkspaceState } from '../workspace/model.ts';
@@ -58,7 +59,8 @@ export function useWalk(apps: AppRecord[], workspace: WorkspaceState) {
     })
     .sort()
     .join(' ');
-  // An enabled app's introduction shows when the person opens the app, and
+  // An enabled app's introduction shows when the person opens the app, or
+  // as soon as it is enabled when it is headless and has nothing to open, and
   // a version the manifest raises shows the new one. The client's own first
   // run comes first, finished or closed, and one walkthrough is on screen
   // at a time.
@@ -69,7 +71,7 @@ export function useWalk(apps: AppRecord[], workspace: WorkspaceState) {
     const app = apps.find(
       (a) =>
         a.state === 'enabled' &&
-        shown.includes(a.id) &&
+        (shown.includes(a.id) || manifestKind(a.manifest) === 'headless') &&
         a.manifest.onboarding !== undefined &&
         !introDismissed.current.has(a.id) &&
         Number(seen[a.id] ?? -1) < a.manifest.onboarding.version,

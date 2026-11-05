@@ -1,9 +1,9 @@
 ---
 title: Build a headless app
-description: Offer tools and skills to the apps that have an agent, with no rail button and no tab.
+description: Offer tools and skills to the apps that have an agent, or work in the background, with no rail button and no tab.
 ---
 
-A headless app shares tools and skills without a rail button or tab. It can show views under tool results. Declare shared features in `capabilities`; attached apps supply the conversation and model.
+A headless app has no rail button or tab. It can share tools and skills with the apps that have an agent, and show views under tool results. Declare shared features in `capabilities`; attached apps supply the conversation and model. It can also [work on its own in the background](#background).
 
 ## Turn the greeting example into a headless app
 
@@ -64,6 +64,25 @@ Use `capabilities.skills` to [share skills](/docs/developers/extensions/skills) 
 ## Give a headless app an agent {#an-agent-of-its-own}
 
 A headless app can declare an agent and named agents. Another app starts their conversations with [`ctx.sessions.create`](/docs/developers/apps/sessions#start-a-conversation-in-another-app). A notification or the starting app can open them for the user.
+
+## Work in the background {#background}
+
+An app that needs no screen of its own can start from a [trigger](/docs/developers/apps/triggers) and keep its choices on its page in **Settings → Apps**. That page already holds its [models](/docs/developers/apps/models), its hotkey's keys and its [settings](/docs/developers/apps/settings), and a `tool` item there adds a button.
+
+```json title="app.json"
+{
+  "environment": { "kind": "process", "lifetime": "service" },
+  "uses": ["capture.microphone", "desktop.actions", "desktop.overlay", "models"],
+  "models": { "transcription": { "required": true } },
+  "triggers": [{ "name": "dictate", "kind": "hotkey", "hold": true }],
+  "surfaces": [
+    { "id": "hud", "kind": "view", "title": "Listening", "entry": "views/hud.js", "placements": ["overlay"] },
+    { "id": "history", "kind": "view", "title": "History", "entry": "views/history.js", "placements": ["popover"] }
+  ]
+}
+```
+
+A [view over other programs](/docs/developers/views/display#overlay) and a [view at the tray icon](/docs/developers/views/display#popover) keep the app headless too. With nothing to open, its [introduction](/docs/developers/apps/manifest#onboarding) shows as soon as the user enables it, so a card there can offer the model it needs.
 
 ## Permissions and disabling {#lifecycle-and-consent}
 

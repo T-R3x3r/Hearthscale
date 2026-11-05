@@ -30,7 +30,8 @@ the user to approve access before running code.
 
 Only the manifest is required. Apps using MCP tools or only core agent tools
 need no backend. Headless apps have no rail or tab surface, though they can
-show result views and modals.
+show result views, modals, views over other programs and a view at the tray
+icon.
 
 Packaging includes the manifest, bundled backend, `prompt/`, `skills/`,
 `views/`, `assets/`, icons and manifest-named view entries and server folders.
