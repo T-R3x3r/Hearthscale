@@ -84,10 +84,11 @@ const DENIED: &str =
     "(?:Permission denied|Operation not permitted|Read-only file system|Access is denied)";
 
 /// A coreutils refusal that quotes its path, `rm: cannot remove 'x': ...`,
-/// whose verb tells a read from a write.
+/// whose verb tells a read from a write. A UTF-8 locale gives some programs
+/// curved quotes.
 static QUOTED_DENIAL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(&format!(
-        r"^[A-Za-z0-9_.-]+: cannot ([a-z ]+) '(.+)': {DENIED}\.?$"
+        r"^[A-Za-z0-9_.-]+: cannot ([a-z ]+) ['‘](.+)['’]: {DENIED}\.?$"
     ))
     .expect("the quoted refusal pattern compiles")
 });
