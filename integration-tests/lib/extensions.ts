@@ -111,3 +111,18 @@ export function keychainValue(
     return null;
   }
 }
+
+/** Waits for a value to leave the keychain. Windows' credential manager does
+ *  not sequence the work of different programs, so this one can read what the
+ *  daemon deleted for some milliseconds more. */
+export async function keychainGone(
+  daemon: Daemon,
+  account: string,
+  service = platformService(daemon.dataRoot),
+): Promise<void> {
+  const end = Date.now() + 2_000;
+  while (keychainValue(daemon, account, service) !== null) {
+    if (Date.now() > end) throw new Error(`the keychain still holds ${account}`);
+    await new Promise((r) => setTimeout(r, 5));
+  }
+}

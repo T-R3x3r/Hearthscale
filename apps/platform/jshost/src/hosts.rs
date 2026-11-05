@@ -408,7 +408,9 @@ impl Hosts {
         hosts
     }
 
-    /// The app's running backend, started and activated on first need.
+    /// The app's running backend, started and activated on first need. A
+    /// grant that changes during an activation stops the backend, whose
+    /// context holds the grants before the change, and it starts again.
     async fn ensure(&self, app: &str) -> Result<Arc<Running>, String> {
         let gate = locked(&self.starting)
             .entry(app.to_string())
@@ -420,10 +422,16 @@ impl Hosts {
         {
             return Ok(running);
         }
-        self.start(app).await
+        loop {
+            if let Some(running) = self.start(app).await? {
+                return Ok(running);
+            }
+        }
     }
 
-    async fn start(&self, app: &str) -> Result<Arc<Running>, String> {
+    /// Starts and activates the backend; none where a stop from elsewhere
+    /// ended it during its activation.
+    async fn start(&self, app: &str) -> Result<Option<Arc<Running>>, String> {
         let catalogue = &self.options.deps.catalogue;
         if let Some(refused) = catalogue.runnable(app) {
             return Err(refused);
@@ -564,6 +572,9 @@ impl Hosts {
         )
         .await
         .unwrap_or_else(|_| Err(format!("activate timed out after {ACTIVATE_MS} ms")));
+        if running.stopping.load(Ordering::SeqCst) {
+            return Ok(None);
+        }
         if let Err(reason) = activation {
             self.log(
                 app,
@@ -579,7 +590,7 @@ impl Hosts {
             &format!("host started (pid {})", isolate.pid()),
         );
         self.arm_idle(&running);
-        Ok(running)
+        Ok(Some(running))
     }
 
     /// A backend that is not a service stops after a while with no call.

@@ -28,6 +28,7 @@ import {
 import {
   BRIDGE,
   dataFile,
+  keychainGone,
   keychainValue,
   localLog,
   nextTurn,
@@ -1438,7 +1439,7 @@ test('an http connector behind OAuth signs in over the loopback grant with PKCE,
   const loggedOut = await daemon.raw('POST', '/connectors/vault/logout');
   assert.equal(loggedOut.status, 200);
   assert.deepEqual(loggedOut.body, { loggedOut: true });
-  assert.equal(keychainValue(daemon, 'connector:vault/oauth'), null);
+  await keychainGone(daemon, 'connector:vault/oauth');
   assert.equal((await connector('vault'))!.state, 'needs_auth');
   const logout = await authority('connector.logout');
   assert.equal(logout.length, 1);
@@ -1582,7 +1583,7 @@ test('remove deletes the configuration, the attachments, the folder and the keyc
   assert.equal(grants.pins.echo, undefined);
   assert.equal(grants.off.echo, undefined);
   assert.equal(existsSync(join(daemon.dataRoot, 'connectors', 'echo')), false);
-  assert.equal(keychainValue(daemon, 'connector:echo/ECHO_TOKEN'), null);
+  await keychainGone(daemon, 'connector:echo/ECHO_TOKEN');
   assert.deepEqual(await capabilityNames('alpha', 'echo'), []);
   const removed = (await authority('connector.removed')).filter(
     (e) => e.type === 'connector.removed' && e.connector === 'echo',

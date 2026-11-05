@@ -23,7 +23,7 @@ import { delimiter, join } from 'node:path';
 import { startDaemon, type Daemon } from '../../lib/daemon.ts';
 import { chatApp, linkApp, withPage, writeApp } from '../../lib/fixtures.ts';
 import { closedPort, FakeProvider } from '../../lib/providers.ts';
-import { keychainValue } from '../../lib/extensions.ts';
+import { keychainGone, keychainValue } from '../../lib/extensions.ts';
 import { Recorder, refused } from '../../lib/sessions.ts';
 import { hostView } from '../../lib/workspace.ts';
 import type { Client } from '../../../packages/client/src/index.ts';
@@ -421,7 +421,7 @@ describe('providers', () => {
     await daemon.client.providers.update('keyed-cloud', { key: KEY });
     assert.equal(keychainValue(daemon, 'provider:keyed-cloud'), KEY);
     await daemon.client.providers.remove('keyed-cloud');
-    assert.equal(keychainValue(daemon, 'provider:keyed-cloud'), null, 'the key goes with its row');
+    await keychainGone(daemon, 'provider:keyed-cloud');
   });
 
   test('a provider write that is malformed is refused in words and leaves nothing behind', async () => {
@@ -717,7 +717,7 @@ describe('providers', () => {
     );
     assert.deepEqual(file.roles, models.roles);
     assert.deepEqual(file.apps, models.apps);
-    assert.equal(keychainValue(daemon, 'provider:doomed'), null);
+    await keychainGone(daemon, 'provider:doomed');
     await refused(
       daemon.client.providers.remove('doomed'),
       400,

@@ -62,11 +62,6 @@ repository.
   audio.cpp runs only `--help`, so where `vulkan-1.dll` loads but no Vulkan
   device answers, their Vulkan build stays selected and fails at its first
   job instead of giving way to the CPU build.
-- **Two faults in `tests/platform/24-accounts`.** About half its runs fail on
-  this PC. The sign-in's token leaves the keychain some 35 ms after the
-  detach answers, which the test reads too early, and now and then the app
-  host ends as an app starts ("Mailer did not start: the app host ended"),
-  whose cause is not found.
 
 ## Foundations
 

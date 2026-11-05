@@ -18,7 +18,7 @@ import assert from 'node:assert/strict';
 import type { Page } from 'playwright-core';
 import { startDaemon, type Daemon } from '../../lib/daemon.ts';
 import { PAGE_SURFACE, linkApp, writeApp } from '../../lib/fixtures.ts';
-import { keychainValue, textOf } from '../../lib/extensions.ts';
+import { keychainGone, keychainValue, textOf } from '../../lib/extensions.ts';
 import { openAsk } from '../../lib/consent.ts';
 import { hostView } from '../../lib/workspace.ts';
 import { launchDesktop, openSettings, until, visible, type Desktop } from '../../lib/desktop.ts';
@@ -224,5 +224,5 @@ test('Remove forgets the account, its grants and its password, and the section i
   await visible(page, empty(page), 'the empty state');
   assert.equal(await accountRow(page).count(), 0);
   assert.deepEqual(await granted(), []);
-  assert.equal(keychainValue(daemon, `account:${account.id}/secrets`), null);
+  await keychainGone(daemon, `account:${account.id}/secrets`);
 });

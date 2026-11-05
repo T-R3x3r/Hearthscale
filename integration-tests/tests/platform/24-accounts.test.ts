@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { appsService, startWithModel, type Daemon } from '../../lib/daemon.ts';
 import { PAGE_SURFACE, linkApp, writeApp } from '../../lib/fixtures.ts';
 import { OAuthServer } from '../../lib/mcp.ts';
-import { keychainValue, localLog, textOf } from '../../lib/extensions.ts';
+import { keychainGone, keychainValue, localLog, textOf } from '../../lib/extensions.ts';
 import { openAsk } from '../../lib/consent.ts';
 import { authoritySince } from '../../lib/attach.ts';
 import { hostView, isRefusal } from '../../lib/workspace.ts';
@@ -428,7 +428,7 @@ test('taking an OAuth account off one app ends that sign-in here alone while ano
   const revoked = service.revocations.length;
   assert.equal(await daemon.client.accounts.detach(mail.id, 'diary'), null);
   assert.equal(service.revocations.length, revoked, 'the mailer still holds a sign-in');
-  assert.equal(kept('diary', mail.id), null);
+  await keychainGone(daemon, `app:diary/account:${mail.id}`, appsService(daemon.dataRoot));
   assert.match(
     await call('diary', 'credential', { id: mail.id }),
     /^failed: .*not attached to this app/,
@@ -439,14 +439,14 @@ test('taking an OAuth account off one app ends that sign-in here alone while ano
   assert.deepEqual(service.revocations.slice(revoked), [
     { token: service.refreshToken, token_type_hint: 'refresh_token', client_id: CLIENT },
   ]);
-  assert.equal(kept('mailer', mail.id), null);
+  await keychainGone(daemon, `app:mailer/account:${mail.id}`, appsService(daemon.dataRoot));
   assert.deepEqual((await listed('mailer'))?.apps, []);
 });
 
 test('removing a filled-in account takes it off every app and deletes its password', async () => {
   assert.equal(await daemon.client.accounts.remove(calendar.id), null);
   assert.equal(await listed('calendar-server'), undefined);
-  assert.equal(keychainValue(daemon, `account:${calendar.id}/secrets`), null);
+  await keychainGone(daemon, `account:${calendar.id}/secrets`);
   assert.match(
     await call('mailer', 'credential', { id: calendar.id }),
     /^failed: .*not attached to this app/,
