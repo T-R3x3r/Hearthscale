@@ -31,6 +31,9 @@ repository.
 - **Cloud models.** No real API key has been tried. The first test uses an
   Anthropic key through its OpenAI-compatible endpoint, which refuses some
   sampling fields.
+- **An update check at every start.** The client's first check runs 15 seconds
+  after it starts and then every 6 hours, so the rail shows no update for those
+  first seconds. The check runs at once, and the start does not wait for it.
 
 ## Safety
 
