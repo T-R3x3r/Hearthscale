@@ -40,8 +40,8 @@ restarts it after shutdown. Turn it off if you manage the Server yourself.
 
 ## Updates {#updates}
 
-With automatic checks enabled, Hearthscale checks shortly after startup and
-every six hours. **Check now** checks immediately. Available versions appear
+With automatic checks enabled, Hearthscale checks when it starts and every
+six hours. **Check now** checks immediately. Available versions appear
 under **General → Updates** and on the rail's **System → Update** button.
 Click the version number for release notes.
 

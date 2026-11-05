@@ -4,8 +4,8 @@
  * renderer never imports `electron-updater`; it sees `UpdateState` and the
  * `hs:update:*` channels.
  *
- * The check runs 15 s after start and every six hours, and the General
- * toggle stops it. A version it finds downloads on a press, or on its own
+ * The check runs at start and every six hours, and the start does not wait
+ * for it; the General toggle stops it. A version it finds downloads on a press, or on its own
  * once no turn runs and the machine has been idle for ten minutes while
  * the automatic check is on. A finished download installs at the person's
  * quit, silently and without starting the app again, or at once through
@@ -80,7 +80,6 @@ const DISABLED_REASON = 'Updates run in an installed build.';
  *  by `APPIMAGE`, and an extracted tree carries none. */
 const NO_UPDATER_REASON = 'This copy cannot update itself. Run the file as it was downloaded.';
 
-const CHECK_DELAY_MS = 15_000;
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 
 /** How long the machine has been idle, in seconds, before a found version
@@ -304,7 +303,6 @@ export class Updates {
    *  it never sends another. */
   private busy: 'check' | 'download' | 'install' | null = null;
   private checking: Promise<UpdateState> | null = null;
-  private first: NodeJS.Timeout | null = null;
   private every: NodeJS.Timeout | null = null;
   private idle: NodeJS.Timeout | null = null;
 
@@ -355,7 +353,7 @@ export class Updates {
    */
   async installLeftBehind(): Promise<boolean> {
     if (this.state.status === 'disabled') return false;
-    const left = await pending();
+    const left = await pending().catch(() => null);
     if (!left || left.fileName.split('-').includes(app.getVersion())) return false;
     const found = await Promise.race([
       aim(this.state.channel)
@@ -431,19 +429,15 @@ export class Updates {
   }
 
   private stopPoll(): void {
-    if (this.first) clearTimeout(this.first);
     if (this.every) clearInterval(this.every);
-    this.first = null;
     this.every = null;
   }
 
   private startPoll(): void {
     this.stopPoll();
     if (this.state.status === 'disabled' || !this.state.auto) return;
-    this.first = setTimeout(() => {
-      void this.check();
-      this.every = setInterval(() => void this.check(), CHECK_EVERY_MS);
-    }, CHECK_DELAY_MS);
+    void this.check();
+    this.every = setInterval(() => void this.check(), CHECK_EVERY_MS);
   }
 
   /** Checks the feed; a version whose package the cache already holds is

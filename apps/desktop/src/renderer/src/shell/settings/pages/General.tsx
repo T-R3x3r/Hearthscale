@@ -313,7 +313,7 @@ export function GeneralPage({
           <ToggleRow
             id="updates"
             title="Check for updates automatically"
-            help="Hearthscale looks 15 seconds after it starts and every six hours after that. An update never interrupts your work."
+            help="Hearthscale looks when it starts and every six hours after that. An update never interrupts your work."
             on={state.auto}
             onFlip={() => {
               settingChanged({ setting: 'automatic_updates', value: !state.auto });
