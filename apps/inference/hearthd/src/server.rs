@@ -706,7 +706,12 @@ async fn local_model_settings(
     axum::extract::Path((publisher, model)): axum::extract::Path<(String, String)>,
 ) -> Response {
     match state.settings_document(&format!("{publisher}/{model}")) {
-        Ok(document) => Json(document).into_response(),
+        Ok(mut document) => {
+            if let Some(model) = state.model(&format!("{publisher}/{model}")) {
+                document.hardware = crate::transcribe_host::devices_of(&state, &model).await;
+            }
+            Json(document).into_response()
+        }
         Err(e) => refuse(e),
     }
 }
@@ -2426,6 +2431,31 @@ struct DiscoverQuery {
     #[serde(default)]
     sort: String,
     task: String,
+    /// The short codes of the languages a speech model must hear, with commas
+    /// between them.
+    #[serde(default)]
+    language: String,
+}
+
+impl DiscoverQuery {
+    fn languages(&self) -> std::result::Result<Vec<String>, anyhow::Error> {
+        self.language
+            .split(',')
+            .filter(|code| !code.is_empty())
+            .map(|code| {
+                let short =
+                    (2..=3).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_lowercase());
+                if short {
+                    Ok(code.to_owned())
+                } else {
+                    Err(fail(
+                        "invalid_request",
+                        format!("\"{code}\" is not a language code"),
+                    ))
+                }
+            })
+            .collect()
+    }
 }
 
 /// The repositories a Hugging Face listing names among the models of one
@@ -2434,8 +2464,19 @@ struct DiscoverQuery {
 /// this computer or on a paired one: nothing reads Hugging Face on a
 /// timer.
 async fn discover(state: &SharedState, reach: Reach, query: DiscoverQuery) -> Response {
-    match crate::huggingface::search(&state.http, reach, query.q.trim(), &query.sort, &query.task)
-        .await
+    let languages = match query.languages() {
+        Ok(languages) => languages,
+        Err(e) => return refuse(e),
+    };
+    match crate::huggingface::search(
+        &state.http,
+        reach,
+        query.q.trim(),
+        &query.sort,
+        &query.task,
+        &languages,
+    )
+    .await
     {
         Ok(found) => Json(found).into_response(),
         Err(e) => refuse(e),

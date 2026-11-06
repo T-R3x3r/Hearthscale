@@ -125,6 +125,31 @@ export interface ModelIdentity {
   repository: string | null;
 }
 
+/** One speed a speech model's publisher measured: how many times faster than
+ *  real time it ran on that machine and backend. */
+export interface SpeechSpeed {
+  machine: string;
+  backend: string;
+  factor: number;
+}
+
+/** What a transcription model's card and file state about it. A list is empty,
+ *  and a field null, where neither says. */
+export interface SpeechFacts {
+  /** The languages it hears, by their short codes. */
+  languages: string[];
+  /** The percent of words, or of characters in a language written without
+   *  spaces, its publisher measured wrong on a public test set, by language. */
+  errors: Record<string, number>;
+  speeds: SpeechSpeed[];
+  /** It writes words while it hears sound. */
+  streams: boolean | null;
+  /** It writes English from another language. */
+  translates: boolean | null;
+  /** It tells the language by itself. */
+  detects: boolean | null;
+}
+
 /** One model this engine serves, in every state from absent to resident. */
 export interface CatalogModel {
   /** `<publisher>/<model>` on this device. */
@@ -146,7 +171,13 @@ export interface CatalogModel {
   /** The window one request gets: the pool divided by the slots, from
    *  the loaded instance while one is resident and from the plan before. */
   contextTokens: number | null;
-  capabilities: { vision: boolean; tools: boolean; reasoning: boolean; tasks: string[] };
+  capabilities: {
+    vision: boolean;
+    tools: boolean;
+    reasoning: boolean;
+    tasks: string[];
+    speech?: SpeechFacts;
+  };
   /** Every row this engine serves is on its own device. */
   location: 'device';
   /** The provider id recorded on every turn that runs here. */
@@ -336,13 +367,18 @@ export type RenderKind =
  *  on a transcription model; the answer names the stream. `pauses` says
  *  whether a pause in the sound ends a segment; else one segment runs
  *  until the stream ends. `words` names terms the sound holds, such as
- *  names, for an engine that takes hints; a model whose engine takes none
- *  refuses them. */
+ *  names: an engine that takes hints favours them, and on any other the text
+ *  is corrected to them. `aliases` names, for a term, what the model may write
+ *  for it. `translate` asks for English on a model that translates; any other
+ *  writes what it hears. `filterSilence` leaves out what holds no voice. */
 export interface TranscriptionStreamOpen {
   model: string;
   language?: string;
   pauses: boolean;
   words?: string[];
+  aliases?: Record<string, string[]>;
+  translate?: boolean;
+  filterSilence?: boolean;
 }
 
 /** `live` says whether the open segment's words come while they are
@@ -363,7 +399,13 @@ export interface TranscriptionStreamAudio {
  *  in seconds from the stream's start, in order, a segment that failed,
  *  and `done` after the last. */
 export type TranscriptionStreamEvent =
-  | { type: 'partial'; index: number; text: string }
+  | {
+      type: 'partial';
+      index: number;
+      text: string;
+      /** The words after `text` that may still change. */
+      tentative?: string;
+    }
   | { type: 'segment'; index: number; start: number; end: number; text: string }
   | { type: 'error'; index: number; message: string }
   | { type: 'done' };
@@ -525,6 +567,8 @@ export interface HubRepository {
   vision: boolean;
   tools: boolean;
   reasoning: boolean;
+  /** What a speech model's card states about it. */
+  speech: SpeechFacts | null;
 }
 
 /** A file that can fill a companion role: where it is, how big it is, and

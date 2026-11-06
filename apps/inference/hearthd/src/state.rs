@@ -211,6 +211,7 @@ pub struct AppState {
     /// The media job queue and the device gate it drives.
     pub renders: crate::render::Renders,
     pub streams: crate::streams::Streams,
+    pub silence: crate::silence::Silence,
     /// The engines of the resident families, one per model.
     pub residents: crate::resident::Residents,
     /// Every installation plan, by digest; `plans` is its only writer.
@@ -600,6 +601,7 @@ impl AppState {
             surfaces: std::sync::Mutex::new(HashMap::new()),
             renders: crate::render::Renders::default(),
             streams: crate::streams::Streams::default(),
+            silence: crate::silence::Silence::default(),
             residents: crate::resident::Residents::default(),
             plans: std::sync::Mutex::new(crate::plans::read_all()),
             stopping: AtomicBool::new(false),
@@ -947,14 +949,16 @@ impl AppState {
                 unavailable_settings.insert(field.to_owned(), why.to_owned());
             }
         }
-        if matches!(
-            model.engine.as_str(),
-            "nemo-speech" | crate::transcribe_host::ENGINE
-        ) {
+        if model.engine == "nemo-speech" {
             unavailable_settings.insert(
                 "audio.translate".to_owned(),
                 model_settings::NO_TRANSLATION.to_owned(),
             );
+        }
+        if matches!(
+            model.engine.as_str(),
+            "nemo-speech" | crate::transcribe_host::ENGINE
+        ) {
             unavailable_settings.insert(
                 "audio.threads".to_owned(),
                 model_settings::OWN_THREADS.to_owned(),
@@ -967,6 +971,7 @@ impl AppState {
             );
         }
         Ok(ModelSettingsDocument {
+            hardware: Vec::new(),
             files: model
                 .files
                 .iter()
@@ -1011,6 +1016,11 @@ impl AppState {
         }
         let mut stored = self.model_settings.write().unwrap();
         let mut next = stored.clone();
+        let was = stored.get(id).and_then(|old| old.audio.hardware.clone());
+        if was != settings.audio.hardware {
+            self.residents.hardware_chosen(id);
+            self.residents.stop_idle(|model| model == id);
+        }
         if settings == ModelSettings::default() {
             next.remove(id);
         } else {
@@ -1698,6 +1708,7 @@ impl AppState {
                         vision: m.capabilities.vision,
                         tools: m.capabilities.tools,
                         reasoning: m.capabilities.thinks(),
+                        speech: m.capabilities.speech.clone(),
                     },
                     location: "device".into(),
                     provider: "hearthd".into(),
@@ -3262,10 +3273,16 @@ impl AppState {
     pub async fn sweep(&self) {
         self.rescan_library();
         self.streams.sweep();
+        self.silence.sweep().await;
         self.renders.uploads.sweep();
         let _plan = self.residency.lock().await;
         let keep_alive = Duration::from_secs(self.settings.read().unwrap().keep_alive_seconds);
-        if self.residents.sweep(keep_alive) {
+        let held_for = |id: &str| {
+            self.model(id)
+                .and_then(|model| self.resolved_settings(&model).audio.unload_seconds)
+                .map_or(keep_alive, Duration::from_secs)
+        };
+        if self.residents.sweep(held_for) {
             self.events.control(ControlEvent::CatalogChanged);
         }
         let spills = self.spills().await;
@@ -3871,24 +3888,30 @@ impl AppState {
     /// installed first where it is not on disk. A family that publishes no
     /// build for this computer refuses.
     pub fn runtime_for(self: &Arc<Self>, model: &ModelRecord) -> Result<()> {
+        self.request_family(&model.engine).map_err(|e| {
+            fail(
+                "engine_absent",
+                format!("{e:#}, which {} needs", self.label(model)),
+            )
+        })
+    }
+
+    /// Gives a runtime family a build where it has none selected.
+    pub fn request_family(self: &Arc<Self>, family: &str) -> Result<()> {
         let default = {
             let engines = self.engines.lock().unwrap();
-            if engines.selected.contains_key(&model.engine) {
+            if engines.selected.contains_key(family) {
                 return Ok(());
             }
             engines
-                .default_row(&model.engine)
+                .default_row(family)
                 .map(|row| (row.spec.clone(), row.installed))
         };
         let Some((spec, installed)) = default else {
             let (platform, arch) = crate::engines::host();
             return Err(fail(
                 "engine_absent",
-                format!(
-                    "No {} build is published for {platform} {arch}, which {} needs",
-                    model.engine,
-                    self.label(model)
-                ),
+                format!("No {family} build is published for {platform} {arch}"),
             ));
         };
         if !installed {

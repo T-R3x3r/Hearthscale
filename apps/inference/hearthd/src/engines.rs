@@ -170,6 +170,13 @@ pub struct Device {
     pub free_mib: u64,
 }
 
+/// A graphics device a runtime names, as `audio.hardware` takes it.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct NamedDevice {
+    pub id: String,
+    pub name: String,
+}
+
 /// The device memory a recommendation is measured against: the largest
 /// single device the selected text engine lists, in MiB. A machine whose
 /// engine lists no device has none, and takes the recommendation that

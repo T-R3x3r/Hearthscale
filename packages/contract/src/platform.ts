@@ -11,6 +11,8 @@ import type {
   MemoryPlan,
   ModelIdentity,
   PlanState,
+  SpeechFacts,
+  SpeechSpeed,
 } from './control.ts';
 
 /**
@@ -3385,6 +3387,11 @@ export interface ModelCard {
    * states them.
    */
   tasks?: string[];
+  /**
+   * What a transcription model's card and file state about it, where its
+   * provider states it.
+   */
+  speech?: SpeechFacts;
   vision?: boolean;
   tools?: boolean;
   /**
@@ -3521,6 +3528,10 @@ export interface HubSearch {
    * The order of a Discover search: the inference contract's `HubSort`.
    */
   sort?: HubSort;
+  /**
+   * The short codes of the languages a speech model must hear.
+   */
+  languages?: string[];
 }
 /**
  * The body of `POST /apps/{id}/models/install`, which a window sends for

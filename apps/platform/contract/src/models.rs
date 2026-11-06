@@ -124,6 +124,9 @@ pub struct ModelCard {
     /// The Hugging Face task words of the model, where its provider
     /// states them.
     pub tasks: Option<Vec<String>>,
+    /// What a transcription model's card and file state about it, where its
+    /// provider states it.
+    pub speech: Option<SpeechFacts>,
     pub vision: Option<bool>,
     pub tools: Option<bool>,
     /// Whether the model reasons before it answers, where its provider
@@ -607,6 +610,33 @@ pub struct HubSearch {
     pub search: Option<String>,
     pub task: DiscoverTask,
     pub sort: Option<HubSort>,
+    /// The short codes of the languages a speech model must hear.
+    pub languages: Option<Vec<String>>,
+}
+
+/// One speed a speech model's publisher measured: the inference contract's
+/// `SpeechSpeed`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(inline, extend("tsType" = "SpeechSpeed"))]
+pub struct SpeechSpeed {
+    pub machine: String,
+    pub backend: String,
+    pub factor: f64,
+}
+
+/// What a transcription model's card and file state about it: the inference
+/// contract's `SpeechFacts`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+#[schemars(inline, extend("tsType" = "SpeechFacts"))]
+pub struct SpeechFacts {
+    pub languages: Vec<String>,
+    pub errors: IndexMap<String, f64>,
+    pub speeds: Vec<SpeechSpeed>,
+    pub streams: Option<bool>,
+    pub translates: Option<bool>,
+    pub detects: Option<bool>,
 }
 
 /// One Hugging Face repository as a Server's Discover lists it: the
@@ -632,6 +662,7 @@ pub struct HubRepository {
     pub vision: bool,
     pub tools: bool,
     pub reasoning: bool,
+    pub speech: Option<SpeechFacts>,
 }
 
 /// A file that can fill a companion role: the inference contract's

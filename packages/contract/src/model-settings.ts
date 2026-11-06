@@ -123,6 +123,13 @@ export interface AudioConfig {
   translate?: boolean;
   speaker?: number;
   speed?: number;
+  /** Where a resident speech model runs: `cpu`, or a device its runtime names.
+   *  With none it runs on the graphics device where it fits, and on the
+   *  processor where that fails. */
+  hardware?: string;
+  /** How long a resident speech model stays loaded while idle, over the
+   *  Server's own time. */
+  unloadSeconds?: number;
 }
 
 export interface ModelSettings {
@@ -149,4 +156,6 @@ export interface ModelSettingsDocument {
   unavailableSettings: Record<string, string>;
   unavailableValues: Record<string, Record<string, string>>;
   files: { filename: string; sizeBytes: number; part: string }[];
+  /** The graphics devices a speech model's runtime can name. */
+  hardware: { id: string; name: string }[];
 }

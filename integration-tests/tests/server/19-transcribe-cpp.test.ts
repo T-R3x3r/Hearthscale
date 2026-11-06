@@ -201,16 +201,6 @@ test('a second stream on a model that streams is refused in words, and works onc
   );
 });
 
-test('words are refused, for this runtime takes none', async () => {
-  const answer = await server.raw('POST', '/v1/audio/transcriptions/streams', {
-    model: cache.models['transcribe-live'],
-    pauses: false,
-    words: ['Kowalczyk'],
-  });
-  assert.ok(answer.status >= 400 && answer.status < 500, answer.text);
-  assert.match(answer.text, /words/);
-});
-
 test('a build of another header is refused in words, and a file the library cannot read too', async () => {
   const program = join(CACHE, 'bin', 'hearthd.exe');
   const scratch = await mkdtemp(join(tmpdir(), 'hearthscale-transcribe-'));

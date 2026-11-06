@@ -338,6 +338,7 @@ fn card(
         params: None,
         size_bytes: None,
         tasks: None,
+        speech: None,
         vision: None,
         tools: None,
         reasoning: None,

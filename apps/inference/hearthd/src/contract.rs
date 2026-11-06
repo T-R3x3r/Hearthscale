@@ -23,15 +23,22 @@ pub const KNOCK_ALPN: &[u8] = b"hearthscale/knock/1";
 /// a transcription model; the answer names the stream. `pauses` says
 /// whether a pause in the sound ends a segment; else one segment runs
 /// until the stream ends. `words` names terms the sound holds, such as
-/// names, for an engine that takes hints; a model whose engine takes none
-/// refuses them.
+/// names: an engine that takes hints favours them, and on any other the text
+/// is corrected to them. `aliases` names, for a term, what the model may write
+/// for it. `translate` asks for English on a model that translates; any other
+/// writes what it hears. `filterSilence` leaves out what holds no voice.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct TranscriptionStreamOpen {
     pub model: String,
     pub language: Option<String>,
     pub pauses: bool,
     pub words: Option<Vec<String>>,
+    pub aliases: Option<std::collections::BTreeMap<String, Vec<String>>>,
+    #[serde(default)]
+    pub translate: bool,
+    #[serde(default)]
+    pub filter_silence: bool,
 }
 
 /// `live` says whether the open segment's words come while they are
@@ -60,6 +67,9 @@ pub enum TranscriptionStreamEvent {
     Partial {
         index: u64,
         text: String,
+        /// The words after `text` that may still change.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        tentative: Option<String>,
     },
     Segment {
         index: u64,
@@ -223,6 +233,37 @@ pub struct CatalogCapabilities {
     pub vision: bool,
     pub tools: bool,
     pub reasoning: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speech: Option<SpeechFacts>,
+}
+
+/// What a transcription model's card and file state about it. A list is
+/// empty, and a field null, where neither says.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SpeechFacts {
+    /// The languages it hears, by their short codes.
+    pub languages: Vec<String>,
+    /// The percent of words, or of characters in a language written without
+    /// spaces, its publisher measured wrong on a public test set, by language.
+    pub errors: std::collections::BTreeMap<String, f64>,
+    /// How many times faster than real time its publisher measured it.
+    pub speeds: Vec<SpeechSpeed>,
+    /// It writes words while it hears sound.
+    pub streams: Option<bool>,
+    /// It writes English from another language.
+    pub translates: Option<bool>,
+    /// It tells the language by itself.
+    pub detects: Option<bool>,
+}
+
+/// One speed a publisher measured.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeechSpeed {
+    pub machine: String,
+    pub backend: String,
+    pub factor: f64,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]

@@ -35,6 +35,13 @@ pub struct GgufInfo {
     pub streams: bool,
     /// A speech model in `transcribe.cpp`'s layout.
     pub stt: bool,
+    /// The languages a speech model's file states.
+    pub languages: Vec<String>,
+    /// A speech model tells the language by itself, where its file says.
+    pub detects: Option<bool>,
+    /// A speech model writes English from another language, where its file
+    /// says.
+    pub translates: Option<bool>,
     /// A speech model's decoder favours the phrases a request names: an
     /// RNNT head, with the SentencePiece model it reads phrases with.
     pub boosts: bool,
@@ -222,12 +229,19 @@ pub(crate) fn inspect_reader(
     let mut sample_from_anchor = None;
     let mut streams = false;
     let mut stt = false;
+    let mut languages = Vec::new();
+    let mut detects = None;
+    let mut translates = None;
     let mut speakers = None;
     let mut rnnt = false;
     let mut phrase_tokenizer = false;
     for _ in 0..n_kv {
         let key = string_of(r)?;
         let kind = u32_of(r)?;
+        if key == "general.languages" && kind == 9 {
+            languages = strings_of(r)?;
+            continue;
+        }
         let value = value_of(r, kind)?;
         if key == "tokenizer.chat_template" || key.starts_with("tokenizer.chat_template.") {
             if let Value::Str(template) = &value {
@@ -313,6 +327,14 @@ pub(crate) fn inspect_reader(
             if let Value::Int(value) = value {
                 streams = value != 0;
             }
+        } else if key == "stt.capability.lang_detect" {
+            if let Value::Int(value) = value {
+                detects = Some(value != 0);
+            }
+        } else if key == "stt.capability.translate" {
+            if let Value::Int(value) = value {
+                translates = Some(value != 0);
+            }
         } else if key == "stt.variant" {
             stt = true;
         } else if key == "sortformer.num_speakers" {
@@ -395,6 +417,9 @@ pub(crate) fn inspect_reader(
         pooling_type,
         streams,
         stt,
+        languages,
+        detects,
+        translates,
         boosts: rnnt && phrase_tokenizer,
         speakers,
         draft_type: None,
@@ -631,6 +656,23 @@ fn value_of(r: &mut impl Read, kind: u32) -> Result<Value> {
         12 => Value::Float(f64::from_le_bytes(bytes_of::<8>(r)?)),
         other => bail!("GGUF value type {other} is not read"),
     })
+}
+
+/// The strings of an array value, and nothing for an array of another kind.
+fn strings_of(r: &mut impl Read) -> Result<Vec<String>> {
+    let kind = u32_of(r)?;
+    let n = u64_of(r)?;
+    anyhow::ensure!(
+        kind != 9 && n <= 1_000_000,
+        "Invalid or oversized GGUF metadata array"
+    );
+    let mut strings = Vec::new();
+    for _ in 0..n {
+        if let Value::Str(text) = value_of(r, kind)? {
+            strings.push(text);
+        }
+    }
+    Ok(strings)
 }
 
 fn bytes_of<const N: usize>(r: &mut impl Read) -> Result<[u8; N]> {

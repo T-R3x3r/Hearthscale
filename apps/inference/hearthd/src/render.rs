@@ -354,6 +354,8 @@ pub enum Input {
         /// its parts take together where the engine hears it in parts.
         held: u64,
         config: crate::model_settings::AudioConfig,
+        /// For a term, what the model may write for it.
+        aliases: Option<std::collections::BTreeMap<String, Vec<String>>>,
         /// Names and terms the audio holds, for the engine to favour.
         words: Option<Vec<String>>,
     },
@@ -1280,6 +1282,7 @@ async fn on_engine(state: &SharedState, id: &str) {
                     audio,
                     config,
                     words,
+                    aliases,
                     ..
                 },
             )) => {
@@ -1288,7 +1291,9 @@ async fn on_engine(state: &SharedState, id: &str) {
                     &model,
                     &audio,
                     config.language.as_deref(),
+                    config.translate == Some(true),
                     words.as_deref(),
+                    aliases.as_ref(),
                 )
                 .await
             }
@@ -1347,6 +1352,7 @@ async fn run(
             audio,
             config,
             words,
+            aliases,
             ..
         } => {
             crate::audio::transcribe(
@@ -1356,6 +1362,7 @@ async fn run(
                 audio,
                 config,
                 words,
+                aliases,
                 grant.ceiling.clone(),
             )
             .await

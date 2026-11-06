@@ -48,6 +48,10 @@ pub struct Capabilities {
     pub tools: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reasoning: Option<String>,
+    /// What a transcription model's card states, with what its file states
+    /// over it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub speech: Option<crate::contract::SpeechFacts>,
 }
 
 impl Capabilities {
@@ -171,6 +175,9 @@ pub struct Catalog {
     /// its first run downloads them.
     pub recommended: Vec<Recommendation>,
     pub models: Vec<ModelRecord>,
+    /// The file that tells voice from silence in a stream.
+    #[serde(default)]
+    pub voice_detector: Option<crate::silence::Detector>,
 }
 
 pub fn catalog() -> Result<Catalog> {
@@ -656,6 +663,7 @@ fn commit_record(mut record: ModelRecord, input: Option<String>) -> Result<Model
         record.params = Some(info.params);
         enrich_capabilities(&mut record, &info);
     }
+    with_speech(&mut record);
     if record.added_at == 0 {
         record.added_at = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -739,6 +747,7 @@ pub fn load(catalog: &Catalog) -> Vec<ModelRecord> {
                 }
             }
         }
+        with_speech(record);
     }
     rows
 }
@@ -756,6 +765,32 @@ pub fn with_family(record: &mut ModelRecord) {
     match crate::image_families::of_file(&weights) {
         Ok(family) => record.defaults.image = family.settings().with(&record.defaults.image),
         Err(error) => tracing::warn!(model = %record.id, "Reading the model's family: {error:#}"),
+    }
+}
+
+/// Puts what a present speech model's file states over what its card
+/// states: a file has the last word on what it does.
+fn with_speech(record: &mut ModelRecord) {
+    if record.role != "transcription" || record.format != "gguf" || !present(record) {
+        return;
+    }
+    match gguf_info(record) {
+        Ok(info) => {
+            let facts = record
+                .capabilities
+                .speech
+                .get_or_insert_with(Default::default);
+            let languages = crate::huggingface::language_codes(info.languages.iter());
+            if !languages.is_empty() {
+                facts.languages = languages;
+            }
+            if info.stt || info.architecture == "asr" {
+                facts.streams = Some(info.streams);
+            }
+            facts.detects = info.detects.or(facts.detects);
+            facts.translates = info.translates.or(facts.translates);
+        }
+        Err(error) => tracing::warn!(model = %record.id, "Reading the speech model: {error}"),
     }
 }
 

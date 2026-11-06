@@ -587,6 +587,7 @@ pub async fn record(
                 vision,
                 tools,
                 reasoning: reasoning.then(|| "on".to_owned()),
+                speech: (role == "transcription").then(|| speech_of(&metadata.hub.card_data)),
             }
         },
         defaults: Defaults::default(),
@@ -598,6 +599,76 @@ pub async fn record(
         },
         added_at: 0,
     })
+}
+
+/// The short language codes among a card's or a file's words: `en` of
+/// `en-US`, each once, in their order.
+pub fn language_codes<'a>(words: impl Iterator<Item = &'a String>) -> Vec<String> {
+    let mut codes = Vec::new();
+    for word in words {
+        let code = word
+            .split(['-', '_'])
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        let short = (2..=3).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_lowercase());
+        if short && !codes.contains(&code) {
+            codes.push(code);
+        }
+    }
+    codes
+}
+
+/// The number a score holds: its value at the quantisation `transcribe.cpp`'s
+/// authors judge a model on, else the first it names.
+fn score_of(score: &serde_json::Value) -> Option<f64> {
+    let scores = score.as_object()?;
+    scores
+        .get("q8_0")
+        .or_else(|| scores.values().next())
+        .and_then(serde_json::Value::as_f64)
+}
+
+/// What a speech model's card states: the languages of its `language` field,
+/// and what its `transcribe_cpp` section says was measured and what it can do.
+fn speech_of(card: &serde_json::Value) -> crate::contract::SpeechFacts {
+    let words: Vec<String> = match &card["language"] {
+        serde_json::Value::String(one) => vec![one.clone()],
+        serde_json::Value::Array(many) => many
+            .iter()
+            .filter_map(|word| word.as_str().map(str::to_owned))
+            .collect(),
+        _ => Vec::new(),
+    };
+    let section = &card["transcribe_cpp"];
+    let mut facts = crate::contract::SpeechFacts {
+        languages: language_codes(words.iter()),
+        streams: section["streaming"].as_bool(),
+        translates: section["translate"].as_bool(),
+        detects: section["lang_detect"].as_bool(),
+        ..Default::default()
+    };
+    for (key, value) in section.as_object().into_iter().flatten() {
+        if let Some(language) = key
+            .strip_prefix("wer_fleurs_")
+            .or_else(|| key.strip_prefix("cer_fleurs_"))
+        {
+            if let Some(error) = score_of(value) {
+                facts.errors.insert(language.to_owned(), error);
+            }
+        } else if let Some(machine) = key.strip_prefix("rtf_") {
+            for (backend, factor) in value.as_object().into_iter().flatten() {
+                if let Some(factor) = factor.as_f64() {
+                    facts.speeds.push(crate::contract::SpeechSpeed {
+                        machine: machine.to_owned(),
+                        backend: backend.clone(),
+                        factor,
+                    });
+                }
+            }
+        }
+    }
+    facts
 }
 
 fn triggers(card: &serde_json::Value) -> Vec<String> {
@@ -2028,6 +2099,9 @@ pub struct Found {
     pub vision: bool,
     pub tools: bool,
     pub reasoning: bool,
+    /// What a speech model's card states about it.
+    #[serde(default)]
+    pub speech: Option<crate::contract::SpeechFacts>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -2079,13 +2153,15 @@ const EXPAND: &str = "expand[]=author&expand[]=downloads&expand[]=likes&expand[]
 /// The GGUF repositories a listing names: the ones a query matches, or
 /// with no query the whole set, in the order `sort` asks for — `trending`,
 /// `downloads`, `likes` or `updated`. The query is the user's own
-/// keystroke; nothing here runs on a timer.
+/// keystroke; nothing here runs on a timer. Each of `languages` must be a
+/// language the repository's card states.
 pub async fn search(
     http: &reqwest::Client,
     reach: Reach,
     query: &str,
     sort: &str,
     task: &str,
+    languages: &[String],
 ) -> Result<Vec<Found>> {
     let sort = match sort {
         "downloads" => "downloads",
@@ -2101,7 +2177,11 @@ pub async fn search(
     let mut filters: Vec<&str> = match task {
         "" | "text" => vec!["filter=gguf"],
         "image" => vec!["pipeline_tag=text-to-image"],
-        "transcription" => vec!["pipeline_tag=automatic-speech-recognition"],
+        "transcription" => vec![
+            "pipeline_tag=automatic-speech-recognition&filter=gguf",
+            "pipeline_tag=automatic-speech-recognition&filter=ggml",
+            "pipeline_tag=automatic-speech-recognition&filter=onnx",
+        ],
         "diarization" => vec![
             "filter=gguf&filter=speaker-diarization",
             "filter=gguf&pipeline_tag=voice-activity-detection",
@@ -2160,8 +2240,15 @@ pub async fn search(
         "separation" => Some(crate::audiocpp::ARCHITECTURE),
         _ => None,
     };
+    // Speech models are chosen by language from a long list, so a search of
+    // them names more than the first screen.
+    let most = if task == "transcription" { 60 } else { 30 };
+    let spoken: String = languages
+        .iter()
+        .map(|language| format!("&filter={}", urlencoding(language)))
+        .collect();
     let requests = filters.into_iter().map(|filter| {
-        let url = format!("https://huggingface.co/api/models?{filter}{search}&limit=30&sort={sort}&direction=-1&{EXPAND}");
+        let url = format!("https://huggingface.co/api/models?{filter}{spoken}{search}&limit={most}&sort={sort}&direction=-1&{EXPAND}");
         async move {
             let resp = authorized(http, reach, &url).send().await.context("searching Hugging Face")?;
             if !resp.status().is_success() {
@@ -2205,7 +2292,7 @@ pub async fn search(
         "lastModified" => rows.sort_by(|left, right| right.last_modified.cmp(&left.last_modified)),
         _ => rows.sort_by(|left, right| right.trending_score.total_cmp(&left.trending_score)),
     }
-    rows.truncate(30);
+    rows.truncate(most);
     Ok(describe_rows(http, reach, rows).await)
 }
 
@@ -2248,8 +2335,11 @@ async fn describe(http: &reqwest::Client, reach: Reach, r: SearchRow) -> Found {
         &r.tags,
         r.pipeline_tag.as_deref(),
     );
+    let speech = (r.pipeline_tag.as_deref() == Some("automatic-speech-recognition"))
+        .then(|| speech_of(&r.card_data));
     Found {
         identity,
+        speech,
         formats: [
             "gguf",
             "ggml",
@@ -4301,6 +4391,7 @@ pub async fn candidates(
             vision,
             tools,
             reasoning,
+            speech: None,
         },
         model,
     })

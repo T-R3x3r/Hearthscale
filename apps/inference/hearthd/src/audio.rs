@@ -7,6 +7,7 @@
 //! OpenAI routes queue a job and answer its output once it ends; a music
 //! model answers the speech route too.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
@@ -243,8 +244,20 @@ pub fn transcription_input(
             json!({ "type": "string", "pattern": "^[A-Za-z-]{1,16}$", "description": "The code of the spoken language, such as en, or auto." }),
         );
     }
-    if let Some(bound) = words_bound(model) {
-        properties.insert("words".into(), words_schema(bound));
+    properties.insert("words".into(), words_schema(words_bound(model)));
+    properties.insert(
+        "aliases".into(),
+        json!({
+            "type": "object",
+            "description": "For a term, what the model may write for it, which the transcript then spells as the term.",
+            "additionalProperties": { "type": "array", "items": { "type": "string", "minLength": 1 } },
+        }),
+    );
+    if translates(model) {
+        properties.insert(
+            "translate".into(),
+            json!({ "type": "boolean", "description": "Writes English from the spoken language." }),
+        );
     }
     let mut schema = object(properties, &["audio"], Map::new());
     defaults(
@@ -255,17 +268,26 @@ pub fn transcription_input(
 }
 
 /// The most bytes a model's hint words take, with a comma and a space
-/// between them; none where its engine takes no hints. whisper.cpp takes
-/// them as its prompt, and nemo-speech as phrases to favour where the
-/// weights state a decoder that favours phrases.
-pub fn words_bound(model: &ModelRecord) -> Option<usize> {
+/// between them: whisper.cpp takes them as its prompt.
+pub fn words_bound(model: &ModelRecord) -> usize {
+    if model.engine == "whisper.cpp" {
+        WHISPER_PROMPT_BYTES
+    } else {
+        FIELD_BYTES
+    }
+}
+
+/// Whether a model's engine hears hint words: whisper.cpp as its prompt,
+/// nemo-speech as phrases to favour where the weights state a decoder that
+/// favours phrases, and `transcribe.cpp`, whose host passes them to a model
+/// that takes them.
+pub fn takes_hints(model: &ModelRecord) -> bool {
     match model.engine.as_str() {
-        "whisper.cpp" => Some(WHISPER_PROMPT_BYTES),
+        "whisper.cpp" | crate::transcribe_host::ENGINE => true,
         "nemo-speech" => library::asset_path(model, "weights")
             .and_then(|weights| crate::gguf::inspect(&weights).ok())
-            .filter(|info| info.boosts)
-            .map(|_| FIELD_BYTES),
-        _ => None,
+            .is_some_and(|info| info.boosts),
+        _ => false,
     }
 }
 
@@ -288,14 +310,11 @@ fn class_of_words(word: &str) -> bool {
     })
 }
 
-/// Refuses hint words on a model whose engine takes none, a word that is
-/// blank or holds a control character, a word nemo-speech reads as a class
-/// of words, and words past the model's bound.
+/// Refuses a word that is blank or holds a control character, a word
+/// nemo-speech reads as a class of words, and words past the model's bound.
 pub fn check_words(state: &SharedState, model: &ModelRecord, words: &[String]) -> Result<()> {
     let label = state.label(model);
-    let Some(bound) = words_bound(model) else {
-        return Err(invalid(format!("{label} takes no hint words")));
-    };
+    let bound = words_bound(model);
     if words.is_empty() {
         return Err(invalid("words must name at least one word"));
     }
@@ -326,7 +345,18 @@ pub fn check_words(state: &SharedState, model: &ModelRecord, words: &[String]) -
 struct TranscriptionJob {
     audio: Asset,
     language: Option<String>,
+    translate: Option<bool>,
     words: Option<Vec<String>>,
+    aliases: Option<BTreeMap<String, Vec<String>>>,
+}
+
+/// What a transcription asks of a model beside its sound.
+#[derive(Clone, Default)]
+pub struct Asked {
+    pub language: Option<String>,
+    pub translate: Option<bool>,
+    pub words: Option<Vec<String>>,
+    pub aliases: Option<BTreeMap<String, Vec<String>>>,
 }
 
 pub fn transcription_queue<'a>(
@@ -344,8 +374,12 @@ pub fn transcription_queue<'a>(
             model,
             priority,
             job.audio,
-            job.language,
-            job.words,
+            Asked {
+                language: job.language,
+                translate: job.translate,
+                words: job.words,
+                aliases: job.aliases,
+            },
         )
         .await
     })
@@ -371,27 +405,42 @@ pub async fn submit_transcription_of(
     model_id: &str,
     priority: Priority,
     wav: &[u8],
-    language: Option<String>,
-    words: Option<Vec<String>>,
+    asked: Asked,
 ) -> Result<String> {
     let (taken, audio) = state.renders.uploads.store(requester, "audio/wav", wav)?;
-    let id =
-        submit_transcription(state, requester, model_id, priority, audio, language, words).await?;
+    let id = submit_transcription(state, requester, model_id, priority, audio, asked).await?;
     state.renders.bind(&id, taken);
     Ok(id)
 }
 
+/// Whether a model writes English from another language: its file or its
+/// card says so, or its engine is whisper.cpp with weights for many languages.
+pub fn translates(model: &ModelRecord) -> bool {
+    let stated = model
+        .capabilities
+        .speech
+        .as_ref()
+        .and_then(|speech| speech.translates);
+    stated.unwrap_or(model.engine == "whisper.cpp" && !english_only(model))
+}
+
 /// Queues a transcription job under the model's saved settings, with the
-/// language the request names over them, and the hint words it names.
+/// language and the translation the request names over them, and the hint words
+/// it names. A model that does not translate writes what it hears.
 pub async fn submit_transcription(
     state: &SharedState,
     requester: &str,
     model_id: &str,
     priority: Priority,
     audio: Asset,
-    language: Option<String>,
-    words: Option<Vec<String>>,
+    asked: Asked,
 ) -> Result<String> {
+    let Asked {
+        language,
+        translate,
+        words,
+        aliases,
+    } = asked;
     let seconds = validate_wav(&audio.path).map_err(|e| invalid(e.to_string()))?;
     let _plan = state.residency.lock().await;
     let model = transcriber(state, model_id)?;
@@ -401,6 +450,9 @@ pub async fn submit_transcription(
     let mut config = state.resolved_settings(&model).audio;
     if let Some(language) = language {
         config.language = Some(language);
+    }
+    if let Some(translate) = translate {
+        config.translate = Some(translate && translates(&model));
     }
     config.validate()?;
     let held = if model.engine == "sherpa-onnx" {
@@ -420,6 +472,7 @@ pub async fn submit_transcription(
             held: held.round() as u64,
             config,
             words,
+            aliases,
         },
         priority,
     );
@@ -613,8 +666,10 @@ async fn transcription(
         &model_id,
         Priority::Interactive,
         &audio,
-        language,
-        None,
+        Asked {
+            language,
+            ..Default::default()
+        },
     )
     .await?;
     state.note_surface(principal, kind, &model_id);
@@ -1081,9 +1136,12 @@ pub async fn transcribe(
     audio: Asset,
     config: AudioConfig,
     words: Option<Vec<String>>,
+    aliases: Option<BTreeMap<String, Vec<String>>>,
     ceiling: crate::job::Ceiling,
 ) -> Result<(Made, Peak)> {
     let (model, spec) = runtime(state, model_id)?;
+    let spelling =
+        crate::spelling::Spelling::new(words.as_deref(), aliases.as_ref(), !takes_hints(&model));
     let dir = tempfile::Builder::new()
         .prefix("hearthscale-audio-")
         .tempdir()?;
@@ -1143,8 +1201,17 @@ pub async fn transcribe(
                     ),
                 ));
             };
-            let segments = whisper_segments(&output_path.with_extension("json"))?;
-            Ok((transcript(text.trim(), segments)?, output.peak))
+            let segments = whisper_segments(&output_path.with_extension("json"))?
+                .into_iter()
+                .map(|segment| Segment {
+                    text: spelling.correct(&segment.text),
+                    ..segment
+                })
+                .collect();
+            Ok((
+                transcript(&spelling.correct(text.trim()), segments)?,
+                output.peak,
+            ))
         }
         "sherpa-onnx" => {
             let wav = wav(&audio.path)?;
@@ -1246,10 +1313,11 @@ pub async fn transcribe(
                 );
                 for result in results {
                     texts.push(
-                        result["text"]
-                            .as_str()
-                            .context("transcription runtime returned no text")?
-                            .to_owned(),
+                        spelling.correct(
+                            result["text"]
+                                .as_str()
+                                .context("transcription runtime returned no text")?,
+                        ),
                     );
                 }
                 peak = most(peak, output.peak);

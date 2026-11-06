@@ -16,7 +16,7 @@
 //! segment's transcription. A stream nobody feeds or reads for a minute
 //! is dropped.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::convert::Infallible;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -43,6 +43,7 @@ use crate::fail::fail;
 use crate::library::ModelRecord;
 use crate::render::Priority;
 use crate::server::refuse;
+use crate::spelling::Spelling;
 use crate::state::SharedState;
 
 const RATE: u32 = 16_000;
@@ -68,6 +69,8 @@ const IDLE: Duration = Duration::from_secs(60);
 const MOST_BYTES: usize = 10 * RATE as usize * 2;
 /// The most a request's body takes: the PCM in base64, in JSON.
 const MOST_BODY: usize = MOST_BYTES * 4 / 3 + 1024;
+/// The most PCM a live stream keeps to hear again on another device, 30 min.
+const MOST_KEPT: usize = 30 * 60 * RATE as usize * 2;
 
 /// What a stream has told its reader, and the reader's wake-up.
 #[derive(Default)]
@@ -152,8 +155,12 @@ struct Stream {
     model: String,
     language: Option<String>,
     pauses: bool,
+    translate: bool,
     words: Option<Vec<String>>,
+    aliases: Option<BTreeMap<String, Vec<String>>>,
     hearing: Hearing,
+    /// Leaves out the sound that holds no voice, where the stream asks.
+    gate: Option<tokio::sync::Mutex<crate::silence::Gate>>,
     told: Arc<Told>,
     touched: Mutex<Instant>,
 }
@@ -247,8 +254,12 @@ async fn transcribe(state: &SharedState, stream: &Stream, samples: &[i16]) -> Re
         &stream.model,
         Priority::Interactive,
         &wav_of(samples),
-        stream.language.clone(),
-        stream.words.clone(),
+        crate::audio::Asked {
+            language: stream.language.clone(),
+            translate: Some(stream.translate),
+            words: stream.words.clone(),
+            aliases: stream.aliases.clone(),
+        },
     )
     .await?;
     let bytes = crate::render::output(state, id).await?;
@@ -352,14 +363,58 @@ fn hear(state: &SharedState, stream: &Arc<Stream>, bytes: &[u8]) {
     }
 }
 
+/// Closes the open segment of a stream the Server cuts, where a gate left out
+/// a pause and the stream has pauses.
+fn pause(state: &SharedState, stream: &Arc<Stream>) {
+    if !stream.pauses {
+        return;
+    }
+    let open = {
+        let mut cut = stream.cut();
+        let open = cut.open.take();
+        if open.is_some() {
+            cut.working += 1;
+        }
+        open
+    };
+    if let Some(open) = open {
+        close(state, stream, open);
+    }
+}
+
+/// Gives a stream what its gate let through.
+fn pass(state: &SharedState, stream: &Arc<Stream>, pieces: Vec<crate::silence::Piece>) {
+    for piece in pieces {
+        match (piece, &stream.hearing) {
+            (crate::silence::Piece::Sound(pcm), Hearing::Cut(_)) => hear(state, stream, &pcm),
+            (crate::silence::Piece::Gap, Hearing::Cut(_)) => pause(state, stream),
+            (crate::silence::Piece::Sound(pcm), Hearing::Live { sound, .. }) => {
+                let _ = sound.send(Sound::Pcm(pcm));
+            }
+            (crate::silence::Piece::Gap, Hearing::Live { .. }) => {}
+        }
+    }
+}
+
 /// Where a live stream's engine is in the sound it heard.
 #[derive(Default)]
 struct Heard {
     index: u64,
     /// The open segment's words so far.
     open: String,
+    /// The words after them that may still change.
+    tentative: String,
     /// The second the open segment starts at.
     start: f64,
+    /// The sound of the open segment, for its engine to hear again if it fails.
+    kept: Vec<Vec<u8>>,
+    kept_bytes: usize,
+    /// More sound than a stream keeps has gone by.
+    lost_some: bool,
+    /// No more sound comes.
+    ending: bool,
+    /// The engine runs on a graphics device.
+    on_device: bool,
 }
 
 /// One event of the engine's realtime socket.
@@ -371,6 +426,8 @@ struct EngineEvent {
     delta: String,
     #[serde(default)]
     transcript: String,
+    #[serde(default)]
+    text: String,
     error: Option<EngineError>,
 }
 
@@ -402,11 +459,25 @@ async fn bridge(
     state: SharedState,
     model: ModelRecord,
     update: serde_json::Value,
+    spelled: Spelled,
     mut sound: mpsc::UnboundedReceiver<Sound>,
     told: Arc<Told>,
 ) {
     let mut heard = Heard::default();
-    if let Err(e) = live(&state, &model, update, &mut sound, &told, &mut heard).await {
+    let mut result = live(
+        &state, &model, &update, &spelled, &mut sound, &told, &mut heard,
+    )
+    .await;
+    if let Err(e) = &result {
+        if !heard.lost_some && state.residents.fall_back(&state, &model, heard.on_device) {
+            tracing::warn!("{} failed while it heard a stream: {e:#}", model.id);
+            result = live(
+                &state, &model, &update, &spelled, &mut sound, &told, &mut heard,
+            )
+            .await;
+        }
+    }
+    if let Err(e) = result {
         told.push(TranscriptionStreamEvent::Error {
             index: heard.index,
             message: format!("{e:#}"),
@@ -415,33 +486,76 @@ async fn bridge(
     told.push(TranscriptionStreamEvent::Done);
 }
 
+/// The words a live stream's text is spelled by.
+struct Spelled {
+    words: Option<Vec<String>>,
+    aliases: Option<BTreeMap<String, Vec<String>>>,
+}
+
+/// The open segment's words and those that may still change, as a reader takes
+/// them.
+fn partial(heard: &Heard, spelling: &Spelling) -> TranscriptionStreamEvent {
+    let tentative = heard.tentative.trim();
+    TranscriptionStreamEvent::Partial {
+        index: heard.index,
+        text: spelling.correct(heard.open.trim()),
+        tentative: (!tentative.is_empty()).then(|| spelling.correct(tentative)),
+    }
+}
+
 async fn live(
     state: &SharedState,
     model: &ModelRecord,
-    update: serde_json::Value,
+    update: &serde_json::Value,
+    spelled: &Spelled,
     sound: &mut mpsc::UnboundedReceiver<Sound>,
     told: &Told,
     heard: &mut Heard,
 ) -> Result<()> {
     let engine = state.residents.hold(state, model).await?;
+    heard.on_device = engine.on_device;
+    heard.open.clear();
+    heard.tentative.clear();
+    let took_hints = engine
+        .hints
+        .unwrap_or_else(|| crate::audio::takes_hints(model));
+    let spelling = Spelling::new(
+        spelled.words.as_deref(),
+        spelled.aliases.as_ref(),
+        !took_hints,
+    );
     let (socket, _) = tokio_tungstenite::connect_async(engine.realtime())
         .await
         .context("the speech engine's realtime socket did not open")?;
     let (mut to, mut from) = socket.split();
     to.send(Message::text(update.to_string())).await?;
-    let mut samples: u64 = 0;
-    let mut ending = false;
+    let mut samples = (heard.start * f64::from(RATE)) as u64;
+    for pcm in &heard.kept {
+        samples += (pcm.len() / 2) as u64;
+        to.send(Message::binary(pcm.clone())).await?;
+    }
+    let commit = json!({ "type": "input_audio_buffer.commit" }).to_string();
+    if heard.ending {
+        to.send(Message::text(commit.clone())).await?;
+    }
     loop {
         tokio::select! {
-            next = sound.recv(), if !ending => match next {
+            next = sound.recv(), if !heard.ending => match next {
                 Some(Sound::Pcm(pcm)) => {
                     samples += (pcm.len() / 2) as u64;
+                    heard.kept_bytes += pcm.len();
+                    if heard.kept_bytes > MOST_KEPT {
+                        heard.lost_some = true;
+                        heard.kept.clear();
+                    }
+                    if !heard.lost_some {
+                        heard.kept.push(pcm.clone());
+                    }
                     to.send(Message::binary(pcm)).await?;
                 }
                 Some(Sound::End) | None => {
-                    ending = true;
-                    let commit = json!({ "type": "input_audio_buffer.commit" });
-                    to.send(Message::text(commit.to_string())).await?;
+                    heard.ending = true;
+                    to.send(Message::text(commit.clone())).await?;
                 }
             },
             message = from.next() => {
@@ -456,10 +570,11 @@ async fn live(
                 match event.kind.as_str() {
                     "conversation.item.input_audio_transcription.delta" if !event.delta.is_empty() => {
                         heard.open.push_str(&event.delta);
-                        told.push(TranscriptionStreamEvent::Partial {
-                            index: heard.index,
-                            text: heard.open.trim().to_owned(),
-                        });
+                        told.push(partial(heard, &spelling));
+                    }
+                    "conversation.item.input_audio_transcription.tentative" => {
+                        heard.tentative = event.text;
+                        told.push(partial(heard, &spelling));
                     }
                     "conversation.item.input_audio_transcription.completed" => {
                         let end = samples as f64 / f64::from(RATE);
@@ -469,14 +584,18 @@ async fn live(
                                 index: heard.index,
                                 start: heard.start,
                                 end,
-                                text: text.to_owned(),
+                                text: spelling.correct(text),
                             });
                             heard.index += 1;
                         }
                         heard.start = end;
                         heard.open.clear();
+                        heard.tentative.clear();
+                        heard.kept.clear();
+                        heard.kept_bytes = 0;
+                        heard.lost_some = false;
                     }
-                    "input_audio_buffer.committed" if ending => return Ok(()),
+                    "input_audio_buffer.committed" if heard.ending => return Ok(()),
                     "error" => bail!(
                         "the speech engine refused the sound: {}",
                         event.error.map_or_else(String::new, |e| e.message)
@@ -540,8 +659,15 @@ async fn open(
             session(
                 language.as_deref(),
                 request.pauses,
-                request.words.as_deref(),
+                request
+                    .words
+                    .as_deref()
+                    .filter(|_| crate::audio::takes_hints(&model)),
             ),
+            Spelled {
+                words: request.words.clone(),
+                aliases: request.aliases.clone(),
+            },
             heard,
             told.clone(),
         ));
@@ -553,6 +679,13 @@ async fn open(
     } else {
         Hearing::Cut(Mutex::new(Cut::default()))
     };
+    let gate = if request.filter_silence {
+        crate::silence::Gate::open(&state, live)
+            .await
+            .map(tokio::sync::Mutex::new)
+    } else {
+        None
+    };
     let id = hex::encode(rand::random::<[u8; 8]>());
     state.streams.held().insert(
         id.clone(),
@@ -561,8 +694,11 @@ async fn open(
             model: model.id,
             language,
             pauses: request.pauses,
+            translate: request.translate,
             words: request.words,
+            aliases: request.aliases,
             hearing,
+            gate,
             told,
             touched: Mutex::new(Instant::now()),
         }),
@@ -599,12 +735,11 @@ async fn audio(
         ));
     }
     stream.touch();
-    match &stream.hearing {
-        Hearing::Cut(_) => hear(&state, &stream, &body),
-        Hearing::Live { sound, .. } => {
-            let _ = sound.send(Sound::Pcm(body));
-        }
-    }
+    let pieces = match &stream.gate {
+        Some(gate) => gate.lock().await.hear(body).await,
+        None => vec![crate::silence::Piece::Sound(body)],
+    };
+    pass(&state, &stream, pieces);
     StatusCode::NO_CONTENT.into_response()
 }
 
@@ -613,6 +748,10 @@ async fn end(State(state): State<SharedState>, Path(id): Path<String>) -> Respon
         return unknown(&id);
     };
     stream.touch();
+    if let Some(gate) = &stream.gate {
+        let pieces = gate.lock().await.end().await;
+        pass(&state, &stream, pieces);
+    }
     match &stream.hearing {
         Hearing::Live { sound, ended, .. } => {
             if !ended.swap(true, Ordering::AcqRel) {

@@ -57,6 +57,8 @@ pub mod server_update;
 pub mod settings;
 pub mod setup;
 pub mod shared_files;
+pub mod silence;
+pub mod spelling;
 pub mod state;
 pub mod streams;
 pub mod supervise;

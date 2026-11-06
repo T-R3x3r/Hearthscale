@@ -244,10 +244,21 @@ pub struct AudioConfig {
     pub speaker: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub speed: Option<f32>,
+    /// Where a resident speech model runs: `cpu`, or a device its runtime
+    /// names. With none it runs on the graphics device where it fits, and on
+    /// the processor where that fails.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hardware: Option<String>,
+    /// How long a resident speech model stays loaded while idle, over the
+    /// Server's own time.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unload_seconds: Option<u64>,
 }
 impl AudioConfig {
     pub fn with(&self, over: &Self) -> Self {
         Self {
+            hardware: over.hardware.clone().or_else(|| self.hardware.clone()),
+            unload_seconds: over.unload_seconds.or(self.unload_seconds),
             threads: over.threads.or(self.threads),
             language: over.language.clone().or_else(|| self.language.clone()),
             translate: over.translate.or(self.translate),
@@ -383,6 +394,30 @@ impl ModelSettings {
                     "Audio settings require an audio model",
                 ));
             }
+            if (self.audio.hardware.is_some() || self.audio.unload_seconds.is_some())
+                && !(model.role == "transcription"
+                    && matches!(
+                        model.engine.as_str(),
+                        "nemo-speech" | crate::transcribe_host::ENGINE
+                    ))
+            {
+                return Err(fail(
+                    "invalid_config",
+                    "Hardware and unload time are settings of a resident speech model",
+                ));
+            }
+            if model.engine != crate::transcribe_host::ENGINE
+                && self
+                    .audio
+                    .hardware
+                    .as_deref()
+                    .is_some_and(|hardware| hardware != "cpu")
+            {
+                return Err(fail(
+                    "invalid_config",
+                    "This runtime chooses its graphics device by itself",
+                ));
+            }
             if model.role == "speech" && self.audio.translate.is_some() {
                 return Err(fail(
                     "invalid_config",
@@ -411,13 +446,13 @@ impl ModelSettings {
             {
                 return Err(fail("invalid_config", ENGLISH_ONLY));
             }
+            if model.engine == "nemo-speech" && self.audio.translate.is_some() {
+                return Err(fail("invalid_config", NO_TRANSLATION));
+            }
             if matches!(
                 model.engine.as_str(),
                 "nemo-speech" | crate::transcribe_host::ENGINE
             ) {
-                if self.audio.translate.is_some() {
-                    return Err(fail("invalid_config", NO_TRANSLATION));
-                }
                 if self.audio.threads.is_some() {
                     return Err(fail("invalid_config", OWN_THREADS));
                 }
@@ -545,6 +580,8 @@ pub struct ModelSettingsDocument {
     pub unavailable_settings: HashMap<String, String>,
     pub unavailable_values: HashMap<String, HashMap<String, String>>,
     pub files: Vec<ModelFileInfo>,
+    /// The graphics devices a speech model's runtime can name.
+    pub hardware: Vec<crate::engines::NamedDevice>,
 }
 
 #[derive(Serialize)]

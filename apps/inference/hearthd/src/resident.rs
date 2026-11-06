@@ -11,7 +11,7 @@
 //! broker weighed as idle stays idle while its decision runs, and only an
 //! engine nobody uses stops before the Server does.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -89,6 +89,12 @@ pub struct Engine {
     started_at: u64,
     /// How long the start took, which a reload costs again.
     start_seconds: f64,
+    /// It said whether it favours the words a request names.
+    pub hints: Option<bool>,
+    /// The longest sound it said it takes at once, in seconds.
+    longest: Option<f64>,
+    /// It runs on a graphics device.
+    pub on_device: bool,
     weights_mib: u64,
     /// What it holds: at least its plan, and the most its process has been
     /// read to hold. The engine reads its weights at its first request.
@@ -206,9 +212,50 @@ impl Slot {
 #[derive(Default)]
 pub struct Residents {
     slots: Mutex<HashMap<String, Arc<Slot>>>,
+    /// The models that failed on the graphics device under automatic hardware,
+    /// which run on the processor until the Server starts again or their
+    /// hardware is chosen.
+    on_processor: Mutex<HashSet<String>>,
 }
 
 impl Residents {
+    fn fell_back(&self, model: &str) -> bool {
+        self.on_processor
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(model)
+    }
+
+    /// Moves a model that failed on the graphics device to the processor, where
+    /// its hardware is automatic: answers whether it moved. Its engine ends once
+    /// the last request on it lets go, and the next one starts on the processor.
+    pub fn fall_back(&self, state: &AppState, model: &ModelRecord, on_device: bool) -> bool {
+        let automatic = state.resolved_settings(model).audio.hardware.is_none();
+        if !on_device || !automatic {
+            return false;
+        }
+        tracing::warn!(
+            "{} failed on the graphics device; it moves to the processor",
+            model.id
+        );
+        self.on_processor
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(model.id.clone());
+        if let Some(slot) = self.slot(&model.id) {
+            slot.engine.lock().unwrap().take();
+        }
+        true
+    }
+
+    /// Forgets the move of a model whose hardware the person chose.
+    pub fn hardware_chosen(&self, model: &str) {
+        self.on_processor
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .remove(model);
+    }
+
     fn slots(&self) -> MutexGuard<'_, HashMap<String, Arc<Slot>>> {
         self.slots.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -299,10 +346,10 @@ impl Residents {
         !stopped.is_empty()
     }
 
-    /// Stops every engine nobody has used past the keep-alive, and lets go
+    /// Stops every engine nobody has used past its model's time, and lets go
     /// of every engine that stopped by itself; answers whether one went.
     /// Callers hold the residency lock.
-    pub fn sweep(&self, keep_alive: Duration) -> bool {
+    pub fn sweep(&self, held_for: impl Fn(&str) -> Duration) -> bool {
         let gone: Vec<Arc<Engine>> = self
             .every_slot()
             .iter()
@@ -315,7 +362,8 @@ impl Residents {
                     }
                     Some(running)
                         if running.idle()
-                            && running.last_used.lock().unwrap().elapsed() > keep_alive =>
+                            && running.last_used.lock().unwrap().elapsed()
+                                > held_for(&running.model) =>
                     {
                         tracing::info!(
                             "{} idle past keep-alive; stopping its engine",
@@ -402,6 +450,11 @@ pub fn needs_of(state: &AppState, model: &ModelRecord) -> Result<(Vec<Need>, Str
         .unwrap()
         .selected_build(&model.engine)?;
     let weights_mib = library::files_mib(model);
+    let hardware = state.resolved_settings(model).audio.hardware;
+    let device = device.filter(|_| {
+        hardware.as_deref() != Some("cpu")
+            && (hardware.is_some() || !state.residents.fell_back(&model.id))
+    });
     let in_system = Need {
         devices: BTreeMap::new(),
         host_mib: weights_mib + build_mib,
@@ -476,14 +529,34 @@ async fn start<'a>(state: &'a SharedState, model: &ModelRecord) -> Result<(Engin
     let name = state.label(model);
     let (needs, build) = needs_of(state, model)?;
     let (reserved, need) = reserve(state, model, &name, &needs).await?;
-    let spawned = spawn(
+    let hardware = state.resolved_settings(model).audio.hardware;
+    let mut on_device = !need.devices.is_empty();
+    let spawned = match spawn(
         &state.loopback,
         &model.engine,
         &binary,
         &weights,
-        !need.devices.is_empty(),
+        on_device,
+        hardware.as_deref(),
     )
-    .await?;
+    .await
+    {
+        Ok(spawned) => spawned,
+        Err(e) if state.residents.fall_back(state, model, on_device) => {
+            tracing::warn!("{} did not start on the graphics device: {e:#}", model.id);
+            on_device = false;
+            spawn(
+                &state.loopback,
+                &model.engine,
+                &binary,
+                &weights,
+                false,
+                None,
+            )
+            .await?
+        }
+        Err(e) => return Err(e),
+    };
     let (graphics, system) = spawned.process.held();
     tracing::info!(
         "{} started on {build} in {:.1} s, port {}",
@@ -502,14 +575,22 @@ async fn start<'a>(state: &'a SharedState, model: &ModelRecord) -> Result<(Engin
         started: Instant::now(),
         started_at: crate::clock::unix_now(),
         start_seconds: spawned.seconds,
+        hints: spawned.hints,
+        longest: spawned.longest,
+        on_device,
         weights_mib: need.weights_mib,
         claim: Mutex::new(Claim {
             devices: need
                 .devices
                 .iter()
+                .filter(|_| on_device)
                 .map(|(device, planned)| (device.clone(), graphics.unwrap_or(0).max(*planned)))
                 .collect(),
-            host_mib: system.unwrap_or(0).max(need.host_mib),
+            host_mib: system.unwrap_or(0).max(if on_device {
+                need.host_mib
+            } else {
+                need.host_mib + need.weights_mib
+            }),
             growth_mib: 0,
             measured: true,
         }),
@@ -526,6 +607,10 @@ struct Spawned {
     last_line: Arc<Mutex<String>>,
     /// How long it took to answer.
     seconds: f64,
+    /// It said it favours the words a request names.
+    hints: Option<bool>,
+    /// The longest sound it said it takes at once, in seconds.
+    longest: Option<f64>,
 }
 
 /// The long options `spawn` always puts on `nemo-speech serve`.
@@ -545,20 +630,32 @@ pub const SERVE: crate::engines::Required = crate::engines::Required {
 /// Spawns the family's engine for the weights, on the graphics device or
 /// on the CPU, and waits for `/ready`. `nemo-speech`'s warmup run is skipped:
 /// it costs seconds at each start, and the first words come as soon
-/// without it.
+/// without it. `hardware` names a device where the person chose one.
 async fn spawn(
     http: &reqwest::Client,
     family: &str,
     binary: &Path,
     weights: &Path,
     on_device: bool,
+    hardware: Option<&str>,
 ) -> Result<Spawned> {
     let port = std::net::TcpListener::bind("127.0.0.1:0")?
         .local_addr()?
         .port();
     let key = hex::encode(rand::random::<[u8; 16]>());
     let folder = binary.parent().unwrap_or(Path::new("."));
-    let mut command = if family == crate::transcribe_host::ENGINE {
+    let mut command = if family == crate::transcribe_host::DETECTOR {
+        let mut host = Command::new(std::env::current_exe()?);
+        host.env(crate::transcribe_host::KEY_VARIABLE, &key)
+            .env("TRANSCRIBE_BACKENDS", "cpu")
+            .arg(crate::transcribe_host::COMMAND)
+            .arg("--runtime")
+            .arg(folder)
+            .arg("--vad")
+            .arg(weights)
+            .args(["--port", &port.to_string()]);
+        host
+    } else if family == crate::transcribe_host::ENGINE {
         let mut host = Command::new(std::env::current_exe()?);
         host.env(crate::transcribe_host::KEY_VARIABLE, &key)
             .arg(crate::transcribe_host::COMMAND)
@@ -591,6 +688,8 @@ async fn spawn(
     command.current_dir(folder);
     if !on_device {
         command.args(["--device", "cpu"]);
+    } else if let Some(named) = hardware {
+        command.args(["--device", named]);
     }
     let mut child = command
         .stdout(Stdio::piped())
@@ -614,8 +713,11 @@ async fn spawn(
     let mut process = Process(Some(child));
     let began = Instant::now();
     #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
     struct Ready {
         ready: bool,
+        hints: Option<bool>,
+        longest_ms: Option<u64>,
     }
     while began.elapsed() < START {
         if !process.alive() {
@@ -628,19 +730,63 @@ async fn spawn(
             .send()
             .await;
         if let Ok(answer) = ready {
-            if answer.json::<Ready>().await.is_ok_and(|r| r.ready) {
+            if let Some(ready) = answer.json::<Ready>().await.ok().filter(|r| r.ready) {
                 return Ok(Spawned {
                     process,
                     port,
                     key,
                     last_line,
                     seconds: began.elapsed().as_secs_f64(),
+                    hints: ready.hints,
+                    longest: ready.longest_ms.map(|ms| ms as f64 / 1000.0),
                 });
             }
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
     bail!("{family} did not answer within {} s", START.as_secs())
+}
+
+/// A helper program a stream asks: its process ends with the last reference.
+#[derive(Clone)]
+pub struct Helper(Arc<HelperProcess>);
+
+struct HelperProcess {
+    process: Mutex<Process>,
+    port: u16,
+    key: String,
+}
+
+impl Helper {
+    pub fn url(&self, path: &str) -> String {
+        format!("http://127.0.0.1:{}{path}", self.0.port)
+    }
+
+    pub fn bearer(&self) -> String {
+        format!("Bearer {}", self.0.key)
+    }
+
+    pub fn alive(&self) -> bool {
+        self.0.process.lock().unwrap().alive()
+    }
+}
+
+/// Starts the voice detector over its file, on the build's library.
+pub async fn start_helper(http: &reqwest::Client, binary: &Path, file: &Path) -> Result<Helper> {
+    let spawned = spawn(
+        http,
+        crate::transcribe_host::DETECTOR,
+        binary,
+        file,
+        false,
+        None,
+    )
+    .await?;
+    Ok(Helper(Arc::new(HelperProcess {
+        process: Mutex::new(spawned.process),
+        port: spawned.port,
+        key: spawned.key,
+    })))
 }
 
 /// How strongly the engine favours hint words: the score nemo-speech's
@@ -670,11 +816,17 @@ pub async fn transcribe(
     model: &ModelRecord,
     audio: &crate::uploads::Asset,
     language: Option<&str>,
+    translate: bool,
     words: Option<&[String]>,
+    aliases: Option<&BTreeMap<String, Vec<String>>>,
 ) -> Result<crate::render::Made> {
-    let engine = state.residents.hold(state, model).await?;
+    let mut engine = state.residents.hold(state, model).await?;
+    let takes = crate::audio::takes_hints(model);
+    let hints = words.filter(|_| takes);
+    let spelling = crate::spelling::Spelling::new(words, aliases, !engine.hints.unwrap_or(takes));
     let wav = crate::audio::wav(&audio.path)?;
-    let longest = (UPLOAD_MIB * 1024 * 1024 - FORM_BYTES) as f64 / f64::from(wav.rate * 2);
+    let upload = (UPLOAD_MIB * 1024 * 1024 - FORM_BYTES) as f64 / f64::from(wav.rate * 2);
+    let longest = engine.longest.map_or(upload, |longest| longest.min(upload));
     let source = audio.path.clone();
     let parts = crate::audio::blocking(move || crate::audio::cut(&source, &wav, longest)).await?;
     let dir = tempfile::Builder::new()
@@ -692,7 +844,17 @@ pub async fn transcribe(
             })
             .await?
         };
-        texts.push(heard(state, &engine, &sound, language, words).await?);
+        let text = match heard(state, &engine, &sound, language, translate, hints).await {
+            Ok(text) => text,
+            Err(e) if state.residents.fall_back(state, model, engine.on_device) => {
+                tracing::warn!("{} failed on the graphics device: {e:#}", model.id);
+                drop(engine);
+                engine = state.residents.hold(state, model).await?;
+                heard(state, &engine, &sound, language, translate, hints).await?
+            }
+            Err(e) => return Err(e),
+        };
+        texts.push(spelling.correct(&text));
     }
     crate::audio::transcript_of(&wav, &parts, texts)
 }
@@ -703,6 +865,7 @@ async fn heard(
     engine: &Engine,
     sound: &Path,
     language: Option<&str>,
+    translate: bool,
     words: Option<&[String]>,
 ) -> Result<String> {
     let sound = reqwest::multipart::Part::file(sound)
@@ -713,6 +876,9 @@ async fn heard(
     let mut form = reqwest::multipart::Form::new().part("file", sound);
     if let Some(language) = language.filter(|language| *language != "auto") {
         form = form.text("language", language.to_owned());
+    }
+    if translate {
+        form = form.text("translate", "true");
     }
     if let Some(words) = words {
         form = form.text("speech_contexts", speech_contexts(words).to_string());

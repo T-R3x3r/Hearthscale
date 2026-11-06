@@ -18,7 +18,7 @@ use authority::secrets::KeychainStore;
 use contract::app::ModelKind;
 use contract::models::{
     ADAPTER, CHAT, CardState, CatalogModelState, DownloadProgressBytes, EMBEDDING, JobSpec,
-    MemoryPlan, ModelCard, ModelIdentity, PlanState, ProviderKind, RERANK, TRANSCRIPTION,
+    MemoryPlan, ModelCard, ModelIdentity, PlanState, ProviderKind, RERANK, SpeechFacts, TRANSCRIPTION,
 };
 use contract::schema::JsNumber;
 use contract::session::ModelLocation;
@@ -85,6 +85,9 @@ pub struct Capabilities {
     pub reasoning: bool,
     /// The model's Hugging Face task words.
     pub tasks: Vec<String>,
+    /// What a speech model's card and file state about it.
+    #[serde(default)]
+    pub speech: Option<SpeechFacts>,
 }
 
 /// One row of a Server's library, as far as the platform reads it.
@@ -217,6 +220,7 @@ pub fn cards_of(provider: &str, location: ModelLocation, catalog: &ModelCatalog)
             params: row.params,
             size_bytes: Some(row.size_bytes),
             tasks: Some(row.capabilities.tasks.clone()),
+            speech: row.capabilities.speech.clone(),
             vision: Some(row.capabilities.vision),
             tools: Some(row.capabilities.tools),
             reasoning: Some(row.capabilities.reasoning),
