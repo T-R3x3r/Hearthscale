@@ -30,6 +30,10 @@ import { capture, openInput, pcm16, release } from './sound.ts';
  *  computer plays. */
 const MONITOR = /^Monitor of /;
 
+/** The ids Chromium gives the system's default input and its input for calls
+ *  beside the devices themselves, which the list names once. */
+const INPUT_ALIASES = ['default', 'communications'];
+
 /** The id of the output device Windows plays to by default, whose sound
  *  its loopback carries. */
 const DEFAULT_OUTPUT = 'default';
@@ -333,7 +337,10 @@ export async function devicesOf(source: unknown): Promise<CaptureDevice[]> {
       .map((d) => ({ id: d.deviceId, name: d.label }));
   switch (source) {
     case 'capture.microphone':
-      return listed('audioinput', (d) => !MONITOR.test(d.label));
+      return listed(
+        'audioinput',
+        (d) => !MONITOR.test(d.label) && !INPUT_ALIASES.includes(d.deviceId),
+      );
     case 'capture.camera':
       return listed('videoinput', () => true);
     case 'capture.system-sound':

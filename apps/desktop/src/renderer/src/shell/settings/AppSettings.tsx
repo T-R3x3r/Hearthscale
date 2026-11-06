@@ -5,7 +5,9 @@
  * the schema and tells the app; a refused change shows its words and the
  * value goes back. A button runs the app's tool: a result that names a
  * view opens that view in a modal over the settings, and any other answer
- * shows in the button's tip.
+ * shows in the button's tip. A setting whose values only the computer knows
+ * asks the app's tool for them each time the pointer or the focus reaches it,
+ * so a device just connected is there.
  */
 import { useCallback, useEffect, useState } from 'react';
 import type { AppRecord, SettingValue, SettingValues } from '@hearthscale/contract';
@@ -73,6 +75,7 @@ export function AppSettings({ app, declared }: { app: AppRecord; declared: Decla
               item.kind === 'property' ? (
                 <Setting
                   key={item.property}
+                  app={id}
                   name={item.property}
                   schema={properties[item.property]!}
                   value={values[item.property]!}
@@ -92,14 +95,73 @@ export function AppSettings({ app, declared }: { app: AppRecord; declared: Decla
   );
 }
 
+/** The picker of a setting whose values the app's tool lists. A saved value
+ *  the list no longer holds, such as a device taken away, stays in view. */
+function AskedSelect({
+  app,
+  tool,
+  title,
+  value,
+  onSet,
+}: {
+  app: string;
+  tool: string;
+  title: string;
+  value: string;
+  onSet: (value: string) => void;
+}) {
+  const [options, setOptions] = useState<{ value: string; label: string }[] | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const read = useCallback(() => {
+    void client.apps.settingsTool(app, tool).then(
+      (answer) => {
+        const listed = (answer.structured as { options?: { value: string; label: string }[] } | undefined)
+          ?.options;
+        setOptions(listed ?? []);
+        setProblem(listed ? null : `${title} lists nothing.`);
+      },
+      (e) => setProblem(problemWords(e)),
+    );
+  }, [app, tool, title]);
+  useEffect(read, [read]);
+  const tips = useFloatingTips();
+  const why = tips('why', problem ?? undefined);
+  const held = options?.some((option) => option.value === value) ?? false;
+  return (
+    <span
+      className="hs-tipwrap"
+      {...why.hover}
+      onPointerEnter={read}
+      onFocus={(e) => {
+        why.hover.onFocus(e);
+        read();
+      }}
+    >
+      <SettingsSelect
+        label={title}
+        value={value}
+        disabled={options === null}
+        options={[
+          ...(held ? [] : [{ value, label: 'Not available', disabled: true }]),
+          ...(options ?? []),
+        ]}
+        onPick={onSet}
+      />
+      {why.tip}
+    </span>
+  );
+}
+
 /** One setting's row, by its type: a switch, a picker of the values it
- *  allows, or a field. */
+ *  allows or its app lists, or a field. */
 function Setting({
+  app,
   name,
   schema,
   value,
   onSet,
 }: {
+  app: string;
   name: string;
   schema: Schema;
   value: SettingValue;
@@ -118,7 +180,15 @@ function Setting({
     );
   }
   const control =
-    schema.type === 'string' && schema.enum ? (
+    schema.type === 'string' && schema.optionsFrom ? (
+      <AskedSelect
+        app={app}
+        tool={schema.optionsFrom}
+        title={schema.title}
+        value={String(value)}
+        onSet={(option) => void onSet(option)}
+      />
+    ) : schema.type === 'string' && schema.enum ? (
       <SettingsSelect
         label={schema.title}
         value={String(value)}

@@ -172,12 +172,13 @@ impl AppCalls {
         })
     }
 
-    /// The button of an app's settings that calls a tool, with `{}`.
+    /// What an app's settings call a tool for, with `{}`: a button, or the
+    /// list a setting's picker takes its values from.
     pub async fn settings_tool(&self, app: &str, tool: &str) -> Result<AppCallResult, Refusal> {
         let manifest = self.catalogue.manifest(app);
-        let button = manifest.as_ref().and_then(|m| {
-            m.settings
-                .as_ref()?
+        let named = manifest.as_ref().and_then(|m| {
+            let settings = m.settings.as_ref()?;
+            let button = settings
                 .layout
                 .iter()
                 .flatten()
@@ -187,9 +188,23 @@ impl AppCalls {
                         Some(title.clone())
                     }
                     _ => None,
-                })
+                });
+            button.or_else(|| {
+                settings
+                    .schema
+                    .properties
+                    .values()
+                    .find_map(|setting| match setting {
+                        contract::app::SettingDeclaration::String(string)
+                            if string.options_from.as_deref() == Some(tool) =>
+                        {
+                            Some(string.title.clone())
+                        }
+                        _ => None,
+                    })
+            })
         });
-        let (Some(_), Some(title)) = (&manifest, button) else {
+        let (Some(_), Some(title)) = (&manifest, named) else {
             let name = manifest.map_or_else(|| app.to_string(), |m| m.name);
             return Err(Refusal::new(
                 ErrorCode::NotFound,

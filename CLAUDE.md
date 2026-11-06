@@ -72,7 +72,15 @@ purpose, change the test with it. Verification is still done by hand, on the
 real machine, through the real UI. Tools a person runs (`hearthscale fsck`,
 the release scripts under `tools/`) are not tests.
 
-### 5. And the rest
+### 5. Build the general capability, not the point solution
+
+When a feature needs something the platform lacks, add what serves every app
+and every case of its kind, not the one case in front of you: a setting whose
+values an app lists, not a microphone setting. Nothing in core names one app or
+one model. The capability is no larger for being general; it is the same code,
+shaped so the next app needs no core change.
+
+### 6. And the rest
 
 - Choose the simplest implementation that fully meets the current requirement.
   Avoid speculative abstraction, configuration, and indirection.

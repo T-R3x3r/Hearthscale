@@ -1742,6 +1742,11 @@
               "type": "string",
               "minLength": 1
             },
+            "optionsFrom": {
+              "description": "The tool that lists the values to pick from, for a list only the\ncomputer knows, such as its microphones. It is called with `{}` and\nanswers `{ options: [{ value, label }] }`.",
+              "type": "string",
+              "pattern": "^[a-zA-Z0-9_.-]{1,128}$"
+            },
             "default": {
               "description": "The value the platform holds until the person changes it.",
               "type": "string"

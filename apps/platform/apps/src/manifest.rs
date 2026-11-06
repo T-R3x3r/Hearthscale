@@ -11,8 +11,9 @@ use std::path::Path;
 
 use contract::app::{
     AgentDefinition, BluetoothFilter, DeviceFilter, HidFilter, Lifetime, MANIFEST_API, Manifest,
-    McpServerDeclaration, Placement, SerialFilter, SettingsItem, SurfaceDeclaration, SystemEvent,
-    ToolVisibility, TriggerDeclaration, UsbFilter, Uses, ViewPermission,
+    McpServerDeclaration, Placement, SerialFilter, SettingDeclaration, SettingsItem, StringSetting,
+    SurfaceDeclaration, SystemEvent, ToolVisibility, TriggerDeclaration, UsbFilter, Uses,
+    ViewPermission,
 };
 use serde_json::{Map, Value};
 use url::Url;
@@ -703,6 +704,22 @@ fn settings_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
                 problems.push(format!("\"settings.schema\": {wrong}"));
             }
         }
+    }
+    for (name, setting) in &settings.schema.properties {
+        let SettingDeclaration::String(StringSetting {
+            options_from: Some(tool),
+            choices,
+            ..
+        }) = setting
+        else {
+            continue;
+        };
+        if choices.is_some() {
+            problems.push(format!(
+                "setting \"{name}\" names both \"enum\" and \"optionsFrom\""
+            ));
+        }
+        problems.extend(tool_named(m, own, &format!("setting \"{name}\""), tool));
     }
     let Some(layout) = &settings.layout else {
         return problems;

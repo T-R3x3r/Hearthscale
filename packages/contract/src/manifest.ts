@@ -617,6 +617,7 @@ const settingSchema = z.discriminatedUnion('type', [
     minLength: z.number().int().nonnegative().exactOptional(),
     maxLength: z.number().int().nonnegative().exactOptional(),
     pattern: z.string().min(1).exactOptional(),
+    optionsFrom: z.string().regex(HOST_TOOL_PATTERN).exactOptional(),
     default: z.string(),
   }),
   z.strictObject({
@@ -1355,6 +1356,11 @@ function settingsChecks(m: Manifest, own: Set<string>): string[] {
     );
     const wrong = schemaProblem(declared, defaults, 'the defaults');
     if (wrong) problems.push(`"settings.schema": ${wrong}`);
+  }
+  for (const [name, setting] of Object.entries(schema.properties)) {
+    if (setting.type !== 'string' || setting.optionsFrom === undefined) continue;
+    if (setting.enum) problems.push(`setting "${name}" names both "enum" and "optionsFrom"`);
+    problems.push(...toolNamed(m, own, `setting "${name}"`, setting.optionsFrom));
   }
   if (!layout) return problems;
   const placed = new Map<string, number>();

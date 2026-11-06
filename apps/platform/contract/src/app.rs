@@ -665,6 +665,11 @@ pub struct StringSetting {
     pub max_length: Option<u64>,
     #[schemars(length(min = 1))]
     pub pattern: Option<String>,
+    /// The tool that lists the values to pick from, for a list only the
+    /// computer knows, such as its microphones. It is called with `{}` and
+    /// answers `{ options: [{ value, label }] }`.
+    #[schemars(regex(pattern = HOST_TOOL))]
+    pub options_from: Option<String>,
     /// The value the platform holds until the person changes it.
     pub default: String,
 }

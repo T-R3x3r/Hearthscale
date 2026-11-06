@@ -30,18 +30,50 @@ optional tooltip `description`. Names start with a letter and contain only
 letters, digits and `_`.
 
 - Types: boolean, string, number or integer.
-- Strings: `enum`, `minLength`, `maxLength`, `pattern`.
+- Strings: `enum`, [`optionsFrom`](#options-from), `minLength`, `maxLength`, `pattern`.
 - Numbers: `minimum`, `maximum`, `multipleOf`.
 
 ### Settings controls and layout
 
-Booleans become switches, enums become pickers and other values become fields.
+Booleans become switches, `enum` and `optionsFrom` become pickers and other values become fields.
 Each setting belongs to exactly one `layout` group. Without layout, one
 **Settings** group follows schema order.
 
 Switches and pickers save immediately; fields save on blur or Enter.
 Invalid input shows an error and restores the previous value. Settings stay
 on this computer through uninstall until retained app data is deleted.
+
+### Pick from a list only the computer knows {#options-from}
+
+`enum` states its choices in the manifest. For a list that depends on the
+computer, such as its microphones, cameras or windows, name a tool with
+`optionsFrom` in place of `enum`:
+
+```json title="app.json"
+"microphone": { "type": "string", "title": "Microphone", "optionsFrom": "microphones", "default": "" }
+```
+
+```javascript
+tools: {
+  async microphones() {
+    const found = await ctx.capture.devices('microphone');
+    return {
+      options: [
+        { value: '', label: 'System default' },
+        ...found.map(({ name }) => ({ value: name, label: name })),
+      ],
+    };
+  },
+},
+```
+
+The tool is called with `{}` and answers `{ options: [{ value, label }] }`. It
+must be callable by views, and `visibility: ["app"]` is usual. The settings page
+asks again each time the pointer or the focus reaches the picker, so a device
+connected a moment ago is there. A saved value the list no longer holds shows as
+**Not available**. Check the value when you use it, and refuse in words:
+the platform does not know the list. A device keeps its `id` only while the
+user's window runs, so save its name, and find its `id` when you start a capture.
 
 ### Add a button that runs a tool
 

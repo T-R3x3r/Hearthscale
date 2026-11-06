@@ -1435,6 +1435,12 @@ export type SettingDeclaration =
       maxLength?: number;
       pattern?: string;
       /**
+       * The tool that lists the values to pick from, for a list only the
+       * computer knows, such as its microphones. It is called with `{}` and
+       * answers `{ options: [{ value, label }] }`.
+       */
+      optionsFrom?: string;
+      /**
        * The value the platform holds until the person changes it.
        */
       default: string;

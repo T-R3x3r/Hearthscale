@@ -1,0 +1,184 @@
+/**
+ * A setting whose values only the computer knows: its manifest names a tool that
+ * lists them, and the app's settings page draws them in a picker. The page asks
+ * again when the pointer reaches the picker, so a value that arrived a moment ago
+ * is there, and a saved value the list no longer holds stays in view. A picked
+ * value reaches the backend. The list here is the backend's own, which a test
+ * changes, so no device is needed. A manifest that names no such tool, or both
+ * ways of listing values, is refused.
+ */
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { startDaemon, type Daemon } from '../../lib/daemon.ts';
+import { linkApp, writeApp } from '../../lib/fixtures.ts';
+import { launchDesktop, openSettings, until, visible, type Desktop } from '../../lib/desktop.ts';
+
+const BACKEND = `'use strict';
+let ctx;
+let options = [
+  { value: '', label: 'System default' },
+  { value: 'one', label: 'First device' },
+];
+let failing = null;
+module.exports = {
+  activate(context) { ctx = context; },
+  tools: {
+    devices() {
+      if (failing) throw new Error(failing);
+      return { options };
+    },
+    change(input) {
+      options = input.options ?? options;
+      failing = input.failing ?? null;
+      return { changed: true };
+    },
+    picked: async () => ({ device: (await ctx.settings.get()).device }),
+  },
+};
+`;
+
+const tool = (name: string) => ({
+  name,
+  title: name,
+  description: `Does ${name}.`,
+  input: { type: 'object', properties: {} },
+  mutating: false,
+  outbound: false,
+});
+
+const manifest = {
+  id: 'lister',
+  name: 'Test lister',
+  version: '1.0.0',
+  description: 'Lists what only the computer knows.',
+  environment: { kind: 'process' },
+  settings: {
+    schema: {
+      type: 'object',
+      properties: {
+        device: { type: 'string', title: 'Device', optionsFrom: 'devices', default: '' },
+      },
+    },
+  },
+  tools: [
+    { ...tool('devices'), visibility: ['app'] },
+    { ...tool('change'), input: { type: 'object', additionalProperties: true } },
+    tool('picked'),
+  ],
+  capabilities: { tools: ['change', 'picked'] },
+};
+
+let daemon: Daemon;
+let desktop: Desktop;
+
+before(async () => {
+  daemon = await startDaemon();
+  await linkApp(daemon, await writeApp(daemon, manifest, { 'backend.js': BACKEND }));
+  desktop = await launchDesktop({ dataRoot: daemon.dataRoot });
+  await openSettings(desktop.page);
+  await desktop.page.locator('.hs-nav-column .hs-navrow', { hasText: 'Test lister' }).click();
+});
+
+after(async () => {
+  await desktop?.close();
+  await daemon?.stop();
+});
+
+const call = async (name: string, input: Record<string, unknown> = {}) =>
+  (await daemon.client.capabilities.call('lister', `lister_${name}`, input))
+    .structured as unknown as Record<string, unknown>;
+
+const picker = () => desktop.page.getByRole('button', { name: 'Device', exact: true });
+
+/** Reaches the picker, so the page asks for the list again. */
+async function reach(): Promise<void> {
+  await desktop.page.mouse.move(0, 0);
+  await picker().hover();
+}
+
+async function shows(words: string): Promise<void> {
+  await until(desktop.page, `the picker to show ${words}`, async () =>
+    (await picker().innerText()).trim() === words ? true : null,
+  );
+}
+
+test('the page lists what the tool answers, and a pick reaches the backend', async () => {
+  const page = desktop.page;
+  await visible(page, picker(), 'the picker');
+  await shows('System default');
+  await picker().click();
+  await page.getByRole('menuitemcheckbox', { name: 'First device' }).click();
+  await shows('First device');
+  await until(page, 'the backend to hear the pick', async () =>
+    (await call('picked')).device === 'one' ? true : null,
+  );
+});
+
+test('a value that arrives shows when the pointer reaches the picker', async () => {
+  const page = desktop.page;
+  await call('change', {
+    options: [
+      { value: '', label: 'System default' },
+      { value: 'one', label: 'First device' },
+      { value: 'two', label: 'Second device' },
+    ],
+  });
+  await reach();
+  await until(page, 'the new value in the menu', async () => {
+    await picker().click();
+    const found = await page.getByRole('menuitemcheckbox', { name: 'Second device' }).count();
+    await page.keyboard.press('Escape');
+    return found > 0 ? true : null;
+  });
+});
+
+test('a saved value the list no longer holds stays in view, as not available', async () => {
+  await call('change', { options: [{ value: '', label: 'System default' }] });
+  await reach();
+  await shows('Not available');
+});
+
+test('a list the tool cannot give leaves the value, and says why', async () => {
+  const page = desktop.page;
+  await call('change', { failing: 'The window that lists them closed.' });
+  await reach();
+  const tip = page.locator('.hs-floating-tip');
+  await until(page, 'the reason in a tip', async () =>
+    (await tip.count()) > 0 && (await tip.innerText()).includes('The window that lists them closed.')
+      ? true
+      : null,
+  );
+  await call('change', { options: [{ value: '', label: 'System default' }] });
+});
+
+test('a manifest that names no such tool, or both ways of listing values, is refused', async () => {
+  const refusal = async (id: string, device: Record<string, unknown>) => {
+    const dir = await writeApp(
+      daemon,
+      {
+        ...manifest,
+        id,
+        settings: { schema: { type: 'object', properties: { device } } },
+      },
+      { 'backend.js': BACKEND },
+    );
+    return daemon.client.apps.dev(dir).then(
+      () => 'linked',
+      (e: Error) => e.message,
+    );
+  };
+  assert.match(
+    await refusal('absent', { type: 'string', title: 'Device', optionsFrom: 'nope', default: '' }),
+    /setting "device" names "nope", which is not declared/,
+  );
+  assert.match(
+    await refusal('both', {
+      type: 'string',
+      title: 'Device',
+      enum: ['a'],
+      optionsFrom: 'devices',
+      default: 'a',
+    }),
+    /setting "device" names both "enum" and "optionsFrom"/,
+  );
+});

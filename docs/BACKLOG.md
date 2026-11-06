@@ -72,9 +72,6 @@ repository.
   the program in front, the selected text and typing report as not built; on
   Windows, the selected text. Typing into a program that runs as administrator
   needs Windows code signing.
-- **A setting whose choices the app gives.** A manifest states a setting's
-  choices, so an app's settings page cannot list what only the computer knows,
-  such as its microphones.
 - **The native helper on macOS and Linux.** Held hotkeys, keys alone, programs, devices
   in use or connected, game controllers, media keys and a view's HID and USB
   devices work on Windows only.

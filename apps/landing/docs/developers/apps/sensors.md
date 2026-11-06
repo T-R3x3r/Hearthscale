@@ -47,7 +47,8 @@ Hearthscale window runs. Without `device`, a capture takes the system's
 default microphone or camera, or the primary screen. A window and a
 program have no default: name one. A start refuses an id its source's list
 does not hold. A list shows on the tray icon and in the log as a use, as
-a read does. Hearthscale's own windows and programs are never listed or captured,
+a read does. To let the user choose a device on your app's settings page, list
+it with [`optionsFrom`](/docs/developers/apps/settings#options-from). Hearthscale's own windows and programs are never listed or captured,
 and neither is a window whose program the system does not name: on macOS,
 `window` is not built for this reason.
 
