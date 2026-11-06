@@ -231,6 +231,33 @@ test('a model takes the hardware the person names, and a runtime lists its devic
   await server.raw('PUT', settingsPath(model), {});
 });
 
+test('hardware named while the model hears holds from its next use', async (t) => {
+  const model = cache.models['transcribe-live'];
+  const document = await server.get<ModelSettingsDocument>(settingsPath(model));
+  const device = document.hardware[0];
+  if (!device) {
+    t.skip('this computer has no graphics device');
+    return;
+  }
+  await server.raw('PUT', settingsPath(model), { audio: { hardware: 'cpu' } });
+  let named = false;
+  await listen({ model }, said, async () => {
+    if (named) return;
+    named = true;
+    const answer = await server.raw('PUT', settingsPath(model), {
+      audio: { hardware: device.id },
+    });
+    assert.equal(answer.status, 200, answer.text);
+  });
+  const frames = await listen({ model }, said);
+  assert.ok(heard(textOf(frames)) >= LEAST_HEARD, JSON.stringify(frames));
+  assert.ok(
+    engineProcesses().some((line) => line.includes(`--device ${device.id}`)),
+    `the engine runs on ${device.name}: ${engineProcesses().join('\n')}`,
+  );
+  await server.raw('PUT', settingsPath(model), {});
+});
+
 test('a model stays loaded for the time the person names', async () => {
   const model = cache.models['transcribe-live'];
   await server.raw('PUT', settingsPath(model), { audio: { unloadSeconds: 0 } });

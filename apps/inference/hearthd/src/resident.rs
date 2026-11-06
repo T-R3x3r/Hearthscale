@@ -95,6 +95,8 @@ pub struct Engine {
     longest: Option<f64>,
     /// It runs on a graphics device.
     pub on_device: bool,
+    /// The hardware the person had named when it started.
+    hardware: Option<String>,
     weights_mib: u64,
     /// What it holds: at least its plan, and the most its process has been
     /// read to hold. The engine reads its weights at its first request.
@@ -194,13 +196,18 @@ struct Slot {
 }
 
 impl Slot {
-    /// The engine with one more use, where its process still runs; an
-    /// engine that stopped by itself is let go.
-    fn take_use(&self) -> Option<Arc<Engine>> {
+    /// The engine with one more use, where its process still runs on the
+    /// hardware named now. An engine that stopped by itself is let go, and one
+    /// started for other hardware ends once its last use does.
+    fn take_use(&self, hardware: Option<&str>) -> Option<Arc<Engine>> {
         let mut slot = self.engine.lock().unwrap();
         let engine = slot.clone()?;
         if !engine.alive() {
             tracing::warn!("{}'s engine had stopped: {}", engine.model, engine.reason());
+            *slot = None;
+            return None;
+        }
+        if engine.hardware.as_deref() != hardware {
             *slot = None;
             return None;
         }
@@ -409,7 +416,8 @@ impl Residents {
             let _plan = state.residency.lock().await;
             state.admit()?;
             state.require_installed(&model.id)?;
-            if let Some(engine) = slot.take_use() {
+            let hardware = state.resolved_settings(model).audio.hardware;
+            if let Some(engine) = slot.take_use(hardware.as_deref()) {
                 return Ok(Lease {
                     engine,
                     state: state.clone(),
@@ -586,6 +594,7 @@ async fn start<'a>(state: &'a SharedState, model: &ModelRecord) -> Result<(Engin
         hints: spawned.hints,
         longest: spawned.longest,
         on_device,
+        hardware,
         weights_mib: need.weights_mib,
         claim: Mutex::new(Claim {
             devices: need
