@@ -250,7 +250,8 @@ const around = await ctx.desktop.around();
 ```
 
 The answer is `null` for a password field, and where the program does not tell
-it. The read waits at most 400 ms.
+it. The read waits at most 400 ms. A browser answers only a moment after the first
+request, so ask once when the user starts, and again when you need the text.
 
 A Hearthscale window takes `type` and `paste` only in a text field, as inserted
 text with no key press: a line break sends nothing, no button is pressed, and

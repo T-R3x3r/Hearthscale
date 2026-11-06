@@ -61,6 +61,45 @@ export interface ScratchWindow {
   close(): Promise<void>;
 }
 
+/** Opens a window with one field that gives its text to UI Automation, with the
+ *  given stretch selected; answers its handle, and how to end it. */
+export async function openTextField(field: {
+  text: string;
+  start: number;
+  length: number;
+  password?: boolean;
+}): Promise<{ window: number; close(): Promise<void> }> {
+  const child = spawn(
+    'powershell.exe',
+    [
+      '-NoProfile',
+      '-NonInteractive',
+      '-ExecutionPolicy',
+      'Bypass',
+      '-STA',
+      '-File',
+      join(dirname(fileURLToPath(import.meta.url)), 'text-field.ps1'),
+      '-Text',
+      field.text,
+      '-Start',
+      String(field.start),
+      '-Length',
+      String(field.length),
+      ...(field.password ? ['-Password'] : []),
+    ],
+    { stdio: ['ignore', 'pipe', 'inherit'] },
+  );
+  const window = await new Promise<number>((resolve) =>
+    createInterface({ input: child.stdout! }).once('line', (line) => resolve(Number(line))),
+  );
+  return {
+    window,
+    close: async () => {
+      await endTree(child);
+    },
+  };
+}
+
 /** Opens a window of its own program, not yet in front. */
 export async function openScratchWindow(): Promise<ScratchWindow> {
   const child: ChildProcess = spawn(

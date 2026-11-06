@@ -22,6 +22,7 @@ import {
   RIGHT_CONTROL,
   SPACE,
   openScratchWindow,
+  openTextField,
   type Key,
   type ScratchWindow,
 } from '../../lib/scratch-window.ts';
@@ -80,18 +81,39 @@ test('the helper speaks protocol 7', onWindows, () => {
 
 // ---- The text around the cursor ---------------------------------------------
 
+/** What the helper reads around the cursor of a field in front. */
+async function aroundIn(field: Parameters<typeof openTextField>[0]) {
+  const opened = await openTextField(field);
+  try {
+    await box.giveFront(opened.window);
+    await sleep(300);
+    return (await helper.ask({ request: 'around' })).around;
+  } finally {
+    await opened.close();
+  }
+}
+
 test('the text around the cursor of the focused field is read', onWindows, async () => {
+  const text = 'Words before and after';
+  assert.deepEqual(await aroundIn({ text, start: 12, length: 0 }), {
+    before: 'Words before',
+    selected: '',
+    after: ' and after',
+  });
+  assert.deepEqual(await aroundIn({ text, start: 6, length: 6 }), {
+    before: 'Words ',
+    selected: 'before',
+    after: ' and after',
+  });
+});
+
+test('a password field and a field that gives no text answer nothing', onWindows, async () => {
+  assert.equal(await aroundIn({ text: 'hunter2', start: 0, length: 0, password: true }), null);
   await box.front();
   await box.clear();
-  await typing('The words before the cursor', box.window);
-  await box.holds('The words before the cursor');
-  const { around } = (await helper.ask({ request: 'around' })) as unknown as {
-    around: { before: string; selected: string; after: string } | null;
-  };
-  assert.ok(around, 'the program tells the text');
-  assert.match(around.before, /before the cursor$/);
-  assert.equal(around.selected, '');
-  assert.equal(around.after.trim(), '');
+  await typing('A box of another kind', box.window);
+  await box.holds('A box of another kind');
+  assert.equal((await helper.ask({ request: 'around' })).around, null);
 });
 
 test('Escape held as a key alone stays from the program, and fires', onWindows, async () => {

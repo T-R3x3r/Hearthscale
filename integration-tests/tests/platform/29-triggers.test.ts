@@ -152,6 +152,37 @@ module.exports = {
 };
 `;
 
+/** Writes an app whose backend hears these triggers. */
+function writeTriggerApp(
+  id: string,
+  name: string,
+  triggers: Record<string, unknown>[],
+  extra: Record<string, unknown> = {},
+  files: Record<string, string> = {},
+): Promise<string> {
+  return writeApp(
+    daemon,
+    {
+      id,
+      name,
+      version: '1.0.0',
+      description: `${name}, started by its triggers.`,
+      environment: { kind: 'process' },
+      triggers,
+      tools: [STEPS],
+      capabilities: { tools: ['steps'] },
+      ...extra,
+    },
+    {
+      'backend.js': backendOf(
+        triggers.map((t) => String(t.name)),
+        triggers.some((t) => t.kind === 'hotkey'),
+      ),
+      ...files,
+    },
+  );
+}
+
 /** Links an app whose backend hears these triggers. */
 async function triggerApp(
   id: string,
@@ -160,30 +191,7 @@ async function triggerApp(
   extra: Record<string, unknown> = {},
   files: Record<string, string> = {},
 ): Promise<void> {
-  await linkApp(
-    daemon,
-    await writeApp(
-      daemon,
-      {
-        id,
-        name,
-        version: '1.0.0',
-        description: `${name}, started by its triggers.`,
-        environment: { kind: 'process' },
-        triggers,
-        tools: [STEPS],
-        capabilities: { tools: ['steps'] },
-        ...extra,
-      },
-      {
-        'backend.js': backendOf(
-          triggers.map((t) => String(t.name)),
-          triggers.some((t) => t.kind === 'hotkey'),
-        ),
-        ...files,
-      },
-    ),
-  );
+  await linkApp(daemon, await writeTriggerApp(id, name, triggers, extra, files));
 }
 
 before(async () => {
@@ -531,7 +539,7 @@ test('a hotkey declared unarmed holds its keys only while the backend arms it, a
   ]);
   const armed = async () => (await stateOf('armer', 'cancel'))?.armed;
   assert.equal(await armed(), false, 'it starts unarmed');
-  assert.deepEqual(await steps('armer', [{ op: 'arm', name: 'cancel', on: true }]), [{}]);
+  assert.deepEqual(await steps('armer', [{ op: 'arm', name: 'cancel', on: true }]), [{ ok: null }]);
   assert.equal(await armed(), true);
   const refused = await steps('armer', [{ op: 'arm', name: 'plain', on: true }]);
   assert.match(JSON.stringify(refused), /no hotkey declared with \\"armed\\": false/);
@@ -539,7 +547,11 @@ test('a hotkey declared unarmed holds its keys only while the backend arms it, a
   await daemon.client.apps.enable(await daemon.client.apps.get('armer'));
   assert.equal(await armed(), false, 'a backend that stopped holds nothing');
   await assert.rejects(
-    triggerApp('openly', 'Openly', [{ name: 'cancel', kind: 'hotkey', keys: 'Escape' }]),
+    daemon.client.apps.dev(
+      await writeTriggerApp('openly', 'Openly', [
+        { name: 'cancel', kind: 'hotkey', keys: 'Escape' },
+      ]),
+    ),
     /names Escape alone, which only a hotkey with "armed": false holds/,
   );
 });
@@ -584,7 +596,7 @@ test(
         });
     });
     try {
-      assert.equal(helper.protocol, 6, 'the helper speaks the protocol these requests are in');
+      assert.equal(helper.protocol, 7, 'the helper speaks the protocol these requests are in');
       assert.deepEqual(
         await helper.ask({ request: 'own', own: [realpathSync.native(dirname(own))] }),
         { ok: true },
