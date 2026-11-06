@@ -155,6 +155,15 @@ export function speechPicks(
   return picks;
 }
 
+/** The file of a repository a press takes: the size its scores measure, where
+ *  it has one, and the first whose bytes publish a checksum. @category Settings */
+export function fileToTake<T extends { verifiable: boolean; quantization: string }>(
+  candidates: T[],
+): T | undefined {
+  const usable = candidates.filter((candidate) => candidate.verifiable);
+  return usable.find((candidate) => candidate.quantization.toLowerCase() === 'q8_0') ?? usable[0];
+}
+
 /** What a speech model's data states, on one line: its grade and its errors in
  *  each chosen language, its speed, its languages and its size. @category Settings */
 export function SpeechFactsLine({

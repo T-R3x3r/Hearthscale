@@ -1810,6 +1810,15 @@ pub struct OnboardingCard {
 pub enum OnboardingDownload {
     Model(String),
     Hub(HubFile),
+    Best(BestModel),
+}
+
+/// The model of a kind that the data of Hugging Face recommends for the
+/// languages of the person, found when the card opens.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BestModel {
+    pub best: ModelKind,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]

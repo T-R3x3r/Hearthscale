@@ -30,6 +30,7 @@ import {
   SpeechModelRow,
   StatusWord,
   TrashGlyph,
+  fileToTake,
   languageName,
   orderLanguages,
   speechPicks,
@@ -41,8 +42,6 @@ import { problemWords } from '../words.ts';
 
 const KIND = 'transcription';
 const SEARCH_PAUSE_MS = 300;
-/** The file of a repository a press takes: the size its scores measure. */
-const BENCHMARKED = 'q8_0';
 const MAC = navigator.platform.startsWith('Mac');
 const UNLOAD: { value: string; label: string }[] = [
   { value: 'server', label: 'As the Server does' },
@@ -63,12 +62,7 @@ const ownLanguages = () => [
 ];
 
 /** The file a press downloads. */
-function fileOf(listing: HubListing): HubListing['candidates'][number] | undefined {
-  const usable = listing.candidates.filter((candidate) => candidate.verifiable);
-  return (
-    usable.find((candidate) => candidate.quantization.toLowerCase() === BENCHMARKED) ?? usable[0]
-  );
-}
+const fileOf = (listing: HubListing) => fileToTake(listing.candidates);
 
 /** The model's id on its Server, from its card. */
 const modelOf = (card: ModelCard) => card.id.slice(card.provider.length + 1);

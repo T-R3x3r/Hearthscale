@@ -1287,7 +1287,7 @@ export type Uses =
  * its catalogue lists, by the id its device row gives it, or a file of a
  * Hugging Face repository.
  */
-export type OnboardingDownload = string | HubFile;
+export type OnboardingDownload = string | HubFile | BestModel;
 /**
  * What a surface is: `view`, an MCP Apps document in a sandboxed frame,
  * which may reserve slots for the chat the shell draws for the app's own
@@ -3151,6 +3151,13 @@ export interface InstalledCompanionSource {
   type: string;
   repo: string;
   revision: string;
+}
+/**
+ * The model of a kind that the data of Hugging Face recommends for the
+ * languages of the person, found when the card opens.
+ */
+export interface BestModel {
+  best: ModelKind;
 }
 /**
  * A right-click entry of the app's rail button: a call of one of the

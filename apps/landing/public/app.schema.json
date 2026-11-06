@@ -1332,6 +1332,9 @@
         },
         {
           "$ref": "#/definitions/HubFile"
+        },
+        {
+          "$ref": "#/definitions/BestModel"
         }
       ]
     },
@@ -1436,6 +1439,19 @@
         "type",
         "repo",
         "revision"
+      ]
+    },
+    "BestModel": {
+      "description": "The model of a kind that the data of Hugging Face recommends for the\nlanguages of the person, found when the card opens.",
+      "type": "object",
+      "properties": {
+        "best": {
+          "$ref": "#/definitions/ModelKind"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "best"
       ]
     },
     "SurfaceDeclaration": {

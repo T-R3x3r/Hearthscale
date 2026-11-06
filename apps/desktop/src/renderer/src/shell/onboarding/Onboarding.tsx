@@ -15,7 +15,9 @@ import {
   type AccountState,
   type AppRecord,
   type CatalogModel,
+  type DiscoverTask,
   type HubFile,
+  type ModelKind,
   type HubListing,
   type ModelCatalog,
   type OnboardingDownload,
@@ -26,6 +28,8 @@ import {
   ChatIcon,
   CheckGlyph,
   InfoRow,
+  fileToTake,
+  speechPicks,
   LockClosedGlyph,
   Mark,
   MarketGlyph,
@@ -214,6 +218,27 @@ async function readHub(file: HubFile): Promise<HubRead> {
   }
 }
 
+/** The file the data of Hugging Face recommends for the person's first
+ *  language, or else for the first model that hears it. */
+async function bestFile(kind: ModelKind): Promise<HubFile | null> {
+  const language = navigator.language.split('-')[0]!.toLowerCase();
+  const server = await localServer();
+  const rows = await client.models.discover(server, {
+    task: kind as DiscoverTask,
+    sort: 'downloads',
+    language,
+  });
+  const picks = speechPicks(
+    rows.map((row) => ({ key: row.repo, facts: row.speech })),
+    [language],
+    navigator.platform.startsWith('Mac'),
+  );
+  const repo = [...picks].find(([, roles]) => roles.includes('best'))?.[0] ?? rows[0]?.repo;
+  if (!repo) return null;
+  const file = fileToTake((await client.models.repository(server, repo)).candidates);
+  return file ? { kind, repo, file: file.path } : null;
+}
+
 /** The row of a Hugging Face file before its press, as a library row
  *  says it: the name its repository's listing gives the file's model, or
  *  the file's name until that listing reads; then its role and every byte
@@ -317,12 +342,31 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
    *  for every card when the introduction opens. */
   const [hubReads, setHubReads] = useState<Record<number, HubRead>>({});
   const hubAsked = useRef(new Set<number>());
+  /** The file each card that asks for the best model found, by card. */
+  const [bests, setBests] = useState<Record<number, HubFile | null>>({});
   useEffect(() => {
     intro?.cards.forEach((card, at) => {
       const want = card.download;
       if (!want || typeof want === 'string' || hubAsked.current.has(at)) return;
       hubAsked.current.add(at);
-      void readHub(want).then((read) => setHubReads((held) => ({ ...held, [at]: read })));
+      const file =
+        'best' in want
+          ? bestFile(want.best).then(
+              (found) => {
+                setBests((held) => ({ ...held, [at]: found }));
+                return found;
+              },
+              () => {
+                setBests((held) => ({ ...held, [at]: null }));
+                return null;
+              },
+            )
+          : Promise.resolve(want);
+      void file.then(async (found) => {
+        if (!found) return;
+        const read = await readHub(found);
+        setHubReads((held) => ({ ...held, [at]: read }));
+      });
     });
   }, [intro]);
 
@@ -351,7 +395,16 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
   /** The row of a card's download: the library's row of the model, or, for
    *  a Hugging Face file the library does not list yet, the row its
    *  repositories' listings make. */
-  const downloadRow = (at: number, want: OnboardingDownload) => {
+  const downloadRow = (at: number, asked: OnboardingDownload) => {
+    const want = typeof asked === 'object' && 'best' in asked ? bests[at] : asked;
+    if (!want) {
+      return (
+        <InfoRow
+          title={want === null ? 'No model found' : 'Finding a model for your language'}
+          value={null}
+        />
+      );
+    }
     if (typeof want === 'string') {
       const model = library?.models.find((m) => m.id === want) ?? null;
       return model ? (

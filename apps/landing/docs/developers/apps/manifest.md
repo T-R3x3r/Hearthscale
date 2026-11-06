@@ -269,6 +269,13 @@ Server's reason.
 "download": { "kind": "image", "repo": "<owner>/<name>", "file": "<file>.gguf" }
 ```
 
+To offer the speech model that the data of Hugging Face recommends for the user's
+language, name the kind alone. The card finds the model when it opens.
+
+```json title="app.json"
+"download": { "best": "transcription" }
+```
+
 ## Transcript icons {#chat-icons}
 
 Tool and onboarding-row icons accept: `agent`, `alert`, `back`, `brain`,

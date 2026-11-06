@@ -764,6 +764,7 @@ const onboardingCardSchema = z.strictObject({
   download: z
     .union([
       z.string(),
+      z.strictObject({ best: z.string().regex(KIND_WORD_PATTERN, KIND_WORDS) }),
       z.strictObject({
         kind: z.string().regex(KIND_WORD_PATTERN, KIND_WORDS),
         repo: z.string(),

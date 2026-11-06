@@ -342,6 +342,7 @@ export {
   SpeechModelBrowser,
   SpeechModelRow,
   errorGrade,
+  fileToTake,
   languageName,
   orderLanguages,
   secondsFor,
