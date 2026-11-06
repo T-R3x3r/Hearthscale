@@ -103,14 +103,18 @@ test('Providers lists every provider the daemon holds, with its status and model
       p.status === 'ready'
         ? `${STATUS_WORDS.ready}, ${count} model${count === 1 ? '' : 's'}`
         : STATUS_WORDS[p.status];
-    assert.equal((await row.locator('.hs-setting-value').innerText()).trim(), value, p.label);
+    const shown = (await row.locator('.hs-setting-value').innerText()).trim();
+    assert.equal(shown.split('\n')[0], value, p.label);
   }
 });
 
 test('the scripted provider shows its address, its switches and its model', async () => {
   const page = desktop.page;
   const row = page.locator(`[data-row="${scripted.id}"]`);
-  assert.equal((await row.locator('.hs-setting-value').innerText()).trim(), 'Ready, 1 model');
+  const value = row.locator('.hs-setting-value');
+  assert.equal((await value.innerText()).trim().split('\n')[0], 'Ready, 1 model');
+  await visible(page, value.getByRole('button', { name: 'Check again' }), 'the check in its row');
+  await visible(page, value.getByRole('button', { name: 'Remove' }), 'the removal in its row');
   const cloud = page.locator('.hs-settings-content');
   assert.ok(
     (await cloud.locator('.hs-settings-section').allInnerTexts())

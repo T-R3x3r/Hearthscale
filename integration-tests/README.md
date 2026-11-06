@@ -150,6 +150,9 @@ run; fill it again then.
   partner; a second platform plays another computer of the account. The
   account service is the stand-in of `lib/account.ts`, and the Server
   serves its setup page on a free loopback port.
+- `21-download-place` runs the desktop client on the Server, with the same
+  Server as a paired computer's over iroh, so the desktop client's build is
+  needed too. It reads Hugging Face, so it needs the network.
 - `18-server-updates` stands in for the release's `server.json` on
   `127.0.0.1:7284`, the address `HEARTHSCALE_MOCK_UPDATES` names, so that
   port must be free too.
