@@ -23,7 +23,8 @@ const skip = !WINDOWS && 'the fence of this file is the one on Windows';
 
 let daemon: Daemon;
 let model: ScriptedModel;
-const run = (command: string) => runCommand(daemon, model, 'windows', command);
+const run = (command: string, yieldSeconds?: number) =>
+  runCommand(daemon, model, 'windows', command, yieldSeconds);
 
 before(async () => {
   if (!WINDOWS) return;
@@ -95,9 +96,9 @@ test('a command sees no screen and no clipboard', { skip }, async () => {
     'try { [Windows.Forms.Clipboard]::SetText("hs"); "wrote the clipboard" } catch { "no clipboard" }',
   ].join('; ');
   const encoded = Buffer.from(probe, 'utf16le').toString('base64');
-  const lines = (await run(`powershell.exe -STA -NoProfile -EncodedCommand ${encoded} 2>&1`)).split(
-    '\n',
-  );
+  const lines = (
+    await run(`powershell.exe -STA -NoProfile -EncodedCommand ${encoded} 2>&1`, 30)
+  ).split('\n');
   assert.ok(lines.includes('no capture'), lines.join('\n'));
   assert.ok(lines.includes('colours 1'), lines.join('\n'));
   assert.ok(lines.includes('no clipboard'), lines.join('\n'));

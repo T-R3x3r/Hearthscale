@@ -186,8 +186,10 @@ export async function runCommand(
   model: ScriptedModel,
   app: string,
   command: string,
+  yieldSeconds?: number,
 ): Promise<string> {
-  model.queue({ toolCalls: [{ name: 'bash', arguments: { command } }] }, { text: 'Ran it.' });
+  const args = { command, ...(yieldSeconds !== undefined && { yield_s: yieldSeconds }) };
+  model.queue({ toolCalls: [{ name: 'bash', arguments: args }] }, { text: 'Ran it.' });
   const { id } = await daemon.client.sessions.create({ app });
   return toolText(await exchange(daemon, id, 'Run the command.'));
 }
