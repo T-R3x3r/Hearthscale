@@ -465,6 +465,7 @@ and `hs-model-card`. Selected rows use `aria-pressed="true"`.
 Settings grouping: `hs-settings-card` (`SettingsCard`) owns the outer border;
 `hs-settings-group` / `hs-settings-group-title` divide its content.
 `hs-settings-note` and `hs-settings-actions` inset descriptions and buttons;
+`hs-setting-controls` holds several things at the end of a row;
 `hs-settings-card-header` aligns collapsible group labels with row content.
 `--content-width` sets the shared composer/settings column width.
 `hs-settings-management` is the separate, right-aligned management footer.

@@ -15,15 +15,16 @@ import type {
   ModelServer,
   ModelSettingsDocument,
   ModelsAnswer,
+  PairedInstall,
   SpeechFacts,
 } from '@hearthscale/contract';
 import {
   Button,
   InfoRow,
   LanguagePicker,
-  MicrophoneGlyph,
   ModelAvatar,
   ModelPicker,
+  SettingControls,
   SettingsNote,
   SettingsSelect,
   StatusWord,
@@ -36,7 +37,9 @@ import {
   type ModelSuggestion,
 } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
+import { usePlatformEvent } from '../../events.ts';
 import { dictate } from '../dictation.ts';
+import { pairedServers } from '../pairedAsks.ts';
 import { problemWords } from '../words.ts';
 
 const KIND = 'transcription';
@@ -259,6 +262,7 @@ export function SpeechRows({
   sub,
   downloads,
   asked,
+  waiting,
   onPick,
   onDefault,
   onDownload,
@@ -272,6 +276,8 @@ export function SpeechRows({
   sub?: string | undefined;
   downloads: Record<string, number>;
   asked: string[];
+  /** The installs of this app that wait for the person on another computer. */
+  waiting: PairedInstall[];
   onPick: (card: string) => void;
   onDefault?: (() => void) | undefined;
   onDownload: (card: string) => void;
@@ -280,7 +286,7 @@ export function SpeechRows({
   const own = useMemo(ownLanguages, []);
   const [stored, setStored] = useState<string[]>([]);
   const [wanted, setWanted] = useState(false);
-  const [servers, setServers] = useState<ModelServer[]>([]);
+  const [known, setKnown] = useState<ModelServer[]>([]);
   const [found, setFound] = useState<HubRepository[] | null>(null);
   const [spoken, setSpoken] = useState<string[]>([]);
   const [listings, setListings] = useState<Record<string, HubListing>>({});
@@ -297,13 +303,15 @@ export function SpeechRows({
 
   const languages = stored.length > 0 ? stored : own.slice(0, 1);
   const languageKey = languages.join(',');
+  const servers = known.filter((one) => one.status === 'ready');
   const server = servers.find((one) => one.here) ?? servers[0];
   const serverId = server?.id ?? null;
 
-  useEffect(() => {
-    if (!wanted) return;
-    void client.models.servers().then(setServers, () => {});
+  const readServers = useCallback(() => {
+    if (wanted) void client.models.servers().then(setKnown, () => {});
   }, [wanted]);
+  useEffect(readServers, [readServers]);
+  usePlatformEvent(['provider.changed'], readServers);
 
   useEffect(() => {
     if (!wanted || !serverId) return;
@@ -414,6 +422,7 @@ export function SpeechRows({
   };
   const load = useCallback(() => setWanted(true), []);
   const current = entry.current.card;
+  const paired = pairedServers(models.providers);
   const shown: ModelPickerKind = {
     ...entry,
     cards: cards.filter(hears).sort((a, b) => rank(a.id) - rank(b.id)),
@@ -447,12 +456,8 @@ export function SpeechRows({
         title="Speech model"
         {...(sub && { sub })}
         value={
-          <span className="hs-speech-model">
-            {current?.state === 'ready' && (
-              <Button icon={<MicrophoneGlyph size={13} />} onClick={() => setTesting(true)}>
-                Test
-              </Button>
-            )}
+          <SettingControls>
+            {current?.state === 'ready' && <Button onClick={() => setTesting(true)}>Test</Button>}
             <ModelPicker
               kinds={[shown]}
               providers={models.providers}
@@ -466,7 +471,7 @@ export function SpeechRows({
               onDownload={onDownload}
               onExplore={(task) => window.hearthscale.showServer({ explore: task, languages })}
             />
-          </span>
+          </SettingControls>
         }
       />
       {testing && (
@@ -474,6 +479,11 @@ export function SpeechRows({
           <Test app={app.id} onDone={() => setTesting(false)} />
         </div>
       )}
+      {waiting.map((plan) => (
+        <SettingsNote key={plan.card}>
+          Waiting for {paired.get(plan.server) ?? plan.server} to approve {plan.label}.
+        </SettingsNote>
+      ))}
       {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
     </>
   );

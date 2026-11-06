@@ -128,7 +128,7 @@ describe('plans of this computer’s platform', () => {
     assert.deepEqual(errorOf(read), { code: 'plan_unknown', message: `no plan ${plan.digest}` });
   });
 
-  test('a plan submitted on the contract plane waits for this Server’s decision, and a denial stands until the requester discards it', async () => {
+  test('a plan submitted on the contract plane waits for this Server’s decision, and a denied plan stays closed until the requester asks again', async () => {
     const plan = await prepared('control', { catalogue: ABSENT });
     assert.equal(plan.requester, 'loopback');
 
@@ -152,12 +152,6 @@ describe('plans of this computer’s platform', () => {
 
     const denied = await server.post<InstallPlan>(`/local/plans/${plan.digest}/deny`);
     assert.equal(denied.state, 'denied');
-    const asked = await prepare('control', { catalogue: ABSENT });
-    assert.equal(asked.status, 400);
-    assert.deepEqual(errorOf(asked), {
-      code: 'invalid_request',
-      message: 'This install was denied on this Server; discard the plan to ask again',
-    });
     const late = await server.raw('POST', `/local/plans/${plan.digest}/approve`);
     assert.equal(late.status, 400);
     assert.deepEqual(errorOf(late), {
@@ -165,7 +159,6 @@ describe('plans of this computer’s platform', () => {
       message: 'This plan is closed; prepare it again',
     });
 
-    assert.equal((await server.raw('DELETE', `/control/plans/${plan.digest}`)).status, 204);
     const anew = await prepared('control', { catalogue: ABSENT });
     assert.equal(anew.digest, plan.digest);
     assert.equal(anew.state, 'prepared');

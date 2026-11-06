@@ -45,6 +45,7 @@ import {
   ModelPicker,
   PersonGlyph,
   PowerGlyph,
+  SettingControls,
   SettingsActions,
   SettingsCard,
   SettingsHeader,
@@ -252,7 +253,7 @@ export function AppPage({
             >
               Disable
             </Button>
-          ) : app.state === 'disabled' ? (
+          ) : app.state === 'disabled' || app.state === 'found' ? (
             <Button
               variant="primary"
               icon={<PowerGlyph size={13} />}
@@ -330,17 +331,6 @@ export function AppPage({
           />
         )}
         <AppConsentRow app={app} nameOf={nameOf} />
-        {app.state === 'found' && (
-          <SettingsActions>
-            <Button
-              variant="primary"
-              disabled={busy}
-              onClick={() => void act(() => client.apps.enable(app))}
-            >
-              Enable {manifest.name}
-            </Button>
-          </SettingsActions>
-        )}
         {manifest.onboarding && app.state === 'enabled' && (
           <InfoRow
             id="introduction"
@@ -359,16 +349,20 @@ export function AppPage({
               <LevelRow app={{ id, name: manifest.name }} levels={levels} bypass />
             )}
             <GrantGroups app={id} apps={apps} />
-            <SettingsActions>
-              <Button
-                variant="danger"
-                icon={<LockClosedGlyph size={13} />}
-                disabled={busy || grants.length === 0}
-                onClick={() => void act(() => client.apps.revoke(id))}
-              >
-                Revoke every permission of this app
-              </Button>
-            </SettingsActions>
+            <InfoRow
+              id="revoke-permissions"
+              title="Every permission of this app"
+              value={
+                <Button
+                  variant="danger"
+                  icon={<LockClosedGlyph size={13} />}
+                  disabled={busy || grants.length === 0}
+                  onClick={() => void act(() => client.apps.revoke(id))}
+                >
+                  Revoke
+                </Button>
+              }
+            />
           </SettingsCard>
         </>
       )}
@@ -514,7 +508,19 @@ export function AppPage({
             <InfoRow
               title="Stored conversations"
               sub="Kept on this computer only."
-              value={`${plural(sessions.length, 'conversation')} (${sizeWords(bytes)})`}
+              value={
+                <SettingControls>
+                  {`${plural(sessions.length, 'conversation')} (${sizeWords(bytes)})`}
+                  <Button
+                    variant="danger"
+                    icon={<TrashGlyph size={13} />}
+                    disabled={busy || sessions.length === 0}
+                    onClick={() => setDoomed('sessions')}
+                  >
+                    Delete all
+                  </Button>
+                </SettingControls>
+              }
             />
             <InfoRow
               title="Memory"
@@ -525,16 +531,6 @@ export function AppPage({
               }
               value={manifest.agent.roots?.includes('memory') ? 'On the Memory page' : 'None'}
             />
-            <SettingsActions>
-              <Button
-                variant="danger"
-                icon={<TrashGlyph size={13} />}
-                disabled={busy || sessions.length === 0}
-                onClick={() => setDoomed('sessions')}
-              >
-                Delete every conversation of this app
-              </Button>
-            </SettingsActions>
           </SettingsCard>
         </>
       )}
@@ -630,7 +626,7 @@ function ModelSection({
   const pullingRef = useRef(pulling);
   pullingRef.current = pulling;
   const [notice, setNotice] = useState<string | null>(null);
-  const { asked, ask: askServer } = usePairedAsks(models, subscribe, setNotice);
+  const { asked, waiting, ask: askServer } = usePairedAsks(models, subscribe, setNotice);
   useEffect(
     () =>
       subscribe((event) => {
@@ -706,6 +702,7 @@ function ModelSection({
                 sub={choice.card === null ? choice.reason : undefined}
                 downloads={pulling}
                 asked={asked}
+                waiting={waiting.filter((plan) => plan.app === app.id)}
                 onPick={(picked) => pick(kind, picked)}
                 onDefault={models.apps[app.id]?.[kind] ? () => pick(kind, null) : undefined}
                 onDownload={(picked) =>

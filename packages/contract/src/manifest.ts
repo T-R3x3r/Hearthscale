@@ -660,6 +660,9 @@ const settingsItemSchema = z.discriminatedUnion('kind', [
     kind: z.literal('property'),
     property: z.string().min(1),
     when: z.strictObject({ property: z.string().min(1), is: z.unknown() }).exactOptional(),
+    action: z
+      .strictObject({ tool: z.string().regex(HOST_TOOL_PATTERN), title: z.string().min(1) })
+      .exactOptional(),
   }),
   z.strictObject({
     kind: z.literal('tool'),

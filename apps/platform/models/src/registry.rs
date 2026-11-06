@@ -3504,6 +3504,9 @@ impl Registry {
                 if !installs.iter().any(|install| install.card == card) {
                     installs.push(PairedInstall {
                         card,
+                        server: provider.clone(),
+                        label: plan.label,
+                        app: plan.owner.app,
                         state: plan.state,
                         reason: plan.reason,
                     });

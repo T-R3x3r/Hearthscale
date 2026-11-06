@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   InfoRow,
+  SettingControls,
   SettingsButton,
   SettingsCard,
   SettingsSection,
@@ -157,7 +158,7 @@ export function LocalApiPage({
           title="Server logs"
           sub="Recent events from this Server session, including local and remote requests."
           value={
-            <div className="hs-settings-actions">
+            <SettingControls>
               {!remote && (
                 <SettingsButton
                   label="Open logs folder"
@@ -172,7 +173,7 @@ export function LocalApiPage({
                     .catch((e) => setFailure(String(e)))
                 }
               />
-            </div>
+            </SettingControls>
           }
         />
         <div className="hs-settings-textarea">

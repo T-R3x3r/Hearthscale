@@ -4,7 +4,8 @@
  * stands, read at the start and at each `installs.changed` frame: a plan
  * that awaits approval waits, also after a reload; a denied, expired,
  * cancelled or failed one ends the wait with its words; an ask also ends
- * once its card is no longer absent there.
+ * once its card is no longer absent there. A Hugging Face file a Server lists
+ * no card of is asked for all the same, and its plan names it.
  */
 import { useEffect, useRef, useState } from 'react';
 import type {
@@ -25,37 +26,38 @@ export function pairedServers(providers: ProviderSummary[]): Map<string, string>
   );
 }
 
-/** Why a plan ended an ask, in words; none for a card the models do not
- *  list on a paired Server. */
+/** Why a plan ended an ask, in words; none for a Server no longer paired. */
 function endedWords(plan: PairedInstall, models: ModelsAnswer | null): string | null {
-  if (!models) return null;
-  const card = models.cards.find((c) => c.id === plan.card);
-  const server = card && pairedServers(models.providers).get(card.provider);
-  if (!card || !server) return null;
+  const server = models && pairedServers(models.providers).get(plan.server);
+  if (!server) return null;
+  const { label } = plan;
   switch (plan.state) {
     case 'denied':
-      return `${server} did not approve installing ${card.label}.`;
+      return `${server} did not approve installing ${label}.`;
     case 'expired':
-      return `The request to install ${card.label} on ${server} expired.`;
+      return `The request to install ${label} on ${server} expired.`;
     case 'cancelled':
-      return `The install of ${card.label} on ${server} was cancelled.`;
+      return `The install of ${label} on ${server} was cancelled.`;
     case 'failed':
-      return `${card.label} did not install on ${server}${plan.reason ? `: ${plan.reason}` : '.'}`;
+      return `${label} did not install on ${server}${plan.reason ? `: ${plan.reason}` : '.'}`;
     default:
       return null;
   }
 }
 
-/** The cards asked for, and the ask. `onEnded` hears the words of an ask
- *  that a Server's plan ended. */
+/** The cards asked for, the plans that wait for their person, and the ask.
+ *  `onEnded` hears the words of an ask that a Server's plan ended. */
 export function usePairedAsks(
   models: ModelsAnswer | null,
   subscribe: EventFanout,
   onEnded?: (words: string) => void,
 ) {
   const [asked, setAsked] = useState<string[]>([]);
-  const live = useRef({ asked, models, onEnded });
-  live.current = { asked, models, onEnded };
+  const [waiting, setWaiting] = useState<PairedInstall[]>([]);
+  const live = useRef({ models, onEnded });
+  live.current = { models, onEnded };
+  /** The cards seen waiting, whose end this window tells. */
+  const waited = useRef(new Set<string>());
   /** The cards whose ask is on its way to their Server. */
   const sending = useRef(new Set<string>());
   useEffect(() => {
@@ -68,16 +70,18 @@ export function usePairedAsks(
               .filter((a) => ENDED.includes(a.state) && !sending.current.has(a.card))
               .map((a) => a.card),
           );
-          const waiting = installs
-            .filter((a) => a.state === 'awaiting_approval')
-            .map((a) => a.card);
-          const words = installs
-            .filter((a) => ended.has(a.card) && live.current.asked.includes(a.card))
-            .map((a) => endedWords(a, live.current.models));
+          const open = installs.filter((a) => a.state === 'awaiting_approval');
+          const told = installs.filter((a) => ended.has(a.card) && waited.current.has(a.card));
+          for (const { card } of told) waited.current.delete(card);
+          for (const { card } of open) waited.current.add(card);
+          setWaiting(open);
           setAsked((held) => [
-            ...new Set([...held.filter((card) => !ended.has(card)), ...waiting]),
+            ...new Set([...held.filter((card) => !ended.has(card)), ...open.map((a) => a.card)]),
           ]);
-          for (const said of words) if (said) live.current.onEnded?.(said);
+          for (const plan of told) {
+            const said = endedWords(plan, live.current.models);
+            if (said) live.current.onEnded?.(said);
+          }
         })
         .catch(() => {});
     read();
@@ -98,6 +102,7 @@ export function usePairedAsks(
    *  refusal. */
   const ask = (card: string): Promise<void> => {
     sending.current.add(card);
+    waited.current.add(card);
     setAsked((held) => (held.includes(card) ? held : [...held, card]));
     return client.models
       .pull(card)
@@ -107,5 +112,5 @@ export function usePairedAsks(
       })
       .finally(() => sending.current.delete(card));
   };
-  return { asked, ask };
+  return { asked, waiting, ask };
 }

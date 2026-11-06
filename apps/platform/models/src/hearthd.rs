@@ -362,12 +362,21 @@ pub struct Plans {
     pub plans: Vec<Plan>,
 }
 
-/// One plan: the model it installs, where it stands, and why it failed.
+/// One plan: the model it installs and the name the Server shows it under,
+/// who it is for, where it stands, and why it failed.
 #[derive(Deserialize)]
 pub struct Plan {
     pub model: PlanModel,
+    pub label: String,
+    pub owner: PlanOwner,
     pub state: PlanState,
     pub reason: Option<String>,
+}
+
+/// Who a plan is for; a plan of a person's own library names no app.
+#[derive(Deserialize)]
+pub struct PlanOwner {
+    pub app: Option<String>,
 }
 
 #[derive(Deserialize)]

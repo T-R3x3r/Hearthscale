@@ -161,6 +161,7 @@ export {
   SettingsSearch,
   SettingsSelect,
   SettingsDocs,
+  SettingControls,
   ToggleRow,
   InfoRow,
   LinkRow,

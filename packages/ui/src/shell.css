@@ -166,6 +166,18 @@
   align-items: center;
   gap: var(--gap-row);
 }
+/* Presses beside a switch drop under the label when little width is left. */
+.hs-toggle-row:has(> .hs-setting-controls) {
+  flex-wrap: wrap;
+  row-gap: var(--gap-stack);
+}
+.hs-toggle-row:has(> .hs-setting-controls) > .hs-setting-label {
+  min-width: min(calc(var(--space) * 28), 100%);
+}
+.hs-toggle-row > .hs-setting-controls {
+  flex: none;
+  margin-left: auto;
+}
 
 .hs-setting-label {
   flex: 1;
@@ -241,6 +253,14 @@
   color: var(--mut);
   flex: none;
 }
+.hs-setting-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--gap-inline);
+  min-width: 0;
+}
 
 /* A row that opens its own page: the whole row is the press. */
 .hs-link-row {
@@ -270,12 +290,17 @@
 
 .hs-list-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--gap-row);
+  gap: var(--gap-stack) var(--gap-row);
+}
+.hs-list-row > .hs-setting-label {
+  min-width: min(calc(var(--space) * 28), 100%);
 }
 .hs-list-row-actions {
   display: flex;
   align-items: center;
+  margin-left: auto;
   gap: var(--gap-inline);
   flex: none;
 }
@@ -6909,6 +6934,10 @@ html.hs-view-window-page > body {
   padding: 0 0 calc(var(--space) * 3);
 }
 .hs-settings-group-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--gap-row);
   padding: var(--pad-row-y) var(--pad-row-x) var(--gap-inline);
   font-size: var(--fs-sm);
   color: var(--mut);
@@ -6930,6 +6959,7 @@ html.hs-view-window-page > body {
 .hs-settings-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
   gap: var(--gap-stack);
   padding: var(--pad-row-y) var(--pad-row-x);
@@ -9167,11 +9197,6 @@ a.hs-docs-card:hover {
 .hs-settings-number-steps button:disabled {
   opacity: 0.45;
   cursor: default;
-}
-.hs-speech-model {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-inline);
 }
 .hs-speech-facts {
   display: flex;

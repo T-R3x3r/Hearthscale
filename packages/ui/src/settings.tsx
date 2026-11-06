@@ -287,6 +287,7 @@ export function ToggleRow({
   title,
   sub,
   help,
+  actions,
   on,
   onFlip,
 }: {
@@ -296,6 +297,8 @@ export function ToggleRow({
   sub?: string;
   /** An explanation behind a question mark, for the same case. */
   help?: string;
+  /** Presses on what the switch governs, beside it. */
+  actions?: ReactNode;
   on: boolean;
   onFlip?: () => void;
 }) {
@@ -310,6 +313,7 @@ export function ToggleRow({
         </span>
         {sub && <span className="hs-setting-sub">{sub}</span>}
       </span>
+      {actions && <SettingControls>{actions}</SettingControls>}
       <Toggle
         checked={on}
         aria-label={title}
@@ -325,6 +329,13 @@ export function ToggleRow({
 export const SettingsDocs = createContext<(row: string) => (() => void) | undefined>(
   () => undefined,
 );
+
+/** Several things at the end of a row, such as a press beside a picker or a
+ *  status. A press on what a row names sits here, not in a row of its own.
+ *  @category Settings */
+export function SettingControls({ children }: { children: ReactNode }) {
+  return <span className="hs-setting-controls">{children}</span>;
+}
 
 /** A labelled row with a value at its end. @category Settings */
 export function InfoRow({

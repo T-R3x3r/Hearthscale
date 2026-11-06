@@ -742,7 +742,33 @@ fn settings_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
                     &format!("settings group \"{}\"", group.title),
                     tool,
                 )),
-                SettingsItem::Property { property, when } => {
+                SettingsItem::Property {
+                    property,
+                    when,
+                    action,
+                } => {
+                    if let Some(action) = action {
+                        problems.extend(tool_named(
+                            m,
+                            own,
+                            &format!("settings group \"{}\"", group.title),
+                            &action.tool,
+                        ));
+                        if matches!(
+                            settings.schema.properties.get(property),
+                            Some(
+                                SettingDeclaration::Array(_)
+                                    | SettingDeclaration::String(StringSetting {
+                                        multiline: Some(true),
+                                        ..
+                                    })
+                            )
+                        ) {
+                            problems.push(format!(
+                                "the setting \"{property}\" fills its row and takes no \"action\""
+                            ));
+                        }
+                    }
                     if let Some(when) = when.as_ref().filter(|w| !names.contains(&&w.property)) {
                         problems.push(format!(
                             "settings group \"{}\" shows \"{property}\" by \"{}\", which is not a setting",

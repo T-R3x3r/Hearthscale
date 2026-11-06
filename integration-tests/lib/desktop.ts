@@ -86,6 +86,9 @@ export interface LaunchOptions {
    *  request the client and the daemon send there. Without one the port
    *  drops every connection, as another program's would. */
   engine?: RequestListener;
+  /** A real Server answers on its port already, so the client attaches to it
+   *  and nothing holds the port. */
+  serverRunning?: boolean;
 }
 
 export interface Desktop {
@@ -143,7 +146,7 @@ function clientEnv(localAppData: string, dataRoot: string) {
 export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
   assertBuilt(desktopMain, 'pnpm --filter @hearthscale/desktop build');
   if (!existsSync(electronExe)) throw new Error(`the Electron binary is missing: ${electronExe}`);
-  await holdEnginePort(options.engine);
+  if (!options.serverRunning) await holdEnginePort(options.engine);
   const home = options.home ?? (await mkdtemp(join(tmpdir(), 'hs-desk-')));
   const localAppData = join(home, 'local');
   const profileDir = join(home, 'profile');

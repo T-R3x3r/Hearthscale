@@ -518,12 +518,16 @@ pub enum PlanState {
 }
 
 /// A model this computer asked a paired Server to install, as
-/// `GET /models/installs` lists it: its card, where the Server's newest
-/// plan for it stands, and why a failed plan failed.
+/// `GET /models/installs` lists it: its card, which may be listed nowhere yet, that
+/// Server, the name the Server shows the model under, the app it is for, where the
+/// Server's newest plan for it stands, and why a failed plan failed.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct PairedInstall {
     pub card: String,
+    pub server: String,
+    pub label: String,
+    pub app: Option<String>,
     pub state: PlanState,
     pub reason: Option<String>,
 }

@@ -405,9 +405,11 @@ uppercase` and no letter-spacing on labels; headers are in sentence case.
   `<SettingsSection>` (`first` on the first one) and sits in one
   `<SettingsCard>`; rows are `<ToggleRow>`, `<InfoRow>`, `<FactRow>` (a row of
   an information table) and `<HelpTip>`, a line of words is `<SettingsNote>`
-  (`tone="bad"` for a request that failed), a card's presses sit in one
-  `<SettingsActions>` row, actions are `<Button>`, choices are
-  `<SettingsSelect>`, search is `<SettingsSearch>`. The whole column is an
+  (`tone="bad"` for a request that failed), a press on what a row names sits
+  at that row's end (`<SettingControls>`, or `actions` on a `<ToggleRow>`), and
+  only the presses of a form or a list sit in a `<SettingsActions>` row, at its
+  right. Actions are `<Button>`, choices are `<SettingsSelect>`, search is
+  `<SettingsSearch>`. The whole column is an
   `hs-settings-content` element, which shares `--content-width` (778px) with
   the composer.
 - **A dashboard is glass tiles on the colour field.** A page of figures is

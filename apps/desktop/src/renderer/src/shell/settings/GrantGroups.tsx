@@ -366,23 +366,23 @@ export function GrantGroups({
       const offer = offered && onGrantFolder;
       return (
         <div key={key} className="hs-settings-group">
-          <span className="hs-settings-group-title">{caption}</span>
+          <span className="hs-settings-group-title">
+            {caption}
+            {offer && (
+              <Button icon={<PlusGlyph size={13} />} onClick={() => offer(g.id)}>
+                Grant a folder
+              </Button>
+            )}
+          </span>
           {rows.length === 0 && <SettingsNote>No folders or files granted.</SettingsNote>}
           {(all ? rows : rows.slice(0, ROWS_SHOWN)).map((row) => (
             <GrantRow key={grantRowId(row)} grant={row} names={names} />
           ))}
-          {(more || offer) && (
+          {more && (
             <SettingsActions>
-              {more && (
-                <Button variant="ghost" onClick={() => setShowAll((m) => ({ ...m, [key]: true }))}>
-                  Show all ({rows.length})
-                </Button>
-              )}
-              {offer && (
-                <Button icon={<PlusGlyph size={13} />} onClick={() => offer(g.id)}>
-                  Grant a folder
-                </Button>
-              )}
+              <Button variant="ghost" onClick={() => setShowAll((m) => ({ ...m, [key]: true }))}>
+                Show all ({rows.length})
+              </Button>
             </SettingsActions>
           )}
         </div>

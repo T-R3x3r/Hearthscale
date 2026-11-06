@@ -117,7 +117,7 @@ Usage events and reports name a model from the catalogue, from Hugging Face or f
 
 ### See what is sent {#see-what-is-sent}
 
-**See what is sent** under the switch shows the data exactly as it leaves. In **Settings → Privacy** it has a tab for **Hearthscale** and one for **Server**; the Server window's **Privacy** page shows only the Server.
+**See what is sent** beside the switch shows the data exactly as it leaves. In **Settings → Privacy** it has a tab for **Hearthscale** and one for **Server**; the Server window's **Privacy** page shows only the Server.
 
 - **Waiting to be sent** lists the events in the order they will leave.
 - **Sent** lists the last 200 events sent, newest first.

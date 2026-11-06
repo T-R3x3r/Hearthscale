@@ -294,37 +294,35 @@ export function ModelsPage({
         <>
           <SettingsSection>Image understanding</SettingsSection>
           <SettingsCard>
-            <div className="hs-settings-actions">
-              <span className="hs-setting-label">
-                <span className="hs-setting-title">Describe images for text models</span>
-                <span className="hs-setting-sub">
-                  Use a vision model when the selected chat model cannot see images.
-                </span>
-              </span>
-              <SettingsSelect
-                label="Image description model"
-                value={visionModel ?? ''}
-                disabled={pending !== null}
-                options={[
-                  { value: '', label: 'Automatic' },
-                  ...visionModels.map((model) => ({ value: model.id, label: model.label })),
-                  ...(visionModel && !visionModels.some((model) => model.id === visionModel)
-                    ? [
-                        {
-                          value: visionModel,
-                          label: visionRow ? visionRow.label : 'Unavailable model',
-                          disabled: true,
-                        },
-                      ]
-                    : []),
-                ]}
-                onPick={(id) =>
-                  void run('vision-model', () =>
-                    patch('/local/settings', { visionModel: id || null }),
-                  )
-                }
-              />
-            </div>
+            <InfoRow
+              title="Describe images for text models"
+              sub="Use a vision model when the selected chat model cannot see images."
+              value={
+                <SettingsSelect
+                  label="Image description model"
+                  value={visionModel ?? ''}
+                  disabled={pending !== null}
+                  options={[
+                    { value: '', label: 'Automatic' },
+                    ...visionModels.map((model) => ({ value: model.id, label: model.label })),
+                    ...(visionModel && !visionModels.some((model) => model.id === visionModel)
+                      ? [
+                          {
+                            value: visionModel,
+                            label: visionRow ? visionRow.label : 'Unavailable model',
+                            disabled: true,
+                          },
+                        ]
+                      : []),
+                  ]}
+                  onPick={(id) =>
+                    void run('vision-model', () =>
+                      patch('/local/settings', { visionModel: id || null }),
+                    )
+                  }
+                />
+              }
+            />
             {refusal?.id === 'vision-model' && (
               <p className="hs-settings-note hs-model-error" role="alert">
                 {refusal.message}

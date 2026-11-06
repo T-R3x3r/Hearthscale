@@ -9,11 +9,12 @@
  * asks the app's tool for them each time the pointer or the focus reaches it,
  * so a device just connected is there.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import type { AppRecord, SettingValue, SettingValues } from '@hearthscale/contract';
 import {
   InfoRow,
   ListSettingRow,
+  SettingControls,
   SettingsActions,
   SettingsButton,
   SettingsCard,
@@ -82,6 +83,11 @@ export function AppSettings({ app, declared }: { app: AppRecord; declared: Decla
                     name={item.property}
                     schema={properties[item.property]!}
                     value={values[item.property]!}
+                    action={
+                      item.action && (
+                        <ToolButton app={id} tool={item.action.tool} title={item.action.title} />
+                      )
+                    }
                     onSet={(value) => set(item.property, value)}
                   />
                 )
@@ -158,18 +164,21 @@ function AskedSelect({
 }
 
 /** One setting's row, by its type: a switch, a picker of the values it
- *  allows or its app lists, or a field. */
+ *  allows or its app lists, or a field, with the button its layout names
+ *  beside it. */
 function Setting({
   app,
   name,
   schema,
   value,
+  action,
   onSet,
 }: {
   app: string;
   name: string;
   schema: Schema;
   value: SettingValue;
+  action: ReactNode;
   onSet: (value: SettingValue) => Promise<boolean>;
 }) {
   const help = schema.description ? { help: schema.description } : {};
@@ -179,6 +188,7 @@ function Setting({
         id={name}
         title={schema.title}
         {...help}
+        actions={action}
         on={value === true}
         onFlip={() => void onSet(value !== true)}
       />
@@ -219,7 +229,23 @@ function Setting({
     ) : (
       <Field schema={schema} value={value} onSet={onSet} />
     );
-  return <InfoRow id={name} title={schema.title} {...help} value={control} />;
+  return (
+    <InfoRow
+      id={name}
+      title={schema.title}
+      {...help}
+      value={
+        action ? (
+          <SettingControls>
+            {action}
+            {control}
+          </SettingControls>
+        ) : (
+          control
+        )
+      }
+    />
+  );
 }
 
 /** A field of several lines that saves what it holds when it loses the focus. */
@@ -315,7 +341,12 @@ function ToolButton({ app, tool, title }: { app: string; tool: string; title: st
   const { modals, workspace } = useShell();
   const [answer, setAnswer] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
-  const { hover, tip } = useFloatingTips('bottom')('answer', answer);
+  const place = useRef<HTMLSpanElement>(null);
+  const { hover, tip, show } = useFloatingTips('bottom')('answer', answer);
+  const tell = (words: string) => {
+    setAnswer(words);
+    if (place.current?.matches(':hover')) show(place.current);
+  };
   const run = () => {
     setBusy(true);
     client.apps
@@ -337,16 +368,16 @@ function ToolButton({ app, tool, title }: { app: string; tool: string; title: st
             });
             return;
           }
-          setAnswer(
+          tell(
             result.content.flatMap((part) => (part.kind === 'text' ? [part.text] : [])).join('\n'),
           );
         },
-        (e) => setAnswer(problemWords(e)),
+        (e) => tell(problemWords(e)),
       )
       .finally(() => setBusy(false));
   };
   return (
-    <span {...hover}>
+    <span ref={place} {...hover}>
       <SettingsButton label={title} disabled={busy} onClick={run} />
       {tip}
     </span>

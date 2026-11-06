@@ -20,7 +20,7 @@ settings and adds your search results to the composer's `@` list.
   },
   "layout": [
     { "title": "Search", "items": [{ "kind": "property", "property": "units" }, { "kind": "property", "property": "limit" }] },
-    { "title": "Display", "items": [{ "kind": "property", "property": "previews" }, { "kind": "tool", "tool": "reset", "title": "Reset the index" }] }
+    { "title": "Display", "items": [{ "kind": "property", "property": "previews", "action": { "tool": "reset", "title": "Reset" } }] }
   ]
 }
 ```
@@ -105,9 +105,23 @@ The setting keeps its value while its row is hidden.
 
 ### Add a button that runs a tool
 
-A group's `tool` item calls the named tool with `{}`. It must be callable by
-views; `visibility: ["app"]` is usual. A result view opens over Settings;
-otherwise the tooltip shows text or an error.
+Add `action` to a setting's layout item to place a button beside its control:
+
+```json title="app.json"
+{ "kind": "property", "property": "microphone", "action": { "tool": "test_microphone", "title": "Test" } }
+```
+
+Use this for a button that acts on what the row names. A list or a field of
+several lines fills its row and takes no `action`. For a button that belongs to
+no setting, use an item of its own:
+
+```json title="app.json"
+{ "kind": "tool", "tool": "reset", "title": "Reset the index" }
+```
+
+Either calls the named tool with `{}`. The tool must be callable by views;
+`visibility: ["app"]` is usual. A result view opens over Settings; otherwise the
+tooltip shows text or an error.
 
 Buttons follow [quick-action permissions](/docs/developers/apps/surfaces#quick-actions).
 

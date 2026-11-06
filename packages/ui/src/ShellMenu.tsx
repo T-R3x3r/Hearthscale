@@ -451,11 +451,13 @@ interface TipMore {
   chip?: string | undefined;
 }
 
-/** Spread `hover` on the mark and render `tip` inside it. @category Overlays */
+/** Spread `hover` on the mark and render `tip` inside it. `show` opens the tip
+ *  with no pointer move, for words that arrive after a press. @category Overlays */
 export function useFloatingTips(placement?: TipPlacement) {
   const [shown, setShown] = useState<{ key: string; anchor: HTMLElement } | null>(null);
   const [hide] = useState(() => () => setShown(null));
   return (key: string, text: string | undefined, more?: TipMore) => ({
+    show: (anchor: HTMLElement) => setShown({ key, anchor }),
     hover: {
       onMouseEnter: (e: ReactMouseEvent<HTMLElement>) => setShown({ key, anchor: e.currentTarget }),
       onFocus: (e: FocusEvent<HTMLElement>) => {

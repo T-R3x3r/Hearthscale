@@ -1519,10 +1519,11 @@ export type SettingDeclaration =
  */
 export type StringType = 'string';
 /**
- * One row of a settings group: a setting by its name, or a button that
- * calls one of the app's tools with `{}`. A tool whose result names a view
- * opens that view in a modal over the settings; any other shows its text
- * in a tooltip of the button.
+ * One row of a settings group: a setting by its name, with a button at the
+ * end of its row where it names one, or a button alone. A button calls one of
+ * the app's tools with `{}`. A tool whose result names a view opens that view
+ * in a modal over the settings; any other shows its text in a tooltip of the
+ * button.
  */
 export type SettingsItem =
   | {
@@ -1531,6 +1532,11 @@ export type SettingsItem =
        * The row shows only while another setting holds a value.
        */
       when?: SettingsWhen;
+      /**
+       * A button beside the setting's control. A list or a field of several
+       * lines fills its row and takes none.
+       */
+      action?: SettingsAction;
       kind: 'property';
     }
   | {
@@ -3212,6 +3218,13 @@ export interface SettingsWhen {
   property: string;
   is: unknown;
 }
+/**
+ * A button beside a setting's control.
+ */
+export interface SettingsAction {
+  tool: string;
+  title: string;
+}
 export interface Mentions {
   tool: string;
 }
@@ -3565,11 +3578,15 @@ export interface AppEffective {
 }
 /**
  * A model this computer asked a paired Server to install, as
- * `GET /models/installs` lists it: its card, where the Server's newest
- * plan for it stands, and why a failed plan failed.
+ * `GET /models/installs` lists it: its card, which may be listed nowhere yet, that
+ * Server, the name the Server shows the model under, the app it is for, where the
+ * Server's newest plan for it stands, and why a failed plan failed.
  */
 export interface PairedInstall {
   card: string;
+  server: string;
+  label: string;
+  app?: string;
   /**
    * Where an installation plan of a Server stands: the inference contract's
    * `PlanState`.

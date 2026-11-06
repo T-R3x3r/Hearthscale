@@ -12,7 +12,7 @@ import {
   LaptopGlyph,
   ListRow,
   PersonGlyph,
-  SettingsActions,
+  SettingControls,
   SettingsCard,
   SettingsNote,
   SettingsSection,
@@ -170,39 +170,41 @@ export function AccountView({ front }: { front: boolean }) {
           {state && (
             <SettingsCard>
               {linked ? (
-                <>
-                  <InfoRow
-                    title={
-                      typeof directory === 'object' && directory
-                        ? directory.account.name
-                        : 'Your account'
-                    }
-                    value={<StatusWord tone="ok">Signed in</StatusWord>}
-                  />
-                  <SettingsActions>
-                    <Button onClick={() => open(`${state.origin}/account`)}>
-                      Manage your account
-                    </Button>
-                    <Button disabled={busy} onClick={() => setLeaving(true)}>
-                      Sign out
-                    </Button>
-                  </SettingsActions>
-                </>
+                <InfoRow
+                  title={
+                    typeof directory === 'object' && directory
+                      ? directory.account.name
+                      : 'Your account'
+                  }
+                  value={
+                    <SettingControls>
+                      <StatusWord tone="ok">Signed in</StatusWord>
+                      <Button onClick={() => open(`${state.origin}/account`)}>
+                        Manage your account
+                      </Button>
+                      <Button disabled={busy} onClick={() => setLeaving(true)}>
+                        Sign out
+                      </Button>
+                    </SettingControls>
+                  }
+                />
               ) : linking ? (
-                <>
-                  <SettingsNote>Waiting for the approval in your browser…</SettingsNote>
-                  <SettingsActions>
-                    <Button icon={<PersonGlyph size={13} />} onClick={() => open(linking)}>
-                      Open the approval page
-                    </Button>
-                    <Button
-                      disabled={busy}
-                      onClick={() => void act(() => client.account.cancelLink())}
-                    >
-                      Cancel
-                    </Button>
-                  </SettingsActions>
-                </>
+                <InfoRow
+                  title="Waiting for the approval in your browser…"
+                  value={
+                    <SettingControls>
+                      <Button icon={<PersonGlyph size={13} />} onClick={() => open(linking)}>
+                        Open the approval page
+                      </Button>
+                      <Button
+                        disabled={busy}
+                        onClick={() => void act(() => client.account.cancelLink())}
+                      >
+                        Cancel
+                      </Button>
+                    </SettingControls>
+                  }
+                />
               ) : (
                 <InfoRow
                   title="Sign in or create an account"

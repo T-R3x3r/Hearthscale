@@ -9,7 +9,6 @@ import { CodeBlock } from './CodeBlock.js';
 import { Modal } from './Modal.js';
 import {
   FactRow,
-  SettingsActions,
   SettingsButton,
   SettingsCard,
   SettingsNote,
@@ -274,12 +273,10 @@ export function UsageData({
           id="share-reports"
           title="Share usage data"
           help={help}
+          actions={<SettingsButton label="See what is sent" onClick={() => setOpen(true)} />}
           on={sharing ?? false}
           {...(sharing !== null && { onFlip: () => onShare(!sharing) })}
         />
-        <SettingsActions>
-          <SettingsButton label="See what is sent" onClick={() => setOpen(true)} />
-        </SettingsActions>
       </SettingsCard>
       {failure && <SettingsNote tone="bad">{failure}</SettingsNote>}
       {open && (

@@ -103,8 +103,8 @@ authority your system trusts signed the server's certificate, the card shows
 the certificate's fingerprint: choose **Allow** only if the server shows the
 same one. The server then stays under **Websites** until you revoke it.
 
-An app's settings shows the same grants and **Revoke every permission of this
-app**. Revoking makes the app ask again when it needs access.
+An app's settings shows the same grants, and **Revoke** takes away every
+permission of that app. Revoking makes the app ask again when it needs access.
 
 ### Sign-ins {#sign-ins}
 

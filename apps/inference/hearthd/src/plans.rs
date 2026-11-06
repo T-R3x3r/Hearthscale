@@ -494,17 +494,11 @@ pub fn prepare(
     let target = state.endpoint_id.to_string();
     let digest = digest(&owner, &target, &runtime, &model);
     if let Some(existing) = state.plans.lock().unwrap().get(&digest) {
-        match existing.state {
-            PlanState::AwaitingApproval | PlanState::Installing | PlanState::Ready => {
-                return Ok(existing.clone());
-            }
-            PlanState::Denied => {
-                return Err(fail(
-                    "invalid_request",
-                    "This install was denied on this Server; discard the plan to ask again",
-                ));
-            }
-            _ => {}
+        if matches!(
+            existing.state,
+            PlanState::AwaitingApproval | PlanState::Installing | PlanState::Ready
+        ) {
+            return Ok(existing.clone());
         }
     }
     let model_total: u64 = model.files.iter().map(|f| f.size_bytes).sum();

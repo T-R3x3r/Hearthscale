@@ -765,10 +765,11 @@ pub enum SettingDeclaration {
     Array(ListSetting),
 }
 
-/// One row of a settings group: a setting by its name, or a button that
-/// calls one of the app's tools with `{}`. A tool whose result names a view
-/// opens that view in a modal over the settings; any other shows its text
-/// in a tooltip of the button.
+/// One row of a settings group: a setting by its name, with a button at the
+/// end of its row where it names one, or a button alone. A button calls one of
+/// the app's tools with `{}`. A tool whose result names a view opens that view
+/// in a modal over the settings; any other shows its text in a tooltip of the
+/// button.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "lowercase", deny_unknown_fields)]
 pub enum SettingsItem {
@@ -778,6 +779,10 @@ pub enum SettingsItem {
         /// The row shows only while another setting holds a value.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         when: Option<SettingsWhen>,
+        /// A button beside the setting's control. A list or a field of several
+        /// lines fills its row and takes none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        action: Option<SettingsAction>,
     },
     Tool {
         #[schemars(regex(pattern = HOST_TOOL))]
@@ -785,6 +790,16 @@ pub enum SettingsItem {
         #[schemars(length(min = 1))]
         title: String,
     },
+}
+
+/// A button beside a setting's control.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsAction {
+    #[schemars(regex(pattern = HOST_TOOL))]
+    pub tool: String,
+    #[schemars(length(min = 1))]
+    pub title: String,
 }
 
 /// A setting and the value that shows a row.

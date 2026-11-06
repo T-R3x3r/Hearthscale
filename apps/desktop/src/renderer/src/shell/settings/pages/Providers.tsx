@@ -19,6 +19,7 @@ import {
   ListRow,
   ModelAvatar,
   ProviderMark,
+  SettingControls,
   SettingsActions,
   SettingsCard,
   SettingsNote,
@@ -526,16 +527,22 @@ export function ProvidersPage() {
           id="device"
           title={device ? marked(device, 'This device') : 'This device'}
           help="The models this computer runs itself, and what a turn uses when an app asks for a kind of model instead of naming one. Their settings are in the Server's own window."
-          value={stopped ? 'Server stopped' : device ? value(device, cards) : 'Not reachable'}
+          value={
+            stopped ? (
+              <SettingControls>
+                Server stopped
+                <Button onClick={() => void window.hearthscale.serverRetry()}>
+                  {exit ? 'Retry' : 'Start'}
+                </Button>
+              </SettingControls>
+            ) : device ? (
+              value(device, cards)
+            ) : (
+              'Not reachable'
+            )
+          }
           {...(deviceSub && { sub: deviceSub })}
         />
-        {stopped && (
-          <SettingsActions>
-            <Button onClick={() => void window.hearthscale.serverRetry()}>
-              {exit ? 'Retry' : 'Start'}
-            </Button>
-          </SettingsActions>
-        )}
         {library
           .filter((row) => row.state !== 'absent' && !isAuxiliaryRole(row.role))
           .map((row) => (
@@ -649,7 +656,30 @@ export function ProvidersPage() {
                   <InfoRow
                     id={p.id}
                     title={marked(p)}
-                    value={computerValue(p, cards)}
+                    value={
+                      <SettingControls>
+                        {computerValue(p, cards)}
+                        {p.status === 'unauthenticated' && (
+                          <Button
+                            {...ask.hover}
+                            onClick={() => act(() => client.providers.ask(p.id))}
+                          >
+                            Ask again
+                            {ask.tip}
+                          </Button>
+                        )}
+                        {checkButton(p)}
+                        {!p.account && (
+                          <Button
+                            variant="danger"
+                            icon={<TrashGlyph size={13} />}
+                            onClick={() => act(() => client.providers.remove(p.id))}
+                          >
+                            Detach
+                          </Button>
+                        )}
+                      </SettingControls>
+                    }
                     {...(p.message && { help: p.message })}
                   />
                   {p.status === 'ready' &&
@@ -683,24 +713,6 @@ export function ProvidersPage() {
                           />
                         );
                       })}
-                  <SettingsActions>
-                    {p.status === 'unauthenticated' && (
-                      <Button {...ask.hover} onClick={() => act(() => client.providers.ask(p.id))}>
-                        Ask again
-                        {ask.tip}
-                      </Button>
-                    )}
-                    {checkButton(p)}
-                    {!p.account && (
-                      <Button
-                        variant="danger"
-                        icon={<TrashGlyph size={13} />}
-                        onClick={() => act(() => client.providers.remove(p.id))}
-                      >
-                        Detach
-                      </Button>
-                    )}
-                  </SettingsActions>
                 </div>
               );
             })}
@@ -721,7 +733,12 @@ export function ProvidersPage() {
                 <InfoRow
                   id={p.id}
                   title={marked(p)}
-                  value={value(p, cards)}
+                  value={
+                    <SettingControls>
+                      {value(p, cards)}
+                      {checkButton(p)}
+                    </SettingControls>
+                  }
                   // A stopped runtime's sentence is Hearthscale's own; any
                   // other message is the runtime's words.
                   {...(p.message && {
@@ -750,7 +767,6 @@ export function ProvidersPage() {
                 />
                 {keyRow(p)}
                 {windowRow(p)}
-                <SettingsActions>{checkButton(p)}</SettingsActions>
               </div>
             ))}
             {cloud.length === 0 && addProvider}
@@ -767,7 +783,19 @@ export function ProvidersPage() {
                 <InfoRow
                   id={p.id}
                   title={marked(p)}
-                  value={value(p, cards)}
+                  value={
+                    <SettingControls>
+                      {value(p, cards)}
+                      {checkButton(p)}
+                      <Button
+                        variant="danger"
+                        icon={<TrashGlyph size={13} />}
+                        onClick={() => act(() => client.providers.remove(p.id))}
+                      >
+                        Remove
+                      </Button>
+                    </SettingControls>
+                  }
                   {...(p.message && { sub: quoted(p.message) })}
                 />
                 <FieldRow
@@ -791,16 +819,6 @@ export function ProvidersPage() {
                   on={p.vision ?? false}
                   onFlip={() => takes(p.id, { vision: !p.vision })}
                 />
-                <SettingsActions>
-                  {checkButton(p)}
-                  <Button
-                    variant="danger"
-                    icon={<TrashGlyph size={13} />}
-                    onClick={() => act(() => client.providers.remove(p.id))}
-                  >
-                    Remove
-                  </Button>
-                </SettingsActions>
               </div>
             ))}
             {addProvider}

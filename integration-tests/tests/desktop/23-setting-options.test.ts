@@ -5,7 +5,9 @@
  * is there, and a saved value the list no longer holds stays in view. A picked
  * value reaches the backend. The list here is the backend's own, which a test
  * changes, so no device is needed. A manifest that names no such tool, or both
- * ways of listing values, is refused.
+ * ways of listing values, is refused. A setting's layout may name a button, which
+ * sits beside its control in its row and runs a tool; a list or a field of several
+ * lines fills its row and is refused one.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -34,6 +36,8 @@ module.exports = {
     },
     picked: async () => ({ device: (await ctx.settings.get()).device }),
     held: async () => await ctx.settings.get(),
+    try_device: () => 'The device answered.',
+    try_loud: () => 'The switch answered.',
   },
 };
 `;
@@ -67,6 +71,7 @@ const manifest = {
           default: [],
         },
         tone: { type: 'string', title: 'Tone', enum: ['Plain', 'Own'], default: 'Plain' },
+        loud: { type: 'boolean', title: 'Loud', default: false },
         own: {
           type: 'string',
           title: 'Own tone',
@@ -80,7 +85,12 @@ const manifest = {
       {
         title: 'Choices',
         items: [
-          { kind: 'property', property: 'device' },
+          {
+            kind: 'property',
+            property: 'device',
+            action: { tool: 'try_device', title: 'Try it' },
+          },
+          { kind: 'property', property: 'loud', action: { tool: 'try_loud', title: 'Try this' } },
           { kind: 'property', property: 'names' },
           { kind: 'property', property: 'tone' },
           { kind: 'property', property: 'own', when: { property: 'tone', is: 'Own' } },
@@ -90,6 +100,8 @@ const manifest = {
   },
   tools: [
     { ...tool('devices'), visibility: ['app'] },
+    { ...tool('try_device'), visibility: ['app'] },
+    { ...tool('try_loud'), visibility: ['app'] },
     { ...tool('change'), input: { type: 'object', additionalProperties: true } },
     tool('picked'),
     tool('held'),
@@ -219,6 +231,70 @@ test('a row shows by another setting, and a field of several lines saves when it
   await page.getByRole('menuitemcheckbox', { name: 'Plain' }).click();
   await until(page, 'the row to go', async () => ((await own.count()) === 0 ? true : null));
   assert.equal((await call('held')).own, 'First line\nSecond line', 'it keeps its value');
+});
+
+test('a button a setting names sits in its row beside the control and runs its tool', async () => {
+  const page = desktop.page;
+  for (const [row, title, words] of [
+    ['device', 'Try it', 'The device answered.'],
+    ['loud', 'Try this', 'The switch answered.'],
+  ] as const) {
+    const button = page.locator(`[data-row="${row}"]`).getByRole('button', { name: title });
+    await visible(page, button, `the button in the row of ${row}`);
+    await button.click();
+    const tip = page.locator('.hs-floating-tip');
+    await until(page, `the answer of ${title} in its tip`, async () =>
+      (await tip.count()) > 0 && (await tip.innerText()).includes(words) ? true : null,
+    );
+  }
+  assert.equal(
+    await page.locator('.hs-settings-actions', { hasText: 'Try' }).count(),
+    0,
+    'no row holds a button alone',
+  );
+});
+
+test('a button on a setting that fills its row, or that names no tool, is refused', async () => {
+  const refusal = async (id: string, property: string, tool: string) => {
+    const { settings } = manifest;
+    const dir = await writeApp(
+      daemon,
+      {
+        ...manifest,
+        id,
+        settings: {
+          ...settings,
+          layout: [
+            {
+              title: 'Choices',
+              items: Object.keys(settings.schema.properties).map((name) => ({
+                kind: 'property',
+                property: name,
+                ...(name === property && { action: { tool, title: 'Try' } }),
+              })),
+            },
+          ],
+        },
+      },
+      { 'backend.js': BACKEND },
+    );
+    return daemon.client.apps.dev(dir).then(
+      () => 'linked',
+      (e: Error) => e.message,
+    );
+  };
+  assert.match(
+    await refusal('lister-list', 'names', 'try_device'),
+    /the setting "names" fills its row and takes no "action"/,
+  );
+  assert.match(
+    await refusal('lister-lines', 'own', 'try_device'),
+    /the setting "own" fills its row and takes no "action"/,
+  );
+  assert.match(
+    await refusal('lister-none', 'tone', 'nope'),
+    /settings group "Choices" names "nope", which is not declared/,
+  );
 });
 
 test('a manifest that names no such tool, or both ways of listing values, is refused', async () => {

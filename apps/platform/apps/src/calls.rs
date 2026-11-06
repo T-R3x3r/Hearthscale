@@ -187,6 +187,10 @@ impl AppCalls {
                     contract::app::SettingsItem::Tool { tool: t, title } if t == tool => {
                         Some(title.clone())
                     }
+                    contract::app::SettingsItem::Property {
+                        action: Some(action),
+                        ..
+                    } if action.tool == tool => Some(action.title.clone()),
                     _ => None,
                 });
             button.or_else(|| {

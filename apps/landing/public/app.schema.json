@@ -1964,7 +1964,7 @@
       ]
     },
     "SettingsItem": {
-      "description": "One row of a settings group: a setting by its name, or a button that\ncalls one of the app's tools with `{}`. A tool whose result names a view\nopens that view in a modal over the settings; any other shows its text\nin a tooltip of the button.",
+      "description": "One row of a settings group: a setting by its name, with a button at the\nend of its row where it names one, or a button alone. A button calls one of\nthe app's tools with `{}`. A tool whose result names a view opens that view\nin a modal over the settings; any other shows its text in a tooltip of the\nbutton.",
       "oneOf": [
         {
           "type": "object",
@@ -1978,6 +1978,14 @@
               "allOf": [
                 {
                   "$ref": "#/definitions/SettingsWhen"
+                }
+              ]
+            },
+            "action": {
+              "description": "A button beside the setting's control. A list or a field of several\nlines fills its row and takes none.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/SettingsAction"
                 }
               ]
             },
@@ -2031,6 +2039,25 @@
       "required": [
         "property",
         "is"
+      ]
+    },
+    "SettingsAction": {
+      "description": "A button beside a setting's control.",
+      "type": "object",
+      "properties": {
+        "tool": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_.-]{1,128}$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "tool",
+        "title"
       ]
     },
     "Mentions": {
