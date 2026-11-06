@@ -24,7 +24,10 @@ import {
   SettingsSection,
   SettingsSelect,
   SettingsCard,
+  SpeechFactsLine,
   Modal,
+  languageName,
+  orderLanguages,
   sizeWords,
 } from '@hearthscale/ui';
 import type {
@@ -97,10 +100,13 @@ function HubRow({
   f,
   selected,
   onPick,
+  languages,
 }: {
   f: HubRepository;
   selected: boolean;
   onPick: () => void;
+  /** The languages a speech model's facts are told for. */
+  languages: string[];
 }) {
   const facts = [
     f.author,
@@ -114,7 +120,16 @@ function HubRow({
       tile={<ModelAvatar identity={f.identity} size={40} />}
       name={nameOf(f.repo)}
       status={<ModelCapabilities capabilities={f} />}
-      facts={facts}
+      facts={
+        f.speech ? (
+          <>
+            {facts}
+            <SpeechFactsLine facts={f.speech} languages={languages} />
+          </>
+        ) : (
+          facts
+        )
+      }
     />
   );
 }
@@ -447,6 +462,8 @@ export function ExplorePage({
 }) {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<HubSort>('trending');
+  const [spoken, setSpoken] = useState('');
+  const [spokenKnown, setSpokenKnown] = useState<string[]>([]);
   const [found, setFound] = useState<HubRepository[]>([]);
   const [searching, setSearching] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
@@ -502,12 +519,16 @@ export function ExplorePage({
           return;
         }
         setSearching(true);
+        const language = task === 'transcription' && spoken ? `&language=${spoken}` : '';
         get<HubRepository[]>(
-          `/local/discover?q=${encodeURIComponent(text)}&sort=${sort}&task=${task}`,
+          `/local/discover?q=${encodeURIComponent(text)}&sort=${sort}&task=${task}${language}`,
         )
           .then((rows) => {
             if (!live) return;
             setFound(rows);
+            setSpokenKnown((known) => [
+              ...new Set([...known, ...rows.flatMap((row) => row.speech?.languages ?? [])]),
+            ]);
             setPick((current) =>
               rows.some((row) => row.repo === current) ? current : (rows[0]?.repo ?? null),
             );
@@ -529,7 +550,7 @@ export function ExplorePage({
       live = false;
       clearTimeout(timer);
     };
-  }, [query, sort, task]);
+  }, [query, sort, task, spoken]);
 
   return (
     <>
@@ -577,6 +598,21 @@ export function ExplorePage({
                 ]}
                 onPick={setTask}
               />
+              {task === 'transcription' && (
+                <SettingsSelect
+                  label="Language"
+                  value={spoken}
+                  options={[
+                    { value: '', label: 'All languages' },
+                    ...orderLanguages(
+                      spokenKnown,
+                      navigator.languages.map((one) => one.toLowerCase().split('-')[0]!),
+                    ).map((code) => ({ value: code, label: languageName(code) })),
+                  ]}
+                  menuHeight={320}
+                  onPick={setSpoken}
+                />
+              )}
               {task !== 'speech-packs' && (
                 <SettingsSelect
                   label="Sort models"
@@ -636,6 +672,7 @@ export function ExplorePage({
                 f={f}
                 selected={pick === f.repo}
                 onPick={() => setPick(f.repo)}
+                languages={task === 'transcription' && spoken ? [spoken] : []}
               />
             ))}
             {windowHost().remote === null && (

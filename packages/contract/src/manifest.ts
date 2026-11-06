@@ -1178,8 +1178,12 @@ function triggerChecks(m: Manifest): string[] {
     const place = `trigger "${trigger.name}"`;
     switch (trigger.kind) {
       case 'hotkey': {
-        if (trigger.keys === 'Escape' && trigger.armed !== false) {
-          problems.push(`${place} names Escape alone, which only a hotkey with "armed": false holds`);
+        if (trigger.keys === 'Escape') {
+          if (trigger.armed !== false) {
+            problems.push(
+              `${place} names Escape alone, which only a hotkey with "armed": false holds`,
+            );
+          }
           break;
         }
         const why = trigger.keys === undefined ? null : hotkeyProblem(trigger.keys);

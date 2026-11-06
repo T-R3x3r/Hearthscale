@@ -99,6 +99,24 @@ meant that combination, so drop what `pressed` started. Any other hotkey fires
 only `pressed`, and on a key alone, when the key comes up with no other key
 pressed.
 
+#### Hold a key only while you need it {#armed}
+
+With `"armed": false`, a hotkey holds its keys only while your backend arms it.
+At every other moment the keys reach the program in front. Such a hotkey may name
+`Escape` alone, to cancel what runs:
+
+```json title="app.json"
+{ "name": "cancel", "kind": "hotkey", "keys": "Escape", "armed": false }
+```
+
+```javascript
+await ctx.triggers.hotkeys.arm('cancel', true);
+ctx.triggers.on('cancel', () => stopWhatRuns());
+await ctx.triggers.hotkeys.arm('cancel', false);
+```
+
+The keys go free when your backend stops.
+
 #### Show the keys of a hotkey {#hotkey-keys}
 
 The user can change a hotkey's keys at any time, so read them before you

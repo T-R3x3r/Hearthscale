@@ -1,14 +1,40 @@
 import type { ReactNode } from 'react';
 import type { ModelIdentity, SpeechFacts } from '@hearthscale/contract';
 import { Chip } from './Chip.js';
+import { sizeWords } from './chat/tool-words.js';
 import { ModelAvatar } from './ModelAvatar.js';
 import { CheckGlyph, MicrophoneGlyph, SearchGlyph, TranslateGlyph } from './shell-icons.js';
 import { useFloatingTips } from './ShellMenu.js';
 
 /** The languages most people speak, in that order, after the person's own. */
 const COMMON_LANGUAGES = [
-  'en', 'zh', 'hi', 'es', 'fr', 'bn', 'pt', 'id', 'ur', 'ru', 'de', 'ja', 'mr', 'vi', 'te', 'sw',
-  'ha', 'tr', 'tl', 'ta', 'ko', 'am', 'th', 'it', 'gu', 'kn', 'yo',
+  'en',
+  'zh',
+  'hi',
+  'es',
+  'fr',
+  'bn',
+  'pt',
+  'id',
+  'ur',
+  'ru',
+  'de',
+  'ja',
+  'mr',
+  'vi',
+  'te',
+  'sw',
+  'ha',
+  'tr',
+  'tl',
+  'ta',
+  'ko',
+  'am',
+  'th',
+  'it',
+  'gu',
+  'kn',
+  'yo',
 ];
 
 /** The length of the recording speeds are told for, in seconds. */
@@ -129,13 +155,6 @@ export function speechPicks(
   return picks;
 }
 
-/** The size of a model's files in the words a list shows. */
-function sizeWords(bytes: number): string {
-  return bytes >= 1024 ** 3
-    ? `${(bytes / 1024 ** 3).toFixed(1)} GB`
-    : `${Math.round(bytes / 1024 ** 2)} MB`;
-}
-
 /** What a speech model's data states, on one line: its grade and its errors in
  *  each chosen language, its speed, its languages and its size. @category Settings */
 export function SpeechFactsLine({
@@ -155,8 +174,14 @@ export function SpeechFactsLine({
     'Errors on a public test set, and speed on a reference computer, as the publisher measured them.',
   );
   const wait = facts ? secondsFor(facts, false, mac) : null;
+  const own = navigator.language.split('-')[0]!.toLowerCase();
+  const scored = Object.keys(facts?.errors ?? {});
   const shown =
-    languages.length > 0 ? languages : Object.keys(facts?.errors ?? {}).slice(0, 1);
+    languages.length > 0
+      ? languages
+      : scored.includes(own)
+        ? [own]
+        : (facts?.languages.filter((code) => scored.includes(code)) ?? []).slice(0, 1);
   const count = facts?.languages.length ?? 0;
   const anyScore = shown.some((code) => facts?.errors[code] !== undefined);
   return (
@@ -290,8 +315,7 @@ export function SpeechModelBrowser({
 }) {
   const needle = languageSearch.trim().toLowerCase();
   const shown = languages.filter(
-    (code) =>
-      !needle || code.includes(needle) || languageName(code).toLowerCase().includes(needle),
+    (code) => !needle || code.includes(needle) || languageName(code).toLowerCase().includes(needle),
   );
   const row = (code: string | null, label: string) => {
     const on = code === null ? picked.length === 0 : picked.includes(code);
@@ -303,9 +327,7 @@ export function SpeechModelBrowser({
         aria-pressed={on}
         data-on={on}
         onClick={() =>
-          onPick(
-            code === null ? [] : on ? picked.filter((one) => one !== code) : [...picked, code],
-          )
+          onPick(code === null ? [] : on ? picked.filter((one) => one !== code) : [...picked, code])
         }
       >
         <span>{label}</span>

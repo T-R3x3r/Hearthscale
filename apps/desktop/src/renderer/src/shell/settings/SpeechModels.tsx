@@ -14,6 +14,7 @@ import type {
   ModelServer,
   ModelSettingsDocument,
   ModelsAnswer,
+  SpeechFacts,
 } from '@hearthscale/contract';
 import {
   Button,
@@ -71,6 +72,16 @@ function fileOf(listing: HubListing): HubListing['candidates'][number] | undefin
 
 /** The model's id on its Server, from its card. */
 const modelOf = (card: ModelCard) => card.id.slice(card.provider.length + 1);
+
+/** Whether a card holds a file of a repository: its id is the repository's, with
+ *  a mark of the file after it where another file of it may be there too. */
+function holds(card: ModelCard, repo: string): boolean {
+  const id = modelOf(card).toLowerCase();
+  const name = repo.toLowerCase();
+  return (
+    id === name || id.startsWith(`${name}-`) || card.identity?.repository?.toLowerCase() === name
+  );
+}
 
 /** Tests the model in use: speak, stop, and see what it heard, with no clean up. */
 function Test({ app, onDone }: { app: string; onDone: () => void }) {
@@ -169,8 +180,7 @@ function ModelHardware({ model }: { model: string }) {
   }, [model]);
   if (!document || document.unavailableSettings['audio.hardware']) return null;
   const change = (audio: { hardware?: string; unloadSeconds?: number }) => {
-    const { hardware: _hardware, unloadSeconds: _unload, ...rest } =
-      document.overrides.audio ?? {};
+    const { hardware: _hardware, unloadSeconds: _unload, ...rest } = document.overrides.audio ?? {};
     const hardware = 'hardware' in audio ? audio.hardware : document.overrides.audio?.hardware;
     const unload =
       'unloadSeconds' in audio ? audio.unloadSeconds : document.overrides.audio?.unloadSeconds;
@@ -338,33 +348,47 @@ export function SpeechModels({
 
   const cards = models.cards.filter((card) => card.kind === KIND);
   const inUse = models.appEffective[app.id]?.[KIND]?.card ?? null;
-  const cardOf = (repo: string) =>
-    cards.find((card) => card.identity?.repository?.toLowerCase() === repo.toLowerCase());
+  // Another repository's file of the same weights holds the scores a model's own
+  // card may lack. Its speed is its runtime's, so only the errors are taken.
+  const factsOf = (repo: string | null, own: SpeechFacts | null): SpeechFacts | null => {
+    if (!own || Object.keys(own.errors).length > 0 || !repo) return own;
+    const twin = found?.find(
+      (row) =>
+        row.baseModel?.toLowerCase() === repo.toLowerCase() &&
+        Object.keys(row.speech?.errors ?? {}).length > 0,
+    );
+    return twin ? { ...own, errors: twin.speech!.errors } : own;
+  };
   const rows = [
     ...cards
-      .filter((card) => card.state !== 'absent' || !found?.some((row) => row.repo === card.identity?.repository))
+      .map((card) => {
+        const hub = found?.find((row) => holds(card, row.repo));
+        return {
+          key: card.id,
+          card,
+          repo: null as HubRepository | null,
+          facts: factsOf(
+            hub?.repo ?? card.identity?.repository ?? null,
+            card.speech
+              ? { ...card.speech, errors: hub?.speech?.errors ?? card.speech.errors }
+              : (hub?.speech ?? null),
+          ),
+        };
+      })
       .filter(
-        (card) =>
+        ({ card, facts }) =>
           languages.length === 0 ||
           card.id === inUse ||
-          languages.every((code) => card.speech?.languages.includes(code)),
-      )
-      .map((card) => ({
-        key: card.id,
-        card,
-        repo: null as HubRepository | null,
-        facts:
-          found?.find((row) => row.repo === card.identity?.repository)?.speech ??
-          card.speech ??
-          null,
-      })),
+          !facts?.languages.length ||
+          languages.every((code) => facts.languages.includes(code)),
+      ),
     ...(found ?? [])
-      .filter((row) => !cardOf(row.repo))
+      .filter((row) => !cards.some((card) => holds(card, row.repo)))
       .map((row) => ({
         key: row.repo,
         card: null as ModelCard | null,
         repo: row,
-        facts: row.speech,
+        facts: factsOf(row.repo, row.speech),
       })),
   ];
   const picks = speechPicks(rows, languages, MAC);
@@ -422,7 +446,9 @@ export function SpeechModels({
         return (
           <Button
             icon={<DownloadGlyph size={13} />}
-            onClick={() => void client.models.pull(card.id).catch((e: unknown) => setNotice(problemWords(e)))}
+            onClick={() =>
+              void client.models.pull(card.id).catch((e: unknown) => setNotice(problemWords(e)))
+            }
           >
             Download
           </Button>

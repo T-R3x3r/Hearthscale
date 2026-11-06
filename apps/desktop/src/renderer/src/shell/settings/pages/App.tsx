@@ -302,11 +302,12 @@ export function AppPage({
       )}
       {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
 
-      {manifest.settings && <AppSettings app={app} declared={manifest.settings} />}
-
       {models && kinds.includes('transcription') && (
         <SpeechModels app={app} models={models} onRead={readModels} />
       )}
+
+      {manifest.settings && <AppSettings app={app} declared={manifest.settings} />}
+
       {models && kinds.some((kind) => kind !== 'transcription') && (
         <ModelSection
           app={app}

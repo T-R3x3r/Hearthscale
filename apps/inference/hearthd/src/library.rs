@@ -679,6 +679,17 @@ fn commit_record(mut record: ModelRecord, input: Option<String>) -> Result<Model
     Ok(record)
 }
 
+/// Writes what is known of a model on the disk again. Its files and its
+/// installation stay as they are, and a model not on the disk has nothing to write.
+pub fn rewrite_capabilities(record: &ModelRecord) -> Result<()> {
+    let file = record_file(&record.id);
+    if !file.is_file() {
+        return Ok(());
+    }
+    let _storage = crate::shared_files::lock();
+    crate::atomic::write_json(&file, record)
+}
+
 /// Every `model.json` under the models directory.
 pub fn scan() -> Vec<ModelRecord> {
     let mut out = Vec::new();

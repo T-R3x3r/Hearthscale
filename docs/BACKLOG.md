@@ -51,6 +51,10 @@ repository.
 - **A dictation behind a batch job.** The transcriptions of a resident engine
   run one at a time, so a person's job on a model waits behind a long batch job
   that runs on the same lane.
+- **A burst of sound on a NeMo-Speech model.** A stream fed much faster than
+  speech ended the engine on a graphics card, and on the processor after it. Sound
+  from a capture comes at the pace of speech, and a stream heard again at ten
+  times that.
 - **Streams at once on a NeMo-Speech model.** Two on Nemotron EN give each only
   the first word and no error, and four across two engines stop one with a
   `GGML_ASSERT`.

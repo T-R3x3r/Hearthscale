@@ -119,8 +119,9 @@ function AskedSelect({
   const read = useCallback(() => {
     void client.apps.settingsTool(app, tool).then(
       (answer) => {
-        const listed = (answer.structured as { options?: { value: string; label: string }[] } | undefined)
-          ?.options;
+        const listed = (
+          answer.structured as { options?: { value: string; label: string }[] } | undefined
+        )?.options;
         setOptions(listed ?? []);
         setProblem(listed ? null : `${title} lists nothing.`);
       },

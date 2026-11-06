@@ -2478,7 +2478,10 @@ async fn discover(state: &SharedState, reach: Reach, query: DiscoverQuery) -> Re
     )
     .await
     {
-        Ok(found) => Json(found).into_response(),
+        Ok(found) => {
+            state.learn_speech(&found);
+            Json(found).into_response()
+        }
         Err(e) => refuse(e),
     }
 }

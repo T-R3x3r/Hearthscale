@@ -236,6 +236,7 @@ which a view shows as it is. Each card has these fields:
 | `contextTokens`, `params`      | The window one request gets, and the parameter count, where its provider states them.                                               |
 | `sizeBytes`                    | The size of its files, where its provider states it.                                                                                |
 | `tasks`                        | Its Hugging Face task words, such as `text-to-image`, where its provider states them.                                               |
+| `speech`                       | For a transcription model, what its Hugging Face card and its file state. See [speech facts](#speech-facts).                        |
 | `vision`, `tools`, `reasoning` | Whether it reads pictures, takes tool definitions, and reasons before it answers.                                                   |
 | `jobs`                         | The job kinds it runs, each `{ input }`, the JSON Schema of the input. See [what a model takes](/docs/developers/apps/jobs#inputs). |
 | `options`                      | The [completion options](#options) a chat model takes.                                                                              |
@@ -245,6 +246,17 @@ which a view shows as it is. Each card has these fields:
 | `memory`                       | What loading it or a job of it takes now, where a Hearthscale Server plans it; `ready` is the check the load or job meets.          |
 | `fits`                         | For an adapter, the card ids of the models it fits, where its Server states them.                                                   |
 | `triggers`                     | For an adapter, the words to put in a prompt to bring out what it learned, where its Server states them.                            |
+
+### Speech facts {#speech-facts}
+
+| Field        | Value                                                                                                                       |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| `languages`  | The languages it hears, by their short codes.                                                                               |
+| `errors`     | The percent of words wrong on a public test set, by language, where its publisher measured them.                            |
+| `speeds`     | `{ machine, backend, factor }`: how many times faster than real time its publisher measured it.                             |
+| `streams`    | It writes words while it hears sound, or `null` where neither its card nor its file says.                                   |
+| `translates` | It writes English from another language, or `null`.                                                                         |
+| `detects`    | It tells the language by itself, or `null`.                                                                                 |
 
 ## Choose a Server {#servers}
 
@@ -277,19 +289,21 @@ const file = listing.candidates.find((c) => c.verifiable && !c.reason);
 ```
 
 Your app can offer any model a Server runs, not only the ones the
-catalogue lists. `discover(server, { task, search?, sort? })` searches
-Hugging Face through that Server, as the Explore page of the Server window does.
-It answers at most 30 repositories of the task, each with its publisher,
-tasks, formats, downloads, likes, and whether it is gated. `search` is the
-text to look for; leave it out for the whole list. `sort` is `trending`,
-`downloads`, `likes` or `updated`; without it, trending repositories come
-first. `task` is one of these; any other word is refused:
+catalogue lists. `discover(server, { task, search?, sort?, language? })`
+searches Hugging Face through that Server, as the Explore page of the Server
+window does. It answers at most 30 repositories of the task, 60 for
+`transcription`, each with its publisher, tasks, formats, downloads, likes, and
+whether it is gated, and [`speech`](#speech-facts) for a speech model. `search` is
+the text to look for; leave it out for the whole list. `sort` is `trending`,
+`downloads`, `likes` or `updated`; without it, trending repositories come first.
+`language` is the short codes a model must hear, with commas between them, such
+as `de,en`. `task` is one of these; any other word is refused:
 
 | `task`          | What it lists                                |
 | --------------- | -------------------------------------------- |
 | `text`          | Chat models in GGUF.                         |
 | `image`         | Image models.                                |
-| `transcription` | Speech recognition models.                   |
+| `transcription` | Speech models in GGUF, GGML and ONNX.        |
 | `diarization`   | Speaker diarization models in GGUF.          |
 | `separation`    | Models that split music into stems, in GGUF. |
 | `speech`        | Text-to-speech models.                       |
@@ -509,7 +523,8 @@ stream, and `done` follows the last segment after `end()`. To place segments
 on the clock of a capture, see
 [Line up two captures](/docs/developers/apps/sensors#timing). A model that hears speech as it comes, such as Nemotron 3.5 ASR
 Streaming, also sends `partial` with the open segment's words while they are
-spoken; other models send each segment once it ends. A segment that fails
+spoken, and `tentative` with the words after them that may still change;
+other models send each segment once it ends. A segment that fails
 sends `error` with its `index` and the reason. A stream that fails sends
 `error` with the reason, then `done`. `close()` drops the stream at
 once. The streams of an app close when its backend stops.
@@ -523,11 +538,17 @@ Open one stream for each source, such as the microphone and the sound of a
 call: streams run side by side, each with its own segments.
 
 `words` lists names and terms the speech holds, such as people, companies
-and jargon, so the model writes them as you spell them. Only some models
-take words, each within its own limit: see
+and jargon, so the text spells them your way. A model that takes hints favours
+them, and the text of any other model is corrected to them. `aliases` names, for
+a term, what the model may write for it:
+`{ Parakeet: ['para keet', 'para-keet'] }`. See
 [names and terms to expect](/docs/server/api/media#transcription-words).
-`listen()` fails with the reason if the model takes no words or the words
-pass its limit.
+
+`translate: true` writes English from another language on a model that
+translates. Any other model writes what it hears, so read `speech.translates` on
+its card to tell the user. `filterSilence: true` leaves out the sound that holds
+no voice, on any model. The times of a segment then count only the sound that
+was kept.
 
 ## List the models for a conversation {#models-for-a-conversation}
 

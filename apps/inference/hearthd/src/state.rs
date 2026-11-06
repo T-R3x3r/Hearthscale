@@ -1107,6 +1107,51 @@ impl AppState {
     /// Keeps a resident model past the keep-alive and the resident count,
     /// or lets it go again. The pin is residency state: it ends when the
     /// model leaves memory, however it leaves.
+    /// Keeps what a search read of the speech models on the library, whose own
+    /// files say nothing of what was measured: a model's card has it, and what a
+    /// file states goes on standing over its card.
+    pub fn learn_speech(&self, found: &[crate::huggingface::Found]) {
+        let mut learned = Vec::new();
+        for record in self.models.write().unwrap().iter_mut() {
+            if record.role != "transcription" {
+                continue;
+            }
+            let card = found
+                .iter()
+                .find(|row| row.repo.eq_ignore_ascii_case(&record.source.repo))
+                .and_then(|row| row.speech.as_ref());
+            let Some(card) = card else {
+                continue;
+            };
+            let held = record.capabilities.speech.clone().unwrap_or_default();
+            let next = crate::contract::SpeechFacts {
+                languages: if held.languages.is_empty() {
+                    card.languages.clone()
+                } else {
+                    held.languages.clone()
+                },
+                errors: card.errors.clone(),
+                speeds: card.speeds.clone(),
+                streams: held.streams.or(card.streams),
+                translates: held.translates.or(card.translates),
+                detects: held.detects.or(card.detects),
+            };
+            if next != held {
+                record.capabilities.speech = Some(next);
+                learned.push(record.clone());
+            }
+        }
+        if learned.is_empty() {
+            return;
+        }
+        for record in &learned {
+            if let Err(error) = library::rewrite_capabilities(record) {
+                tracing::warn!(model = %record.id, "Keeping the model's card: {error:#}");
+            }
+        }
+        self.events.control(ControlEvent::CatalogChanged);
+    }
+
     pub fn set_pinned(&self, id: &str, pinned: bool) -> Result<()> {
         let Some(model) = self.model(id) else {
             return Err(fail("model_unknown", format!("no model named {id}")));

@@ -29,8 +29,9 @@ Settings are JSON Schema properties with a `title`, valid `default` and
 optional tooltip `description`. Names start with a letter and contain only
 letters, digits and `_`.
 
-- Types: boolean, string, number or integer.
-- Strings: `enum`, [`optionsFrom`](#options-from), `minLength`, `maxLength`, `pattern`.
+- Types: boolean, string, number, integer or [array](#lists).
+- Strings: `enum`, [`optionsFrom`](#options-from), `minLength`, `maxLength`, `pattern`,
+  and `multiline` and `placeholder` for a field.
 - Numbers: `minimum`, `maximum`, `multipleOf`.
 
 ### Settings controls and layout
@@ -74,6 +75,33 @@ connected a moment ago is there. A saved value the list no longer holds shows as
 **Not available**. Check the value when you use it, and refuse in words:
 the platform does not know the list. A device keeps its `id` only while the
 user's window runs, so save its name, and find its `id` when you start a capture.
+
+### Keep a list {#lists}
+
+A setting of type `array` holds a list of strings. It shows as a field that adds
+an entry, and a chip for each entry that takes it away when pressed.
+
+```json title="app.json"
+"words": {
+  "type": "array",
+  "title": "Dictionary",
+  "items": { "type": "string", "maxLength": 200 },
+  "maxItems": 100,
+  "placeholder": "Add a word or name",
+  "default": []
+}
+```
+
+### Show a row by another setting {#when}
+
+Add `when` to a layout item to show its row only while another setting holds a
+value:
+
+```json title="app.json"
+{ "kind": "property", "property": "instructions", "when": { "property": "instructionsKind", "is": "Your own" } }
+```
+
+The setting keeps its value while its row is hidden.
 
 ### Add a button that runs a tool
 

@@ -18,7 +18,7 @@ a client of another protocol refuses it; `src/protocol.rs` and the client's
 on both sides.
 
 ```
-helper  {"event":"hello","protocol":6}
+helper  {"event":"hello","protocol":7}
 client  {"id":1,"request":"own","own":["<a program or a folder of Hearthscale>"]}
 helper  {"id":1,"ok":true}
 client  {"id":2,"request":"watch","watches":[
@@ -59,7 +59,9 @@ client  {"id":14,"request":"press","modifiers":["ctrl"],"key":"a","front":<windo
 helper  {"id":14,"ok":true}
 client  {"id":15,"request":"paste","text":"<text>","front":<window>}
 helper  {"id":15,"ok":true}
-helper  {"id":16,"error":"<why the request does not fit, or why it cannot be done>"}
+client  {"id":16,"request":"around"}
+helper  {"id":16,"around":{"before":"…","selected":"…","after":"…"}}
+helper  {"id":17,"error":"<why the request does not fit, or why it cannot be done>"}
 ```
 
 `own` names Hearthscale's programs by their paths: the client, the helper,
@@ -81,6 +83,9 @@ names the window that takes the keys, by its handle, and refuses any other in
 front, at the moment its turn comes; typing also stops once another comes to the
 front. The answer to a `paste` comes at the first read of the clipboard, and
 what the clipboard held comes back later.
+
+`around` answers the text around the cursor of the focused field, or null where
+the field is a password or the program tells nothing within 400 ms.
 
 `sound-programs` names the processes that hold an audio session, one entry
 each, by program and then process. `sound-start` takes only a process
@@ -147,6 +152,8 @@ watches on again.
   the latest after 8 s, and only while the clipboard's sequence number is still
   this paste's. The text carries the formats that keep it out of
   the clipboard's history and its cloud copy.
+- **The text around the cursor**: UI Automation's text pattern of the focused
+  element, on a thread of its own, for a program can take long to answer.
 - **The helper's own keys** carry a mark, `dwExtraInfo` `OWN_KEY`, that its hook
   passes over. A key another program sends counts as pressed, as a remapper's
   and a macro pad's do.

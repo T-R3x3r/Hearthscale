@@ -113,6 +113,8 @@ const run = (s) => {
       return ctx.fs.write(s.at, s.text);
     case 'hotkeys':
       return ctx.triggers.hotkeys.list();
+    case 'arm':
+      return ctx.triggers.hotkeys.arm(s.name, s.on);
     case 'has': {
       const refusal = (fn) => fn().then(
         () => null,
@@ -520,6 +522,26 @@ test('a backend reads the keys of its hotkeys, declared or the person’s, none 
   const freed: HotkeyState[] = [first[0]!, first[1]!, { name: 'grab', keys: RIVAL }];
   await heardLast(freed, 'the backend to hear the keys the rival let go of');
   assert.deepEqual(await keyed([{ op: 'hotkeys' }]), [{ ok: freed }]);
+});
+
+test('a hotkey declared unarmed holds its keys only while the backend arms it, and Escape alone only then', async () => {
+  await triggerApp('armer', 'Armer', [
+    { name: 'cancel', kind: 'hotkey', keys: 'Escape', armed: false },
+    { name: 'plain', kind: 'hotkey', keys: 'Control+Alt+Shift+F18' },
+  ]);
+  const armed = async () => (await stateOf('armer', 'cancel'))?.armed;
+  assert.equal(await armed(), false, 'it starts unarmed');
+  assert.deepEqual(await steps('armer', [{ op: 'arm', name: 'cancel', on: true }]), [{}]);
+  assert.equal(await armed(), true);
+  const refused = await steps('armer', [{ op: 'arm', name: 'plain', on: true }]);
+  assert.match(JSON.stringify(refused), /no hotkey declared with \\"armed\\": false/);
+  await daemon.client.apps.disable('armer');
+  await daemon.client.apps.enable(await daemon.client.apps.get('armer'));
+  assert.equal(await armed(), false, 'a backend that stopped holds nothing');
+  await assert.rejects(
+    triggerApp('openly', 'Openly', [{ name: 'cancel', kind: 'hotkey', keys: 'Escape' }]),
+    /names Escape alone, which only a hotkey with "armed": false holds/,
+  );
 });
 
 // ---- Programs ------------------------------------------------------------------

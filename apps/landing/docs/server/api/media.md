@@ -17,17 +17,20 @@ A NeMo-Speech.cpp or transcribe.cpp model runs in its own engine process, which 
 
 ### Names and terms to expect {#transcription-words}
 
-Names of people and companies, and jargon, are hard to hear. Send them as `words`, a list of strings, and the model writes them as you spell them. A [transcription job](#jobs) takes `words` in its `input`, and a [stream](#transcription-streams) takes it when it opens.
+Names of people and companies, and jargon, are hard to hear. Send them as `words`, a list of strings, and the text spells them your way. A [transcription job](#jobs) takes `words` in its `input`, and a [stream](#transcription-streams) takes it when it opens.
 
 - A whisper.cpp model reads the words as its prompt, before each 30 seconds of audio. With a comma and a space between them, the words take at most 223 bytes, because Whisper reads at most 223 tokens of a prompt.
-- A NeMo-Speech.cpp model favours the words if its GGUF has an RNNT head (`asr.head_type`) and holds its SentencePiece tokenizer (`asr.tokenizer.spm_model`). With a comma and a space between them, the words take at most 1024 bytes. A word of a dollar sign and capital letters only, such as `$NAME`, is refused, because the engine reads it as a class of words.
-- Other models take no words.
+- A NeMo-Speech.cpp model favours the words if its GGUF has an RNNT head (`asr.head_type`) and holds its SentencePiece tokenizer (`asr.tokenizer.spm_model`). A word of a dollar sign and capital letters only, such as `$NAME`, is refused, because the engine reads it as a class of words.
+- A transcribe.cpp model favours the words if the model takes a vocabulary.
+- On any other model, the Server corrects the text: a run of up to four words that reads or sounds close to a word becomes that word.
 
-A word must not be blank or hold a control character. The `words` field of a model's transcription schema states its limits, and a model that takes no words has no `words` field. The Server refuses words that a model does not take or that pass its limit, and names the model.
+The words take at most 1024 bytes where the model has no smaller limit. A word must not be blank or hold a control character. The `words` field of a model's transcription schema states its limits.
+
+`aliases` names, for a term, what the model may write for it: `{ "Parakeet": ["para keet"] }`. The text then spells each of them as the term, on every model.
 
 ### Transcribe sound as it comes {#transcription-streams}
 
-1. Send `model`, `pauses`, and an optional `language` and [`words`](#transcription-words) to `POST /v1/audio/transcriptions/streams`. With `pauses: true`, a pause ends a segment; with `false`, one segment runs until the stream ends. The response contains the stream's `id`, and `live`, which says whether the words come while they are spoken.
+1. Send `model`, `pauses`, and an optional `language`, [`words` and `aliases`](#transcription-words), `translate` and `filterSilence` to `POST /v1/audio/transcriptions/streams`. With `pauses: true`, a pause ends a segment; with `false`, one segment runs until the stream ends. With `translate: true`, a model that translates writes English. With `filterSilence: true`, a voice detector leaves out the sound that holds no voice, with a short stretch kept around each word, and `start` and `end` count only the sound that was kept. The response contains the stream's `id`, and `live`, which says whether the words come while they are spoken.
 2. Read `GET /v1/audio/transcriptions/streams/{id}/events` as server-sent events.
 3. Send the sound to `POST /v1/audio/transcriptions/streams/{id}/audio` as `{ "pcm": "…" }`: 16 kHz mono 16-bit little-endian PCM in base64, at most 10 seconds in one request.
 4. Send `POST /v1/audio/transcriptions/streams/{id}/end` when the sound ends. `DELETE /v1/audio/transcriptions/streams/{id}` drops the stream at once.
@@ -36,7 +39,7 @@ A NeMo-Speech.cpp model whose GGUF sets `asr.encoder.cache_supported`, such as N
 
 | `type`    | Fields                          | When                                                                                                                    |
 | --------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `partial` | `index`, `text`                 | On a live stream, as words come, with the open segment's words so far. A reader that falls behind gets only the latest. |
+| `partial` | `index`, `text`, `tentative`    | On a live stream, as words come, with the open segment's words so far and those after them that may still change. A reader that falls behind gets only the latest. |
 | `segment` | `index`, `start`, `end`, `text` | When a segment ends, in order. `start` and `end` are seconds.                                                           |
 | `error`   | `index`, `message`              | When a segment's transcription fails.                                                                                   |
 | `done`    |                                 | After the last segment of an ended stream, or after the `error` of a live stream whose engine failed.                   |
@@ -79,7 +82,7 @@ Every kind of request on this page can also run as a job that reports its progre
 | `image`         | `prompt`, `negativePrompt`, `width`, `height`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `count`, a starting `image` with `strength`, a `mask`, [`references`](#references) with `imageGuidance`, and [`loras`](#loras), as the model's engine allows.                                                                                 |
 | `music`         | `prompt` (the style), `seconds` (an upper limit from 1 to 300), `lyrics` and `seed`. An audio.cpp model also takes `steps`, `guidance`, a source `audio` where it edits audio, and the other options its GGUF names, such as `negativePrompt`. A model whose GGUF has a `tags` option, such as HeartMuLa, reads `prompt` as comma-separated tags. |
 | `speech`        | `text`, `voice` (a speaker number) and `speed`.                                                                                                                                                                                                                                                                                                   |
-| `transcription` | `audio` (a mono, 16-bit PCM WAV recording of any length), `language`, and [`words`](#transcription-words) where the model takes them.                                                                                                                                                                                                             |
+| `transcription` | `audio` (a mono, 16-bit PCM WAV recording of any length), `language`, [`words` and `aliases`](#transcription-words), and `translate` where the model translates.                                                                                                                                                                                                             |
 | `separation`    | `audio` (a 44.1 kHz PCM WAV recording, mono or stereo, of any length) and `stems`, the names of the stems to keep, such as `["vocals"]`. Without `stems`, every stem the model writes is kept.                                                                                                                                                    |
 | `upscale`       | `image` (a PNG or JPEG picture).                                                                                                                                                                                                                                                                                                                  |
 | `diarization`   | `audio` (a mono, 16-bit PCM WAV recording of any length).                                                                                                                                                                                                                                                                                         |

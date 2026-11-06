@@ -15,6 +15,7 @@ import {
   F20,
   F24,
   KEY_Q,
+  ESCAPE,
   LEFT_CONTROL,
   LEFT_SHIFT,
   RIGHT_ALT,
@@ -73,8 +74,38 @@ after(async () => {
 
 const onWindows = { skip: !windows && 'the helper sends keys on Windows only' };
 
-test('the helper speaks protocol 6', onWindows, () => {
-  assert.equal(helper.protocol, 6);
+test('the helper speaks protocol 7', onWindows, () => {
+  assert.equal(helper.protocol, 7);
+});
+
+// ---- The text around the cursor ---------------------------------------------
+
+test('the text around the cursor of the focused field is read', onWindows, async () => {
+  await box.front();
+  await box.clear();
+  await typing('The words before the cursor', box.window);
+  await box.holds('The words before the cursor');
+  const { around } = (await helper.ask({ request: 'around' })) as unknown as {
+    around: { before: string; selected: string; after: string } | null;
+  };
+  assert.ok(around, 'the program tells the text');
+  assert.match(around.before, /before the cursor$/);
+  assert.equal(around.selected, '');
+  assert.equal(around.after.trim(), '');
+});
+
+test('Escape held as a key alone stays from the program, and fires', onWindows, async () => {
+  await box.front();
+  await watching({ 'a/escape': 'Escape' });
+  const from = helper.fired.length;
+  box.keys.length = 0;
+  await hold([ESCAPE], 200);
+  assert.deepEqual(phases('a/escape', from), ['pressed', 'released']);
+  assert.ok(!box.keys.includes(0x1b), 'the program does not hear it');
+  await watching({});
+  box.keys.length = 0;
+  await hold([ESCAPE], 200);
+  assert.ok(box.keys.includes(0x1b), 'once let go, the program hears it again');
 });
 
 // ---- Typing ----------------------------------------------------------------

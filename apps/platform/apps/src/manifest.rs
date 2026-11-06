@@ -422,10 +422,12 @@ fn trigger_checks(m: &Manifest) -> Vec<String> {
                 armed,
                 ..
             } => {
-                if keys == "Escape" && *armed != Some(false) {
-                    problems.push(format!(
-                        "{place} names Escape alone, which only a hotkey with \"armed\": false holds"
-                    ));
+                if keys == "Escape" {
+                    if *armed != Some(false) {
+                        problems.push(format!(
+                            "{place} names Escape alone, which only a hotkey with \"armed\": false holds"
+                        ));
+                    }
                 } else if let Some(why) = hotkey_problem(keys) {
                     problems.push(format!("{place} names {keys}, {why}"));
                 }

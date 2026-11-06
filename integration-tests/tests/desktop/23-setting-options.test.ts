@@ -33,6 +33,7 @@ module.exports = {
       return { changed: true };
     },
     picked: async () => ({ device: (await ctx.settings.get()).device }),
+    held: async () => await ctx.settings.get(),
   },
 };
 `;
@@ -57,15 +58,43 @@ const manifest = {
       type: 'object',
       properties: {
         device: { type: 'string', title: 'Device', optionsFrom: 'devices', default: '' },
+        names: {
+          type: 'array',
+          title: 'Names',
+          items: { type: 'string', maxLength: 20 },
+          maxItems: 3,
+          placeholder: 'Add a name',
+          default: [],
+        },
+        tone: { type: 'string', title: 'Tone', enum: ['Plain', 'Own'], default: 'Plain' },
+        own: {
+          type: 'string',
+          title: 'Own tone',
+          multiline: true,
+          placeholder: 'Write your own',
+          default: '',
+        },
       },
     },
+    layout: [
+      {
+        title: 'Choices',
+        items: [
+          { kind: 'property', property: 'device' },
+          { kind: 'property', property: 'names' },
+          { kind: 'property', property: 'tone' },
+          { kind: 'property', property: 'own', when: { property: 'tone', is: 'Own' } },
+        ],
+      },
+    ],
   },
   tools: [
     { ...tool('devices'), visibility: ['app'] },
     { ...tool('change'), input: { type: 'object', additionalProperties: true } },
     tool('picked'),
+    tool('held'),
   ],
-  capabilities: { tools: ['change', 'picked'] },
+  capabilities: { tools: ['change', 'picked', 'held'] },
 };
 
 let daemon: Daemon;
@@ -149,6 +178,47 @@ test('a list the tool cannot give leaves the value, and says why', async () => {
       : null,
   );
   await call('change', { options: [{ value: '', label: 'System default' }] });
+});
+
+test('a list setting adds an entry as a chip, and a press takes it away', async () => {
+  const page = desktop.page;
+  const field = page.getByRole('textbox', { name: 'Names', exact: true });
+  await visible(page, field, 'the field of the list');
+  await field.fill('Parakeet = para keet');
+  await field.press('Enter');
+  await field.fill('Sarah');
+  await field.press('Enter');
+  await until(page, 'the backend to hold both', async () =>
+    JSON.stringify((await call('held')).names) ===
+    JSON.stringify(['Parakeet = para keet', 'Sarah'])
+      ? true
+      : null,
+  );
+  await page.locator('.hs-list-setting-chips .hs-chip', { hasText: 'Sarah' }).click();
+  await until(page, 'the backend to hold one', async () =>
+    JSON.stringify((await call('held')).names) === JSON.stringify(['Parakeet = para keet'])
+      ? true
+      : null,
+  );
+  assert.equal(await field.inputValue(), '');
+});
+
+test('a row shows by another setting, and a field of several lines saves when it loses the focus', async () => {
+  const page = desktop.page;
+  const own = page.getByLabel('Own tone', { exact: true });
+  assert.equal(await own.count(), 0, 'it stays hidden at first');
+  await page.getByRole('button', { name: 'Tone', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Own' }).click();
+  await visible(page, own, 'the row once the other setting holds its value');
+  await own.fill('First line\nSecond line');
+  await own.blur();
+  await until(page, 'the backend to hold the lines', async () =>
+    (await call('held')).own === 'First line\nSecond line' ? true : null,
+  );
+  await page.getByRole('button', { name: 'Tone', exact: true }).click();
+  await page.getByRole('menuitemcheckbox', { name: 'Plain' }).click();
+  await until(page, 'the row to go', async () => ((await own.count()) === 0 ? true : null));
+  assert.equal((await call('held')).own, 'First line\nSecond line', 'it keeps its value');
 });
 
 test('a manifest that names no such tool, or both ways of listing values, is refused', async () => {

@@ -69,6 +69,9 @@ const IDLE: Duration = Duration::from_secs(60);
 const MOST_BYTES: usize = 10 * RATE as usize * 2;
 /// The most a request's body takes: the PCM in base64, in JSON.
 const MOST_BODY: usize = MOST_BYTES * 4 / 3 + 1024;
+/// How long a byte of kept sound takes to go to an engine that hears it again:
+/// a tenth of the 31 µs it takes to speak.
+const AGAIN_MICROS_PER_BYTE: u64 = 3;
 /// The most PCM a live stream keeps to hear again on another device, 30 min.
 const MOST_KEPT: usize = 30 * 60 * RATE as usize * 2;
 
@@ -533,6 +536,12 @@ async fn live(
     for pcm in &heard.kept {
         samples += (pcm.len() / 2) as u64;
         to.send(Message::binary(pcm.clone())).await?;
+        // An engine hears a burst of sound badly, so what it hears again comes
+        // at ten times the pace of speech.
+        tokio::time::sleep(Duration::from_micros(
+            pcm.len() as u64 * AGAIN_MICROS_PER_BYTE,
+        ))
+        .await;
     }
     let commit = json!({ "type": "input_audio_buffer.commit" }).to_string();
     if heard.ending {

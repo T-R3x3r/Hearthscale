@@ -34,7 +34,10 @@ pub struct AppSettings {
 }
 
 fn is_value(value: &Value) -> bool {
-    matches!(value, Value::String(_) | Value::Number(_) | Value::Bool(_))
+    matches!(
+        value,
+        Value::String(_) | Value::Number(_) | Value::Bool(_) | Value::Array(_)
+    )
 }
 
 /// A setting's schema as JSON, for the checks of a value against it.

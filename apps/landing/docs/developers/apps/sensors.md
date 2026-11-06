@@ -242,6 +242,16 @@ const answer = await writeAnswer();
 await ctx.desktop.type(answer, { front });
 ```
 
+To know what the words go between, read the text around the cursor:
+
+```javascript
+const around = await ctx.desktop.around();
+// { before, selected, after }, up to 1024 characters each way, or null
+```
+
+The answer is `null` for a password field, and where the program does not tell
+it. The read waits at most 400 ms.
+
 A Hearthscale window takes `type` and `paste` only in a text field, as inserted
 text with no key press: a line break sends nothing, no button is pressed, and
 the clipboard stays as it was. With no text field in focus, the request is

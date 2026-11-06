@@ -9247,7 +9247,7 @@ a.hs-docs-card:hover {
 }
 .hs-speech-facts strong {
   color: var(--text);
-  font-weight: 500;
+  font-weight: var(--fw-med);
 }
 .hs-speech-test {
   display: flex;

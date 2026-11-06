@@ -29,6 +29,17 @@ If a required model is missing, the app's **Model** section offers a suitable
 download or explains what provider it needs. Developers can also
 [link an app from a folder](/docs/developers/start/first-app).
 
+## Choose a speech model {#speech-models}
+
+An app that hears speech has a **Speech model** section on its page, with the
+models of Hugging Face and of your Server by language. Pick the languages you
+speak to see the models that hear all of them. Each row shows its errors in those
+languages, how long 30 seconds of speech took on a reference computer, and its
+size. **Recommended**, **Fastest** and **Most accurate** come from that data. Hover
+over the name of a model to see its repository, and search Hugging Face for any
+other. **Test** on the selected model records you and shows what it wrote, with no
+clean up.
+
 ## Open an app's menu on the rail {#rail-menu}
 
 Right-click its rail button for **App settings** and any quick actions. Quick

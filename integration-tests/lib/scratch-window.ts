@@ -28,6 +28,7 @@ export const RIGHT_ALT: Key = { vk: 0xa5, scan: 0x38, extended: true };
 export const LEFT_SHIFT: Key = { vk: 0xa0, scan: 0x2a };
 export const ALT: Key = { vk: 0xa4, scan: 0x38 };
 export const SPACE: Key = { vk: 0x20, scan: 0x39 };
+export const ESCAPE: Key = { vk: 0x1b, scan: 0x01 };
 export const F20: Key = { vk: 0x83, scan: 0x6b };
 export const F24: Key = { vk: 0x87, scan: 0x76 };
 export const KEY_Q: Key = { vk: 0x51, scan: 0x10 };
