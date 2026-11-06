@@ -37,7 +37,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
 use contract::app::{
-    ACCELERATOR, ACCELERATOR_WORDS, AppRecord, AppState, HotkeyKeys, HotkeyState, SINGLE_KEY,
+    ACCELERATOR, ACCELERATOR_WORDS, AppRecord, AppState, HotkeyKeys, HotkeyState, PERSON_KEYS,
     TriggerDeclaration, TriggerState,
 };
 use contract::events::PlatformEvent;
@@ -65,8 +65,8 @@ const FIRE_BYTES: usize = 4 * 1024;
 static ACCELERATOR_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(ACCELERATOR).expect("the accelerator pattern compiles"));
 
-static SINGLE_KEY_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(SINGLE_KEY).expect("the single key pattern compiles"));
+static PERSON_KEYS_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(PERSON_KEYS).expect("the pattern of a person's keys compiles"));
 
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 struct Kept {
@@ -420,7 +420,7 @@ impl Triggers {
                 kept.keys.remove(&key);
             }
             Some(keys) => {
-                let alone = SINGLE_KEY_RE.is_match(keys).unwrap_or(false);
+                let alone = PERSON_KEYS_RE.is_match(keys).unwrap_or(false);
                 if !alone && !ACCELERATOR_RE.is_match(keys).unwrap_or(false) {
                     return Err(refusal(
                         ErrorCode::Invalid,

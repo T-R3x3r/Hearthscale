@@ -7,11 +7,11 @@ import { useFloatingTips } from './ShellMenu.js';
 /** What the recorder reads from a key press: the combination it makes,
  *  or null while only modifiers are down, the modifiers held, as the
  *  person reads them, and the key as a shortcut alone, where it may be
- *  one, with how the person reads it. */
+ *  one. */
 interface KeyPressReading {
   combo: string | null;
   held: string;
-  alone?: { keys: string; shown: string } | null;
+  alone?: string | null;
 }
 
 interface KeyRecorderProps {
@@ -21,6 +21,9 @@ interface KeyRecorderProps {
   read: (e: KeyboardEvent) => KeyPressReading;
   /** With it, a pointer press this reads as a combination records too. */
   readPointer?: (e: MouseEvent) => string | null;
+  /** The keys down together as one shortcut, with how the person reads them;
+   *  null where they make none. Without it, only one key stands alone. */
+  together?: (keys: string[]) => { keys: string; shown: string } | null;
   onRecord: (combo: string) => void;
   /** Called when the recorder starts to record. */
   onStart?: () => void;
@@ -41,8 +44,8 @@ interface KeyRecorderProps {
  * A combination of keys the person changes in place: press the keys,
  * press a combination, done. While it records, every keydown belongs to
  * it: modifiers alone show in the pill, the first other key records, and
- * Escape or a press elsewhere cancels. A key that may stand alone records
- * when it comes up with no other key pressed. The caller reads each key
+ * Escape or a press elsewhere cancels. Keys that may stand alone record when
+ * they all come up, as they were at their most. The caller reads each key
  * press, so one recorder serves combinations of any shape.
  * @category Settings
  */
@@ -50,6 +53,7 @@ export function KeyRecorder({
   keys,
   read,
   readPointer,
+  together,
   onRecord,
   onStart,
   onEnd,
@@ -66,10 +70,12 @@ export function KeyRecorder({
   const remove = tips('remove', 'Remove the shortcut');
   const reading = useRef(read);
   const pointing = useRef(readPointer);
+  const joining = useRef(together);
   const recorded = useRef(onRecord);
   const ended = useRef(onEnd);
   reading.current = read;
   pointing.current = readPointer;
+  joining.current = together;
   recorded.current = onRecord;
   ended.current = onEnd;
 
@@ -79,8 +85,17 @@ export function KeyRecorder({
       setRecording(false);
       setHeld('');
     };
-    const down = new Set<string>();
-    let alone: { keys: string; shown: string } | null = null;
+    /** The keys down, with each one's name alone; null for a key with none. */
+    const down = new Map<string, string | null>();
+    /** The keys down at their most, once one of them has come up. */
+    let most: (string | null)[] | null = null;
+    const made = (keys: (string | null)[]) => {
+      const named = keys.filter((key) => key !== null);
+      if (named.length !== keys.length || named.length === 0) return null;
+      return (
+        joining.current?.(named) ?? (named.length === 1 ? { keys: named[0]!, shown: '' } : null)
+      );
+    };
     const onKey = (e: KeyboardEvent) => {
       e.preventDefault();
       e.stopPropagation();
@@ -92,9 +107,9 @@ export function KeyRecorder({
       if (!combo) {
         // The system sends a left Ctrl ahead of AltGr, which no one pressed.
         if (e.key === 'AltGraph') down.clear();
-        down.add(e.code);
-        alone = down.size === 1 ? (single ?? null) : null;
-        setHeld(alone?.shown ?? modifiers);
+        down.set(e.code, single ?? null);
+        most = null;
+        setHeld(made([...down.values()])?.shown || modifiers);
         return;
       }
       stop();
@@ -102,12 +117,16 @@ export function KeyRecorder({
     };
     const onUp = (e: KeyboardEvent) => {
       e.preventDefault();
+      most ??= [...down.values()];
       down.delete(e.code);
-      if (down.size === 0 && alone) {
-        const single = alone.keys;
-        stop();
-        recorded.current(single);
-        return;
+      if (down.size === 0) {
+        const chosen = made(most);
+        most = null;
+        if (chosen) {
+          stop();
+          recorded.current(chosen.keys);
+          return;
+        }
       }
       setHeld(reading.current(e).held);
     };

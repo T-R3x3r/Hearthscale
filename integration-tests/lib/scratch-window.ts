@@ -46,6 +46,10 @@ export interface ScratchWindow {
   giveFront(other: number): Promise<void>;
   /** Presses or lets go of a key on the system. */
   key(key: Key, up: boolean): Promise<void>;
+  /** Presses or lets go of the middle button (3) or a side button (4, 5). */
+  mouse(button: 3 | 4 | 5, up: boolean): Promise<void>;
+  /** Moves the pointer on the screen; answers where it was. */
+  point(x: number, y: number): Promise<{ x: number; y: number }>;
   /** Puts text and a format of the test's own on the clipboard. */
   copy(text: string): Promise<void>;
   /** Puts text on the clipboard the next time the box changes. */
@@ -147,6 +151,13 @@ export async function openScratchWindow(): Promise<ScratchWindow> {
     },
     key: async ({ vk, scan = 0, extended = false }, up) => {
       await ask('key', { vk, scan, extended, up });
+    },
+    mouse: async (button, up) => {
+      await ask('mouse', { button, up });
+    },
+    point: async (x, y) => {
+      const was = await ask('point', { x, y });
+      return { x: was.x as number, y: was.y as number };
     },
     copy: async (copied) => {
       await ask('copy', { text: copied });

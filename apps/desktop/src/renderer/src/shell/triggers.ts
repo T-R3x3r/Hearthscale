@@ -108,9 +108,48 @@ const KEYS_ALONE: Record<string, string> = {
   Insert: 'Insert',
 };
 
-/** The keys of a hotkey as the person reads them: a key alone in two words. */
+/** The keys of a hotkey as the person reads them: each of two words apart. */
 export function keysShown(keys: string): string {
-  return keys.replace(/^([A-Z][a-z]+)([A-Z][a-z]+)$/, '$1 $2');
+  return keys
+    .split('+')
+    .map((word) =>
+      word.replace(/^([A-Z][a-z]+)([A-Z][a-z]+)$/, '$1 $2').replace(/^Mouse/, 'Mouse '),
+    )
+    .join('+');
+}
+
+/** Modifiers of one side in one order, so that either order of the press names
+ *  the same keys. */
+const SIDED_ORDER = ['Control', 'Alt', 'Shift', 'Super'];
+const sidedRank = (key: string) =>
+  SIDED_ORDER.findIndex((modifier) => key.endsWith(modifier)) * 2 +
+  (key.startsWith('Right') ? 1 : 0);
+
+/** Keys down together as the keys of a hotkey: one key alone, or modifiers of
+ *  one side; null for any other mix. */
+export function keysTogether(keys: string[]): { keys: string; shown: string } | null {
+  if (keys.length > 1 && !keys.every((key) => /^(Left|Right)/.test(key))) return null;
+  const ordered = [...keys].sort((a, b) => sidedRank(a) - sidedRank(b)).join('+');
+  return { keys: ordered, shown: keysShown(ordered) };
+}
+
+/** The mouse buttons a hotkey may name, by the button of a press: not the left
+ *  and right ones, which every click needs. */
+const MOUSE_BUTTONS: Record<number, string> = { 1: 'Mouse3', 3: 'Mouse4', 4: 'Mouse5' };
+
+/** A press of a mouse button as the keys of a hotkey, with the modifiers held. */
+export function mouseButtonOf(e: MouseEvent): string | null {
+  const button = MOUSE_BUTTONS[e.button];
+  if (!button) return null;
+  return [
+    e.ctrlKey && 'Control',
+    e.altKey && 'Alt',
+    e.shiftKey && 'Shift',
+    e.metaKey && (MAC ? 'Command' : 'Super'),
+    button,
+  ]
+    .filter((word) => word !== false)
+    .join('+');
 }
 
 /** A key press as the keys of a hotkey: the modifiers held and the key,
@@ -120,7 +159,7 @@ export function keysShown(keys: string): string {
 export function acceleratorOf(e: KeyboardEvent): {
   combo: string | null;
   held: string;
-  alone: { keys: string; shown: string } | null;
+  alone: string | null;
 } {
   const modifiers = [
     e.ctrlKey && 'Control',
@@ -133,6 +172,6 @@ export function acceleratorOf(e: KeyboardEvent): {
   return {
     combo: key && modifiers.length > 0 ? [...modifiers, key].join('+') : null,
     held: modifiers.join('+'),
-    alone: alone ? { keys: alone, shown: keysShown(alone) } : null,
+    alone: alone ?? null,
   };
 }

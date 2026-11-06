@@ -31,15 +31,34 @@ public static class Scratch {
     public UIntPtr dwExtraInfo;
   }
 
+  [StructLayout(LayoutKind.Sequential)]
+  struct MOUSEINPUT {
+    public int dx;
+    public int dy;
+    public uint mouseData;
+    public uint dwFlags;
+    public uint time;
+    public UIntPtr dwExtraInfo;
+  }
+
+  [StructLayout(LayoutKind.Sequential)]
+  struct POINT {
+    public int x;
+    public int y;
+  }
+
   [StructLayout(LayoutKind.Explicit, Size = 40)]
   struct INPUT {
     [FieldOffset(0)] public uint type;
     [FieldOffset(8)] public KEYBDINPUT ki;
+    [FieldOffset(8)] public MOUSEINPUT mi;
   }
 
   [DllImport("user32.dll")] static extern uint SendInput(uint count, INPUT[] inputs, int size);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+  [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT point);
 
   static readonly JavaScriptSerializer Json = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
   // A character outside the basic plane arrives as two units, so the box
@@ -57,6 +76,14 @@ public static class Scratch {
   static void Key(ushort vk, ushort scan, bool up, bool extended) {
     uint flags = (up ? KEYEVENTF_KEYUP : 0) | (extended ? KEYEVENTF_EXTENDEDKEY : 0);
     INPUT input = new INPUT { type = 1, ki = new KEYBDINPUT { wVk = vk, wScan = scan, dwFlags = flags } };
+    SendInput(1, new[] { input }, Marshal.SizeOf(typeof(INPUT)));
+  }
+
+  // The middle button's flags, or a side button's, with the side in the data.
+  static void Mouse(int button, bool up) {
+    uint flags = button == 3 ? (up ? 0x0040u : 0x0020u) : (up ? 0x0100u : 0x0080u);
+    uint data = button == 3 ? 0u : (uint)(button - 3);
+    INPUT input = new INPUT { type = 0, mi = new MOUSEINPUT { mouseData = data, dwFlags = flags } };
     SendInput(1, new[] { input }, Marshal.SizeOf(typeof(INPUT)));
   }
 
@@ -98,6 +125,16 @@ public static class Scratch {
           (bool)asked["up"],
           (bool)asked["extended"]
         );
+        break;
+      case "mouse":
+        Mouse(Convert.ToInt32(asked["button"]), (bool)asked["up"]);
+        break;
+      case "point":
+        POINT was;
+        GetCursorPos(out was);
+        SetCursorPos(Convert.ToInt32(asked["x"]), Convert.ToInt32(asked["y"]));
+        answer["x"] = was.x;
+        answer["y"] = was.y;
         break;
       case "copy":
         Copy((string)asked["text"]);

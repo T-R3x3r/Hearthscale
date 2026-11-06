@@ -116,6 +116,46 @@ test('a password field and a field that gives no text answer nothing', onWindows
   assert.equal((await helper.ask({ request: 'around' })).around, null);
 });
 
+test('modifiers of one side held together fire, and another key cancels them', onWindows, async () => {
+  await box.front();
+  await watching({ 'a/chord': 'LeftControl+LeftAlt' });
+  let from = helper.fired.length;
+  await hold([LEFT_CONTROL], 200);
+  await hold([ALT], 200);
+  assert.deepEqual(phases('a/chord', from), [], 'one of the keys alone does not fire');
+  from = helper.fired.length;
+  await hold([LEFT_CONTROL, ALT], 200);
+  assert.deepEqual(phases('a/chord', from), ['pressed', 'released']);
+  from = helper.fired.length;
+  await hold([ALT, LEFT_CONTROL], 200);
+  assert.deepEqual(phases('a/chord', from), ['pressed', 'released'], 'in either order');
+  from = helper.fired.length;
+  await hold([LEFT_CONTROL, ALT, F20], 200);
+  assert.deepEqual(phases('a/chord', from), ['pressed', 'cancelled']);
+  await watching({});
+});
+
+test('a mouse button fires, and with its modifiers only', onWindows, async () => {
+  const press = async (button: 4 | 5) => {
+    await box.mouse(button, false);
+    await sleep(100);
+    await box.mouse(button, true);
+    await sleep(150);
+  };
+  await box.front();
+  await watching({ 'a/mouse': 'Mouse4', 'a/held': 'Control+Mouse5' });
+  let from = helper.fired.length;
+  await press(4);
+  assert.deepEqual(phases('a/mouse', from), ['pressed', 'released']);
+  from = helper.fired.length;
+  await box.key(LEFT_CONTROL, false);
+  await press(5);
+  await box.key(LEFT_CONTROL, true);
+  await sleep(150);
+  assert.deepEqual(phases('a/held', from), ['pressed', 'released']);
+  await watching({});
+});
+
 test('Escape held as a key alone stays from the program, and fires', onWindows, async () => {
   await box.front();
   await watching({ 'a/escape': 'Escape' });

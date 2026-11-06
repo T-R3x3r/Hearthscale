@@ -23,6 +23,10 @@ import type {
 import type { Helper, HelperFire, HelperWatch, Refused } from './helper.ts';
 import { platform } from './platform/index.ts';
 
+/** Whether Electron can register these keys: a key alone, modifiers of one side
+ *  and a mouse button are the helper's. */
+const isAccelerator = (keys: string) => keys.includes('+') && !/Left|Right|Mouse/.test(keys);
+
 /** A trigger that could not be registered, and why. */
 export interface Unregistered {
   app: string;
@@ -137,8 +141,7 @@ export class Triggers {
         case 'hotkey':
           if (!keys || state.takenBy || this.suspended) break;
           if (trigger.armed === false && !state.armed) break;
-          // A key alone is no accelerator, so the helper holds it.
-          if (trigger.hold === true || !keys.includes('+')) {
+          if (trigger.hold === true || !isAccelerator(keys)) {
             watch(state, { kind: 'hotkey', watch: name, keys });
           } else shortcuts.push({ state, keys });
           break;

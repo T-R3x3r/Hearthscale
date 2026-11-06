@@ -532,6 +532,22 @@ test('a backend reads the keys of its hotkeys, declared or the person’s, none 
   assert.deepEqual(await keyed([{ op: 'hotkeys' }]), [{ ok: freed }]);
 });
 
+test('a person may set a key alone, modifiers of one side together and a mouse button, and no left or right button', async () => {
+  await triggerApp('chooser', 'Chooser', [{ name: 'go', kind: 'hotkey', hold: true }]);
+  for (const keys of ['LeftControl', 'LeftControl+LeftAlt', 'Mouse4', 'Mouse3', 'Control+Mouse5']) {
+    await daemon.client.triggers.setKeys('chooser', 'go', keys);
+    assert.equal((await stateOf('chooser', 'go'))?.keys, keys);
+  }
+  for (const keys of ['Mouse1', 'Mouse2', 'Control+Mouse1', 'LeftControl+A', 'A+Mouse4']) {
+    await assert.rejects(
+      daemon.client.triggers.setKeys('chooser', 'go', keys),
+      /must be keys such as/,
+      keys,
+    );
+  }
+  await daemon.client.apps.disable('chooser');
+});
+
 test('a hotkey declared unarmed holds its keys only while the backend arms it, and Escape alone only then', async () => {
   await triggerApp('armer', 'Armer', [
     { name: 'cancel', kind: 'hotkey', keys: 'Escape', armed: false },

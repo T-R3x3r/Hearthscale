@@ -1215,10 +1215,11 @@ pub struct AskDeclaration {
 pub const ACCELERATOR: &str = r"^(Escape|((Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Return|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Backspace|Delete|Insert|Plus))$";
 pub const ACCELERATOR_WORDS: &str = "must be keys such as Ctrl+Shift+Space";
 
-/// One key alone, which a person may set for a hotkey and a manifest may
-/// not: a modifier of one side, a lock key or a spare key. A key that types
-/// text alone is not among them.
-pub const SINGLE_KEY: &str = r"^((Left|Right)(Control|Shift|Alt|Super)|CapsLock|NumLock|ScrollLock|Pause|Menu|Insert|F([1-9]|1[0-9]|2[0-4]))$";
+/// Keys a person may set for a hotkey and a manifest may not: modifiers of one
+/// side alone or together, a lock key, a spare key, or a mouse button with or
+/// without modifiers. A key that types text alone is not among them, nor the left
+/// and right buttons, which every click needs.
+pub const PERSON_KEYS: &str = r"^((Left|Right)(Control|Shift|Alt|Super)(\+(Left|Right)(Control|Shift|Alt|Super))*|CapsLock|NumLock|ScrollLock|Pause|Menu|Insert|F([1-9]|1[0-9]|2[0-4])|((Control|Alt|Shift|Super|Command)\+)*Mouse[345])$";
 
 /// The file name of a program, with no folder: `zoom.exe`. It holds no
 /// comma or colon, which separate the values of a consent fact.

@@ -69,7 +69,7 @@ import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
 import { AppMark } from '../../AppMark.tsx';
 import { AppConsentRow, AppStateRow } from '../../appFacts.tsx';
 import { useShell } from '../../context.ts';
-import { acceleratorOf, keysShown } from '../../triggers.ts';
+import { acceleratorOf, keysShown, keysTogether, mouseButtonOf } from '../../triggers.ts';
 import { pairedServers, usePairedAsks } from '../../pairedAsks.ts';
 import { settingChanged } from '../../telemetry.ts';
 import { kindWords, listed, plural, problemWords, runningWords, shortDate } from '../../words.ts';
@@ -1022,6 +1022,8 @@ function TriggersSection({
                   <KeyRecorder
                     keys={keys ? keysShown(keys) : null}
                     read={acceleratorOf}
+                    readPointer={mouseButtonOf}
+                    together={keysTogether}
                     onRecord={(recorded) => setKeys(trigger.name, recorded)}
                     onStart={() => void window.hearthscale.triggers.suspend(true)}
                     onEnd={() => void window.hearthscale.triggers.suspend(false)}

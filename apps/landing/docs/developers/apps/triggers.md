@@ -85,12 +85,15 @@ as well as with `Control`. When two hotkeys hold the same keys, the one that
 held them first keeps them. `CommandOrControl+K` and `Control+K` are the
 same keys on Windows and Linux.
 
-On Windows, the user can also record one key alone on the settings page: a
-modifier of one side, such as `RightControl` or `LeftShift`, `CapsLock`,
-`NumLock`, `ScrollLock`, `Pause`, `Menu`, `Insert` or `F1` to `F24`. A manifest
-cannot name a key alone. A modifier still reaches the program in front, so
-`Control+C` copies and `AltGr+Q` types as usual. Any other key alone stays from
-the program in front.
+On Windows, the user can also record on the settings page: one key alone, which
+is a modifier of one side, such as `RightControl` or `LeftShift`, `CapsLock`,
+`NumLock`, `ScrollLock`, `Pause`, `Menu`, `Insert` or `F1` to `F24`; modifiers of
+one side together, such as `LeftControl+LeftAlt`; and a mouse button, `Mouse3`,
+`Mouse4` or `Mouse5`, with or without modifiers, such as `Control+Mouse4`. A
+manifest cannot name these. A modifier still reaches the program in front, so
+`Control+C` copies and `AltGr+Q` types as usual, and another key pressed with it
+fires `cancelled`. Any other key alone and a mouse button stay from the program in
+front.
 
 A hotkey with `"hold": true` fires `pressed` when the keys go down and
 `released` when they come up, for push-to-talk. On a key alone, it fires

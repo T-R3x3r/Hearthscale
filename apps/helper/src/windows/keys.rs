@@ -13,17 +13,19 @@
 //! `TICK` while a main key, a media key or a combination is down: a key
 //! the system no longer counts down is up.
 //!
-//! A key alone, which only a person chooses, needs the hook itself, for the
-//! system holds no hotkey of a modifier alone. It fires `pressed` and
-//! `released`. A modifier passes on unchanged, so a second key that goes down
-//! fires `cancelled` and reaches its program as ever: Ctrl+C copies, and
-//! AltGr+Q types @. A neutral key follows a modifier down, so Alt or Win let
-//! go alone opens no menu and Shift switches no input method. A lock or spare
-//! key is kept from the program in front, and so from the keys' state: only
-//! the hook tells when it comes up. A key another program sends counts as
-//! pressed, as a remapper's and a macro pad's do, and the helper's own keys
-//! carry a mark the hook passes over. Everything here runs on the `ui`
-//! thread.
+//! A key alone, modifiers of one side held together and a mouse button, which
+//! only a person chooses, need the hooks themselves, for the system holds no
+//! hotkey of these. Each fires `pressed` once all its keys are down and
+//! `released` when one comes up. A modifier passes on unchanged, so another key
+//! that goes down fires `cancelled` and reaches its program as ever: Ctrl+C
+//! copies, and AltGr+Q types @. A neutral key follows a modifier down, so Alt or
+//! Win let go alone opens no menu and Shift switches no input method. A lock or
+//! spare key and a mouse button are kept from the program in front, and so from
+//! the keys' state: only the hook tells when they come up. A mouse button counts
+//! only with exactly its modifiers, and has a hook of its own, set only while a
+//! hotkey names one. A key another program sends counts as pressed, as a
+//! remapper's and a macro pad's do, and the helper's own keys carry a mark the
+//! hook passes over. Everything here runs on the `ui` thread.
 
 use std::cell::RefCell;
 use std::collections::HashSet;
@@ -34,8 +36,9 @@ use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, KillTimer, LLKHF_UP, SetTimer,
-    SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL,
+    CallNextHookEx, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, KillTimer, LLKHF_UP, MSLLHOOKSTRUCT, SetTimer,
+    SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_MBUTTONDOWN,
+    WM_MBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP, XBUTTON1,
 };
 
 use super::input::OWN_KEY;
@@ -78,17 +81,33 @@ struct Held {
     down: bool,
 }
 
-/// One key alone, held by the hook.
+/// Keys only the hooks hold.
 #[derive(Debug)]
 struct Single {
     watch: String,
     keys: String,
-    key: VIRTUAL_KEY,
-    /// A lock or spare key, which the program in front does not get.
+    /// The keys that are down together.
+    parts: Vec<VIRTUAL_KEY>,
+    /// The modifiers a mouse button counts with, exactly.
+    with: Option<HOT_KEY_MODIFIERS>,
+    /// A lock or spare key or a mouse button, which the program in front does
+    /// not get.
     kept: bool,
     down: bool,
     /// Another key went down with it, and `cancelled` fired.
     cancelled: bool,
+}
+
+impl Single {
+    /// Whether all its keys are down, with `key` going down now.
+    fn complete(&self, key: VIRTUAL_KEY) -> bool {
+        self.parts.iter().all(|part| *part == key || is_down(*part))
+            && self.with.is_none_or(|with| with == modifiers_down())
+    }
+
+    fn names_a_button(&self) -> bool {
+        self.parts.iter().any(|part| is_button(*part))
+    }
 }
 
 #[derive(Debug, Default)]
@@ -96,6 +115,8 @@ struct Keys {
     held: Vec<Held>,
     singles: Vec<Single>,
     hook: Option<HHOOK>,
+    /// The hook of the mouse, while a hotkey names a button.
+    mouse_hook: Option<HHOOK>,
     next_id: i32,
     /// The main keys down now, so that their auto-repeat presses nothing.
     keys_down: HashSet<u16>,
@@ -157,11 +178,12 @@ impl Keys {
             {
                 continue;
             }
-            if let Some((key, kept)) = single(&keys) {
+            if let Some((parts, with, kept)) = single(&keys) {
                 self.singles.push(Single {
                     watch,
                     keys,
-                    key,
+                    parts,
+                    with,
                     kept,
                     down: false,
                     cancelled: false,
@@ -232,38 +254,54 @@ impl Keys {
             }
             _ => {}
         }
+        match (
+            self.singles.iter().any(Single::names_a_button),
+            self.mouse_hook,
+        ) {
+            (true, None) => self.mouse_hook = Some(mouse_hook()?),
+            (false, Some(hook)) => {
+                unsafe {
+                    let _ = UnhookWindowsHookEx(hook);
+                }
+                self.mouse_hook = None;
+            }
+            _ => {}
+        }
         if !self.media {
             self.media_down.clear();
         }
         Ok(())
     }
 
-    /// A key a person pressed or let go, for the keys alone; answers whether
-    /// the program in front does not get it.
+    /// A key or a mouse button a person pressed or let go, for what only the
+    /// hooks hold; answers whether the program in front does not get it.
     fn heard_alone(&mut self, key: VIRTUAL_KEY, up: bool) -> bool {
         let mut kept = false;
         for single in &mut self.singles {
-            if key != single.key {
+            if !single.parts.contains(&key) {
                 if !up && single.down && !single.cancelled {
                     single.cancelled = true;
                     fire(&single.watch, json!({ "phase": "cancelled" }));
                 }
                 continue;
             }
-            kept |= single.kept;
             if up {
+                kept |= single.kept && single.down;
                 if single.down && !single.cancelled {
                     fire(&single.watch, json!({ "phase": "released" }));
                 }
                 single.down = false;
                 single.cancelled = false;
-            } else if !single.down {
+                continue;
+            }
+            if !single.down && single.complete(key) {
                 single.down = true;
                 fire(&single.watch, json!({ "phase": "pressed" }));
                 if !single.kept {
                     send_neutral();
                 }
             }
+            kept |= single.kept && single.down;
         }
         kept
     }
@@ -318,7 +356,7 @@ impl Keys {
             }
         }
         for single in &mut self.singles {
-            if single.down && !single.kept && !is_down(single.key) {
+            if single.down && !single.kept && !single.parts.iter().all(|part| is_down(*part)) {
                 if !single.cancelled {
                     fire(&single.watch, json!({ "phase": "released" }));
                 }
@@ -379,6 +417,40 @@ unsafe extern "system" fn heard(code: i32, wparam: WPARAM, lparam: LPARAM) -> LR
     unsafe { CallNextHookEx(None, code, wparam, lparam) }
 }
 
+fn mouse_hook() -> Result<HHOOK, String> {
+    let module = unsafe { GetModuleHandleW(None) }.map_err(|e| e.message())?;
+    unsafe { SetWindowsHookExW(WH_MOUSE_LL, Some(heard_button), Some(module.into()), 0) }
+        .map_err(|e| format!("The mouse hook could not be set: {}", e.message()))
+}
+
+unsafe extern "system" fn heard_button(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code == HC_ACTION as i32 {
+        let info = unsafe { &*(lparam.0 as *const MSLLHOOKSTRUCT) };
+        let side = if (info.mouseData >> 16) as u16 == XBUTTON1 {
+            VK_XBUTTON1
+        } else {
+            VK_XBUTTON2
+        };
+        let button = match wparam.0 as u32 {
+            WM_MBUTTONDOWN => Some((VK_MBUTTON, false)),
+            WM_MBUTTONUP => Some((VK_MBUTTON, true)),
+            WM_XBUTTONDOWN => Some((side, false)),
+            WM_XBUTTONUP => Some((side, true)),
+            _ => None,
+        };
+        if let Some((button, up)) = button {
+            let kept = KEYS.with(|keys| {
+                keys.try_borrow_mut()
+                    .is_ok_and(|mut keys| keys.heard_alone(button, up))
+            });
+            if kept {
+                return LRESULT(1);
+            }
+        }
+    }
+    unsafe { CallNextHookEx(None, code, wparam, lparam) }
+}
+
 /// Sends the neutral key, from another thread: the hook answers first, so
 /// the modifier reaches the system ahead of it.
 fn send_neutral() {
@@ -399,11 +471,9 @@ fn send_neutral() {
     });
 }
 
-/// One key alone in the words of the platform's rule, and whether the
-/// program in front does not get it; none for keys that are a combination.
-fn single(keys: &str) -> Option<(VIRTUAL_KEY, bool)> {
-    let word = keys.to_ascii_lowercase();
-    let modifier = match word.as_str() {
+/// A modifier of one side.
+fn sided(word: &str) -> Option<VIRTUAL_KEY> {
+    match word {
         "leftcontrol" => Some(VK_LCONTROL),
         "rightcontrol" => Some(VK_RCONTROL),
         "leftshift" => Some(VK_LSHIFT),
@@ -413,11 +483,55 @@ fn single(keys: &str) -> Option<(VIRTUAL_KEY, bool)> {
         "leftsuper" => Some(VK_LWIN),
         "rightsuper" => Some(VK_RWIN),
         _ => None,
-    };
-    if let Some(key) = modifier {
-        return Some((key, false));
     }
-    let spare = match word.as_str() {
+}
+
+fn is_button(key: VIRTUAL_KEY) -> bool {
+    [VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2].contains(&key)
+}
+
+/// A modifier of either side as the system names it.
+fn modifier(word: &str) -> Option<HOT_KEY_MODIFIERS> {
+    match word {
+        "control" | "ctrl" | "commandorcontrol" | "cmdorctrl" => Some(MOD_CONTROL),
+        "alt" | "option" => Some(MOD_ALT),
+        "shift" => Some(MOD_SHIFT),
+        "command" | "cmd" | "super" | "meta" => Some(MOD_WIN),
+        _ => None,
+    }
+}
+
+/// Keys only the hooks hold, in the words of the platform's rule: the keys that
+/// are down together, the modifiers a mouse button counts with, and whether the
+/// program in front does not get them. None for keys that are a combination.
+fn single(keys: &str) -> Option<(Vec<VIRTUAL_KEY>, Option<HOT_KEY_MODIFIERS>, bool)> {
+    let lower = keys.to_ascii_lowercase();
+    let words: Vec<&str> = lower.split('+').collect();
+    let (last, held) = words.split_last()?;
+    let button = match *last {
+        "mouse3" => Some(VK_MBUTTON),
+        "mouse4" => Some(VK_XBUTTON1),
+        "mouse5" => Some(VK_XBUTTON2),
+        _ => None,
+    };
+    if let Some(button) = button {
+        let mut with = HOT_KEY_MODIFIERS(0);
+        for word in held {
+            with |= modifier(word)?;
+        }
+        return Some((vec![button], Some(with), true));
+    }
+    if let Some(parts) = words
+        .iter()
+        .map(|word| sided(word))
+        .collect::<Option<Vec<_>>>()
+    {
+        return Some((parts, None, false));
+    }
+    if !held.is_empty() {
+        return None;
+    }
+    let spare = match *last {
         "escape" => VK_ESCAPE,
         "capslock" => VK_CAPITAL,
         "numlock" => VK_NUMLOCK,
@@ -433,7 +547,7 @@ fn single(keys: &str) -> Option<(VIRTUAL_KEY, bool)> {
             VIRTUAL_KEY(VK_F1.0 + number - 1)
         }
     };
-    Some((spare, true))
+    Some((vec![spare], None, true))
 }
 
 /// Whether the system counts a key down now; never while another desktop,
@@ -479,13 +593,8 @@ fn combination(keys: &str) -> Result<Combination, String> {
         .ok_or_else(|| "These keys name no key.".to_owned())?;
     let mut modifiers = HOT_KEY_MODIFIERS(0);
     for word in modifier_words {
-        modifiers |= match word.as_str() {
-            "control" | "ctrl" | "commandorcontrol" | "cmdorctrl" => MOD_CONTROL,
-            "alt" | "option" => MOD_ALT,
-            "shift" => MOD_SHIFT,
-            "command" | "cmd" | "super" | "meta" => MOD_WIN,
-            _ => return Err(format!("Windows has no modifier {word} to hold.")),
-        };
+        modifiers |= modifier(word)
+            .ok_or_else(|| format!("Windows has no modifier {word} to hold."))?;
     }
     let key = match key.as_str() {
         "space" => VK_SPACE,

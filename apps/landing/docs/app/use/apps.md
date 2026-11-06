@@ -97,7 +97,10 @@ To change a hotkey, click its keys beside **Keys for** and the hotkey's
 name, then press the new keys. They need at least one of Ctrl, Alt, Shift
 or the Windows key. On Windows, one key alone also works: press and let go of
 one side's Ctrl, Alt, Shift or Windows key, Caps Lock, Num Lock, Scroll Lock,
-Pause, Menu, Insert or a function key. While you record, no app's hotkey fires.
+Pause, Menu, Insert or a function key. To use modifiers alone, such as the left
+Ctrl and left Alt, hold them together and let go. To use a mouse button, press the
+middle or a side button, with or without modifiers. While you record, no app's
+hotkey fires.
 **Escape** or a click elsewhere cancels. **Reset** returns to the keys the
 app came with. A hotkey that shows **Not set** works once you set its keys.
 If another app holds the same keys, the question mark names it.
