@@ -110,3 +110,4 @@ repository.
 - **The controller's identity and the legal notice.** The privacy policy
   names no controller with a postal address, and the site has no legal
   notice. Both wait for the company.
+- **Get more models on another Server.** In every model picker, Get more models opens the Server window of this computer, with no choice of a paired Server.

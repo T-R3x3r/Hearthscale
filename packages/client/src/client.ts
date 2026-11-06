@@ -87,6 +87,7 @@ import type {
   OpenedFile,
   OverlayClosed,
   PairedInstall,
+  AppLanguages,
   PermissionLevel,
   PickedFiles,
   PlatformEvent,
@@ -450,6 +451,9 @@ export interface Client {
       kind: ModelKind,
       card: string | null,
     ): Promise<Record<string, AppCards>>;
+    /** The languages the person speaks to an app. */
+    appLanguages(app: string): Promise<AppLanguages>;
+    setAppLanguages(app: string, languages: string[]): Promise<AppLanguages>;
     /** Starts a download on this device's Server; progress arrives on
      *  `model.residency` frames. */
     pull(card: string): Promise<void>;
@@ -999,6 +1003,9 @@ export function connect(
         act('PUT', '/models/telemetry/installation', { installationId }),
       setRole: (kind, card) => call('PUT', `/models/roles/${kind}`, { card }),
       setAppCard: (app, kind, card) => call('PUT', `/models/apps/${app}/${kind}`, { card }),
+      appLanguages: (app) => call('GET', `/models/apps/${app}/languages`),
+      setAppLanguages: (app, languages) =>
+        call('PUT', `/models/apps/${app}/languages`, { languages }),
       pull: (card) => act('POST', '/models/pull', { card }),
       cancelPull: (model) => act('POST', '/models/device/cancel', { model }),
       removeDevice: (model) => act('DELETE', `/models/device/${model}`),

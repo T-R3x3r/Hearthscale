@@ -109,10 +109,11 @@ export function App() {
   const [serverUpdate, setServerUpdate] = useState<ServerUpdate | null>(null);
   const [page, setPage] = useState<string>('models');
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
-  /** The task the Explore page opens at, and how many times a launch
-   *  opened it at one, which starts the page again. */
-  const [explore, setExplore] = useState<{ task: HubTask; shown: number }>({
+  /** The task and the languages the Explore page opens at, and how many times a
+   *  launch opened it at one, which starts the page again. */
+  const [explore, setExplore] = useState<{ task: HubTask; languages: string[]; shown: number }>({
     task: 'all',
+    languages: [],
     shown: 0,
   });
   const selectedModel = models.find((model) => model.id === selectedModelId);
@@ -131,16 +132,16 @@ export function App() {
   const navigate = (next: string) => {
     setSelectedModelId(null);
     setPage(next);
-    setExplore((held) => ({ ...held, task: 'all' }));
+    setExplore((held) => ({ ...held, task: 'all', languages: [] }));
   };
   const openModelSettings = (id: string) => {
     setPage('models');
     setSelectedModelId(id);
   };
-  const openExplore = (task: HubTask) => {
+  const openExplore = ({ task, languages }: { task: HubTask; languages: string[] }) => {
     setSelectedModelId(null);
     setPage('explore');
-    setExplore((held) => ({ task, shown: held.shown + 1 }));
+    setExplore((held) => ({ task, languages, shown: held.shown + 1 }));
   };
   // A launch or the tray that names a target opens the window there: the
   // launch that started this window, and every later one while it runs.
@@ -523,6 +524,7 @@ export function App() {
               <ExplorePage
                 key={explore.shown}
                 task={explore.task}
+                languages={explore.languages}
                 host={host}
                 models={models}
                 plans={plans}

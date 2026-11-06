@@ -42,7 +42,10 @@ fn inference_token() -> Result<String, String> {
 enum Shown {
     Model(String),
     Runtime,
-    Explore(String),
+    Explore {
+        task: String,
+        languages: Vec<String>,
+    },
     Requests,
 }
 
@@ -50,8 +53,8 @@ enum Shown {
 struct ShownTarget(Mutex<Option<Shown>>);
 
 /// What a launch's arguments ask the window to show: the model after
-/// `--model`, the task after `--explore`, or the Runtime page with
-/// `--runtime`.
+/// `--model`, the task after `--explore` with the languages after `--languages`,
+/// or the Runtime page with `--runtime`.
 fn shown_arg(args: &[String]) -> Option<Shown> {
     let after = |flag: &str| {
         let at = args.iter().position(|a| a == flag)?;
@@ -59,7 +62,14 @@ fn shown_arg(args: &[String]) -> Option<Shown> {
     };
     after("--model")
         .map(Shown::Model)
-        .or_else(|| after("--explore").map(Shown::Explore))
+        .or_else(|| {
+            after("--explore").map(|task| Shown::Explore {
+                task,
+                languages: after("--languages")
+                    .map(|codes| codes.split(',').map(str::to_owned).collect())
+                    .unwrap_or_default(),
+            })
+        })
         .or_else(|| {
             args.iter()
                 .any(|a| a == "--runtime")

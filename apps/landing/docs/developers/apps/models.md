@@ -104,6 +104,10 @@ if ('reason' in chosen) console.log(chosen.reason);
 else console.log(chosen.card, chosen.source);
 ```
 
+`languages()` returns the short codes of the languages the user chose on your app's
+page, and an empty list where they chose none. Pass one as `language` to a stream
+where your model hears it.
+
 `effective(kind)` returns `{ card, source }` with source `app`, `role` or
 `recommended`, or `{ card: null, reason }`. It has no conversation argument
 and never returns source `session`.
@@ -249,14 +253,14 @@ which a view shows as it is. Each card has these fields:
 
 ### Speech facts {#speech-facts}
 
-| Field        | Value                                                                                                                       |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `languages`  | The languages it hears, by their short codes.                                                                               |
-| `errors`     | The percent of words wrong on a public test set, by language, where its publisher measured them.                            |
-| `speeds`     | `{ machine, backend, factor }`: how many times faster than real time its publisher measured it.                             |
-| `streams`    | It writes words while it hears sound, or `null` where neither its card nor its file says.                                   |
-| `translates` | It writes English from another language, or `null`.                                                                         |
-| `detects`    | It tells the language by itself, or `null`.                                                                                 |
+| Field        | Value                                                                                            |
+| ------------ | ------------------------------------------------------------------------------------------------ |
+| `languages`  | The languages it hears, by their short codes.                                                    |
+| `errors`     | The percent of words wrong on a public test set, by language, where its publisher measured them. |
+| `speeds`     | `{ machine, backend, factor }`: how many times faster than real time its publisher measured it.  |
+| `streams`    | It writes words while it hears sound, or `null` where neither its card nor its file says.        |
+| `translates` | It writes English from another language, or `null`.                                              |
+| `detects`    | It tells the language by itself, or `null`.                                                      |
 
 ## Choose a Server {#servers}
 

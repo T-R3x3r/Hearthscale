@@ -838,6 +838,16 @@ pub enum InstallTarget {
     Hub(HubInstall),
 }
 
+/// The languages a person speaks to an app, as the person chose them on its page:
+/// the body and the answer of `/models/apps/{app}/languages`. Each is a short
+/// language code. With none chosen, the list is empty.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AppLanguages {
+    #[schemars(length(max = 40))]
+    pub languages: Vec<String>,
+}
+
 /// The body of `POST /apps/{id}/models/install`, which a window sends for
 /// a view of the app on a press inside it, or for itself on a press of
 /// its own.

@@ -212,7 +212,13 @@ export { WorldMap, type WorldMapProps } from './WorldMap.js';
 export { StatusWord, type StatusTone, type StatusWordProps } from './StatusWord.js';
 export { Chip, type ChipProps, type ChipTone } from './Chip.js';
 export { AppIcon, type AppIconProps } from './AppIcon.js';
-export { ModelPicker, type ModelPickerKind, type ModelPickerProps } from './ModelPicker.js';
+export { LanguagePicker } from './LanguagePicker.js';
+export {
+  ModelPicker,
+  type ModelPickerKind,
+  type ModelPickerProps,
+  type ModelSuggestion,
+} from './ModelPicker.js';
 export { ProviderMark } from './ProviderMark.js';
 export { Badged } from './Badged.js';
 export { SystemIcon, type FileIconSource } from './fileIcons.js';
@@ -339,14 +345,14 @@ export { useEscape } from './escape.js';
 export { useNarrow } from './narrow.js';
 export {
   SpeechFactsLine,
-  SpeechModelBrowser,
-  SpeechModelRow,
   errorGrade,
   fileToTake,
   languageName,
   orderLanguages,
   secondsFor,
+  pickWord,
   speechPicks,
+  speechWords,
 } from './SpeechModels.js';
 export { usePlaceHistory } from './placeHistory.js';
 export { OverlayScroll, type OverlayScrollProps } from './OverlayScroll.js';

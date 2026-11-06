@@ -424,6 +424,7 @@ function buildContext(params) {
         : onEvent('models.download', (d) => fn(d.download)),
     for: (app) => rpc('models.for', app ? { app } : {}),
     effective: (kind, app) => rpc('models.effective', { kind, ...(app && { app }) }),
+    languages: () => rpc('models.languages', {}),
     listen: async (options) => {
       const { stream } = await rpc('models.listen', options ?? {});
       // Each part leaves after the one before it has reached the Server,

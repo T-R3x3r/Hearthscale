@@ -728,6 +728,18 @@ describe('providers', () => {
   });
 });
 
+test('the languages a person speaks to an app stay, and what is no language code is refused', async () => {
+  const { models } = daemon.client;
+  assert.deepEqual(await models.appLanguages('speaker'), { languages: [] });
+  assert.deepEqual(await models.setAppLanguages('speaker', ['en', 'de']), {
+    languages: ['en', 'de'],
+  });
+  assert.deepEqual(await models.appLanguages('speaker'), { languages: ['en', 'de'] });
+  await assert.rejects(models.setAppLanguages('speaker', ['not a code']), /language codes/);
+  await models.setAppLanguages('speaker', []);
+  assert.deepEqual(await models.appLanguages('speaker'), { languages: [] });
+});
+
 describe('the catalogue, roles and app cards', () => {
   test('GET /models answers every provider, card, role, app card, the effective choice and the recommended pick of each kind present', async () => {
     await clearChoices(daemon);

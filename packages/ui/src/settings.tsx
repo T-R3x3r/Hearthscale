@@ -178,10 +178,12 @@ export function SettingsSearch({
   value,
   placeholder,
   onChange,
+  autoFocus,
 }: {
   value: string;
   placeholder: string;
   onChange: (value: string) => void;
+  autoFocus?: boolean;
 }) {
   return (
     <label className="hs-url hs-settings-search">
@@ -192,6 +194,7 @@ export function SettingsSearch({
         placeholder={placeholder}
         spellCheck={false}
         value={value}
+        {...(autoFocus && { autoFocus: true })}
         onChange={(e) => onChange(e.target.value)}
       />
       <span aria-hidden="true" className="hs-urlph hs-ph-icon">

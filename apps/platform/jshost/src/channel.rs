@@ -1460,6 +1460,10 @@ impl Hosts {
                 ))
                 .map_err(|e| e.to_string())
             }
+            "models.languages" => {
+                needs(manifest, Uses::Models)?;
+                serde_json::to_value(deps.models.app_languages(app)).map_err(|e| e.to_string())
+            }
             "models.list" => {
                 needs(manifest, Uses::Models)?;
                 let kind = match maybe_str(&params, "kind")? {

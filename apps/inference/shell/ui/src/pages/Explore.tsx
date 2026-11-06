@@ -4,6 +4,12 @@ import rehypeRaw from 'rehype-raw';
 import rehypeSanitize from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
 import {
+  Chip,
+  LanguagePicker,
+  errorGrade,
+  pickWord,
+  secondsFor,
+  speechPicks,
   ModelBrowser,
   ModelAvatar,
   ModelDetails,
@@ -37,6 +43,7 @@ import type {
   HubSort,
   HubTask,
   InstallPlan,
+  SpeechFacts,
 } from '@hearthscale/contract';
 import { get, getText, post } from '../daemon.ts';
 import { host as windowHost } from '../host.ts';
@@ -61,6 +68,22 @@ const SORTS: { value: HubSort; label: string }[] = [
   { value: 'likes', label: 'Most liked' },
   { value: 'updated', label: 'Recently updated' },
 ];
+
+/** Speech models with what the data recommends for these languages first. */
+function recommendedFirst(rows: HubRepository[], languages: string[]): HubRepository[] {
+  const picks = speechPicks(
+    rows.map((row) => ({ key: row.repo, facts: row.speech })),
+    languages,
+    MAC,
+  );
+  const rank = (row: HubRepository) => {
+    const roles = picks.get(row.repo) ?? [];
+    if (roles.includes('best')) return 0;
+    if (roles.length > 0) return 1;
+    return languages.some((code) => row.speech?.errors[code] !== undefined) ? 2 : 3;
+  };
+  return [...rows].sort((a, b) => rank(a) - rank(b));
+}
 
 function repoOf(text: string): string | null {
   const trimmed = text.trim().replace(/^https?:\/\/huggingface\.co\//, '');
@@ -96,17 +119,24 @@ function ago(iso: string): string {
   return `${years} year${years === 1 ? '' : 's'} ago`;
 }
 
+const MAC = navigator.platform.startsWith('Mac');
+
+type Sorting = HubSort | 'recommended';
+
 function HubRow({
   f,
   selected,
   onPick,
   languages,
+  word,
 }: {
   f: HubRepository;
   selected: boolean;
   onPick: () => void;
   /** The languages a speech model's facts are told for. */
   languages: string[];
+  /** What the data recommends this model for. */
+  word: string | undefined;
 }) {
   const facts = [
     f.author,
@@ -119,7 +149,7 @@ function HubRow({
       onPick={onPick}
       tile={<ModelAvatar identity={f.identity} size={40} />}
       name={nameOf(f.repo)}
-      status={<ModelCapabilities capabilities={f} />}
+      status={word ? <Chip>{word}</Chip> : <ModelCapabilities capabilities={f} />}
       facts={
         f.speech ? (
           <>
@@ -134,9 +164,39 @@ function HubRow({
   );
 }
 
+/** How well a speech model hears the chosen languages, and how fast. */
+function SpeechAccuracy({ facts, languages }: { facts: SpeechFacts; languages: string[] }) {
+  const wait = secondsFor(facts, false, MAC);
+  return (
+    <>
+      <SettingsSection>Accuracy and speed</SettingsSection>
+      <SettingsCard>
+        {languages.map((code) => {
+          const error = facts.errors[code];
+          return (
+            <InfoRow
+              key={code}
+              title={languageName(code)}
+              value={
+                error === undefined
+                  ? 'Not measured'
+                  : `${errorGrade(error)}, ${error.toFixed(1)}% errors`
+              }
+            />
+          );
+        })}
+        {wait !== null && (
+          <InfoRow title="Speed" value={`${wait.toFixed(1)} s for 30 s of speech`} />
+        )}
+      </SettingsCard>
+    </>
+  );
+}
+
 function HubDetail({
   repo,
   host,
+  languages,
   f: searchModel,
   models,
   plans,
@@ -149,6 +209,8 @@ function HubDetail({
 }: {
   repo: string;
   host: Host;
+  /** The languages to state a speech model's accuracy for. */
+  languages: string[];
   f: HubRepository | undefined;
   models: CatalogModel[];
   plans: InstallPlan[];
@@ -265,6 +327,10 @@ function HubDetail({
           />
         }
       />
+
+      {f?.speech && languages.length > 0 && (
+        <SpeechAccuracy facts={f.speech} languages={languages} />
+      )}
 
       <SettingsSection>Download options</SettingsSection>
       {listing === null && <InfoRow title="Reading the repository…" value={null} />}
@@ -442,6 +508,7 @@ function PackDetail({
 
 export function ExplorePage({
   task: openedAt,
+  languages: spokenAt,
   models,
   plans,
   host,
@@ -452,6 +519,8 @@ export function ExplorePage({
 }: {
   /** The task the page opens at. */
   task: HubTask;
+  /** The languages the page opens at, for speech models. */
+  languages: string[];
   models: CatalogModel[];
   plans: InstallPlan[];
   host: Host;
@@ -461,10 +530,11 @@ export function ExplorePage({
   onDownloadFailure: (message: string) => void;
 }) {
   const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<HubSort>('trending');
-  const [spoken, setSpoken] = useState('');
+  const [sort, setSort] = useState<Sorting>(spokenAt.length > 0 ? 'recommended' : 'trending');
+  const [spoken, setSpoken] = useState(spokenAt);
   const [spokenKnown, setSpokenKnown] = useState<string[]>([]);
   const [found, setFound] = useState<HubRepository[]>([]);
+  const spokenKey = spoken.join(',');
   const [searching, setSearching] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [pick, setPick] = useState<string | null>(null);
@@ -472,6 +542,13 @@ export function ExplorePage({
   const [tokenSaved, setTokenSaved] = useState(false);
   const [tokenRevision, setTokenRevision] = useState(0);
   const [task, setTask] = useState<HubTask | 'speech-packs'>(openedAt);
+  const spokenNow = task === 'transcription' ? spoken : [];
+  const sorting: Sorting = sort === 'recommended' && spokenNow.length === 0 ? 'trending' : sort;
+  const picks = speechPicks(
+    found.map((row) => ({ key: row.repo, facts: row.speech })),
+    spokenNow,
+    MAC,
+  );
   const [showToken, setShowToken] = useState(false);
   const [savingToken, setSavingToken] = useState(false);
   const [packs, setPacks] = useState<ModelPack[]>([]);
@@ -519,12 +596,17 @@ export function ExplorePage({
           return;
         }
         setSearching(true);
-        const language = task === 'transcription' && spoken ? `&language=${spoken}` : '';
+        const language =
+          task === 'transcription' && spoken.length > 0
+            ? `&language=${encodeURIComponent(spoken.join(','))}`
+            : '';
+        const asked = sorting === 'recommended' ? 'downloads' : sorting;
         get<HubRepository[]>(
-          `/local/discover?q=${encodeURIComponent(text)}&sort=${sort}&task=${task}${language}`,
+          `/local/discover?q=${encodeURIComponent(text)}&sort=${asked}&task=${task}${language}`,
         )
-          .then((rows) => {
+          .then((found) => {
             if (!live) return;
+            const rows = sorting === 'recommended' ? recommendedFirst(found, spokenNow) : found;
             setFound(rows);
             setSpokenKnown((known) => [
               ...new Set([...known, ...rows.flatMap((row) => row.speech?.languages ?? [])]),
@@ -550,7 +632,7 @@ export function ExplorePage({
       live = false;
       clearTimeout(timer);
     };
-  }, [query, sort, task, spoken]);
+  }, [query, sorting, task, spokenKey]);
 
   return (
     <>
@@ -599,25 +681,26 @@ export function ExplorePage({
                 onPick={setTask}
               />
               {task === 'transcription' && (
-                <SettingsSelect
-                  label="Language"
-                  value={spoken}
-                  options={[
-                    { value: '', label: 'All languages' },
-                    ...orderLanguages(
-                      spokenKnown,
-                      navigator.languages.map((one) => one.toLowerCase().split('-')[0]!),
-                    ).map((code) => ({ value: code, label: languageName(code) })),
-                  ]}
-                  menuHeight={320}
+                <LanguagePicker
+                  languages={orderLanguages(
+                    spokenKnown,
+                    navigator.languages.map((one) => one.toLowerCase().split('-')[0]!),
+                  )}
+                  picked={spoken}
                   onPick={setSpoken}
+                  align="left"
+                  all="All languages"
                 />
               )}
               {task !== 'speech-packs' && (
                 <SettingsSelect
                   label="Sort models"
-                  value={sort}
-                  options={SORTS}
+                  value={sorting}
+                  options={
+                    spokenNow.length > 0
+                      ? [{ value: 'recommended' as const, label: 'Recommended' }, ...SORTS]
+                      : SORTS
+                  }
                   onPick={setSort}
                   minWidth={170}
                 />
@@ -672,7 +755,8 @@ export function ExplorePage({
                 f={f}
                 selected={pick === f.repo}
                 onPick={() => setPick(f.repo)}
-                languages={task === 'transcription' && spoken ? [spoken] : []}
+                languages={spokenNow}
+                word={pickWord(picks.get(f.repo) ?? [])}
               />
             ))}
             {windowHost().remote === null && (
@@ -701,6 +785,7 @@ export function ExplorePage({
               host={host}
               key={`${pick}:${tokenRevision}`}
               repo={pick}
+              languages={spokenNow}
               f={found.find((row) => row.repo === pick)}
               models={models}
               plans={plans}

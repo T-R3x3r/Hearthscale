@@ -3350,6 +3350,17 @@ export interface AppRecord {
   attachedTo: string[];
 }
 /**
+ * The languages a person speaks to an app, as the person chose them on its page:
+ * the body and the answer of `/models/apps/{app}/languages`. Each is a short
+ * language code. With none chosen, the list is empty.
+ */
+export interface AppLanguages {
+  /**
+   * @maxItems 40
+   */
+  languages: string[];
+}
+/**
  * `GET /models`.
  */
 export interface ModelsAnswer {

@@ -417,6 +417,8 @@ struct ProvidersFile {
     overrides: Map<String, Value>,
     roles: IndexMap<String, String>,
     apps: IndexMap<String, IndexMap<String, String>>,
+    /// The languages a person speaks to each app, by app id.
+    languages: IndexMap<String, Vec<String>>,
     adopting: Vec<Adopting>,
 }
 
@@ -428,6 +430,7 @@ impl ProvidersFile {
             overrides: field(&parsed, "overrides")?,
             roles: field(&parsed, "roles")?,
             apps: field(&parsed, "apps")?,
+            languages: field(&parsed, "languages")?,
             adopting: field(&parsed, "adopting")?,
         })
     }
@@ -2016,6 +2019,27 @@ impl Registry {
         drop(inner);
         self.changed(provider_of(card));
         Ok(roles)
+    }
+
+    /// The languages a person speaks to an app; none where the person chose none.
+    pub fn app_languages(&self, app: &str) -> Vec<String> {
+        self.lock()
+            .file
+            .languages
+            .get(app)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Writes the languages a person speaks to an app.
+    pub fn set_app_languages(&self, app: &str, languages: Vec<String>) -> Result<(), Error> {
+        let mut inner = self.lock();
+        if languages.is_empty() {
+            inner.file.languages.shift_remove(app);
+        } else {
+            inner.file.languages.insert(app.to_string(), languages);
+        }
+        self.write(&inner)
     }
 
     /// Writes the card one app runs a kind on, or clears it, and answers

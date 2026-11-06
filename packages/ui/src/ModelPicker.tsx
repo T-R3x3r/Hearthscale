@@ -8,11 +8,13 @@
  * the model in use is checked. A model this computer's Server has not
  * downloaded is downloaded from its row, and one a paired Server has not
  * is asked of that Server, which installs it once the person there
- * approves. Below the list, a row gives a kind back to the default model
- * where it can go back, and the last row opens the Server window's
- * Explore page at the task that lists models of the kind, where one does.
+ * approves. A caller may add a word to a row and suggest models no Server holds
+ * yet, which then come first with the model in use. Below the list, a row gives a
+ * kind back to the default model where it can go back, and the last row opens the
+ * Server window's Explore page at the task that lists models of the kind, where
+ * one does.
  */
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState, type ReactNode } from 'react';
 import {
   discoverTask,
   type CardState,
@@ -23,10 +25,11 @@ import {
 } from '@hearthscale/contract';
 import { ModelAvatar } from './ModelAvatar.js';
 import { ModelMemory } from './ModelFit.js';
+import { OverlayScroll } from './OverlayScroll.js';
 import { percentWords } from './chat/tool-words.js';
 import { CheckGlyph, ChevronDownGlyph, DownloadGlyph, LaptopGlyph } from './shell-icons.js';
+import { SettingsSearch } from './settings.js';
 import { MDivider, MItem, MenuSurface, useFloatingTips, type MenuAnchor } from './ShellMenu.js';
-import { TextInput } from './TextInput.js';
 
 export interface ModelPickerKind {
   kind: ModelKind;
@@ -34,6 +37,16 @@ export interface ModelPickerKind {
   current: { card: ModelCard } | { card: null; reason: string };
   /** The cards a choice may name. */
   cards: ModelCard[];
+  /** What a ready card's row says in place of where it runs. */
+  describe?: (card: ModelCard) => string;
+  /** A word beside a card's name, such as what it was picked for. */
+  word?: (card: ModelCard) => string | undefined;
+  /** Shows the search field however short the list is. */
+  search?: boolean;
+  /** Models below the list that no Server holds yet. */
+  suggestions?: ModelSuggestion[];
+  menuWidth?: number;
+  onOpen?: () => void;
 }
 
 export interface ModelPickerProps {
@@ -68,11 +81,32 @@ export function modelKindWords(kind: ModelKind): string {
   return `${words.charAt(0).toUpperCase()}${words.slice(1)} model`;
 }
 
+/** The Server a suggested model can go to. */
+export interface ModelSuggestionPlace {
+  id: string;
+  name: string;
+  here: boolean;
+}
+
+/** A model the picker suggests that no Server holds yet. @category Models */
+export interface ModelSuggestion {
+  key: string;
+  name: string;
+  mark: ReactNode;
+  word?: string | undefined;
+  sub: string;
+  /** Where it can go: a press takes the only one, or shows them to choose from. */
+  places: ModelSuggestionPlace[];
+  onTake: (place: string) => void;
+}
+
 /** Longer lists open with a search field above them. */
 const SEARCH_ABOVE = 12;
 
 /** The picker's order: the models a press picks first, then those a
  *  press downloads or that cannot run. */
+const PICKER_WIDTH = 320;
+
 const STATE_ORDER: Record<CardState, number> = {
   ready: 0,
   downloading: 1,
@@ -126,6 +160,7 @@ function Picker({
   asked,
   onPick,
   onDownload,
+  onClose,
 }: {
   entry: ModelPickerKind;
   providers: ProviderSummary[];
@@ -133,8 +168,10 @@ function Picker({
   asked: string[];
   onPick: (card: string) => void;
   onDownload: ((card: string) => void) | undefined;
+  onClose: () => void;
 }) {
   const [query, setQuery] = useState('');
+  const [choosing, setChoosing] = useState<string | null>(null);
   const tips = useFloatingTips();
   const byId = useMemo(() => new Map(providers.map((p) => [p.id, p])), [providers]);
   const current = entry.current.card;
@@ -152,6 +189,59 @@ function Picker({
     : entry.current.card === null
       ? entry.current.reason
       : null;
+  // The model in use and those the data picks come first, with the suggestions
+  // beside them, for they are what a menu with suggestions is opened for.
+  const leads = (card: ModelCard) =>
+    !entry.suggestions || card.id === chosen || !!entry.word?.(card);
+  const lead = shown.filter(leads);
+  const rest = shown.filter((card) => !leads(card));
+  const suggestion = (one: ModelSuggestion) => {
+    const only = one.places.length === 1 ? one.places[0] : undefined;
+    return (
+      <Fragment key={one.key}>
+        <button
+          type="button"
+          role="menuitem"
+          className="hs-picker-row"
+          data-state="absent"
+          data-download="true"
+          onClick={() => {
+            if (!only) {
+              setChoosing((held) => (held === one.key ? null : one.key));
+              return;
+            }
+            onClose();
+            one.onTake(only.id);
+          }}
+        >
+          {one.mark}
+          <span className="hs-picker-row-text">
+            <span className="hs-picker-row-name">
+              {one.name}
+              {one.word && <span className="hs-picker-row-word">{one.word}</span>}
+            </span>
+            <span className="hs-picker-row-sub">{one.sub}</span>
+          </span>
+          <span className="hs-picker-row-action">
+            <DownloadGlyph size={12} />
+            {only && !only.here ? `Ask ${only.name}` : 'Download'}
+          </span>
+          <span className="hs-picker-row-check" />
+        </button>
+        {choosing === one.key &&
+          one.places.map((place) => (
+            <MItem
+              key={place.id}
+              label={place.here ? 'This computer' : `Ask ${place.name}`}
+              onClick={() => {
+                onClose();
+                one.onTake(place.id);
+              }}
+            />
+          ))}
+      </Fragment>
+    );
+  };
   const row = (card: ModelCard) => {
     const ready = card.state === 'ready';
     const provider = byId.get(card.provider);
@@ -176,9 +266,18 @@ function Picker({
       >
         <CardMark card={card} size={20} />
         <span className="hs-picker-row-text">
-          <span className="hs-picker-row-name">{card.label}</span>
+          <span className="hs-picker-row-name">
+            {card.label}
+            {entry.word?.(card) && <span className="hs-picker-row-word">{entry.word(card)}</span>}
+          </span>
           <span className="hs-picker-row-sub">
-            {waiting ? `Waiting for ${server}` : whereWords(card, provider, downloads[card.id])}
+            {waiting
+              ? `Waiting for ${server}`
+              : ready && entry.describe
+                ? [provider?.remote && `On ${provider.remote.name}`, entry.describe(card)]
+                    .filter(Boolean)
+                    .join(', ')
+                : whereWords(card, provider, downloads[card.id])}
           </span>
         </span>
         {card.memory && <ModelMemory plan={card.memory} short />}
@@ -196,22 +295,20 @@ function Picker({
     );
   };
   return (
-    <div className="hs-picker">
-      {cards.length > SEARCH_ABOVE && (
+    <div className="hs-picker" {...(entry.suggestions && { 'data-tall': 'true' })}>
+      {(entry.search || cards.length > SEARCH_ABOVE) && (
         <div className="hs-picker-search">
-          <TextInput
-            placeholder="Search models"
-            spellCheck={false}
-            value={query}
-            autoFocus
-            onChange={(e) => setQuery(e.target.value)}
-          />
+          <SettingsSearch value={query} placeholder="Search models" onChange={setQuery} autoFocus />
         </div>
       )}
-      <div className="hs-picker-list hs-scroll">
-        {shown.map(row)}
+      <OverlayScroll className="hs-picker-list hs-scroll">
+        {lead.map(row)}
         {shown.length === 0 && empty && <span className="hs-picker-empty">{empty}</span>}
-      </div>
+        {entry.suggestions
+          ?.filter((one) => !needle || one.name.toLowerCase().includes(needle))
+          .map(suggestion)}
+        {rest.map(row)}
+      </OverlayScroll>
     </div>
   );
 }
@@ -268,8 +365,10 @@ export function ModelPicker({
   const shared = kinds.slice(own.length);
   const entry = open ? kinds.find((k) => k.kind === open.kind) : undefined;
   const task = onExplore && entry ? discoverTask(entry.kind) : null;
-  const press = (kind: ModelKind, element: HTMLElement) =>
+  const press = (kind: ModelKind, element: HTMLElement) => {
+    if (open?.kind !== kind) kinds.find((k) => k.kind === kind)?.onOpen?.();
     setOpen(open?.kind === kind ? null : { kind, anchor: { key: kind, element } });
+  };
   return (
     <span className="hs-model-picker">
       {own.map((k) => (
@@ -323,8 +422,8 @@ export function ModelPicker({
           anchor={open.anchor}
           align="right"
           keyboard
-          minWidth={320}
-          maxWidth={320}
+          minWidth={entry.menuWidth ?? PICKER_WIDTH}
+          maxWidth={entry.menuWidth ?? PICKER_WIDTH}
           onDismiss={() => setOpen(null)}
         >
           <Picker
@@ -337,6 +436,7 @@ export function ModelPicker({
               onPick(entry.kind, card);
             }}
             onDownload={onDownload}
+            onClose={() => setOpen(null)}
           />
           {(onDefault || task) && <MDivider />}
           {onDefault && (

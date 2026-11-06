@@ -816,6 +816,9 @@ export interface AppContext {
      *  the reason none can: this app's, or another app's under the
      *  `sessions.create` grant. */
     effective(kind: ModelKind, app?: string): Promise<EffectiveModel>;
+    /** The languages the person speaks to this app, as short codes, as they
+     *  chose them on its page; empty where they chose none. */
+    languages(): Promise<string[]>;
     /** Opens a stream on the transcription card `model` names, or else on
      *  the app's transcription model, which runs on a Hearthscale Server:
      *  the sound written in goes out as text while it is spoken. Rejects

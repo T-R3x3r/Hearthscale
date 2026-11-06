@@ -78,8 +78,19 @@ export type ServerAppState =
   | { kind: 'stopped'; exit: ServerExit | null };
 
 /** Where the Server window opens: one model's settings, the Runtime page,
- *  or the Explore page at one Discover task. */
-export type ServerTarget = { model: string } | { page: 'runtime' } | { explore: DiscoverTask };
+ *  or the Explore page at one Discover task, for languages where it names them. */
+export type ServerTarget =
+  { model: string } | { page: 'runtime' } | { explore: DiscoverTask; languages?: string[] };
+
+/** The languages of a target, each a short code a flag may carry. */
+function languagesOf(target: object): string[] {
+  const named = 'languages' in target ? target.languages : undefined;
+  return Array.isArray(named)
+    ? named.filter(
+        (code): code is string => typeof code === 'string' && /^[a-zA-Z0-9-]+$/.test(code),
+      )
+    : [];
+}
 
 /** The target a renderer named, where it is one. A Discover task is the
  *  task of the kind of its own word. */
@@ -89,7 +100,7 @@ export function serverTarget(target: unknown): ServerTarget | undefined {
   if ('page' in target && target.page === 'runtime') return { page: 'runtime' };
   if ('explore' in target && typeof target.explore === 'string') {
     const task = discoverTask(target.explore);
-    if (task === target.explore) return { explore: task };
+    if (task === target.explore) return { explore: task, languages: languagesOf(target) };
   }
   return undefined;
 }
@@ -223,6 +234,9 @@ export class ServerApp {
       ...(target && 'model' in target ? ['--model', target.model] : []),
       ...(target && 'page' in target ? ['--runtime'] : []),
       ...(target && 'explore' in target ? ['--explore', target.explore] : []),
+      ...(target && 'explore' in target && target.languages?.length
+        ? ['--languages', target.languages.join(',')]
+        : []),
     ];
     if (this.child || this.state.kind === 'attached' || this.state.kind === 'older') {
       this.showWindow(shown);

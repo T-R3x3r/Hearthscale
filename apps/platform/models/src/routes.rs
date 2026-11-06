@@ -20,7 +20,7 @@ use axum::{Extension, Json};
 use contract::app::ModelKind;
 use contract::harness::CompletionOptions;
 use contract::models::{
-    CHAT, CardState, CompletionDelta, CompletionStop, HubSearch, ModelCard, Priority,
+    AppLanguages, CHAT, CardState, CompletionDelta, CompletionStop, HubSearch, ModelCard, Priority,
 };
 use contract::schema::True;
 use contract::surface::ErrorCode;
@@ -74,6 +74,10 @@ pub fn routes(models: Shared) -> Router {
         .route("/telemetry/sharing", put(sharing))
         .route("/telemetry/installation", put(installation))
         .route("/roles/{kind}", put(set_role))
+        .route(
+            "/apps/{app}/languages",
+            get(app_languages).put(set_app_languages),
+        )
         .route("/apps/{app}/{kind}", put(set_app_card))
         .route("/cards", get(cards))
         .route("/pull", post(pull))
@@ -379,6 +383,36 @@ async fn set_role(
     };
     match models.registry.set_role(&kind, card) {
         Ok(roles) => Json(roles).into_response(),
+        Err(error) => unchanged(&models, &method, &uri, error),
+    }
+}
+
+async fn app_languages(State(models): State<Shared>, Path(app): Path<String>) -> Response {
+    Json(AppLanguages {
+        languages: models.registry.app_languages(&app),
+    })
+    .into_response()
+}
+
+async fn set_app_languages(
+    State(models): State<Shared>,
+    method: Method,
+    uri: Uri,
+    Path(app): Path<String>,
+    body: Bytes,
+) -> Response {
+    let Ok(AppLanguages { languages }) = serde_json::from_slice(&body) else {
+        return refused(ErrorCode::Invalid, "languages is a list of language codes");
+    };
+    let code = |word: &String| {
+        (2..=12).contains(&word.len())
+            && word.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    };
+    if languages.len() > 40 || !languages.iter().all(code) {
+        return refused(ErrorCode::Invalid, "languages is a list of language codes");
+    }
+    match models.registry.set_app_languages(&app, languages.clone()) {
+        Ok(()) => Json(AppLanguages { languages }).into_response(),
         Err(error) => unchanged(&models, &method, &uri, error),
     }
 }

@@ -76,7 +76,7 @@ import { kindWords, listed, plural, problemWords, runningWords, shortDate } from
 import { AppSettings } from '../AppSettings.tsx';
 import { ArchiveSection } from '../ArchiveSection.tsx';
 import { ConnectorMark } from '../ConnectorMark.tsx';
-import { SpeechModels } from '../SpeechModels.tsx';
+import { SpeechHardware, SpeechRows } from '../SpeechModels.tsx';
 import { GrantGroups, shortPath } from '../GrantGroups.tsx';
 import { LevelRow } from '../LevelRow.tsx';
 import { SecretsSection } from '../SecretsSection.tsx';
@@ -303,18 +303,13 @@ export function AppPage({
       {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
 
       {models && kinds.includes('transcription') && (
-        <SpeechModels app={app} models={models} onRead={readModels} />
+        <ModelSection app={app} models={models} kinds={kinds} onRead={readModels} />
       )}
 
       {manifest.settings && <AppSettings app={app} declared={manifest.settings} />}
 
-      {models && kinds.some((kind) => kind !== 'transcription') && (
-        <ModelSection
-          app={app}
-          models={models}
-          kinds={kinds.filter((kind) => kind !== 'transcription')}
-          onRead={readModels}
-        />
+      {models && kinds.length > 0 && !kinds.includes('transcription') && (
+        <ModelSection app={app} models={models} kinds={kinds} onRead={readModels} />
       )}
 
       <SettingsSection>Information</SettingsSection>
@@ -604,6 +599,10 @@ function modelKinds(app: AppRecord, models: ModelsAnswer | null): ModelKind[] {
   ].filter((kind) => own[kind] !== undefined);
 }
 
+/** The speech model's rows lead the card, with the languages they follow. */
+const speechFirst = (a: ModelKind, b: ModelKind) =>
+  Number(b === 'transcription') - Number(a === 'transcription');
+
 /**
  * The model the app runs for each kind it uses, in the picker the
  * window's header shows: the one the person set for the app, which the
@@ -680,9 +679,11 @@ function ModelSection({
 
   return (
     <>
-      <SettingsSection>{kinds.length === 1 ? 'Model' : 'Models'}</SettingsSection>
+      <SettingsSection>
+        {kinds.length === 1 && kinds[0] !== 'transcription' ? 'Model' : 'Models'}
+      </SettingsSection>
       <SettingsCard>
-        {kinds.flatMap((kind) => {
+        {[...kinds].sort(speechFirst).flatMap((kind) => {
           const choice = own[kind];
           const card = choice.card === null ? null : (byId.get(choice.card) ?? null);
           const entry: ModelPickerKind = {
@@ -695,6 +696,25 @@ function ModelSection({
                 },
             cards: choice.candidates.flatMap((c) => byId.get(c) ?? []),
           };
+          if (kind === 'transcription') {
+            return [
+              <SpeechRows
+                key={kind}
+                app={app}
+                models={models}
+                entry={entry}
+                sub={choice.card === null ? choice.reason : undefined}
+                downloads={pulling}
+                asked={asked}
+                onPick={(picked) => pick(kind, picked)}
+                onDefault={models.apps[app.id]?.[kind] ? () => pick(kind, null) : undefined}
+                onDownload={(picked) =>
+                  (paired.has(byId.get(picked)?.provider ?? '') ? ask : download)(picked)
+                }
+                onRead={onRead}
+              />,
+            ];
+          }
           const downloads =
             choice.card === null
               ? entry.cards.filter(
@@ -775,6 +795,13 @@ function ModelSection({
             }),
           ];
         })}
+        {own.transcription && (
+          <SpeechHardware
+            card={
+              own.transcription.card === null ? null : (byId.get(own.transcription.card) ?? null)
+            }
+          />
+        )}
         {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
       </SettingsCard>
     </>

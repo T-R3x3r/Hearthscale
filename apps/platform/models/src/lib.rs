@@ -446,6 +446,11 @@ impl Models {
         self.registry.chat_cards()
     }
 
+    /// The languages a person speaks to an app.
+    pub fn app_languages(&self, app: &str) -> Vec<String> {
+        self.registry.app_languages(app)
+    }
+
     /// The card a kind runs on for an app and its agent, as the wire
     /// states it.
     pub fn effective_for(

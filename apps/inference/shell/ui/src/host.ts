@@ -9,7 +9,11 @@ export interface ServerState {
   automatic: boolean;
 }
 
-export type Shown = { model: string } | 'runtime' | 'requests' | { explore: HubTask };
+export type Shown =
+  | { model: string }
+  | 'runtime'
+  | 'requests'
+  | { explore: { task: HubTask; languages: string[] } };
 
 /** The colourway a scheme wears: its folder, and that scheme's sheet where
  *  the person's themes folder holds the folder. */

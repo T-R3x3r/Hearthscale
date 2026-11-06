@@ -1,11 +1,5 @@
-import type { ReactNode } from 'react';
-import type { ModelIdentity, SpeechFacts } from '@hearthscale/contract';
-import { Chip } from './Chip.js';
+import type { SpeechFacts } from '@hearthscale/contract';
 import { sizeWords } from './chat/tool-words.js';
-import { ModelAvatar } from './ModelAvatar.js';
-import { OverlayScroll } from './OverlayScroll.js';
-import { SettingsSearch } from './settings.js';
-import { CheckGlyph, MicrophoneGlyph, TranslateGlyph } from './shell-icons.js';
 import { useFloatingTips } from './ShellMenu.js';
 
 /** The languages most people speak, in that order, after the person's own. */
@@ -219,156 +213,28 @@ export function SpeechFactsLine({
   );
 }
 
-/** One model of a speech list. @category Settings */
-export function SpeechModelRow({
-  name,
-  identity,
-  server,
-  summary,
-  facts,
-  languages,
-  sizeBytes,
-  picks = [],
-  mac = false,
-  actions,
-  children,
-}: {
-  name: string;
-  identity?: ModelIdentity;
-  server?: string;
-  /** What the row's tip says of the model. */
-  summary?: string;
-  facts: SpeechFacts | null;
-  languages: string[];
-  sizeBytes?: number;
-  picks?: ('best' | 'fast' | 'accurate')[];
-  mac?: boolean;
-  actions: ReactNode;
-  /** What shows under the row, such as a test of the model. */
-  children?: ReactNode;
-}) {
-  const tips = useFloatingTips();
-  const about = tips('about', summary);
-  return (
-    <div className="hs-setrow hs-speech-row">
-      <div className="hs-speech-row-line">
-        {identity && (
-          <span className="hs-row-mark">
-            <ModelAvatar identity={identity} {...(server && { server })} size={24} />
-          </span>
-        )}
-        <span className="hs-setting-label">
-          <span className="hs-speech-name">
-            <span className="hs-setting-title" {...about.hover}>
-              {name}
-              {about.tip}
-            </span>
-            {picks.includes('best') && <Chip>Recommended</Chip>}
-            {picks.includes('fast') && !picks.includes('best') && <Chip>Fastest</Chip>}
-            {picks.includes('accurate') && !picks.includes('best') && <Chip>Most accurate</Chip>}
-            {facts?.streams === true && (
-              <Chip
-                icon={<MicrophoneGlyph size={11} />}
-                title="Shows words while you speak, before the recording ends."
-              >
-                Live words
-              </Chip>
-            )}
-            {facts?.translates === true && (
-              <Chip
-                icon={<TranslateGlyph size={11} />}
-                title="Writes English from speech in another language."
-              >
-                Translates
-              </Chip>
-            )}
-          </span>
-          <SpeechFactsLine
-            facts={facts}
-            languages={languages}
-            {...(sizeBytes !== undefined && { sizeBytes })}
-            mac={mac}
-          />
-        </span>
-        <span className="hs-list-row-actions">{actions}</span>
-      </div>
-      {children}
-    </div>
-  );
+/** The word of what a speech model was picked for. @category Settings */
+export function pickWord(roles: readonly ('best' | 'fast' | 'accurate')[]): string | undefined {
+  if (roles.includes('best')) return 'Recommended';
+  if (roles.includes('accurate')) return 'Most accurate';
+  return roles.includes('fast') ? 'Fastest' : undefined;
 }
 
-/** The two panes of a speech list: the languages with their search, which pick
- *  what the rows must hear, and the rows under their heading. @category Settings */
-export function SpeechModelBrowser({
-  languages,
-  picked,
-  onPick,
-  languageSearch,
-  onLanguageSearch,
-  heading,
-  headingEnd,
-  search,
-  onSearch,
-  children,
-}: {
-  /** The languages to offer, in their order. */
-  languages: string[];
-  picked: string[];
-  onPick: (picked: string[]) => void;
-  languageSearch: string;
-  onLanguageSearch: (words: string) => void;
-  heading: string;
-  /** Controls at the end of the heading, such as the Server the list reads. */
-  headingEnd?: ReactNode;
-  search: string;
-  onSearch: (words: string) => void;
-  children: ReactNode;
-}) {
-  const needle = languageSearch.trim().toLowerCase();
-  const shown = languages.filter(
-    (code) => !needle || code.includes(needle) || languageName(code).toLowerCase().includes(needle),
-  );
-  const row = (code: string | null, label: string) => {
-    const on = code === null ? picked.length === 0 : picked.includes(code);
-    return (
-      <button
-        key={code ?? 'all'}
-        type="button"
-        className="hs-mitem hs-hovbox-ink hs-inkmut hs-speech-language"
-        aria-pressed={on}
-        data-on={on}
-        onClick={() =>
-          onPick(code === null ? [] : on ? picked.filter((one) => one !== code) : [...picked, code])
-        }
-      >
-        <span>{label}</span>
-        {on && <CheckGlyph size={12} />}
-      </button>
-    );
-  };
-  return (
-    <div className="hs-speech-browser">
-      <div className="hs-speech-languages" role="group" aria-label="Languages">
-        <SettingsSearch
-          value={languageSearch}
-          placeholder="Search languages"
-          onChange={onLanguageSearch}
-        />
-        <OverlayScroll className="hs-scroll hs-speech-language-list">
-          {!needle && row(null, 'All languages')}
-          {shown.map((code) => row(code, languageName(code)))}
-        </OverlayScroll>
-      </div>
-      <div className="hs-speech-models">
-        <div className="hs-speech-head">
-          <span className="hs-setting-title">{heading}</span>
-          <span className="hs-speech-head-end">
-            <SettingsSearch value={search} placeholder="Search Hugging Face" onChange={onSearch} />
-            {headingEnd}
-          </span>
-        </div>
-        <OverlayScroll className="hs-scroll hs-speech-list">{children}</OverlayScroll>
-      </div>
-    </div>
-  );
+/** What a speech model's data states for these languages, in short words: the
+ *  grade of each, with its errors where there is one, and the wait.
+ *  @category Settings */
+export function speechWords(facts: SpeechFacts | null, languages: string[], mac = false): string {
+  const measured = languages.some((code) => facts?.errors[code] !== undefined);
+  const heard = (measured ? languages : languages.slice(0, 1)).map((code) => {
+    const error = facts?.errors[code];
+    if (languages.length === 1 || !measured) {
+      return error === undefined
+        ? 'Not measured'
+        : `${errorGrade(error)} ${error.toFixed(1)}% errors`;
+    }
+    return `${languageName(code)} ${error === undefined ? 'not measured' : errorGrade(error)}`;
+  });
+  const wait = facts ? secondsFor(facts, false, mac) : null;
+  const waits = wait === null ? [] : [`${wait.toFixed(1)} s for ${SPOKEN_SECONDS} s`];
+  return [...heard, ...waits].join(', ');
 }

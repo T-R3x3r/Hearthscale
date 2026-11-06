@@ -41,9 +41,9 @@ use crate::harness::{
     SkillIndex,
 };
 use crate::models::{
-    CompletionDelta, DictationOpened, HubSearch, Job, JobRequest, ModelEvent, ModelInstall,
-    ModelInstalled, ModelList, ModelServer, ModelsAnswer, NewDictation, NewProvider, PairedInstall,
-    ProviderPatch,
+    AppLanguages, CompletionDelta, DictationOpened, HubSearch, Job, JobRequest, ModelEvent,
+    ModelInstall, ModelInstalled, ModelList, ModelServer, ModelsAnswer, NewDictation, NewProvider,
+    PairedInstall, ProviderPatch,
 };
 use crate::peers::Room;
 use crate::relay::{Conn, FetchAnswer, FetchParams, NetEvent};
@@ -325,6 +325,7 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<SessionStatus>,
     SchemaGenerator::subschema_for::<Manifest>,
     SchemaGenerator::subschema_for::<AppRecord>,
+    SchemaGenerator::subschema_for::<AppLanguages>,
     SchemaGenerator::subschema_for::<ModelsAnswer>,
     SchemaGenerator::subschema_for::<Job>,
     SchemaGenerator::subschema_for::<PairedInstall>,
