@@ -13,8 +13,9 @@
 //! where the stream has pauses, 600 ms of quiet or 20 s of length close it;
 //! each closed segment runs as one interactive transcription. The hint
 //! words a stream opens with go to the live engine's session, or to each
-//! segment's transcription. A stream nobody feeds or reads for a minute
-//! is dropped.
+//! segment's transcription. Every engine hears a short quiet ahead of the
+//! sound, which keeps the first word of a person who speaks as the microphone
+//! opens. A stream nobody feeds or reads for a minute is dropped.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::convert::Infallible;
@@ -72,6 +73,9 @@ const MOST_BODY: usize = MOST_BYTES * 4 / 3 + 1024;
 /// How long a byte of kept sound takes to go to an engine that hears it again:
 /// a tenth of the 31 µs it takes to speak.
 const AGAIN_MICROS_PER_BYTE: u64 = 3;
+/// The quiet an engine hears ahead of a stream's sound, 300 ms of PCM: a model
+/// loses a word whose start comes with the first sound it hears.
+const LEAD_BYTES: usize = 3 * RATE as usize / 10 * 2;
 /// The most PCM a live stream keeps to hear again on another device, 30 min.
 const MOST_KEPT: usize = 30 * 60 * RATE as usize * 2;
 
@@ -239,10 +243,12 @@ pub(crate) fn loudness(frame: &[i16]) -> f64 {
     }
 }
 
-/// A mono 16 kHz 16-bit WAV file of samples.
+/// A mono 16 kHz 16-bit WAV file of samples, after the quiet ahead of them.
 fn wav_of(samples: &[i16]) -> Vec<u8> {
-    let mut wav = Vec::with_capacity(44 + samples.len() * 2);
-    wav.extend_from_slice(&crate::audio::wav_header(RATE, (samples.len() * 2) as u32));
+    let bytes = LEAD_BYTES + samples.len() * 2;
+    let mut wav = Vec::with_capacity(44 + bytes);
+    wav.extend_from_slice(&crate::audio::wav_header(RATE, bytes as u32));
+    wav.resize(wav.len() + LEAD_BYTES, 0);
     for sample in samples {
         wav.extend_from_slice(&sample.to_le_bytes());
     }
@@ -534,6 +540,7 @@ async fn live(
         .context("the speech engine's realtime socket did not open")?;
     let (mut to, mut from) = socket.split();
     to.send(Message::text(update.to_string())).await?;
+    to.send(Message::binary(vec![0; LEAD_BYTES])).await?;
     let mut samples = (heard.start * f64::from(RATE)) as u64;
     for pcm in &heard.kept {
         samples += (pcm.len() / 2) as u64;

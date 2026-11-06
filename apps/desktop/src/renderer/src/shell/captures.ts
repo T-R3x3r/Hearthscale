@@ -24,7 +24,7 @@ import {
 } from '../../../shared/capture.ts';
 import { loudness, RATE, voiced } from '../../../shared/sound.ts';
 import { client } from '../platform.ts';
-import { capture, openInput, pcm16, release } from './sound.ts';
+import { capture, openInput, pcm16, readyCapture, release } from './sound.ts';
 
 /** How PulseAudio and PipeWire name the device that carries the sound the
  *  computer plays. */
@@ -60,6 +60,8 @@ const PAGE_DEVICES: readonly CaptureSource[] = [
   'capture.system-sound',
   'capture.camera',
 ];
+
+readyCapture();
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 

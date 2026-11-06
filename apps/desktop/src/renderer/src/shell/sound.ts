@@ -65,6 +65,34 @@ registerProcessor('hs-capture', Capture);
   ),
 );
 
+/** The audio engine of every capture. It is ready before the first one, for
+ *  sound that comes while it starts is lost, plays nothing, so no output device
+ *  has to wake, and runs only while a capture does. */
+let engine: Promise<AudioContext> | null = null;
+let capturing = 0;
+
+function audioEngine(): Promise<AudioContext> {
+  engine ??= (async () => {
+    const silent: AudioContextOptions & { sinkId: { type: 'none' } } = {
+      sampleRate: RATE,
+      sinkId: { type: 'none' },
+    };
+    const context = new AudioContext(silent);
+    await context.audioWorklet.addModule(WORKLET);
+    await context.suspend();
+    return context;
+  })().catch((e: unknown) => {
+    engine = null;
+    throw e;
+  });
+  return engine;
+}
+
+/** Readies the audio engine ahead of the first capture. */
+export function readyCapture(): void {
+  void audioEngine().catch(() => {});
+}
+
 /** Captures a stream's sound at `RATE` and hands each part of `size`
  *  samples to `part`; answers how to stop, which hands on the unfinished
  *  part first. Stopping, or a capture that does not start, lets the
@@ -74,11 +102,13 @@ export async function capture(
   size: number,
   part: (samples: Float32Array) => void,
 ): Promise<() => Promise<void>> {
-  const context = new AudioContext({ sampleRate: RATE });
+  capturing += 1;
+  let context: AudioContext;
   try {
-    await context.audioWorklet.addModule(WORKLET);
+    context = await audioEngine();
+    await context.resume();
   } catch (e) {
-    void context.close();
+    capturing -= 1;
     release(stream);
     throw e;
   }
@@ -104,7 +134,8 @@ export async function capture(
     node.port.onmessage = null;
     input.disconnect();
     node.disconnect();
-    void context.close();
+    capturing -= 1;
+    if (capturing === 0) void context.suspend();
     release(stream);
   };
 }
