@@ -22,6 +22,8 @@ import {
   IconButton,
   InfoRow,
   MicrophoneGlyph,
+  Modal,
+  SettingsButton,
   SettingsCard,
   SettingsNote,
   SettingsSection,
@@ -34,6 +36,7 @@ import {
   languageName,
   orderLanguages,
   speechPicks,
+  useFloatingTips,
 } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
 import { PlatformEvents, usePlatformEvent } from '../../events.ts';
@@ -77,7 +80,8 @@ function holds(card: ModelCard, repo: string): boolean {
   );
 }
 
-/** Tests the model in use: speak, stop, and see what it heard, with no clean up. */
+/** Tests the model in use on the microphone the app's setting of that name holds:
+ *  speak, stop, and see what it heard, with no clean up. */
 function Test({ app, onDone }: { app: string; onDone: () => void }) {
   const [words, setWords] = useState('');
   const [phase, setPhase] = useState<'opening' | 'hearing' | 'working' | 'done'>('opening');
@@ -92,11 +96,14 @@ function Test({ app, onDone }: { app: string; onDone: () => void }) {
     const stopped = performance.now();
     setPhase('working');
     try {
-      setWords(await running.stop());
-      setTook({
-        wait: (performance.now() - stopped) / 1000,
-        speech: (stopped - startedAt.current) / 1000,
-      });
+      const said = await running.stop();
+      setWords(said);
+      if (said) {
+        setTook({
+          wait: (performance.now() - stopped) / 1000,
+          speech: (stopped - startedAt.current) / 1000,
+        });
+      }
     } catch (e) {
       setProblem(problemWords(e));
     }
@@ -104,28 +111,34 @@ function Test({ app, onDone }: { app: string; onDone: () => void }) {
   }, []);
   useEffect(() => {
     let gone = false;
-    void dictate(app, {
-      heard: (said) => {
+    const listener = {
+      heard: (said: string) => {
         if (!gone) setWords(said);
       },
       ended: () => void stop(),
-    }).then(
-      (running) => {
-        if (gone) {
-          running.cancel();
-          return;
-        }
-        hearing.current = running;
-        startedAt.current = performance.now();
-        setPhase('hearing');
-      },
-      (e: unknown) => {
-        if (!gone) {
-          setProblem(problemWords(e));
-          setPhase('done');
-        }
-      },
-    );
+    };
+    void client.apps
+      .settings(app)
+      .then(({ microphone }) =>
+        dictate(app, listener, typeof microphone === 'string' ? microphone : undefined),
+      )
+      .then(
+        (running) => {
+          if (gone) {
+            running.cancel();
+            return;
+          }
+          hearing.current = running;
+          startedAt.current = performance.now();
+          setPhase('hearing');
+        },
+        (e: unknown) => {
+          if (!gone) {
+            setProblem(problemWords(e));
+            setPhase('done');
+          }
+        },
+      );
     return () => {
       gone = true;
       hearing.current?.cancel();
@@ -156,9 +169,7 @@ function Test({ app, onDone }: { app: string; onDone: () => void }) {
             Stop
           </Button>
         ) : (
-          <Button disabled={phase !== 'done'} onClick={onDone}>
-            Close
-          </Button>
+          <Button onClick={onDone}>{phase === 'done' ? 'Close' : 'Cancel'}</Button>
         )}
       </span>
     </div>
@@ -264,7 +275,11 @@ export function SpeechModels({
   const [pulling, setPulling] = useState<Record<string, number>>({});
   const [testing, setTesting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<ModelCard | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [notDeleted, setNotDeleted] = useState<string | null>(null);
   const asked = useRef(new Set<string>());
+  const tips = useFloatingTips();
 
   useEffect(() => {
     void client.models.servers().then((named) => {
@@ -396,6 +411,7 @@ export function SpeechModels({
 
   const use = (card: string) => {
     setNotice(null);
+    setTesting(false);
     void client.models
       .setAppCard(app.id, KIND, card)
       .then(onRead)
@@ -412,11 +428,16 @@ export function SpeechModels({
       .catch((e: unknown) => setNotice(problemWords(e)));
   };
   const remove = (card: ModelCard) => {
-    setNotice(null);
+    setDeleting(true);
+    setNotDeleted(null);
     void client.models
       .removeDevice(modelOf(card))
-      .then(onRead)
-      .catch((e: unknown) => setNotice(problemWords(e)));
+      .then(() => {
+        setRemoving(null);
+        onRead();
+      })
+      .catch((e: unknown) => setNotDeleted(problemWords(e)))
+      .finally(() => setDeleting(false));
   };
   const onThisComputer = (card: ModelCard) => card.location === 'local';
 
@@ -458,26 +479,46 @@ export function SpeechModels({
           </>
         );
       }
+      const deleteTip = tips(`delete-${card.id}`, 'Delete');
       return (
         <>
           <Button onClick={() => use(card.id)}>Use</Button>
           {onThisComputer(card) && (
-            <IconButton aria-label={`Delete ${card.label}`} onClick={() => remove(card)}>
-              <TrashGlyph size={13} />
-            </IconButton>
+            <>
+              <IconButton
+                aria-label={`Delete ${card.label}`}
+                {...deleteTip.hover}
+                onClick={() => {
+                  setNotDeleted(null);
+                  setRemoving(card);
+                }}
+              >
+                <TrashGlyph size={13} />
+              </IconButton>
+              {deleteTip.tip}
+            </>
           )}
         </>
       );
     }
     const listing = repo && listings[repo.repo];
+    const why = !listing
+      ? 'Reading the files of this model.'
+      : fileOf(listing)
+        ? undefined
+        : 'This model publishes no file that can be checked.';
+    const downloadTip = tips(`download-${row.key}`, why);
     return (
-      <Button
-        icon={<DownloadGlyph size={13} />}
-        disabled={!listing || !fileOf(listing)}
-        onClick={() => repo && download(repo)}
-      >
-        Download
-      </Button>
+      <span className="hs-tipwrap" {...downloadTip.hover}>
+        <Button
+          icon={<DownloadGlyph size={13} />}
+          disabled={why !== undefined}
+          onClick={() => repo && download(repo)}
+        >
+          Download
+        </Button>
+        {downloadTip.tip}
+      </span>
     );
   };
 
@@ -551,6 +592,32 @@ export function SpeechModels({
         {selected && onThisComputer(selected) && <ModelHardware model={modelOf(selected)} />}
       </SettingsCard>
       {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
+      {removing && (
+        <Modal
+          title={`Delete ${removing.label}?`}
+          onClose={() => {
+            if (!deleting) setRemoving(null);
+          }}
+        >
+          <p className="hs-settings-note">
+            This removes the downloaded files from this computer. You can download the model again
+            from this list.
+          </p>
+          {notDeleted && (
+            <p className="hs-settings-note hs-model-error" role="alert">
+              {notDeleted}
+            </p>
+          )}
+          <div className="hs-model-settings-footer">
+            <SettingsButton disabled={deleting} onClick={() => setRemoving(null)}>
+              Cancel
+            </SettingsButton>
+            <SettingsButton disabled={deleting} onClick={() => remove(removing)}>
+              {deleting ? 'Deleting…' : 'Delete model'}
+            </SettingsButton>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }

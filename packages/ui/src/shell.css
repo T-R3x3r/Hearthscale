@@ -9165,28 +9165,6 @@ a.hs-docs-card:hover {
   background: var(--hov);
   color: var(--text);
 }
-.hs-speech-search {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-inline);
-  min-width: 0;
-  height: var(--h-ctl);
-  padding: 0 calc(var(--space) * 2);
-  border: var(--bw) solid var(--cardb);
-  border-radius: var(--r-ctl);
-  background: var(--card);
-  color: var(--dim);
-}
-.hs-speech-search input {
-  flex: 1;
-  min-width: 0;
-  border: 0;
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: var(--fs-body);
-  outline: none;
-}
 .hs-speech-models {
   flex: 1;
   min-width: 0;
@@ -9202,11 +9180,19 @@ a.hs-docs-card:hover {
   padding: calc(var(--space) * 2) calc(var(--space) * 3);
   border-bottom: var(--bw) solid var(--line);
 }
+.hs-speech-head > .hs-setting-title {
+  flex: none;
+}
 .hs-speech-head-end {
   display: flex;
+  justify-content: flex-end;
   align-items: center;
   gap: var(--gap-inline);
   min-width: 0;
+}
+.hs-speech-head-end .hs-settings-search {
+  width: calc(var(--space) * 60);
+  max-width: 100%;
 }
 .hs-speech-list {
   flex: 1;

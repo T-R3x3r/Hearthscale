@@ -3,7 +3,9 @@ import type { ModelIdentity, SpeechFacts } from '@hearthscale/contract';
 import { Chip } from './Chip.js';
 import { sizeWords } from './chat/tool-words.js';
 import { ModelAvatar } from './ModelAvatar.js';
-import { CheckGlyph, MicrophoneGlyph, SearchGlyph, TranslateGlyph } from './shell-icons.js';
+import { OverlayScroll } from './OverlayScroll.js';
+import { SettingsSearch } from './settings.js';
+import { CheckGlyph, MicrophoneGlyph, TranslateGlyph } from './shell-icons.js';
 import { useFloatingTips } from './ShellMenu.js';
 
 /** The languages most people speak, in that order, after the person's own. */
@@ -346,40 +348,26 @@ export function SpeechModelBrowser({
   };
   return (
     <div className="hs-speech-browser">
-      <div className="hs-speech-languages">
-        <label className="hs-speech-search">
-          <SearchGlyph size={12} />
-          <input
-            className="hs-in"
-            placeholder="Search languages"
-            aria-label="Search languages"
-            value={languageSearch}
-            onChange={(e) => onLanguageSearch(e.target.value)}
-          />
-        </label>
-        <div className="hs-scroll hs-speech-language-list" role="group" aria-label="Languages">
+      <div className="hs-speech-languages" role="group" aria-label="Languages">
+        <SettingsSearch
+          value={languageSearch}
+          placeholder="Search languages"
+          onChange={onLanguageSearch}
+        />
+        <OverlayScroll className="hs-scroll hs-speech-language-list">
           {!needle && row(null, 'All languages')}
           {shown.map((code) => row(code, languageName(code)))}
-        </div>
+        </OverlayScroll>
       </div>
       <div className="hs-speech-models">
         <div className="hs-speech-head">
           <span className="hs-setting-title">{heading}</span>
           <span className="hs-speech-head-end">
-            <label className="hs-speech-search">
-              <SearchGlyph size={12} />
-              <input
-                className="hs-in"
-                placeholder="Search Hugging Face"
-                aria-label="Search Hugging Face"
-                value={search}
-                onChange={(e) => onSearch(e.target.value)}
-              />
-            </label>
+            <SettingsSearch value={search} placeholder="Search Hugging Face" onChange={onSearch} />
             {headingEnd}
           </span>
         </div>
-        <div className="hs-scroll hs-speech-list">{children}</div>
+        <OverlayScroll className="hs-scroll hs-speech-list">{children}</OverlayScroll>
       </div>
     </div>
   );

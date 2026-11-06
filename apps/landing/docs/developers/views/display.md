@@ -101,10 +101,19 @@ await call('hearthscale/ui/open-modal', { surface: 'delete', input: { note: id }
 ```
 
 The view receives `input` (default `{}`), and its surface tool is called with
-it. Draw the dialog yourself on the transparent layer above the dimmed tile.
+it. The view fills the tile on a transparent layer above the dimmed tile, so a
+press outside your dialog lands in your view. Draw the dialog with `Modal` from
+the UI kit, which closes on its close button, on Escape and on a press outside
+the card:
+
+```tsx
+<Modal title="Delete a note" scrim={false} onClose={() => void call('hearthscale/ui/close-modal', {})}>
+```
+
+The view ends with the modal, so stop what it started before you close it.
+
 A new modal replaces the tab's existing one.
 
-Call `hearthscale/ui/close-modal` to close it, or let the user press Escape.
 Modals have no slots or widget state. Approval cards always appear above them.
 
 ## Show a view over other programs {#overlay}

@@ -114,7 +114,7 @@ esbuild bundles the view without type-checking it. Install TypeScript and the Re
 | Status         | `Chip`, `StatusWord`, `Meter`, `Kbd`, `PersonMark`                                         |
 | Text           | `PageTitle`, `Label`, `Mono`                                                               |
 | Menus and tips | `MenuSurface`, `MItem`, `MSub`, `MDivider`, `MSection`, `anchorFrom`, `useFloatingTips`    |
-| Overlays       | `Popover`, `Toast`, `Lightbox`, `ShellConfirm`                                             |
+| Overlays       | `Modal`, `Popover`, `Toast`, `Lightbox`, `ShellConfirm`                                    |
 | Pictures       | `PictureCompare`                                                                           |
 | Icons          | `Icon`                                                                                     |
 

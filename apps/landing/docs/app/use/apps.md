@@ -37,8 +37,8 @@ speak to see the models that hear all of them. Each row shows its errors in thos
 languages, how long 30 seconds of speech took on a reference computer, and its
 size. **Recommended**, **Fastest** and **Most accurate** come from that data. Hover
 over the name of a model to see its repository, and search Hugging Face for any
-other. **Test** on the selected model records you and shows what it wrote, with no
-clean up.
+other. **Test** on the selected model records you with the microphone chosen for the
+app and shows what it wrote, with no clean up.
 
 ## Open an app's menu on the rail {#rail-menu}
 

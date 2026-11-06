@@ -23,6 +23,16 @@ const notOpened = (e: unknown) =>
 
 let speaker: AudioContext | null = null;
 
+/** What opens the microphone of this name, or the computer's own where none is
+ *  named. */
+async function inputNamed(name: string | undefined): Promise<MediaTrackConstraints> {
+  if (!name) return {};
+  const devices = await navigator.mediaDevices.enumerateDevices();
+  const device = devices.find((one) => one.kind === 'audioinput' && one.label === name);
+  if (!device) throw new Error(`the microphone "${name}" is not connected`);
+  return { deviceId: { exact: device.deviceId } };
+}
+
 /** Two short notes, rising or falling. */
 function tone(rising: boolean) {
   speaker ??= new AudioContext();
@@ -42,10 +52,16 @@ function tone(rising: boolean) {
   }
 }
 
-export async function dictate(app: string, listener: DictationListener): Promise<Dictation> {
-  const stream = await openInput().catch((e: unknown) => {
-    throw notOpened(e);
-  });
+export async function dictate(
+  app: string,
+  listener: DictationListener,
+  microphone?: string,
+): Promise<Dictation> {
+  const stream = await inputNamed(microphone)
+    .then(openInput)
+    .catch((e: unknown) => {
+      throw notOpened(e);
+    });
   const { id } = await client.dictations.open({ app }).catch((e: unknown) => {
     release(stream);
     throw e;
