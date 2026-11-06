@@ -229,9 +229,17 @@ impl Residents {
     /// Moves a model that failed on the graphics device to the processor, where
     /// its hardware is automatic: answers whether it moved. Its engine ends once
     /// the last request on it lets go, and the next one starts on the processor.
-    pub fn fall_back(&self, state: &AppState, model: &ModelRecord, on_device: bool) -> bool {
+    /// An engine that only hears something else has not failed, and stays.
+    pub fn fall_back(
+        &self,
+        state: &AppState,
+        model: &ModelRecord,
+        on_device: bool,
+        why: &anyhow::Error,
+    ) -> bool {
         let automatic = state.resolved_settings(model).audio.hardware.is_none();
-        if !on_device || !automatic {
+        let busy = crate::fail::code(why) == crate::transcribe_host::BUSY_CODE;
+        if !on_device || !automatic || busy {
             return false;
         }
         tracing::warn!(
@@ -542,7 +550,7 @@ async fn start<'a>(state: &'a SharedState, model: &ModelRecord) -> Result<(Engin
     .await
     {
         Ok(spawned) => spawned,
-        Err(e) if state.residents.fall_back(state, model, on_device) => {
+        Err(e) if state.residents.fall_back(state, model, on_device, &e) => {
             tracing::warn!("{} did not start on the graphics device: {e:#}", model.id);
             on_device = false;
             spawn(
@@ -846,7 +854,7 @@ pub async fn transcribe(
         };
         let text = match heard(state, &engine, &sound, language, translate, hints).await {
             Ok(text) => text,
-            Err(e) if state.residents.fall_back(state, model, engine.on_device) => {
+            Err(e) if state.residents.fall_back(state, model, engine.on_device, &e) => {
                 tracing::warn!("{} failed on the graphics device: {e:#}", model.id);
                 drop(engine);
                 engine = state.residents.hold(state, model).await?;
@@ -895,10 +903,16 @@ async fn heard(
     struct Text {
         text: String,
     }
-    if !answer.status().is_success() {
+    let status = answer.status();
+    if !status.is_success() {
         let words = answer.text().await.unwrap_or_default();
+        let code = if status == reqwest::StatusCode::CONFLICT {
+            crate::transcribe_host::BUSY_CODE
+        } else {
+            "engine_failed"
+        };
         return Err(fail(
-            "engine_failed",
+            code,
             format!("the speech engine refused the sound: {words}"),
         ));
     }

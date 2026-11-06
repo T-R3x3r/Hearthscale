@@ -436,6 +436,8 @@ struct EngineEvent {
 
 #[derive(Deserialize)]
 struct EngineError {
+    #[serde(default)]
+    code: String,
     message: String,
 }
 
@@ -472,7 +474,7 @@ async fn bridge(
     )
     .await;
     if let Err(e) = &result {
-        if !heard.lost_some && state.residents.fall_back(&state, &model, heard.on_device) {
+        if !heard.lost_some && state.residents.fall_back(&state, &model, heard.on_device, e) {
             tracing::warn!("{} failed while it heard a stream: {e:#}", model.id);
             result = live(
                 &state, &model, &update, &spelled, &mut sound, &told, &mut heard,
@@ -483,7 +485,7 @@ async fn bridge(
     if let Err(e) = result {
         told.push(TranscriptionStreamEvent::Error {
             index: heard.index,
-            message: format!("{e:#}"),
+            message: crate::fail::message(&e),
         });
     }
     told.push(TranscriptionStreamEvent::Done);
@@ -605,10 +607,16 @@ async fn live(
                         heard.lost_some = false;
                     }
                     "input_audio_buffer.committed" if heard.ending => return Ok(()),
-                    "error" => bail!(
-                        "the speech engine refused the sound: {}",
-                        event.error.map_or_else(String::new, |e| e.message)
-                    ),
+                    "error" => {
+                        let error = event.error.unwrap_or(EngineError {
+                            code: String::new(),
+                            message: String::new(),
+                        });
+                        if error.code == crate::transcribe_host::BUSY_CODE {
+                            return Err(fail(crate::transcribe_host::BUSY_CODE, error.message));
+                        }
+                        bail!("the speech engine refused the sound: {}", error.message);
+                    }
                     _ => {}
                 }
             }

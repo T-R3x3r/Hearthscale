@@ -61,6 +61,8 @@ const SHORTEST_HALVED: usize = 4_000;
 /// How long a build may take to load in the survey.
 const CHECK_MOST: std::time::Duration = std::time::Duration::from_secs(60);
 const BUSY: &str = "This speech model hears one stream at a time. Try again when the other ends.";
+/// The code of a refusal of an engine that works and hears something else.
+pub const BUSY_CODE: &str = "no_capacity";
 
 /// The library's file in a build's folder.
 pub fn library_file() -> &'static str {
@@ -369,7 +371,9 @@ impl Session {
                 .compute
                 .lock()
                 .unwrap_or_else(|e| e.into_inner());
-            anyhow::ensure!(!self.engine.streaming.load(Ordering::SeqCst), BUSY);
+            if self.engine.streaming.load(Ordering::SeqCst) {
+                return Err(crate::fail::fail(BUSY_CODE, BUSY));
+            }
             let api = &self.engine.api;
             let run = unsafe { (api.run)(self.raw, pcm.as_ptr(), pcm.len() as c_int, &params) };
             let cut_short = run == OK && unsafe { (api.was_truncated)(self.raw) };
@@ -702,6 +706,11 @@ async fn transcriptions(
     .await;
     match done {
         Ok(Ok(text)) => Json(json!({ "text": text })).into_response(),
+        Ok(Err(e)) if crate::fail::code(&e) == BUSY_CODE => (
+            StatusCode::CONFLICT,
+            Json(json!({ "error": { "message": BUSY } })),
+        )
+            .into_response(),
         Ok(Err(e)) => refuse(format!("{e:#}")),
         Err(e) => refuse(e),
     }
@@ -920,7 +929,8 @@ async fn realtime(engine: Arc<Engine>, mut socket: WebSocket) {
                 turn = StreamTurn::take(&engine);
             }
             if turn.is_none() {
-                let event = json!({ "type": "error", "error": { "message": BUSY } });
+                let event =
+                    json!({ "type": "error", "error": { "code": BUSY_CODE, "message": BUSY } });
                 let _ = send(&mut socket, event).await;
                 return;
             }

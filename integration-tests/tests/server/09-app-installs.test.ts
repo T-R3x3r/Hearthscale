@@ -74,6 +74,7 @@ const REPOSITORY_FIELDS = [
   'pipeline',
   'reasoning',
   'repo',
+  'speech',
   'tasks',
   'tools',
   'updatedAt',
