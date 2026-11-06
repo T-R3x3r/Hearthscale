@@ -56,6 +56,9 @@ public static class Scratch {
 
   [DllImport("user32.dll")] static extern uint SendInput(uint count, INPUT[] inputs, int size);
   [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr window);
+  [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
+  [DllImport("user32.dll")] static extern bool OpenClipboard(IntPtr window);
+  [DllImport("user32.dll")] static extern bool CloseClipboard();
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT point);
@@ -95,6 +98,20 @@ public static class Scratch {
       Key(NEUTRAL, 0, true, false);
       SetForegroundWindow(window);
       System.Threading.Thread.Sleep(10);
+    }
+  }
+
+  static int holdFor = 0;
+  static uint heldFrom = 0;
+
+  /** Holds the clipboard open once it changes, as a program that listens to it does. */
+  static void HoldOnChange() {
+    if (holdFor == 0 || GetClipboardSequenceNumber() == heldFrom) return;
+    int milliseconds = holdFor;
+    holdFor = 0;
+    if (OpenClipboard(form.Handle)) {
+      System.Threading.Thread.Sleep(milliseconds);
+      CloseClipboard();
     }
   }
 
@@ -143,9 +160,23 @@ public static class Scratch {
         copyOnChange = (string)asked["text"];
         break;
       case "clipboard":
-        IDataObject held = Clipboard.GetDataObject();
-        answer["text"] = Clipboard.GetText();
-        answer["custom"] = held != null && held.GetDataPresent(CUSTOM) ? held.GetData(CUSTOM) : null;
+        // A program that listens to the clipboard holds it for moments, and a
+        // read meanwhile finds no text, or another format as zeros in a stream.
+        string copied = "";
+        object custom = null;
+        for (int tries = 0; tries < 20; tries++) {
+          IDataObject held = Clipboard.GetDataObject();
+          copied = Clipboard.GetText();
+          custom = held != null && held.GetDataPresent(CUSTOM) ? held.GetData(CUSTOM) : null;
+          if (copied != "" && !(custom is Stream)) break;
+          System.Threading.Thread.Sleep(25);
+        }
+        answer["text"] = copied;
+        answer["custom"] = custom as string;
+        break;
+      case "hold-on-change":
+        holdFor = Convert.ToInt32(asked["milliseconds"]);
+        heldFrom = GetClipboardSequenceNumber();
         break;
       case "clear":
         box.Clear();
@@ -188,6 +219,7 @@ public static class Scratch {
     Task<string> next = reader.ReadLineAsync();
     Timer timer = new Timer { Interval = 5 };
     timer.Tick += (sender, e) => {
+      HoldOnChange();
       while (next.IsCompleted) {
         string line = next.Result;
         if (line == null) {

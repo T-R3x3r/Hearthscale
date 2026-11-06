@@ -186,23 +186,30 @@ test('a hotkey declared without keys reads Not set, and is not active until it h
   assert.deepEqual((await shortcuts()).held, []);
 });
 
-test('while it records, the recorder shows the modifiers held, and a letter alone or Escape records nothing', async () => {
+test('while it records, the recorder shows the modifiers held, they record together when they come up, and a letter alone or Escape records nothing', async () => {
   const page = desktop.page;
   const row = keysRow(page, 'talk');
   await record(page, row);
   const pill = row.locator('.hs-key-record');
   assert.equal((await pill.innerText()).trim(), 'Press keys…');
-  await page.keyboard.down('Control');
-  await page.keyboard.down('Shift');
+  await page.keyboard.down('ControlLeft');
+  await page.keyboard.down('ShiftLeft');
   await until(page, 'the held modifiers in the recorder', async () =>
-    (await pill.innerText()).trim() === 'Control+Shift' ? true : null,
+    (await pill.innerText()).trim() === 'Left Control+Left Shift' ? true : null,
   );
-  await page.keyboard.up('Shift');
-  await page.keyboard.up('Control');
-  await until(page, 'the recorder to wait again', async () =>
-    (await pill.innerText()).trim() === 'Press keys…' ? true : null,
+  assert.equal(await pill.count(), 1, 'it waits while they are down');
+  await page.keyboard.up('ShiftLeft');
+  await page.keyboard.up('ControlLeft');
+  await until(page, 'the modifiers on the page', async () =>
+    (await shownKeys(row)) === 'Left Control+Left Shift' ? true : null,
+  );
+  assert.equal((await stateOf('dictation', 'talk'))?.keys, 'LeftControl+LeftShift');
+  await row.getByRole('button', { name: 'Reset' }).click();
+  await until(page, 'the keys to go', async () =>
+    (await shownKeys(row)) === 'Not set' ? true : null,
   );
 
+  await record(page, row);
   await page.keyboard.press('k');
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(await pill.count(), 1, 'a letter alone is no hotkey; it still records');

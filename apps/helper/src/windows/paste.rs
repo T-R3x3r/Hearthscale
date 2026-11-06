@@ -6,8 +6,10 @@
 //! delayed rendering, and `WM_RENDERFORMAT` tells this window when a program
 //! reads it. What the clipboard held comes back once the reads go quiet, and
 //! only while the clipboard is still this paste's: a person's newer copy
-//! wins. Only a read after the paste keys counts: one before is a clipboard
-//! manager that heard the change, so the keys wait a moment for it.
+//! wins. Only a read after the paste keys counts: one before is a program that
+//! listens to the clipboard and heard the change. The keys wait until such a
+//! program lets go, for a program that finds the clipboard held pastes nothing and
+//! says nothing.
 //!
 //! Clipboard ownership and delayed rendering belong to a thread with a
 //! message loop, so each paste runs on one of its own, and the keys go from
@@ -26,7 +28,8 @@ use windows::Win32::Foundation::{
 };
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
-    GetClipboardSequenceNumber, OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
+    GetClipboardSequenceNumber, GetOpenClipboardWindow, OpenClipboard, RegisterClipboardFormatW,
+    SetClipboardData,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Memory::{
@@ -57,8 +60,12 @@ const LONGEST: Duration = Duration::from_secs(8);
 const UNSENT: Duration = Duration::from_millis(500);
 /// How long the answer waits for the first read.
 const ANSWER_BY: Duration = Duration::from_millis(500);
-/// How long the keys wait for a clipboard manager to read the new text.
-const MANAGERS: Duration = Duration::from_millis(30);
+/// How long the clipboard stays free before the keys go: a program that listens
+/// to it opens it several times in a row.
+const FREE: Duration = Duration::from_millis(60);
+/// The longest the keys wait for that.
+const FREE_BY: Duration = Duration::from_secs(1);
+const FREE_LOOK: Duration = Duration::from_millis(2);
 /// How long the text stays after the keys when another program read it first:
 /// the system keeps what was rendered, so the program's own read goes unseen.
 const UNSEEN: Duration = Duration::from_secs(1);
@@ -313,6 +320,18 @@ impl Paste {
     }
 }
 
+/// Waits until no program has held the clipboard for a moment.
+fn clipboard_free() {
+    let started = Instant::now();
+    let mut held = started;
+    while held.elapsed() < FREE && started.elapsed() < FREE_BY {
+        if unsafe { GetOpenClipboardWindow() }.is_ok() {
+            held = Instant::now();
+        }
+        thread::sleep(FREE_LOOK);
+    }
+}
+
 /// Opens the clipboard, which another program may hold for a moment.
 unsafe fn open(window: HWND) -> Result<(), String> {
     for _ in 0..OPEN_TRIES {
@@ -425,7 +444,7 @@ fn run(id: u64, text: String, front: i64, _one: MutexGuard<'static, ()>) -> Resu
     paste.published.set(Instant::now());
     let (keys_out, unsent) = (paste.keys_out.clone(), paste.unsent.clone());
     thread::spawn(move || {
-        thread::sleep(MANAGERS);
+        clipboard_free();
         // The person may have moved on while the old clipboard was read.
         let sent = ready(front).and_then(|()| {
             keys_out.store(true, Ordering::SeqCst);

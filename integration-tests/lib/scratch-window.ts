@@ -42,6 +42,9 @@ export interface ScratchWindow {
   keys: number[];
   /** Brings the window to the front, and the focus into the box. */
   front(): Promise<void>;
+  /** Holds the clipboard open for a time once it next changes, as a program that
+   *  listens to the clipboard does. */
+  holdOnChange(milliseconds: number): Promise<void>;
   /** Brings another program's window to the front. */
   giveFront(other: number): Promise<void>;
   /** Presses or lets go of a key on the system. */
@@ -141,6 +144,9 @@ export async function openScratchWindow(): Promise<ScratchWindow> {
     window,
     text: () => text,
     keys,
+    holdOnChange: async (milliseconds) => {
+      await ask('hold-on-change', { milliseconds });
+    },
     front: async () => {
       const { front } = await ask('front');
       if (front !== window) throw new Error('the scratch window did not come to the front');

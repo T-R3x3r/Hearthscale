@@ -257,12 +257,26 @@ test('a paste reaches the window and the clipboard comes back whole', onWindows,
   });
 });
 
+test('a paste waits while a program that listens to the clipboard holds it', onWindows, async () => {
+  await box.front();
+  await box.clear();
+  await box.copy('what the person copied');
+  await other.holdOnChange(200);
+  assert.deepEqual(await pasting('Held a moment', box.window), { ok: true });
+  await box.holds('Held a moment');
+  await until(
+    'the clipboard to come back',
+    async () => (await box.clipboard()).text === 'what the person copied',
+    5_000,
+  );
+});
+
 test('a copy the person makes while a paste waits stays on the clipboard', onWindows, async () => {
   await box.front();
   await box.clear();
   await box.copy('the old copy');
   await box.copyOnChange('the newer copy');
-  await pasting('Pasted', box.window);
+  assert.deepEqual(await pasting('Pasted', box.window), { ok: true });
   await box.holds('Pasted');
   await sleep(600);
   assert.equal((await box.clipboard()).text, 'the newer copy');

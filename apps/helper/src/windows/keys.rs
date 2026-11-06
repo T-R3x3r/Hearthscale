@@ -36,8 +36,8 @@ use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, KillTimer, LLKHF_UP, MSLLHOOKSTRUCT, SetTimer,
-    SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_MBUTTONDOWN,
+    CallNextHookEx, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, KillTimer, LLKHF_UP, MSLLHOOKSTRUCT,
+    SetTimer, SetWindowsHookExW, UnhookWindowsHookEx, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_MBUTTONDOWN,
     WM_MBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP, XBUTTON1,
 };
 
@@ -593,8 +593,8 @@ fn combination(keys: &str) -> Result<Combination, String> {
         .ok_or_else(|| "These keys name no key.".to_owned())?;
     let mut modifiers = HOT_KEY_MODIFIERS(0);
     for word in modifier_words {
-        modifiers |= modifier(word)
-            .ok_or_else(|| format!("Windows has no modifier {word} to hold."))?;
+        modifiers |=
+            modifier(word).ok_or_else(|| format!("Windows has no modifier {word} to hold."))?;
     }
     let key = match key.as_str() {
         "space" => VK_SPACE,
