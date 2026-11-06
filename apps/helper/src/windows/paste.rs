@@ -59,6 +59,9 @@ const UNSENT: Duration = Duration::from_millis(500);
 const ANSWER_BY: Duration = Duration::from_millis(500);
 /// How long the keys wait for a clipboard manager to read the new text.
 const MANAGERS: Duration = Duration::from_millis(30);
+/// How long the text stays after the keys when another program read it first:
+/// the system keeps what was rendered, so the program's own read goes unseen.
+const UNSEEN: Duration = Duration::from_secs(1);
 /// How long a busy clipboard is tried, and at what pause.
 const OPEN_TRIES: u32 = 40;
 const OPEN_PAUSE: Duration = Duration::from_millis(25);
@@ -86,6 +89,8 @@ struct Paste {
     /// Why the paste keys could not go out.
     unsent: Arc<Mutex<Option<String>>>,
     last_read: Cell<Option<Instant>>,
+    /// Another program read the text before the keys went out.
+    read_early: Cell<bool>,
     /// Another program took the clipboard.
     lost: Cell<bool>,
     answered: Cell<bool>,
@@ -116,6 +121,11 @@ impl Paste {
         self.last_read
             .get()
             .is_some_and(|read| now.duration_since(read) >= QUIET)
+            || (self.read_early.get()
+                && self
+                    .sent
+                    .get()
+                    .is_some_and(|sent| now.duration_since(sent) >= UNSEEN))
             || published >= LONGEST
     }
 
@@ -325,6 +335,8 @@ unsafe extern "system" fn messages(
         (WM_RENDERFORMAT, Some(paste)) => {
             if paste.keys_out.load(Ordering::SeqCst) {
                 paste.last_read.set(Some(Instant::now()));
+            } else {
+                paste.read_early.set(true);
             }
             if wparam.0 as u32 == u32::from(CF_UNICODETEXT.0) {
                 unsafe { paste.render() };
@@ -388,6 +400,7 @@ fn run(id: u64, text: String, front: i64, _one: MutexGuard<'static, ()>) -> Resu
         sent: Cell::new(None),
         unsent: Arc::default(),
         last_read: Cell::new(None),
+        read_early: Cell::new(false),
         lost: Cell::new(false),
         answered: Cell::new(false),
         back_tries: Cell::new(0),
