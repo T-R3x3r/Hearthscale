@@ -7,11 +7,12 @@
 //! `done`. A stream ends after `done`, when the app closes it, and when
 //! its backend stops.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use contract::backend::ListenEvent;
 use contract::models::TRANSCRIPTION;
+use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -24,6 +25,24 @@ use net::http::transport_words;
 
 /// Tells an app's backend one event of its stream.
 pub type Tell = Arc<dyn Fn(&str, ListenEvent) + Send + Sync>;
+
+/// What a stream asks of its model beside its sound: the Server's
+/// `TranscriptionStreamOpen`, with the card it runs on named apart.
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListenOptions {
+    pub language: Option<String>,
+    /// Names and terms the sound holds, which the text is spelled by.
+    pub words: Option<Vec<String>>,
+    /// For a term, what the model may write for it.
+    pub aliases: Option<BTreeMap<String, Vec<String>>>,
+    /// With `false`, one segment runs until the stream ends.
+    pub pauses: Option<bool>,
+    /// English from another language, on a model that translates.
+    pub translate: Option<bool>,
+    /// Leaves out the sound that holds no voice.
+    pub filter_silence: Option<bool>,
+}
 
 /// A Server stream as it opened.
 pub(crate) struct Opened {
@@ -190,16 +209,12 @@ impl Models {
 
     /// Opens a stream on the Server of the transcription card the caller
     /// names or else the app's; none where the card's provider is not a
-    /// Hearthscale Server. `pauses` says whether a pause in the sound ends
-    /// a segment, and `words` names terms the sound holds for the model to
-    /// favour.
+    /// Hearthscale Server.
     pub(crate) async fn open_stream(
         &self,
         app: &str,
         model: Option<&str>,
-        language: Option<String>,
-        words: Option<Vec<String>>,
-        pauses: bool,
+        options: ListenOptions,
     ) -> Result<Option<Opened>, String> {
         let card = self.registry.card_named(Some(app), TRANSCRIPTION, model)?;
         let endpoint = self
@@ -210,9 +225,18 @@ impl Models {
             return Ok(None);
         }
         let model = crate::registry::model_of(&card);
-        let mut body = json!({ "model": model, "language": language, "pauses": pauses });
-        if let Some(words) = words {
+        let mut body = json!({
+            "model": model,
+            "language": options.language,
+            "pauses": options.pauses.unwrap_or(true),
+            "translate": options.translate.unwrap_or(false),
+            "filterSilence": options.filter_silence.unwrap_or(false),
+        });
+        if let Some(words) = options.words {
             body["words"] = json!(words);
+        }
+        if let Some(aliases) = options.aliases {
+            body["aliases"] = json!(aliases);
         }
         let opened = send(
             &endpoint,
@@ -241,22 +265,15 @@ impl Models {
     }
 
     /// Opens a transcription stream on the Server of the transcription
-    /// card the backend names or else the app's, whose segments end at
-    /// pauses where `pauses` says so, with the hint words the backend names;
-    /// answers its id.
+    /// card the backend names or else the app's; answers its id.
     pub async fn listen(
         &self,
         app: &str,
         model: Option<&str>,
-        language: Option<String>,
-        words: Option<Vec<String>>,
-        pauses: bool,
+        options: ListenOptions,
         tell: Tell,
     ) -> Result<String, String> {
-        let Some(opened) = self
-            .open_stream(app, model, language, words, pauses)
-            .await?
-        else {
+        let Some(opened) = self.open_stream(app, model, options).await? else {
             let card = self.registry.card_named(Some(app), TRANSCRIPTION, model)?;
             return Err(format!(
                 "{} transcribes only whole recordings; streaming runs on a Hearthscale Server",

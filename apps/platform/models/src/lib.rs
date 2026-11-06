@@ -32,7 +32,7 @@ use tokio::sync::mpsc;
 
 pub use hearthd::{INFERENCE_FOLDER, LOOPBACK_PORT, ServerAccount, read_inference_token};
 pub use jobs::{JobOrder, Saved};
-pub use listen::Tell;
+pub use listen::{ListenOptions, Tell};
 pub use openai::SseFrames;
 pub use registry::Emit;
 pub use registry::InstallCard;

@@ -876,7 +876,7 @@
       "description": "An event that starts the app's backend. The person's desktop client\nfires a hotkey, a tray item, a device in use, a program, a device and\na system event; the platform fires a time, a folder and another app's\nevent.",
       "oneOf": [
         {
-          "description": "A combination of keys pressed in any program. `keys` are the keys\nit starts with, which the person may change; without them the\nhotkey has none until the person sets some. A `hold` hotkey fires\nwhen the keys go down and again when they come up.",
+          "description": "A combination of keys pressed in any program. `keys` are the keys\nit starts with, which the person may change; without them the\nhotkey has none until the person sets some. A `hold` hotkey fires\nwhen the keys go down and again when they come up. With `armed: false`\nit holds its keys only while the backend arms it, which may name Escape\nalone: the keys reach the program in front at every other moment.",
           "type": "object",
           "properties": {
             "name": {
@@ -885,10 +885,13 @@
             },
             "keys": {
               "type": "string",
-              "pattern": "^((Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)\\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Return|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Backspace|Delete|Insert|Plus)$",
+              "pattern": "^(Escape|((Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)\\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Return|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Backspace|Delete|Insert|Plus))$",
               "errorMessage": "must be keys such as Ctrl+Shift+Space"
             },
             "hold": {
+              "type": "boolean"
+            },
+            "armed": {
               "type": "boolean"
             },
             "kind": {
@@ -1747,6 +1750,15 @@
               "type": "string",
               "pattern": "^[a-zA-Z0-9_.-]{1,128}$"
             },
+            "multiline": {
+              "description": "The field takes several lines.",
+              "type": "boolean"
+            },
+            "placeholder": {
+              "description": "What the empty field shows.",
+              "type": "string",
+              "minLength": 1
+            },
             "default": {
               "description": "The value the platform holds until the person changes it.",
               "type": "string"
@@ -1841,7 +1853,77 @@
             "title",
             "default"
           ]
+        },
+        {
+          "description": "A list of strings, drawn as a field that adds an entry and a chip for each.",
+          "type": "object",
+          "properties": {
+            "title": {
+              "description": "The setting's label.",
+              "type": "string",
+              "minLength": 1
+            },
+            "description": {
+              "description": "The tooltip of the setting's row.",
+              "type": "string",
+              "minLength": 1
+            },
+            "items": {
+              "$ref": "#/definitions/ListSettingItems"
+            },
+            "maxItems": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "placeholder": {
+              "description": "What the empty field shows.",
+              "type": "string",
+              "minLength": 1
+            },
+            "default": {
+              "description": "The value the platform holds until the person changes it.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "array"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "title",
+            "items",
+            "default"
+          ]
         }
+      ]
+    },
+    "ListSettingItems": {
+      "description": "The entries of a list setting: strings, each at most `maxLength` long.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "#/definitions/StringType"
+        },
+        "maxLength": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "type"
+      ]
+    },
+    "StringType": {
+      "description": "The one type a list setting's entries have.",
+      "type": "string",
+      "enum": [
+        "string"
       ]
     },
     "SettingsGroup": {
@@ -1874,6 +1956,14 @@
             "property": {
               "type": "string",
               "minLength": 1
+            },
+            "when": {
+              "description": "The row shows only while another setting holds a value.",
+              "allOf": [
+                {
+                  "$ref": "#/definitions/SettingsWhen"
+                }
+              ]
             },
             "kind": {
               "type": "string",
@@ -1909,6 +1999,22 @@
             "title"
           ]
         }
+      ]
+    },
+    "SettingsWhen": {
+      "description": "A setting and the value that shows a row.",
+      "type": "object",
+      "properties": {
+        "property": {
+          "type": "string",
+          "minLength": 1
+        },
+        "is": true
+      },
+      "additionalProperties": false,
+      "required": [
+        "property",
+        "is"
       ]
     },
     "Mentions": {

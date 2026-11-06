@@ -13,6 +13,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { AppRecord, SettingValue, SettingValues } from '@hearthscale/contract';
 import {
   InfoRow,
+  ListSettingRow,
   SettingsActions,
   SettingsButton,
   SettingsCard,
@@ -20,6 +21,7 @@ import {
   SettingsNote,
   SettingsSection,
   SettingsSelect,
+  SettingsTextArea,
   ToggleRow,
   useFloatingTips,
 } from '@hearthscale/ui';
@@ -73,14 +75,16 @@ export function AppSettings({ app, declared }: { app: AppRecord; declared: Decla
           <SettingsCard>
             {group.items.map((item) =>
               item.kind === 'property' ? (
-                <Setting
-                  key={item.property}
-                  app={id}
-                  name={item.property}
-                  schema={properties[item.property]!}
-                  value={values[item.property]!}
-                  onSet={(value) => set(item.property, value)}
-                />
+                (!item.when || values[item.when.property] === item.when.is) && (
+                  <Setting
+                    key={item.property}
+                    app={id}
+                    name={item.property}
+                    schema={properties[item.property]!}
+                    value={values[item.property]!}
+                    onSet={(value) => set(item.property, value)}
+                  />
+                )
               ) : (
                 <SettingsActions key={item.tool}>
                   <ToolButton app={id} tool={item.tool} title={item.title} />
@@ -179,6 +183,22 @@ function Setting({
       />
     );
   }
+  if (schema.type === 'array') {
+    return (
+      <ListSettingRow
+        id={name}
+        title={schema.title}
+        {...help}
+        {...(schema.placeholder && { placeholder: schema.placeholder })}
+        entries={value as string[]}
+        removeWord="Remove"
+        onChange={(entries) => void onSet(entries)}
+      />
+    );
+  }
+  if (schema.type === 'string' && schema.multiline) {
+    return <LongField name={name} schema={schema} value={String(value)} onSet={onSet} />;
+  }
   const control =
     schema.type === 'string' && schema.optionsFrom ? (
       <AskedSelect
@@ -201,6 +221,39 @@ function Setting({
   return <InfoRow id={name} title={schema.title} {...help} value={control} />;
 }
 
+/** A field of several lines that saves what it holds when it loses the focus. */
+function LongField({
+  name,
+  schema,
+  value,
+  onSet,
+}: {
+  name: string;
+  schema: Extract<Schema, { type: 'string' }>;
+  value: string;
+  onSet: (value: SettingValue) => Promise<boolean>;
+}) {
+  const [draft, setDraft] = useState(value);
+  useEffect(() => setDraft(value), [value]);
+  return (
+    <SettingsTextArea
+      data-row={name}
+      label={schema.title}
+      value={draft}
+      {...(schema.placeholder && { placeholder: schema.placeholder })}
+      {...(schema.maxLength !== undefined && { maxLength: schema.maxLength })}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={() => {
+        if (draft !== value) {
+          void onSet(draft).then((taken) => {
+            if (!taken) setDraft(value);
+          });
+        }
+      }}
+    />
+  );
+}
+
 /** A field that saves what it holds when it loses the focus or takes
  *  Enter; Escape puts the saved value back. */
 function Field({
@@ -208,7 +261,7 @@ function Field({
   value,
   onSet,
 }: {
-  schema: Exclude<Schema, { type: 'boolean' }>;
+  schema: Exclude<Schema, { type: 'boolean' | 'array' }>;
   value: SettingValue;
   onSet: (value: SettingValue) => Promise<boolean>;
 }) {

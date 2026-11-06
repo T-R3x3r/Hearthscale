@@ -418,6 +418,7 @@ fn single(keys: &str) -> Option<(VIRTUAL_KEY, bool)> {
         return Some((key, false));
     }
     let spare = match word.as_str() {
+        "escape" => VK_ESCAPE,
         "capslock" => VK_CAPITAL,
         "numlock" => VK_NUMLOCK,
         "scrolllock" => VK_SCROLL,

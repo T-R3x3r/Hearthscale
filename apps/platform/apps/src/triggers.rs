@@ -20,7 +20,7 @@ mod fired;
 mod folders;
 mod published;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, Mutex, MutexGuard, OnceLock, Weak};
@@ -93,6 +93,8 @@ pub struct Triggers {
     published: Mutex<HashMap<String, (Instant, u32)>>,
     /// The hotkeys each app's backend was last told of.
     told: Mutex<HashMap<String, Vec<HotkeyState>>>,
+    /// The hotkeys declared with `armed: false` their backends armed now.
+    armed: Mutex<HashSet<String>>,
     me: Weak<Triggers>,
 }
 
@@ -196,6 +198,7 @@ impl Triggers {
             folders,
             published: Mutex::new(HashMap::new()),
             told: Mutex::new(HashMap::new()),
+            armed: Mutex::new(HashSet::new()),
             me: me.clone(),
         })
     }
@@ -291,6 +294,19 @@ impl Triggers {
                 keys: None,
                 path: None,
                 taken_by: None,
+                armed: matches!(
+                    trigger,
+                    TriggerDeclaration::Hotkey {
+                        armed: Some(false),
+                        ..
+                    }
+                )
+                .then(|| {
+                    self.armed
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .contains(&key)
+                }),
             };
             match &trigger {
                 TriggerDeclaration::Hotkey { .. } => {
@@ -434,6 +450,55 @@ impl Triggers {
         drop(kept);
         (self.emit)(PlatformEvent::TriggersChanged);
         Ok(())
+    }
+
+    /// Makes a hotkey declared with `armed: false` hold its keys, or lets them
+    /// go. The window hears at once, and the keys reach the program in front
+    /// again once it lets them go.
+    pub fn arm_hotkey(&self, app: &str, name: &str, on: bool) -> Result<(), String> {
+        let declared = self
+            .catalogue
+            .manifest(app)
+            .and_then(|manifest| manifest.triggers)
+            .into_iter()
+            .flatten()
+            .any(|trigger| {
+                matches!(
+                    trigger,
+                    TriggerDeclaration::Hotkey { name: ref declared, armed: Some(false), .. }
+                        if declared == name
+                )
+            });
+        if !declared {
+            return Err(format!(
+                "\"{name}\" is no hotkey declared with \"armed\": false"
+            ));
+        }
+        let key = key_of(app, name);
+        let mut armed = self.armed.lock().unwrap_or_else(|e| e.into_inner());
+        let changed = if on {
+            armed.insert(key)
+        } else {
+            armed.remove(&key)
+        };
+        drop(armed);
+        if changed {
+            (self.emit)(PlatformEvent::TriggersChanged);
+        }
+        Ok(())
+    }
+
+    /// Lets go of every hotkey an app armed, as its backend stops.
+    pub fn disarm_hotkeys(&self, app: &str) {
+        let start = key_of(app, "");
+        let mut armed = self.armed.lock().unwrap_or_else(|e| e.into_inner());
+        let held = armed.len();
+        armed.retain(|key| !key.starts_with(&start));
+        let changed = armed.len() != held;
+        drop(armed);
+        if changed {
+            (self.emit)(PlatformEvent::TriggersChanged);
+        }
     }
 
     /// An app changed: the alarms and watches of an app that went or was

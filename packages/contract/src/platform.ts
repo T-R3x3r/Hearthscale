@@ -12,7 +12,6 @@ import type {
   ModelIdentity,
   PlanState,
   SpeechFacts,
-  SpeechSpeed,
 } from './control.ts';
 
 /**
@@ -949,6 +948,7 @@ export type SensorOp =
   | 'controllers.list'
   | 'system.read'
   | 'watch'
+  | 'around'
   | 'copy'
   | 'overlay.show'
   | 'overlay.view'
@@ -967,7 +967,7 @@ export type InstallPhase = 'downloading' | 'verifying' | 'unpacking' | 'installe
 /**
  * One setting's value.
  */
-export type SettingValue = string | number | boolean;
+export type SettingValue = string | number | boolean | string[];
 /**
  * The events the model registry and the jobs emit, as the event stream
  * carries them.
@@ -1159,6 +1159,7 @@ export type TriggerDeclaration =
       name: string;
       keys?: string;
       hold?: boolean;
+      armed?: boolean;
       kind: 'hotkey';
     }
   | {
@@ -1443,6 +1444,14 @@ export type SettingDeclaration =
        */
       optionsFrom?: string;
       /**
+       * The field takes several lines.
+       */
+      multiline?: boolean;
+      /**
+       * What the empty field shows.
+       */
+      placeholder?: string;
+      /**
        * The value the platform holds until the person changes it.
        */
       default: string;
@@ -1483,7 +1492,32 @@ export type SettingDeclaration =
        */
       default: number;
       type: 'integer';
+    }
+  | {
+      /**
+       * The setting's label.
+       */
+      title: string;
+      /**
+       * The tooltip of the setting's row.
+       */
+      description?: string;
+      items: ListSettingItems;
+      maxItems?: number;
+      /**
+       * What the empty field shows.
+       */
+      placeholder?: string;
+      /**
+       * The value the platform holds until the person changes it.
+       */
+      default: string[];
+      type: 'array';
     };
+/**
+ * The one type a list setting's entries have.
+ */
+export type StringType = 'string';
 /**
  * One row of a settings group: a setting by its name, or a button that
  * calls one of the app's tools with `{}`. A tool whose result names a view
@@ -1493,6 +1527,10 @@ export type SettingDeclaration =
 export type SettingsItem =
   | {
       property: string;
+      /**
+       * The row shows only while another setting holds a value.
+       */
+      when?: SettingsWhen;
       kind: 'property';
     }
   | {
@@ -1921,6 +1959,10 @@ export type ListenEvent =
       stream: string;
       index: number;
       text: string;
+      /**
+       * The words after `text` that may still change.
+       */
+      tentative?: string;
       type: 'partial';
     }
   | {
@@ -3142,12 +3184,26 @@ export interface SettingsSchema {
     [k: string]: SettingDeclaration;
   };
 }
+/**
+ * The entries of a list setting: strings, each at most `maxLength` long.
+ */
+export interface ListSettingItems {
+  type: StringType;
+  maxLength?: number;
+}
 export interface SettingsGroup {
   title: string;
   /**
    * @minItems 1
    */
   items: SettingsItem[];
+}
+/**
+ * A setting and the value that shows a row.
+ */
+export interface SettingsWhen {
+  property: string;
+  is: unknown;
 }
 export interface Mentions {
   tool: string;
@@ -3529,9 +3585,10 @@ export interface HubSearch {
    */
   sort?: HubSort;
   /**
-   * The short codes of the languages a speech model must hear.
+   * The short codes of the languages a speech model must hear, with commas
+   * between them.
    */
-  languages?: string[];
+  language?: string;
 }
 /**
  * The body of `POST /apps/{id}/models/install`, which a window sends for
@@ -5322,6 +5379,10 @@ export interface TriggerState {
    * For a hotkey whose keys another trigger holds: that trigger's app.
    */
   takenBy?: string;
+  /**
+   * For a hotkey declared with `armed: false`: the backend armed it.
+   */
+  armed?: boolean;
 }
 /**
  * The keys the person sets for a hotkey, `PUT

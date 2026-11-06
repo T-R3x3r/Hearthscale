@@ -52,6 +52,7 @@ fn default_of(setting: &SettingDeclaration) -> Value {
         SettingDeclaration::String(s) => Value::String(s.default.clone()),
         SettingDeclaration::Number(s) => serde_json::to_value(s.default).unwrap_or(Value::Null),
         SettingDeclaration::Integer(s) => Value::from(s.default),
+        SettingDeclaration::Array(s) => Value::from(s.default.clone()),
     }
 }
 
@@ -59,6 +60,12 @@ fn setting_value(value: &Value) -> SettingValue {
     match value {
         Value::String(text) => SettingValue::Text(text.clone()),
         Value::Bool(flag) => SettingValue::Flag(*flag),
+        Value::Array(entries) => SettingValue::List(
+            entries
+                .iter()
+                .filter_map(|entry| entry.as_str().map(str::to_owned))
+                .collect(),
+        ),
         other => SettingValue::Number(JsNumber(other.as_f64().unwrap_or(0.0))),
     }
 }

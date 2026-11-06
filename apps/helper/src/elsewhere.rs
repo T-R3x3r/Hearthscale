@@ -82,6 +82,13 @@ pub mod input {
     }
 }
 
+/// The text around the cursor, which is not read here.
+pub mod around {
+    pub fn around(id: u64) {
+        crate::protocol::send(serde_json::json!({ "id": id, "around": null }));
+    }
+}
+
 /// Pasting, which the client does itself where the system lets it.
 pub mod paste {
     use crate::protocol::answered;

@@ -195,6 +195,9 @@ pub enum SensorOp {
     Watch,
     #[serde(rename = "unwatch")]
     Unwatch,
+    /// Reads the text around the cursor of the focused field.
+    #[serde(rename = "around")]
+    Around,
     #[serde(rename = "type")]
     Type,
     #[serde(rename = "paste")]

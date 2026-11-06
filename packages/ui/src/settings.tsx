@@ -12,7 +12,14 @@ import {
   type ReactNode,
   type RefObject,
 } from 'react';
-import { ChevronDownGlyph, ChevronRightGlyph, HelpGlyph, SearchGlyph } from './shell-icons.js';
+import { Chip } from './Chip.js';
+import {
+  ChevronDownGlyph,
+  ChevronRightGlyph,
+  CloseGlyph,
+  HelpGlyph,
+  SearchGlyph,
+} from './shell-icons.js';
 import { pressOnKey } from './press.js';
 import { anchorFrom, MenuSurface, MItem, useFloatingTips, type MenuAnchor } from './ShellMenu.js';
 import { Toggle } from './Toggle.js';
@@ -412,6 +419,72 @@ export function ListRow({
         {sub && <span className="hs-setting-sub">{sub}</span>}
       </span>
       {actions && <span className="hs-list-row-actions">{actions}</span>}
+    </div>
+  );
+}
+
+/** A row that holds a list of short entries: a field that adds one, and a chip
+ *  for each, with a press that takes it away. @category Settings */
+export function ListSettingRow({
+  id,
+  title,
+  help,
+  placeholder,
+  entries,
+  onChange,
+  removeWord,
+}: {
+  id?: string;
+  title: string;
+  help?: string;
+  placeholder?: string;
+  entries: string[];
+  onChange: (entries: string[]) => void;
+  /** The words of the press that takes an entry away. */
+  removeWord: string;
+}) {
+  const [draft, setDraft] = useState('');
+  const add = () => {
+    const added = draft
+      .split(/[\n;]/)
+      .map((entry) => entry.trim())
+      .filter((entry) => entry !== '' && !entries.includes(entry));
+    setDraft('');
+    if (added.length > 0) onChange([...entries, ...added]);
+  };
+  return (
+    <div className="hs-setrow hs-list-setting" data-row={id}>
+      <span className="hs-list-setting-line">
+        <span className="hs-setting-label-line">
+          <span className="hs-setting-title">{title}</span>
+          {help && <HelpTip text={help} />}
+        </span>
+        <input
+          className="hs-in hs-settings-input hs-list-setting-input"
+          aria-label={title}
+          value={draft}
+          {...(placeholder && { placeholder })}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={add}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') add();
+          }}
+        />
+      </span>
+      {entries.length > 0 && (
+        <span className="hs-list-setting-chips">
+          {entries.map((entry) => (
+            <Chip
+              key={entry}
+              title={`${removeWord} ${entry}`}
+              icon={<CloseGlyph size={10} />}
+              onClick={() => onChange(entries.filter((other) => other !== entry))}
+            >
+              {entry}
+            </Chip>
+          ))}
+        </span>
+      )}
     </div>
   );
 }

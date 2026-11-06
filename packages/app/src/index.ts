@@ -524,6 +524,9 @@ export interface AppContext {
      *  can show them; `keys` is absent where none are set or another
      *  app's hotkey holds them, which `takenBy` names. */
     hotkeys: {
+      /** Makes a hotkey declared with `armed: false` hold its keys, or lets
+       *  them go: at every other moment they reach the program in front. */
+      arm(name: string, on: boolean): Promise<void>;
       list(): Promise<HotkeyState[]>;
       /** Hears a move of the keys of any of them, with every one as
        *  `list` answers it. */
@@ -602,6 +605,10 @@ export interface AppContext {
     /** The window in front now, to name to `type` or `paste`, which then
      *  refuse once another window is in front. */
     front(): Promise<string>;
+    /** The text around the cursor of the focused field in the program in
+     *  front, up to 1024 characters each way, or null where the field is a
+     *  password or the program does not tell it. */
+    around(): Promise<{ before: string; selected: string; after: string } | null>;
     /** Types the text into the focused field of the program in front. */
     type(text: string, options?: { front?: string }): Promise<void>;
     /** Pastes the text there through the clipboard, which it restores. */
@@ -812,14 +819,21 @@ export interface AppContext {
     /** Opens a stream on the transcription card `model` names, or else on
      *  the app's transcription model, which runs on a Hearthscale Server:
      *  the sound written in goes out as text while it is spoken. Rejects
-     *  when the model is not on a Server. `words` are hint words, such as
-     *  names, for a model whose engine takes them. With `pauses: false`, a
-     *  pause ends no segment, and one segment runs until `end`. */
+     *  when the model is not on a Server. `words` are names and terms the
+     *  sound holds, which an engine that takes hints favours and the text of
+     *  any other is corrected to. `aliases` names, for a term, what the model
+     *  may write for it. With `pauses: false`, a pause ends no segment, and
+     *  one segment runs until `end`. `translate` writes English on a model
+     *  that translates, and any other writes what it hears. `filterSilence`
+     *  leaves out the sound that holds no voice. */
     listen(options?: {
       language?: string;
       model?: string;
       words?: string[];
+      aliases?: Record<string, string[]>;
       pauses?: boolean;
+      translate?: boolean;
+      filterSilence?: boolean;
     }): Promise<Listening>;
   };
   /** With `sessions.create`: the projects of an app this one may start

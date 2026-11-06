@@ -1,7 +1,7 @@
 import type { ChildProcess } from 'node:child_process';
 import type { BrowserWindow } from 'electron';
 import type { SystemEvent } from '@hearthscale/contract';
-import type { Helper } from '../helper.ts';
+import type { Helper, TextAround } from '../helper.ts';
 
 /** The argument the OS's start at sign-in carries, so the client knows
  *  such a start from one the person made. */
@@ -30,6 +30,9 @@ export interface Desktop {
   type(text: string, front: string | null, signal: AbortSignal): Promise<void>;
   /** Presses one combination of keys. */
   press(combination: Combination, front: string | null): Promise<void>;
+  /** The text around the cursor of the focused field in the window in front,
+   *  where its program tells it. */
+  around(): Promise<TextAround | null>;
   /** Pastes text into the window `front` through the clipboard, and puts
    *  back what the clipboard held. */
   paste(text: string, front: string | null): Promise<void>;
@@ -62,6 +65,7 @@ export function unreachableDesktop(reasons: {
     frontProcess: () => null,
     type: () => Promise.reject(new Error(reasons.typing)),
     press: () => Promise.reject(new Error(reasons.typing)),
+    around: () => Promise.resolve(null),
     paste: () => Promise.reject(new Error(reasons.typing)),
     windowProcess: () => null,
   };

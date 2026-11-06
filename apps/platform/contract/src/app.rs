@@ -670,8 +670,52 @@ pub struct StringSetting {
     /// answers `{ options: [{ value, label }] }`.
     #[schemars(regex(pattern = HOST_TOOL))]
     pub options_from: Option<String>,
+    /// The field takes several lines.
+    pub multiline: Option<bool>,
+    /// What the empty field shows.
+    #[schemars(length(min = 1))]
+    pub placeholder: Option<String>,
     /// The value the platform holds until the person changes it.
     pub default: String,
+}
+
+/// A list of strings, drawn as a field that adds an entry and a chip for each.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ListSetting {
+    /// The setting's label.
+    #[schemars(length(min = 1))]
+    pub title: String,
+    /// The tooltip of the setting's row.
+    #[schemars(length(min = 1))]
+    pub description: Option<String>,
+    pub items: ListSettingItems,
+    #[schemars(range(min = 0))]
+    pub max_items: Option<u64>,
+    /// What the empty field shows.
+    #[schemars(length(min = 1))]
+    pub placeholder: Option<String>,
+    /// The value the platform holds until the person changes it.
+    pub default: Vec<String>,
+}
+
+/// The entries of a list setting: strings, each at most `maxLength` long.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ListSettingItems {
+    #[serde(rename = "type")]
+    pub kind: StringType,
+    #[schemars(range(min = 1))]
+    pub max_length: Option<u64>,
+}
+
+/// The one type a list setting's entries have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum StringType {
+    String,
 }
 
 #[skip_serializing_none]
@@ -718,6 +762,7 @@ pub enum SettingDeclaration {
     String(StringSetting),
     Number(NumberSetting),
     Integer(IntegerSetting),
+    Array(ListSetting),
 }
 
 /// One row of a settings group: a setting by its name, or a button that
@@ -730,6 +775,9 @@ pub enum SettingsItem {
     Property {
         #[schemars(length(min = 1))]
         property: String,
+        /// The row shows only while another setting holds a value.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        when: Option<SettingsWhen>,
     },
     Tool {
         #[schemars(regex(pattern = HOST_TOOL))]
@@ -737,6 +785,15 @@ pub enum SettingsItem {
         #[schemars(length(min = 1))]
         title: String,
     },
+}
+
+/// A setting and the value that shows a row.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsWhen {
+    #[schemars(length(min = 1))]
+    pub property: String,
+    pub is: Value,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -1155,7 +1212,7 @@ pub struct AskDeclaration {
 /// A combination of keys as Electron's accelerators write it, with at
 /// least one modifier: `CommandOrControl+Shift+Space`. The manifest check
 /// refuses the combinations other programs need.
-pub const ACCELERATOR: &str = r"^((Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Return|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Backspace|Delete|Insert|Plus)$";
+pub const ACCELERATOR: &str = r"^(Escape|((Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Return|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Backspace|Delete|Insert|Plus))$";
 pub const ACCELERATOR_WORDS: &str = "must be keys such as Ctrl+Shift+Space";
 
 /// One key alone, which a person may set for a hotkey and a manifest may
@@ -1200,13 +1257,16 @@ pub enum TriggerDeclaration {
     /// A combination of keys pressed in any program. `keys` are the keys
     /// it starts with, which the person may change; without them the
     /// hotkey has none until the person sets some. A `hold` hotkey fires
-    /// when the keys go down and again when they come up.
+    /// when the keys go down and again when they come up. With `armed: false`
+    /// it holds its keys only while the backend arms it, which may name Escape
+    /// alone: the keys reach the program in front at every other moment.
     Hotkey {
         #[schemars(regex(pattern = APP_ID))]
         name: String,
         #[schemars(regex(pattern = ACCELERATOR), extend("errorMessage" = ACCELERATOR_WORDS))]
         keys: Option<String>,
         hold: Option<bool>,
+        armed: Option<bool>,
     },
     /// An item of the tray's menu.
     Tray {
@@ -1392,6 +1452,8 @@ pub struct TriggerState {
     pub path: Option<String>,
     /// For a hotkey whose keys another trigger holds: that trigger's app.
     pub taken_by: Option<String>,
+    /// For a hotkey declared with `armed: false`: the backend armed it.
+    pub armed: Option<bool>,
 }
 
 /// A hotkey trigger of an app, as its backend reads it with

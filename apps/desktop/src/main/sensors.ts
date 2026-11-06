@@ -77,6 +77,36 @@ const FOCUS_TAKES = `(() => {
     ? 'line'
     : null;
 })()`;
+/** Reads the text around the cursor of the focused field in a window here. */
+const FOCUS_AROUND = `(() => {
+  const most = 1024;
+  const focus = document.activeElement;
+  if (!focus || focus.type === 'password' || focus.closest('.xterm')) return null;
+  if (focus.tagName === 'TEXTAREA' || focus.tagName === 'INPUT') {
+    const { value, selectionStart: start, selectionEnd: end } = focus;
+    if (start === null) return null;
+    return {
+      before: value.slice(Math.max(0, start - most), start),
+      selected: value.slice(start, end).slice(0, most),
+      after: value.slice(end, end + most),
+    };
+  }
+  if (!focus.isContentEditable) return null;
+  const selection = getSelection();
+  if (!selection.rangeCount) return null;
+  const range = selection.getRangeAt(0);
+  const part = (from, to) => {
+    const between = document.createRange();
+    between.setStart(from[0], from[1]);
+    between.setEnd(to[0], to[1]);
+    return between.toString();
+  };
+  return {
+    before: part([focus, 0], [range.startContainer, range.startOffset]).slice(-most),
+    selected: range.toString().slice(0, most),
+    after: part([range.endContainer, range.endOffset], [focus, focus.childNodes.length]).slice(0, most),
+  };
+})()`;
 /** Tells this process's names of the window in front from another
  *  process's names, which may be the same numbers. */
 const PROCESS = randomUUID();
@@ -322,6 +352,12 @@ export class ComputerSensors {
         if (window === null) throw new Error('No window is in front to type into.');
         return `${PROCESS}:${window}`;
       }
+      case 'around':
+        if (this.ownInFront()) {
+          const focused = webContents.getFocusedWebContents();
+          return (await focused?.focusedFrame?.executeJavaScript(FOCUS_AROUND)) ?? null;
+        }
+        return this.desktop.around();
       case 'cancel':
         this.typing
           .get(String(args.request))

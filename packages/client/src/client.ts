@@ -79,6 +79,8 @@ import type {
   ModelKind,
   ModelList,
   ModelServer,
+  ModelSettings,
+  ModelSettingsDocument,
   ModelsAnswer,
   NewDictation,
   NewProvider,
@@ -451,6 +453,13 @@ export interface Client {
     /** Starts a download on this device's Server; progress arrives on
      *  `model.residency` frames. */
     pull(card: string): Promise<void>;
+    /** Stops a download on this device's Server. */
+    cancelPull(model: string): Promise<void>;
+    /** Deletes a model from this device's Server. */
+    removeDevice(model: string): Promise<void>;
+    /** One model's settings on this device's Server. */
+    deviceSettings(model: string): Promise<ModelSettingsDocument>;
+    setDeviceSettings(model: string, settings: ModelSettings): Promise<ModelSettingsDocument>;
     /** The models this computer asked its paired Servers to install, as
      *  their plans stand; `installs.changed` frames say when one moves. */
     installs(): Promise<PairedInstall[]>;
@@ -991,6 +1000,11 @@ export function connect(
       setRole: (kind, card) => call('PUT', `/models/roles/${kind}`, { card }),
       setAppCard: (app, kind, card) => call('PUT', `/models/apps/${app}/${kind}`, { card }),
       pull: (card) => act('POST', '/models/pull', { card }),
+      cancelPull: (model) => act('POST', '/models/device/cancel', { model }),
+      removeDevice: (model) => act('DELETE', `/models/device/${model}`),
+      deviceSettings: (model) => call('GET', `/models/device/${model}/settings`),
+      setDeviceSettings: (model, settings) =>
+        call('PUT', `/models/device/${model}/settings`, settings),
       installs: () => call('GET', '/models/installs'),
       servers: () => call('GET', '/models/servers'),
       managed: () => call('GET', '/models/servers/managed'),
@@ -1001,6 +1015,7 @@ export function connect(
             task: search.task,
             search: search.search,
             sort: search.sort,
+            language: search.language,
           })}`,
         ),
       repository: (server, repo) =>

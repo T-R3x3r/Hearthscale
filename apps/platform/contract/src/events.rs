@@ -177,6 +177,7 @@ pub enum SettingValue {
     Text(String),
     Number(JsNumber),
     Flag(bool),
+    List(Vec<String>),
 }
 
 /// Every setting's value, by its name.

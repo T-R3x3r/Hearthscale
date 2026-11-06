@@ -36,7 +36,14 @@ import type {
 } from '@hearthscale/contract';
 
 /** The protocol this client speaks. */
-const PROTOCOL = 6;
+const PROTOCOL = 7;
+
+/** The text around the cursor of a field. */
+export interface TextAround {
+  before: string;
+  selected: string;
+  after: string;
+}
 
 /** How long a started helper has to name its protocol. */
 const HELLO_MS = 10_000;
@@ -95,6 +102,7 @@ type Answer =
   | { devices: { vendorId: string; productId: string }[] }
   | { ok: true }
   | { ok: true; startedAt: number }
+  | { around: TextAround | null }
   | { error: string };
 
 type HelperLine =
@@ -222,6 +230,14 @@ export class Helper {
   async press(modifiers: string[], key: string, front: number): Promise<void> {
     const answer = await this.ask({ request: 'press', modifiers, key, front });
     if ('error' in answer) throw new Error(answer.error);
+  }
+
+  /** The text around the cursor of the focused field, where its program
+   *  tells it. */
+  async around(): Promise<TextAround | null> {
+    const answer = await this.ask({ request: 'around' });
+    if ('error' in answer) throw new Error(answer.error);
+    return 'around' in answer ? answer.around : null;
   }
 
   /** Pastes text into the window `front`, by its handle, and puts back

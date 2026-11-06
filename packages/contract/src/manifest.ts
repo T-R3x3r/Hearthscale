@@ -129,7 +129,7 @@ const AGENT_ROOTS = ['home', 'workspace', 'memory'] as const;
 /** A combination of keys as Electron's accelerators write it, with at
  *  least one modifier. */
 const ACCELERATOR_PATTERN =
-  /^((Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Return|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Backspace|Delete|Insert|Plus)$/;
+  /^(Escape|((Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Return|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Backspace|Delete|Insert|Plus))$/;
 
 /** The file name of a program, with no folder: `zoom.exe`. It holds no
  *  comma or colon, which separate the values of a consent fact. */
@@ -618,7 +618,20 @@ const settingSchema = z.discriminatedUnion('type', [
     maxLength: z.number().int().nonnegative().exactOptional(),
     pattern: z.string().min(1).exactOptional(),
     optionsFrom: z.string().regex(HOST_TOOL_PATTERN).exactOptional(),
+    multiline: z.boolean().exactOptional(),
+    placeholder: z.string().min(1).exactOptional(),
     default: z.string(),
+  }),
+  z.strictObject({
+    type: z.literal('array'),
+    ...settingWords,
+    items: z.strictObject({
+      type: z.literal('string'),
+      maxLength: z.number().int().positive().exactOptional(),
+    }),
+    maxItems: z.number().int().nonnegative().exactOptional(),
+    placeholder: z.string().min(1).exactOptional(),
+    default: z.array(z.string()),
   }),
   z.strictObject({
     type: z.literal('number'),
@@ -643,7 +656,11 @@ const settingSchema = z.discriminatedUnion('type', [
  *  view opens that view in a modal over the settings; any other shows its
  *  text in a tooltip of the button. */
 const settingsItemSchema = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('property'), property: z.string().min(1) }),
+  z.strictObject({
+    kind: z.literal('property'),
+    property: z.string().min(1),
+    when: z.strictObject({ property: z.string().min(1), is: z.unknown() }).exactOptional(),
+  }),
   z.strictObject({
     kind: z.literal('tool'),
     tool: z.string().regex(HOST_TOOL_PATTERN),
@@ -880,6 +897,7 @@ const manifestSchema = exactly<Manifest>()(
               .regex(ACCELERATOR_PATTERN, 'must be keys such as Ctrl+Shift+Space')
               .exactOptional(),
             hold: z.boolean().exactOptional(),
+            armed: z.boolean().exactOptional(),
           }),
           z.strictObject({
             kind: z.literal('tray'),
@@ -1160,6 +1178,10 @@ function triggerChecks(m: Manifest): string[] {
     const place = `trigger "${trigger.name}"`;
     switch (trigger.kind) {
       case 'hotkey': {
+        if (trigger.keys === 'Escape' && trigger.armed !== false) {
+          problems.push(`${place} names Escape alone, which only a hotkey with "armed": false holds`);
+          break;
+        }
         const why = trigger.keys === undefined ? null : hotkeyProblem(trigger.keys);
         if (why) problems.push(`${place} names ${trigger.keys}, ${why}`);
         break;
@@ -1368,6 +1390,10 @@ function settingsChecks(m: Manifest, own: Set<string>): string[] {
     for (const item of group.items) {
       if (item.kind === 'tool') {
         problems.push(...toolNamed(m, own, `settings group "${group.title}"`, item.tool));
+      } else if (item.when && !names.includes(item.when.property)) {
+        problems.push(
+          `settings group "${group.title}" shows "${item.property}" by "${item.when.property}", which is not a setting`,
+        );
       } else if (!names.includes(item.property)) {
         problems.push(
           `settings group "${group.title}" names "${item.property}", which is not a setting`,

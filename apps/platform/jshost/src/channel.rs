@@ -1144,6 +1144,15 @@ impl Hosts {
             "alarms.list" => {
                 serde_json::to_value(deps.triggers.alarm_list(app)).map_err(|e| e.to_string())
             }
+            "triggers.arm" => {
+                let on = params
+                    .get("on")
+                    .and_then(Value::as_bool)
+                    .ok_or("\"on\" is true or false")?;
+                deps.triggers
+                    .arm_hotkey(app, str_of(&params, "name")?, on)?;
+                Ok(Value::Null)
+            }
             "triggers.hotkeys" => {
                 serde_json::to_value(deps.triggers.hotkeys_of(app)?).map_err(|e| e.to_string())
             }
@@ -1238,6 +1247,13 @@ impl Hosts {
                     .await
                     .map_err(|words| denied(&words))?;
                 Ok(Value::Null)
+            }
+            "desktop.around" => {
+                needs(manifest, Uses::DesktopActions)?;
+                deps.sensors
+                    .around(app)
+                    .await
+                    .map_err(|words| denied(&words))
             }
             "desktop.front" => {
                 needs(manifest, Uses::DesktopActions)?;
@@ -1364,10 +1380,8 @@ impl Hosts {
             "models.complete" => self.models_complete(running, &params, call).await,
             "models.listen" => {
                 needs(manifest, Uses::Models)?;
-                let language = params
-                    .get("language")
-                    .and_then(Value::as_str)
-                    .map(String::from);
+                let options: models::ListenOptions = serde_json::from_value(params.clone())
+                    .map_err(|e| format!("the options of a stream do not fit: {e}"))?;
                 let hosts = Arc::downgrade(&self.this());
                 let tell: models::Tell = Arc::new(move |app, event| {
                     if let Some(hosts) = hosts.upgrade()
@@ -1377,22 +1391,7 @@ impl Hosts {
                     }
                 });
                 let model = maybe_str(&params, "model")?;
-                let words = match params.get("words") {
-                    None => None,
-                    Some(words) => Some(
-                        serde_json::from_value::<Vec<String>>(words.clone())
-                            .map_err(|_| "\"words\" is a list of strings".to_string())?,
-                    ),
-                };
-                let pauses = match params.get("pauses") {
-                    None => true,
-                    Some(Value::Bool(pauses)) => *pauses,
-                    Some(_) => return Err("\"pauses\" is true or false".into()),
-                };
-                let stream = deps
-                    .models
-                    .listen(app, model, language, words, pauses, tell)
-                    .await?;
+                let stream = deps.models.listen(app, model, options, tell).await?;
                 Ok(json!({ "stream": stream }))
             }
             "models.listen.audio" => {

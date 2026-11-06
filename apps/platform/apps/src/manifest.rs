@@ -418,9 +418,15 @@ fn trigger_checks(m: &Manifest) -> Vec<String> {
         let place = format!("trigger \"{}\"", trigger.name());
         match trigger {
             TriggerDeclaration::Hotkey {
-                keys: Some(keys), ..
+                keys: Some(keys),
+                armed,
+                ..
             } => {
-                if let Some(why) = hotkey_problem(keys) {
+                if keys == "Escape" && *armed != Some(false) {
+                    problems.push(format!(
+                        "{place} names Escape alone, which only a hotkey with \"armed\": false holds"
+                    ));
+                } else if let Some(why) = hotkey_problem(keys) {
                     problems.push(format!("{place} names {keys}, {why}"));
                 }
             }
@@ -734,7 +740,13 @@ fn settings_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
                     &format!("settings group \"{}\"", group.title),
                     tool,
                 )),
-                SettingsItem::Property { property } => {
+                SettingsItem::Property { property, when } => {
+                    if let Some(when) = when.as_ref().filter(|w| !names.contains(&&w.property)) {
+                        problems.push(format!(
+                            "settings group \"{}\" shows \"{property}\" by \"{}\", which is not a setting",
+                            group.title, when.property
+                        ));
+                    }
                     if !names.contains(&property) {
                         problems.push(format!(
                             "settings group \"{}\" names \"{property}\", which is not a setting",

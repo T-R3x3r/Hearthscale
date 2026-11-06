@@ -352,6 +352,7 @@ function buildContext(params) {
     }),
     ...gated(using('desktop.actions'), {
       front: () => rpc('desktop.front'),
+      around: () => rpc('desktop.around'),
       type: (text, options) => rpc('desktop.type', { text, ...options }),
       paste: (text, options) => rpc('desktop.paste', { text, ...options }),
       keys: (keys) => rpc('desktop.keys', { keys }),
@@ -389,6 +390,7 @@ function buildContext(params) {
       unwatch: (name, at) => rpc('triggers.unwatch', { ...(at ?? {}), name }),
     }),
     hotkeys: gated(triggered('hotkey'), {
+      arm: (name, on) => rpc('triggers.arm', { name, on }),
       list: () => rpc('triggers.hotkeys', {}),
       on: (_event, fn) => onEvent('triggers.hotkeys', (d) => fn(d.hotkeys)),
     }),

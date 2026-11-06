@@ -420,6 +420,7 @@ export function x11Desktop(): Desktop {
       return { ...(program && { program }), ...(title && { window: title }) };
     },
     frontId,
+    around: () => Promise.resolve(null),
     frontProcess() {
       const window = frontWindow(x);
       const named = window === null ? null : client(x, window);

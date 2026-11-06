@@ -136,6 +136,7 @@ export class Triggers {
       switch (trigger.kind) {
         case 'hotkey':
           if (!keys || state.takenBy || this.suspended) break;
+          if (trigger.armed === false && !state.armed) break;
           // A key alone is no accelerator, so the helper holds it.
           if (trigger.hold === true || !keys.includes('+')) {
             watch(state, { kind: 'hotkey', watch: name, keys });

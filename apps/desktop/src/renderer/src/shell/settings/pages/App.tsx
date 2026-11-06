@@ -76,6 +76,7 @@ import { kindWords, listed, plural, problemWords, runningWords, shortDate } from
 import { AppSettings } from '../AppSettings.tsx';
 import { ArchiveSection } from '../ArchiveSection.tsx';
 import { ConnectorMark } from '../ConnectorMark.tsx';
+import { SpeechModels } from '../SpeechModels.tsx';
 import { GrantGroups, shortPath } from '../GrantGroups.tsx';
 import { LevelRow } from '../LevelRow.tsx';
 import { SecretsSection } from '../SecretsSection.tsx';
@@ -303,8 +304,16 @@ export function AppPage({
 
       {manifest.settings && <AppSettings app={app} declared={manifest.settings} />}
 
-      {models && kinds.length > 0 && (
-        <ModelSection app={app} models={models} kinds={kinds} onRead={readModels} />
+      {models && kinds.includes('transcription') && (
+        <SpeechModels app={app} models={models} onRead={readModels} />
+      )}
+      {models && kinds.some((kind) => kind !== 'transcription') && (
+        <ModelSection
+          app={app}
+          models={models}
+          kinds={kinds.filter((kind) => kind !== 'transcription')}
+          onRead={readModels}
+        />
       )}
 
       <SettingsSection>Information</SettingsSection>

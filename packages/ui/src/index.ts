@@ -63,6 +63,7 @@ export {
   DotsGlyph,
   PlusGlyph,
   PencilGlyph,
+  MicrophoneGlyph,
   TrashGlyph,
   ChevronRightGlyph,
   ChevronDownGlyph,
@@ -164,6 +165,7 @@ export {
   InfoRow,
   LinkRow,
   ListRow,
+  ListSettingRow,
   FactRow,
   SettingsButton,
   SettingsNote,
@@ -335,6 +337,16 @@ export { ServerLog, ModelExecution, type ServerLogEntry } from './ServerDiagnost
 export { UsageData, type UsageSender } from './UsageData.js';
 export { useEscape } from './escape.js';
 export { useNarrow } from './narrow.js';
+export {
+  SpeechFactsLine,
+  SpeechModelBrowser,
+  SpeechModelRow,
+  errorGrade,
+  languageName,
+  orderLanguages,
+  secondsFor,
+  speechPicks,
+} from './SpeechModels.js';
 export { usePlaceHistory } from './placeHistory.js';
 export { OverlayScroll, type OverlayScrollProps } from './OverlayScroll.js';
 export { modelKindWords, whereWords } from './ModelPicker.js';

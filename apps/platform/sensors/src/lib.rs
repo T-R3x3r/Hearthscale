@@ -736,6 +736,15 @@ impl Sensors {
         Ok(Map::from_iter([("front".to_string(), front)]))
     }
 
+    /// The text around the cursor of the focused field, for an app about to
+    /// write there, where the program tells it.
+    pub async fn around(&self, app: &str) -> Result<Value, String> {
+        let (sensor, ability) = acted_on(SensorOp::Around);
+        let attachment = self.served(app, sensor, ability)?;
+        self.ask(&attachment, app, SensorOp::Around, Map::new())
+            .await
+    }
+
     /// Types, pastes, copies or presses keys in the program in front, or
     /// shows or hides a note over other programs, for an app.
     pub async fn act(

@@ -10,6 +10,7 @@
 //! program in front through `input`, and text through the clipboard
 //! through `paste`.
 
+pub mod around;
 pub mod controllers;
 mod devices;
 mod front;

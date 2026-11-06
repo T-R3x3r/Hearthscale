@@ -949,6 +949,19 @@ impl AppState {
                 unavailable_settings.insert(field.to_owned(), why.to_owned());
             }
         }
+        if !(model.role == "transcription"
+            && matches!(
+                model.engine.as_str(),
+                "nemo-speech" | crate::transcribe_host::ENGINE
+            ))
+        {
+            for field in ["audio.hardware", "audio.unloadSeconds"] {
+                unavailable_settings.insert(
+                    field.to_owned(),
+                    "Hardware and unload time are settings of a resident speech model".to_owned(),
+                );
+            }
+        }
         if model.engine == "nemo-speech" {
             unavailable_settings.insert(
                 "audio.translate".to_owned(),

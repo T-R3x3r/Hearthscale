@@ -610,15 +610,16 @@ pub struct HubSearch {
     pub search: Option<String>,
     pub task: DiscoverTask,
     pub sort: Option<HubSort>,
-    /// The short codes of the languages a speech model must hear.
-    pub languages: Option<Vec<String>>,
+    /// The short codes of the languages a speech model must hear, with commas
+    /// between them.
+    pub language: Option<String>,
 }
 
 /// One speed a speech model's publisher measured: the inference contract's
 /// `SpeechSpeed`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-#[schemars(inline, extend("tsType" = "SpeechSpeed"))]
+#[schemars(inline)]
 pub struct SpeechSpeed {
     pub machine: String,
     pub backend: String,

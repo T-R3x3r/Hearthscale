@@ -223,7 +223,17 @@ impl Models {
     ) -> Result<DictationOpened, String> {
         let id = format!("dictation-{}", random_hex(8));
         let told = Arc::new(Told::default());
-        let opened = self.open_stream(app, None, language, None, false).await?;
+        let opened = self
+            .open_stream(
+                app,
+                None,
+                crate::listen::ListenOptions {
+                    language,
+                    pauses: Some(false),
+                    ..Default::default()
+                },
+            )
+            .await?;
         let hearing = match opened {
             Some(opened) if opened.live => {
                 let tell: Tell = {

@@ -125,6 +125,10 @@ fn answer(line: &str) -> Value {
             system::input::press(id, modifiers, key, front);
             Value::Null
         }
+        Ok(Request::Around { id }) => {
+            system::around::around(id);
+            Value::Null
+        }
         Ok(Request::Paste { id, text, front }) => {
             system::paste::paste(id, text, front);
             Value::Null

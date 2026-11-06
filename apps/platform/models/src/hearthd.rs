@@ -18,7 +18,8 @@ use authority::secrets::KeychainStore;
 use contract::app::ModelKind;
 use contract::models::{
     ADAPTER, CHAT, CardState, CatalogModelState, DownloadProgressBytes, EMBEDDING, JobSpec,
-    MemoryPlan, ModelCard, ModelIdentity, PlanState, ProviderKind, RERANK, SpeechFacts, TRANSCRIPTION,
+    MemoryPlan, ModelCard, ModelIdentity, PlanState, ProviderKind, RERANK, SpeechFacts,
+    TRANSCRIPTION,
 };
 use contract::schema::JsNumber;
 use contract::session::ModelLocation;

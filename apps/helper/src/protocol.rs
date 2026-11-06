@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 /// The protocol the helper speaks, which its first line names; a client
 /// that speaks another refuses the helper.
-pub const PROTOCOL: u32 = 6;
+pub const PROTOCOL: u32 = 7;
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "request", rename_all = "kebab-case", deny_unknown_fields)]
@@ -89,6 +89,10 @@ pub enum Request {
     },
     /// Ends the typing that runs or waits.
     TypeStop {
+        id: u64,
+    },
+    /// Reads the text around the cursor of the focused field.
+    Around {
         id: u64,
     },
     /// Presses one combination in the window `front`, answered when it

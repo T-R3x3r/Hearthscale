@@ -178,8 +178,8 @@ fn discover_query(search: &HubSearch) -> String {
     if let Some(sort) = search.sort {
         query.append_pair("sort", sort.as_str());
     }
-    if let Some(languages) = &search.languages {
-        query.append_pair("language", &languages.join(","));
+    if let Some(language) = &search.language {
+        query.append_pair("language", language);
     }
     query.finish()
 }

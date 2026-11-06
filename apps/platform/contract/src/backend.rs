@@ -187,6 +187,9 @@ pub enum ListenEvent {
         stream: String,
         index: u32,
         text: String,
+        /// The words after `text` that may still change.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        tentative: Option<String>,
     },
     Segment {
         stream: String,
