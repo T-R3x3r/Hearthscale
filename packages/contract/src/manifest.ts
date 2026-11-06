@@ -655,19 +655,29 @@ const settingSchema = z.discriminatedUnion('type', [
  *  calls one of the app's tools with `{}`. A tool whose result names a
  *  view opens that view in a modal over the settings; any other shows its
  *  text in a tooltip of the button. */
+const settingsConfirmSchema = z.strictObject({
+  title: z.string().min(1),
+  body: z.string().min(1),
+});
+
 const settingsItemSchema = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('property'),
     property: z.string().min(1),
     when: z.strictObject({ property: z.string().min(1), is: z.unknown() }).exactOptional(),
     action: z
-      .strictObject({ tool: z.string().regex(HOST_TOOL_PATTERN), title: z.string().min(1) })
+      .strictObject({
+        tool: z.string().regex(HOST_TOOL_PATTERN),
+        title: z.string().min(1),
+        confirm: settingsConfirmSchema.exactOptional(),
+      })
       .exactOptional(),
   }),
   z.strictObject({
     kind: z.literal('tool'),
     tool: z.string().regex(HOST_TOOL_PATTERN),
     title: z.string().min(1),
+    confirm: settingsConfirmSchema.exactOptional(),
   }),
 ]);
 

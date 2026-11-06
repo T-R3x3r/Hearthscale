@@ -3,9 +3,10 @@
  * or one group in the schema's order, each setting drawn by its type. A
  * change is saved at once through the platform, which checks it against
  * the schema and tells the app; a refused change shows its words and the
- * value goes back. A button runs the app's tool: a result that names a
- * view opens that view in a modal over the settings, and any other answer
- * shows in the button's tip. A setting whose values only the computer knows
+ * value goes back. A button runs the app's tool, after a question where the
+ * manifest states one: a result that names a view opens that view in a modal
+ * over the settings, and any other answer shows in the button's tip for a few
+ * seconds. A setting whose values only the computer knows
  * asks the app's tool for them each time the pointer or the focus reaches it,
  * so a device just connected is there.
  */
@@ -23,7 +24,9 @@ import {
   SettingsSection,
   SettingsSelect,
   SettingsTextArea,
+  ShellConfirm,
   ToggleRow,
+  TrashGlyph,
   useFloatingTips,
 } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
@@ -36,6 +39,10 @@ import { pageTab } from '../workspace/model.ts';
 type Declared = NonNullable<AppRecord['manifest']['settings']>;
 type Schema = Declared['schema']['properties'][string];
 type Item = NonNullable<Declared['layout']>[number]['items'][number];
+type Confirm = NonNullable<Extract<Item, { kind: 'tool' }>['confirm']>;
+
+/** How long the answer of a press shows once the pointer has left the button. */
+const ANSWER_MS = 5000;
 
 export function AppSettings({ app, declared }: { app: AppRecord; declared: Declared }) {
   const id = app.id;
@@ -85,7 +92,12 @@ export function AppSettings({ app, declared }: { app: AppRecord; declared: Decla
                     value={values[item.property]!}
                     action={
                       item.action && (
-                        <ToolButton app={id} tool={item.action.tool} title={item.action.title} />
+                        <ToolButton
+                          app={id}
+                          tool={item.action.tool}
+                          title={item.action.title}
+                          confirm={item.action.confirm}
+                        />
                       )
                     }
                     onSet={(value) => set(item.property, value)}
@@ -93,7 +105,12 @@ export function AppSettings({ app, declared }: { app: AppRecord; declared: Decla
                 )
               ) : (
                 <SettingsActions key={item.tool}>
-                  <ToolButton app={id} tool={item.tool} title={item.title} />
+                  <ToolButton
+                    app={id}
+                    tool={item.tool}
+                    title={item.title}
+                    confirm={item.confirm}
+                  />
                 </SettingsActions>
               ),
             )}
@@ -337,15 +354,29 @@ function Field({
 /** A button of the app's settings: it runs the app's tool. A result that
  *  names a view shows in that view, in a modal over the settings; the
  *  words of any other, or why it failed, show in its tip. */
-function ToolButton({ app, tool, title }: { app: string; tool: string; title: string }) {
+function ToolButton({
+  app,
+  tool,
+  title,
+  confirm,
+}: {
+  app: string;
+  tool: string;
+  title: string;
+  confirm: Confirm | undefined;
+}) {
   const { modals, workspace } = useShell();
   const [answer, setAnswer] = useState<string | undefined>(undefined);
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
   const place = useRef<HTMLSpanElement>(null);
-  const { hover, tip, show } = useFloatingTips('bottom')('answer', answer);
+  const { hover, tip, show, hide } = useFloatingTips('bottom')('answer', answer);
   const tell = (words: string) => {
     setAnswer(words);
-    if (place.current?.matches(':hover')) show(place.current);
+    const anchor = place.current;
+    if (!anchor) return;
+    show(anchor);
+    if (!anchor.matches(':hover')) setTimeout(hide, ANSWER_MS);
   };
   const run = () => {
     setBusy(true);
@@ -377,9 +408,28 @@ function ToolButton({ app, tool, title }: { app: string; tool: string; title: st
       .finally(() => setBusy(false));
   };
   return (
-    <span ref={place} {...hover}>
-      <SettingsButton label={title} disabled={busy} onClick={run} />
-      {tip}
-    </span>
+    <>
+      <span ref={place} {...hover}>
+        <SettingsButton
+          label={title}
+          disabled={busy}
+          {...(confirm && { danger: true, icon: <TrashGlyph size={13} /> })}
+          onClick={confirm ? () => setAsking(true) : run}
+        />
+        {tip}
+      </span>
+      {asking && confirm && (
+        <ShellConfirm
+          title={confirm.title}
+          body={confirm.body}
+          action={title}
+          onConfirm={() => {
+            setAsking(false);
+            run();
+          }}
+          onCancel={() => setAsking(false)}
+        />
+      )}
+    </>
   );
 }

@@ -123,6 +123,13 @@ Either calls the named tool with `{}`. The tool must be callable by views;
 `visibility: ["app"]` is usual. A result view opens over Settings; otherwise the
 tooltip shows text or an error.
 
+For a press that cannot be undone, add `confirm`. The button shows as destructive
+and asks first, and the answer that goes ahead carries the button's title:
+
+```json title="app.json"
+{ "tool": "forget_all", "title": "Clear", "confirm": { "title": "Clear the history?", "body": "Every entry goes. This cannot be undone." } }
+```
+
 Buttons follow [quick-action permissions](/docs/developers/apps/surfaces#quick-actions).
 
 ### Read the settings {#read-them}

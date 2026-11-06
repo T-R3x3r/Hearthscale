@@ -2011,6 +2011,9 @@
               "type": "string",
               "minLength": 1
             },
+            "confirm": {
+              "$ref": "#/definitions/SettingsConfirm"
+            },
             "kind": {
               "type": "string",
               "const": "tool"
@@ -2052,12 +2055,34 @@
         "title": {
           "type": "string",
           "minLength": 1
+        },
+        "confirm": {
+          "$ref": "#/definitions/SettingsConfirm"
         }
       },
       "additionalProperties": false,
       "required": [
         "tool",
         "title"
+      ]
+    },
+    "SettingsConfirm": {
+      "description": "What a button asks before it runs its tool, for a press that cannot be undone.\nThe answer that goes ahead carries the button's own title.",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "body"
       ]
     },
     "Mentions": {

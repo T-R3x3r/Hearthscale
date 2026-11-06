@@ -1542,6 +1542,7 @@ export type SettingsItem =
   | {
       tool: string;
       title: string;
+      confirm?: SettingsConfirm;
       kind: 'tool';
     };
 /**
@@ -3224,6 +3225,15 @@ export interface SettingsWhen {
 export interface SettingsAction {
   tool: string;
   title: string;
+  confirm?: SettingsConfirm;
+}
+/**
+ * What a button asks before it runs its tool, for a press that cannot be undone.
+ * The answer that goes ahead carries the button's own title.
+ */
+export interface SettingsConfirm {
+  title: string;
+  body: string;
 }
 export interface Mentions {
   tool: string;

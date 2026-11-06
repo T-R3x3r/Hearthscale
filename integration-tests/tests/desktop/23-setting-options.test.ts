@@ -7,7 +7,8 @@
  * changes, so no device is needed. A manifest that names no such tool, or both
  * ways of listing values, is refused. A setting's layout may name a button, which
  * sits beside its control in its row and runs a tool; a list or a field of several
- * lines fills its row and is refused one.
+ * lines fills its row and is refused one. A button that states a question asks it
+ * first, and runs its tool only on a yes.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,6 +23,7 @@ let options = [
   { value: 'one', label: 'First device' },
 ];
 let failing = null;
+let wiped = 0;
 module.exports = {
   activate(context) { ctx = context; },
   tools: {
@@ -38,6 +40,11 @@ module.exports = {
     held: async () => await ctx.settings.get(),
     try_device: () => 'The device answered.',
     try_loud: () => 'The switch answered.',
+    wipe() {
+      wiped += 1;
+      return 'Everything went.';
+    },
+    wipes: () => ({ wiped }),
   },
 };
 `;
@@ -72,6 +79,7 @@ const manifest = {
         },
         tone: { type: 'string', title: 'Tone', enum: ['Plain', 'Own'], default: 'Plain' },
         loud: { type: 'boolean', title: 'Loud', default: false },
+        kept: { type: 'boolean', title: 'Keep things', default: true },
         own: {
           type: 'string',
           title: 'Own tone',
@@ -91,6 +99,15 @@ const manifest = {
             action: { tool: 'try_device', title: 'Try it' },
           },
           { kind: 'property', property: 'loud', action: { tool: 'try_loud', title: 'Try this' } },
+          {
+            kind: 'property',
+            property: 'kept',
+            action: {
+              tool: 'wipe',
+              title: 'Wipe',
+              confirm: { title: 'Wipe everything?', body: 'This cannot be undone.' },
+            },
+          },
           { kind: 'property', property: 'names' },
           { kind: 'property', property: 'tone' },
           { kind: 'property', property: 'own', when: { property: 'tone', is: 'Own' } },
@@ -102,11 +119,13 @@ const manifest = {
     { ...tool('devices'), visibility: ['app'] },
     { ...tool('try_device'), visibility: ['app'] },
     { ...tool('try_loud'), visibility: ['app'] },
+    { ...tool('wipe'), visibility: ['app'], mutating: true },
+    tool('wipes'),
     { ...tool('change'), input: { type: 'object', additionalProperties: true } },
     tool('picked'),
     tool('held'),
   ],
-  capabilities: { tools: ['change', 'picked', 'held'] },
+  capabilities: { tools: ['change', 'picked', 'held', 'wipes'] },
 };
 
 let daemon: Daemon;
@@ -251,6 +270,29 @@ test('a button a setting names sits in its row beside the control and runs its t
     await page.locator('.hs-settings-actions', { hasText: 'Try' }).count(),
     0,
     'no row holds a button alone',
+  );
+});
+
+test('a button that states a question asks it first, and runs its tool only on a yes', async () => {
+  const page = desktop.page;
+  const button = page.locator('[data-row="kept"]').getByRole('button', { name: 'Wipe' });
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Wipe everything?' });
+  await visible(page, button, 'the button in the row');
+  await button.click();
+  await visible(page, dialog, 'the question');
+  assert.deepEqual(await call('wipes'), { wiped: 0 }, 'nothing runs while it asks');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await until(page, 'the question to go', async () => ((await dialog.count()) === 0 ? true : null));
+  assert.deepEqual(await call('wipes'), { wiped: 0 }, 'Cancel runs nothing');
+  await button.click();
+  await dialog.getByRole('button', { name: 'Wipe' }).click();
+  await until(page, 'the tool to run', async () =>
+    (await call('wipes')).wiped === 1 ? true : null,
+  );
+  assert.deepEqual(await daemon.client.asks.list(), [], 'the yes is enough: no card asks again');
+  const tip = page.locator('.hs-floating-tip');
+  await until(page, 'the answer in its tip', async () =>
+    (await tip.count()) > 0 && (await tip.innerText()).includes('Everything went.') ? true : null,
   );
 });
 

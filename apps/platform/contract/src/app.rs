@@ -789,6 +789,8 @@ pub enum SettingsItem {
         tool: String,
         #[schemars(length(min = 1))]
         title: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        confirm: Option<SettingsConfirm>,
     },
 }
 
@@ -800,6 +802,19 @@ pub struct SettingsAction {
     pub tool: String,
     #[schemars(length(min = 1))]
     pub title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub confirm: Option<SettingsConfirm>,
+}
+
+/// What a button asks before it runs its tool, for a press that cannot be undone.
+/// The answer that goes ahead carries the button's own title.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SettingsConfirm {
+    #[schemars(length(min = 1))]
+    pub title: String,
+    #[schemars(length(min = 1))]
+    pub body: String,
 }
 
 /// A setting and the value that shows a row.

@@ -184,7 +184,7 @@ impl AppCalls {
                 .flatten()
                 .flat_map(|g| &g.items)
                 .find_map(|item| match item {
-                    contract::app::SettingsItem::Tool { tool: t, title } if t == tool => {
+                    contract::app::SettingsItem::Tool { tool: t, title, .. } if t == tool => {
                         Some(title.clone())
                     }
                     contract::app::SettingsItem::Property {
