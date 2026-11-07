@@ -307,7 +307,7 @@ fn check_directory(directory: String) -> Option<String> {
     let folder = Path::new(&directory);
     if !ours(folder) {
         return Some(format!(
-            "{} holds other files, and uninstalling {} removes its whole folder. Choose another folder.",
+            "{} holds other files, and uninstalling {} removes the whole folder. Choose another folder.",
             folder.display(),
             product::NAME
         ));

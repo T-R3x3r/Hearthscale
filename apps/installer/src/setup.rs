@@ -179,7 +179,7 @@ pub fn start(program: &Path) -> Result<Daemon, Fail> {
                 Err(e) => format!(
                     "The install's token could not be read from the Windows Credential Manager. {e}"
                 ),
-                Ok(_) => "Hearthscale Server did not open its port within ten minutes.".to_string(),
+                Ok(_) => "The Hearthscale Server port did not open within ten minutes.".to_string(),
             }));
         }
         sleep(Duration::from_millis(300));
