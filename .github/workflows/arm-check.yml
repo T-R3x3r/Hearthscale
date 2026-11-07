@@ -1,8 +1,8 @@
 name: Arm check
 
 # A scratch workflow of the packaging work, on the branch `packaging-arm-check` only: it carries the
-# Arm build made on this computer to GitHub's Windows on Arm runner and goes through it as a person
-# would. It deploys nothing and publishes nothing.
+# Arm build made on this computer to GitHub's Windows on Arm runner and goes through the bootstrapper.
+# It deploys nothing and publishes nothing.
 on:
   push:
     branches: [packaging-arm-check]
@@ -25,7 +25,7 @@ jobs:
   run:
     needs: carry
     runs-on: windows-11-arm
-    timeout-minutes: 40
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -39,14 +39,6 @@ jobs:
           name: arm-build
           path: arm
 
-      - name: The Arm build
-        shell: pwsh
-        run: source/.github/arm-run.ps1
-
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: arm-shots
-          path: ${{ runner.temp }}/shots
-          if-no-files-found: warn
-          retention-days: 1
+      - name: The bootstrapper
+        shell: powershell
+        run: source/.github/arm-install.ps1
