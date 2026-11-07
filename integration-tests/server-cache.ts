@@ -107,7 +107,11 @@ const MODELS: {
       repo: 'samuelchristlie/Wan2.1-T2V-1.3B-GGUF',
       file: 'Wan2.1-T2V-1.3B-Q3_K_S.gguf',
       companions: [
-        { role: 't5xxl', repo: 'city96/umt5-xxl-encoder-gguf', file: 'umt5-xxl-encoder-Q3_K_S.gguf' },
+        {
+          role: 't5xxl',
+          repo: 'city96/umt5-xxl-encoder-gguf',
+          file: 'umt5-xxl-encoder-Q3_K_S.gguf',
+        },
         {
           role: 'vae',
           repo: 'Comfy-Org/Wan_2.1_ComfyUI_repackaged',
