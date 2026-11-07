@@ -928,7 +928,10 @@ impl AppState {
             }
         }
         if model.role == "speech" && !model.files.iter().any(|file| file.part == "kokoro") {
-            unavailable_settings.insert("audio.language".to_owned(), "This voice has one fixed language. Language selection is available for Kokoro voices.".to_owned());
+            unavailable_settings.insert(
+                "audio.language".to_owned(),
+                "This voice has one fixed language.".to_owned(),
+            );
         }
         if crate::audio::english_only(&model) {
             for field in ["audio.language", "audio.translate"] {

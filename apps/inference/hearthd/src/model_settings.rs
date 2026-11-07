@@ -477,10 +477,7 @@ impl ModelSettings {
                 && self.audio.language.is_some()
                 && !model.files.iter().any(|file| file.part == "kokoro")
             {
-                return Err(fail(
-                    "invalid_config",
-                    "Language selection requires a Kokoro speech model",
-                ));
+                return Err(fail("invalid_config", "This voice has one fixed language"));
             }
             if model.role == "transcription"
                 && (self.audio.speaker.is_some() || self.audio.speed.is_some())

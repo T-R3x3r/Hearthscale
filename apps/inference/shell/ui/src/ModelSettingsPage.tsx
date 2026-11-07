@@ -1109,7 +1109,7 @@ export function ModelSettingsPage({
                     {json(
                       'image.modelArgs',
                       'Model arguments',
-                      `A JSON object of the runtime's model arguments, for example {"qwen_image_zero_cond_t": "true"}. This runtime takes ${(document?.supportedValues['image.modelArgs'] ?? []).join(', ') || 'none'}. Leave empty to inherit.`,
+                      `A JSON object of the runtime's model arguments, for example {"name": "value"}. This runtime takes ${(document?.supportedValues['image.modelArgs'] ?? []).join(', ') || 'none'}. Leave empty to inherit.`,
                       settings.image?.modelArgs,
                     )}
                   </SettingsCard>
@@ -1252,7 +1252,7 @@ export function ModelSettingsPage({
                       {...(languageUnavailable ? { sub: languageUnavailable } : {})}
                       help={
                         model.role === 'speech'
-                          ? 'A language code for multilingual Kokoro voices, such as en or zh. Other voices use their model’s language.'
+                          ? 'A language code such as en or zh. Leave empty for the voice’s own language.'
                           : 'A language code such as en or de. Leave empty for automatic detection.'
                       }
                       value={
