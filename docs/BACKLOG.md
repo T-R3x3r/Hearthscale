@@ -8,14 +8,8 @@ repository.
 
 ## Next
 
-- **Models without a catalogue.** `catalog.json` and the fixed offer at install
-  go. An api route takes a computer's memory, graphics memory and graphics card
-  and the kind of model, with no account and no id, and answers ranked Hugging
-  Face downloads with their revisions, from data the admin page changes and
-  later from the Servers' performance reports. The installer and an app ask it
-  for the best model for this person, and manual install stays. Where the api
-  does not answer, the Server says so and offers its search. The privacy policy
-  names the request. An installed model then takes a new revision the same way.
+- **Recommendations from the Servers' reports.** The ranking reads admin data
+  and canirun.ai. It does not read the performance reports the Servers send.
 - **Windows on Arm past the beta.** Image, music, video, separation,
   upscaling and diarization are off, for stable-diffusion.cpp, audio.cpp and
   NeMo-Speech.cpp publish no processor build for it. Models run on the processor,

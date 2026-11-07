@@ -9555,6 +9555,9 @@ a.hs-docs-card:hover {
   min-width: 0;
   text-align: left;
 }
+.hs-dashboard-short {
+  width: auto;
+}
 .hs-model-offer-actions {
   display: flex;
   justify-content: flex-end;

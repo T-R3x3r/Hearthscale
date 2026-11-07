@@ -597,8 +597,23 @@ pub fn write_record(record: ModelRecord) -> Result<ModelRecord> {
     commit_record(record, None)
 }
 
+/// Commits a pull's record. Files of the model's folder that the record it
+/// replaces named and this one does not go with it; shared files stay for their
+/// own collection.
 pub(crate) fn install_record(requested: &ModelRecord, record: ModelRecord) -> Result<ModelRecord> {
-    commit_record(record, Some(installation_identity(requested)))
+    let replaced = std::fs::read(record_file(&record.id))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<ModelRecord>(&bytes).ok());
+    let written = commit_record(record, Some(installation_identity(requested)))?;
+    for file in replaced.iter().flat_map(|old| &old.files) {
+        let kept = written.files.iter().any(|new| new.path == file.path);
+        if !kept && !file.shared && file.at.is_none() {
+            if let Err(error) = std::fs::remove_file(file_path(&written.id, file)) {
+                tracing::warn!(model = %written.id, "Removing a replaced file: {error}");
+            }
+        }
+    }
+    Ok(written)
 }
 
 fn commit_record(mut record: ModelRecord, input: Option<String>) -> Result<ModelRecord> {

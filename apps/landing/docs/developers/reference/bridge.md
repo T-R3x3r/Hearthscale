@@ -279,6 +279,7 @@ Hidden entries start with `.` or have the Windows hidden attribute.
 | `hearthscale/models/cancel`     | `{ stream }`                               | `{}`                                        |
 | `hearthscale/models/list`       | `{ kind?, task?, state? }`                 | `{ cards, chosen }`                         |
 | `hearthscale/models/servers`    | `{}`                                       | `{ servers }`                               |
+| `hearthscale/models/recommended`| `{ kind }`                                 | `{ cards }`                                 |
 | `hearthscale/models/discover`   | `{ server, task, search?, sort? }`. Click. | `{ repositories }`                          |
 | `hearthscale/models/repository` | `{ server, repo }`. Click.                 | `{ listing }`                               |
 | `hearthscale/models/install`    | `{ target }`. Click.                       | `{ card }`, with `card: null` when declined |

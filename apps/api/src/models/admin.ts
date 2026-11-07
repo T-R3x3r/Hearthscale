@@ -2,7 +2,7 @@ import { and, eq, min } from 'drizzle-orm';
 import { modelOffer } from '@hearthscale/db';
 import { getDb } from '../db/client.js';
 import type { Change } from '../market/admin.js';
-import { refreshModels } from './refresh.js';
+import { readRowFiles, refreshModels } from './refresh.js';
 import { forgetLoaded, readRanking, writeRanking } from './store.js';
 
 /**
@@ -142,7 +142,9 @@ export async function addRow(form: Record<string, unknown>): Promise<Change> {
       licenseName: words('licence') || null,
       licenseCommercial: form.limited === undefined,
     });
-  forgetLoaded();
-  const done = await refreshNow();
-  return done.ok ? { ok: true, words: `${name} is added. ${done.words}` } : done;
+  await readRowFiles(id);
+  const added = await rowOf(id);
+  return added?.problem
+    ? { ok: false, words: `${name} is added, and its files could not be read: ${added.problem}` }
+    : { ok: true, words: `${name} is added.` };
 }

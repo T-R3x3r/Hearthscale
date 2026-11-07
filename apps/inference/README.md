@@ -35,7 +35,7 @@ CUDA build before both. A default built for one maker's graphics devices
 is a default only where the probe finds a device of that maker: DXGI's
 vendor id on Windows, NVML or the amdgpu counters on Linux, Apple on a
 Mac. Only the engine set names defaults; a
-catalogue row and a record that no engine set row is are never one.
+discovered row and a record that no engine set row is are never one.
 Refresh reads each family's upstream and
 the forks the user added on the family's card (`engines.rs`); a fork is one
 more source of builds, read with the family's release layout and listed in
@@ -257,7 +257,7 @@ resident engine's realtime WebSocket, which says what it heard as words
 come; on any other model the Server cuts the sound at pauses and
 transcribes each segment. A stream may ask for silence to be left out
 (`silence.rs`): a voice detector on `transcribe.cpp`'s library, a child on the
-processor whose file the catalogue names, scores each 32 ms for a gate in front of
+processor whose file the engine set names, scores each 32 ms for a gate in front of
 either path. No stream waits for the detector: it comes in the background, and a
 stream opened before it runs keeps all its sound. Nothing installs the runtime for
 it. The text of every path is spelled by the request's words and aliases
@@ -348,14 +348,25 @@ A model goes by one label (`library::label`): each catalogue row carries
 it as `label`, the dashboard, the tray and the platform show it, and every
 word of the broker names the model by it. No client builds it again.
 
-`catalog.json` lists the models recommended for each kind of computer,
-the kind with the most graphics memory first: the Server takes the first
-entry whose `deviceMib` its largest graphics device meets (on a Mac, its
-shared memory) and answers that entry's model for each role, less one whose
-runtime this computer has none of, as `recommended` in `/control/models`.
-A first run downloads them, and the platform runs a kind on its recommended
-model while no role names one. Utility work runs on the chat choice, so the
-list names no utility model.
+Hearthscale's api recommends the models (`recommend.rs`). The Server asks
+`POST /api/models/recommend` with the computer's memory, its graphics memory,
+whether the two are shared, and its runtimes, once the runtimes settled, every
+day after, and whenever one of these changes. It keeps the last answer in
+`recommended-models.json` beside its other records. The answer's rows are the
+offers of the library, in its order, so an unavailable answer leaves what was
+told; with no answer and no earlier one the library holds only what is on disk,
+and `recommendations.problem` in `/control/models` says so in words.
+
+`/control/models` states `recommendations`: each kind's rows best first, and the
+first install's models with the role each fills and whether the offer ticks it.
+`recommended` holds the ticked ones by role, less one whose runtime this computer
+has none of. The installer, the Server window's My models page, the setup page and
+the client's first-run card read them, and the platform runs a kind on its
+recommended model while no role names one, and utility work on the `utility`
+row where it is ready, else on the chat choice. A row whose files changed states
+`newerBytes` on the record on disk, and `POST /local/models/pull` with
+`update: true` takes them. `HEARTHSCALE_MODELS_API` names another address for the
+question alone, which the tests use.
 
 Each catalogue row of a present language model states `cramped`
 (`memory::cramped_words`) where the computer cannot hold the model's files
@@ -805,8 +816,8 @@ draws from the mark.
 
 `apps/landing/public/install-hearthd.{sh,ps1}` install that command line
 on a machine with no screen, from the `hearthd-<os>-<arch>` archive
-`release.yml` publishes beside the client: the daemon and the catalogue it
-reads beside itself, checked against the release's `SHA256SUMS`, into the
+`release.yml` publishes beside the client: the daemon and its setup page,
+checked against the release's `SHA256SUMS`, into the
 user's own folders and PATH.
 
 ## Lifetime
@@ -862,7 +873,6 @@ A separate Cargo workspace, which builds into its own `target/`:
 ```
 cargo check --workspace
 cargo build --release --workspace
-node scripts/stage.mjs --release
 ```
 
 The daemon lives inside the Server executable, so a daemon change needs the
@@ -870,9 +880,8 @@ release build staged into `apps/desktop/resources/inference` by
 `tools/release/stage-resources.mjs`, which needs the platform's release
 build too, before the dev desktop shows it. A dashboard change needs `pnpm build` in
 `shell/ui` before that build, since the page is embedded at compile time.
-`scripts/stage.mjs` copies the model catalogue beside the executable and into
-the Tauri resource directory; no runtime binary is packaged — the daemon
-fetches each family's default build on its first boot.
+No runtime binary is packaged: the daemon fetches each family's default build on
+its first boot.
 
 ## Traps
 

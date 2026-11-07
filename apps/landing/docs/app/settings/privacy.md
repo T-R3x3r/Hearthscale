@@ -40,6 +40,10 @@ While the Server runs, it announces the computer's name and the Server's endpoin
 
 Downloading an app update, a runtime or a model connects to the host it comes from. Searching for models on the Server's **Explore** page connects to Hugging Face. When Hearthscale shows a model from Hugging Face, it loads the publisher's picture from huggingface.co.
 
+## What the Server asks about models {#recommended-models}
+
+To recommend models that run on your computer, the Server asks hearthscale.com when it starts for the first time, once a day after that, and when your hardware changes. The question holds your system memory, your graphics memory, whether the two are shared, and which runtimes the Server has. It holds no account and no identifier. hearthscale.com stores nothing of it.
+
 ## What the Marketplace connects to {#the-marketplace}
 
 Opening the Marketplace downloads the catalogue from hearthscale.com. While you have packages installed from it, Hearthscale also checks the catalogue when it starts and every six hours after that. These requests can include the cached catalogue version to avoid downloading it again.
