@@ -1,8 +1,10 @@
-import { and, eq, min } from 'drizzle-orm';
-import { modelOffer } from '@hearthscale/db';
+import { createHash } from 'node:crypto';
+import { and, desc, eq, lt, max, min } from 'drizzle-orm';
+import { modelOffer, modelPart } from '@hearthscale/db';
+import { config } from '../config.js';
 import { getDb } from '../db/client.js';
 import type { Change } from '../market/admin.js';
-import { readRowFiles, refreshModels } from './refresh.js';
+import { hub, readRowFiles, refreshModels } from './refresh.js';
 import { forgetLoaded, readRanking, writeRanking } from './store.js';
 
 /**
@@ -99,6 +101,101 @@ export async function refreshNow(): Promise<Change> {
   return record.failure
     ? { ok: false, words: record.failure }
     : { ok: true, words: `Read ${record.read} models and the files of ${record.resolved} rows.` };
+}
+
+/** The most bytes the api reads of a file whose repository publishes no sha256. */
+const PLAIN_FILE_MOST = 16 << 20;
+
+/** Adds a usual part behind the others of its family's role, pinned to the
+ *  repository's revision today. A gated repository is refused: a person with no
+ *  token could not download the file. */
+export async function addPart(form: Record<string, unknown>): Promise<Change> {
+  const words = (name: string) => (typeof form[name] === 'string' ? form[name].trim() : '');
+  const [family, role, repo, path] = [words('family'), words('role'), words('repo'), words('file')];
+  if (!family || !role || !/^[\w.-]+\/[\w.-]+$/.test(repo) || !path) {
+    return {
+      ok: false,
+      words: 'A part needs a family, a role, a repository as owner/name and a file.',
+    };
+  }
+  const read = await hub(repo).catch((error: Error) => error);
+  if (read instanceof Error) return { ok: false, words: `${repo} could not be read.` };
+  if (read.gated) return { ok: false, words: `${repo} is gated, so a person needs a token.` };
+  const file = read.siblings.find((entry) => entry.rfilename === path);
+  if (!file) return { ok: false, words: `${repo} publishes no file named ${path}.` };
+  let sha256 = file.lfs?.sha256;
+  if (!sha256 && (file.size ?? Infinity) <= PLAIN_FILE_MOST) {
+    const bytes = await fetch(`${config.huggingFaceUrl}/${repo}/resolve/${read.sha}/${path}`);
+    if (bytes.ok) {
+      sha256 = createHash('sha256')
+        .update(Buffer.from(await bytes.arrayBuffer()))
+        .digest('hex');
+    }
+  }
+  if (!sha256) return { ok: false, words: `${path} has no checksum the api can read.` };
+  const db = getDb()!;
+  const [last] = await db
+    .select({ rank: max(modelPart.rank) })
+    .from(modelPart)
+    .where(and(eq(modelPart.family, family), eq(modelPart.role, role)));
+  await db
+    .insert(modelPart)
+    .values({
+      family,
+      role,
+      rank: (last?.rank ?? 0) + 1,
+      repo,
+      path,
+      revision: read.sha,
+      sizeBytes: file.size ?? 0,
+      sha256,
+    })
+    .onConflictDoUpdate({
+      target: [modelPart.family, modelPart.role, modelPart.repo, modelPart.path],
+      set: { revision: read.sha, sizeBytes: file.size ?? 0, sha256, updatedAt: new Date() },
+    });
+  forgetLoaded();
+  return { ok: true, words: `${path} is a usual part of ${family}.` };
+}
+
+async function partOf(id: string) {
+  const [part] = await getDb()!
+    .select()
+    .from(modelPart)
+    .where(eq(modelPart.id, Number(id)));
+  return part ?? null;
+}
+
+/** Moves a usual part above the one before it in its family's role. */
+export async function raisePart(id: string): Promise<Change> {
+  const part = await partOf(id);
+  if (!part) return { ok: false, words: `There is no part ${id}.` };
+  const db = getDb()!;
+  const [above] = await db
+    .select()
+    .from(modelPart)
+    .where(
+      and(
+        eq(modelPart.family, part.family),
+        eq(modelPart.role, part.role),
+        lt(modelPart.rank, part.rank),
+      ),
+    )
+    .orderBy(desc(modelPart.rank))
+    .limit(1);
+  if (!above) return { ok: true, words: `${part.path} ranks first already.` };
+  await db.update(modelPart).set({ rank: above.rank }).where(eq(modelPart.id, part.id));
+  await db.update(modelPart).set({ rank: part.rank }).where(eq(modelPart.id, above.id));
+  forgetLoaded();
+  return { ok: true, words: `${part.path} ranks above ${above.path}.` };
+}
+
+export async function deletePart(id: string): Promise<Change> {
+  const part = await partOf(id);
+  if (!part) return { ok: false, words: `There is no part ${id}.` };
+  await getDb()!.delete(modelPart).where(eq(modelPart.id, part.id));
+  forgetLoaded();
+  return { ok: true, words: `${part.path} is no longer a usual part of ${part.family}.` };
 }
 
 /** Adds a row for a model canirun.ai does not list, and reads its files. */

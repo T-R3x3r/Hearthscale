@@ -839,6 +839,7 @@ async fn requested_model(
             &hf.companions,
             pipelines(state).as_deref(),
             &state.models(),
+            &state.recommended.usual_parts(),
         )
         .await
         .map_err(refuse)?,
@@ -2726,6 +2727,7 @@ async fn discover_repo(state: &SharedState, reach: Reach, repo: &str) -> Respons
         repo,
         pipelines(state).as_deref(),
         &state.models(),
+        &state.recommended.usual_parts(),
     )
     .await
     {

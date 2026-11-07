@@ -6,15 +6,18 @@
  * cannot read leaves the others, and a model on disk with newer files in the
  * answer states their size, and an update takes them and removes the old ones,
  * which needs the network for one small file. The setup page offers the first
- * install's models to a Server that holds none.
+ * install's models to a Server that holds none. A repository that leaves a role
+ * of its model's family open is offered the family's usual parts, pinned to the
+ * revision the answer states, which reads Hugging Face.
  */
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:net';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fixedAnswer, ModelsApi, type StandInAnswer } from '../../lib/models-api.ts';
 import { readJson, startServer, until, type Cache, type Server } from '../../lib/server.ts';
+import type { HubListing, InstallPlan } from '../../../packages/contract/src/index.ts';
 
 /** The answer with one row of every other kind left out, so a test can tell. */
 const answer = (): StandInAnswer => fixedAnswer();
@@ -296,5 +299,103 @@ describe('the setup page', () => {
     } finally {
       await server.stop();
     }
+  });
+});
+
+describe('the usual parts of a model family', () => {
+  const REPO = 'samuelchristlie/Wan2.1-T2V-1.3B-GGUF';
+  const FILE = 'Wan2.1-T2V-1.3B-Q3_K_S.gguf';
+  const usual = (
+    JSON.parse(
+      readFileSync(
+        new URL('../../../apps/api/src/models/first-data.json', import.meta.url),
+        'utf8',
+      ),
+    ) as { parts: StandInAnswer['usualParts'] }
+  ).parts;
+  let api: ModelsApi;
+  let server: Server;
+
+  const options = async (role: string) => {
+    const listing = await server.get<HubListing>(`/control/discover/${REPO}`);
+    const candidate = listing.candidates.find((entry) => entry.path === FILE)!;
+    assert.equal(candidate.reason, undefined, candidate.reason);
+    return candidate.requires.find((need) => need.role === role)!.options;
+  };
+
+  before(async () => {
+    api = await new ModelsApi().start();
+    api.answer = null;
+    ({ server } = await startServer({
+      models: [],
+      stage: (s) => {
+        s.env = { HEARTHSCALE_MODELS_API: api.url };
+      },
+    }));
+  });
+
+  after(async () => {
+    await server?.stop();
+    await api?.close();
+  });
+
+  test('with no answer, the role is open', async () => {
+    assert.deepEqual(await options('t5xxl'), []);
+  });
+
+  test('an answer offers the family and only the family, behind what the Server found', async () => {
+    const found = await options('vae');
+    api.answer = { ...answer(), usualParts: usual };
+    await server.post('/local/models/recommendations', {});
+    const t5 = await options('t5xxl');
+    const named = usual.filter((part) => part.family === 'Wan' && part.role === 't5xxl');
+    assert.deepEqual(t5.map((option) => option.path).sort(), named.map((part) => part.path).sort());
+    assert.equal(t5[0]?.path, 'umt5-xxl-encoder-Q3_K_S.gguf');
+    assert.ok(t5.every((option) => option.verifiable));
+    const vae = await options('vae');
+    assert.deepEqual(
+      vae.slice(0, found.length).map((option) => option.path),
+      found.map((option) => option.path),
+    );
+    assert.ok(vae.some((option) => option.path.endsWith('wan_2.1_vae.safetensors')));
+  });
+
+  test('a plan pins each part to the revision and the checksum of the answer', async () => {
+    const t5 = usual.find((part) => part.family === 'Wan' && part.path.includes('Q3_K_S'))!;
+    const vae = usual.find((part) => part.family === 'Wan' && part.role === 'vae')!;
+    const prepared = await server.raw('POST', '/local/plans/prepare', {
+      hf: {
+        repo: REPO,
+        file: FILE,
+        companions: [t5, vae].map((part) => ({
+          role: part.role,
+          repo: part.repo,
+          file: part.path,
+        })),
+      },
+    });
+    assert.equal(prepared.status, 200, prepared.text);
+    const plan = prepared.body as InstallPlan;
+    const files = plan.model.files as unknown as {
+      part: string;
+      path: string;
+      sha256: string;
+      source?: { revision: string };
+    }[];
+    assert.deepEqual(
+      files.map((file) => [file.part, file.path, file.sha256, file.source?.revision]),
+      [
+        ['diffusion_model', FILE, files[0]!.sha256, undefined],
+        ['vae', vae.path, vae.sha256, vae.revision],
+        ['t5xxl', t5.path, t5.sha256, t5.revision],
+      ],
+    );
+    assert.equal((await server.raw('DELETE', `/local/plans/${plan.digest}`)).status, 204);
+  });
+
+  test('a later question that gets no answer leaves them in place', async () => {
+    api.answer = null;
+    await server.raw('POST', '/local/models/recommendations', {});
+    assert.ok((await options('t5xxl')).length > 0);
   });
 });

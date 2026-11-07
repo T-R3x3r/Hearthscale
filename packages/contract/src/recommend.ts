@@ -71,10 +71,25 @@ export interface FirstInstallModel {
   ticked: boolean;
 }
 
+/** A file models of one family usually load for one role, wherever a model's
+ *  own repository leaves the role open. */
+export interface UsualPart {
+  /** The family's name as the Server tells it from a file's layout. */
+  family: string;
+  role: string;
+  repo: string;
+  path: string;
+  revision: string;
+  sizeBytes: number;
+  sha256: string;
+}
+
 export interface ModelsRecommendAnswer {
   /** Changes whenever the data behind the answer changes. */
   version: string;
   /** For each kind, the models that run on this computer, best first. */
   kinds: Record<string, OfferedModel[]>;
   firstInstall: FirstInstallModel[];
+  /** Every family's usual parts, the first of a family's role the first choice. */
+  usualParts: UsualPart[];
 }

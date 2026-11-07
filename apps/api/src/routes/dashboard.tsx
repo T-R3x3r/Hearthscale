@@ -36,11 +36,14 @@ import type { PublishedEntry } from '../market/scan.js';
 import { models } from '../dashboard/models.js';
 import { recommendedModels } from '../dashboard/recommendations.js';
 import {
+  addPart,
   addRow,
+  deletePart,
   deleteRow,
   flipLicense,
   hide,
   pinFirst,
+  raisePart,
   refreshNow,
   setGraphicsFloor,
   setSpeedFloor,
@@ -391,6 +394,15 @@ dashboardRouter.post('/recommended-models/floor', form, (req, res) =>
 );
 dashboardRouter.post('/recommended-models/add', form, (req, res) =>
   modelChange(req, res, () => addRow(req.body as Record<string, unknown>)),
+);
+dashboardRouter.post('/recommended-models/parts/add', form, (req, res) =>
+  modelChange(req, res, () => addPart(req.body as Record<string, unknown>)),
+);
+dashboardRouter.post('/recommended-models/parts/:id/up', (req, res) =>
+  modelChange(req, res, () => raisePart(String(req.params.id))),
+);
+dashboardRouter.post('/recommended-models/parts/:id/delete', (req, res) =>
+  modelChange(req, res, () => deletePart(String(req.params.id))),
 );
 dashboardRouter.post('/recommended-models/:id/:verb', form, (req, res) => {
   const change = MODEL_CHANGES[String(req.params.verb)];

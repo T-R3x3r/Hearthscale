@@ -200,3 +200,10 @@ text model's GGUF on Hugging Face and reads the files of every row with a recipe
 models page changes the data. A pin, a hidden row, a floor and a licence survive a
 refresh. canirun.ai limits how fast it is read, so a run of refreshes soon answers
 429; a refresh that reads nothing from it leaves its rows as they are.
+
+The same answer holds `usualParts`, from `model_part`: for each model family and
+companion role, the files that family usually loads, ranked, each pinned to a
+revision and a sha256. No refresh touches them. A gated repository is refused when
+a part is added, because a person with no token could not download the file. The
+first data comes from stable-diffusion.cpp's docs, and `family` is the Server's own
+name of the family (`hearthd/src/diffusion_families.rs`).

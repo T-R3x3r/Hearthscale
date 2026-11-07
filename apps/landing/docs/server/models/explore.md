@@ -11,7 +11,7 @@ The first menu filters the results by task: **All models**, **Language & vision*
 ![Explore with Qwen3 0.6B selected, showing Download options with one GGUF file and Full GPU offload possible.](/docs/images/server-explore.jpg)
 :::
 
-**Recommended** is the first sort. It lists the models Hearthscale recommends for this computer, best first, with the files each takes. Type a search, or choose another sort, to search Hugging Face.
+**Recommended** is the first sort. It lists the models recommended for this device, the first recommendation at the top, with the files of each model. Type a search, or choose another sort, to search Hugging Face.
 
 With **Transcription**, a second menu sets the languages a model must support. **Get more models** in an app opens this page with your languages set, and **Recommended** lists the models recommended for that app first. A speech model's row shows what the Hugging Face card states: a [grade](/docs/app/use/apps#speech-models) for the errors on a public test set, how long 30 seconds of speech took on a reference computer, and the number of languages. With languages set, a model with no such data shows **Not measured**. Select a model to see the errors under **Accuracy and speed**.
 
@@ -78,11 +78,11 @@ Server reads an image file's header to tell its model family, such as Stable Dif
 
 Models that read reference pictures through their encoder, such as Qwen-Image-Edit, also take the encoder's vision projector, an `mmproj` file, where the encoder is a GGUF file: choose it under **Language model vision projector**, or leave it at **None** where the encoder holds its vision part already or you draw from text alone.
 
-Server finds the files in the repository or in the model's family and picks one for each role. To change a pick, use its menu, or choose **Another repository…** to take a file from any repository.
+Server finds the files in the repository or in the model's family and picks one for each role. The menu then lists the usual files for that family, from a list on hearthscale.com. To change a pick, use its menu, or choose **Another repository…** to take a file from any repository.
 :::
 
 :::accordion{title="A video model needs extra files"}
-Server reads a video file's header to tell its model family, such as Wan, HunyuanVideo, LTX-2 or MiniMax-H3, and the files that family needs beside it: a VAE and a text encoder, and for a family that makes sound an audio VAE. Server finds them as it does for an image model. A Wan text encoder lies in another repository, so choose **Another repository…** where the list has none, such as `city96/umt5-xxl-encoder-gguf`.
+Server reads a video file's header to tell its model family, such as Wan, HunyuanVideo, LTX-2 or MiniMax-H3, and the files that family needs beside it: a VAE and a text encoder, and for a family that makes sound an audio VAE. Server finds them as it does for an image model. If the list has none, name a repository that holds the file, such as `city96/umt5-xxl-encoder-gguf` for a Wan text encoder.
 
 A Wan 2.2 A14B model has two networks. Choose its low-noise file, and its high-noise file under **High-noise diffusion model**.
 :::

@@ -1,7 +1,9 @@
 import { createHash } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { asc, eq } from 'drizzle-orm';
+import type { UsualPart } from '@hearthscale/contract';
 import {
   modelOffer,
+  modelPart,
   modelSetting,
   type ModelRanking,
   type ModelRefreshRecord,
@@ -21,6 +23,7 @@ const HOLD_MS = 60_000;
 export interface LoadedModels {
   rows: RankedRow[];
   ranking: ModelRanking;
+  usualParts: UsualPart[];
   /** Changes whenever anything an answer depends on changes. */
   version: string;
 }
@@ -62,6 +65,8 @@ export async function writeRanking(ranking: ModelRanking): Promise<void> {
 export async function seedModels(): Promise<void> {
   const db = getDb();
   if (!db) return;
+  const [heldPart] = await db.select({ id: modelPart.id }).from(modelPart).limit(1);
+  if (!heldPart) await db.insert(modelPart).values(firstData.parts);
   const [held] = await db.select({ id: modelOffer.id }).from(modelOffer).limit(1);
   if (held) return;
   await db.insert(modelOffer).values(firstData.rows as (typeof modelOffer.$inferInsert)[]);
@@ -71,7 +76,22 @@ export async function seedModels(): Promise<void> {
 export async function loadModels(): Promise<LoadedModels> {
   if (loaded && Date.now() - loaded.at < HOLD_MS) return loaded.data;
   const db = getDb()!;
-  const [rows, ranking] = await Promise.all([db.select().from(modelOffer), readRanking()]);
+  const [rows, ranking, parts] = await Promise.all([
+    db.select().from(modelOffer),
+    readRanking(),
+    db
+      .select({
+        family: modelPart.family,
+        role: modelPart.role,
+        repo: modelPart.repo,
+        path: modelPart.path,
+        revision: modelPart.revision,
+        sizeBytes: modelPart.sizeBytes,
+        sha256: modelPart.sha256,
+      })
+      .from(modelPart)
+      .orderBy(asc(modelPart.family), asc(modelPart.role), asc(modelPart.rank), asc(modelPart.id)),
+  ]);
   const shaped: RankedRow[] = rows
     .map((row) => ({
       id: row.id,
@@ -90,10 +110,10 @@ export async function loadModels(): Promise<LoadedModels> {
     }))
     .sort((a, b) => a.id.localeCompare(b.id));
   const version = createHash('sha256')
-    .update(JSON.stringify([shaped, ranking]))
+    .update(JSON.stringify([shaped, ranking, parts]))
     .digest('hex')
     .slice(0, 16);
-  const data = { rows: shaped, ranking, version };
+  const data = { rows: shaped, ranking, usualParts: parts, version };
   loaded = { at: Date.now(), data };
   return data;
 }

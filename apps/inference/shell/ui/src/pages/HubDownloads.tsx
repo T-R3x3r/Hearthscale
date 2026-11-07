@@ -65,11 +65,19 @@ function defaultCompanions(candidate: HubCandidate): Record<string, CompanionOpt
   return chosen;
 }
 
+/** A companion role's label inside a sentence. */
+const inSentence = (label: string) =>
+  /^[A-Z][a-z]/.test(label) ? label[0]!.toLowerCase() + label.slice(1) : label;
+
+/** What a person does about a companion role no file was found for. */
+const unfoundWords = (need: CompanionRole) =>
+  need.gated
+    ? missingTip(need)
+    : `No ${inSentence(need.label)} was found for this model. Name a repository that holds one.`;
+
 /** Why the download waits for a companion, and where it is chosen. */
 function missingTip(need: CompanionRole): string {
-  const label = /^[A-Z][a-z]/.test(need.label)
-    ? need.label[0]!.toLowerCase() + need.label.slice(1)
-    : need.label;
+  const label = inSentence(need.label);
   return need.gated
     ? `${need.gated} needs a Hugging Face sign-in. Add your access token with Hugging Face access token under the model list, or choose the ${label} below.`
     : `Choose the ${label} below to download this model.`;
@@ -637,6 +645,9 @@ export function HubDownloads({
               : null,
             selected.reason ??
               (!selected.verifiable ? 'No verifiable download is published' : null),
+            ...selected.requires
+              .filter((need) => need.options.length === 0 && !companions[need.role])
+              .map(unfoundWords),
           ]
             .filter(Boolean)
             .map((message) => (

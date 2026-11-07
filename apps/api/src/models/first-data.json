@@ -6,9 +6,7 @@
       "system": 60,
       "shared": 216
     },
-    "small": [
-      "qwen/qwen3.5-4b"
-    ],
+    "small": ["qwen/qwen3.5-4b"],
     "leastBits": 2,
     "graphicsMibPerBillion": 555,
     "jobShare": 0.75,
@@ -22,10 +20,7 @@
       "canirunId": "qwen3.8-27b",
       "recipe": {
         "repo": "unsloth/Qwen3.8-27B-GGUF",
-        "quants": [
-          "Q4_0",
-          "Q4_1"
-        ],
+        "quants": ["Q4_0", "Q4_1"],
         "projector": "mmproj-F16.gguf"
       },
       "base": {
@@ -60,9 +55,7 @@
       "canirunId": null,
       "recipe": {
         "repo": "ConwayResearch/Underdog-Saluki-27B-1.0",
-        "quants": [
-          "IQ2-mix"
-        ],
+        "quants": ["IQ2-mix"],
         "projector": "mmproj-Underdog-Saluki-27B-1.0-F16.gguf"
       },
       "base": {
@@ -97,9 +90,7 @@
       "canirunId": "qwen3.5-9b",
       "recipe": {
         "repo": "unsloth/Qwen3.5-9B-GGUF",
-        "quants": [
-          "Q4_K_M"
-        ],
+        "quants": ["Q4_K_M"],
         "projector": "mmproj-F16.gguf"
       },
       "base": {
@@ -133,9 +124,7 @@
       "canirunId": "qwen3.5-4b",
       "recipe": {
         "repo": "unsloth/Qwen3.5-4B-GGUF",
-        "quants": [
-          "Q4_K_M"
-        ]
+        "quants": ["Q4_K_M"]
       },
       "base": {
         "id": "qwen/qwen3.5-4b",
@@ -168,9 +157,7 @@
       "canirunId": "qwen3.5-2b",
       "recipe": {
         "repo": "unsloth/Qwen3.5-2B-GGUF",
-        "quants": [
-          "Q4_K_M"
-        ]
+        "quants": ["Q4_K_M"]
       },
       "base": {
         "id": "qwen/qwen3.5-2b",
@@ -435,9 +422,7 @@
         "capabilities": {},
         "spec": {
           "family": "htdemucs",
-          "tasks": [
-            "sep"
-          ],
+          "tasks": ["sep"],
           "request": []
         },
         "identity": {
@@ -481,9 +466,7 @@
         "capabilities": {},
         "spec": {
           "family": "htdemucs_6stems",
-          "tasks": [
-            "sep"
-          ],
+          "tasks": ["sep"],
           "request": []
         },
         "identity": {
@@ -527,9 +510,7 @@
         "capabilities": {},
         "spec": {
           "family": "mel_band_roformer",
-          "tasks": [
-            "sep"
-          ],
+          "tasks": ["sep"],
           "request": []
         }
       },
@@ -569,10 +550,7 @@
         "capabilities": {},
         "spec": {
           "family": "ace_step",
-          "tasks": [
-            "music",
-            "edit"
-          ],
+          "tasks": ["music", "edit"],
           "request": [
             {
               "name": "route",
@@ -646,10 +624,7 @@
               "name": "sampler_mode",
               "type": "enum",
               "description": "Diffusion sampler.",
-              "values": [
-                "euler",
-                "heun"
-              ],
+              "values": ["euler", "heun"],
               "default": "euler"
             },
             {
@@ -717,11 +692,7 @@
               "name": "repaint_mode",
               "type": "enum",
               "description": "Repaint blend preset; balanced when only strength is supplied.",
-              "values": [
-                "balanced",
-                "conservative",
-                "aggressive"
-              ]
+              "values": ["balanced", "conservative", "aggressive"]
             },
             {
               "name": "repaint_strength",
@@ -799,11 +770,7 @@
         "capabilities": {},
         "spec": {
           "family": "stable_audio",
-          "tasks": [
-            "music",
-            "sfx",
-            "edit"
-          ],
+          "tasks": ["music", "sfx", "edit"],
           "request": [
             {
               "name": "prompt",
@@ -851,10 +818,7 @@
               "name": "sampler_mode",
               "type": "enum",
               "description": "Stable Audio 3 diffusion sampler.",
-              "values": [
-                "pingpong",
-                "euler"
-              ]
+              "values": ["pingpong", "euler"]
             },
             {
               "name": "seed",
@@ -893,10 +857,7 @@
               "name": "audio_input_kind",
               "type": "enum",
               "description": "How to use audio_input.",
-              "values": [
-                "init_audio",
-                "inpaint_audio"
-              ],
+              "values": ["init_audio", "inpaint_audio"],
               "default": "init_audio"
             },
             {
@@ -952,11 +913,7 @@
         "capabilities": {},
         "spec": {
           "family": "stable_audio",
-          "tasks": [
-            "music",
-            "sfx",
-            "edit"
-          ],
+          "tasks": ["music", "sfx", "edit"],
           "request": [
             {
               "name": "prompt",
@@ -1004,10 +961,7 @@
               "name": "sampler_mode",
               "type": "enum",
               "description": "Stable Audio 3 diffusion sampler.",
-              "values": [
-                "pingpong",
-                "euler"
-              ]
+              "values": ["pingpong", "euler"]
             },
             {
               "name": "seed",
@@ -1046,10 +1000,7 @@
               "name": "audio_input_kind",
               "type": "enum",
               "description": "How to use audio_input.",
-              "values": [
-                "init_audio",
-                "inpaint_audio"
-              ],
+              "values": ["init_audio", "inpaint_audio"],
               "default": "init_audio"
             },
             {
@@ -1105,11 +1056,7 @@
         "capabilities": {},
         "spec": {
           "family": "stable_audio",
-          "tasks": [
-            "music",
-            "sfx",
-            "edit"
-          ],
+          "tasks": ["music", "sfx", "edit"],
           "request": [
             {
               "name": "prompt",
@@ -1157,10 +1104,7 @@
               "name": "sampler_mode",
               "type": "enum",
               "description": "Stable Audio 3 diffusion sampler.",
-              "values": [
-                "pingpong",
-                "euler"
-              ]
+              "values": ["pingpong", "euler"]
             },
             {
               "name": "seed",
@@ -1199,10 +1143,7 @@
               "name": "audio_input_kind",
               "type": "enum",
               "description": "How to use audio_input.",
-              "values": [
-                "init_audio",
-                "inpaint_audio"
-              ],
+              "values": ["init_audio", "inpaint_audio"],
               "default": "init_audio"
             },
             {
@@ -1258,9 +1199,7 @@
         "capabilities": {},
         "spec": {
           "family": "heartmula",
-          "tasks": [
-            "music"
-          ],
+          "tasks": ["music"],
           "request": [
             {
               "name": "lyrics",
@@ -1391,9 +1330,7 @@
         "capabilities": {},
         "spec": {
           "family": "minimax_music3",
-          "tasks": [
-            "music"
-          ],
+          "tasks": ["music"],
           "request": [
             {
               "name": "lyrics",
@@ -1649,6 +1586,1278 @@
       "licenseCommercial": true,
       "pin": 1,
       "graphicsFloorMib": 6000
+    }
+  ],
+  "parts": [
+    {
+      "family": "Wan",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+      "path": "split_files/vae/wan_2.1_vae.safetensors",
+      "revision": "123acf1cc74bccbb9bfff8ac1ee72edc08c2341d",
+      "sizeBytes": 253815318,
+      "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b"
+    },
+    {
+      "family": "Wan",
+      "role": "t5xxl",
+      "rank": 1,
+      "repo": "city96/umt5-xxl-encoder-gguf",
+      "path": "umt5-xxl-encoder-Q3_K_S.gguf",
+      "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+      "sizeBytes": 2858489696,
+      "sha256": "f64f8d6dc4d8a24276df69d0ccea789aae686f7417950a41e6568c30cb478a5c"
+    },
+    {
+      "family": "Wan",
+      "role": "t5xxl",
+      "rank": 2,
+      "repo": "city96/umt5-xxl-encoder-gguf",
+      "path": "umt5-xxl-encoder-Q4_K_M.gguf",
+      "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+      "sizeBytes": 3655145312,
+      "sha256": "17cf97a5bbbc60a646d6105b832b6f657ce904a8a1ad970e4b59df0c67584a40"
+    },
+    {
+      "family": "Wan",
+      "role": "t5xxl",
+      "rank": 3,
+      "repo": "city96/umt5-xxl-encoder-gguf",
+      "path": "umt5-xxl-encoder-Q5_K_M.gguf",
+      "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+      "sizeBytes": 4145878880,
+      "sha256": "eaea358bb438c5d211721a4feecc162000e3636e9cb96f51e216f1f44ebd12ce"
+    },
+    {
+      "family": "Wan",
+      "role": "t5xxl",
+      "rank": 4,
+      "repo": "city96/umt5-xxl-encoder-gguf",
+      "path": "umt5-xxl-encoder-Q8_0.gguf",
+      "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+      "sizeBytes": 6043068256,
+      "sha256": "2521d4de0bf9e1cc6549866463ceae85e4ec3239bc6063f7488810be39033bbc"
+    },
+    {
+      "family": "Wan I2V",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+      "path": "split_files/vae/wan_2.1_vae.safetensors",
+      "revision": "123acf1cc74bccbb9bfff8ac1ee72edc08c2341d",
+      "sizeBytes": 253815318,
+      "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b"
+    },
+    {
+      "family": "Wan I2V",
+      "role": "t5xxl",
+      "rank": 1,
+      "repo": "city96/umt5-xxl-encoder-gguf",
+      "path": "umt5-xxl-encoder-Q3_K_S.gguf",
+      "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+      "sizeBytes": 2858489696,
+      "sha256": "f64f8d6dc4d8a24276df69d0ccea789aae686f7417950a41e6568c30cb478a5c"
+    },
+    {
+      "family": "Wan I2V",
+      "role": "t5xxl",
+      "rank": 2,
+      "repo": "city96/umt5-xxl-encoder-gguf",
+      "path": "umt5-xxl-encoder-Q4_K_M.gguf",
+      "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+      "sizeBytes": 3655145312,
+      "sha256": "17cf97a5bbbc60a646d6105b832b6f657ce904a8a1ad970e4b59df0c67584a40"
+    },
+    {
+      "family": "Wan I2V",
+      "role": "t5xxl",
+      "rank": 3,
+      "repo": "city96/umt5-xxl-encoder-gguf",
+      "path": "umt5-xxl-encoder-Q5_K_M.gguf",
+      "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+      "sizeBytes": 4145878880,
+      "sha256": "eaea358bb438c5d211721a4feecc162000e3636e9cb96f51e216f1f44ebd12ce"
+    },
+    {
+      "family": "Wan I2V",
+      "role": "t5xxl",
+      "rank": 4,
+      "repo": "city96/umt5-xxl-encoder-gguf",
+      "path": "umt5-xxl-encoder-Q8_0.gguf",
+      "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+      "sizeBytes": 6043068256,
+      "sha256": "2521d4de0bf9e1cc6549866463ceae85e4ec3239bc6063f7488810be39033bbc"
+    },
+    {
+      "family": "Wan I2V",
+      "role": "clip_vision",
+      "rank": 1,
+      "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+      "path": "split_files/clip_vision/clip_vision_h.safetensors",
+      "revision": "123acf1cc74bccbb9bfff8ac1ee72edc08c2341d",
+      "sizeBytes": 1264219396,
+      "sha256": "64a7ef761bfccbadbaa3da77366aac4185a6c58fa5de5f589b42a65bcc21f161"
+    },
+    {
+      "family": "Wan FLF2V",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+      "path": "split_files/vae/wan_2.1_vae.safetensors",
+      "revision": "123acf1cc74bccbb9bfff8ac1ee72edc08c2341d",
+      "sizeBytes": 253815318,
+      "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b"
+    },
+    {
+      "family": "Wan FLF2V",
+      "role": "t5xxl",
+      "rank": 1,
+      "repo": "city96/umt5-xxl-encoder-gguf",
+      "path": "umt5-xxl-encoder-Q3_K_S.gguf",
+      "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+      "sizeBytes": 2858489696,
+      "sha256": "f64f8d6dc4d8a24276df69d0ccea789aae686f7417950a41e6568c30cb478a5c"
+    },
+    {
+      "family": "Wan FLF2V",
+      "role": "t5xxl",
+      "rank": 2,
+      "repo": "city96/umt5-xxl-encoder-gguf",
+      "path": "umt5-xxl-encoder-Q4_K_M.gguf",
+      "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+      "sizeBytes": 3655145312,
+      "sha256": "17cf97a5bbbc60a646d6105b832b6f657ce904a8a1ad970e4b59df0c67584a40"
+    },
+    {
+      "family": "Wan FLF2V",
+      "role": "t5xxl",
+      "rank": 3,
+      "repo": "city96/umt5-xxl-encoder-gguf",
+      "path": "umt5-xxl-encoder-Q5_K_M.gguf",
+      "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+      "sizeBytes": 4145878880,
+      "sha256": "eaea358bb438c5d211721a4feecc162000e3636e9cb96f51e216f1f44ebd12ce"
+    },
+    {
+      "family": "Wan FLF2V",
+      "role": "t5xxl",
+      "rank": 4,
+      "repo": "city96/umt5-xxl-encoder-gguf",
+      "path": "umt5-xxl-encoder-Q8_0.gguf",
+      "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+      "sizeBytes": 6043068256,
+      "sha256": "2521d4de0bf9e1cc6549866463ceae85e4ec3239bc6063f7488810be39033bbc"
+    },
+    {
+      "family": "Wan FLF2V",
+      "role": "clip_vision",
+      "rank": 1,
+      "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+      "path": "split_files/clip_vision/clip_vision_h.safetensors",
+      "revision": "123acf1cc74bccbb9bfff8ac1ee72edc08c2341d",
+      "sizeBytes": 1264219396,
+      "sha256": "64a7ef761bfccbadbaa3da77366aac4185a6c58fa5de5f589b42a65bcc21f161"
+    },
+    {
+      "family": "Wan 2.2 I2V",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+      "path": "split_files/vae/wan_2.1_vae.safetensors",
+      "revision": "123acf1cc74bccbb9bfff8ac1ee72edc08c2341d",
+      "sizeBytes": 253815318,
+      "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b"
+    },
+    {
+      "family": "Wan 2.2 I2V",
+      "role": "t5xxl",
+      "rank": 1,
+      "repo": "city96/umt5-xxl-encoder-gguf",
+      "path": "umt5-xxl-encoder-Q3_K_S.gguf",
+      "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+      "sizeBytes": 2858489696,
+      "sha256": "f64f8d6dc4d8a24276df69d0ccea789aae686f7417950a41e6568c30cb478a5c"
+    },
+    {
+      "family": "Wan 2.2 I2V",
+      "role": "t5xxl",
+      "rank": 2,
+      "repo": "city96/umt5-xxl-encoder-gguf",
+      "path": "umt5-xxl-encoder-Q4_K_M.gguf",
+      "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+      "sizeBytes": 3655145312,
+      "sha256": "17cf97a5bbbc60a646d6105b832b6f657ce904a8a1ad970e4b59df0c67584a40"
+    },
+    {
+      "family": "Wan 2.2 I2V",
+      "role": "t5xxl",
+      "rank": 3,
+      "repo": "city96/umt5-xxl-encoder-gguf",
+      "path": "umt5-xxl-encoder-Q5_K_M.gguf",
+      "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+      "sizeBytes": 4145878880,
+      "sha256": "eaea358bb438c5d211721a4feecc162000e3636e9cb96f51e216f1f44ebd12ce"
+    },
+    {
+      "family": "Wan 2.2 I2V",
+      "role": "t5xxl",
+      "rank": 4,
+      "repo": "city96/umt5-xxl-encoder-gguf",
+      "path": "umt5-xxl-encoder-Q8_0.gguf",
+      "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+      "sizeBytes": 6043068256,
+      "sha256": "2521d4de0bf9e1cc6549866463ceae85e4ec3239bc6063f7488810be39033bbc"
+    },
+    {
+      "family": "Wan 2.2 TI2V",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/Wan_2.2_ComfyUI_Repackaged",
+      "path": "split_files/vae/wan2.2_vae.safetensors",
+      "revision": "ee6f4a40737a995bf5818954cfce6d59443b0f04",
+      "sizeBytes": 1409400960,
+      "sha256": "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156"
+    },
+    {
+      "family": "Wan 2.2 TI2V",
+      "role": "t5xxl",
+      "rank": 1,
+      "repo": "city96/umt5-xxl-encoder-gguf",
+      "path": "umt5-xxl-encoder-Q3_K_S.gguf",
+      "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+      "sizeBytes": 2858489696,
+      "sha256": "f64f8d6dc4d8a24276df69d0ccea789aae686f7417950a41e6568c30cb478a5c"
+    },
+    {
+      "family": "Wan 2.2 TI2V",
+      "role": "t5xxl",
+      "rank": 2,
+      "repo": "city96/umt5-xxl-encoder-gguf",
+      "path": "umt5-xxl-encoder-Q4_K_M.gguf",
+      "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+      "sizeBytes": 3655145312,
+      "sha256": "17cf97a5bbbc60a646d6105b832b6f657ce904a8a1ad970e4b59df0c67584a40"
+    },
+    {
+      "family": "Wan 2.2 TI2V",
+      "role": "t5xxl",
+      "rank": 3,
+      "repo": "city96/umt5-xxl-encoder-gguf",
+      "path": "umt5-xxl-encoder-Q5_K_M.gguf",
+      "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+      "sizeBytes": 4145878880,
+      "sha256": "eaea358bb438c5d211721a4feecc162000e3636e9cb96f51e216f1f44ebd12ce"
+    },
+    {
+      "family": "Wan 2.2 TI2V",
+      "role": "t5xxl",
+      "rank": 4,
+      "repo": "city96/umt5-xxl-encoder-gguf",
+      "path": "umt5-xxl-encoder-Q8_0.gguf",
+      "revision": "b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7",
+      "sizeBytes": 6043068256,
+      "sha256": "2521d4de0bf9e1cc6549866463ceae85e4ec3239bc6063f7488810be39033bbc"
+    },
+    {
+      "family": "HunyuanVideo",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/HunyuanVideo_1.5_repackaged",
+      "path": "split_files/vae/hunyuanvideo15_vae_fp16.safetensors",
+      "revision": "1405a2b738c29b890cf6d03fc038d8d3e92eeed7",
+      "sizeBytes": 2521292758,
+      "sha256": "e7c3091949c27e2d55ae6d5df917b99dadfebbf308e5a50d0ade0d16c90297ae"
+    },
+    {
+      "family": "HunyuanVideo",
+      "role": "llm",
+      "rank": 1,
+      "repo": "mradermacher/Qwen2.5-VL-7B-Instruct-GGUF",
+      "path": "Qwen2.5-VL-7B-Instruct.Q4_K_M.gguf",
+      "revision": "cfa2baa09946b211c107e6e104948987a64dd2c1",
+      "sizeBytes": 4683072512,
+      "sha256": "0f00a930ba3108b6861ddadf74d8ebbd82e257c63eba728e62c3e8970f5eed94"
+    },
+    {
+      "family": "HunyuanVideo",
+      "role": "llm",
+      "rank": 2,
+      "repo": "mradermacher/Qwen2.5-VL-7B-Instruct-GGUF",
+      "path": "Qwen2.5-VL-7B-Instruct.Q8_0.gguf",
+      "revision": "cfa2baa09946b211c107e6e104948987a64dd2c1",
+      "sizeBytes": 8098524160,
+      "sha256": "577bfb3e41f93f00414e594c56a38bbe91207b3b636ab7faf343e34a20aa73ca"
+    },
+    {
+      "family": "HunyuanVideo",
+      "role": "llm",
+      "rank": 3,
+      "repo": "Comfy-Org/Qwen-Image_ComfyUI",
+      "path": "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+      "revision": "1f12b17be14c89b026c51a91d67c32f84bb047bc",
+      "sizeBytes": 9384670680,
+      "sha256": "cb5636d852a0ea6a9075ab1bef496c0db7aef13c02350571e388aea959c5c0b4"
+    },
+    {
+      "family": "HunyuanVideo",
+      "role": "t5xxl",
+      "rank": 1,
+      "repo": "Comfy-Org/HunyuanVideo_1.5_repackaged",
+      "path": "split_files/text_encoders/byt5_small_glyphxl_fp16.safetensors",
+      "revision": "1405a2b738c29b890cf6d03fc038d8d3e92eeed7",
+      "sizeBytes": 438643184,
+      "sha256": "516910bb4c9b225370290e40585d1b0e6c8cd3583690f7eec2f7fb593990fb48"
+    },
+    {
+      "family": "LingBot-Video",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+      "path": "split_files/vae/wan_2.1_vae.safetensors",
+      "revision": "123acf1cc74bccbb9bfff8ac1ee72edc08c2341d",
+      "sizeBytes": 253815318,
+      "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b"
+    },
+    {
+      "family": "LingBot-Video",
+      "role": "llm",
+      "rank": 1,
+      "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+      "path": "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+      "revision": "1cd86afb9a95c410a6038ab3b40d8b578c892266",
+      "sizeBytes": 2497281664,
+      "sha256": "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a"
+    },
+    {
+      "family": "LingBot-Video",
+      "role": "llm",
+      "rank": 2,
+      "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+      "path": "Qwen3VL-4B-Instruct-Q8_0.gguf",
+      "revision": "1cd86afb9a95c410a6038ab3b40d8b578c892266",
+      "sizeBytes": 4280406144,
+      "sha256": "054721f478bc5fa6beffb7f38eae575d45298f88cbb8d2f83ef675a727863eb1"
+    },
+    {
+      "family": "LingBot-Video",
+      "role": "llm_vision",
+      "rank": 1,
+      "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+      "path": "mmproj-Qwen3VL-4B-Instruct-F16.gguf",
+      "revision": "1cd86afb9a95c410a6038ab3b40d8b578c892266",
+      "sizeBytes": 836180256,
+      "sha256": "256f3a43bd4205ffef48d6b92715e1e70b5b0e9aef06522584967513a9985331"
+    },
+    {
+      "family": "LTX-2",
+      "role": "vae",
+      "rank": 1,
+      "repo": "unsloth/LTX-2.3-GGUF",
+      "path": "vae/ltx-2.3-22b-dev_video_vae.safetensors",
+      "revision": "96e8ed4925ead3db9ff4d0084f165ef6a74f28d0",
+      "sizeBytes": 1452256522,
+      "sha256": "8732bb70cf4343541815f45c9f90f5ff0519d679bd63483afc27bf79a08d3f4e"
+    },
+    {
+      "family": "LTX-2",
+      "role": "audio_vae",
+      "rank": 1,
+      "repo": "unsloth/LTX-2.3-GGUF",
+      "path": "vae/ltx-2.3-22b-dev_audio_vae.safetensors",
+      "revision": "96e8ed4925ead3db9ff4d0084f165ef6a74f28d0",
+      "sizeBytes": 364853140,
+      "sha256": "d7711812d9387ce940c2cd5d65a4f5a1e57bf6087cf618d89b56dd3c722c4dea"
+    },
+    {
+      "family": "LTX-2",
+      "role": "embeddings_connectors",
+      "rank": 1,
+      "repo": "unsloth/LTX-2.3-GGUF",
+      "path": "text_encoders/ltx-2.3-22b-dev_embeddings_connectors.safetensors",
+      "revision": "96e8ed4925ead3db9ff4d0084f165ef6a74f28d0",
+      "sizeBytes": 2312144712,
+      "sha256": "a5c5148788d8d9d5d1e650e4cbf3502a46a2f7f975ce70c59082732c8905a8ae"
+    },
+    {
+      "family": "LTX-2",
+      "role": "llm",
+      "rank": 1,
+      "repo": "unsloth/gemma-3-12b-it-GGUF",
+      "path": "gemma-3-12b-it-Q4_K_M.gguf",
+      "revision": "d15e4c7dc21dc55d56bf8549db57a71ad8a2a35d",
+      "sizeBytes": 7300778336,
+      "sha256": "15b8fd9d8672cd4240c178c217ca781409291f34e353d2e913b29c7602ceb3ff"
+    },
+    {
+      "family": "LTX-2",
+      "role": "llm",
+      "rank": 2,
+      "repo": "unsloth/gemma-3-12b-it-GGUF",
+      "path": "gemma-3-12b-it-Q8_0.gguf",
+      "revision": "d15e4c7dc21dc55d56bf8549db57a71ad8a2a35d",
+      "sizeBytes": 12510212576,
+      "sha256": "a774cd9c6f289a6159f4a3f92a7ebca887e15073f92016d53c3593cb440a5982"
+    },
+    {
+      "family": "LTX-2.5",
+      "role": "vae",
+      "rank": 1,
+      "repo": "unsloth/LTX-2.5-GGUF",
+      "path": "vae/ltx-2.5-video-vae-conv-bf16.safetensors",
+      "revision": "ac3c540c6025903784336e99b2dc179385c4c3b7",
+      "sizeBytes": 1452269922,
+      "sha256": "685b06ee3d9b2039647698fc4ea33175112462fc374e2777312c907897dfce8d"
+    },
+    {
+      "family": "LTX-2.5",
+      "role": "audio_vae",
+      "rank": 1,
+      "repo": "unsloth/LTX-2.5-GGUF",
+      "path": "vae/ltx-2.5-audio-vae-bf16.safetensors",
+      "revision": "ac3c540c6025903784336e99b2dc179385c4c3b7",
+      "sizeBytes": 364866540,
+      "sha256": "c52733d37f6a7fb7949c3dc0fb468c6cb2169e4d836983a73babb9f0d54837a5"
+    },
+    {
+      "family": "LTX-2.5",
+      "role": "llm",
+      "rank": 1,
+      "repo": "unsloth/LTX-2.5-GGUF",
+      "path": "text_encoders/gemma4-12b-with-proj-ltx-2.5-bf16.safetensors",
+      "revision": "ac3c540c6025903784336e99b2dc179385c4c3b7",
+      "sizeBytes": 26263858182,
+      "sha256": "ef7243612fdae7a75cb4d5cee9433e81380675fb6c213bd98ae74a9cd16561d1"
+    },
+    {
+      "family": "MiniMax-H3",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/MiniMax-H3",
+      "path": "vae/minimax_h3_video_vae_fp16.safetensors",
+      "revision": "54472221d27c695fca9621b0c3ed52f06c4af707",
+      "sizeBytes": 5207808496,
+      "sha256": "7c1f131492e7eddacaac9069a61b81bdd39de5cc96561e677c5eab1cdce5e522"
+    },
+    {
+      "family": "MiniMax-H3",
+      "role": "vae",
+      "rank": 2,
+      "repo": "Comfy-Org/MiniMax-H3",
+      "path": "vae/minimax_h3_video_vae_int8_convrot.safetensors",
+      "revision": "54472221d27c695fca9621b0c3ed52f06c4af707",
+      "sizeBytes": 2811065184,
+      "sha256": "52a2c8c73583c86e4f41cdcce3a6ad0ea562987bc0bf3d60a0cef5f5c8e60c0e"
+    },
+    {
+      "family": "MiniMax-H3",
+      "role": "audio_vae",
+      "rank": 1,
+      "repo": "Comfy-Org/MiniMax-H3",
+      "path": "vae/minimax_h3_audio_vae_fp32.safetensors",
+      "revision": "54472221d27c695fca9621b0c3ed52f06c4af707",
+      "sizeBytes": 605254808,
+      "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48"
+    },
+    {
+      "family": "MiniMax-H3",
+      "role": "llm",
+      "rank": 1,
+      "repo": "leejet/MiniMax-H3-GGUF",
+      "path": "qwen3vl_32b_minimax_h3-Q2_K_M.gguf",
+      "revision": "d9c4c6312b4728a68a15a35626d84775a6523783",
+      "sizeBytes": 13102161024,
+      "sha256": "a8ccadccd57ef34c838ffb8a7da8368bb554721b2760274a1d3b0df63960b997"
+    },
+    {
+      "family": "MiniMax-H3",
+      "role": "llm",
+      "rank": 2,
+      "repo": "leejet/MiniMax-H3-GGUF",
+      "path": "qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+      "revision": "d9c4c6312b4728a68a15a35626d84775a6523783",
+      "sizeBytes": 18218065024,
+      "sha256": "11e6efe70a57ce7f4838c47bdbd1a1c4b8ce10e2b7747f1b065990b70f4b05fc"
+    },
+    {
+      "family": "Stable Diffusion 3",
+      "role": "clip_l",
+      "rank": 1,
+      "repo": "Comfy-Org/stable-diffusion-3.5-fp8",
+      "path": "text_encoders/clip_l.safetensors",
+      "revision": "934251d1e6168bcb45a069abc5bd5cdd5f8fea00",
+      "sizeBytes": 246144152,
+      "sha256": "660c6f5b1abae9dc498ac2d21e1347d2abdb0cf6c0c0c8576cd796491d9a6cdd"
+    },
+    {
+      "family": "Stable Diffusion 3",
+      "role": "clip_g",
+      "rank": 1,
+      "repo": "Comfy-Org/stable-diffusion-3.5-fp8",
+      "path": "text_encoders/clip_g.safetensors",
+      "revision": "934251d1e6168bcb45a069abc5bd5cdd5f8fea00",
+      "sizeBytes": 1389382176,
+      "sha256": "ec310df2af79c318e24d20511b601a591ca8cd4f1fce1d8dff822a356bcdb1f4"
+    },
+    {
+      "family": "Stable Diffusion 3",
+      "role": "t5xxl",
+      "rank": 1,
+      "repo": "Comfy-Org/stable-diffusion-3.5-fp8",
+      "path": "text_encoders/t5xxl_fp8_e4m3fn.safetensors",
+      "revision": "934251d1e6168bcb45a069abc5bd5cdd5f8fea00",
+      "sizeBytes": 4893934904,
+      "sha256": "7d330da4816157540d6bb7838bf63a0f02f573fc48ca4d8de34bb0cbfd514f09"
+    },
+    {
+      "family": "Stable Diffusion 3",
+      "role": "t5xxl",
+      "rank": 2,
+      "repo": "Comfy-Org/stable-diffusion-3.5-fp8",
+      "path": "text_encoders/t5xxl_fp16.safetensors",
+      "revision": "934251d1e6168bcb45a069abc5bd5cdd5f8fea00",
+      "sizeBytes": 9787841024,
+      "sha256": "6e480b09fae049a72d2a8c5fbccb8d3e92febeb233bbe9dfe7256958a9167635"
+    },
+    {
+      "family": "FLUX.1",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/z_image_turbo",
+      "path": "split_files/vae/ae.safetensors",
+      "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+      "sizeBytes": 335304388,
+      "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38"
+    },
+    {
+      "family": "FLUX.1",
+      "role": "clip_l",
+      "rank": 1,
+      "repo": "comfyanonymous/flux_text_encoders",
+      "path": "clip_l.safetensors",
+      "revision": "6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5",
+      "sizeBytes": 246144152,
+      "sha256": "660c6f5b1abae9dc498ac2d21e1347d2abdb0cf6c0c0c8576cd796491d9a6cdd"
+    },
+    {
+      "family": "FLUX.1",
+      "role": "t5xxl",
+      "rank": 1,
+      "repo": "comfyanonymous/flux_text_encoders",
+      "path": "t5xxl_fp8_e4m3fn.safetensors",
+      "revision": "6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5",
+      "sizeBytes": 4893934904,
+      "sha256": "7d330da4816157540d6bb7838bf63a0f02f573fc48ca4d8de34bb0cbfd514f09"
+    },
+    {
+      "family": "FLUX.1",
+      "role": "t5xxl",
+      "rank": 2,
+      "repo": "comfyanonymous/flux_text_encoders",
+      "path": "t5xxl_fp16.safetensors",
+      "revision": "6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5",
+      "sizeBytes": 9787841024,
+      "sha256": "6e480b09fae049a72d2a8c5fbccb8d3e92febeb233bbe9dfe7256958a9167635"
+    },
+    {
+      "family": "Chroma",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/z_image_turbo",
+      "path": "split_files/vae/ae.safetensors",
+      "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+      "sizeBytes": 335304388,
+      "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38"
+    },
+    {
+      "family": "Chroma",
+      "role": "t5xxl",
+      "rank": 1,
+      "repo": "comfyanonymous/flux_text_encoders",
+      "path": "t5xxl_fp8_e4m3fn.safetensors",
+      "revision": "6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5",
+      "sizeBytes": 4893934904,
+      "sha256": "7d330da4816157540d6bb7838bf63a0f02f573fc48ca4d8de34bb0cbfd514f09"
+    },
+    {
+      "family": "Chroma",
+      "role": "t5xxl",
+      "rank": 2,
+      "repo": "comfyanonymous/flux_text_encoders",
+      "path": "t5xxl_fp16.safetensors",
+      "revision": "6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5",
+      "sizeBytes": 9787841024,
+      "sha256": "6e480b09fae049a72d2a8c5fbccb8d3e92febeb233bbe9dfe7256958a9167635"
+    },
+    {
+      "family": "Chroma Radiance",
+      "role": "t5xxl",
+      "rank": 1,
+      "repo": "comfyanonymous/flux_text_encoders",
+      "path": "t5xxl_fp8_e4m3fn.safetensors",
+      "revision": "6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5",
+      "sizeBytes": 4893934904,
+      "sha256": "7d330da4816157540d6bb7838bf63a0f02f573fc48ca4d8de34bb0cbfd514f09"
+    },
+    {
+      "family": "Chroma Radiance",
+      "role": "t5xxl",
+      "rank": 2,
+      "repo": "comfyanonymous/flux_text_encoders",
+      "path": "t5xxl_fp16.safetensors",
+      "revision": "6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5",
+      "sizeBytes": 9787841024,
+      "sha256": "6e480b09fae049a72d2a8c5fbccb8d3e92febeb233bbe9dfe7256958a9167635"
+    },
+    {
+      "family": "Ovis-Image",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/z_image_turbo",
+      "path": "split_files/vae/ae.safetensors",
+      "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+      "sizeBytes": 335304388,
+      "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38"
+    },
+    {
+      "family": "Ovis-Image",
+      "role": "llm",
+      "rank": 1,
+      "repo": "Comfy-Org/Ovis-Image",
+      "path": "split_files/text_encoders/ovis_2.5.safetensors",
+      "revision": "b7d0cb855e82448c28936c9907a143bf319c80a0",
+      "sizeBytes": 5140950080,
+      "sha256": "f453ee5e7a25cb23cf2adf7aae3e5b405f22097cb67f2cfcca029688cb3f740d"
+    },
+    {
+      "family": "LongCat-Image",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/z_image_turbo",
+      "path": "split_files/vae/ae.safetensors",
+      "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+      "sizeBytes": 335304388,
+      "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38"
+    },
+    {
+      "family": "LongCat-Image",
+      "role": "llm",
+      "rank": 1,
+      "repo": "mradermacher/Qwen2.5-VL-7B-Instruct-GGUF",
+      "path": "Qwen2.5-VL-7B-Instruct.Q4_K_M.gguf",
+      "revision": "cfa2baa09946b211c107e6e104948987a64dd2c1",
+      "sizeBytes": 4683072512,
+      "sha256": "0f00a930ba3108b6861ddadf74d8ebbd82e257c63eba728e62c3e8970f5eed94"
+    },
+    {
+      "family": "LongCat-Image",
+      "role": "llm",
+      "rank": 2,
+      "repo": "mradermacher/Qwen2.5-VL-7B-Instruct-GGUF",
+      "path": "Qwen2.5-VL-7B-Instruct.Q8_0.gguf",
+      "revision": "cfa2baa09946b211c107e6e104948987a64dd2c1",
+      "sizeBytes": 8098524160,
+      "sha256": "577bfb3e41f93f00414e594c56a38bbe91207b3b636ab7faf343e34a20aa73ca"
+    },
+    {
+      "family": "LongCat-Image",
+      "role": "llm",
+      "rank": 3,
+      "repo": "Comfy-Org/Qwen-Image_ComfyUI",
+      "path": "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+      "revision": "1f12b17be14c89b026c51a91d67c32f84bb047bc",
+      "sizeBytes": 9384670680,
+      "sha256": "cb5636d852a0ea6a9075ab1bef496c0db7aef13c02350571e388aea959c5c0b4"
+    },
+    {
+      "family": "LongCat-Image",
+      "role": "llm_vision",
+      "rank": 1,
+      "repo": "mradermacher/Qwen2.5-VL-7B-Instruct-GGUF",
+      "path": "Qwen2.5-VL-7B-Instruct.mmproj-f16.gguf",
+      "revision": "cfa2baa09946b211c107e6e104948987a64dd2c1",
+      "sizeBytes": 1354162912,
+      "sha256": "2f9b49529bf463c165223e21f10320655a74da61bb64bf7b9fa8b3892cc46926"
+    },
+    {
+      "family": "FLUX.2",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/flux2-dev",
+      "path": "split_files/vae/flux2-vae.safetensors",
+      "revision": "9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7",
+      "sizeBytes": 336213556,
+      "sha256": "d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5"
+    },
+    {
+      "family": "FLUX.2",
+      "role": "llm",
+      "rank": 1,
+      "repo": "unsloth/Mistral-Small-3.2-24B-Instruct-2506-GGUF",
+      "path": "Mistral-Small-3.2-24B-Instruct-2506-Q4_K_M.gguf",
+      "revision": "b750ec2299225e492f1bd27cab88a0a595fa848f",
+      "sizeBytes": 14333922848,
+      "sha256": "a3cc56310807ed0d145eaf9f018ccda9ae7ad8edb41ec870aa2454b0d4700b3c"
+    },
+    {
+      "family": "FLUX.2",
+      "role": "llm",
+      "rank": 2,
+      "repo": "unsloth/Mistral-Small-3.2-24B-Instruct-2506-GGUF",
+      "path": "Mistral-Small-3.2-24B-Instruct-2506-Q8_0.gguf",
+      "revision": "b750ec2299225e492f1bd27cab88a0a595fa848f",
+      "sizeBytes": 25054793248,
+      "sha256": "b2a40e5ef4eab8837d0462c303e8147ec754e2963e41916b551107d2b0ca6527"
+    },
+    {
+      "family": "FLUX.2 klein",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/flux2-dev",
+      "path": "split_files/vae/flux2-vae.safetensors",
+      "revision": "9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7",
+      "sizeBytes": 336213556,
+      "sha256": "d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5"
+    },
+    {
+      "family": "FLUX.3 klein",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/flux2-dev",
+      "path": "split_files/vae/flux2-vae.safetensors",
+      "revision": "9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7",
+      "sizeBytes": 336213556,
+      "sha256": "d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5"
+    },
+    {
+      "family": "FLUX.3 klein",
+      "role": "llm",
+      "rank": 1,
+      "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+      "path": "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+      "revision": "1cd86afb9a95c410a6038ab3b40d8b578c892266",
+      "sizeBytes": 2497281664,
+      "sha256": "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a"
+    },
+    {
+      "family": "FLUX.3 klein",
+      "role": "llm",
+      "rank": 2,
+      "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+      "path": "Qwen3VL-4B-Instruct-Q8_0.gguf",
+      "revision": "1cd86afb9a95c410a6038ab3b40d8b578c892266",
+      "sizeBytes": 4280406144,
+      "sha256": "054721f478bc5fa6beffb7f38eae575d45298f88cbb8d2f83ef675a727863eb1"
+    },
+    {
+      "family": "Qwen-Image",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/Qwen-Image_ComfyUI",
+      "path": "split_files/vae/qwen_image_vae.safetensors",
+      "revision": "1f12b17be14c89b026c51a91d67c32f84bb047bc",
+      "sizeBytes": 253806246,
+      "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"
+    },
+    {
+      "family": "Qwen-Image",
+      "role": "llm",
+      "rank": 1,
+      "repo": "mradermacher/Qwen2.5-VL-7B-Instruct-GGUF",
+      "path": "Qwen2.5-VL-7B-Instruct.Q4_K_M.gguf",
+      "revision": "cfa2baa09946b211c107e6e104948987a64dd2c1",
+      "sizeBytes": 4683072512,
+      "sha256": "0f00a930ba3108b6861ddadf74d8ebbd82e257c63eba728e62c3e8970f5eed94"
+    },
+    {
+      "family": "Qwen-Image",
+      "role": "llm",
+      "rank": 2,
+      "repo": "mradermacher/Qwen2.5-VL-7B-Instruct-GGUF",
+      "path": "Qwen2.5-VL-7B-Instruct.Q8_0.gguf",
+      "revision": "cfa2baa09946b211c107e6e104948987a64dd2c1",
+      "sizeBytes": 8098524160,
+      "sha256": "577bfb3e41f93f00414e594c56a38bbe91207b3b636ab7faf343e34a20aa73ca"
+    },
+    {
+      "family": "Qwen-Image",
+      "role": "llm",
+      "rank": 3,
+      "repo": "Comfy-Org/Qwen-Image_ComfyUI",
+      "path": "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors",
+      "revision": "1f12b17be14c89b026c51a91d67c32f84bb047bc",
+      "sizeBytes": 9384670680,
+      "sha256": "cb5636d852a0ea6a9075ab1bef496c0db7aef13c02350571e388aea959c5c0b4"
+    },
+    {
+      "family": "Qwen-Image",
+      "role": "llm_vision",
+      "rank": 1,
+      "repo": "mradermacher/Qwen2.5-VL-7B-Instruct-GGUF",
+      "path": "Qwen2.5-VL-7B-Instruct.mmproj-f16.gguf",
+      "revision": "cfa2baa09946b211c107e6e104948987a64dd2c1",
+      "sizeBytes": 1354162912,
+      "sha256": "2f9b49529bf463c165223e21f10320655a74da61bb64bf7b9fa8b3892cc46926"
+    },
+    {
+      "family": "Qwen-Image 2.1",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/Qwen-Image-2.1",
+      "path": "vae/qwen_image_2.1_vae_bf16.safetensors",
+      "revision": "aacf31a6d48e707f352ecba714cee0680da3479b",
+      "sizeBytes": 675509688,
+      "sha256": "bb21f7473051e1ac368515dd3f2e15cd44d7a11748ee8823e1ddca3e4876b7c9"
+    },
+    {
+      "family": "Qwen-Image 2.1",
+      "role": "llm",
+      "rank": 1,
+      "repo": "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+      "path": "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+      "revision": "f982a07559d4a2f6c8744d840bf6fccab30eea96",
+      "sizeBytes": 5027784800,
+      "sha256": "67d1659bfe71b89d50b45a4ad1a9e5b997e5bb16ce5da66a6a6167abd569e9e2"
+    },
+    {
+      "family": "Qwen-Image 2.1",
+      "role": "llm",
+      "rank": 2,
+      "repo": "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+      "path": "Qwen3VL-8B-Instruct-Q8_0.gguf",
+      "revision": "f982a07559d4a2f6c8744d840bf6fccab30eea96",
+      "sizeBytes": 8709519456,
+      "sha256": "0d264b3941185d00a74f75c4245521dae088ff1efc90ab8d1754e83f5844adb0"
+    },
+    {
+      "family": "Qwen-Image 2.1",
+      "role": "llm_vision",
+      "rank": 1,
+      "repo": "Qwen/Qwen3-VL-8B-Instruct-GGUF",
+      "path": "mmproj-Qwen3VL-8B-Instruct-F16.gguf",
+      "revision": "f982a07559d4a2f6c8744d840bf6fccab30eea96",
+      "sizeBytes": 1159029824,
+      "sha256": "ca524100ebf825c9a870db1c580d03879e0da0ab2541697e2458e64891cf9d38"
+    },
+    {
+      "family": "Mage-Flow",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/Mage-Flow",
+      "path": "vae/mage_flow_vae_bf16.safetensors",
+      "revision": "6ff68fbf3c667325e961d551691b246791d5eec0",
+      "sizeBytes": 345053056,
+      "sha256": "34e076dc1e8a15321e1e07be5111d59cf16dd10b804b7c7e20b4de29013427e0"
+    },
+    {
+      "family": "Mage-Flow",
+      "role": "llm",
+      "rank": 1,
+      "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+      "path": "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+      "revision": "1cd86afb9a95c410a6038ab3b40d8b578c892266",
+      "sizeBytes": 2497281664,
+      "sha256": "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a"
+    },
+    {
+      "family": "Mage-Flow",
+      "role": "llm",
+      "rank": 2,
+      "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+      "path": "Qwen3VL-4B-Instruct-Q8_0.gguf",
+      "revision": "1cd86afb9a95c410a6038ab3b40d8b578c892266",
+      "sizeBytes": 4280406144,
+      "sha256": "054721f478bc5fa6beffb7f38eae575d45298f88cbb8d2f83ef675a727863eb1"
+    },
+    {
+      "family": "Mage-Flow",
+      "role": "llm_vision",
+      "rank": 1,
+      "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+      "path": "mmproj-Qwen3VL-4B-Instruct-F16.gguf",
+      "revision": "1cd86afb9a95c410a6038ab3b40d8b578c892266",
+      "sizeBytes": 836180256,
+      "sha256": "256f3a43bd4205ffef48d6b92715e1e70b5b0e9aef06522584967513a9985331"
+    },
+    {
+      "family": "Krea 2",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+      "path": "split_files/vae/wan_2.1_vae.safetensors",
+      "revision": "123acf1cc74bccbb9bfff8ac1ee72edc08c2341d",
+      "sizeBytes": 253815318,
+      "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b"
+    },
+    {
+      "family": "Krea 2",
+      "role": "llm",
+      "rank": 1,
+      "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+      "path": "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+      "revision": "1cd86afb9a95c410a6038ab3b40d8b578c892266",
+      "sizeBytes": 2497281664,
+      "sha256": "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a"
+    },
+    {
+      "family": "Krea 2",
+      "role": "llm",
+      "rank": 2,
+      "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+      "path": "Qwen3VL-4B-Instruct-Q8_0.gguf",
+      "revision": "1cd86afb9a95c410a6038ab3b40d8b578c892266",
+      "sizeBytes": 4280406144,
+      "sha256": "054721f478bc5fa6beffb7f38eae575d45298f88cbb8d2f83ef675a727863eb1"
+    },
+    {
+      "family": "Krea 2",
+      "role": "llm_vision",
+      "rank": 1,
+      "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+      "path": "mmproj-Qwen3VL-4B-Instruct-F16.gguf",
+      "revision": "1cd86afb9a95c410a6038ab3b40d8b578c892266",
+      "sizeBytes": 836180256,
+      "sha256": "256f3a43bd4205ffef48d6b92715e1e70b5b0e9aef06522584967513a9985331"
+    },
+    {
+      "family": "Anima",
+      "role": "vae",
+      "rank": 1,
+      "repo": "circlestone-labs/Anima",
+      "path": "split_files/vae/qwen_image_vae.safetensors",
+      "revision": "f973fc41ec7545364ac9776c2440285f43ff2a30",
+      "sizeBytes": 253806246,
+      "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"
+    },
+    {
+      "family": "Anima",
+      "role": "llm",
+      "rank": 1,
+      "repo": "mradermacher/Qwen3-0.6B-Base-GGUF",
+      "path": "Qwen3-0.6B-Base.Q4_K_M.gguf",
+      "revision": "b8b11a6dbbb14c739e25018f3f77abac860c28f4",
+      "sizeBytes": 396704960,
+      "sha256": "1c728e4fe4abb28cde33b59cd66396e62b2ef755f53db44cdb54e9655b863782"
+    },
+    {
+      "family": "Anima",
+      "role": "llm",
+      "rank": 2,
+      "repo": "mradermacher/Qwen3-0.6B-Base-GGUF",
+      "path": "Qwen3-0.6B-Base.Q8_0.gguf",
+      "revision": "b8b11a6dbbb14c739e25018f3f77abac860c28f4",
+      "sizeBytes": 639447232,
+      "sha256": "4b088f1793f6cba9f0c2f77ab835ef6734f205c2159168698c6e1a51b7df168a"
+    },
+    {
+      "family": "Anima",
+      "role": "llm",
+      "rank": 3,
+      "repo": "circlestone-labs/Anima",
+      "path": "split_files/text_encoders/qwen_3_06b_base.safetensors",
+      "revision": "f973fc41ec7545364ac9776c2440285f43ff2a30",
+      "sizeBytes": 1192135096,
+      "sha256": "cd2a512003e2f9f3cd3c32a9c3573f820bb28c940f73c57b1ddaa983d9223eba"
+    },
+    {
+      "family": "Z-Image",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/z_image_turbo",
+      "path": "split_files/vae/ae.safetensors",
+      "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+      "sizeBytes": 335304388,
+      "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38"
+    },
+    {
+      "family": "Z-Image",
+      "role": "llm",
+      "rank": 1,
+      "repo": "unsloth/Qwen3-4B-GGUF",
+      "path": "Qwen3-4B-Q4_K_M.gguf",
+      "revision": "22c9fc8a8c7700b76a1789366280a6a5a1ad1120",
+      "sizeBytes": 2497281312,
+      "sha256": "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a"
+    },
+    {
+      "family": "Z-Image",
+      "role": "llm",
+      "rank": 2,
+      "repo": "unsloth/Qwen3-4B-GGUF",
+      "path": "Qwen3-4B-Q8_0.gguf",
+      "revision": "22c9fc8a8c7700b76a1789366280a6a5a1ad1120",
+      "sizeBytes": 4280405792,
+      "sha256": "eed555233267a33c7e8ee31682762cc7751b3f6d224039086e0e846f05fffa5d"
+    },
+    {
+      "family": "Z-Image L2P",
+      "role": "llm",
+      "rank": 1,
+      "repo": "unsloth/Qwen3-4B-GGUF",
+      "path": "Qwen3-4B-Q4_K_M.gguf",
+      "revision": "22c9fc8a8c7700b76a1789366280a6a5a1ad1120",
+      "sizeBytes": 2497281312,
+      "sha256": "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a"
+    },
+    {
+      "family": "Z-Image L2P",
+      "role": "llm",
+      "rank": 2,
+      "repo": "unsloth/Qwen3-4B-GGUF",
+      "path": "Qwen3-4B-Q8_0.gguf",
+      "revision": "22c9fc8a8c7700b76a1789366280a6a5a1ad1120",
+      "sizeBytes": 4280405792,
+      "sha256": "eed555233267a33c7e8ee31682762cc7751b3f6d224039086e0e846f05fffa5d"
+    },
+    {
+      "family": "Boogu-Image",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/z_image_turbo",
+      "path": "split_files/vae/ae.safetensors",
+      "revision": "6fc90a3b1b653e935a0d175e260736de25b84df5",
+      "sizeBytes": 335304388,
+      "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38"
+    },
+    {
+      "family": "Boogu-Image",
+      "role": "llm",
+      "rank": 1,
+      "repo": "unsloth/Qwen3-VL-8B-Instruct-GGUF",
+      "path": "Qwen3-VL-8B-Instruct-Q4_K_M.gguf",
+      "revision": "b93a7ee713758252c555be4210c00540df954dc2",
+      "sizeBytes": 5027785568,
+      "sha256": "108e7ff92b78eefd3db4741885104acba514255c11b617d3c7b197a5f46efe89"
+    },
+    {
+      "family": "Boogu-Image",
+      "role": "llm",
+      "rank": 2,
+      "repo": "unsloth/Qwen3-VL-8B-Instruct-GGUF",
+      "path": "Qwen3-VL-8B-Instruct-Q8_0.gguf",
+      "revision": "b93a7ee713758252c555be4210c00540df954dc2",
+      "sizeBytes": 8709520224,
+      "sha256": "cb8616bf6ed228982d9e47d7b72b42195342efa26044b0ee1873e61d9e78d3d7"
+    },
+    {
+      "family": "Boogu-Image",
+      "role": "llm_vision",
+      "rank": 1,
+      "repo": "unsloth/Qwen3-VL-8B-Instruct-GGUF",
+      "path": "mmproj-F16.gguf",
+      "revision": "b93a7ee713758252c555be4210c00540df954dc2",
+      "sizeBytes": 1159030336,
+      "sha256": "d406d03ebabefdef86a2c86bf0c1b65f9e046f7a81c218f25de4931b46a07fc4"
+    },
+    {
+      "family": "ERNIE-Image",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/ERNIE-Image",
+      "path": "vae/flux2-vae.safetensors",
+      "revision": "50509a88bc4fb9e89583a98605f4c81dc221eb8c",
+      "sizeBytes": 336213556,
+      "sha256": "d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5"
+    },
+    {
+      "family": "ERNIE-Image",
+      "role": "llm",
+      "rank": 1,
+      "repo": "unsloth/Ministral-3-3B-Instruct-2512-GGUF",
+      "path": "Ministral-3-3B-Instruct-2512-Q4_K_M.gguf",
+      "revision": "7564922f37fa5bbb62b87f09a55c12f1f91d7a6a",
+      "sizeBytes": 2146497824,
+      "sha256": "fd46fc371ff0509bfa8657ac956b7de8534d7d9baaa4947975c0648c3aa397f4"
+    },
+    {
+      "family": "ERNIE-Image",
+      "role": "llm",
+      "rank": 2,
+      "repo": "unsloth/Ministral-3-3B-Instruct-2512-GGUF",
+      "path": "Ministral-3-3B-Instruct-2512-Q8_0.gguf",
+      "revision": "7564922f37fa5bbb62b87f09a55c12f1f91d7a6a",
+      "sizeBytes": 3651679520,
+      "sha256": "920163471715241a9d99367d507e2ad94d1ebc34d0d169d25e5d97a49ec72556"
+    },
+    {
+      "family": "ERNIE-Image",
+      "role": "llm",
+      "rank": 3,
+      "repo": "Comfy-Org/ERNIE-Image",
+      "path": "text_encoders/ministral-3-3b.safetensors",
+      "revision": "50509a88bc4fb9e89583a98605f4c81dc221eb8c",
+      "sizeBytes": 7717637511,
+      "sha256": "49a750a128863854eac7d85e1a277a7b44bf6ec3646405b84686dfeeca3708ca"
+    },
+    {
+      "family": "FIBO 2",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/flux2-dev",
+      "path": "split_files/vae/flux2-vae.safetensors",
+      "revision": "9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7",
+      "sizeBytes": 336213556,
+      "sha256": "d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5"
+    },
+    {
+      "family": "FIBO 2",
+      "role": "llm",
+      "rank": 1,
+      "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+      "path": "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+      "revision": "1cd86afb9a95c410a6038ab3b40d8b578c892266",
+      "sizeBytes": 2497281664,
+      "sha256": "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a"
+    },
+    {
+      "family": "FIBO 2",
+      "role": "llm",
+      "rank": 2,
+      "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+      "path": "Qwen3VL-4B-Instruct-Q8_0.gguf",
+      "revision": "1cd86afb9a95c410a6038ab3b40d8b578c892266",
+      "sizeBytes": 4280406144,
+      "sha256": "054721f478bc5fa6beffb7f38eae575d45298f88cbb8d2f83ef675a727863eb1"
+    },
+    {
+      "family": "FIBO 2",
+      "role": "llm_vision",
+      "rank": 1,
+      "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+      "path": "mmproj-Qwen3VL-4B-Instruct-F16.gguf",
+      "revision": "1cd86afb9a95c410a6038ab3b40d8b578c892266",
+      "sizeBytes": 836180256,
+      "sha256": "256f3a43bd4205ffef48d6b92715e1e70b5b0e9aef06522584967513a9985331"
+    },
+    {
+      "family": "Iris",
+      "role": "llm",
+      "rank": 1,
+      "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+      "path": "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+      "revision": "1cd86afb9a95c410a6038ab3b40d8b578c892266",
+      "sizeBytes": 2497281664,
+      "sha256": "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a"
+    },
+    {
+      "family": "Iris",
+      "role": "llm",
+      "rank": 2,
+      "repo": "Qwen/Qwen3-VL-4B-Instruct-GGUF",
+      "path": "Qwen3VL-4B-Instruct-Q8_0.gguf",
+      "revision": "1cd86afb9a95c410a6038ab3b40d8b578c892266",
+      "sizeBytes": 4280406144,
+      "sha256": "054721f478bc5fa6beffb7f38eae575d45298f88cbb8d2f83ef675a727863eb1"
+    },
+    {
+      "family": "PixArt",
+      "role": "t5xxl",
+      "rank": 1,
+      "repo": "comfyanonymous/flux_text_encoders",
+      "path": "t5xxl_fp8_e4m3fn.safetensors",
+      "revision": "6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5",
+      "sizeBytes": 4893934904,
+      "sha256": "7d330da4816157540d6bb7838bf63a0f02f573fc48ca4d8de34bb0cbfd514f09"
+    },
+    {
+      "family": "PixArt",
+      "role": "t5xxl",
+      "rank": 2,
+      "repo": "comfyanonymous/flux_text_encoders",
+      "path": "t5xxl_fp16.safetensors",
+      "revision": "6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5",
+      "sizeBytes": 9787841024,
+      "sha256": "6e480b09fae049a72d2a8c5fbccb8d3e92febeb233bbe9dfe7256958a9167635"
+    },
+    {
+      "family": "MiniT2I",
+      "role": "t5xxl",
+      "rank": 1,
+      "repo": "google/flan-t5-large",
+      "path": "model.safetensors",
+      "revision": "0613663d0d48ea86ba8cb3d7a44f0f65dc596a2a",
+      "sizeBytes": 3132668804,
+      "sha256": "a9dd06ce490f139af36e9eb77dd3758b4fd07a08a73d5a1abe5ff2591e2d388e"
+    },
+    {
+      "family": "Lens",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/Lens",
+      "path": "vae/flux2-vae.safetensors",
+      "revision": "393618fd7db3e370509f84390b9162b8fd839a25",
+      "sizeBytes": 336213556,
+      "sha256": "d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5"
+    },
+    {
+      "family": "Lens",
+      "role": "llm",
+      "rank": 1,
+      "repo": "unsloth/gpt-oss-20b-GGUF",
+      "path": "gpt-oss-20b-Q4_K_M.gguf",
+      "revision": "d449b42d93e1c2c7bda5312f5c25c8fb91dfa9b4",
+      "sizeBytes": 11624759488,
+      "sha256": "c27536640e410032865dc68781d80a08b98f8db5e93575919af8ccc0568aeb4f"
+    },
+    {
+      "family": "Lens",
+      "role": "llm",
+      "rank": 2,
+      "repo": "unsloth/gpt-oss-20b-GGUF",
+      "path": "gpt-oss-20b-Q8_0.gguf",
+      "revision": "d449b42d93e1c2c7bda5312f5c25c8fb91dfa9b4",
+      "sizeBytes": 12109567168,
+      "sha256": "bcd455d4034ec02f71a875b46cb17df44a97911d7258291973be4d21f98329f3"
+    },
+    {
+      "family": "Lens",
+      "role": "tokenizer",
+      "rank": 1,
+      "repo": "openai/gpt-oss-20b",
+      "path": "tokenizer.json",
+      "revision": "6cee5e81ee83917806bbde320786a8fb61efebee",
+      "sizeBytes": 27868174,
+      "sha256": "0614fe83cadab421296e664e1f48f4261fa8fef6e03e63bb75c20f38e37d07d3"
+    },
+    {
+      "family": "MOSS-Image",
+      "role": "vae",
+      "rank": 1,
+      "repo": "Comfy-Org/MOSS-Image",
+      "path": "vae/flux2-vae.safetensors",
+      "revision": "2929efe3cdd506c0a430bcfca70a9a8d805cc095",
+      "sizeBytes": 336211292,
+      "sha256": "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3"
+    },
+    {
+      "family": "MOSS-Image",
+      "role": "llm",
+      "rank": 1,
+      "repo": "unsloth/Qwen3.5-9B-GGUF",
+      "path": "Qwen3.5-9B-Q4_K_M.gguf",
+      "revision": "3885219b6810b007914f3a7950a8d1b469d598a5",
+      "sizeBytes": 5680522464,
+      "sha256": "03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8"
+    },
+    {
+      "family": "MOSS-Image",
+      "role": "llm",
+      "rank": 2,
+      "repo": "unsloth/Qwen3.5-9B-GGUF",
+      "path": "Qwen3.5-9B-Q8_0.gguf",
+      "revision": "3885219b6810b007914f3a7950a8d1b469d598a5",
+      "sizeBytes": 9527502048,
+      "sha256": "809626574d0cb43d4becfa56169980da2bb448f2299270f7be443cb89d0a6ae4"
+    },
+    {
+      "family": "MOSS-Image",
+      "role": "tokenizer",
+      "rank": 1,
+      "repo": "OpenMOSS-Team/MOSS-Image-Base",
+      "path": "tokenizer/tokenizer.json",
+      "revision": "85975793d8b3d432f1b6e27f352abaa4c2a4c0d3",
+      "sizeBytes": 19989325,
+      "sha256": "06b9509352d2af50381ab2247e083b80d32d5c0aba91c272ca9ff729b6a0e523"
     }
   ]
 }

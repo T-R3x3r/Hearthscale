@@ -78,7 +78,7 @@ async function each<T>(items: T[], work: (item: T) => Promise<void>): Promise<vo
   );
 }
 
-const hub = (repo: string): Promise<HubRepository> =>
+export const hub = (repo: string): Promise<HubRepository> =>
   json<HubRepository>(`${config.huggingFaceUrl}/api/models/${repo}?blobs=true`);
 
 /** The name a GGUF's quantization goes by, read from the end of its file's name. */

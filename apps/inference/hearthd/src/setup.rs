@@ -230,13 +230,18 @@ async fn link(State(page): State<Page>) -> Response {
 async fn models(State(page): State<Page>, Json(chosen): Json<Chosen>) -> Response {
     let _turn = page.turn.lock().await;
     let state = &page.state;
-    let held = state.catalog_document().await.models.into_iter().any(|model| {
-        !matches!(
-            model.state,
-            crate::contract::CatalogModelState::Absent
-                | crate::contract::CatalogModelState::Unavailable
-        )
-    });
+    let held = state
+        .catalog_document()
+        .await
+        .models
+        .into_iter()
+        .any(|model| {
+            !matches!(
+                model.state,
+                crate::contract::CatalogModelState::Absent
+                    | crate::contract::CatalogModelState::Unavailable
+            )
+        });
     if held {
         return error(
             StatusCode::CONFLICT,

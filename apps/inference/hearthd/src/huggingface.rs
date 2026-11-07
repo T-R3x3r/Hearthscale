@@ -13,8 +13,10 @@ use futures_util::StreamExt;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
+use crate::diffusion_families::Family;
 use crate::fail::fail;
 use crate::library::{Capabilities, Defaults, ModelFile, ModelRecord, Source};
+use crate::recommend::UsualPart;
 
 const REVISION: &str = "main";
 
@@ -237,6 +239,38 @@ struct Repository {
     sha: String,
     #[serde(flatten)]
     hub: SearchRow,
+    /// A repository that states no task holds a diffusion model, as the layout
+    /// of its first GGUF file tells.
+    #[serde(skip)]
+    holds_family: bool,
+}
+
+/// Whether a repository that states no task holds a diffusion model. Its tags and
+/// its name do not say so for every repackaging, and a language model's layout is
+/// none of the families'.
+async fn gguf_holds_family(
+    http: &reqwest::Client,
+    reach: Reach,
+    repo: &str,
+    metadata: &Repository,
+    entries: &[Entry],
+) -> bool {
+    if metadata.hub.pipeline_tag.is_some() {
+        return false;
+    }
+    let Some(first) = entries.iter().find(|entry| {
+        entry.path.ends_with(".gguf")
+            && !hidden(entry)
+            && weights_file(&entry.path)
+            && !auxiliary_gguf(&entry.path)
+    }) else {
+        return false;
+    };
+    header_prefix(http, reach, repo, &metadata.sha, first, |bytes| {
+        crate::diffusion_families::of_gguf(bytes).map(|_| ())
+    })
+    .await
+    .is_ok()
 }
 
 async fn listing(
@@ -353,6 +387,7 @@ pub async fn record(
     companions: &[Companion],
     pipelines: Option<&[String]>,
     installed: &[ModelRecord],
+    usual: &[UsualPart],
 ) -> Result<ModelRecord> {
     if (file.ends_with(".safetensors") || file.ends_with(".ckpt")) && !weights_file(file) {
         return Err(fail(
@@ -366,7 +401,8 @@ pub async fn record(
             format!("{repo} is not <owner>/<repository>"),
         ));
     };
-    let (metadata, entries) = listing(http, reach, repo).await?;
+    let (mut metadata, entries) = listing(http, reach, repo).await?;
+    metadata.holds_family = gguf_holds_family(http, reach, repo, &metadata, &entries).await;
     let Some(named) = entries.iter().find(|e| e.path == file) else {
         return Err(fail(
             "model_unknown",
@@ -403,7 +439,7 @@ pub async fn record(
         mut missing,
         offers,
         adapter,
-        family_role,
+        family,
     } = assets(
         http,
         reach,
@@ -418,7 +454,7 @@ pub async fn record(
     let role = if adapter.is_some() {
         "adapter"
     } else {
-        family_role.unwrap_or(role)
+        family.map_or(role, Family::role)
     };
     let projectors = if engine == "llama.cpp" && matches!(role, "chat" | "utility" | "vision") {
         projector_choices(&entries, file)
@@ -465,6 +501,9 @@ pub async fn record(
             if *role != "weights" && *role != "diffusion_model" {
                 component_source(&mut sources, repo, &metadata.sha, role, entry);
             }
+        }
+        if let Some(family) = family {
+            add_usual(&mut sources, usual, family.name);
         }
         members.retain(|(_, role)| {
             if *role != "weights"
@@ -841,31 +880,39 @@ async fn companion_file(
             companion.role == "llm" && contains_vision(&header, config),
         ));
     }
-    let (metadata, entries) = listing(http, reach, &companion.repo).await?;
-    let Some(entry) = entries.iter().find(|e| e.path == companion.file) else {
-        return Err(fail(
-            "invalid_request",
-            format!(
-                "{} publishes no {} file named {}",
-                companion.repo,
-                role_label(&companion.role),
-                companion.file
-            ),
-        ));
+    let listed;
+    let (revision, entry) = match usual_file(sources, companion) {
+        Some((revision, entry)) => (revision.as_str(), entry),
+        None => {
+            listed = listing(http, reach, &companion.repo).await?;
+            let (metadata, entries) = &listed;
+            let Some(entry) = entries.iter().find(|e| e.path == companion.file) else {
+                return Err(fail(
+                    "invalid_request",
+                    format!(
+                        "{} publishes no {} file named {}",
+                        companion.repo,
+                        role_label(&companion.role),
+                        companion.file
+                    ),
+                ));
+            };
+            anyhow::ensure!(
+                !matches!(companion.role.as_str(), "llm" | "llm_vision" | "t5xxl")
+                    || origin == Some(companion.repo.as_str())
+                    || !modified_encoder_release(&metadata.hub, config, origin, lineage),
+                "{} declares modified encoder weights",
+                companion.repo
+            );
+            (metadata.sha.as_str(), entry)
+        }
     };
-    anyhow::ensure!(
-        !matches!(companion.role.as_str(), "llm" | "llm_vision" | "t5xxl")
-            || origin == Some(companion.repo.as_str())
-            || !modified_encoder_release(&metadata.hub, config, origin, lineage),
-        "{} declares modified encoder weights",
-        companion.repo
-    );
     anyhow::ensure!(
         checked_encoder(
             http,
             reach,
             &companion.repo,
-            &metadata.sha,
+            revision,
             entry,
             &companion.role,
             config
@@ -876,8 +923,7 @@ async fn companion_file(
         role_label(&companion.role)
     );
     let vision = if companion.role == "llm" {
-        let header =
-            remote_encoder_header(http, reach, &companion.repo, &metadata.sha, entry).await?;
+        let header = remote_encoder_header(http, reach, &companion.repo, revision, entry).await?;
         contains_vision(&header, config)
     } else {
         false
@@ -888,12 +934,12 @@ async fn companion_file(
             source: Some(Source {
                 kind: "huggingface".into(),
                 repo: companion.repo.clone(),
-                revision: metadata.sha.clone(),
+                revision: revision.to_owned(),
             }),
             path: entry.path.clone(),
             part: companion.role.clone(),
             size_bytes: entry.size,
-            sha256: Some(asset_sha256(http, reach, &companion.repo, &metadata.sha, entry).await?),
+            sha256: Some(asset_sha256(http, reach, &companion.repo, revision, entry).await?),
             at: None,
         },
         vision,
@@ -1086,6 +1132,7 @@ fn engine_of(
     }
     let video = video_task(metadata.hub.pipeline_tag.as_deref());
     let image = video
+        || metadata.holds_family
         || matches!(
             metadata.hub.pipeline_tag.as_deref(),
             Some("text-to-image" | "image-to-image")
@@ -1466,6 +1513,7 @@ async fn audiocpp_candidates(
                 role: role.to_owned(),
                 format: "gguf".to_owned(),
                 reason: None,
+                family: None,
             });
         }
     }
@@ -1562,8 +1610,8 @@ struct Assets<'a> {
     missing: Vec<&'static str>,
     offers: Vec<&'static str>,
     adapter: Option<crate::loras::Changes>,
-    /// The role of a model by the family its file's layout holds.
-    family_role: Option<&'static str>,
+    /// The family its file's layout holds.
+    family: Option<&'static crate::diffusion_families::Family>,
 }
 
 /// Whether a repository's task on the Hub is to make video.
@@ -1691,7 +1739,7 @@ async fn assets<'a>(
             missing: Vec::new(),
             offers: Vec::new(),
             adapter: None,
-            family_role: None,
+            family: None,
         });
     }
     let family = if engine == crate::sd::ENGINE {
@@ -1712,7 +1760,7 @@ async fn assets<'a>(
                     missing: Vec::new(),
                     offers: Vec::new(),
                     adapter: Some(changes),
-                    family_role: None,
+                    family: None,
                 })
             }
         }
@@ -1970,7 +2018,7 @@ fn assets_with_family<'a>(
                 missing: Vec::new(),
                 offers: Vec::new(),
                 adapter: None,
-                family_role: None,
+                family: None,
             });
         }
         let tokens = unique(&|name| name == "tokens.txt", "tokens")?;
@@ -2011,7 +2059,7 @@ fn assets_with_family<'a>(
             missing: Vec::new(),
             offers: Vec::new(),
             adapter: None,
-            family_role: None,
+            family: None,
         });
     }
     if let Some(family) = family {
@@ -2052,7 +2100,7 @@ fn assets_with_family<'a>(
             missing,
             offers,
             adapter: None,
-            family_role: Some(family.role()),
+            family: Some(family),
         });
     }
     let chosen = if let Some(stem) = shard_stem(&named.path) {
@@ -2084,7 +2132,7 @@ fn assets_with_family<'a>(
         missing: Vec::new(),
         offers: Vec::new(),
         adapter: None,
-        family_role: None,
+        family: None,
     })
 }
 
@@ -2700,6 +2748,9 @@ pub struct Candidate {
     pub fits: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// The name of the family the file's layout holds.
+    #[serde(skip)]
+    pub family: Option<&'static str>,
 }
 
 /// A companion role as a listing names it, before its options are found.
@@ -2749,6 +2800,9 @@ struct Sources {
     lineage: HashMap<String, Vec<String>>,
     /// The inaccessible base or encoder repository for each role.
     gated: HashMap<String, String>,
+    /// The files the api names for each role of the families in hand, by
+    /// family, in the api's order, behind the files found.
+    usual: HashMap<String, HashMap<String, Vec<CompanionOption>>>,
 }
 
 #[derive(Default)]
@@ -2822,7 +2876,7 @@ fn encoder_reader(reader: &mut impl std::io::Read) -> Result<EncoderHeader> {
                 header.vision_channels = shape.iter().rev().nth(1).copied();
             }
             "mm.2.weight" => header.vision_output = shape.last().copied(),
-            _ => {}
+            _ => hub_named_tensor(&mut header, name, shape),
         }
         for (prefix, count) in [
             ("blk.", &mut header.blocks),
@@ -2839,7 +2893,9 @@ fn encoder_reader(reader: &mut impl std::io::Read) -> Result<EncoderHeader> {
             }
         }
     })?;
-    header.architecture = info.architecture;
+    if !info.architecture.is_empty() {
+        header.architecture = info.architecture;
+    }
     header.context = info.context_length;
     header.rope_frequency_base = info.rope_frequency_base;
     header.standalone = info.params > 0
@@ -2850,6 +2906,53 @@ fn encoder_reader(reader: &mut impl std::io::Read) -> Result<EncoderHeader> {
     Ok(header)
 }
 
+/// What a tensor says of an encoder under its Hugging Face name, which a
+/// safetensors file keeps, and a GGUF file sd-cli converted too.
+fn hub_named_tensor(header: &mut EncoderHeader, name: &str, shape: &[u64]) {
+    let name = name
+        .strip_prefix("model.language_model.")
+        .or_else(|| name.strip_prefix("model."))
+        .unwrap_or(name);
+    match name {
+        "embed_tokens.weight" | "shared.weight" | "encoder.embed_tokens.weight" => {
+            header.embedding = shape.to_vec()
+        }
+        "layers.0.mlp.up_proj.weight"
+        | "encoder.block.0.layer.1.DenseReluDense.wi_1.weight"
+        | "encoder.block.0.layer.1.DenseReluDense.wi.weight" => {
+            header.feed_forward = shape.to_vec()
+        }
+        "visual.patch_embed.proj.weight" => {
+            header.vision_width = shape.last().copied();
+            header.vision_channels = shape.iter().rev().nth(1).copied();
+        }
+        "visual.merger.mlp.2.weight" | "visual.merger.linear_fc2.weight" => {
+            header.vision_output = shape.last().copied()
+        }
+        _ => {}
+    }
+    for (prefix, count) in [
+        ("layers.", &mut header.blocks),
+        ("visual.blocks.", &mut header.vision_blocks),
+    ] {
+        if let Some(index) = name
+            .strip_prefix(prefix)
+            .and_then(|tail| tail.split('.').next())
+            .and_then(|index| index.parse::<u64>().ok())
+        {
+            *count = (*count).max(index.saturating_add(1));
+        }
+    }
+    if let Some(index) = name
+        .strip_prefix("encoder.block.")
+        .and_then(|tail| tail.split('.').next())
+        .and_then(|index| index.parse::<u64>().ok())
+    {
+        header.architecture = "t5encoder".to_owned();
+        header.blocks = header.blocks.max(index.saturating_add(1));
+    }
+}
+
 fn safetensors_encoder_header(bytes: &[u8]) -> Result<EncoderHeader> {
     safetensors_encoder_reader(&mut std::io::Cursor::new(bytes))
 }
@@ -2858,48 +2961,7 @@ fn safetensors_encoder_reader(reader: &mut impl std::io::Read) -> Result<Encoder
     let mut header = EncoderHeader::default();
     crate::diffusion_families::safetensors(reader, |name, shape| {
         clip_tensor(&mut header, name, shape);
-        let name = name
-            .strip_prefix("model.language_model.")
-            .or_else(|| name.strip_prefix("model."))
-            .unwrap_or(name);
-        match name {
-            "embed_tokens.weight" | "shared.weight" | "encoder.embed_tokens.weight" => {
-                header.embedding = shape.to_vec()
-            }
-            "layers.0.mlp.up_proj.weight"
-            | "encoder.block.0.layer.1.DenseReluDense.wi_1.weight"
-            | "encoder.block.0.layer.1.DenseReluDense.wi.weight" => {
-                header.feed_forward = shape.to_vec()
-            }
-            "visual.patch_embed.proj.weight" => {
-                header.vision_width = shape.last().copied();
-                header.vision_channels = shape.iter().rev().nth(1).copied();
-            }
-            "visual.merger.mlp.2.weight" | "visual.merger.linear_fc2.weight" => {
-                header.vision_output = shape.last().copied()
-            }
-            _ => {}
-        }
-        for (prefix, count) in [
-            ("layers.", &mut header.blocks),
-            ("visual.blocks.", &mut header.vision_blocks),
-        ] {
-            if let Some(index) = name
-                .strip_prefix(prefix)
-                .and_then(|tail| tail.split('.').next())
-                .and_then(|index| index.parse::<u64>().ok())
-            {
-                *count = (*count).max(index.saturating_add(1));
-            }
-        }
-        if let Some(index) = name
-            .strip_prefix("encoder.block.")
-            .and_then(|tail| tail.split('.').next())
-            .and_then(|index| index.parse::<u64>().ok())
-        {
-            header.architecture = "t5encoder".to_owned();
-            header.blocks = header.blocks.max(index.saturating_add(1));
-        }
+        hub_named_tensor(&mut header, name, shape);
     })?;
     header.standalone = header.blocks > 0 || header.vision_blocks > 0;
     Ok(header)
@@ -3766,9 +3828,57 @@ fn component_source(sources: &mut Sources, repo: &str, revision: &str, role: &st
     list.insert(0, CompanionOption::new(repo, entry));
 }
 
+/// Adds the files the api names for a family's roles, each once, which a
+/// listing offers behind the files found.
+fn add_usual(sources: &mut Sources, parts: &[UsualPart], family: &str) {
+    for part in parts
+        .iter()
+        .filter(|part| part.family == family && fills(&part.role, &part.path))
+    {
+        let entry = Entry {
+            kind: "file".to_owned(),
+            path: part.path.clone(),
+            size: part.size_bytes,
+            lfs: Some(Lfs {
+                oid: part.sha256.clone(),
+            }),
+            oid: String::new(),
+        };
+        sources
+            .files
+            .entry((part.repo.clone(), part.path.clone()))
+            .or_insert_with(|| (part.revision.clone(), entry.clone()));
+        offer(
+            sources.usual.entry(family.to_owned()).or_default(),
+            &part.role,
+            CompanionOption::new(&part.repo, &entry),
+        );
+    }
+}
+
+/// The revision and the file of a companion the api names.
+fn usual_file<'a>(sources: &'a Sources, companion: &Companion) -> Option<&'a (String, Entry)> {
+    sources
+        .usual
+        .values()
+        .filter_map(|roles| roles.get(&companion.role))
+        .flatten()
+        .find(|option| option.repo == companion.repo && option.path == companion.file)
+        .and_then(|option| {
+            sources
+                .files
+                .get(&(option.repo.clone(), option.path.clone()))
+        })
+}
+
 fn known_component(sources: &Sources, role: &str, file: &ModelFile) -> bool {
-    sources.options.get(role).is_some_and(|options| {
-        options.iter().any(|option| {
+    sources
+        .options
+        .get(role)
+        .into_iter()
+        .chain(sources.usual.values().filter_map(|roles| roles.get(role)))
+        .flatten()
+        .any(|option| {
             sources
                 .files
                 .get(&(option.repo.clone(), option.path.clone()))
@@ -3780,7 +3890,6 @@ fn known_component(sources: &Sources, role: &str, file: &ModelFile) -> bool {
                             .is_some_and(|lfs| file.sha256.as_deref() == Some(lfs.oid.as_str()))
                 })
         })
-    })
 }
 
 async fn prefer_installed(
@@ -4088,6 +4197,7 @@ async fn companion_sources(
         origins,
         lineage,
         gated,
+        usual: HashMap::new(),
     };
     if complete
         && sources.gated.keys().all(|role| {
@@ -4165,20 +4275,12 @@ async fn nominate(
     http: &reqwest::Client,
     reach: Reach,
     sources: &Sources,
+    options: &[CompanionOption],
     role: &str,
     quantization: &str,
     size: u64,
 ) -> Result<Vec<CompanionOption>> {
-    let mut options = ordered(
-        sources
-            .options
-            .get(role)
-            .map(Vec::as_slice)
-            .unwrap_or_default(),
-        role,
-        quantization,
-        size,
-    );
+    let mut options = ordered(options, role, quantization, size);
     while let Some(option) = options.first().filter(|option| option.verifiable) {
         if option.installed.is_some() {
             break;
@@ -4257,8 +4359,10 @@ pub async fn candidates(
     repo: &str,
     pipelines: Option<&[String]>,
     installed: &[ModelRecord],
+    usual: &[UsualPart],
 ) -> Result<Listing> {
-    let (metadata, entries) = listing(http, reach, repo).await?;
+    let (mut metadata, entries) = listing(http, reach, repo).await?;
+    metadata.holds_family = gguf_holds_family(http, reach, repo, &metadata, &entries).await;
     let (_, repo_name) = repo
         .split_once('/')
         .context("Model repository must be <owner>/<repository>")?;
@@ -4275,7 +4379,7 @@ pub async fn candidates(
         if set.is_some() && !entry.path.contains("-00001-of-") {
             continue;
         }
-        let (mut members, missing, offers, adapter, family_role, reason) = match assets(
+        let (mut members, missing, offers, adapter, family, reason) = match assets(
             http,
             reach,
             entry,
@@ -4292,7 +4396,7 @@ pub async fn candidates(
                 assets.missing,
                 assets.offers,
                 assets.adapter,
-                assets.family_role,
+                assets.family,
                 None,
             ),
             Err(error) => (
@@ -4307,7 +4411,7 @@ pub async fn candidates(
         let role = if adapter.is_some() {
             "adapter"
         } else {
-            family_role.unwrap_or(role)
+            family.map_or(role, Family::role)
         };
         let fits = match (&adapter, architecture(&metadata)) {
             (Some(changes), _) => fitting(changes, installed),
@@ -4370,6 +4474,7 @@ pub async fn candidates(
             format: format.to_owned(),
             fits,
             reason,
+            family: family.map(|family| family.name),
         });
     }
     candidates.sort_by_key(|candidate| candidate.size_bytes);
@@ -4409,6 +4514,13 @@ pub async fn candidates(
                 component_source(&mut sources, repo, &metadata.sha, &component.role, entry);
             }
         }
+        let families: std::collections::BTreeSet<&str> = candidates
+            .iter()
+            .filter_map(|candidate| candidate.family)
+            .collect();
+        for family in families {
+            add_usual(&mut sources, usual, family);
+        }
         prefer_installed(http, reach, &mut sources, &roles, installed).await;
         for candidate in candidates
             .iter_mut()
@@ -4434,11 +4546,42 @@ pub async fn candidates(
                     http,
                     reach,
                     &sources,
+                    sources
+                        .options
+                        .get(&need.role)
+                        .map(Vec::as_slice)
+                        .unwrap_or_default(),
                     &need.role,
                     &candidate.quantization,
                     candidate.size_bytes,
                 )
                 .await?;
+                let behind: Vec<CompanionOption> = candidate
+                    .family
+                    .and_then(|family| sources.usual.get(family))
+                    .and_then(|roles| roles.get(&need.role))
+                    .into_iter()
+                    .flatten()
+                    .filter(|part| {
+                        !need
+                            .options
+                            .iter()
+                            .any(|known| known.repo == part.repo && known.path == part.path)
+                    })
+                    .cloned()
+                    .collect();
+                need.options.extend(
+                    nominate(
+                        http,
+                        reach,
+                        &sources,
+                        &behind,
+                        &need.role,
+                        &candidate.quantization,
+                        candidate.size_bytes,
+                    )
+                    .await?,
+                );
                 need.gated = if need.options.iter().any(|option| option.verifiable) {
                     None
                 } else {

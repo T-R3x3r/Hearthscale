@@ -1,5 +1,5 @@
 import { asc } from 'drizzle-orm';
-import { modelOffer } from '@hearthscale/db';
+import { modelOffer, modelPart } from '@hearthscale/db';
 import {
   Bento,
   BentoTile,
@@ -37,15 +37,20 @@ function actionsOf(row: { id: string; pin: number | null; hidden: boolean; origi
 /**
  * The models a Server may be offered, kind by kind in the order the ranking
  * reads them, and what an admin changes there: a pin, a row hidden, a floor of
- * graphics memory, a licence, the speed floor and a row added by hand.
+ * graphics memory, a licence, the speed floor and a row added by hand. Below them,
+ * the usual parts of each model family.
  */
 export async function recommendedModels(said?: Said): Promise<Page> {
   const db = getDb();
   if (!db) throw new Unread(503, 'The api has no database, so it has no models to show.');
-  const [rows, ranking, refresh] = await Promise.all([
+  const [rows, ranking, refresh, parts] = await Promise.all([
     db.select().from(modelOffer).orderBy(asc(modelOffer.kind), asc(modelOffer.id)),
     readRanking(),
     readRefresh(),
+    db
+      .select()
+      .from(modelPart)
+      .orderBy(asc(modelPart.family), asc(modelPart.role), asc(modelPart.rank)),
   ]);
   const kinds = [...new Set(rows.map((row) => row.kind))];
   const ordered = (kind: string) =>
@@ -233,6 +238,68 @@ export async function recommendedModels(said?: Said): Promise<Page> {
               </label>
               <label>
                 <input name="limited" type="checkbox" /> Limits commercial use
+              </label>
+              <Button type="submit">Add</Button>
+            </form>
+          </BentoTile>
+          <Table
+            title="Usual parts"
+            label="The files each model family usually loads, in the order a Server offers them"
+            columns={[
+              { label: 'Family' },
+              { label: 'Role' },
+              { label: 'File' },
+              { label: 'Size', numeric: true },
+              { label: 'Revision' },
+              { label: 'Actions' },
+            ]}
+            rows={parts.map((part) => ({
+              key: String(part.id),
+              cells: [
+                part.family,
+                part.role,
+                <span className="hs-dashboard-listing">
+                  <span className="hs-dashboard-listing-name">
+                    {part.path}
+                    <small>{part.repo}</small>
+                  </span>
+                </span>,
+                sizeOf(part.sizeBytes),
+                part.revision.slice(0, 8),
+                <DashboardActions
+                  actions={[
+                    { label: 'Up', action: `/recommended-models/parts/${part.id}/up` },
+                    { label: 'Delete', action: `/recommended-models/parts/${part.id}/delete` },
+                  ]}
+                />,
+              ],
+            }))}
+            empty="No part"
+          />
+          <BentoTile title="Add a usual part">
+            <form
+              method="post"
+              action="/recommended-models/parts/add"
+              className="hs-dashboard-actions"
+            >
+              <label>
+                Family <input className="hs-input" data-variant="text" name="family" required />
+              </label>
+              <label>
+                Role <input className="hs-input" data-variant="text" name="role" required />
+              </label>
+              <label>
+                Hugging Face repository{' '}
+                <input
+                  className="hs-input"
+                  data-variant="text"
+                  name="repo"
+                  required
+                  placeholder="owner/name"
+                />
+              </label>
+              <label>
+                File <input className="hs-input" data-variant="text" name="file" required />
               </label>
               <Button type="submit">Add</Button>
             </form>

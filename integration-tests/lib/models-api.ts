@@ -30,6 +30,15 @@ export interface StandInAnswer {
   version: string;
   kinds: Record<string, StandInRow[]>;
   firstInstall: { role: string; id: string; ticked: boolean }[];
+  usualParts: {
+    family: string;
+    role: string;
+    repo: string;
+    path: string;
+    revision: string;
+    sizeBytes: number;
+    sha256: string;
+  }[];
 }
 
 export const fixedAnswer = (): StandInAnswer =>

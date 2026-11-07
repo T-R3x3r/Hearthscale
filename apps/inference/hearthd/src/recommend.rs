@@ -28,7 +28,7 @@ const LOOK_WITH: Duration = Duration::from_secs(60);
 const ANSWER: Duration = Duration::from_secs(20);
 
 const NO_ANSWER: &str =
-    "The recommended models could not be read. Check this computer's connection, or search for a model in Explore.";
+    "The recommended models could not be read. Check this device's connection, or search for a model in Explore.";
 
 /// The computer as the question states it.
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
@@ -40,6 +40,20 @@ pub struct Computer {
     pub runtimes: Vec<String>,
 }
 
+/// A file models of one family usually load for one role, pinned to a revision,
+/// which a download page offers where a model's repository leaves the role open.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UsualPart {
+    pub family: String,
+    pub role: String,
+    pub repo: String,
+    pub path: String,
+    pub revision: String,
+    pub size_bytes: u64,
+    pub sha256: String,
+}
+
 /// The answer on the wire: a row this Server cannot read leaves the others.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -47,6 +61,7 @@ struct Answered {
     version: String,
     kinds: BTreeMap<String, Vec<serde_json::Value>>,
     first_install: Vec<FirstInstall>,
+    usual_parts: Vec<UsualPart>,
 }
 
 /// The answer as the Server keeps it.
@@ -58,6 +73,7 @@ struct Kept {
     version: String,
     kinds: BTreeMap<String, Vec<ModelRecord>>,
     first_install: Vec<FirstInstall>,
+    usual_parts: Vec<UsualPart>,
 }
 
 #[derive(Default)]
@@ -132,6 +148,14 @@ impl Recommender {
             .map_or_else(Vec::new, |kept| kept.first_install.clone())
     }
 
+    pub fn usual_parts(&self) -> Vec<UsualPart> {
+        self.kept
+            .read()
+            .unwrap()
+            .as_ref()
+            .map_or_else(Vec::new, |kept| kept.usual_parts.clone())
+    }
+
     pub fn document(&self) -> Recommendations {
         let kept = self.kept.read().unwrap();
         Recommendations {
@@ -142,7 +166,10 @@ impl Recommender {
                 .iter()
                 .flat_map(|kept| &kept.kinds)
                 .map(|(kind, rows)| {
-                    (kind.clone(), rows.iter().map(|row| row.id.clone()).collect())
+                    (
+                        kind.clone(),
+                        rows.iter().map(|row| row.id.clone()).collect(),
+                    )
                 })
                 .collect(),
             first_install: kept
@@ -238,6 +265,7 @@ async fn question(state: &SharedState, computer: &Computer) -> Result<Kept> {
         version: answer.version,
         kinds,
         first_install: answer.first_install,
+        usual_parts: answer.usual_parts,
     })
 }
 

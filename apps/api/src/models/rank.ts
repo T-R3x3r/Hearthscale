@@ -121,7 +121,7 @@ export function recommend(
   ranking: ModelRanking,
   ask: ModelsRecommendAsk,
   version: string,
-): ModelsRecommendAnswer {
+): Omit<ModelsRecommendAnswer, 'usualParts'> {
   const graphics = ask.sharedMemory ? ask.systemMib : ask.graphicsMib;
   const running = rows
     .filter(

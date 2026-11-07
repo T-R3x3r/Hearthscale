@@ -296,9 +296,7 @@
         "capabilities": {},
         "spec": {
           "family": "htdemucs",
-          "tasks": [
-            "sep"
-          ],
+          "tasks": ["sep"],
           "request": []
         }
       },
@@ -326,9 +324,7 @@
         "capabilities": {},
         "spec": {
           "family": "htdemucs_6stems",
-          "tasks": [
-            "sep"
-          ],
+          "tasks": ["sep"],
           "request": []
         }
       },
@@ -356,9 +352,7 @@
         "capabilities": {},
         "spec": {
           "family": "mel_band_roformer",
-          "tasks": [
-            "sep"
-          ],
+          "tasks": ["sep"],
           "request": []
         }
       }
@@ -388,10 +382,7 @@
         "capabilities": {},
         "spec": {
           "family": "ace_step",
-          "tasks": [
-            "music",
-            "edit"
-          ],
+          "tasks": ["music", "edit"],
           "request": [
             {
               "name": "route",
@@ -465,10 +456,7 @@
               "name": "sampler_mode",
               "type": "enum",
               "description": "Diffusion sampler.",
-              "values": [
-                "euler",
-                "heun"
-              ],
+              "values": ["euler", "heun"],
               "default": "euler"
             },
             {
@@ -536,11 +524,7 @@
               "name": "repaint_mode",
               "type": "enum",
               "description": "Repaint blend preset; balanced when only strength is supplied.",
-              "values": [
-                "balanced",
-                "conservative",
-                "aggressive"
-              ]
+              "values": ["balanced", "conservative", "aggressive"]
             },
             {
               "name": "repaint_strength",
@@ -602,11 +586,7 @@
         "capabilities": {},
         "spec": {
           "family": "stable_audio",
-          "tasks": [
-            "music",
-            "sfx",
-            "edit"
-          ],
+          "tasks": ["music", "sfx", "edit"],
           "request": [
             {
               "name": "prompt",
@@ -654,10 +634,7 @@
               "name": "sampler_mode",
               "type": "enum",
               "description": "Stable Audio 3 diffusion sampler.",
-              "values": [
-                "pingpong",
-                "euler"
-              ]
+              "values": ["pingpong", "euler"]
             },
             {
               "name": "seed",
@@ -696,10 +673,7 @@
               "name": "audio_input_kind",
               "type": "enum",
               "description": "How to use audio_input.",
-              "values": [
-                "init_audio",
-                "inpaint_audio"
-              ],
+              "values": ["init_audio", "inpaint_audio"],
               "default": "init_audio"
             },
             {
@@ -739,11 +713,7 @@
         "capabilities": {},
         "spec": {
           "family": "stable_audio",
-          "tasks": [
-            "music",
-            "sfx",
-            "edit"
-          ],
+          "tasks": ["music", "sfx", "edit"],
           "request": [
             {
               "name": "prompt",
@@ -791,10 +761,7 @@
               "name": "sampler_mode",
               "type": "enum",
               "description": "Stable Audio 3 diffusion sampler.",
-              "values": [
-                "pingpong",
-                "euler"
-              ]
+              "values": ["pingpong", "euler"]
             },
             {
               "name": "seed",
@@ -833,10 +800,7 @@
               "name": "audio_input_kind",
               "type": "enum",
               "description": "How to use audio_input.",
-              "values": [
-                "init_audio",
-                "inpaint_audio"
-              ],
+              "values": ["init_audio", "inpaint_audio"],
               "default": "init_audio"
             },
             {
@@ -876,11 +840,7 @@
         "capabilities": {},
         "spec": {
           "family": "stable_audio",
-          "tasks": [
-            "music",
-            "sfx",
-            "edit"
-          ],
+          "tasks": ["music", "sfx", "edit"],
           "request": [
             {
               "name": "prompt",
@@ -928,10 +888,7 @@
               "name": "sampler_mode",
               "type": "enum",
               "description": "Stable Audio 3 diffusion sampler.",
-              "values": [
-                "pingpong",
-                "euler"
-              ]
+              "values": ["pingpong", "euler"]
             },
             {
               "name": "seed",
@@ -970,10 +927,7 @@
               "name": "audio_input_kind",
               "type": "enum",
               "description": "How to use audio_input.",
-              "values": [
-                "init_audio",
-                "inpaint_audio"
-              ],
+              "values": ["init_audio", "inpaint_audio"],
               "default": "init_audio"
             },
             {
@@ -1013,9 +967,7 @@
         "capabilities": {},
         "spec": {
           "family": "heartmula",
-          "tasks": [
-            "music"
-          ],
+          "tasks": ["music"],
           "request": [
             {
               "name": "lyrics",
@@ -1202,9 +1154,7 @@
         "capabilities": {},
         "spec": {
           "family": "minimax_music3",
-          "tasks": [
-            "music"
-          ],
+          "tasks": ["music"],
           "request": [
             {
               "name": "lyrics",
@@ -1323,5 +1273,6 @@
       "id": "stable-diffusion-v1-5/sd-1-5",
       "ticked": false
     }
-  ]
+  ],
+  "usualParts": []
 }

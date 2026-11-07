@@ -7,6 +7,7 @@ export {
   marketRating,
   marketScan,
   modelOffer,
+  modelPart,
   modelPerformance,
   modelSetting,
   passkey,

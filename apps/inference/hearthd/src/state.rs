@@ -636,11 +636,7 @@ impl AppState {
 
     /// The name a model goes by wherever the person sees it.
     pub fn label(&self, model: &ModelRecord) -> String {
-        library::label(
-            model,
-            &self.models.read().unwrap(),
-            &self.recommended.ids(),
-        )
+        library::label(model, &self.models.read().unwrap(), &self.recommended.ids())
     }
 
     /// The models the first install takes on this computer, by role: what the

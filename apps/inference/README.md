@@ -355,7 +355,9 @@ day after, and whenever one of these changes. It keeps the last answer in
 `recommended-models.json` beside its other records. The answer's rows are the
 offers of the library, in its order, so an unavailable answer leaves what was
 told; with no answer and no earlier one the library holds only what is on disk,
-and `recommendations.problem` in `/control/models` says so in words.
+and `recommendations.problem` in `/control/models` says so in words. The answer's
+`usualParts` follow the files `huggingface.rs` finds for a companion role, by the
+family a file's header holds, and a pull takes one at the revision the answer pins.
 
 `/control/models` states `recommendations`: each kind's rows best first, and the
 first install's models with the role each fills and whether the offer ticks it.

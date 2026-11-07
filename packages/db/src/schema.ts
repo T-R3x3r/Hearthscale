@@ -19,6 +19,7 @@ import {
   jsonb,
   pgSchema,
   primaryKey,
+  serial,
   text,
   timestamp,
   uniqueIndex,
@@ -522,6 +523,31 @@ export const modelOffer = hs.table(
   (table) => [
     check('model_offer_origin_valid', sql`${table.origin} in ('canirun', 'data')`),
     index('model_offer_kind_idx').on(table.kind),
+  ],
+);
+
+/**
+ * A file models of one family usually load for one role, for a Server to offer
+ * where a model's own repository leaves the role open. `family` is the Server's
+ * name of the family. Each row pins its file to a revision and a checksum.
+ */
+export const modelPart = hs.table(
+  'model_part',
+  {
+    id: serial('id').primaryKey(),
+    family: text('family').notNull(),
+    role: text('role').notNull(),
+    /** Lower ranks first within a family's role. */
+    rank: integer('rank').notNull(),
+    repo: text('repo').notNull(),
+    path: text('path').notNull(),
+    revision: text('revision').notNull(),
+    sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
+    sha256: text('sha256').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex('model_part_file_idx').on(table.family, table.role, table.repo, table.path),
   ],
 );
 
