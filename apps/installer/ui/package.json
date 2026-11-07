@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@hearthscale/contract": "workspace:*",
     "@hearthscale/ui": "workspace:*",
     "@tauri-apps/api": "^2.9.0",
     "react": "^19.3.0",

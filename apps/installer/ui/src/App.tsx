@@ -6,14 +6,7 @@
  * The product's name, the folder offered and the cards after the last
  * come from the crate too: one renderer serves both downloads.
  */
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  type ComponentProps,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -34,10 +27,14 @@ import {
   SettingsButton,
   UncheckedGlyph,
   Walkthrough,
+  limitingLicense,
+  modelHeld,
+  modelOfferRows,
   useFloatingTips,
   type Brand,
   type WalkthroughCard,
 } from '@hearthscale/ui';
+import type { CatalogModel, ModelRecommendations } from '@hearthscale/contract';
 import { TitleBar } from './TitleBar.tsx';
 
 /** The package's stages, in the order the run walks them. */
@@ -69,25 +66,14 @@ interface Pack {
   make: string;
   bytes: number;
 }
-interface Model {
-  id: string;
-  name: string;
-  identity: ComponentProps<typeof ModelAvatar>['identity'];
-  bytes: number;
-  present: boolean;
-  /** Whether the offer ticks it. */
-  ticked: boolean;
-  /** The name of a licence that limits commercial use. */
-  limitingLicense: string | null;
-}
 /** What the survey found and what the set-up offers to download. */
 interface Offer {
   devices: Device[];
   memoryMib: number;
   pack: Pack | null;
-  models: Model[];
-  /** Why the Server has no recommended models to offer, in words. */
-  modelsProblem: string | null;
+  /** The rows of the Server's catalogue and its recommendations. */
+  models: CatalogModel[];
+  recommendations: ModelRecommendations;
   /** The folder the Server keeps its models in, and the bytes free on its
    *  drive. */
   modelsFolder: string;
@@ -101,7 +87,7 @@ interface ModelsPlace {
 interface Pull {
   id: string;
   name: string;
-  identity: Model['identity'];
+  identity: CatalogModel['identity'];
   bytes: number;
   received: number;
   state: 'waiting' | 'downloading' | 'present' | 'failed';
@@ -473,7 +459,13 @@ export function App() {
       selectionLocked.current = false;
       setAccepted(null);
       setOffer(step.offer);
-      setChosen(new Set(step.offer.models.filter((m) => !m.present && m.ticked).map((m) => m.id)));
+      setChosen(
+        new Set(
+          modelOfferRows(step.offer)
+            .filter(({ model, ticked }) => ticked && !modelHeld(model))
+            .map(({ model }) => model.id),
+        ),
+      );
       setPlace({ path: step.offer.modelsFolder, free: step.offer.modelsFree });
       setPlaceProblem(null);
       setMoveAsked(false);
@@ -580,6 +572,7 @@ export function App() {
         : past('moving')
           ? 'done'
           : 'pending';
+  const rows = offer ? modelOfferRows(offer) : [];
   const pulls: Pull[] | null =
     step.stage === 'pulling'
       ? step.models
@@ -587,14 +580,14 @@ export function App() {
         ? lastPulls.map((p) =>
             past('pulling') ? { ...p, received: p.bytes, state: 'present' } : p,
           )
-        : accepted && offer
-          ? offer.models
-              .filter((m) => accepted.has(m.id))
-              .map((m) => ({
-                id: m.id,
-                name: m.name,
-                identity: m.identity,
-                bytes: m.bytes,
+        : accepted
+          ? rows
+              .filter(({ model }) => accepted.has(model.id))
+              .map(({ model }) => ({
+                id: model.id,
+                name: model.label,
+                identity: model.identity,
+                bytes: model.sizeBytes,
                 received: 0,
                 state: 'waiting',
               }))
@@ -621,8 +614,10 @@ export function App() {
       setSetupProgress(setupTotal > 0 ? setupReceived / setupTotal : 0);
   }, [step, setupTotal, setupReceived]);
 
-  const offered = offer ? offer.models.filter((m) => !m.present) : [];
-  const modelBytes = offered.filter((m) => chosen.has(m.id)).reduce((sum, m) => sum + m.bytes, 0);
+  const offered = rows.map(({ model }) => model).filter((model) => !modelHeld(model));
+  const modelBytes = offered
+    .filter((model) => chosen.has(model.id))
+    .reduce((sum, model) => sum + model.sizeBytes, 0);
   const toDownload = (offer?.pack?.bytes ?? 0) + modelBytes;
   const allChosen = offered.length > 0 && offered.every((m) => chosen.has(m.id));
   const device = offer?.devices[0];
@@ -662,7 +657,7 @@ export function App() {
           title: 'Your setup',
           text:
             placeProblem ??
-            offer?.modelsProblem ??
+            (offer && rows.length === 0 ? offer.recommendations.problem : undefined) ??
             `These models are recommended for this device. You can skip them if another device runs ${product.name} Server for you. You can add any model later in the Server settings.`,
           body: offer ? (
             <div className="hs-installer-offer">
@@ -693,26 +688,28 @@ export function App() {
                     detail={gigabytes(offer.pack.bytes)}
                   />
                 )}
-                {offer.models.map((m) => (
-                  <PickRow
-                    key={m.id}
-                    checked={m.present || chosen.has(m.id)}
-                    fixed={m.present || checking || accepted !== null || step.stage !== 'offering'}
-                    mark={<ModelAvatar identity={m.identity} size={16} />}
-                    label={m.name}
-                    detail={
-                      m.present
-                        ? 'on this device'
-                        : m.limitingLicense
-                          ? `${m.limitingLicense}, ${gigabytes(m.bytes)}`
-                          : gigabytes(m.bytes)
-                    }
-                    {...(m.limitingLicense && {
-                      tip: `${m.limitingLicense} limits commercial use`,
-                    })}
-                    onToggle={() => toggle(m.id)}
-                  />
-                ))}
+                {rows.map(({ model }) => {
+                  const held = modelHeld(model);
+                  const license = limitingLicense(model);
+                  return (
+                    <PickRow
+                      key={model.id}
+                      checked={held || chosen.has(model.id)}
+                      fixed={held || checking || accepted !== null || step.stage !== 'offering'}
+                      mark={<ModelAvatar identity={model.identity} size={16} />}
+                      label={model.label}
+                      detail={
+                        held
+                          ? 'on this device'
+                          : license
+                            ? `${license}, ${gigabytes(model.sizeBytes)}`
+                            : gigabytes(model.sizeBytes)
+                      }
+                      {...(license && { tip: `${license} limits commercial use` })}
+                      onToggle={() => toggle(model.id)}
+                    />
+                  );
+                })}
                 {offered.length > 1 && (
                   <PickRow
                     checked={allChosen}

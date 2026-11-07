@@ -14,6 +14,9 @@ export interface ModelOfferRow {
 
 const HELD = new Set<CatalogModel['state']>(['present', 'loading', 'resident']);
 
+/** Whether a model is on this device: present, loading or resident. */
+export const modelHeld = (model: CatalogModel): boolean => HELD.has(model.state);
+
 /** The rows of a first install's offer, a model that fills two roles once. */
 export function modelOfferRows(
   catalog: Pick<ModelCatalog, 'models' | 'recommendations'>,
@@ -30,11 +33,11 @@ export function modelOfferRows(
 
 /** Whether a person may still answer an offer: nothing of it is on the way. */
 const modelOfferOpen = (rows: ModelOfferRow[]): boolean =>
-  rows.some(({ model }) => !HELD.has(model.state)) &&
+  rows.some(({ model }) => !modelHeld(model)) &&
   !rows.some(({ model }) => model.state === 'downloading');
 
 /** A licence that limits commercial use, as an offer's row names it. */
-const limitingLicense = (model: CatalogModel): string | undefined =>
+export const limitingLicense = (model: CatalogModel): string | undefined =>
   model.license && !model.license.commercial ? model.license.name : undefined;
 
 /**
@@ -62,7 +65,7 @@ export function ModelOffer({
       if (!next.delete(id)) next.add(id);
       return next;
     });
-  const wanted = rows.filter(({ model }) => chosen.has(model.id) && !HELD.has(model.state));
+  const wanted = rows.filter(({ model }) => chosen.has(model.id) && !modelHeld(model));
   return (
     <>
       <SettingsCard>
@@ -77,15 +80,15 @@ export function ModelOffer({
               mark={<ModelAvatar identity={model.identity} size={24} />}
               title={model.label}
               {...(license && { help: `${license} limits commercial use` })}
-              on={HELD.has(model.state) || chosen.has(model.id)}
-              {...(open && !HELD.has(model.state) && { onFlip: () => flip(model.id) })}
+              on={modelHeld(model) || chosen.has(model.id)}
+              {...(open && !modelHeld(model) && { onFlip: () => flip(model.id) })}
               actions={
                 <>
                   {license && <span>{license}</span>}
                   <span>
                     {model.state === 'downloading'
                       ? `Downloading, ${percentWords(received)}`
-                      : HELD.has(model.state)
+                      : modelHeld(model)
                         ? 'On this device'
                         : sizeWords(model.sizeBytes)}
                   </span>

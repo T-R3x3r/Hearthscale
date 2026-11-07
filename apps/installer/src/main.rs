@@ -478,9 +478,13 @@ fn ask(app: &AppHandle, offer: &setup::Offer) -> Result<(Vec<setup::Model>, Stri
     let models = offer
         .models
         .iter()
-        .filter(|m| answer.models.contains(&m.id))
-        .cloned()
-        .collect();
+        .filter(|row| {
+            row["id"]
+                .as_str()
+                .is_some_and(|id| answer.models.iter().any(|chosen| chosen == id))
+        })
+        .map(setup::model_of)
+        .collect::<Result<Vec<_>, Fail>>()?;
     Ok((models, answer.folder))
 }
 
@@ -493,7 +497,8 @@ fn ask(app: &AppHandle, offer: &setup::Offer) -> Result<(Vec<setup::Model>, Stri
 /// program.
 #[cfg(feature = "preview")]
 fn run(app: &AppHandle, _directory: &Path) -> Result<(), Fail> {
-    use setup::{Device, Model, ModelIdentity, Offer, Pack, Pull};
+    use serde_json::json;
+    use setup::{Device, Offer, Pack, Pull};
     use std::thread::sleep;
     use std::time::Duration;
     let pause = |ms: u64| sleep(Duration::from_millis(ms));
@@ -574,45 +579,31 @@ fn run(app: &AppHandle, _directory: &Path) -> Result<(), Fail> {
             make: "NVIDIA".to_string(),
             bytes: 671_207_450,
         }),
-        models: vec![
-            Model {
-                id: "preview/big".to_string(),
-                name: "Big text model".to_string(),
-                identity: ModelIdentity {
-                    publisher: "Qwen".into(),
-                    repository: Some("Qwen/Qwen3.5-9B".into()),
-                },
-                bytes: 6_600_000_000,
-                present: false,
-                ticked: true,
-                limiting_license: Some("CC BY-NC 4.0".to_string()),
-            },
-            Model {
-                id: "preview/small".to_string(),
-                name: "Small text model".to_string(),
-                identity: ModelIdentity {
-                    publisher: "Qwen".into(),
-                    repository: Some("Qwen/Qwen3.5-9B".into()),
-                },
-                bytes: 2_700_000_000,
-                present: false,
-                ticked: true,
-                limiting_license: None,
-            },
-            Model {
-                id: "preview/image".to_string(),
-                name: "Image model".to_string(),
-                identity: ModelIdentity {
-                    publisher: "Qwen".into(),
-                    repository: Some("Qwen/Qwen3.5-9B".into()),
-                },
-                bytes: 6_700_000_000,
-                present: false,
-                ticked: false,
-                limiting_license: None,
-            },
-        ],
-        models_problem: None,
+        models: [
+            ("preview/big", "Big text model", 6_600_000_000u64),
+            ("preview/small", "Small text model", 2_700_000_000),
+            ("preview/image", "Image model", 6_700_000_000),
+        ]
+        .into_iter()
+        .map(|(id, label, bytes)| {
+            json!({
+                "id": id,
+                "label": label,
+                "identity": { "publisher": "preview", "repository": null },
+                "sizeBytes": bytes,
+                "state": "absent",
+                "license": (id == "preview/big")
+                    .then(|| json!({ "name": "CC BY-NC 4.0", "commercial": false })),
+            })
+        })
+        .collect(),
+        recommendations: json!({
+            "firstInstall": [
+                { "role": "chat", "id": "preview/big", "ticked": true },
+                { "role": "utility", "id": "preview/small", "ticked": true },
+                { "role": "image", "id": "preview/image", "ticked": false },
+            ],
+        }),
         models_folder,
         models_free,
     };

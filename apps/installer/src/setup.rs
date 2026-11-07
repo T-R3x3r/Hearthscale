@@ -563,18 +563,29 @@ pub struct ModelIdentity {
     pub repository: Option<String>,
 }
 
-/// One recommended model, whether it is on disk already, whether the offer
-/// ticks it, and the name of a licence that limits commercial use.
-#[derive(Clone, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
+/// One model the person chose, as its download is followed.
+#[derive(Clone)]
 pub struct Model {
     pub id: String,
     pub name: String,
     pub identity: ModelIdentity,
     pub bytes: u64,
     pub present: bool,
-    pub ticked: bool,
-    pub limiting_license: Option<String>,
+}
+
+/// A chosen model from its row of the Server's catalogue.
+pub fn model_of(row: &Value) -> Result<Model, Fail> {
+    Ok(Model {
+        id: text(&row["id"]),
+        name: text(&row["label"]),
+        identity: serde_json::from_value(row["identity"].clone()).map_err(|error| {
+            never(format!(
+                "Server returned an invalid model identity: {error}"
+            ))
+        })?,
+        bytes: row["sizeBytes"].as_u64().unwrap_or(0),
+        present: present(&row["state"]),
+    })
 }
 
 /// What the survey found and what the set-up offers to download.
@@ -585,9 +596,10 @@ pub struct Offer {
     /// The machine's physical memory, in MiB.
     pub memory_mib: u64,
     pub pack: Option<Pack>,
-    pub models: Vec<Model>,
-    /// Why the Server has no recommended models to offer, in words.
-    pub models_problem: Option<String>,
+    /// The rows of the Server's catalogue and its recommendations, which the
+    /// window makes the offer's rows of.
+    pub models: Vec<Value>,
+    pub recommendations: Value,
     /// The folder the Server keeps its models in, and the space free on
     /// its drive, in bytes.
     pub models_folder: String,
@@ -693,37 +705,8 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
     // for its models for what it just measured.
     d.post("/local/models/recommendations", json!({}))?;
     let catalog = d.get("/control/models")?;
-    let all = catalog["models"].as_array().cloned().unwrap_or_default();
-    let offers = catalog["recommendations"]["firstInstall"]
-        .as_array()
-        .cloned()
-        .unwrap_or_default();
-    let mut seen = std::collections::BTreeSet::new();
-    let models = offers
-        .iter()
-        .filter(|offer| seen.insert(text(&offer["id"])))
-        .filter_map(|offer| Some((offer, all.iter().find(|m| m["id"] == offer["id"])?)))
-        .map(|(offer, m)| {
-            Ok(Model {
-                id: text(&m["id"]),
-                name: text(&m["name"]),
-                identity: serde_json::from_value(m["identity"].clone()).map_err(|error| {
-                    never(format!(
-                        "Server returned an invalid model identity: {error}"
-                    ))
-                })?,
-                bytes: m["sizeBytes"].as_u64().unwrap_or(0),
-                present: present(&m["state"]),
-                ticked: offer["ticked"] == true,
-                limiting_license: (m["license"]["commercial"] == false)
-                    .then(|| text(&m["license"]["name"])),
-            })
-        })
-        .collect::<Result<Vec<_>, Fail>>()?;
-    let models_problem = catalog["recommendations"]["problem"]
-        .as_str()
-        .filter(|_| models.is_empty())
-        .map(str::to_owned);
+    let models = catalog["models"].as_array().cloned().unwrap_or_default();
+    let recommendations = catalog["recommendations"].clone();
 
     let models_folder = models_folder(d.get("/local/models/folder")?)?.path;
     let models_free = crate::report::free_bytes(Path::new(&models_folder)).map_err(|e| {
@@ -737,7 +720,7 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
         memory_mib,
         pack,
         models,
-        models_problem,
+        recommendations,
         models_folder,
         models_free,
     })
