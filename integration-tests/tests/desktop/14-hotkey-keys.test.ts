@@ -18,7 +18,9 @@
  * pressed on the system. The main process's `globalShortcut` is held to a
  * record of its registrations before any hotkey has keys, so no key
  * combination is registered with the system; the combination the cases
- * keep, Control+Alt+Shift+F9, is one no program here uses.
+ * keep, Control+Alt+Shift+F9, is one no program here uses. On Wayland the
+ * helper holds every hotkey and the record stays empty; `22-typing` presses a
+ * real combination there.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -30,6 +32,9 @@ import { dataFile } from '../../lib/extensions.ts';
 
 let daemon: Daemon;
 let desktop: Desktop;
+
+/** Whether the helper holds every hotkey, so the system's shortcuts hold none. */
+const throughHelper = process.platform === 'linux' && process.env.XDG_SESSION_TYPE === 'wayland';
 
 /** The combination the cases keep. */
 const KEYS = 'Control+Alt+Shift+F9';
@@ -93,8 +98,9 @@ const shortcuts = () =>
 
 /** Waits until exactly these combinations are registered. */
 async function registered(page: Page, keys: string[]): Promise<void> {
-  await until(page, `the main process to hold ${JSON.stringify(keys)}`, async () =>
-    JSON.stringify((await shortcuts()).held) === JSON.stringify(keys) ? true : null,
+  const held = throughHelper ? [] : keys;
+  await until(page, `the main process to hold ${JSON.stringify(held)}`, async () =>
+    JSON.stringify((await shortcuts()).held) === JSON.stringify(held) ? true : null,
   );
 }
 
@@ -328,21 +334,25 @@ test('the Keybindings page lists a hotkey under its app, and a change shows on b
   await registered(page, [KEYS]);
 });
 
-test('the recorder lets go of every hotkey while it records, and takes them back after', async () => {
-  const page = desktop.page;
-  const row = keysRow(page, 'talk');
-  const before = (await shortcuts()).calls.length;
-  await record(page, row);
-  await registered(page, []);
-  assert.deepEqual(
-    (await shortcuts()).calls.slice(before),
-    [['unregister', KEYS]],
-    'the keys are let go, so they reach the window',
-  );
-  await page.keyboard.press('Escape');
-  await registered(page, [KEYS]);
-  assert.equal(await shownKeys(row), SHOWN, 'Escape keeps the keys in force');
-});
+test(
+  'the recorder lets go of every hotkey while it records, and takes them back after',
+  { skip: throughHelper && 'the helper holds the hotkeys on Wayland' },
+  async () => {
+    const page = desktop.page;
+    const row = keysRow(page, 'talk');
+    const before = (await shortcuts()).calls.length;
+    await record(page, row);
+    await registered(page, []);
+    assert.deepEqual(
+      (await shortcuts()).calls.slice(before),
+      [['unregister', KEYS]],
+      'the keys are let go, so they reach the window',
+    );
+    await page.keyboard.press('Escape');
+    await registered(page, [KEYS]);
+    assert.equal(await shownKeys(row), SHOWN, 'Escape keeps the keys in force');
+  },
+);
 
 // ---- Two apps, one combination ----------------------------------------------------
 
