@@ -601,6 +601,10 @@ pub async fn record(
     })
 }
 
+pub fn is_language_code(code: &str) -> bool {
+    (2..=3).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_lowercase())
+}
+
 /// The short language codes among a card's or a file's words: `en` of
 /// `en-US`, each once, in their order.
 pub fn language_codes<'a>(words: impl Iterator<Item = &'a String>) -> Vec<String> {
@@ -611,20 +615,32 @@ pub fn language_codes<'a>(words: impl Iterator<Item = &'a String>) -> Vec<String
             .next()
             .unwrap_or_default()
             .to_ascii_lowercase();
-        let short = (2..=3).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_lowercase());
-        if short && !codes.contains(&code) {
+        if is_language_code(&code) && !codes.contains(&code) {
             codes.push(code);
         }
     }
     codes
 }
 
-/// The number a score holds: its value at the quantisation `transcribe.cpp`'s
-/// authors judge a model on, else the first it names.
+/// The quantisation `transcribe.cpp`'s authors measure a model at.
+const MEASURED_QUANTISATION: &str = "q8_0";
+
+/// The key of a card's speeds on the reference computer most like this Server.
+const REFERENCE_SPEEDS: &str = if cfg!(target_os = "macos") {
+    "rtf_m4_max"
+} else {
+    "rtf_ryzen_4750u"
+};
+
+/// The length of speech a card's speeds are told for, in seconds.
+const SPOKEN_SECONDS: f64 = 30.0;
+
+/// The number a score holds: its value at the measured quantisation, else the
+/// first it names.
 fn score_of(score: &serde_json::Value) -> Option<f64> {
     let scores = score.as_object()?;
     scores
-        .get("q8_0")
+        .get(MEASURED_QUANTISATION)
         .or_else(|| scores.values().next())
         .and_then(serde_json::Value::as_f64)
 }
@@ -641,9 +657,18 @@ fn speech_of(card: &serde_json::Value) -> crate::contract::SpeechFacts {
         _ => Vec::new(),
     };
     let section = &card["transcribe_cpp"];
+    let seconds_on = |processor: bool| {
+        section[REFERENCE_SPEEDS]
+            .as_object()?
+            .iter()
+            .filter(|(backend, _)| (*backend == "cpu") == processor)
+            .find_map(|(_, factor)| factor.as_f64().filter(|factor| *factor > 0.0))
+            .map(|factor| SPOKEN_SECONDS / factor)
+    };
     let mut facts = crate::contract::SpeechFacts {
         languages: language_codes(words.iter()),
-        streams: section["streaming"].as_bool(),
+        seconds: seconds_on(false),
+        processor_seconds: seconds_on(true),
         translates: section["translate"].as_bool(),
         detects: section["lang_detect"].as_bool(),
         ..Default::default()
@@ -656,19 +681,109 @@ fn speech_of(card: &serde_json::Value) -> crate::contract::SpeechFacts {
             if let Some(error) = score_of(value) {
                 facts.errors.insert(language.to_owned(), error);
             }
-        } else if let Some(machine) = key.strip_prefix("rtf_") {
-            for (backend, factor) in value.as_object().into_iter().flatten() {
-                if let Some(factor) = factor.as_f64() {
-                    facts.speeds.push(crate::contract::SpeechSpeed {
-                        machine: machine.to_owned(),
-                        backend: backend.clone(),
-                        factor,
-                    });
-                }
-            }
         }
     }
     facts
+}
+
+/// The wait that counts for nothing, in seconds, and how much each second past
+/// it weighs against a percent of errors.
+const FREE_WAIT: f64 = 3.0;
+const WAIT_WEIGHT: f64 = 0.5;
+/// The longest wait of a recommended model, a fast one on a processor and an
+/// accurate one, in seconds.
+const BEST_WAIT: f64 = 5.0;
+const FAST_WAIT: f64 = 4.0;
+const ACCURATE_WAIT: f64 = 10.0;
+/// The errors above which a model is no use for a language, in percent.
+const USABLE_ERRORS: f64 = 20.0;
+
+/// Gives each row what the data recommends it for in the languages: the best all
+/// round, the fastest with few errors on a processor, and the one with the fewest
+/// errors, by Handy's method (MIT, `LICENSE-Handy`). A row with no measurement of
+/// each language has no role.
+pub fn recommend(found: &mut [Found], languages: &[String]) {
+    struct Scored {
+        at: usize,
+        error: f64,
+        worst: f64,
+        wait: f64,
+        slow: Option<f64>,
+    }
+    if languages.is_empty() {
+        return;
+    }
+    let scored: Vec<Scored> = found
+        .iter()
+        .enumerate()
+        .filter_map(|(at, row)| {
+            let facts = row.speech.as_ref()?;
+            let errors = languages
+                .iter()
+                .map(|language| facts.errors.get(language).copied())
+                .collect::<Option<Vec<f64>>>()?;
+            Some(Scored {
+                at,
+                error: (errors.iter().map(|one| one.ln()).sum::<f64>() / errors.len() as f64).exp(),
+                worst: errors.iter().copied().fold(f64::MIN, f64::max),
+                wait: facts.seconds?,
+                slow: facts.processor_seconds,
+            })
+        })
+        .collect();
+    let usable: Vec<&Scored> = scored
+        .iter()
+        .filter(|one| one.worst < USABLE_ERRORS)
+        .collect();
+    let pool = if usable.is_empty() {
+        scored.iter().collect()
+    } else {
+        usable
+    };
+    let among = |within: f64| -> Vec<&Scored> {
+        let held: Vec<&Scored> = pool
+            .iter()
+            .copied()
+            .filter(|one| one.wait <= within)
+            .collect();
+        if held.is_empty() {
+            pool.clone()
+        } else {
+            held
+        }
+    };
+    let score = |one: &Scored| one.error + WAIT_WEIGHT * (one.wait - FREE_WAIT).max(0.0);
+    let best = among(BEST_WAIT)
+        .into_iter()
+        .min_by(|a, b| score(a).total_cmp(&score(b)));
+    let fast = pool
+        .iter()
+        .copied()
+        .filter(|one| one.slow.is_some_and(|slow| slow <= FAST_WAIT))
+        .min_by(|a, b| a.error.total_cmp(&b.error))
+        .or(best);
+    let accurate = among(ACCURATE_WAIT)
+        .into_iter()
+        .min_by(|a, b| a.error.total_cmp(&b.error));
+    for (one, role) in [(best, "best"), (fast, "fast"), (accurate, "accurate")] {
+        if let Some(one) = one {
+            found[one.at].picks.push(role.to_owned());
+        }
+    }
+}
+
+/// The file of a repository a press takes: the size its scores measure, where it
+/// has one, and the first whose bytes publish a checksum.
+fn file_to_take(candidates: &[Candidate]) -> Option<String> {
+    let usable = || candidates.iter().filter(|candidate| candidate.verifiable);
+    usable()
+        .find(|candidate| {
+            candidate
+                .quantization
+                .eq_ignore_ascii_case(MEASURED_QUANTISATION)
+        })
+        .or_else(|| usable().next())
+        .map(|candidate| candidate.path.clone())
 }
 
 fn triggers(card: &serde_json::Value) -> Vec<String> {
@@ -2099,9 +2214,11 @@ pub struct Found {
     pub vision: bool,
     pub tools: bool,
     pub reasoning: bool,
-    /// What a speech model's card states about it.
-    #[serde(default)]
     pub speech: Option<crate::contract::SpeechFacts>,
+    /// What the data recommends a speech model for in the languages of a search:
+    /// `best`, `fast` and `accurate`.
+    #[serde(default)]
+    pub picks: Vec<String>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -2340,6 +2457,7 @@ async fn describe(http: &reqwest::Client, reach: Reach, r: SearchRow) -> Found {
     Found {
         identity,
         speech,
+        picks: Vec::new(),
         formats: [
             "gguf",
             "ggml",
@@ -4108,6 +4226,8 @@ pub struct Listing {
     pub repo: String,
     pub model: Found,
     pub files: usize,
+    /// The path of the file a press takes, where one can be taken.
+    pub file_to_take: Option<String>,
     pub candidates: Vec<Candidate>,
     pub companions: Vec<CompanionOption>,
     pub capabilities: crate::contract::CatalogCapabilities,
@@ -4380,6 +4500,7 @@ pub async fn candidates(
     Ok(Listing {
         repo: repo.to_string(),
         files: entries.len(),
+        file_to_take: file_to_take(&candidates),
         candidates,
         companions: entries
             .iter()

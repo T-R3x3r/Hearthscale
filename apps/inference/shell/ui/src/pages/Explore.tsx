@@ -5,11 +5,12 @@ import rehypeSanitize from 'rehype-sanitize';
 import remarkGfm from 'remark-gfm';
 import {
   Chip,
-  LanguagePicker,
+  MultiSelect,
+  SPOKEN_SECONDS,
   errorGrade,
   pickWord,
-  secondsFor,
-  speechPicks,
+  speechWords,
+  useFloatingTips,
   ModelBrowser,
   ModelAvatar,
   ModelDetails,
@@ -30,10 +31,10 @@ import {
   SettingsSection,
   SettingsSelect,
   SettingsCard,
-  SpeechFactsLine,
   Modal,
   languageName,
   orderLanguages,
+  ownLanguages,
   sizeWords,
 } from '@hearthscale/ui';
 import type {
@@ -69,17 +70,10 @@ const SORTS: { value: HubSort; label: string }[] = [
   { value: 'updated', label: 'Recently updated' },
 ];
 
-/** Speech models with what the data recommends for these languages first. */
 function recommendedFirst(rows: HubRepository[], languages: string[]): HubRepository[] {
-  const picks = speechPicks(
-    rows.map((row) => ({ key: row.repo, facts: row.speech })),
-    languages,
-    MAC,
-  );
   const rank = (row: HubRepository) => {
-    const roles = picks.get(row.repo) ?? [];
-    if (roles.includes('best')) return 0;
-    if (roles.length > 0) return 1;
+    if (row.picks.includes('best')) return 0;
+    if (row.picks.length > 0) return 1;
     return languages.some((code) => row.speech?.errors[code] !== undefined) ? 2 : 3;
   };
   return [...rows].sort((a, b) => rank(a) - rank(b));
@@ -119,8 +113,6 @@ function ago(iso: string): string {
   return `${years} year${years === 1 ? '' : 's'} ago`;
 }
 
-const MAC = navigator.platform.startsWith('Mac');
-
 type Sorting = HubSort | 'recommended';
 
 function HubRow({
@@ -133,16 +125,25 @@ function HubRow({
   f: HubRepository;
   selected: boolean;
   onPick: () => void;
-  /** The languages a speech model's facts are told for. */
   languages: string[];
-  /** What the data recommends this model for. */
   word: string | undefined;
 }) {
+  const count = f.speech?.languages.length ?? 0;
   const facts = [
     f.author,
     ...(f.params ? [shortParams(f.params)] : []),
     `${compact(f.downloads)} downloads`,
-  ].join(', ');
+    ...(f.speech ? [speechWords(f.speech, languages)] : []),
+    ...(count > 1 ? [`${count} languages`] : []),
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const measured = useFloatingTips()(
+    'measured',
+    Object.keys(f.speech?.errors ?? {}).length > 0
+      ? 'Errors on a public test set, and speed on a reference computer, as the publisher measured them.'
+      : undefined,
+  );
   return (
     <ModelBrowserRow
       selected={selected}
@@ -151,22 +152,16 @@ function HubRow({
       name={nameOf(f.repo)}
       status={word ? <Chip>{word}</Chip> : <ModelCapabilities capabilities={f} />}
       facts={
-        f.speech ? (
-          <>
-            {facts}
-            <SpeechFactsLine facts={f.speech} languages={languages} />
-          </>
-        ) : (
-          facts
-        )
+        <span {...measured.hover}>
+          {facts}
+          {measured.tip}
+        </span>
       }
     />
   );
 }
 
-/** How well a speech model hears the chosen languages, and how fast. */
 function SpeechAccuracy({ facts, languages }: { facts: SpeechFacts; languages: string[] }) {
-  const wait = secondsFor(facts, false, MAC);
   return (
     <>
       <SettingsSection>Accuracy and speed</SettingsSection>
@@ -185,8 +180,11 @@ function SpeechAccuracy({ facts, languages }: { facts: SpeechFacts; languages: s
             />
           );
         })}
-        {wait !== null && (
-          <InfoRow title="Speed" value={`${wait.toFixed(1)} s for 30 s of speech`} />
+        {facts.seconds !== null && (
+          <InfoRow
+            title="Speed"
+            value={`${facts.seconds.toFixed(1)} s for ${SPOKEN_SECONDS} s of speech`}
+          />
         )}
       </SettingsCard>
     </>
@@ -209,7 +207,6 @@ function HubDetail({
 }: {
   repo: string;
   host: Host;
-  /** The languages to state a speech model's accuracy for. */
   languages: string[];
   f: HubRepository | undefined;
   models: CatalogModel[];
@@ -519,7 +516,6 @@ export function ExplorePage({
 }: {
   /** The task the page opens at. */
   task: HubTask;
-  /** The languages the page opens at, for speech models. */
   languages: string[];
   models: CatalogModel[];
   plans: InstallPlan[];
@@ -544,11 +540,6 @@ export function ExplorePage({
   const [task, setTask] = useState<HubTask | 'speech-packs'>(openedAt);
   const spokenNow = task === 'transcription' ? spoken : [];
   const sorting: Sorting = sort === 'recommended' && spokenNow.length === 0 ? 'trending' : sort;
-  const picks = speechPicks(
-    found.map((row) => ({ key: row.repo, facts: row.speech })),
-    spokenNow,
-    MAC,
-  );
   const [showToken, setShowToken] = useState(false);
   const [savingToken, setSavingToken] = useState(false);
   const [packs, setPacks] = useState<ModelPack[]>([]);
@@ -681,13 +672,14 @@ export function ExplorePage({
                 onPick={setTask}
               />
               {task === 'transcription' && (
-                <LanguagePicker
-                  languages={orderLanguages(
-                    spokenKnown,
-                    navigator.languages.map((one) => one.toLowerCase().split('-')[0]!),
-                  )}
+                <MultiSelect
+                  label="Languages"
+                  options={orderLanguages(spokenKnown, ownLanguages())}
+                  labelOf={languageName}
                   picked={spoken}
                   onPick={setSpoken}
+                  searchWords="Search languages"
+                  countWord="languages"
                   align="left"
                   all="All languages"
                 />
@@ -756,7 +748,7 @@ export function ExplorePage({
                 selected={pick === f.repo}
                 onPick={() => setPick(f.repo)}
                 languages={spokenNow}
-                word={pickWord(picks.get(f.repo) ?? [])}
+                word={pickWord(f.picks)}
               />
             ))}
             {windowHost().remote === null && (

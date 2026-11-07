@@ -1,11 +1,11 @@
 /**
  * An app's speech model among its models: the languages the person speaks, the
  * model in a picker that shows what the data of Hugging Face states of each for
- * those languages and suggests others from a Server's search, a test of the model
- * in use, and on this computer its hardware and its unload time. Nothing here names
- * a model. The search runs when a menu first opens, waits a moment after a change of
- * language, and runs again when a menu opens after it failed; only the suggested
- * repositories are read, for Hugging Face limits how often a computer may ask.
+ * those languages and suggests others from a Server's search, and a test of the
+ * model in use. The search runs when a menu first opens, waits a moment after a
+ * change of language, and runs again when a menu opens after it failed; only the
+ * suggested repositories are read, for Hugging Face limits how often a computer may
+ * ask.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
@@ -14,70 +14,39 @@ import type {
   HubRepository,
   ModelCard,
   ModelServer,
-  ModelSettingsDocument,
-  ModelsAnswer,
-  PairedInstall,
-  SpeechFacts,
 } from '@hearthscale/contract';
 import {
   Button,
   InfoRow,
-  LanguagePicker,
   ModelAvatar,
-  ModelPicker,
-  SettingControls,
+  MultiSelect,
   SettingsNote,
-  SettingsSelect,
   StatusWord,
-  fileToTake,
+  languageName,
   orderLanguages,
+  ownLanguages,
   pickWord,
-  speechPicks,
   speechWords,
-  type ModelPickerKind,
   type ModelSuggestion,
 } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
 import { usePlatformEvent } from '../../events.ts';
 import { dictate } from '../dictation.ts';
-import { pairedServers } from '../pairedAsks.ts';
 import { problemWords } from '../words.ts';
+import { ModelRow, type ModelRowProps } from './ModelRows.tsx';
 
 const KIND = 'transcription';
-const MAC = navigator.platform.startsWith('Mac');
-const UNLOAD: { value: string; label: string }[] = [
-  { value: 'server', label: 'As the Server does' },
-  { value: 'never', label: 'Never' },
-  { value: '0', label: 'At once' },
-  { value: '120', label: 'After 2 minutes' },
-  { value: '300', label: 'After 5 minutes' },
-  { value: '600', label: 'After 10 minutes' },
-  { value: '900', label: 'After 15 minutes' },
-  { value: '3600', label: 'After 1 hour' },
-];
-/** Longer than a computer stays on. */
-const NEVER_SECONDS = 10 * 365 * 24 * 3600;
-/** The most models the menu suggests. */
 const MOST_SUGGESTED = 3;
-const MENU_WIDTH = 440;
 /** How long the search waits after a change of language, for the next pick. */
 const LANGUAGE_WAIT_MS = 500;
 /** What follows a repository's name in the id of a model its Server made of one
  *  file: a dash and the start of the file's digest. */
 const FILE_MARK = /^-[0-9a-f]{12}$/;
 
-/** The languages of this computer, as short codes. */
-const ownLanguages = () => [
-  ...new Set(navigator.languages.map((language) => language.toLowerCase().split('-')[0]!)),
-];
-
-/** The model's id on its Server, from its card. */
-const modelOf = (card: ModelCard) => card.id.slice(card.provider.length + 1);
-
 /** Whether a card holds a file of a repository: its id is the repository's, with
  *  a mark of the file after it where another file of it may be there too. */
 function holds(card: ModelCard, repo: string): boolean {
-  const id = modelOf(card).toLowerCase();
+  const id = card.id.slice(card.provider.length + 1).toLowerCase();
   const name = repo.toLowerCase();
   return (
     id === name ||
@@ -86,9 +55,17 @@ function holds(card: ModelCard, repo: string): boolean {
   );
 }
 
-/** Tests the model in use on the microphone the app's setting of that name holds:
- *  speak, stop, and see what it heard, with no clean up. */
-function Test({ app, onDone }: { app: string; onDone: () => void }) {
+/** Tests the model in use on the microphone the setting `input` holds, or else the
+ *  computer's own: speak, stop, and see what it heard, with no clean up. */
+function Test({
+  app,
+  input,
+  onDone,
+}: {
+  app: string;
+  input: string | undefined;
+  onDone: () => void;
+}) {
   const [words, setWords] = useState('');
   const [phase, setPhase] = useState<'opening' | 'hearing' | 'working' | 'done'>('opening');
   const [problem, setProblem] = useState<string | null>(null);
@@ -123,11 +100,11 @@ function Test({ app, onDone }: { app: string; onDone: () => void }) {
       },
       ended: () => void stop(),
     };
-    void client.apps
-      .settings(app)
-      .then(({ microphone }) =>
-        dictate(app, listener, typeof microphone === 'string' ? microphone : undefined),
-      )
+    void (input ? client.apps.settings(app) : Promise.resolve(null))
+      .then((settings) => {
+        const microphone = input && settings?.[input];
+        return dictate(app, listener, typeof microphone === 'string' ? microphone : undefined);
+      })
       .then(
         (running) => {
           if (gone) {
@@ -150,7 +127,7 @@ function Test({ app, onDone }: { app: string; onDone: () => void }) {
       hearing.current?.cancel();
       hearing.current = null;
     };
-  }, [app, stop]);
+  }, [app, input, stop]);
   return (
     <div className="hs-speech-test" role="status">
       <p>
@@ -161,7 +138,7 @@ function Test({ app, onDone }: { app: string; onDone: () => void }) {
               : phase === 'opening'
                 ? 'Opening the microphone.'
                 : phase === 'working'
-                  ? 'The model is writing.'
+                  ? 'Transcribing.'
                   : 'Speak now.'))}
       </p>
       <span className="hs-speech-test-end">
@@ -182,113 +159,13 @@ function Test({ app, onDone }: { app: string; onDone: () => void }) {
   );
 }
 
-/** Where the model in use runs and how long it stays loaded, on this computer. */
-function ModelHardware({ model }: { model: string }) {
-  const [document, setDocument] = useState<ModelSettingsDocument | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
-  useEffect(() => {
-    void client.models.deviceSettings(model).then(setDocument, () => setDocument(null));
-  }, [model]);
-  if (!document || document.unavailableSettings['audio.hardware']) return null;
-  const change = (audio: { hardware?: string; unloadSeconds?: number }) => {
-    const { hardware: _hardware, unloadSeconds: _unload, ...rest } = document.overrides.audio ?? {};
-    const hardware = 'hardware' in audio ? audio.hardware : document.overrides.audio?.hardware;
-    const unload =
-      'unloadSeconds' in audio ? audio.unloadSeconds : document.overrides.audio?.unloadSeconds;
-    setNotice(null);
-    void client.models
-      .setDeviceSettings(model, {
-        ...document.overrides,
-        audio: {
-          ...rest,
-          ...(hardware !== undefined && { hardware }),
-          ...(unload !== undefined && { unloadSeconds: unload }),
-        },
-      })
-      .then(setDocument, (e: unknown) => setNotice(problemWords(e)));
-  };
-  const seconds = document.overrides.audio?.unloadSeconds;
-  return (
-    <>
-      <InfoRow
-        id="speech-hardware"
-        title="Hardware"
-        help="Automatic uses the graphics card. If that fails, the same recording runs on the processor."
-        value={
-          <SettingsSelect
-            label="Hardware"
-            value={document.overrides.audio?.hardware ?? 'automatic'}
-            options={[
-              { value: 'automatic', label: 'Automatic' },
-              { value: 'cpu', label: 'Processor' },
-              ...document.hardware.map((device) => ({ value: device.id, label: device.name })),
-            ]}
-            onPick={(value) =>
-              change(value === 'automatic' ? { hardware: undefined } : { hardware: value })
-            }
-          />
-        }
-      />
-      <InfoRow
-        id="speech-unload"
-        title="Unload the model"
-        value={
-          <SettingsSelect
-            label="Unload the model"
-            value={
-              seconds === undefined
-                ? 'server'
-                : seconds >= NEVER_SECONDS
-                  ? 'never'
-                  : String(seconds)
-            }
-            options={UNLOAD}
-            onPick={(value) =>
-              change({
-                unloadSeconds:
-                  value === 'server'
-                    ? undefined
-                    : value === 'never'
-                      ? NEVER_SECONDS
-                      : Number(value),
-              })
-            }
-          />
-        }
-      />
-      {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
-    </>
-  );
-}
-
-/** The rows of an app's speech model in its Models card: its languages, its
- *  model with a test, and where that model runs. */
 export function SpeechRows({
   app,
-  models,
-  entry,
-  sub,
-  downloads,
-  asked,
-  waiting,
-  onPick,
-  onDefault,
-  onDownload,
+  row,
   onRead,
 }: {
   app: AppRecord;
-  models: ModelsAnswer;
-  /** The picker's kind, as for any model. */
-  entry: ModelPickerKind;
-  /** Why no model can run, where none can. */
-  sub?: string | undefined;
-  downloads: Record<string, number>;
-  asked: string[];
-  /** The installs of this app that wait for the person on another computer. */
-  waiting: PairedInstall[];
-  onPick: (card: string) => void;
-  onDefault?: (() => void) | undefined;
-  onDownload: (card: string) => void;
+  row: ModelRowProps;
   onRead: () => void;
 }) {
   const own = useMemo(ownLanguages, []);
@@ -320,6 +197,11 @@ export function SpeechRows({
   const servers = known.filter((one) => one.status === 'ready');
   const server = servers.find((one) => one.here) ?? servers[0];
   const serverId = server?.id ?? null;
+  const cards = row.entry.cards;
+  const holders = servers
+    .filter((one) => one.id !== serverId && cards.some((card) => card.provider === one.id))
+    .map((one) => one.id)
+    .join('\n');
 
   const readServers = useCallback(() => {
     if (wanted) void client.models.servers().then(setKnown, () => {});
@@ -335,66 +217,43 @@ export function SpeechRows({
     const timer = setTimeout(() => {
       searched.current = search;
       setNotice(null);
-      void client.models
-        .discover(serverId, { task: KIND, sort: 'downloads', language: languageKey })
-        .then(
-          (rows) => {
-            if (searched.current !== search) return;
-            setFound(rows);
-            setSpoken((known) => [
-              ...new Set([...known, ...rows.flatMap((row) => row.speech?.languages ?? [])]),
-            ]);
-          },
-          (e: unknown) => {
-            if (searched.current !== search) return;
-            searched.current = null;
-            setNotice(problemWords(e));
-          },
-        );
+      const asked = { task: KIND, sort: 'downloads', language: languageKey } as const;
+      // A search teaches a Server the facts of its own models, so each one that
+      // holds a card hears it too.
+      for (const holder of holders ? holders.split('\n') : []) {
+        void client.models.discover(holder, asked).catch(() => {});
+      }
+      void client.models.discover(serverId, asked).then(
+        (rows) => {
+          if (searched.current !== search) return;
+          setFound(rows);
+          setSpoken((known) => [
+            ...new Set([...known, ...rows.flatMap((one) => one.speech?.languages ?? [])]),
+          ]);
+        },
+        (e: unknown) => {
+          if (searched.current !== search) return;
+          searched.current = null;
+          setNotice(problemWords(e));
+        },
+      );
     }, wait);
     return () => clearTimeout(timer);
-  }, [opens, serverId, languageKey, wanted]);
+  }, [opens, serverId, holders, languageKey, wanted]);
 
-  const cards = entry.cards;
-  /** Another repository's file of the same weights holds the scores a model's own
-   *  card may lack. Its speed is its runtime's, so only the errors are taken. */
-  const factsOf = (card: ModelCard): SpeechFacts | null => {
-    const hub = found?.find((row) => holds(card, row.repo));
-    const stated = card.speech
-      ? { ...card.speech, errors: hub?.speech?.errors ?? card.speech.errors }
-      : (hub?.speech ?? null);
-    const repo = hub?.repo ?? card.identity?.repository;
-    if (!stated || Object.keys(stated.errors).length > 0 || !repo) return stated;
-    const twin = found?.find(
-      (row) =>
-        row.baseModel?.toLowerCase() === repo.toLowerCase() &&
-        Object.keys(row.speech?.errors ?? {}).length > 0,
-    );
-    return twin ? { ...stated, errors: twin.speech!.errors } : stated;
-  };
   const hears = (card: ModelCard) => {
-    const known = factsOf(card)?.languages ?? [];
+    const known = card.speech?.languages ?? [];
     return known.length === 0 || languages.every((code) => known.includes(code));
   };
-  const strangers = (found ?? []).filter((row) => !cards.some((card) => holds(card, row.repo)));
-  const picks = speechPicks(
-    [
-      ...cards.map((card) => ({ key: card.id, facts: factsOf(card) })),
-      ...strangers.map((row) => ({ key: row.repo, facts: row.speech })),
-    ],
-    languages,
-    MAC,
-  );
-  const wordOf = (key: string) => pickWord(picks.get(key) ?? []);
-  const rank = (key: string) => {
-    const word = wordOf(key);
-    return word === 'Recommended' ? 0 : word ? 1 : 2;
-  };
-  const picked = strangers.filter((row) => wordOf(row.repo));
+  const strangers = (found ?? []).filter((one) => !cards.some((card) => holds(card, one.repo)));
+  const wordOf = (one: HubRepository | undefined) => pickWord(one?.picks ?? []);
+  const wordOfCard = (card: ModelCard) => wordOf(found?.find((one) => holds(card, one.repo)));
+  const rank = (word: string | undefined) => (word === 'Recommended' ? 0 : word ? 1 : 2);
+  const picked = strangers.filter(wordOf);
   const suggested = [...(picked.length > 0 ? picked : strangers)]
-    .sort((a, b) => rank(a.repo) - rank(b.repo))
+    .sort((a, b) => rank(wordOf(a)) - rank(wordOf(b)))
     .slice(0, MOST_SUGGESTED);
-  const suggestedKey = suggested.map((row) => row.repo).join('\n');
+  const suggestedKey = suggested.map((one) => one.repo).join('\n');
 
   useEffect(() => {
     if (!serverId) return;
@@ -408,28 +267,28 @@ export function SpeechRows({
     }
   }, [serverId, suggestedKey, opens]);
 
-  const take = (row: HubRepository, file: string, place: string) => {
+  const take = (repo: string, file: string, place: string) => {
     setNotice(null);
     void client.apps
-      .installModel(app.id, { server: place, kind: KIND, repo: row.repo, file })
+      .installModel(app.id, { server: place, kind: KIND, repo, file })
       .then(onRead)
       .catch((e: unknown) => setNotice(problemWords(e)));
   };
-  const suggestions: ModelSuggestion[] = suggested.flatMap((row) => {
-    const listing = listings[row.repo];
-    const file = listing && fileToTake(listing.candidates);
+  const suggestions: ModelSuggestion[] = suggested.flatMap((one) => {
+    const listing = listings[one.repo];
+    const file = listing?.candidates.find((candidate) => candidate.path === listing.fileToTake);
     if (!file) return [];
     return [
       {
-        key: row.repo,
+        key: one.repo,
         name: file.name,
         mark: (
-          <ModelAvatar identity={row.identity} {...(serverId && { server: serverId })} size={20} />
+          <ModelAvatar identity={one.identity} {...(serverId && { server: serverId })} size={20} />
         ),
-        word: wordOf(row.repo),
-        sub: speechWords(row.speech, languages, MAC),
+        word: wordOf(one),
+        sub: speechWords(one.speech, languages),
         places: servers.map(({ id, name, here }) => ({ id, name, here })),
-        onTake: (place: string) => take(row, file.path, place),
+        onTake: (place: string) => take(one.repo, file.path, place),
       },
     ];
   });
@@ -441,77 +300,59 @@ export function SpeechRows({
       .catch((e: unknown) => setNotice(problemWords(e)));
   };
   const load = useCallback(() => setOpens((count) => count + 1), []);
-  const current = entry.current.card;
-  const paired = pairedServers(models.providers);
-  const shown: ModelPickerKind = {
-    ...entry,
-    cards: cards.filter(hears).sort((a, b) => rank(a.id) - rank(b.id)),
-    describe: (card) => speechWords(factsOf(card), languages, MAC),
-    word: (card) => wordOf(card.id),
-    search: true,
-    suggestions,
-    menuWidth: MENU_WIDTH,
-    onOpen: load,
-  };
+  const current = row.entry.current.card;
   return (
     <>
       <InfoRow
         id="model-languages"
         title="Languages"
         value={
-          <LanguagePicker
-            languages={orderLanguages(
+          <MultiSelect
+            label="Languages"
+            options={orderLanguages(
               [...new Set([...spoken, ...cards.flatMap((card) => card.speech?.languages ?? [])])],
               own,
             )}
+            labelOf={languageName}
             picked={languages}
             onPick={setLanguages}
+            searchWords="Search languages"
+            countWord="languages"
             onOpen={load}
             align="right"
           />
         }
       />
-      <InfoRow
-        id={`model-${KIND}`}
+      <ModelRow
+        {...row}
+        entry={{
+          ...row.entry,
+          cards: cards.filter(hears).sort((a, b) => rank(wordOfCard(a)) - rank(wordOfCard(b))),
+          describe: (card) => speechWords(card.speech ?? null, languages),
+          word: wordOfCard,
+          suggestions,
+          onOpen: load,
+        }}
         title="Speech model"
-        {...(sub && { sub })}
-        value={
-          <SettingControls>
-            {current?.state === 'ready' && <Button onClick={() => setTesting(true)}>Test</Button>}
-            <ModelPicker
-              kinds={[shown]}
-              providers={models.providers}
-              downloads={downloads}
-              asked={asked}
-              onPick={(_kind, picked) => {
-                setTesting(false);
-                onPick(picked);
-              }}
-              {...(onDefault && { onDefault })}
-              onDownload={onDownload}
-              onExplore={(task) => window.hearthscale.showServer({ explore: task, languages })}
-            />
-          </SettingControls>
+        action={
+          current?.state === 'ready' && <Button onClick={() => setTesting(true)}>Test</Button>
         }
+        onPick={(picked) => {
+          setTesting(false);
+          row.onPick(picked);
+        }}
+        onExplore={(task) => window.hearthscale.showServer({ explore: task, languages })}
       />
       {testing && (
         <div className="hs-setrow">
-          <Test app={app.id} onDone={() => setTesting(false)} />
+          <Test
+            app={app.id}
+            input={app.manifest.models?.[KIND]?.input}
+            onDone={() => setTesting(false)}
+          />
         </div>
       )}
-      {waiting.map((plan) => (
-        <SettingsNote key={plan.card}>
-          Waiting for {paired.get(plan.server) ?? plan.server} to approve {plan.label}.
-        </SettingsNote>
-      ))}
       {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
     </>
   );
-}
-
-/** The hardware rows of the app's speech model, where it runs on this computer. */
-export function SpeechHardware({ card }: { card: ModelCard | null }) {
-  if (card?.location !== 'local') return null;
-  const model = modelOf(card);
-  return <ModelHardware key={model} model={model} />;
 }

@@ -175,9 +175,7 @@ pub struct Catalog {
     /// its first run downloads them.
     pub recommended: Vec<Recommendation>,
     pub models: Vec<ModelRecord>,
-    /// The file that tells voice from silence in a stream.
-    #[serde(default)]
-    pub voice_detector: Option<crate::silence::Detector>,
+    pub voice_detector: crate::silence::Detector,
 }
 
 pub fn catalog() -> Result<Catalog> {
@@ -794,9 +792,6 @@ fn with_speech(record: &mut ModelRecord) {
             let languages = crate::huggingface::language_codes(info.languages.iter());
             if !languages.is_empty() {
                 facts.languages = languages;
-            }
-            if info.stt || info.architecture == "asr" {
-                facts.streams = Some(info.streams);
             }
             facts.detects = info.detects.or(facts.detects);
             facts.translates = info.translates.or(facts.translates);

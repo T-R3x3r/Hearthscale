@@ -23,8 +23,6 @@ const notOpened = (e: unknown) =>
 
 let speaker: AudioContext | null = null;
 
-/** What opens the microphone of this name, or the computer's own where none is
- *  named. */
 async function inputNamed(name: string | undefined): Promise<MediaTrackConstraints> {
   if (!name) return {};
   const devices = await navigator.mediaDevices.enumerateDevices();

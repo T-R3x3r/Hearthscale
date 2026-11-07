@@ -109,7 +109,8 @@ letters, digits and dashes.
 Each requires a `required` boolean and gets a settings row. Required models
 appear on the enable card and listing. `tasks`, one or more Hugging Face
 task words, such as `text-to-image`, names what the kind's model must do:
-only a model whose card states every one of them suits the app. See
+only a model whose card states every one of them suits the app. `input` names
+the setting that holds the microphone a transcription model hears. See
 [Run models](/docs/developers/apps/models#declare-the-kinds-the-app-runs).
 
 ## Tools the backend implements (`tools`) {#tools}

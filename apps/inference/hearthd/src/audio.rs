@@ -315,7 +315,6 @@ fn unwritable(word: &str) -> bool {
     word.trim().is_empty() || word.chars().any(char::is_control)
 }
 
-/// Refuses a term or an alias that is blank or holds a control character.
 pub fn check_aliases(aliases: &BTreeMap<String, Vec<String>>) -> Result<()> {
     for (term, others) in aliases {
         for word in others.iter().chain(std::iter::once(term)) {
@@ -358,19 +357,10 @@ pub fn check_words(state: &SharedState, model: &ModelRecord, words: &[String]) -
     Ok(())
 }
 
-/// A transcription job's input, as the adapter's schema states it.
-#[derive(Deserialize)]
+/// What a transcription asks of a model beside its sound: a job's input without
+/// its `audio`, as the adapter's schema states it.
+#[derive(Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct TranscriptionJob {
-    audio: Asset,
-    language: Option<String>,
-    translate: Option<bool>,
-    words: Option<Vec<String>>,
-    aliases: Option<BTreeMap<String, Vec<String>>>,
-}
-
-/// What a transcription asks of a model beside its sound.
-#[derive(Clone, Default)]
 pub struct Asked {
     pub language: Option<String>,
     pub translate: Option<bool>,
@@ -386,21 +376,10 @@ pub fn transcription_queue<'a>(
     priority: Priority,
 ) -> BoxFuture<'a, Result<String>> {
     Box::pin(async move {
-        let job: TranscriptionJob = typed(input)?;
-        submit_transcription(
-            state,
-            requester,
-            model,
-            priority,
-            job.audio,
-            Asked {
-                language: job.language,
-                translate: job.translate,
-                words: job.words,
-                aliases: job.aliases,
-            },
-        )
-        .await
+        let mut fields: Map<String, Value> = typed(input)?;
+        let audio = typed(fields.remove("audio").unwrap_or_default())?;
+        let asked = typed(Value::Object(fields))?;
+        submit_transcription(state, requester, model, priority, audio, asked).await
     })
 }
 

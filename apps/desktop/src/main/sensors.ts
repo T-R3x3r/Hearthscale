@@ -81,7 +81,6 @@ const FOCUS_TAKES = `(() => {
     ? 'line'
     : null;
 })()`;
-/** Reads the text around the cursor of the focused field in a window here. */
 const FOCUS_AROUND = `(() => {
   const most = 1024;
   const focus = document.activeElement;

@@ -22,7 +22,7 @@ interface KeyRecorderProps {
   /** With it, a pointer press this reads as a combination records too. */
   readPointer?: (e: MouseEvent) => string | null;
   /** The keys down together as one shortcut, with how the person reads them;
-   *  null where they make none. Without it, only one key stands alone. */
+   *  null where they make none. */
   together?: (keys: string[]) => { keys: string; shown: string } | null;
   onRecord: (combo: string) => void;
   /** Called when the recorder starts to record. */
@@ -92,9 +92,7 @@ export function KeyRecorder({
     const made = (keys: (string | null)[]) => {
       const named = keys.filter((key) => key !== null);
       if (named.length !== keys.length || named.length === 0) return null;
-      return (
-        joining.current?.(named) ?? (named.length === 1 ? { keys: named[0]!, shown: '' } : null)
-      );
+      return joining.current?.(named) ?? null;
     };
     const onKey = (e: KeyboardEvent) => {
       e.preventDefault();

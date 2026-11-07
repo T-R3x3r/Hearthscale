@@ -201,8 +201,9 @@ apps/
   helper/      The client's native helper `hearthscale-helper` — its own
                Cargo workspace. The client starts it and talks to it over
                stdio, one JSON object per line, for the system hooks of the
-               apps' triggers: held hotkeys, programs, devices in use and
-               devices connected.
+               apps' triggers (held hotkeys, programs, devices in use and
+               devices connected) and for the keys, the pastes and the text
+               around the cursor of the apps' actions.
   api/         Express — the cloud service: sign-in and the account, the
                device directory and link approval, the Marketplace's
                registry, scan, verified builds and catalogue, the enterprise

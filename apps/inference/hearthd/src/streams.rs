@@ -17,7 +17,7 @@
 //! sound, which keeps the first word of a person who speaks as the microphone
 //! opens. A stream nobody feeds or reads for a minute is dropped.
 
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::convert::Infallible;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -161,11 +161,8 @@ struct Stream {
     /// jobs are that requester's.
     requester: String,
     model: String,
-    language: Option<String>,
     pauses: bool,
-    translate: bool,
-    words: Option<Vec<String>>,
-    aliases: Option<BTreeMap<String, Vec<String>>>,
+    asked: crate::audio::Asked,
     hearing: Hearing,
     /// Leaves out the sound that holds no voice, where the stream asks.
     gate: Option<tokio::sync::Mutex<crate::silence::Gate>>,
@@ -264,12 +261,7 @@ async fn transcribe(state: &SharedState, stream: &Stream, samples: &[i16]) -> Re
         &stream.model,
         Priority::Interactive,
         &wav_of(samples),
-        crate::audio::Asked {
-            language: stream.language.clone(),
-            translate: Some(stream.translate),
-            words: stream.words.clone(),
-            aliases: stream.aliases.clone(),
-        },
+        stream.asked.clone(),
     )
     .await?;
     let bytes = crate::render::output(state, id).await?;
@@ -390,7 +382,6 @@ fn pause(state: &SharedState, stream: &Arc<Stream>) {
     }
 }
 
-/// Gives a stream what its gate let through.
 fn pass(state: &SharedState, stream: &Arc<Stream>, pieces: Vec<crate::silence::Piece>) {
     for piece in pieces {
         match (piece, &stream.hearing) {
@@ -419,9 +410,7 @@ struct Heard {
     kept_bytes: usize,
     /// More sound than a stream keeps has gone by.
     lost_some: bool,
-    /// No more sound comes.
     ending: bool,
-    /// The engine runs on a graphics device.
     on_device: bool,
 }
 
@@ -478,13 +467,13 @@ async fn bridge(
     state: SharedState,
     model: ModelRecord,
     update: serde_json::Value,
-    spelled: Spelled,
+    asked: crate::audio::Asked,
     mut sound: mpsc::UnboundedReceiver<Sound>,
     told: Arc<Told>,
 ) {
     let mut heard = Heard::default();
     let mut result = live(
-        &state, &model, &update, &spelled, &mut sound, &told, &mut heard,
+        &state, &model, &update, &asked, &mut sound, &told, &mut heard,
     )
     .await;
     if let Err(e) = &result {
@@ -495,7 +484,7 @@ async fn bridge(
         {
             tracing::warn!("{} failed while it heard a stream: {e:#}", model.id);
             result = live(
-                &state, &model, &update, &spelled, &mut sound, &told, &mut heard,
+                &state, &model, &update, &asked, &mut sound, &told, &mut heard,
             )
             .await;
         }
@@ -507,12 +496,6 @@ async fn bridge(
         });
     }
     told.push(TranscriptionStreamEvent::Done);
-}
-
-/// The words a live stream's text is spelled by.
-struct Spelled {
-    words: Option<Vec<String>>,
-    aliases: Option<BTreeMap<String, Vec<String>>>,
 }
 
 /// The open segment's words and those that may still change, as a reader takes
@@ -530,7 +513,7 @@ async fn live(
     state: &SharedState,
     model: &ModelRecord,
     update: &serde_json::Value,
-    spelled: &Spelled,
+    asked: &crate::audio::Asked,
     sound: &mut mpsc::UnboundedReceiver<Sound>,
     told: &Told,
     heard: &mut Heard,
@@ -542,11 +525,7 @@ async fn live(
     let took_hints = engine
         .hints
         .unwrap_or_else(|| crate::audio::takes_hints(model));
-    let spelling = Spelling::new(
-        spelled.words.as_deref(),
-        spelled.aliases.as_ref(),
-        !took_hints,
-    );
+    let spelling = Spelling::new(asked.words.as_deref(), asked.aliases.as_ref(), !took_hints);
     let (socket, _) = tokio_tungstenite::connect_async(engine.realtime())
         .await
         .map_err(|e| lost(format!("the speech engine's socket did not open: {e}")))?;
@@ -720,6 +699,12 @@ async fn open(
         .filter(|language| language != "auto");
     let translate =
         request.translate.or(saved.translate).unwrap_or(false) && crate::audio::translates(&model);
+    let asked = crate::audio::Asked {
+        language,
+        translate: Some(translate),
+        words: request.words,
+        aliases: request.aliases,
+    };
     let told = Arc::new(Told::default());
     let hearing = if live {
         let (sound, heard) = mpsc::unbounded_channel();
@@ -727,18 +712,15 @@ async fn open(
             state.clone(),
             model.clone(),
             session(
-                language.as_deref(),
+                asked.language.as_deref(),
                 request.pauses,
                 translate,
-                request
+                asked
                     .words
                     .as_deref()
                     .filter(|_| crate::audio::takes_hints(&model)),
             ),
-            Spelled {
-                words: request.words.clone(),
-                aliases: request.aliases.clone(),
-            },
+            asked.clone(),
             heard,
             told.clone(),
         ));
@@ -761,11 +743,8 @@ async fn open(
         Arc::new(Stream {
             requester: crate::server::principal_of(&peer).0.to_owned(),
             model: model.id,
-            language,
             pauses: request.pauses,
-            translate,
-            words: request.words,
-            aliases: request.aliases,
+            asked,
             hearing,
             gate,
             told,

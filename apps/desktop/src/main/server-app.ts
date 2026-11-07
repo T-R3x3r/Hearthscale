@@ -86,9 +86,7 @@ export type ServerTarget =
 function languagesOf(target: object): string[] {
   const named = 'languages' in target ? target.languages : undefined;
   return Array.isArray(named)
-    ? named.filter(
-        (code): code is string => typeof code === 'string' && /^[a-zA-Z0-9-]+$/.test(code),
-      )
+    ? named.filter((code): code is string => typeof code === 'string' && /^[a-z]{2,3}$/.test(code))
     : [];
 }
 

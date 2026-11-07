@@ -492,7 +492,6 @@ fn send_neutral() {
     });
 }
 
-/// A modifier of one side.
 fn sided(word: &str) -> Option<VIRTUAL_KEY> {
     match word {
         "leftcontrol" => Some(VK_LCONTROL),
@@ -511,7 +510,6 @@ fn is_button(key: VIRTUAL_KEY) -> bool {
     [VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2].contains(&key)
 }
 
-/// A modifier of either side as the system names it.
 fn modifier(word: &str) -> Option<HOT_KEY_MODIFIERS> {
     match word {
         "control" | "ctrl" | "commandorcontrol" | "cmdorctrl" => Some(MOD_CONTROL),

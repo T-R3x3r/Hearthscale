@@ -87,7 +87,6 @@ pub struct Capabilities {
     /// The model's Hugging Face task words.
     pub tasks: Vec<String>,
     /// What a speech model's card and file state about it.
-    #[serde(default)]
     pub speech: Option<SpeechFacts>,
 }
 

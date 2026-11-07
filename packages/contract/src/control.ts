@@ -125,13 +125,9 @@ export interface ModelIdentity {
   repository: string | null;
 }
 
-/** One speed a speech model's publisher measured: how many times faster than
- *  real time it ran on that machine and backend. */
-export interface SpeechSpeed {
-  machine: string;
-  backend: string;
-  factor: number;
-}
+/** What the data recommends a speech model for: the best all round, the fastest
+ *  with few errors on a processor, or the one with the fewest errors. */
+export type SpeechPick = 'best' | 'fast' | 'accurate';
 
 /** What a transcription model's card and file state about it. A list is empty,
  *  and a field null, where neither says. */
@@ -141,9 +137,11 @@ export interface SpeechFacts {
   /** The percent of words, or of characters in a language written without
    *  spaces, its publisher measured wrong on a public test set, by language. */
   errors: Record<string, number>;
-  speeds: SpeechSpeed[];
-  /** It writes words while it hears sound. */
-  streams: boolean | null;
+  /** How long 30 s of speech took on a graphics device, as its publisher measured
+   *  it on the reference computer most like its Server. */
+  seconds: number | null;
+  /** The same on the processor. */
+  processorSeconds: number | null;
   /** It writes English from another language. */
   translates: boolean | null;
   /** It tells the language by itself. */
@@ -570,6 +568,8 @@ export interface HubRepository {
   reasoning: boolean;
   /** What a speech model's card states about it. */
   speech: SpeechFacts | null;
+  /** What the data recommends a speech model for in the languages of the search. */
+  picks: SpeechPick[];
 }
 
 /** A file that can fill a companion role: where it is, how big it is, and
@@ -653,6 +653,8 @@ export interface HubListing {
   repo: string;
   model: HubRepository;
   files: number;
+  /** The path of the file a press takes, where one can be taken. */
+  fileToTake: string | null;
   candidates: HubCandidate[];
   companions: CompanionOption[];
   capabilities: { vision: boolean; tools: boolean; reasoning: boolean; tasks: string[] };

@@ -28,8 +28,7 @@ import {
   ChatIcon,
   CheckGlyph,
   InfoRow,
-  fileToTake,
-  speechPicks,
+  ownLanguages,
   LockClosedGlyph,
   Mark,
   MarketGlyph,
@@ -223,18 +222,16 @@ async function readHub(file: HubFile): Promise<HubRead> {
 async function bestFile(kind: ModelKind): Promise<HubFile | null> {
   const task = discoverTask(kind);
   if (!task) return null;
-  const language = navigator.language.split('-')[0]!.toLowerCase();
   const server = await localServer();
-  const rows = await client.models.discover(server, { task, sort: 'downloads', language });
-  const picks = speechPicks(
-    rows.map((row) => ({ key: row.repo, facts: row.speech })),
-    [language],
-    navigator.platform.startsWith('Mac'),
-  );
-  const repo = [...picks].find(([, roles]) => roles.includes('best'))?.[0] ?? rows[0]?.repo;
+  const rows = await client.models.discover(server, {
+    task,
+    sort: 'downloads',
+    language: ownLanguages()[0]!,
+  });
+  const repo = (rows.find((row) => row.picks.includes('best')) ?? rows[0])?.repo;
   if (!repo) return null;
-  const file = fileToTake((await client.models.repository(server, repo)).candidates);
-  return file ? { kind, repo, file: file.path } : null;
+  const file = (await client.models.repository(server, repo)).fileToTake;
+  return file ? { kind, repo, file } : null;
 }
 
 /** The row of a Hugging Face file before its press, as a library row
@@ -340,7 +337,6 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
    *  for every card when the introduction opens. */
   const [hubReads, setHubReads] = useState<Record<number, HubRead>>({});
   const hubAsked = useRef(new Set<number>());
-  /** The file each card that asks for the best model found, by card. */
   const [bests, setBests] = useState<Record<number, HubFile | null>>({});
   useEffect(() => {
     intro?.cards.forEach((card, at) => {

@@ -59,7 +59,6 @@ fn read() -> windows::core::Result<Value> {
     }
 }
 
-/// Answers the text around the cursor, or null.
 pub fn around(id: u64) {
     std::thread::spawn(move || {
         let (told, heard) = mpsc::channel();

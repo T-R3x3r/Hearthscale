@@ -117,17 +117,13 @@ test('the search by language lists speech models with the facts of their cards',
   const one = measured[0]!;
   assert.ok(one.speech!.languages.includes('de'), JSON.stringify(one.speech));
   assert.equal(typeof one.speech!.errors.de, 'number', JSON.stringify(one.speech));
-  assert.ok(one.speech!.speeds.length > 0, JSON.stringify(one.speech));
-  assert.equal(typeof one.speech!.streams, 'boolean', JSON.stringify(one.speech));
+  assert.equal(typeof one.speech!.seconds, 'number', JSON.stringify(one.speech));
   const refused = await server.raw('GET', '/local/discover?task=transcription&language=German!');
   assert.equal(refused.status, 400, refused.text);
 });
 
 test('a model on the library states what its own file says', async () => {
   const job = await server.row(cache.models['transcribe-job']);
-  const live = await server.row(cache.models['transcribe-live']);
-  assert.deepEqual(job.capabilities.speech?.streams, false, JSON.stringify(job.capabilities));
-  assert.deepEqual(live.capabilities.speech?.streams, true, JSON.stringify(live.capabilities));
   assert.ok(job.capabilities.speech!.languages.includes('en'), JSON.stringify(job.capabilities));
 });
 

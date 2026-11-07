@@ -638,17 +638,6 @@ pub struct HubSearch {
     pub language: Option<String>,
 }
 
-/// One speed a speech model's publisher measured: the inference contract's
-/// `SpeechSpeed`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "camelCase")]
-#[schemars(inline)]
-pub struct SpeechSpeed {
-    pub machine: String,
-    pub backend: String,
-    pub factor: f64,
-}
-
 /// What a transcription model's card and file state about it: the inference
 /// contract's `SpeechFacts`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -657,8 +646,8 @@ pub struct SpeechSpeed {
 pub struct SpeechFacts {
     pub languages: Vec<String>,
     pub errors: IndexMap<String, f64>,
-    pub speeds: Vec<SpeechSpeed>,
-    pub streams: Option<bool>,
+    pub seconds: Option<f64>,
+    pub processor_seconds: Option<f64>,
     pub translates: Option<bool>,
     pub detects: Option<bool>,
 }
@@ -687,6 +676,8 @@ pub struct HubRepository {
     pub tools: bool,
     pub reasoning: bool,
     pub speech: Option<SpeechFacts>,
+    #[serde(default)]
+    pub picks: Vec<String>,
 }
 
 /// A file that can fill a companion role: the inference contract's
@@ -803,6 +794,8 @@ pub struct HubListing {
     pub repo: String,
     pub model: HubRepository,
     pub files: u64,
+    #[serde(rename = "fileToTake")]
+    pub file_to_take: Option<String>,
     pub candidates: Vec<HubCandidate>,
     pub companions: Vec<CompanionOption>,
     pub capabilities: HubCapabilities,

@@ -949,17 +949,11 @@ impl AppState {
                 unavailable_settings.insert(field.to_owned(), why.to_owned());
             }
         }
-        if !(model.role == "transcription"
-            && matches!(
-                model.engine.as_str(),
-                "nemo-speech" | crate::transcribe_host::ENGINE
-            ))
-        {
+        let resident = crate::resident::serves(&self.engines.lock().unwrap(), &model);
+        if !resident {
             for field in ["audio.hardware", "audio.unloadSeconds"] {
-                unavailable_settings.insert(
-                    field.to_owned(),
-                    "Hardware and unload time are settings of a resident speech model".to_owned(),
-                );
+                unavailable_settings
+                    .insert(field.to_owned(), model_settings::RESIDENT_ONLY.to_owned());
             }
         }
         if model.engine == "nemo-speech" {
@@ -968,10 +962,7 @@ impl AppState {
                 model_settings::NO_TRANSLATION.to_owned(),
             );
         }
-        if matches!(
-            model.engine.as_str(),
-            "nemo-speech" | crate::transcribe_host::ENGINE
-        ) {
+        if resident {
             unavailable_settings.insert(
                 "audio.threads".to_owned(),
                 model_settings::OWN_THREADS.to_owned(),
@@ -1025,6 +1016,7 @@ impl AppState {
                 &self.models(),
                 &engines.selected_options(&model.engine),
                 &engines.selected_values(&model.engine),
+                crate::resident::serves(&engines, &model),
             )?;
         }
         let mut stored = self.model_settings.write().unwrap();
@@ -1105,38 +1097,44 @@ impl AppState {
         surface.models.insert(model.to_string(), now);
     }
 
-    /// Keeps a resident model past the keep-alive and the resident count,
-    /// or lets it go again. The pin is residency state: it ends when the
-    /// model leaves memory, however it leaves.
     /// Keeps what a search read of the speech models on the library, whose own
     /// files say nothing of what was measured: a model's card has it, and what a
-    /// file states goes on standing over its card.
+    /// file states goes on standing over its card. Another repository's file of
+    /// the same weights holds the scores a model's own card may lack; its speed
+    /// is its runtime's, so only the errors are taken.
     pub fn learn_speech(&self, found: &[crate::huggingface::Found]) {
         let mut learned = Vec::new();
         for record in self.models.write().unwrap().iter_mut() {
             if record.role != "transcription" {
                 continue;
             }
-            let card = found
-                .iter()
-                .find(|row| row.repo.eq_ignore_ascii_case(&record.source.repo))
-                .and_then(|row| row.speech.as_ref());
-            let Some(card) = card else {
-                continue;
-            };
+            let repo = record.source.repo.as_str();
             let held = record.capabilities.speech.clone().unwrap_or_default();
-            let next = crate::contract::SpeechFacts {
-                languages: if held.languages.is_empty() {
-                    card.languages.clone()
-                } else {
-                    held.languages.clone()
-                },
-                errors: card.errors.clone(),
-                speeds: card.speeds.clone(),
-                streams: held.streams.or(card.streams),
-                translates: held.translates.or(card.translates),
-                detects: held.detects.or(card.detects),
-            };
+            let mut next = held.clone();
+            if let Some(card) = found
+                .iter()
+                .find(|row| row.repo.eq_ignore_ascii_case(repo))
+                .and_then(|row| row.speech.as_ref())
+            {
+                if next.languages.is_empty() {
+                    next.languages.clone_from(&card.languages);
+                }
+                next.errors.clone_from(&card.errors);
+                next.seconds = card.seconds;
+                next.processor_seconds = card.processor_seconds;
+                next.translates = held.translates.or(card.translates);
+                next.detects = held.detects.or(card.detects);
+            }
+            if next.errors.is_empty() {
+                let twin = found.iter().find_map(|row| {
+                    let errors = &row.speech.as_ref()?.errors;
+                    (row.base_model.as_deref()?.eq_ignore_ascii_case(repo) && !errors.is_empty())
+                        .then_some(errors)
+                });
+                if let Some(errors) = twin {
+                    next.errors.clone_from(errors);
+                }
+            }
             if next != held {
                 record.capabilities.speech = Some(next);
                 learned.push(record.clone());
@@ -1153,6 +1151,9 @@ impl AppState {
         self.events.control(ControlEvent::CatalogChanged);
     }
 
+    /// Keeps a resident model past the keep-alive and the resident count,
+    /// or lets it go again. The pin is residency state: it ends when the
+    /// model leaves memory, however it leaves.
     pub fn set_pinned(&self, id: &str, pinned: bool) -> Result<()> {
         let Some(model) = self.model(id) else {
             return Err(fail("model_unknown", format!("no model named {id}")));
@@ -3811,8 +3812,9 @@ impl AppState {
             .iter()
             .filter(|m| m.engine == kind && library::present(m))
         {
+            let resident = crate::resident::serves(&self.engines.lock().unwrap(), model);
             self.resolved_settings(model)
-                .validate_for(model, &library, &supported, &values)?;
+                .validate_for(model, &library, &supported, &values, resident)?;
         }
         Ok(())
     }

@@ -12,8 +12,8 @@
  */
 import { readFileSync, readlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { clipboard } from 'electron';
 import type * as Koffi from 'koffi';
-import { pasteThroughClipboard } from '../clipboard-paste.ts';
 import {
   AROUND_UNBUILT,
   unreachableDesktop,
@@ -381,6 +381,33 @@ export function onWayland(): boolean {
 
 /** The desktop of an X11 session; on Wayland, or with no display to open,
  *  each part says why it is not there. */
+const PASTE_SETTLE_MS = 250;
+
+async function pasteThroughClipboard(
+  text: string,
+  press: (combination: Combination) => Promise<void>,
+): Promise<void> {
+  const held = {
+    text: clipboard.readText(),
+    html: clipboard.readHTML(),
+    rtf: clipboard.readRTF(),
+    image: clipboard.readImage(),
+  };
+  clipboard.writeText(text);
+  try {
+    await press({ modifiers: ['ctrl'], key: 'v' });
+    await new Promise((done) => setTimeout(done, PASTE_SETTLE_MS));
+  } finally {
+    clipboard.clear();
+    clipboard.write({
+      ...(held.text && { text: held.text }),
+      ...(held.html && { html: held.html }),
+      ...(held.rtf && { rtf: held.rtf }),
+      ...(!held.image.isEmpty() && { image: held.image }),
+    });
+  }
+}
+
 export function x11Desktop(): Desktop {
   const wayland = onWayland();
   const x = wayland ? null : openXlib();

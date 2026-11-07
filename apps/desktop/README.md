@@ -46,7 +46,8 @@ src/
                         (view-windows.ts), when both stay out of sight
                         (cover.ts), the apps' triggers (triggers.ts)
                         and the native helper that holds the system's
-                        hooks for them (helper.ts, `apps/helper`), the
+                        hooks for them and sends the keys of the apps'
+                        actions (helper.ts, `apps/helper`), the
                         windows of the Servers on other computers this
                         computer manages (server-windows.ts: their own
                         session, whose `hs-server://` requests go to the

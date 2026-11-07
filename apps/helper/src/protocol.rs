@@ -201,7 +201,6 @@ impl DeviceFilter {
     }
 }
 
-/// Ends the helper.
 pub fn end() -> ! {
     crate::system::finish();
     process::exit(0)

@@ -221,13 +221,12 @@ function Setting({
         {...help}
         {...(schema.placeholder && { placeholder: schema.placeholder })}
         entries={value as string[]}
-        removeWord="Remove"
         onChange={(entries) => void onSet(entries)}
       />
     );
   }
   if (schema.type === 'string' && schema.multiline) {
-    return <LongField name={name} schema={schema} value={String(value)} onSet={onSet} />;
+    return <Field name={name} schema={schema} value={value} onSet={onSet} />;
   }
   const control =
     schema.type === 'string' && schema.optionsFrom ? (
@@ -246,7 +245,7 @@ function Setting({
         onPick={(option) => void onSet(option)}
       />
     ) : (
-      <Field schema={schema} value={value} onSet={onSet} />
+      <Field name={name} schema={schema} value={value} onSet={onSet} />
     );
   return (
     <InfoRow
@@ -267,46 +266,15 @@ function Setting({
   );
 }
 
-/** A field of several lines that saves what it holds when it loses the focus. */
-function LongField({
+/** A field that saves what it holds when it loses the focus; a field of one line
+ *  also on Enter, and Escape puts the saved value back. */
+function Field({
   name,
   schema,
   value,
   onSet,
 }: {
   name: string;
-  schema: Extract<Schema, { type: 'string' }>;
-  value: string;
-  onSet: (value: SettingValue) => Promise<boolean>;
-}) {
-  const [draft, setDraft] = useState(value);
-  useEffect(() => setDraft(value), [value]);
-  return (
-    <SettingsTextArea
-      data-row={name}
-      label={schema.title}
-      value={draft}
-      {...(schema.placeholder && { placeholder: schema.placeholder })}
-      {...(schema.maxLength !== undefined && { maxLength: schema.maxLength })}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => {
-        if (draft !== value) {
-          void onSet(draft).then((taken) => {
-            if (!taken) setDraft(value);
-          });
-        }
-      }}
-    />
-  );
-}
-
-/** A field that saves what it holds when it loses the focus or takes
- *  Enter; Escape puts the saved value back. */
-function Field({
-  schema,
-  value,
-  onSet,
-}: {
   schema: Exclude<Schema, { type: 'boolean' | 'array' }>;
   value: SettingValue;
   onSet: (value: SettingValue) => Promise<boolean>;
@@ -326,6 +294,19 @@ function Field({
       if (!taken) setDraft(saved);
     });
   };
+  if (schema.type === 'string' && schema.multiline) {
+    return (
+      <SettingsTextArea
+        data-row={name}
+        label={schema.title}
+        value={draft}
+        {...(schema.placeholder && { placeholder: schema.placeholder })}
+        {...(schema.maxLength !== undefined && { maxLength: schema.maxLength })}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+      />
+    );
+  }
   const range =
     schema.type === 'number' || schema.type === 'integer'
       ? {

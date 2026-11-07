@@ -63,7 +63,6 @@ export {
   DotsGlyph,
   PlusGlyph,
   PencilGlyph,
-  MicrophoneGlyph,
   TrashGlyph,
   ChevronRightGlyph,
   ChevronDownGlyph,
@@ -213,7 +212,8 @@ export { WorldMap, type WorldMapProps } from './WorldMap.js';
 export { StatusWord, type StatusTone, type StatusWordProps } from './StatusWord.js';
 export { Chip, type ChipProps, type ChipTone } from './Chip.js';
 export { AppIcon, type AppIconProps } from './AppIcon.js';
-export { LanguagePicker } from './LanguagePicker.js';
+export { MultiSelect, type MultiSelectProps } from './MultiSelect.js';
+export { ModelHardwareRows } from './ModelHardwareRows.js';
 export {
   ModelPicker,
   type ModelPickerKind,
@@ -345,14 +345,12 @@ export { UsageData, type UsageSender } from './UsageData.js';
 export { useEscape } from './escape.js';
 export { useNarrow } from './narrow.js';
 export {
-  SpeechFactsLine,
+  SPOKEN_SECONDS,
   errorGrade,
-  fileToTake,
   languageName,
   orderLanguages,
-  secondsFor,
+  ownLanguages,
   pickWord,
-  speechPicks,
   speechWords,
 } from './SpeechModels.js';
 export { usePlaceHistory } from './placeHistory.js';

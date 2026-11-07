@@ -88,7 +88,6 @@ function audioEngine(): Promise<AudioContext> {
   return engine;
 }
 
-/** Readies the audio engine ahead of the first capture. */
 export function readyCapture(): void {
   void audioEngine().catch(() => {});
 }

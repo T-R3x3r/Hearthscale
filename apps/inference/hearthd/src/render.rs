@@ -330,7 +330,6 @@ impl Job {
         }
     }
 
-    /// Sends the job to the lane of a resident engine.
     pub fn on_engine(mut self) -> Self {
         self.lane = Lane::Engine;
         self
@@ -465,7 +464,6 @@ pub struct Renders {
     pub gate: Mutex<(Gate, Option<String>)>,
     /// Woken when a job for a lane arrives, by lane.
     wake: [tokio::sync::Notify; 3],
-    /// Woken when a job ends.
     ended: tokio::sync::Notify,
     stopping: AtomicBool,
     /// Workers still running.

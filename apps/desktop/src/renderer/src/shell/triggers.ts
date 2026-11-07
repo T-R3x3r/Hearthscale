@@ -9,7 +9,7 @@
  * words, for the page's key recorder.
  */
 import { useEffect, useState } from 'react';
-import type { PlatformEvent, TriggerState } from '@hearthscale/contract';
+import { PERSON_KEYS_PATTERN, type PlatformEvent, type TriggerState } from '@hearthscale/contract';
 import { client } from '../platform.ts';
 import type { PlatformState } from './platform.ts';
 
@@ -94,24 +94,15 @@ function acceleratorKey(code: string): string | null {
   return NAMED_KEYS[code] ?? null;
 }
 
-/** The keys a hotkey may be alone, by the code of the key pressed: those
- *  of the platform's rule, which do not type text. */
-const KEYS_ALONE: Record<string, string> = {
-  ControlLeft: 'LeftControl',
-  ControlRight: 'RightControl',
-  ShiftLeft: 'LeftShift',
-  ShiftRight: 'RightShift',
-  AltLeft: 'LeftAlt',
-  AltRight: 'RightAlt',
-  MetaLeft: 'LeftSuper',
-  MetaRight: 'RightSuper',
-  CapsLock: 'CapsLock',
-  NumLock: 'NumLock',
-  ScrollLock: 'ScrollLock',
-  Pause: 'Pause',
-  ContextMenu: 'Menu',
-  Insert: 'Insert',
-};
+/** The code of a key pressed in the words of the platform's rule, where it may be
+ *  a hotkey alone. */
+function keyAlone(code: string): string | null {
+  const word = code
+    .replace(/^(Control|Shift|Alt)(Left|Right)$/, '$2$1')
+    .replace(/^Meta(Left|Right)$/, '$1Super')
+    .replace(/^ContextMenu$/, 'Menu');
+  return PERSON_KEYS_PATTERN.test(word) ? word : null;
+}
 
 /** The keys of a hotkey as the person reads them: each of two words apart. */
 export function keysShown(keys: string): string {
@@ -142,7 +133,6 @@ export function keysTogether(keys: string[]): { keys: string; shown: string } | 
  *  and right ones, which every click needs. */
 const MOUSE_BUTTONS: Record<number, string> = { 1: 'Mouse3', 3: 'Mouse4', 4: 'Mouse5' };
 
-/** A press of a mouse button as the keys of a hotkey, with the modifiers held. */
 export function mouseButtonOf(e: MouseEvent): string | null {
   const button = MOUSE_BUTTONS[e.button];
   if (!button) return null;
@@ -173,10 +163,9 @@ export function acceleratorOf(e: KeyboardEvent): {
     e.metaKey && (MAC ? 'Command' : 'Super'),
   ].filter((word) => word !== false);
   const key = acceleratorKey(e.code);
-  const alone = /^F([1-9]|1[0-9]|2[0-4])$/.test(e.code) ? e.code : KEYS_ALONE[e.code];
   return {
     combo: key && modifiers.length > 0 ? [...modifiers, key].join('+') : null,
     held: modifiers.join('+'),
-    alone: alone ?? null,
+    alone: keyAlone(e.code),
   };
 }

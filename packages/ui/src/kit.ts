@@ -48,6 +48,7 @@ export {
   type MenuAnchor,
 } from './ShellMenu.js';
 export { Modal, type ModalProps } from './Modal.js';
+export { MultiSelect, type MultiSelectProps } from './MultiSelect.js';
 export { ShellConfirm, type ShellConfirmProps } from './ShellConfirm.js';
 export { OverlayScroll, type OverlayScrollProps } from './OverlayScroll.js';
 export { Kbd } from './Kbd.js';

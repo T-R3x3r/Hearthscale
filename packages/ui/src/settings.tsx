@@ -7,6 +7,7 @@ import {
   createContext,
   useContext,
   useLayoutEffect,
+  useEffect,
   useState,
   type MouseEvent,
   type ReactNode,
@@ -446,7 +447,6 @@ export function ListSettingRow({
   placeholder,
   entries,
   onChange,
-  removeWord,
 }: {
   id?: string;
   title: string;
@@ -454,17 +454,22 @@ export function ListSettingRow({
   placeholder?: string;
   entries: string[];
   onChange: (entries: string[]) => void;
-  /** The words of the press that takes an entry away. */
-  removeWord: string;
 }) {
   const [draft, setDraft] = useState('');
+  // What was last asked for, so an entry added before the answer keeps the others.
+  const [held, setHeld] = useState(entries);
+  useEffect(() => setHeld(entries), [entries]);
+  const change = (next: string[]) => {
+    setHeld(next);
+    onChange(next);
+  };
   const add = () => {
     const added = draft
       .split(/[\n;]/)
       .map((entry) => entry.trim())
-      .filter((entry) => entry !== '' && !entries.includes(entry));
+      .filter((entry) => entry !== '' && !held.includes(entry));
     setDraft('');
-    if (added.length > 0) onChange([...entries, ...added]);
+    if (added.length > 0) change([...held, ...added]);
   };
   return (
     <div className="hs-setrow hs-list-setting" data-row={id}>
@@ -485,14 +490,14 @@ export function ListSettingRow({
           }}
         />
       </span>
-      {entries.length > 0 && (
+      {held.length > 0 && (
         <span className="hs-list-setting-chips">
-          {entries.map((entry) => (
+          {held.map((entry) => (
             <Chip
               key={entry}
-              title={`${removeWord} ${entry}`}
+              title={`Remove ${entry}`}
               icon={<CloseGlyph size={10} />}
-              onClick={() => onChange(entries.filter((other) => other !== entry))}
+              onClick={() => change(held.filter((other) => other !== entry))}
             >
               {entry}
             </Chip>

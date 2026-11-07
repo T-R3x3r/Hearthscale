@@ -1185,6 +1185,10 @@ const TASK_WORD: &str = "^(?!required$)[a-z][a-z0-9-]*$";
 #[serde(deny_unknown_fields)]
 pub struct ModelNeed {
     pub required: bool,
+    /// The setting that holds the device this kind of model hears, which its
+    /// test on the app's page opens.
+    #[schemars(length(min = 1))]
+    pub input: Option<String>,
     /// The Hugging Face tasks the kind's card states, every one of them.
     #[schemars(length(min = 1), inner(regex(pattern = TASK_WORD)))]
     pub tasks: Option<Vec<String>>,
@@ -1241,17 +1245,30 @@ pub struct AskDeclaration {
     pub title: String,
 }
 
-/// A combination of keys as Electron's accelerators write it, with at
-/// least one modifier: `CommandOrControl+Shift+Space`. The manifest check
-/// refuses the combinations other programs need.
-pub const ACCELERATOR: &str = r"^(Escape|((Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Return|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Backspace|Delete|Insert|Plus))$";
+/// One key alone, modifiers of one side together, or a mouse button: keys only the
+/// helper's hooks hold.
+macro_rules! hook_keys {
+    () => {
+        r"(Left|Right)(Control|Shift|Alt|Super)(\+(Left|Right)(Control|Shift|Alt|Super))*|CapsLock|NumLock|ScrollLock|Pause|Menu|Insert|F([1-9]|1[0-9]|2[0-4])|((Control|Alt|Shift|Super|Command)\+)*Mouse[345]"
+    };
+}
+
+/// The keys a manifest may name: a combination as Electron's accelerators write
+/// it, with at least one modifier, such as `CommandOrControl+Shift+Space`; or,
+/// for a hotkey with `armed: false` only, Escape or keys of `PERSON_KEYS`. The
+/// manifest check refuses the combinations other programs need.
+pub const ACCELERATOR: &str = concat!(
+    r"^(Escape|",
+    hook_keys!(),
+    r"|((Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Return|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Backspace|Delete|Insert|Plus))$"
+);
 pub const ACCELERATOR_WORDS: &str = "must be keys such as Ctrl+Shift+Space";
 
-/// Keys a person may set for a hotkey and a manifest may not: modifiers of one
-/// side alone or together, a lock key, a spare key, or a mouse button with or
-/// without modifiers. A key that types text alone is not among them, nor the left
-/// and right buttons, which every click needs.
-pub const PERSON_KEYS: &str = r"^((Left|Right)(Control|Shift|Alt|Super)(\+(Left|Right)(Control|Shift|Alt|Super))*|CapsLock|NumLock|ScrollLock|Pause|Menu|Insert|F([1-9]|1[0-9]|2[0-4])|((Control|Alt|Shift|Super|Command)\+)*Mouse[345])$";
+/// Keys a person may set for a hotkey beside a combination: modifiers of one side
+/// alone or together, a lock key, a spare key, or a mouse button with or without
+/// modifiers. A key that types text alone is not among them, nor the left and right
+/// buttons, which every click needs.
+pub const PERSON_KEYS: &str = concat!("^(", hook_keys!(), ")$");
 
 /// The file name of a program, with no folder: `zoom.exe`. It holds no
 /// comma or colon, which separate the values of a consent fact.
@@ -1291,7 +1308,7 @@ pub enum TriggerDeclaration {
     /// it starts with, which the person may change; without them the
     /// hotkey has none until the person sets some. A `hold` hotkey fires
     /// when the keys go down and again when they come up. With `armed: false`
-    /// it holds its keys only while the backend arms it, which may name Escape
+    /// it holds its keys only while the backend arms it, which may name one key
     /// alone: the keys reach the program in front at every other moment.
     Hotkey {
         #[schemars(regex(pattern = APP_ID))]

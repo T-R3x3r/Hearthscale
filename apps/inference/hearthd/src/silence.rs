@@ -44,7 +44,6 @@ const fn frames_of(ms: usize) -> usize {
     (ms * RATE / 1000).div_ceil(FRAME)
 }
 
-/// The catalogue's voice detector.
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Detector {
@@ -59,7 +58,6 @@ struct Running {
     last_used: Instant,
 }
 
-/// The detector's child, while it runs.
 #[derive(Default)]
 pub struct Silence {
     running: Mutex<Option<Running>>,
@@ -67,7 +65,6 @@ pub struct Silence {
     preparing: AtomicBool,
 }
 
-/// The detector's file, fetched where it is not here yet.
 async fn file_of(state: &SharedState, detector: &Detector) -> Result<PathBuf> {
     let dest = crate::paths::data_dir()
         .join("speech-helpers")
@@ -103,9 +100,7 @@ async fn prepared(state: &SharedState) -> Result<Helper> {
         .lock()
         .unwrap()
         .selected_binary(crate::transcribe_host::ENGINE)?;
-    let detector = crate::library::catalog()?
-        .voice_detector
-        .context("the catalogue names no voice detector")?;
+    let detector = crate::library::catalog()?.voice_detector;
     let file = file_of(state, &detector).await?;
     crate::resident::start_helper(&state.loopback, &binary, &file).await
 }
@@ -140,7 +135,6 @@ impl Silence {
         None
     }
 
-    /// Stops a detector no stream has used for a while.
     pub fn sweep(&self) {
         let idle = self
             .running()
@@ -149,7 +143,6 @@ impl Silence {
     }
 }
 
-/// What a gate lets through.
 pub enum Piece {
     Sound(Vec<u8>),
     /// A pause was left out here.
@@ -298,7 +291,6 @@ impl Gate {
         Ok(answer.json::<Scores>().await?.probs)
     }
 
-    /// Hears a part of the stream's sound.
     pub async fn hear(&mut self, pcm: Vec<u8>) -> Vec<Piece> {
         if self.open {
             return vec![Piece::Sound(pcm)];
@@ -317,7 +309,6 @@ impl Gate {
         }
     }
 
-    /// The last of the stream's sound.
     pub async fn end(&mut self) -> Vec<Piece> {
         if self.open {
             return Vec::new();

@@ -455,8 +455,8 @@ A file's preview in a view: `hs-document-view` holds Markdown, a CSV, a
 diagram or a chart drawn from the file's text, a CSV as a Markdown table;
 `hs-file-partial` says that only the head of a long file shows.
 
-The test of a speech model and its scores use `hs-speech-*`. The menu of languages
-uses `hs-language-menu`, `hs-language-list` and `hs-menu-search`, and a word beside
+The test of a speech model uses `hs-speech-*`. The menu of a multi-select uses
+`hs-multi-select-menu`, `hs-multi-select-list` and `hs-menu-search`, and a word beside
 a model's name in its picker `hs-picker-row-word`. A list setting uses
 `hs-list-setting*`. Model browsing uses `hs-model-browser*`, `hs-model-header*`, `hs-model-tile`,
 `hs-model-stat`, `hs-model-stats`, `hs-model-capabilities`, `hs-model-capability`

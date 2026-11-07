@@ -102,21 +102,21 @@ esbuild bundles the view without type-checking it. Install TypeScript and the Re
 }
 ```
 
-| Kind           | Components                                                                                 |
-| -------------- | ------------------------------------------------------------------------------------------ |
-| Actions        | `Button`, `IconButton`                                                                     |
-| Surfaces       | `Card`, `SettingsCard`, `SettingsSection`, `EmptyState`, `Notice`                          |
-| Scrolling      | `OverlayScroll`, `VirtualList`                                                             |
-| Rows           | `ListRow`, `InfoRow`, `LinkRow`, `FactRow`, `ToggleRow`                                    |
-| Fields         | `TextField`, `TextInput`, `Toggle`, `SegmentedControl`, `SettingsSearch`, `SettingsSelect` |
-| Pickers        | `DatePicker`, `DateGrid`, `TimePicker`, `SwatchPicker`, `Slider`                           |
-| Tabs           | `SettingsTabs`                                                                             |
-| Status         | `Chip`, `StatusWord`, `Meter`, `Kbd`, `PersonMark`                                         |
-| Text           | `PageTitle`, `Label`, `Mono`                                                               |
-| Menus and tips | `MenuSurface`, `MItem`, `MSub`, `MDivider`, `MSection`, `anchorFrom`, `useFloatingTips`    |
-| Overlays       | `Modal`, `Popover`, `Toast`, `Lightbox`, `ShellConfirm`                                    |
-| Pictures       | `PictureCompare`                                                                           |
-| Icons          | `Icon`                                                                                     |
+| Kind           | Components                                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------------------ |
+| Actions        | `Button`, `IconButton`                                                                                 |
+| Surfaces       | `Card`, `SettingsCard`, `SettingsSection`, `EmptyState`, `Notice`                                      |
+| Scrolling      | `OverlayScroll`, `VirtualList`                                                                         |
+| Rows           | `ListRow`, `InfoRow`, `LinkRow`, `FactRow`, `ToggleRow`                                                |
+| Fields         | `TextField`, `TextInput`, `Toggle`, `SegmentedControl`, `SettingsSearch`, `SettingsSelect`             |
+| Pickers        | `DatePicker`, `DateGrid`, `TimePicker`, `SwatchPicker`, `Slider`                                       |
+| Tabs           | `SettingsTabs`                                                                                         |
+| Status         | `Chip`, `StatusWord`, `Meter`, `Kbd`, `PersonMark`                                                     |
+| Text           | `PageTitle`, `Label`, `Mono`                                                                           |
+| Menus and tips | `MenuSurface`, `MItem`, `MSub`, `MDivider`, `MSection`, `MultiSelect`, `anchorFrom`, `useFloatingTips` |
+| Overlays       | `Modal`, `Popover`, `Toast`, `Lightbox`, `ShellConfirm`                                                |
+| Pictures       | `PictureCompare`                                                                                       |
+| Icons          | `Icon`                                                                                                 |
 
 Each component uses the same `hs-*` classes as its Hearthscale counterpart, so the same theme rules apply. `<Icon name="mail-line" size={16} />` draws the same icon as the class. Its `name` is typed: your editor completes every icon name, `side-wide` and `side-narrow` included, and refuses one that does not exist.
 

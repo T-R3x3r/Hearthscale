@@ -8,14 +8,16 @@ use std::collections::HashSet;
 use std::fs;
 use std::io::ErrorKind;
 use std::path::Path;
+use std::sync::LazyLock;
 
 use contract::app::{
     AgentDefinition, BluetoothFilter, DeviceFilter, HidFilter, Lifetime, MANIFEST_API, Manifest,
-    McpServerDeclaration, OnboardingDownload, Placement, SerialFilter, SettingDeclaration,
-    SettingsItem, StringSetting, SurfaceDeclaration, SystemEvent, ToolVisibility,
-    TriggerDeclaration, UsbFilter, Uses, ViewPermission,
+    McpServerDeclaration, OnboardingDownload, PERSON_KEYS, Placement, SerialFilter,
+    SettingDeclaration, SettingsItem, StringSetting, SurfaceDeclaration, SystemEvent,
+    ToolVisibility, TriggerDeclaration, UsbFilter, Uses, ViewPermission,
 };
 use contract::models::DiscoverTask;
+use fancy_regex::Regex;
 use serde_json::{Map, Value};
 use url::Url;
 
@@ -429,6 +431,9 @@ const TAKEN_KEYS: [(&str, &str); 5] = [
     ("alt+primary", "delete"),
 ];
 
+pub(crate) static PERSON_KEYS_RE: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(PERSON_KEYS).expect("the pattern of a person's keys compiles"));
+
 /// The problems of the triggers: a name declared twice, a hotkey that
 /// takes keys other programs need, a value one trigger's list names
 /// twice, and a system trigger whose `idleSeconds` and its `idle` and
@@ -445,10 +450,10 @@ fn trigger_checks(m: &Manifest) -> Vec<String> {
                 armed,
                 ..
             } => {
-                if keys == "Escape" {
+                if keys == "Escape" || PERSON_KEYS_RE.is_match(keys).unwrap_or(false) {
                     if *armed != Some(false) {
                         problems.push(format!(
-                            "{place} names Escape alone, which only a hotkey with \"armed\": false holds"
+                            "{place} names {keys} alone, which only a hotkey with \"armed\": false holds"
                         ));
                     }
                 } else if let Some(why) = hotkey_problem(keys) {
@@ -724,10 +729,23 @@ fn surface_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
 }
 
 fn settings_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
-    let Some(settings) = &m.settings else {
-        return Vec::new();
-    };
     let mut problems = Vec::new();
+    for (kind, need) in m.models.iter().flatten() {
+        let Some(input) = &need.input else { continue };
+        let named = m
+            .settings
+            .as_ref()
+            .is_some_and(|settings| settings.schema.properties.contains_key(input));
+        if !named {
+            problems.push(format!(
+                "the {} model names the input \"{input}\", which is not a setting",
+                kind.as_str()
+            ));
+        }
+    }
+    let Some(settings) = &m.settings else {
+        return problems;
+    };
     let schema = match serde_json::to_value(&settings.schema) {
         Ok(Value::Object(schema)) => schema,
         _ => Map::new(),

@@ -1,0 +1,110 @@
+/**
+ * The rows of an app's Models card: one kind's model in its picker, and where a
+ * model on this computer runs. Its picker holds the downloads and the asks of a
+ * paired Server, for every kind.
+ */
+import { useEffect, useState, type ReactNode } from 'react';
+import type {
+  DiscoverTask,
+  ModelCard,
+  ModelSettingsDocument,
+  ProviderSummary,
+} from '@hearthscale/contract';
+import {
+  InfoRow,
+  ModelHardwareRows,
+  ModelPicker,
+  SettingControls,
+  SettingsNote,
+  modelKindWords,
+  type ModelPickerKind,
+} from '@hearthscale/ui';
+import { client } from '../../platform.ts';
+import { problemWords } from '../words.ts';
+
+export interface ModelRowProps {
+  entry: ModelPickerKind;
+  /** Why no model can run, where none can. */
+  reason: string | undefined;
+  providers: ProviderSummary[];
+  downloads: Record<string, number>;
+  asked: string[];
+  onPick: (card: string) => void;
+  onDefault: (() => void) | undefined;
+  onDownload: (card: string) => void;
+}
+
+export function ModelRow({
+  entry,
+  reason,
+  providers,
+  downloads,
+  asked,
+  onPick,
+  onDefault,
+  onDownload,
+  title = modelKindWords(entry.kind),
+  action,
+  onExplore = (task) => window.hearthscale.showServer({ explore: task }),
+}: ModelRowProps & {
+  title?: string;
+  action?: ReactNode;
+  onExplore?: (task: DiscoverTask) => void;
+}) {
+  return (
+    <InfoRow
+      id={`model-${entry.kind}`}
+      title={title}
+      {...(reason && { help: reason })}
+      value={
+        <SettingControls>
+          {action}
+          <ModelPicker
+            kinds={[entry]}
+            providers={providers}
+            downloads={downloads}
+            asked={asked}
+            onPick={(_kind, picked) => onPick(picked)}
+            {...(onDefault && { onDefault })}
+            onDownload={onDownload}
+            onExplore={onExplore}
+          />
+        </SettingControls>
+      }
+    />
+  );
+}
+
+/** Where a model on this computer runs and how long it stays loaded, where its
+ *  Server lets a person choose. */
+export function ModelHardware({ card }: { card: ModelCard }) {
+  const model = card.id.slice(card.provider.length + 1);
+  const [document, setDocument] = useState<ModelSettingsDocument | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    void client.models.deviceSettings(model).then(setDocument, () => setDocument(null));
+  }, [model]);
+  if (!document || document.unavailableSettings['audio.hardware']) return null;
+  const change = (field: 'hardware' | 'unloadSeconds', value: string | number | undefined) => {
+    const { [field]: _old, ...rest } = document.overrides.audio ?? {};
+    setNotice(null);
+    void client.models
+      .setDeviceSettings(model, {
+        ...document.overrides,
+        audio: { ...rest, ...(value !== undefined && { [field]: value }) },
+      })
+      .then(setDocument, (e: unknown) => setNotice(problemWords(e)));
+  };
+  return (
+    <>
+      <ModelHardwareRows
+        hardware={document.overrides.audio?.hardware}
+        unloadSeconds={document.overrides.audio?.unloadSeconds}
+        devices={document.hardware}
+        onHardware={(value) => change('hardware', value)}
+        onUnload={(value) => change('unloadSeconds', value)}
+      />
+      {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
+    </>
+  );
+}

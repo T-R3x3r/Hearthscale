@@ -37,7 +37,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
 use contract::app::{
-    ACCELERATOR, ACCELERATOR_WORDS, AppRecord, AppState, HotkeyKeys, HotkeyState, PERSON_KEYS,
+    ACCELERATOR, ACCELERATOR_WORDS, AppRecord, AppState, HotkeyKeys, HotkeyState,
     TriggerDeclaration, TriggerState,
 };
 use contract::events::PlatformEvent;
@@ -52,7 +52,7 @@ use toolkit::ids::random_hex;
 
 use crate::backends::Backends;
 use crate::catalogue::Catalogue;
-use crate::manifest::hotkey_problem;
+use crate::manifest::{PERSON_KEYS_RE, hotkey_problem};
 
 pub use folders::WatchPlace;
 
@@ -64,9 +64,6 @@ const FIRE_BYTES: usize = 4 * 1024;
 
 static ACCELERATOR_RE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(ACCELERATOR).expect("the accelerator pattern compiles"));
-
-static PERSON_KEYS_RE: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(PERSON_KEYS).expect("the pattern of a person's keys compiles"));
 
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 struct Kept {

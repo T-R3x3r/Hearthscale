@@ -64,8 +64,6 @@ pub fn routes(models: Shared) -> Router {
     Router::new()
         .route("/", get(list))
         .route("/device", get(device))
-        .route("/device/cancel", post(device_cancel))
-        .route("/device/{owner}/{model}", delete(device_remove))
         .route(
             "/device/{owner}/{model}/settings",
             get(device_settings).put(device_settings_put),
@@ -269,38 +267,6 @@ async fn device(State(models): State<Shared>, method: Method, uri: Uri) -> Respo
     from_server(&models, &method, &uri, Call::get("/control/models")).await
 }
 
-/// Stops a download on this device's Server.
-async fn device_cancel(
-    State(models): State<Shared>,
-    method: Method,
-    uri: Uri,
-    body: Bytes,
-) -> Response {
-    let body = body_of(&body);
-    let Some(model) = named(&body, "model") else {
-        return refused(ErrorCode::Invalid, "model is required");
-    };
-    let sent = json!({ "id": model });
-    from_server(
-        &models,
-        &method,
-        &uri,
-        Call::post("/local/models/cancel", Some(&sent)),
-    )
-    .await
-}
-
-/// Deletes a model from this device's Server.
-async fn device_remove(
-    State(models): State<Shared>,
-    method: Method,
-    uri: Uri,
-    Path((owner, model)): Path<(String, String)>,
-) -> Response {
-    let path = format!("/local/models/{owner}/{model}");
-    from_server(&models, &method, &uri, Call::delete(&path)).await
-}
-
 /// One model's settings on this device's Server.
 async fn device_settings(
     State(models): State<Shared>,
@@ -405,8 +371,7 @@ async fn set_app_languages(
         return refused(ErrorCode::Invalid, "languages is a list of language codes");
     };
     let code = |word: &String| {
-        (2..=12).contains(&word.len())
-            && word.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        (2..=3).contains(&word.len()) && word.bytes().all(|b| b.is_ascii_lowercase())
     };
     if languages.len() > 40 || !languages.iter().all(code) {
         return refused(ErrorCode::Invalid, "languages is a list of language codes");

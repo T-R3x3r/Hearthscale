@@ -621,13 +621,13 @@
   padding: var(--space) var(--space) calc(var(--space) * 1.5);
 }
 
-.hs-language-menu {
+.hs-multi-select-menu {
   display: flex;
   flex-direction: column;
   height: min(calc(var(--space) * 95), 60vh);
 }
 
-.hs-language-list {
+.hs-multi-select-list {
   flex: 1;
   min-height: 0;
   overflow: hidden auto;
@@ -9198,17 +9198,6 @@ a.hs-docs-card:hover {
   opacity: 0.45;
   cursor: default;
 }
-.hs-speech-facts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: calc(var(--space) * 0.5) calc(var(--space) * 2);
-  font-size: var(--fs-cap);
-  color: var(--dim);
-}
-.hs-speech-facts strong {
-  color: var(--text);
-  font-weight: var(--fw-med);
-}
 .hs-speech-test {
   flex: 1;
   display: flex;
@@ -9226,7 +9215,7 @@ a.hs-docs-card:hover {
   margin: 0;
   color: var(--text);
   font-size: var(--fs-body);
-  line-height: 1.5;
+  line-height: var(--lh-body);
   user-select: text;
 }
 .hs-speech-test-end {

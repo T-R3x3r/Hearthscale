@@ -23,6 +23,8 @@ completions and the kind of each job you run, such as `embedding`, `image`,
 or any kind a runtime adds. The shared index searches with the app's
 `embedding` and `rerank` models; see [Search text](/docs/developers/apps/search).
 `required: true` adds a model requirement to the enable card and listing.
+`input` names the [setting](/docs/developers/apps/settings#options-from) that holds
+the microphone a transcription model hears, which **Test** on your app's page opens.
 
 Each model the user can run has a **model card**: its entry in
 [`ctx.models.list`](#list), named by its card id, `<provider>/<model>`. Other
@@ -253,14 +255,14 @@ which a view shows as it is. Each card has these fields:
 
 ### Speech facts {#speech-facts}
 
-| Field        | Value                                                                                            |
-| ------------ | ------------------------------------------------------------------------------------------------ |
-| `languages`  | The languages it hears, by their short codes.                                                    |
-| `errors`     | The percent of words wrong on a public test set, by language, where its publisher measured them. |
-| `speeds`     | `{ machine, backend, factor }`: how many times faster than real time its publisher measured it.  |
-| `streams`    | It writes words while it hears sound, or `null` where neither its card nor its file says.        |
-| `translates` | It writes English from another language, or `null`.                                              |
-| `detects`    | It tells the language by itself, or `null`.                                                      |
+| Field              | Value                                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `languages`        | The languages it hears, by their short codes.                                                                                              |
+| `errors`           | The percent of words wrong on a public test set, by language, where its publisher measured them.                                           |
+| `seconds`          | How long 30 s of speech took on a graphics device, as its publisher measured it on the reference computer most like its Server, or `null`. |
+| `processorSeconds` | The same on the processor, or `null`.                                                                                                      |
+| `translates`       | It writes English from another language, or `null`.                                                                                        |
+| `detects`          | It tells the language by itself, or `null`.                                                                                                |
 
 ## Choose a Server {#servers}
 
@@ -297,7 +299,7 @@ catalogue lists. `discover(server, { task, search?, sort?, language? })`
 searches Hugging Face through that Server, as the Explore page of the Server
 window does. It answers at most 30 repositories of the task, 60 for
 `transcription`, each with its publisher, tasks, formats, downloads, likes, and
-whether it is gated, and [`speech`](#speech-facts) for a speech model. `search` is
+whether it is gated, [`speech`](#speech-facts) for a speech model, and `picks`, what the data recommends it for in `language`: `best`, `fast` or `accurate`. `search` is
 the text to look for; leave it out for the whole list. `sort` is `trending`,
 `downloads`, `likes` or `updated`; without it, trending repositories come first.
 `language` is the short codes a model must hear, with commas between them, such
@@ -322,9 +324,10 @@ list. Read them with `list({ kind: 'upscale', state: 'absent' })`, and
 install one by its card id.
 
 `repository(server, repo)` lists one repository, `<owner>/<name>`, as the
-Server reads it: `{ repo, model, files, candidates, capabilities }`.
+Server reads it: `{ repo, model, files, fileToTake, candidates, capabilities }`.
 `model` describes the repository as `discover` does, and `files` counts
-every file it publishes. Each candidate is a file the Server can install
+every file it publishes. `fileToTake` is the path of the file to offer, the size a
+model's scores measure where it has one, or `null`. Each candidate is a file the Server can install
 that your app can send requests to or name in a job's input. The list leaves
 out draft weights and the picture describer the Server keeps for itself:
 

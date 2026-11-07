@@ -77,7 +77,6 @@ pub mod input {
         answered(id, Err(super::no_keys()));
     }
 
-    /// No typing runs, so none stops.
     pub fn type_stop() {}
 
     pub fn press(id: u64, _modifiers: Vec<String>, _key: String, _front: i64) {

@@ -18,7 +18,6 @@ export const TIMER_MOST_MS = 2 ** 31 - 1;
 const FRAME_MS = 1000;
 const FRAME_LEAST_MS = 250;
 
-/** The shortest and the longest part of sound an app may name. */
 const PART_LEAST_MS = 50;
 const PART_MOST_MS = 500;
 

@@ -35,7 +35,6 @@ pub struct GgufInfo {
     pub streams: bool,
     /// A speech model in `transcribe.cpp`'s layout.
     pub stt: bool,
-    /// The languages a speech model's file states.
     pub languages: Vec<String>,
     /// A speech model tells the language by itself, where its file says.
     pub detects: Option<bool>,

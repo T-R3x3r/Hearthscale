@@ -164,7 +164,6 @@ impl Paste {
         }
     }
 
-    /// Whether the wait is over at this tick.
     fn over(&self, now: Instant, unsent: bool) -> bool {
         if self.lost.get() {
             return true;

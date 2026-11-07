@@ -155,7 +155,6 @@ pub fn takes_keys(window: i64) -> Result<(), String> {
     }
 }
 
-/// Waits for the person's modifiers to come up.
 pub fn keys_up() -> Result<(), String> {
     let since = Instant::now();
     while MODIFIERS
@@ -170,8 +169,6 @@ pub fn keys_up() -> Result<(), String> {
     Ok(())
 }
 
-/// Checks that `front` is still in front and takes keys, with the
-/// person's modifiers up.
 pub fn ready(front: i64) -> Result<(), String> {
     if front == 0 {
         return Err("No window is in front to type into.".into());
@@ -267,13 +264,11 @@ fn typed(text: &str, front: i64, began: u64) -> Result<(), String> {
     Ok(())
 }
 
-/// Types text into the window `front`, and answers when it ends.
 pub fn type_text(id: u64, text: String, front: i64) {
     let began = STOPS.load(Ordering::SeqCst);
     in_turn(move || answered(id, typed(&text, front, began)));
 }
 
-/// Ends the typing that runs or waits.
 pub fn type_stop() {
     STOPS.fetch_add(1, Ordering::SeqCst);
 }
@@ -316,7 +311,6 @@ fn modifier(word: &str) -> Result<VIRTUAL_KEY, String> {
     }
 }
 
-/// Holds the modifiers, presses the key and lets go of them.
 pub fn chord(
     modifiers: &[VIRTUAL_KEY],
     pressed: VIRTUAL_KEY,
@@ -363,7 +357,6 @@ fn pressed(modifiers: &[String], word: &str, front: i64) -> Result<(), String> {
     chord(&held, pressed, extended)
 }
 
-/// Presses one combination, and answers when it ends.
 pub fn press(id: u64, modifiers: Vec<String>, word: String, front: i64) {
     in_turn(move || answered(id, pressed(&modifiers, &word, front)));
 }

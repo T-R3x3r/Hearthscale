@@ -41,11 +41,9 @@ export interface ModelPickerKind {
   describe?: (card: ModelCard) => string;
   /** A word beside a card's name, such as what it was picked for. */
   word?: (card: ModelCard) => string | undefined;
-  /** Shows the search field however short the list is. */
-  search?: boolean;
-  /** Models below the list that no Server holds yet. */
+  /** Models below the list that no Server holds yet. A menu with them is wider
+   *  and taller, and shows its search field however short the list is. */
   suggestions?: ModelSuggestion[];
-  menuWidth?: number;
   onOpen?: () => void;
 }
 
@@ -81,7 +79,6 @@ export function modelKindWords(kind: ModelKind): string {
   return `${words.charAt(0).toUpperCase()}${words.slice(1)} model`;
 }
 
-/** The Server a suggested model can go to. */
 export interface ModelSuggestionPlace {
   id: string;
   name: string;
@@ -103,10 +100,11 @@ export interface ModelSuggestion {
 /** Longer lists open with a search field above them. */
 const SEARCH_ABOVE = 12;
 
+const PICKER_WIDTH = 320;
+const SUGGESTING_WIDTH = 440;
+
 /** The picker's order: the models a press picks first, then those a
  *  press downloads or that cannot run. */
-const PICKER_WIDTH = 320;
-
 const STATE_ORDER: Record<CardState, number> = {
   ready: 0,
   downloading: 1,
@@ -130,6 +128,18 @@ export function whereWords(
     return provider?.kind === 'hearthd' ? 'This computer' : `This computer, ${provider?.label}`;
   if (card.location === 'lan') return `On the network, ${provider?.label}`;
   return `In the cloud, ${provider?.label}`;
+}
+
+function RowText({ name, word, sub }: { name: string; word?: string | undefined; sub: string }) {
+  return (
+    <span className="hs-picker-row-text">
+      <span className="hs-picker-row-name">
+        {name}
+        {word && <span className="hs-picker-row-word">{word}</span>}
+      </span>
+      <span className="hs-picker-row-sub">{sub}</span>
+    </span>
+  );
 }
 
 function CardMark({ card, size }: { card: ModelCard | null; size: number }) {
@@ -215,13 +225,7 @@ function Picker({
           }}
         >
           {one.mark}
-          <span className="hs-picker-row-text">
-            <span className="hs-picker-row-name">
-              {one.name}
-              {one.word && <span className="hs-picker-row-word">{one.word}</span>}
-            </span>
-            <span className="hs-picker-row-sub">{one.sub}</span>
-          </span>
+          <RowText name={one.name} word={one.word} sub={one.sub} />
           <span className="hs-picker-row-action">
             <DownloadGlyph size={12} />
             {only && !only.here ? `Ask ${only.name}` : 'Download'}
@@ -265,21 +269,19 @@ function Picker({
         onClick={() => (ready ? onPick(card.id) : download?.(card.id))}
       >
         <CardMark card={card} size={20} />
-        <span className="hs-picker-row-text">
-          <span className="hs-picker-row-name">
-            {card.label}
-            {entry.word?.(card) && <span className="hs-picker-row-word">{entry.word(card)}</span>}
-          </span>
-          <span className="hs-picker-row-sub">
-            {waiting
+        <RowText
+          name={card.label}
+          word={entry.word?.(card)}
+          sub={
+            waiting
               ? `Waiting for ${server}`
               : ready && entry.describe
                 ? [provider?.remote && `On ${provider.remote.name}`, entry.describe(card)]
                     .filter(Boolean)
                     .join(', ')
-                : whereWords(card, provider, downloads[card.id])}
-          </span>
-        </span>
+                : whereWords(card, provider, downloads[card.id])
+          }
+        />
         {card.memory && <ModelMemory plan={card.memory} short />}
         {download && (
           <span className="hs-picker-row-action">
@@ -296,7 +298,7 @@ function Picker({
   };
   return (
     <div className="hs-picker" {...(entry.suggestions && { 'data-tall': 'true' })}>
-      {(entry.search || cards.length > SEARCH_ABOVE) && (
+      {(entry.suggestions || cards.length > SEARCH_ABOVE) && (
         <div className="hs-picker-search">
           <SettingsSearch value={query} placeholder="Search models" onChange={setQuery} autoFocus />
         </div>
@@ -422,8 +424,8 @@ export function ModelPicker({
           anchor={open.anchor}
           align="right"
           keyboard
-          minWidth={entry.menuWidth ?? PICKER_WIDTH}
-          maxWidth={entry.menuWidth ?? PICKER_WIDTH}
+          minWidth={entry.suggestions ? SUGGESTING_WIDTH : PICKER_WIDTH}
+          maxWidth={entry.suggestions ? SUGGESTING_WIDTH : PICKER_WIDTH}
           onDismiss={() => setOpen(null)}
         >
           <Picker

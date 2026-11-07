@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  ModelHardwareRows,
   SettingsButton,
   InfoRow,
   SettingsCard,
@@ -1288,6 +1289,15 @@ export function ModelSettingsPage({
                           }
                         />
                       </>
+                    )}
+                    {document && !document.unavailableSettings['audio.hardware'] && (
+                      <ModelHardwareRows
+                        hardware={settings.audio?.hardware}
+                        unloadSeconds={settings.audio?.unloadSeconds}
+                        devices={document.hardware}
+                        onHardware={(value) => set('audio', 'hardware', value)}
+                        onUnload={(value) => set('audio', 'unloadSeconds', value)}
+                      />
                     )}
                   </SettingsCard>
                 </>

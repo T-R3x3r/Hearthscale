@@ -2031,7 +2031,6 @@ impl Registry {
             .unwrap_or_default()
     }
 
-    /// Writes the languages a person speaks to an app.
     pub fn set_app_languages(&self, app: &str, languages: Vec<String>) -> Result<(), Error> {
         let mut inner = self.lock();
         if languages.is_empty() {

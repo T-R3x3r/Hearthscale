@@ -215,8 +215,6 @@ export class Helper {
     if ('error' in answer) throw new Error(answer.error);
   }
 
-  /** Types text into the window `front`, by its handle. A signal that
-   *  aborts ends the typing. */
   async typeText(text: string, front: number, signal: AbortSignal): Promise<void> {
     const stop = () => void this.ask({ request: 'type-stop' });
     signal.addEventListener('abort', stop, { once: true });
@@ -228,14 +226,11 @@ export class Helper {
     }
   }
 
-  /** Presses one combination in the window in front. */
   async press(modifiers: string[], key: string, front: number): Promise<void> {
     const answer = await this.ask({ request: 'press', modifiers, key, front });
     if ('error' in answer) throw new Error(answer.error);
   }
 
-  /** The text around the cursor of the focused field, where its program
-   *  tells it. */
   async around(): Promise<TextAround | null> {
     const answer = await this.ask({ request: 'around' });
     if ('error' in answer) throw new Error(answer.error);

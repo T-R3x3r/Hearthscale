@@ -2974,6 +2974,11 @@ export interface Budget {
 export interface ModelNeed {
   required: boolean;
   /**
+   * The setting that holds the device this kind of model hears, which its
+   * test on the app's page opens.
+   */
+  input?: string;
+  /**
    * The Hugging Face tasks the kind's card states, every one of them.
    *
    * @minItems 1

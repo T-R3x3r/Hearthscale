@@ -314,6 +314,7 @@ impl ModelSettings {
         library: &[crate::library::ModelRecord],
         options: &[String],
         values: &BTreeMap<String, Vec<String>>,
+        resident: bool,
     ) -> Result<()> {
         self.validate()?;
         if model.role != "music" && !self.music.is_empty() {
@@ -394,17 +395,8 @@ impl ModelSettings {
                     "Audio settings require an audio model",
                 ));
             }
-            if (self.audio.hardware.is_some() || self.audio.unload_seconds.is_some())
-                && !(model.role == "transcription"
-                    && matches!(
-                        model.engine.as_str(),
-                        "nemo-speech" | crate::transcribe_host::ENGINE
-                    ))
-            {
-                return Err(fail(
-                    "invalid_config",
-                    "Hardware and unload time are settings of a resident speech model",
-                ));
+            if (self.audio.hardware.is_some() || self.audio.unload_seconds.is_some()) && !resident {
+                return Err(fail("invalid_config", RESIDENT_ONLY));
             }
             if model.engine != crate::transcribe_host::ENGINE
                 && self
@@ -449,11 +441,7 @@ impl ModelSettings {
             if model.engine == "nemo-speech" && self.audio.translate.is_some() {
                 return Err(fail("invalid_config", NO_TRANSLATION));
             }
-            if matches!(
-                model.engine.as_str(),
-                "nemo-speech" | crate::transcribe_host::ENGINE
-            ) && self.audio.threads.is_some()
-            {
+            if resident && self.audio.threads.is_some() {
                 return Err(fail("invalid_config", OWN_THREADS));
             }
         }
@@ -469,9 +457,13 @@ pub const ENGLISH_ONLY: &str = "These weights transcribe English only.";
 /// document and the refusal both state it.
 pub const NO_TRANSLATION: &str = "This runtime writes what it hears in the spoken language.";
 
-/// Why a NeMo-Speech model takes no thread setting, as the settings
+/// Why a resident speech model takes no thread setting, as the settings
 /// document and the refusal both state it.
 pub const OWN_THREADS: &str = "This runtime chooses its own threads.";
+
+/// Why any other model takes no hardware or unload time, as the settings
+/// document and the refusal both state it.
+pub const RESIDENT_ONLY: &str = "Hardware and unload time are settings of a resident speech model";
 
 /// A generation or prompt field that needs engine options beyond the
 /// request itself: the field as the settings document keys it, the

@@ -32,7 +32,6 @@ import {
   Button,
   ChatIcon,
   CloseGlyph,
-  DownloadGlyph,
   FactRow,
   HammerGlyph,
   InfoRow,
@@ -41,8 +40,6 @@ import {
   ListRow,
   LockClosedGlyph,
   MarketGlyph,
-  ModelAvatar,
-  ModelPicker,
   PersonGlyph,
   PowerGlyph,
   SettingControls,
@@ -58,12 +55,9 @@ import {
   Toggle,
   ToggleRow,
   TrashGlyph,
-  modelKindWords,
-  percentWords,
   reviewLines,
   serviceOf,
   sizeWords,
-  type ModelPickerKind,
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
@@ -77,7 +71,8 @@ import { kindWords, listed, plural, problemWords, runningWords, shortDate } from
 import { AppSettings } from '../AppSettings.tsx';
 import { ArchiveSection } from '../ArchiveSection.tsx';
 import { ConnectorMark } from '../ConnectorMark.tsx';
-import { SpeechHardware, SpeechRows } from '../SpeechModels.tsx';
+import { ModelHardware, ModelRow, type ModelRowProps } from '../ModelRows.tsx';
+import { SpeechRows } from '../SpeechModels.tsx';
 import { GrantGroups, shortPath } from '../GrantGroups.tsx';
 import { LevelRow } from '../LevelRow.tsx';
 import { SecretsSection } from '../SecretsSection.tsx';
@@ -233,6 +228,9 @@ export function AppPage({
   const offersTools = manifest.capabilities?.tools ?? [];
   const offersSkills = (manifest.capabilities?.skills ?? []).length > 0;
   const kinds = modelKinds(app, models);
+  const modelSection = models && kinds.length > 0 && (
+    <ModelSection app={app} models={models} kinds={kinds} onRead={readModels} />
+  );
 
   return (
     <>
@@ -303,15 +301,11 @@ export function AppPage({
       )}
       {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
 
-      {models && kinds.includes('transcription') && (
-        <ModelSection app={app} models={models} kinds={kinds} onRead={readModels} />
-      )}
+      {kinds.includes(SPEECH) && modelSection}
 
       {manifest.settings && <AppSettings app={app} declared={manifest.settings} />}
 
-      {models && kinds.length > 0 && !kinds.includes('transcription') && (
-        <ModelSection app={app} models={models} kinds={kinds} onRead={readModels} />
-      )}
+      {!kinds.includes(SPEECH) && modelSection}
 
       <SettingsSection>Information</SettingsSection>
       <SettingsCard>
@@ -595,18 +589,18 @@ function modelKinds(app: AppRecord, models: ModelsAnswer | null): ModelKind[] {
   ].filter((kind) => own[kind] !== undefined);
 }
 
+const SPEECH = 'transcription';
+
 /** The speech model's rows lead the card, with the languages they follow. */
-const speechFirst = (a: ModelKind, b: ModelKind) =>
-  Number(b === 'transcription') - Number(a === 'transcription');
+const speechFirst = (a: ModelKind, b: ModelKind) => Number(b === SPEECH) - Number(a === SPEECH);
 
 /**
  * The model the app runs for each kind it uses, in the picker the
  * window's header shows: the one the person set for the app, which the
  * picker gives back to the default model, or else the one the rule picks.
- * Where none can run, the reason in words, a Download for each model that
- * fits and that this computer's Server has not downloaded, and an Ask for
- * each one a paired Server has not, which installs it once the person
- * there approves.
+ * Where none can run, the row's tip gives the reason. The picker downloads a model
+ * this computer's Server has not, and asks a paired Server for one it has not, which
+ * installs it once the person there approves.
  */
 function ModelSection({
   app,
@@ -646,10 +640,11 @@ function ModelSection({
 
   const own = models.appEffective[app.id]!;
   const byId = new Map(models.cards.map((c) => [c.id, c]));
-  const thisServer = new Set(
-    models.providers.filter((p) => p.kind === 'hearthd' && !p.remote).map((p) => p.id),
-  );
   const paired = pairedServers(models.providers);
+  const cardOf = (kind: ModelKind) => {
+    const chosen = own[kind]?.card;
+    return chosen ? (byId.get(chosen) ?? null) : null;
+  };
   const pick = (kind: ModelKind, card: string | null) => {
     setNotice(null);
     void client.models
@@ -676,129 +671,49 @@ function ModelSection({
   return (
     <>
       <SettingsSection>
-        {kinds.length === 1 && kinds[0] !== 'transcription' ? 'Model' : 'Models'}
+        {kinds.length === 1 && kinds[0] !== SPEECH ? 'Model' : 'Models'}
       </SettingsSection>
       <SettingsCard>
-        {[...kinds].sort(speechFirst).flatMap((kind) => {
+        {[...kinds].sort(speechFirst).map((kind) => {
           const choice = own[kind];
-          const card = choice.card === null ? null : (byId.get(choice.card) ?? null);
-          const entry: ModelPickerKind = {
-            kind,
-            current: card
-              ? { card }
-              : {
-                  card: null,
-                  reason: choice.card === null ? choice.reason : 'No provider serves one',
-                },
-            cards: choice.candidates.flatMap((c) => byId.get(c) ?? []),
+          const card = cardOf(kind);
+          const row: ModelRowProps = {
+            entry: {
+              kind,
+              current: card
+                ? { card }
+                : {
+                    card: null,
+                    reason: choice.card === null ? choice.reason : 'No provider serves one',
+                  },
+              cards: choice.candidates.flatMap((c) => byId.get(c) ?? []),
+            },
+            reason: choice.card === null ? choice.reason : undefined,
+            providers: models.providers,
+            downloads: pulling,
+            asked,
+            onPick: (picked) => pick(kind, picked),
+            onDefault: models.apps[app.id]?.[kind] ? () => pick(kind, null) : undefined,
+            onDownload: (picked) =>
+              (paired.has(byId.get(picked)?.provider ?? '') ? ask : download)(picked),
           };
-          if (kind === 'transcription') {
-            return [
-              <SpeechRows
-                key={kind}
-                app={app}
-                models={models}
-                entry={entry}
-                sub={choice.card === null ? choice.reason : undefined}
-                downloads={pulling}
-                asked={asked}
-                waiting={waiting.filter((plan) => plan.app === app.id)}
-                onPick={(picked) => pick(kind, picked)}
-                onDefault={models.apps[app.id]?.[kind] ? () => pick(kind, null) : undefined}
-                onDownload={(picked) =>
-                  (paired.has(byId.get(picked)?.provider ?? '') ? ask : download)(picked)
-                }
-                onRead={onRead}
-              />,
-            ];
-          }
-          const downloads =
-            choice.card === null
-              ? entry.cards.filter(
-                  (c) =>
-                    (c.state === 'absent' || c.state === 'downloading') &&
-                    thisServer.has(c.provider),
-                )
-              : [];
-          const asks =
-            choice.card === null
-              ? entry.cards.filter((c) => c.state === 'absent' && paired.has(c.provider))
-              : [];
-          return [
-            <InfoRow
-              key={kind}
-              id={`model-${kind}`}
-              title={modelKindWords(kind)}
-              {...(choice.card === null && { sub: choice.reason })}
-              value={
-                <ModelPicker
-                  kinds={[entry]}
-                  providers={models.providers}
-                  onPick={(_kind, picked) => pick(kind, picked)}
-                  {...(models.apps[app.id]?.[kind] && { onDefault: () => pick(kind, null) })}
-                  onExplore={(task) => window.hearthscale.showServer({ explore: task })}
-                />
-              }
-            />,
-            ...downloads.map((c) => (
-              <ListRow
-                key={`${kind}/${c.id}`}
-                mark={
-                  c.identity ? (
-                    <ModelAvatar identity={c.identity} server={c.provider} size={20} />
-                  ) : (
-                    <DownloadGlyph size={14} />
-                  )
-                }
-                title={c.label}
-                sub="Fits this app, and is not on this computer yet"
-                actions={
-                  pulling[c.id] === undefined && c.state === 'absent' ? (
-                    <Button icon={<DownloadGlyph size={13} />} onClick={() => download(c.id)}>
-                      Download
-                    </Button>
-                  ) : (
-                    <StatusWord tone="info" live>
-                      Downloading, {percentWords(pulling[c.id] ?? 0)}
-                    </StatusWord>
-                  )
-                }
-              />
-            )),
-            ...asks.map((c) => {
-              const server = paired.get(c.provider);
-              return (
-                <ListRow
-                  key={`${kind}/${c.id}`}
-                  mark={
-                    c.identity ? (
-                      <ModelAvatar identity={c.identity} server={c.provider} size={20} />
-                    ) : (
-                      <DownloadGlyph size={14} />
-                    )
-                  }
-                  title={c.label}
-                  actions={
-                    asked.includes(c.id) ? (
-                      <StatusWord tone="info">Waiting for {server}</StatusWord>
-                    ) : (
-                      <Button icon={<DownloadGlyph size={13} />} onClick={() => ask(c.id)}>
-                        Ask {server}
-                      </Button>
-                    )
-                  }
-                />
-              );
-            }),
-          ];
+          return kind === SPEECH ? (
+            <SpeechRows key={kind} app={app} row={row} onRead={onRead} />
+          ) : (
+            <ModelRow key={kind} {...row} />
+          );
         })}
-        {own.transcription && (
-          <SpeechHardware
-            card={
-              own.transcription.card === null ? null : (byId.get(own.transcription.card) ?? null)
-            }
-          />
-        )}
+        {kinds.map((kind) => {
+          const card = cardOf(kind);
+          return card?.location === 'local' && <ModelHardware key={card.id} card={card} />;
+        })}
+        {waiting
+          .filter((plan) => plan.app === app.id)
+          .map((plan) => (
+            <SettingsNote key={plan.card}>
+              Waiting for {paired.get(plan.server) ?? plan.server} to approve {plan.label}.
+            </SettingsNote>
+          ))}
         {notice && <SettingsNote tone="bad">{notice}</SettingsNote>}
       </SettingsCard>
     </>

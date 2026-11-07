@@ -87,8 +87,14 @@ async function aroundIn(field: Parameters<typeof openTextField>[0]) {
   const opened = await openTextField(field);
   try {
     await box.giveFront(opened.window);
-    await sleep(300);
-    return (await helper.ask({ request: 'around' })).around;
+    // The field gets the focus a moment after its window comes to the front.
+    const by = Date.now() + 5_000;
+    let around = null;
+    while (around === null && Date.now() < by) {
+      await sleep(300);
+      around = (await helper.ask({ request: 'around' })).around;
+    }
+    return around;
   } finally {
     await opened.close();
   }

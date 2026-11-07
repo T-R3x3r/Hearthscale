@@ -106,7 +106,7 @@ pressed.
 
 With `"armed": false`, a hotkey holds its keys only while your backend arms it.
 At every other moment the keys reach the program in front. Such a hotkey may name
-`Escape` alone, to cancel what runs:
+`Escape` alone, to cancel what runs, or any key a person may record alone:
 
 ```json title="app.json"
 { "name": "cancel", "kind": "hotkey", "keys": "Escape", "armed": false }

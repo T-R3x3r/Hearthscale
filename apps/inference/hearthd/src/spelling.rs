@@ -28,15 +28,12 @@ struct Token {
     end: usize,
 }
 
-/// A term a phrase reads close to.
 struct Match {
     word: String,
     score: f64,
     suffix: String,
 }
 
-/// What a text's words are spelled by.
-#[derive(Default)]
 pub struct Spelling {
     keys: Vec<Key>,
     /// Each alias and term in lower case, with its term, longest first.
@@ -140,7 +137,6 @@ fn possessive_of(phrase: &str) -> &str {
     }
 }
 
-/// How many words inside a phrase end in `'s`.
 fn inner_possessives(phrase: &str) -> usize {
     let chars: Vec<char> = phrase.chars().collect();
     chars
@@ -209,10 +205,6 @@ impl Spelling {
         }
         spellings.sort_by_key(|(spelling, _)| std::cmp::Reverse(spelling.len()));
         Self { keys, spellings }
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.keys.is_empty() && self.spellings.is_empty()
     }
 
     fn best(&self, phrase: &str) -> Option<Match> {

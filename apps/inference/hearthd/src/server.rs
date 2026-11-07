@@ -700,20 +700,31 @@ async fn local_models_load(
     }
 }
 
-/// Model overrides with their inherited and currently loaded settings.
-async fn local_model_settings(
-    State(state): State<SharedState>,
-    axum::extract::Path((publisher, model)): axum::extract::Path<(String, String)>,
+/// A model's settings as a route answers them, with the graphics devices its
+/// runtime names.
+async fn settings_answer(
+    state: &SharedState,
+    id: &str,
+    document: anyhow::Result<crate::model_settings::ModelSettingsDocument>,
 ) -> Response {
-    match state.settings_document(&format!("{publisher}/{model}")) {
+    match document {
         Ok(mut document) => {
-            if let Some(model) = state.model(&format!("{publisher}/{model}")) {
-                document.hardware = crate::transcribe_host::devices_of(&state, &model).await;
+            if let Some(model) = state.model(id) {
+                document.hardware = crate::transcribe_host::devices_of(state, &model).await;
             }
             Json(document).into_response()
         }
         Err(e) => refuse(e),
     }
+}
+
+/// Model overrides with their inherited and currently loaded settings.
+async fn local_model_settings(
+    State(state): State<SharedState>,
+    axum::extract::Path((publisher, model)): axum::extract::Path<(String, String)>,
+) -> Response {
+    let id = format!("{publisher}/{model}");
+    settings_answer(&state, &id, state.settings_document(&id)).await
 }
 
 /// Replaces the model's overrides after validating their effective values.
@@ -722,22 +733,24 @@ async fn local_model_settings_put(
     axum::extract::Path((publisher, model)): axum::extract::Path<(String, String)>,
     Json(config): Json<crate::model_settings::ModelSettings>,
 ) -> Response {
-    let _plan = state.residency.lock().await;
-    match state.set_model_settings(&format!("{publisher}/{model}"), config) {
-        Ok(document) => Json(document).into_response(),
-        Err(e) => refuse(e),
-    }
+    let id = format!("{publisher}/{model}");
+    let document = {
+        let _plan = state.residency.lock().await;
+        state.set_model_settings(&id, config)
+    };
+    settings_answer(&state, &id, document).await
 }
 
 async fn local_model_settings_reset(
     State(state): State<SharedState>,
     axum::extract::Path((publisher, model)): axum::extract::Path<(String, String)>,
 ) -> Response {
-    let _plan = state.residency.lock().await;
-    match state.set_model_settings(&format!("{publisher}/{model}"), Default::default()) {
-        Ok(document) => Json(document).into_response(),
-        Err(e) => refuse(e),
-    }
+    let id = format!("{publisher}/{model}");
+    let document = {
+        let _plan = state.residency.lock().await;
+        state.set_model_settings(&id, Default::default())
+    };
+    settings_answer(&state, &id, document).await
 }
 
 #[derive(serde::Deserialize)]
@@ -2444,9 +2457,7 @@ impl DiscoverQuery {
             .split(',')
             .filter(|code| !code.is_empty())
             .map(|code| {
-                let short =
-                    (2..=3).contains(&code.len()) && code.bytes().all(|b| b.is_ascii_lowercase());
-                if short {
+                if crate::huggingface::is_language_code(code) {
                     Ok(code.to_owned())
                 } else {
                     Err(fail(
@@ -2479,8 +2490,9 @@ async fn discover(state: &SharedState, reach: Reach, query: DiscoverQuery) -> Re
     )
     .await
     {
-        Ok(found) => {
+        Ok(mut found) => {
             state.learn_speech(&found);
+            crate::huggingface::recommend(&mut found, &languages);
             Json(found).into_response()
         }
         Err(e) => refuse(e),

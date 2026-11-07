@@ -446,7 +446,6 @@ impl Models {
         self.registry.chat_cards()
     }
 
-    /// The languages a person speaks to an app.
     pub fn app_languages(&self, app: &str) -> Vec<String> {
         self.registry.app_languages(app)
     }

@@ -127,10 +127,16 @@ const TASK_WORD_PATTERN = /^(?!required$)[a-z][a-z0-9-]*$/;
  *  its own. */
 const AGENT_ROOTS = ['home', 'workspace', 'memory'] as const;
 
-/** A combination of keys as Electron's accelerators write it, with at
- *  least one modifier. */
-const ACCELERATOR_PATTERN =
-  /^(Escape|((Command|Cmd|Control|Ctrl|CommandOrControl|CmdOrCtrl|Alt|Option|AltGr|Shift|Super|Meta)\+)+([A-Z0-9]|F([1-9]|1[0-9]|2[0-4])|Space|Tab|Enter|Return|Up|Down|Left|Right|Home|End|PageUp|PageDown|Escape|Esc|Backspace|Delete|Insert|Plus))$/;
+/** The keys a manifest may name: the Rust `ACCELERATOR`. */
+const ACCELERATOR_PATTERN = new RegExp(PLATFORM_NAMES.accelerator);
+
+/** Keys a person may set for a hotkey beside a combination: the Rust
+ *  `PERSON_KEYS`. */
+export const PERSON_KEYS_PATTERN = new RegExp(PLATFORM_NAMES.personKeys);
+
+/** Whether only the helper's hooks hold these keys. */
+export const heldByHooks = (keys: string): boolean =>
+  keys === 'Escape' || PERSON_KEYS_PATTERN.test(keys);
 
 /** The file name of a program, with no folder: `zoom.exe`. It holds no
  *  comma or colon, which separate the values of a consent fact. */
@@ -852,6 +858,9 @@ const manifestSchema = exactly<Manifest>()(
         z.string().regex(KIND_WORD_PATTERN, KIND_WORDS),
         z.strictObject({
           required: z.boolean(),
+          /** The setting that holds the device this kind of model hears, which
+           *  its test on the app's page opens. */
+          input: z.string().min(1).exactOptional(),
           /** The Hugging Face tasks the kind's card states, every one of
            *  them. */
           tasks: z.array(z.string().regex(TASK_WORD_PATTERN)).min(1).exactOptional(),
@@ -1208,10 +1217,10 @@ function triggerChecks(m: Manifest): string[] {
     const place = `trigger "${trigger.name}"`;
     switch (trigger.kind) {
       case 'hotkey': {
-        if (trigger.keys === 'Escape') {
+        if (trigger.keys !== undefined && heldByHooks(trigger.keys)) {
           if (trigger.armed !== false) {
             problems.push(
-              `${place} names Escape alone, which only a hotkey with "armed": false holds`,
+              `${place} names ${trigger.keys} alone, which only a hotkey with "armed": false holds`,
             );
           }
           break;
@@ -1413,8 +1422,13 @@ export function networkCovers(network: string[], host: string, port: number): bo
 }
 
 function settingsChecks(m: Manifest, own: Set<string>): string[] {
-  if (!m.settings) return [];
   const problems: string[] = [];
+  for (const [kind, need] of Object.entries(m.models ?? {})) {
+    if (need.input !== undefined && !(m.settings && need.input in m.settings.schema.properties)) {
+      problems.push(`the ${kind} model names the input "${need.input}", which is not a setting`);
+    }
+  }
+  if (!m.settings) return problems;
   const { schema, layout } = m.settings;
   const names = Object.keys(schema.properties);
   const declared = { type: schema.type, properties: schema.properties };

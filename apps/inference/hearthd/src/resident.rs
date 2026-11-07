@@ -110,7 +110,6 @@ pub struct Engine {
     pub hints: Option<bool>,
     /// The longest sound it said it takes at once, in seconds.
     longest: Option<f64>,
-    /// It runs on a graphics device.
     pub on_device: bool,
     /// The hardware the person had named when it started.
     hardware: Option<String>,
@@ -641,9 +640,7 @@ struct Spawned {
     last_line: Arc<Mutex<String>>,
     /// How long it took to answer.
     seconds: f64,
-    /// It said it favours the words a request names.
     hints: Option<bool>,
-    /// The longest sound it said it takes at once, in seconds.
     longest: Option<f64>,
 }
 
@@ -678,26 +675,19 @@ async fn spawn(
         .port();
     let key = hex::encode(rand::random::<[u8; 16]>());
     let folder = binary.parent().unwrap_or(Path::new("."));
-    let mut command = if family == crate::transcribe_host::DETECTOR {
-        let mut host = Command::new(std::env::current_exe()?);
-        host.env(crate::transcribe_host::KEY_VARIABLE, &key)
-            .env("TRANSCRIBE_BACKENDS", "cpu")
-            .arg(crate::transcribe_host::COMMAND)
-            .arg("--runtime")
-            .arg(folder)
-            .arg("--vad")
-            .arg(weights)
-            .args(["--port", &port.to_string()]);
-        host
-    } else if family == crate::transcribe_host::ENGINE {
+    let detector = family == crate::transcribe_host::DETECTOR;
+    let mut command = if detector || family == crate::transcribe_host::ENGINE {
         let mut host = Command::new(std::env::current_exe()?);
         host.env(crate::transcribe_host::KEY_VARIABLE, &key)
             .arg(crate::transcribe_host::COMMAND)
             .arg("--runtime")
             .arg(folder)
-            .arg("--model")
+            .arg(if detector { "--vad" } else { "--model" })
             .arg(weights)
             .args(["--port", &port.to_string()]);
+        if detector {
+            host.env("TRANSCRIBE_BACKENDS", "cpu");
+        }
         host
     } else {
         let mut nemo = Command::new(binary);

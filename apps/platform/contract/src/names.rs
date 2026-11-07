@@ -38,6 +38,8 @@ pub fn all() -> Value {
         "discoveryFile": DISCOVERY_FILE,
         "platformService": PLATFORM_SERVICE,
         "bootstrapAccount": BOOTSTRAP_ACCOUNT,
+        "accelerator": crate::app::ACCELERATOR,
+        "personKeys": crate::app::PERSON_KEYS,
         "accountProviders": crate::accounts::PROVIDERS
             .iter()
             .map(|p| (p.id.clone(), Value::String(p.name.clone())))

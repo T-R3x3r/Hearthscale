@@ -33,11 +33,8 @@ const FILES: Record<string, string> = {
 const factsOf = (errors: Record<string, number>) => ({
   languages: ['en', 'de', 'fr'],
   errors,
-  speeds: [
-    { machine: 'ryzen_4750u', backend: 'vulkan', factor: 30 },
-    { machine: 'm4_max', backend: 'metal', factor: 30 },
-  ],
-  streams: null,
+  seconds: 1,
+  processorSeconds: 1,
   translates: null,
   detects: null,
 });
@@ -78,6 +75,7 @@ const listingOf = (repo: string) => ({
   repo,
   model: repositoryOf(repo, {}),
   files: 1,
+  fileToTake: `${FILES[repo]}.gguf`,
   candidates: [
     {
       id: `${repo}-000000000000`,
@@ -280,10 +278,10 @@ test('picks of languages in a row search once, for all of them', async () => {
 
   const from = searches.length;
   await page.getByRole('button', { name: 'Languages' }).click();
-  await visible(page, page.locator('.hs-language-menu'), 'the menu of languages');
+  await visible(page, page.locator('.hs-multi-select-menu'), 'the menu of languages');
   await page.evaluate(async () => {
     for (const name of ['German', 'French']) {
-      const item = [...document.querySelectorAll<HTMLElement>('.hs-language-list [role]')].find(
+      const item = [...document.querySelectorAll<HTMLElement>('.hs-multi-select-list [role]')].find(
         (one) => one.textContent?.includes(name),
       );
       if (!item) throw new Error(`no row of ${name}`);

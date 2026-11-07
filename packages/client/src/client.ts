@@ -461,10 +461,6 @@ export interface Client {
     /** Starts a download on this device's Server; progress arrives on
      *  `model.residency` frames. */
     pull(card: string): Promise<void>;
-    /** Stops a download on this device's Server. */
-    cancelPull(model: string): Promise<void>;
-    /** Deletes a model from this device's Server. */
-    removeDevice(model: string): Promise<void>;
     /** One model's settings on this device's Server. */
     deviceSettings(model: string): Promise<ModelSettingsDocument>;
     setDeviceSettings(model: string, settings: ModelSettings): Promise<ModelSettingsDocument>;
@@ -1015,8 +1011,6 @@ export function connect(
       setAppLanguages: (app, languages) =>
         call('PUT', `/models/apps/${app}/languages`, { languages }),
       pull: (card) => act('POST', '/models/pull', { card }),
-      cancelPull: (model) => act('POST', '/models/device/cancel', { model }),
-      removeDevice: (model) => act('DELETE', `/models/device/${model}`),
       deviceSettings: (model) => call('GET', `/models/device/${model}/settings`),
       setDeviceSettings: (model, settings) =>
         call('PUT', `/models/device/${model}/settings`, settings),

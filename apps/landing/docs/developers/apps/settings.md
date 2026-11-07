@@ -103,7 +103,11 @@ Add `when` to a layout item to show its row only while another setting holds a
 value:
 
 ```json title="app.json"
-{ "kind": "property", "property": "instructions", "when": { "property": "instructionsKind", "is": "Your own" } }
+{
+  "kind": "property",
+  "property": "instructions",
+  "when": { "property": "instructionsKind", "is": "Your own" }
+}
 ```
 
 The setting keeps its value while its row is hidden.
@@ -113,7 +117,11 @@ The setting keeps its value while its row is hidden.
 Add `action` to a setting's layout item to place a button beside its control:
 
 ```json title="app.json"
-{ "kind": "property", "property": "microphone", "action": { "tool": "test_microphone", "title": "Test" } }
+{
+  "kind": "property",
+  "property": "microphone",
+  "action": { "tool": "test_microphone", "title": "Test" }
+}
 ```
 
 Use this for a button that acts on what the row names. A list or a field of
@@ -128,11 +136,15 @@ Either calls the named tool with `{}`. The tool must be callable by views;
 `visibility: ["app"]` is usual. A result view opens over Settings; otherwise the
 tooltip shows text or an error.
 
-For a press that cannot be undone, add `confirm`. The button shows as destructive
+For a press that cannot be undone, add `confirm`. The button shows in red with a trash icon
 and asks first, and the answer that goes ahead carries the button's title:
 
 ```json title="app.json"
-{ "tool": "forget_all", "title": "Clear", "confirm": { "title": "Clear the history?", "body": "Every entry goes. This cannot be undone." } }
+{
+  "tool": "forget_all",
+  "title": "Clear",
+  "confirm": { "title": "Clear the history?", "body": "Every entry goes. This cannot be undone." }
+}
 ```
 
 Buttons follow [quick-action permissions](/docs/developers/apps/surfaces#quick-actions).

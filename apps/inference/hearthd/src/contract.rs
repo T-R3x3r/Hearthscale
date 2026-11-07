@@ -247,23 +247,15 @@ pub struct SpeechFacts {
     /// The percent of words, or of characters in a language written without
     /// spaces, its publisher measured wrong on a public test set, by language.
     pub errors: std::collections::BTreeMap<String, f64>,
-    /// How many times faster than real time its publisher measured it.
-    pub speeds: Vec<SpeechSpeed>,
-    /// It writes words while it hears sound.
-    pub streams: Option<bool>,
+    /// How long 30 s of speech took on a graphics device, as its publisher
+    /// measured it on the reference computer most like this Server.
+    pub seconds: Option<f64>,
+    /// The same on the processor.
+    pub processor_seconds: Option<f64>,
     /// It writes English from another language.
     pub translates: Option<bool>,
     /// It tells the language by itself.
     pub detects: Option<bool>,
-}
-
-/// One speed a publisher measured.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SpeechSpeed {
-    pub machine: String,
-    pub backend: String,
-    pub factor: f64,
 }
 
 #[derive(Clone, Copy, Serialize, Deserialize)]

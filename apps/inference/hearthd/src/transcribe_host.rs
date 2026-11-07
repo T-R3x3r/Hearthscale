@@ -19,8 +19,9 @@ use std::sync::{Arc, Mutex};
 
 use anyhow::{bail, Context, Result};
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
-use axum::extract::{DefaultBodyLimit, Multipart, Path as AxumPath, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::extract::{DefaultBodyLimit, Multipart, Path as AxumPath, Query, Request, State};
+use axum::http::StatusCode;
+use axum::middleware::{from_fn_with_state, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::Json;
@@ -29,13 +30,11 @@ use serde_json::{json, Value};
 
 use crate::engines::{Compat, EngineSpec, Status, Survey};
 
-/// The family's name in the engine set.
 pub const ENGINE: &str = "transcribe.cpp";
 /// The name the voice detector's process runs under.
 pub const DETECTOR: &str = "voice detector";
 /// The first argument that makes the Server this program.
 pub const COMMAND: &str = "transcribe-host";
-/// The variable that carries the key a request must show.
 pub const KEY_VARIABLE: &str = "HEARTHSCALE_ENGINE_KEY";
 
 /// The header of the library the structs below mirror.
@@ -63,8 +62,8 @@ const CHECK_MOST: std::time::Duration = std::time::Duration::from_secs(60);
 const BUSY: &str = "This speech model hears one stream at a time. Try again when the other ends.";
 /// The code of a refusal of an engine that works and hears something else.
 pub const BUSY_CODE: &str = "no_capacity";
+const LAST_WORDS_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 
-/// The library's file in a build's folder.
 pub fn library_file() -> &'static str {
     if cfg!(windows) {
         "transcribe.dll"
@@ -273,14 +272,13 @@ impl Api {
 struct Engine {
     api: Api,
     model: *mut c_void,
-    key: String,
+    key: Arc<str>,
     compute: Mutex<()>,
     streaming: AtomicBool,
     /// The run favours the words a request names.
     hints: bool,
 }
 
-/// What a request asks of the model beside its sound.
 #[derive(Clone, Default)]
 struct Asked {
     language: Option<CString>,
@@ -322,7 +320,6 @@ impl Drop for StreamTurn {
 unsafe impl Send for Engine {}
 unsafe impl Sync for Engine {}
 
-/// One session on the model.
 struct Session {
     engine: Arc<Engine>,
     raw: *mut c_void,
@@ -489,6 +486,25 @@ fn check_build(runtime: &Path) -> Result<()> {
     Ok(())
 }
 
+/// What this program answers about a build as a child of its own.
+async fn child_on(
+    option: &str,
+    runtime: &Path,
+) -> Result<std::io::Result<std::process::Output>, tokio::time::error::Elapsed> {
+    let exe = match std::env::current_exe() {
+        Ok(exe) => exe,
+        Err(e) => return Ok(Err(e)),
+    };
+    let mut command = tokio::process::Command::new(exe);
+    command
+        .args([COMMAND, option])
+        .arg(runtime)
+        .current_dir(runtime);
+    crate::supervise::hidden(&mut command);
+    command.kill_on_drop(true);
+    tokio::time::timeout(CHECK_MOST, command.output()).await
+}
+
 /// The graphics devices the selected build can place a model on, read once per
 /// build from a child of its own; none for a model on another runtime.
 pub async fn devices_of(
@@ -512,18 +528,7 @@ pub async fn devices_of(
     {
         return devices.clone();
     }
-    let Ok(exe) = std::env::current_exe() else {
-        return Vec::new();
-    };
-    let mut command = tokio::process::Command::new(exe);
-    command
-        .args([COMMAND, "--devices"])
-        .arg(&folder)
-        .current_dir(&folder);
-    crate::supervise::hidden(&mut command);
-    command.kill_on_drop(true);
-    let listed = tokio::time::timeout(CHECK_MOST, command.output()).await;
-    let devices: Vec<crate::engines::NamedDevice> = match listed {
+    let devices: Vec<crate::engines::NamedDevice> = match child_on("--devices", &folder).await {
         Ok(Ok(output)) if output.status.success() => {
             serde_json::from_slice(&output.stdout).unwrap_or_default()
         }
@@ -547,23 +552,11 @@ pub async fn survey(spec: &EngineSpec) -> Survey {
         },
         ..Default::default()
     };
-    let exe = match std::env::current_exe() {
-        Ok(exe) => exe,
-        Err(e) => return unusable(Compat::ErrorSurveyingHardware, e.to_string()),
-    };
     let runtime = crate::engines::dir(spec);
     if !runtime.join(library_file()).is_file() {
         return Survey::default();
     }
-    let mut command = tokio::process::Command::new(exe);
-    command
-        .args([COMMAND, "--check"])
-        .arg(&runtime)
-        .current_dir(&runtime);
-    crate::supervise::hidden(&mut command);
-    command.kill_on_drop(true);
-    let checked = tokio::time::timeout(CHECK_MOST, command.output()).await;
-    let Ok(checked) = checked else {
+    let Ok(checked) = child_on("--check", &runtime).await else {
         return unusable(
             Compat::MissingLibraries,
             "This build of transcribe.cpp did not load.".to_owned(),
@@ -657,17 +650,20 @@ fn refuse(words: impl std::fmt::Display) -> Response {
         .into_response()
 }
 
-async fn transcriptions(
-    State(engine): State<Arc<Engine>>,
-    headers: HeaderMap,
-    mut form: Multipart,
-) -> Response {
-    let shown = headers
+/// Refuses a request that does not show the key this child started with.
+async fn shows_key(State(key): State<Arc<str>>, request: Request, next: Next) -> Response {
+    let shown = request
+        .headers()
         .get(axum::http::header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok());
-    if shown != Some(&format!("Bearer {}", engine.key)) {
-        return StatusCode::UNAUTHORIZED.into_response();
+    if shown == Some(format!("Bearer {key}").as_str()) {
+        next.run(request).await
+    } else {
+        StatusCode::UNAUTHORIZED.into_response()
     }
+}
+
+async fn transcriptions(State(engine): State<Arc<Engine>>, mut form: Multipart) -> Response {
     let mut sound = None;
     let mut asked = Asked::default();
     loop {
@@ -722,11 +718,20 @@ async fn send(socket: &mut WebSocket, event: Value) -> bool {
     socket.send(Message::text(event.to_string())).await.is_ok()
 }
 
+/// Tells why a stream ends, and waits for the other side to close: a socket closed
+/// with sound still unread resets, and the reset can lose these words on their way.
+async fn last_words(socket: &mut WebSocket, event: Value) {
+    let _ = send(socket, event).await;
+    let _ = tokio::time::timeout(LAST_WORDS_WAIT, async {
+        while let Some(Ok(_)) = socket.recv().await {}
+    })
+    .await;
+}
+
 /// The voice detector in memory, with one session per stream it scores.
 struct Detecting {
     api: Api,
     model: *mut c_void,
-    key: String,
     sessions: Mutex<HashMap<String, usize>>,
 }
 
@@ -790,13 +795,6 @@ impl Detecting {
             unsafe { (self.api.vad_session_free)(session as *mut c_void) };
         }
     }
-
-    fn allows(&self, headers: &HeaderMap) -> bool {
-        headers
-            .get(axum::http::header::AUTHORIZATION)
-            .and_then(|value| value.to_str().ok())
-            == Some(&format!("Bearer {}", self.key))
-    }
 }
 
 async fn detected(
@@ -813,13 +811,9 @@ async fn detected(
 
 async fn detect_feed(
     State(detecting): State<Arc<Detecting>>,
-    headers: HeaderMap,
     AxumPath(stream): AxumPath<String>,
     body: axum::body::Bytes,
 ) -> Response {
-    if !detecting.allows(&headers) {
-        return StatusCode::UNAUTHORIZED.into_response();
-    }
     detected(detecting, move |detecting| {
         detecting.feed(&stream, &pcm_of(&body))
     })
@@ -828,23 +822,15 @@ async fn detect_feed(
 
 async fn detect_flush(
     State(detecting): State<Arc<Detecting>>,
-    headers: HeaderMap,
     AxumPath(stream): AxumPath<String>,
 ) -> Response {
-    if !detecting.allows(&headers) {
-        return StatusCode::UNAUTHORIZED.into_response();
-    }
     detected(detecting, move |detecting| detecting.flush(&stream)).await
 }
 
 async fn detect_close(
     State(detecting): State<Arc<Detecting>>,
-    headers: HeaderMap,
     AxumPath(stream): AxumPath<String>,
 ) -> Response {
-    if !detecting.allows(&headers) {
-        return StatusCode::UNAUTHORIZED.into_response();
-    }
     detecting.close(&stream);
     StatusCode::NO_CONTENT.into_response()
 }
@@ -895,7 +881,7 @@ async fn realtime(engine: Arc<Engine>, mut socket: WebSocket) {
         Ok(session) => Arc::new(session),
         Err(e) => {
             let event = json!({ "type": "error", "error": { "message": format!("{e:#}") } });
-            let _ = send(&mut socket, event).await;
+            last_words(&mut socket, event).await;
             return;
         }
     };
@@ -937,14 +923,14 @@ async fn realtime(engine: Arc<Engine>, mut socket: WebSocket) {
             if turn.is_none() {
                 let event =
                     json!({ "type": "error", "error": { "code": BUSY_CODE, "message": BUSY } });
-                let _ = send(&mut socket, event).await;
+                last_words(&mut socket, event).await;
                 return;
             }
             let (opened, asked) = (session.clone(), asked.clone());
             let began = tokio::task::spawn_blocking(move || opened.begin(&asked)).await;
             if let Ok(Err(e)) = began {
                 let event = json!({ "type": "error", "error": { "message": format!("{e:#}") } });
-                let _ = send(&mut socket, event).await;
+                last_words(&mut socket, event).await;
                 return;
             }
             begun = true;
@@ -982,7 +968,7 @@ async fn realtime(engine: Arc<Engine>, mut socket: WebSocket) {
                 Ok(Err(e)) => {
                     let event =
                         json!({ "type": "error", "error": { "message": format!("{e:#}") } });
-                    let _ = send(&mut socket, event).await;
+                    last_words(&mut socket, event).await;
                     return;
                 }
                 Err(_) => return,
@@ -995,7 +981,7 @@ async fn realtime(engine: Arc<Engine>, mut socket: WebSocket) {
                 Ok(Err(e)) => {
                     let event =
                         json!({ "type": "error", "error": { "message": format!("{e:#}") } });
-                    let _ = send(&mut socket, event).await;
+                    last_words(&mut socket, event).await;
                     return;
                 }
                 Err(_) => return,
@@ -1030,7 +1016,7 @@ async fn socket(
     Query(query): Query<HashMap<String, String>>,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    if query.get("api_key") != Some(&engine.key) {
+    if query.get("api_key").map(String::as_str) != Some(&*engine.key) {
         return StatusCode::UNAUTHORIZED.into_response();
     }
     upgrade.on_upgrade(move |socket| realtime(engine, socket))
@@ -1095,8 +1081,8 @@ fn graphics(api: &Api) -> Vec<(String, String, *mut c_void)> {
         .collect()
 }
 
-/// Prints the graphics devices a build can place a model on, as JSON.
-fn list_devices(runtime: &Path) -> Result<()> {
+/// The library of a checked build, with its backends up.
+fn library_of(runtime: &Path) -> Result<Api> {
     check_build(runtime)?;
     let api = Api::load(runtime)?;
     let folder = CString::new(runtime.to_string_lossy().as_bytes())?;
@@ -1104,6 +1090,11 @@ fn list_devices(runtime: &Path) -> Result<()> {
         unsafe { (api.init_backends)(folder.as_ptr()) },
         "no backend loaded",
     )?;
+    Ok(api)
+}
+
+fn list_devices(runtime: &Path) -> Result<()> {
+    let api = library_of(runtime)?;
     let devices: Vec<Value> = graphics(&api)
         .into_iter()
         .map(|(id, name, _)| json!({ "id": id, "name": name }))
@@ -1134,18 +1125,11 @@ fn longest_of(api: &Api, model: *const c_void) -> Result<Option<i64>> {
     }))
 }
 
-/// Serves the voice detector, on the processor.
 fn serve_detector(asked: Arguments, file: PathBuf) -> Result<()> {
     let runtime = asked.runtime.context("--runtime names the build")?;
     let port = asked.port.context("--port names the port")?;
-    let key = std::env::var(KEY_VARIABLE).context("the detector's key is missing")?;
-    check_build(&runtime)?;
-    let api = Api::load(&runtime)?;
-    let folder = CString::new(runtime.to_string_lossy().as_bytes())?;
-    api.check(
-        unsafe { (api.init_backends)(folder.as_ptr()) },
-        "no backend loaded",
-    )?;
+    let key = key_of_child()?;
+    let api = library_of(&runtime)?;
     let mut params: LoadParams = unsafe { std::mem::zeroed() };
     unsafe { (api.load_params_init)(&mut params) };
     params.backend = BACKEND_CPU;
@@ -1156,15 +1140,25 @@ fn serve_detector(asked: Arguments, file: PathBuf) -> Result<()> {
     let detecting = Arc::new(Detecting {
         api,
         model: loaded,
-        key,
         sessions: Mutex::new(HashMap::new()),
     });
     let routes = axum::Router::new()
-        .route("/ready", get(|| async { Json(json!({ "ready": true })) }))
         .route("/v1/vad/{stream}", post(detect_feed).delete(detect_close))
         .route("/v1/vad/{stream}/flush", post(detect_flush))
+        .route_layer(from_fn_with_state(key, shows_key))
+        .route("/ready", get(|| async { Json(json!({ "ready": true })) }))
         .layer(DefaultBodyLimit::disable())
         .with_state(detecting);
+    answer_on(port, routes)
+}
+
+fn key_of_child() -> Result<Arc<str>> {
+    Ok(std::env::var(KEY_VARIABLE)
+        .context("the child's key is missing")?
+        .into())
+}
+
+fn answer_on(port: u16, routes: axum::Router) -> Result<()> {
     tokio::runtime::Runtime::new()?.block_on(async move {
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
         axum::serve(listener, routes).await?;
@@ -1176,14 +1170,8 @@ fn serve(asked: Arguments) -> Result<()> {
     let runtime = asked.runtime.context("--runtime names the build")?;
     let model = asked.model.context("--model names the weights")?;
     let port = asked.port.context("--port names the port")?;
-    let key = std::env::var(KEY_VARIABLE).context("the engine's key is missing")?;
-    check_build(&runtime)?;
-    let api = Api::load(&runtime)?;
-    let folder = CString::new(runtime.to_string_lossy().as_bytes())?;
-    api.check(
-        unsafe { (api.init_backends)(folder.as_ptr()) },
-        "no backend loaded",
-    )?;
+    let key = key_of_child()?;
+    let api = library_of(&runtime)?;
     let mut params: LoadParams = unsafe { std::mem::zeroed() };
     unsafe { (api.load_params_init)(&mut params) };
     match asked.device.as_deref() {
@@ -1213,26 +1201,22 @@ fn serve(asked: Arguments) -> Result<()> {
     let engine = Arc::new(Engine {
         api,
         model: loaded,
-        key,
+        key: key.clone(),
         compute: Mutex::new(()),
         streaming: AtomicBool::new(false),
         hints,
     });
     let ready = Json(json!({ "ready": true, "hints": hints, "longestMs": longest_ms }));
     let routes = axum::Router::new()
-        .route("/ready", get(move || async move { ready }))
         .route("/v1/audio/transcriptions", post(transcriptions))
+        .route_layer(from_fn_with_state(key, shows_key))
+        .route("/ready", get(move || async move { ready }))
         .route("/v1/audio/transcriptions/realtime", get(socket))
         .layer(DefaultBodyLimit::disable())
         .with_state(engine);
-    tokio::runtime::Runtime::new()?.block_on(async move {
-        let listener = tokio::net::TcpListener::bind(("127.0.0.1", port)).await?;
-        axum::serve(listener, routes).await?;
-        Ok(())
-    })
+    answer_on(port, routes)
 }
 
-/// The program's entry; answers its exit code.
 pub fn main() -> i32 {
     let done = arguments().and_then(|asked| match (&asked.check, &asked.devices) {
         (Some(runtime), _) => check_build(runtime).and_then(|()| Api::load(runtime).map(drop)),
