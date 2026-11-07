@@ -338,7 +338,7 @@ impl Triggers {
     }
 
     /// The hotkeys of the enabled apps that can run, by app, each with the
-    /// keys that fire it now.
+    /// keys it names where no other app's hotkey holds them.
     fn hotkeys(&self) -> Result<BTreeMap<String, Vec<HotkeyState>>, String> {
         let mut by_app: BTreeMap<String, Vec<HotkeyState>> = BTreeMap::new();
         for state in self.list()? {
@@ -357,7 +357,8 @@ impl Triggers {
         Ok(by_app)
     }
 
-    /// An app's hotkeys, each with the keys that fire it now.
+    /// An app's hotkeys, each with the keys it names where no other app's
+    /// hotkey holds them.
     pub fn hotkeys_of(&self, app: &str) -> Result<Vec<HotkeyState>, String> {
         Ok(self.hotkeys()?.remove(app).unwrap_or_default())
     }

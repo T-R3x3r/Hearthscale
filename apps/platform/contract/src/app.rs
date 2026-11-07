@@ -1500,8 +1500,9 @@ pub struct TriggerState {
     /// words.
     pub app_name: String,
     pub trigger: TriggerDeclaration,
-    /// For a hotkey: the keys in force, the person's or else the
-    /// declared ones; none when neither names any.
+    /// For a hotkey: the keys it names, the person's or else the declared
+    /// ones; none when neither names any. `takenBy` and `armed` say
+    /// whether they fire now.
     pub keys: Option<String>,
     /// For an inbound trigger: the path on this platform's address that a
     /// program on this computer posts to.
@@ -1519,9 +1520,10 @@ pub struct TriggerState {
 #[serde(rename_all = "camelCase")]
 pub struct HotkeyState {
     pub name: String,
-    /// The keys that fire the hotkey now, the person's or else the
-    /// declared ones; none where neither names any, or where another
-    /// app's hotkey holds them.
+    /// The keys the hotkey names, the person's or else the declared ones;
+    /// none where neither names any, or where another app's hotkey holds
+    /// them. A hotkey declared with `armed: false` fires them only while
+    /// its backend arms it.
     pub keys: Option<String>,
     /// The app whose hotkey holds the keys this one names.
     pub taken_by: Option<String>,

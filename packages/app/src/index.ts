@@ -519,10 +519,11 @@ export interface AppContext {
     /** Ends a folder trigger's watch of one place, or every watch of the
      *  trigger when no place is named. Answers whether any ended. */
     unwatch(name: string, at?: { root: string; path?: string }): Promise<boolean>;
-    /** With a hotkey trigger: the keys that fire each of the app's
-     *  hotkeys now, the person's or else the declared ones, so the app
-     *  can show them; `keys` is absent where none are set or another
-     *  app's hotkey holds them, which `takenBy` names. */
+    /** With a hotkey trigger: the keys of each of the app's hotkeys, the
+     *  person's or else the declared ones, so the app can show them;
+     *  `keys` is absent where none are set or another app's hotkey holds
+     *  them, which `takenBy` names. A hotkey declared with `armed: false`
+     *  fires its keys only while `arm` holds them. */
     hotkeys: {
       /** Makes a hotkey declared with `armed: false` hold its keys, or lets
        *  them go: at every other moment they reach the program in front. */
