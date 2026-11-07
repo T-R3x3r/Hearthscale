@@ -40,11 +40,12 @@ Booleans become switches, `enum` and `optionsFrom` become pickers and other valu
 Each setting belongs to exactly one `layout` group. Without layout, one
 **Settings** group follows schema order.
 
-Switches and pickers save immediately; fields save on blur or Enter.
+Switches and pickers save immediately; fields save on blur or Enter. A field with
+`multiline` holds several lines and saves on blur.
 Invalid input shows an error and restores the previous value. Settings stay
 on this computer through uninstall until retained app data is deleted.
 
-### Pick from a list only the computer knows {#options-from}
+### Fill a picker from a tool {#options-from}
 
 `enum` states its choices in the manifest. For a list that depends on the
 computer, such as its microphones, cameras or windows, name a tool with
@@ -68,23 +69,23 @@ tools: {
 },
 ```
 
-The tool is called with `{}` and answers `{ options: [{ value, label }] }`. The
-settings page calls it when the page opens, and again each time the pointer or
-the focus reaches the picker, so a device connected a moment ago is there. No
-press starts these calls. Declare the tool in `tools` with `mutating: false` and
-`outbound: false`, and let views call it: `visibility: ["app"]` is usual. A
-manifest that names any other tool is refused. Inside the tool, a request that
-needs a press, such as an install or an account, is refused.
+The tool receives `{}` and returns `{ options: [{ value, label }] }`. The settings
+page calls it when the page opens, and again when the pointer or the focus reaches
+the picker, so a newly connected device appears. These calls run without a click.
+Declare the tool with `mutating: false` and `outbound: false`, and let views call it:
+`visibility: ["app"]` is usual. A manifest that names any other tool is refused.
+Inside the tool, a request that needs a click, such as an install or an account, is
+refused.
 
-A saved value the list no longer holds shows as
-**Not available**. Check the value when you use it, and refuse in words:
-the platform does not know the list. A device keeps its `id` only while the
-user's window runs, so save its name, and find its `id` when you start a capture.
+A saved value the list no longer holds shows as **Not available**. Check the value
+before you use it, because Hearthscale does not know the list. A device `id` lasts
+only while the Hearthscale window runs, so save the name and look up the `id` when
+you start a capture.
 
 ### Keep a list {#lists}
 
-A setting of type `array` holds a list of strings. It shows as a field that adds
-an entry, and a chip for each entry that takes it away when pressed.
+A setting of type `array` holds a list of strings. The page shows a field to add an
+entry and a chip for each entry. Select a chip to remove it.
 
 ```json title="app.json"
 "words": {
@@ -99,8 +100,8 @@ an entry, and a chip for each entry that takes it away when pressed.
 
 ### Show a row by another setting {#when}
 
-Add `when` to a layout item to show its row only while another setting holds a
-value:
+Add `when` to a setting's layout item to show its row only while another setting
+holds a value:
 
 ```json title="app.json"
 {
@@ -136,14 +137,14 @@ Either calls the named tool with `{}`. The tool must be callable by views;
 `visibility: ["app"]` is usual. A result view opens over Settings; otherwise the
 tooltip shows text or an error.
 
-For a press that cannot be undone, add `confirm`. The button shows in red with a trash icon
-and asks first, and the answer that goes ahead carries the button's title:
+For an action that cannot be undone, add `confirm`. The button turns red, shows a
+trash icon and asks first:
 
 ```json title="app.json"
 {
   "tool": "forget_all",
   "title": "Clear",
-  "confirm": { "title": "Clear the history?", "body": "Every entry goes. This cannot be undone." }
+  "confirm": { "title": "Clear the history?", "body": "This cannot be undone." }
 }
 ```
 

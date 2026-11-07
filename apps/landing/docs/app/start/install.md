@@ -51,6 +51,8 @@ chmod +x Hearthscale-x86_64.AppImage
 
 Hearthscale [updates itself](#keep-hearthscale-up-to-date). To install a version by hand, quit Hearthscale first. On Windows, run the new installer or package. On Linux, replace the AppImage with the new file. Your conversations, apps, settings and models stay.
 
+On a Windows computer where an earlier version set up the sandbox, Windows asks once for administrator rights to remove the sandbox. If you choose **No**, the next install asks again.
+
 ## Set up Hearthscale
 
 ::::steps

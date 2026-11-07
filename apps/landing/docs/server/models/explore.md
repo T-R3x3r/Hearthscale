@@ -11,7 +11,7 @@ The first menu filters the results by task: **All models**, **Language & vision*
 ![Explore with Qwen3 0.6B selected, showing Download options with one GGUF file and Full GPU offload possible.](/docs/images/server-explore.jpg)
 :::
 
-With **Transcription**, a second menu picks the languages a model must hear. **Get more models** in an app opens this page with the languages you chose there, and **Recommended** puts the models that app recommends first. A speech model's row shows what its Hugging Face card states: its errors in each language on a public test set, how long 30 seconds of speech took on a reference computer, and its languages. A model with no such data shows **Not measured**.
+With **Transcription**, a second menu sets the languages a model must support. **Get more models** in an app opens this page with your languages set, and **Recommended** lists the models recommended for that app first. A speech model's row shows what the Hugging Face card states: a [grade](/docs/app/use/apps#speech-models) for the errors on a public test set, how long 30 seconds of speech took on a reference computer, and the number of languages. With languages set, a model with no such data shows **Not measured**. Select a model to see the errors under **Accuracy and speed**.
 
 ## Choose a download {#download}
 

@@ -110,8 +110,8 @@ Each requires a `required` boolean and gets a settings row. Required models
 appear on the enable card and listing. `tasks`, one or more Hugging Face
 task words, such as `text-to-image`, names what the kind's model must do:
 only a model whose card states every one of them suits the app. `input` names
-the setting that holds the microphone a transcription model hears.
-`recommend` names the tool that says which models you
+the setting that holds the name of the microphone for a transcription model. `recommend` names
+the tool that says which models you
 [recommend](/docs/developers/apps/models#recommend). See
 [Run models](/docs/developers/apps/models#declare-the-kinds-the-app-runs).
 
@@ -240,8 +240,8 @@ Hearthscale handles PDF itself and ignores `.pdf` claims.
 
 ## Introduce the app (`onboarding`) {#onboarding}
 
-Cards appear the first time the user opens the enabled app, or as soon as a
-headless app is enabled, which has nothing to open. They show after
+Cards appear the first time the user opens the enabled app, and for a headless
+app as soon as the user enables it. They show after
 Hearthscale's own welcome, once the user finishes or closes it. **Done** saves
 their version; increase it to show them again. Unfinished cards reappear the
 next time the user opens the app after a restart. Users can reopen them with
@@ -273,10 +273,10 @@ Server's reason.
 "download": { "kind": "image", "repo": "<owner>/<name>", "file": "<file>.gguf" }
 ```
 
-To offer the model your app [recommends](/docs/developers/apps/models#recommend) for
-the user's language, or else the first that hears it, name the kind alone. The card
-finds the model when it opens. A manifest that names a kind no search lists, such as
-`upscale`, is refused.
+To offer the model you [recommend](/docs/developers/apps/models#recommend) for the
+user's language, or else the first model for that language, name the kind alone. The
+card finds the model when it opens. A manifest that names a kind no search lists, such
+as `upscale`, is refused.
 
 ```json title="app.json"
 "download": { "best": "transcription" }

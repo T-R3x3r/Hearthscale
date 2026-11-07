@@ -3,7 +3,7 @@ title: Build a headless app
 description: Offer tools and skills to the apps that have an agent, or work in the background, with no rail button and no tab.
 ---
 
-A headless app has no rail button or tab. It can share tools and skills with the apps that have an agent, and show views under tool results. Declare shared features in `capabilities`; attached apps supply the conversation and model. It can also [work on its own in the background](#background).
+A headless app has no rail button or tab. It can share tools and skills with the apps that have an agent, and show views under tool results. Declare shared features in `capabilities`; attached apps supply the conversation and model. It can also [work in the background](#background).
 
 ## Turn the greeting example into a headless app
 
@@ -67,7 +67,7 @@ A headless app can declare an agent and named agents. Another app starts their c
 
 ## Work in the background {#background}
 
-With no screen to open, the work starts from a [trigger](/docs/developers/apps/triggers), and the choices sit on the app's page in **Settings → Apps**. That page already holds the [models](/docs/developers/apps/models), the hotkey's keys and the [settings](/docs/developers/apps/settings), and a `tool` item there adds a button.
+Start the work from a [trigger](/docs/developers/apps/triggers). The user's choices are on the app's page in **Settings → Apps**: the [models](/docs/developers/apps/models), the hotkey's keys and the [settings](/docs/developers/apps/settings).
 
 ```json title="app.json"
 {
@@ -76,8 +76,20 @@ With no screen to open, the work starts from a [trigger](/docs/developers/apps/t
   "models": { "transcription": { "required": true } },
   "triggers": [{ "name": "dictate", "kind": "hotkey", "hold": true }],
   "surfaces": [
-    { "id": "hud", "kind": "view", "title": "Listening", "entry": "views/hud.js", "placements": ["overlay"] },
-    { "id": "history", "kind": "view", "title": "History", "entry": "views/history.js", "placements": ["popover"] }
+    {
+      "id": "hud",
+      "kind": "view",
+      "title": "Listening",
+      "entry": "views/hud.js",
+      "placements": ["overlay"]
+    },
+    {
+      "id": "history",
+      "kind": "view",
+      "title": "History",
+      "entry": "views/history.js",
+      "placements": ["popover"]
+    }
   ]
 }
 ```

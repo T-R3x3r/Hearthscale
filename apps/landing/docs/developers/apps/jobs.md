@@ -285,23 +285,23 @@ not how far it is.
 
 A job's record has these fields:
 
-| Field         | Value                                                                                                                                                                                   |
-| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`          | The job's id.                                                                                                                                                                           |
-| `kind`        | The kind word it runs.                                                                                                                                                                  |
-| `app`         | The app that submitted it.                                                                                                                                                              |
-| `session`     | The conversation it belongs to, if a tool's function submitted it.                                                                                                                      |
-| `callId`      | The tool call that submitted it, if a tool's function submitted it.                                                                                                                     |
-| `model`       | The model that runs it, by card id.                                                                                                                                                     |
-| `priority`    | `interactive` for a job the user waits on, submitted inside a tool call of the user's turn, from a view or within 30 seconds of a press of the app's hotkey; `batch` for one your backend submits on its own. Interactive jobs run first. |
-| `status`      | `queued`, `running`, `completed`, `failed` or `cancelled`.                                                                                                                              |
-| `submittedAt` | When it was submitted.                                                                                                                                                                  |
-| `waiting`     | Why a running job has not started on its machine, such as busy models holding the memory it needs.                                                                                      |
-| `progress`    | While it runs: `fraction`, the share done; `phase`, the step it is on in the runtime's words; and `preview`, the asset of the latest picture of the work, where the runtime makes them. |
-| `outputs`     | What it made: `{ name, mediaType, asset }` for each output, or `{ name, mediaType, path }` for one written to `save`.                                                                   |
-| `data`        | What the job states beside its outputs, such as `seeds` or `segments`.                                                                                                                  |
-| `error`       | Why it failed.                                                                                                                                                                          |
-| `finishedAt`  | When it ended.                                                                                                                                                                          |
+| Field         | Value                                                                                                                                                                                                           |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`          | The job's id.                                                                                                                                                                                                   |
+| `kind`        | The kind word it runs.                                                                                                                                                                                          |
+| `app`         | The app that submitted it.                                                                                                                                                                                      |
+| `session`     | The conversation it belongs to, if a tool's function submitted it.                                                                                                                                              |
+| `callId`      | The tool call that submitted it, if a tool's function submitted it.                                                                                                                                             |
+| `model`       | The model that runs it, by card id.                                                                                                                                                                             |
+| `priority`    | `interactive` for a job the user waits on, submitted inside a tool call of the user's turn, from a view or within 30 seconds of a press of the app's hotkey; `batch` for any other. Interactive jobs run first. |
+| `status`      | `queued`, `running`, `completed`, `failed` or `cancelled`.                                                                                                                                                      |
+| `submittedAt` | When it was submitted.                                                                                                                                                                                          |
+| `waiting`     | Why a running job has not started on its machine, such as busy models holding the memory it needs.                                                                                                              |
+| `progress`    | While it runs: `fraction`, the share done; `phase`, the step it is on in the runtime's words; and `preview`, the asset of the latest picture of the work, where the runtime makes them.                         |
+| `outputs`     | What it made: `{ name, mediaType, asset }` for each output, or `{ name, mediaType, path }` for one written to `save`.                                                                                           |
+| `data`        | What the job states beside its outputs, such as `seeds` or `segments`.                                                                                                                                          |
+| `error`       | Why it failed.                                                                                                                                                                                                  |
+| `finishedAt`  | When it ended.                                                                                                                                                                                                  |
 
 A preview asset lasts until the next preview or the end of the job: show
 it while the job runs, and the outputs once it ends.

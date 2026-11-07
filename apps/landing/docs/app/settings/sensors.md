@@ -24,13 +24,13 @@ Some apps use your computer's sensors or act on other programs. Each app names w
 
 ## See what runs now {#in-use}
 
-While an app captures or acts, the Hearthscale icon in the tray carries a red dot, also while the Hearthscale window is closed. The Hearthscale button in the Windows taskbar carries a dot too. No app can hide them. Move the pointer onto the tray icon to see each app and what it uses, and select one of them in the tray icon's menu to open **Settings → Sensors**. **In use** lists each capture and watch with the time it started, and each reading and action for a few seconds after it. A panel counts only while it shows.
+While an app captures or acts, the Hearthscale icon in the tray carries a red dot, also while the Hearthscale window is closed. The Hearthscale button in the Windows taskbar carries a dot too. No app can hide them. Move the pointer onto the tray icon to see each app and what it uses, and select one of them in the tray icon's menu to open **Settings → Sensors**. **In use** lists each capture and watch with the time it started, and each reading and action for a few seconds after it. A panel appears in the list only while it is visible.
 
 An app's note or panel never covers what Hearthscale asks you: while Hearthscale shows a request, a question such as a confirmation, or a system dialog, the notes and panels hide.
 
 ## Stop everything at once {#stop-all}
 
-Switch on **Stop all sensors and actions**, or select **Stop all sensors and actions** in the tray icon's menu while an app captures or acts. Every capture, watch, typing and key press stops at once, every note and panel over your other apps closes, and every app's request is refused until you switch it off again. The app hears why its capture stopped.
+Switch on **Stop all sensors and actions**, or select **Stop all sensors and actions** in the tray icon's menu while an app captures or acts. Every capture, watch, typing and key press stops at once, every note and panel over your other apps closes, and every app's request is refused until you switch it off again. The app receives the reason.
 
 ## What each computer can do {#computers}
 

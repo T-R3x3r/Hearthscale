@@ -17,7 +17,7 @@ A NeMo-Speech.cpp or transcribe.cpp model runs in its own engine process, which 
 
 ### Names and terms to expect {#transcription-words}
 
-Names of people and companies, and jargon, are hard to hear. Send them as `words`, a list of strings, and the text spells them your way. A [transcription job](#jobs) takes `words` in its `input`, and a [stream](#transcription-streams) takes it when it opens.
+Names of people and companies, and jargon, are hard to hear. Send them as `words`, a list of strings, and the text uses your spelling. A [transcription job](#jobs) takes `words` in its `input`, and a [stream](#transcription-streams) takes it when it opens.
 
 - A whisper.cpp model reads the words as its prompt, before each 30 seconds of audio. With a comma and a space between them, the words take at most 223 bytes, because Whisper reads at most 223 tokens of a prompt.
 - A NeMo-Speech.cpp model favours the words if its GGUF has an RNNT head (`asr.head_type`) and holds its SentencePiece tokenizer (`asr.tokenizer.spm_model`). A word of a dollar sign and capital letters only, such as `$NAME`, is refused, because the engine reads it as a class of words.
@@ -26,23 +26,29 @@ Names of people and companies, and jargon, are hard to hear. Send them as `words
 
 The words take at most 1024 bytes where the model has no smaller limit. A word must not be blank or hold a control character. The `words` field of a model's transcription schema states its limits.
 
-`aliases` names, for a term, what the model may write for it: `{ "Parakeet": ["para keet"] }`. The text then spells each of them as the term, on every model. A term or an alias must not be blank or hold a control character.
+`aliases` lists what a model may write for a term: `{ "Parakeet": ["para keet"] }`. On every model, the text then shows the term. A term or an alias must not be blank or hold a control character.
 
 ### Transcribe sound as it comes {#transcription-streams}
 
-1. Send `model`, `pauses`, and an optional `language`, [`words` and `aliases`](#transcription-words), `translate` and `filterSilence` to `POST /v1/audio/transcriptions/streams`. With `pauses: true`, a pause ends a segment; with `false`, one segment runs until the stream ends. With `translate: true`, a model that translates writes English; without `translate`, the model's saved setting applies. With `filterSilence: true`, a voice detector leaves out the sound that holds no voice, with a short stretch kept around each word, and `start` and `end` count only the sound that was kept. The detector needs a transcribe.cpp build on the Server and starts in the background, so a stream that opens before it runs keeps all its sound. The response contains the stream's `id`, and `live`, which says whether the words come while they are spoken.
+1. Send `model`, `pauses`, and an optional `language`, [`words` and `aliases`](#transcription-words), `translate` and `filterSilence` to `POST /v1/audio/transcriptions/streams`. The response contains the stream's `id`, and `live`, which says whether the words come while they are spoken.
 2. Read `GET /v1/audio/transcriptions/streams/{id}/events` as server-sent events.
 3. Send the sound to `POST /v1/audio/transcriptions/streams/{id}/audio` as `{ "pcm": "…" }`: 16 kHz mono 16-bit little-endian PCM in base64, at most 10 seconds in one request.
 4. Send `POST /v1/audio/transcriptions/streams/{id}/end` when the sound ends. `DELETE /v1/audio/transcriptions/streams/{id}` drops the stream at once.
 
-A NeMo-Speech.cpp model whose GGUF sets `asr.encoder.cache_supported`, such as Nemotron 3.5 ASR Streaming, or a transcribe.cpp model whose GGUF sets `stt.capability.streaming`, is live: its engine hears the sound as it arrives and, with `pauses`, ends a segment after 600 ms of quiet. For any other model, the Server cuts the sound into segments. A segment starts with 200 ms before the first 20 ms that is louder than -45 dBFS. With `pauses`, it ends after 600 ms of quiet or at 20 seconds. Without `pauses`, it ends when the stream ends, or once it holds the most sound one transcription takes, about 14 minutes. Each segment runs as one interactive transcription. The events are:
+The options of a stream:
 
-| `type`    | Fields                          | When                                                                                                                    |
-| --------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+- `pauses`: with `true`, a pause ends a segment. With `false`, one segment runs until the stream ends.
+- `translate`: with `true`, a model that translates writes English. Without it, the model's saved setting applies.
+- `filterSilence`: with `true`, the Server removes sound with no voice and keeps a short stretch around each word. `start` and `end` count only the sound that remains. The filter needs a transcribe.cpp build on the Server and starts in the background, so a stream that opens before the filter is ready keeps all the sound.
+
+A NeMo-Speech.cpp model whose GGUF sets `asr.encoder.cache_supported`, such as Nemotron 3.5 ASR Streaming, or a transcribe.cpp model whose GGUF sets `stt.capability.streaming`, is live: its engine transcribes the sound as it arrives and, with `pauses`, ends a segment after 600 ms of quiet. For any other model, the Server cuts the sound into segments. A segment starts with 200 ms before the first 20 ms that is louder than -45 dBFS. With `pauses`, it ends after 600 ms of quiet or at 20 seconds. Without `pauses`, it ends when the stream ends, or once it holds the most sound one transcription takes, about 14 minutes. Each segment runs as one interactive transcription. The events are:
+
+| `type`    | Fields                          | When                                                                                                                                                               |
+| --------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `partial` | `index`, `text`, `tentative`    | On a live stream, as words come, with the open segment's words so far and those after them that may still change. A reader that falls behind gets only the latest. |
-| `segment` | `index`, `start`, `end`, `text` | When a segment ends, in order. `start` and `end` are seconds.                                                           |
-| `error`   | `index`, `message`              | When a segment's transcription fails.                                                                                   |
-| `done`    |                                 | After the last segment of an ended stream, or after the `error` of a live stream whose engine failed.                   |
+| `segment` | `index`, `start`, `end`, `text` | When a segment ends, in order. `start` and `end` are seconds.                                                                                                      |
+| `error`   | `index`, `message`              | When a segment's transcription fails.                                                                                                                              |
+| `done`    |                                 | After the last segment of an ended stream, or after the `error` of a live stream whose engine failed.                                                              |
 
 A stream is dropped after 60 seconds with no audio request and no open events request. Audio keeps a stream open, also when it is silent.
 
@@ -82,7 +88,7 @@ Every kind of request on this page can also run as a job that reports its progre
 | `image`         | `prompt`, `negativePrompt`, `width`, `height`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `count`, a starting `image` with `strength`, a `mask`, [`references`](#references) with `imageGuidance`, and [`loras`](#loras), as the model's engine allows.                                                                                 |
 | `music`         | `prompt` (the style), `seconds` (an upper limit from 1 to 300), `lyrics` and `seed`. An audio.cpp model also takes `steps`, `guidance`, a source `audio` where it edits audio, and the other options its GGUF names, such as `negativePrompt`. A model whose GGUF has a `tags` option, such as HeartMuLa, reads `prompt` as comma-separated tags. |
 | `speech`        | `text`, `voice` (a speaker number) and `speed`.                                                                                                                                                                                                                                                                                                   |
-| `transcription` | `audio` (a mono, 16-bit PCM WAV recording of any length), `language`, [`words` and `aliases`](#transcription-words), and `translate` where the model translates.                                                                                                                                                                                                             |
+| `transcription` | `audio` (a mono, 16-bit PCM WAV recording of any length), `language`, [`words` and `aliases`](#transcription-words), and `translate` where the model translates.                                                                                                                                                                                  |
 | `separation`    | `audio` (a 44.1 kHz PCM WAV recording, mono or stereo, of any length) and `stems`, the names of the stems to keep, such as `["vocals"]`. Without `stems`, every stem the model writes is kept.                                                                                                                                                    |
 | `upscale`       | `image` (a PNG or JPEG picture).                                                                                                                                                                                                                                                                                                                  |
 | `diarization`   | `audio` (a mono, 16-bit PCM WAV recording of any length).                                                                                                                                                                                                                                                                                         |

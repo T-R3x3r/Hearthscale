@@ -47,18 +47,18 @@ backend runs.
 
 ## Kinds {#kinds}
 
-| `kind`          | Fields                                                  | When it fires                                                                   | Data                                                              |
-| --------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
-| `hotkey`        | `keys`, `hold`: both optional                           | The user presses the keys in any program.                                       | `{ phase: 'pressed' }`; with `hold`, also `'released'`            |
-| `tray`          | `title`: the item's words, at most 60 characters        | The user chooses the item in the tray's menu.                                   | `null`                                                            |
-| `time`          |                                                         | An alarm the backend set comes due. See [Alarms](#alarms).                      | `{ alarm, data? }`                                                |
-| `folder`        |                                                         | A file changes in a place the backend watches. See [Watch a folder](#folder).   | `{ root, path, change, many? }`                                   |
-| `device-in-use` | `devices`: `microphone`, `camera`                       | Another program starts or stops using the device.                               | `{ device, inUse }`                                               |
-| `program`       | `events`: `start`, `end`, `front`; `programs`: optional | A program starts, ends or comes to the front.                                   | `{ event, program }`                                              |
-| `device`        | `filters`: `{ vendorId, productId? }`                   | A USB or HID device that a filter names is connected or removed.                | `{ event: 'connected' \| 'removed', vendorId, productId, name? }` |
-| `system`        | `events`; `idleSeconds` with `idle` or `active`         | The computer goes idle, locks, sleeps, changes power or network.                | `{ event, power?, online? }`                                      |
-| `event`         | `app`, `event`: an event that app offers                | That app publishes the event. See [Another app's events](#event).               | `{ app, event, data }`                                            |
-| `inbound`       |                                                         | A program on this computer posts to its address. See [Inbound calls](#inbound). | The JSON body, or `null`                                          |
+| `kind`          | Fields                                                  | When it fires                                                                   | Data                                                                     |
+| --------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `hotkey`        | `keys`, `hold`, `armed`: all optional                   | The user presses the keys in any program.                                       | `{ phase: 'pressed' }`; with `hold`, also `'released'` and `'cancelled'` |
+| `tray`          | `title`: the item's words, at most 60 characters        | The user chooses the item in the tray's menu.                                   | `null`                                                                   |
+| `time`          |                                                         | An alarm the backend set comes due. See [Alarms](#alarms).                      | `{ alarm, data? }`                                                       |
+| `folder`        |                                                         | A file changes in a place the backend watches. See [Watch a folder](#folder).   | `{ root, path, change, many? }`                                          |
+| `device-in-use` | `devices`: `microphone`, `camera`                       | Another program starts or stops using the device.                               | `{ device, inUse }`                                                      |
+| `program`       | `events`: `start`, `end`, `front`; `programs`: optional | A program starts, ends or comes to the front.                                   | `{ event, program }`                                                     |
+| `device`        | `filters`: `{ vendorId, productId? }`                   | A USB or HID device that a filter names is connected or removed.                | `{ event: 'connected' \| 'removed', vendorId, productId, name? }`        |
+| `system`        | `events`; `idleSeconds` with `idle` or `active`         | The computer goes idle, locks, sleeps, changes power or network.                | `{ event, power?, online? }`                                             |
+| `event`         | `app`, `event`: an event that app offers                | That app publishes the event. See [Another app's events](#event).               | `{ app, event, data }`                                                   |
+| `inbound`       |                                                         | A program on this computer posts to its address. See [Inbound calls](#inbound). | The JSON body, or `null`                                                 |
 
 Hotkeys, tray items, devices in use, programs, devices and system events
 work while the Hearthscale desktop app runs on the user's computer, as far
@@ -85,28 +85,30 @@ as well as with `Control`. When two hotkeys hold the same keys, the one that
 held them first keeps them. `CommandOrControl+K` and `Control+K` are the
 same keys on Windows and Linux.
 
-On Windows, the user can also record on the settings page: one key alone, which
-is a modifier of one side, such as `RightControl` or `LeftShift`, `CapsLock`,
-`NumLock`, `ScrollLock`, `Pause`, `Menu`, `Insert` or `F1` to `F24`; modifiers of
-one side together, such as `LeftControl+LeftAlt`; and a mouse button, `Mouse3`,
-`Mouse4` or `Mouse5`, with or without modifiers, such as `Control+Mouse4`. A
-manifest cannot name these. A modifier still reaches the program in front, so
-`Control+C` copies and `AltGr+Q` types as usual, and another key pressed with it
-fires `cancelled`. Any other key alone and a mouse button stay from the program in
-front.
+On Windows, the user can also record these on the settings page. In a manifest, only
+a hotkey with `"armed": false` can name them.
+
+- One key: a left or right modifier, such as `RightControl` or `LeftShift`, or
+  `CapsLock`, `NumLock`, `ScrollLock`, `Pause`, `Menu`, `Insert` or `F1` to `F24`.
+- Modifiers of one side together, such as `LeftControl+LeftAlt`.
+- A mouse button, `Mouse3`, `Mouse4` or `Mouse5`, with or without modifiers, such as
+  `Control+Mouse4`.
+
+A modifier still reaches the program in front, so `Control+C` copies and `AltGr+Q`
+types as usual. Pressing another key with it cancels the hotkey. Any other single key
+and a mouse button do not reach the program in front.
 
 A hotkey with `"hold": true` fires `pressed` when the keys go down and
-`released` when they come up, for push-to-talk. On a key alone, it fires
-`cancelled` in place of `released` when another key goes down with it: the user
-meant that combination, so drop what `pressed` started. Any other hotkey fires
-only `pressed`, and on a key alone, when the key comes up with no other key
-pressed.
+`released` when they come up, for push-to-talk. On the keys above, it fires
+`cancelled` instead of `released` if another key goes down: drop what `pressed`
+started. Any other hotkey fires only `pressed`. On the keys above, that happens when
+the keys come up with no other key pressed.
 
 #### Hold a key only while you need it {#armed}
 
 With `"armed": false`, a hotkey holds its keys only while your backend arms it.
-At every other moment the keys reach the program in front. Such a hotkey may name
-`Escape` alone, to cancel what runs, or any key a person may record alone:
+Otherwise the keys reach the program in front. On Windows, such a hotkey can name
+`Escape` alone, to cancel what is running, or any key a user can record:
 
 ```json title="app.json"
 { "name": "cancel", "kind": "hotkey", "keys": "Escape", "armed": false }
@@ -118,9 +120,9 @@ ctx.triggers.on('cancel', () => stopWhatRuns());
 await ctx.triggers.hotkeys.arm('cancel', false);
 ```
 
-The keys go free when your backend stops. A hotkey that is not armed holds no keys,
-so another app may declare the same ones. While another hotkey holds them, arming
-holds nothing, and `hotkeys.list()` names that app in `takenBy`.
+The keys are released when your backend stops. A hotkey that is not armed holds no
+keys, so another app can declare the same ones. If another hotkey holds them, arming
+does nothing, and `hotkeys.list()` names that app in `takenBy`.
 
 #### Show the keys of a hotkey {#hotkey-keys}
 
@@ -211,16 +213,17 @@ input, and `active` when input comes back, both of which need
 
 ### What works on which system {#systems}
 
-| `kind`                               | Windows | macOS | Linux                                    |
-| ------------------------------------ | ------- | ----- | ---------------------------------------- |
-| `hotkey` without `hold`              | Yes     | Yes   | Yes                                      |
-| `hotkey` with `hold`                 | Yes     | No    | No                                       |
-| `tray`                               | Yes     | Yes   | Yes                                      |
-| `device-in-use`                      | Yes     | No    | No                                       |
-| `program`                            | Yes     | No    | No                                       |
-| `device`                             | Yes     | No    | No                                       |
-| `system`                             | Yes     | Yes   | Yes, but not `lock`, `unlock` or `power` |
-| `time`, `folder`, `event`, `inbound` | Yes     | Yes   | Yes                                      |
+| `kind`                                                 | Windows | macOS | Linux                                    |
+| ------------------------------------------------------ | ------- | ----- | ---------------------------------------- |
+| `hotkey` without `hold`                                | Yes     | Yes   | Yes                                      |
+| `hotkey` with `hold`                                   | Yes     | No    | No                                       |
+| `hotkey` on one key, modifiers alone or a mouse button | Yes     | No    | No                                       |
+| `tray`                                                 | Yes     | Yes   | Yes                                      |
+| `device-in-use`                                        | Yes     | No    | No                                       |
+| `program`                                              | Yes     | No    | No                                       |
+| `device`                                               | Yes     | No    | No                                       |
+| `system`                                               | Yes     | Yes   | Yes, but not `lock`, `unlock` or `power` |
+| `time`, `folder`, `event`, `inbound`                   | Yes     | Yes   | Yes                                      |
 
 Where a trigger does not work, the app's settings page shows it as not
 active, with the reason. A `system` trigger that names an event the system

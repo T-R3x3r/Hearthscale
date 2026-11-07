@@ -24,7 +24,8 @@ or any kind a runtime adds. The shared index searches with the app's
 `embedding` and `rerank` models; see [Search text](/docs/developers/apps/search).
 `required: true` adds a model requirement to the enable card and listing.
 `input` names the [setting](/docs/developers/apps/settings#options-from) that holds
-the microphone a transcription model hears, which **Test** on your app's page opens.
+the name of the microphone for a transcription model. **Test** on your app's page
+records from it.
 
 Each model the user can run has a **model card**: its entry in
 [`ctx.models.list`](#list), named by its card id, `<provider>/<model>`. Other
@@ -107,8 +108,7 @@ else console.log(chosen.card, chosen.source);
 ```
 
 `languages()` returns the short codes of the languages the user chose on your app's
-page, and an empty list where they chose none. Pass one as `language` to a stream
-where your model hears it.
+page, or an empty list. Pass one as `language` to a stream if your model supports it.
 
 `effective(kind)` returns `{ card, source }` with source `app`, `role` or
 `recommended`, or `{ card: null, reason }`. It has no conversation argument
@@ -156,11 +156,10 @@ it, which you can show as they are: `This computer’s Hearthscale Server does
 not answer. Start it, then try again.`, a paired Server by the computer's
 name, or another provider by its name. The technical cause goes to the log.
 
-Work a person waits on runs first. A completion or a job that your backend
-starts inside a tool call of a conversation or a view, or within 30 seconds of
-a press of your app's hotkey, or that a view starts from a press or a key, is
-interactive. One your backend starts on its own,
-from a trigger, a timer or another app's call, is batch: on a Hearthscale
+Work a person waits on runs first. A completion or a job is interactive if your
+backend starts it inside a tool call of a conversation or a view, or within 30 seconds
+of a press of your app's hotkey, or if a view starts it from a click or a key. Any
+other is batch, such as one from a timer or another app's call: on a Hearthscale
 Server it waits while a person's request runs on the same model. The
 platform decides this; your app does not name it. A job's `priority` shows
 which it got.
@@ -255,14 +254,14 @@ which a view shows as it is. Each card has these fields:
 
 ### Speech facts {#speech-facts}
 
-| Field              | Value                                                                                                                                      |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `languages`        | The languages it hears, by their short codes.                                                                                              |
-| `errors`           | The percent of words wrong on a public test set, by language, where its publisher measured them.                                           |
-| `seconds`          | How long 30 s of speech took on a graphics device, as its publisher measured it on the reference computer most like its Server, or `null`. |
-| `processorSeconds` | The same on the processor, or `null`.                                                                                                      |
-| `translates`       | It writes English from another language, or `null`.                                                                                        |
-| `detects`          | It tells the language by itself, or `null`.                                                                                                |
+| Field              | Value                                                                                                                                        |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `languages`        | The languages it supports, as short codes.                                                                                                   |
+| `errors`           | The percent of words wrong on a public test set, by language, where the publisher measured them.                                             |
+| `seconds`          | How long 30 seconds of speech took on a graphics card, measured by the publisher on the reference computer closest to the Server, or `null`. |
+| `processorSeconds` | The same on the processor, or `null`.                                                                                                        |
+| `translates`       | Whether it translates into English, or `null` where neither the card nor the file states it.                                                 |
+| `detects`          | Whether it detects the language, or `null`.                                                                                                  |
 
 ## Choose a Server {#servers}
 
@@ -302,8 +301,8 @@ window does. It answers at most 30 repositories of the task, 60 for
 whether it is gated, and [`speech`](#speech-facts) for a speech model. `search` is
 the text to look for; leave it out for the whole list. `sort` is `trending`,
 `downloads`, `likes` or `updated`; without it, trending repositories come first.
-`language` is the short codes a model must hear, with commas between them, such
-as `de,en`. `task` is one of these; any other word is refused:
+`language` lists the short codes a model must support, with commas between them,
+such as `de,en`. `task` is one of these; any other word is refused:
 
 | `task`          | What it lists                                |
 | --------------- | -------------------------------------------- |
@@ -326,8 +325,8 @@ install one by its card id.
 `repository(server, repo)` lists one repository, `<owner>/<name>`, as the
 Server reads it: `{ repo, model, files, fileToTake, candidates, capabilities }`.
 `model` describes the repository as `discover` does, and `files` counts
-every file it publishes. `fileToTake` is the path of the file to offer, the size a
-model's scores measure where it has one, or `null`. Each candidate is a file the Server can install
+every file it publishes. `fileToTake` is the path of the file to offer first, or
+`null`. Each candidate is a file the Server can install
 that your app can send requests to or name in a job's input. The list leaves
 out draft weights and the picture describer the Server keeps for itself:
 
@@ -373,29 +372,30 @@ Name a tool on a kind to say which models you recommend:
 }
 ```
 
-The tool receives `{ languages, models }`: the languages the user chose and the
-models of the search, each with its `repo` and [`speech`](#speech-facts). It answers
-`{ recommended: [{ repo, word }] }`, the model you recommend most first. `word` shows
+The tool receives `{ languages, models }`: the languages the user chose, or else the
+computer's first language, and the models of the search, each with `repo` and
+[`speech`](#speech-facts). It returns
+`{ recommended: [{ repo, word }] }`, with your first choice first. `word` appears
 beside the model.
 
 ```javascript
 tools: {
-  recommend_models: ({ languages, models }) => ({
-    recommended: fewestErrors(models, languages).map(({ repo }, at) => ({
-      repo,
-      word: at === 0 ? 'Recommended' : 'Also good',
-    })),
-  }),
-}
+  recommend_models({ languages, models }) {
+    const errors = ({ speech }) => speech?.errors[languages[0]];
+    const measured = models.filter((model) => errors(model) !== undefined);
+    measured.sort((a, b) => errors(a) - errors(b));
+    return { recommended: measured.slice(0, 3).map(({ repo }) => ({ repo, word: 'Accurate' })) };
+  },
+},
 ```
 
-The model menu shows these models first. Get more models opens Explore with them on
-top, and a [`{ "best": kind }`](/docs/developers/apps/manifest#onboarding) card
-offers the first.
+The speech model menu lists these models first, and **Get more models** opens Explore
+with them on top. A [`{ "best": kind }`](/docs/developers/apps/manifest#onboarding)
+card offers the first.
 
-The tool runs with no press, so it must not change anything or reach out: declare it
-with `mutating` and `outbound` false. `"visibility": ["app"]` keeps it from the
-models of a conversation.
+These calls run without a click. Declare the tool with `mutating: false` and
+`outbound: false`, and let views call it: `visibility: ["app"]` is usual. A manifest
+that names any other tool is refused.
 
 ## Ask the user to install a model {#install}
 
@@ -562,37 +562,36 @@ A segment ends at a pause. `segment` carries the final text of each segment in
 order, with its start and end in seconds from the first sample written to the
 stream, and `done` follows the last segment after `end()`. To place segments
 on the clock of a capture, see
-[Line up two captures](/docs/developers/apps/sensors#timing). A model that hears speech as it comes, such as Nemotron 3.5 ASR
-Streaming, also sends `partial` with the open segment's words while they are
-spoken, and `tentative` with the words after them that may still change;
-other models send each segment once it ends. A segment that fails
+[Line up two captures](/docs/developers/apps/sensors#timing). A live model, such as
+Nemotron 3.5 ASR Streaming, also sends `partial` with the open segment's words while
+they are spoken, and `tentative` with the words after them that may still change.
+Other models send each segment once it ends. A segment that fails
 sends `error` with its `index` and the reason. A stream that fails sends
 `error` with the reason, then `done`. `close()` drops the stream at
 once. The streams of an app close when its backend stops.
 
-With `pauses: false`, the stream holds one segment until `end()`, however long
-the speaker pauses, for speech that is one thought, such as a dictated message.
-A model that hears speech as it comes still sends `partial`; for any other, the
-whole text comes at the end.
+With `pauses: false`, the stream keeps one segment until `end()`, however long the
+speaker pauses. Use this for a dictated message. A live model still sends `partial`.
+Any other model sends the text at the end, or after about 14 minutes of sound.
 
 Open one stream for each source, such as the microphone and the sound of a
 call: streams run side by side, each with its own segments.
 
-`words` lists names and terms the speech holds, such as people, companies
-and jargon, so the text spells them your way. A model that takes hints favours
-them, and the text of any other model is corrected to them. `aliases` names, for
-a term, what the model may write for it:
-`{ Parakeet: ['para keet', 'para-keet'] }`. See
+`words` lists names and terms to expect, such as people, companies and jargon, so
+the text uses your spelling. A model that takes hints favours them, and the Server
+corrects the text of any other model. `aliases` lists what a model may write for a
+term: `{ Parakeet: ['para keet', 'para-keet'] }`. See
 [names and terms to expect](/docs/server/api/media#transcription-words).
 
-`translate: true` writes English from another language on a model that
-translates, and `false` writes what it hears. With neither, the setting the user
-saved on the model holds. Any other model writes what it hears, so read
-`speech.translates` on its card to tell the user. `filterSilence: true` leaves out the sound that holds
-no voice, on any model. The times of a segment then count only the sound that
-was kept. The voice detector needs a transcribe.cpp build on the Server and
-starts in the background, so a stream that opens before it runs keeps all its
-sound.
+`translate: true` writes English on a model that translates, and `false` writes the
+spoken language. Without `translate`, the setting the user saved on the model applies.
+To see whether a model translates, look for `translate` in the input of the card's
+`transcription` job.
+
+`filterSilence: true` removes sound with no voice, on any model. Segment times then
+count only the sound that remains. The filter needs a transcribe.cpp build on the
+Server and starts in the background, so a stream that opens before the filter is ready
+keeps all the sound.
 
 ## List the models for a conversation {#models-for-a-conversation}
 

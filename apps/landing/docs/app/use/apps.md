@@ -31,17 +31,21 @@ download or explains what provider it needs. Developers can also
 
 ## Choose a speech model {#speech-models}
 
-An app that hears speech has **Languages** and **Speech model** rows under
-**Models** on its page. Choose the languages you speak, then press the speech model.
-The menu shows the models that hear all of them, with their accuracy in each language
-and how long 30 seconds of speech took on a reference computer. The menu shows the
-models the app recommends first and suggests models you do not have yet. With more
-than one Server, **Download** asks which one takes the
-model.
+An app that uses speech has **Languages** and **Speech model** rows under **Models**
+on the app's page.
 
-**Get more models** opens your Server at [Explore](/docs/server/models/explore), at
-speech models for those languages. **Test** records you with the microphone chosen
-for the app and shows what the model wrote, with no clean up.
+1. In **Languages**, choose the languages you speak.
+2. Open **Speech model**. The menu lists models for those languages, with up to three
+   more to download, recommended models first. Each row shows the accuracy and how long
+   30 seconds of speech took on a reference computer. A letter grades the errors: A
+   under 5%, B under 10%, C under 20%, D under 30%, and F above that.
+3. Choose a model, or choose **Download**. With more than one Server, then choose
+   **This computer**, or **Ask** with the Server's name.
+
+**Get more models** opens [Explore](/docs/server/models/explore) in the Server window,
+with speech models for your languages. **Test** records from the microphone set for
+the app and shows the text the model wrote. A NeMo-Speech.cpp or transcribe.cpp model
+on this computer also has [**Hardware** and **Unload the model**](/docs/server/models/settings#audio) rows.
 
 ## Open an app's menu on the rail {#rail-menu}
 
@@ -98,15 +102,17 @@ pointer onto the question mark to see why one is not active.
 
 To change a hotkey, click its keys beside **Keys for** and the hotkey's
 name, then press the new keys. They need at least one of Ctrl, Alt, Shift
-or the Windows key. On Windows, one key alone also works: press and let go of
-one side's Ctrl, Alt, Shift or Windows key, Caps Lock, Num Lock, Scroll Lock,
-Pause, Menu, Insert or a function key. To use modifiers alone, such as the left
-Ctrl and left Alt, hold them together and let go. To use a mouse button, press the
-middle or a side button, with or without modifiers. While you record, no app's
-hotkey fires.
+or the Windows key. While you record, no app's hotkey fires.
 **Escape** or a click elsewhere cancels. **Reset** returns to the keys the
 app came with. A hotkey that shows **Not set** works once you set its keys.
 If another app holds the same keys, the question mark names it.
+
+On Windows, a hotkey can also be:
+
+- One key: press and release a left or right Ctrl, Alt, Shift or Windows key, Caps
+  Lock, Num Lock, Scroll Lock, Pause, Menu, Insert or a function key.
+- Modifiers alone: hold them together and release them, such as left Ctrl and left Alt.
+- A mouse button: press the middle or a side button, with or without modifiers.
 
 ## Notifications and the tray {#tray}
 

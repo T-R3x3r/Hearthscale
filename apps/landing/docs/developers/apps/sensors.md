@@ -71,11 +71,10 @@ from the system's default input or the `device` you name, with no
 noise suppression or gain control, and no echo cancellation unless you ask
 for it. Each part carries its `seq`, its time `at`, its loudness `level` in
 dBFS and `voice`, which is true when a stretch of 20 ms in it is louder than
--45 dBFS. Name `part`, in milliseconds from 50 to 500, for shorter parts of a
-microphone or the sound your computer plays, such as
-`ctx.capture.start('microphone', { part: 100 })` for a level meter or a live
-transcription. `ctx.capture.stop` answers after the last part, which holds the
-sound left over, so the last word before a stop stays. A capture
+-45 dBFS. For shorter parts of a microphone or the sound your computer plays, set
+`part` in milliseconds, from 50 to 500: `ctx.capture.start('microphone', { part: 100 })`.
+`ctx.capture.stop` answers after the last part, so the last word before a stop is
+kept. A capture
 keeps the backend running, also while the user works in other windows, until
 the app stops it, the user stops all sensors, or the window that captures
 closes. A capture that ends without the app stopping it, also when its device
@@ -210,20 +209,19 @@ reason.
 
 ## Read the text around the cursor {#around}
 
-To know what your words go between, read the focused field of the program in
-front:
+`ctx.desktop.around()` reads the focused field of the program in front:
 
 ```javascript
 const around = await ctx.desktop.around();
 // { before, selected, after }, up to 1024 characters each way, or null
 ```
 
-A password field gives no text: `before`, `selected` and `after` are empty, and
-`password` is `true`. Do not keep what the user types there. The answer is `null`
-where the program does not tell the text, and in a Hearthscale window unless the
-focus is in a view of your app. The read waits at most 400 ms. A browser answers
-only a moment after the first request, so ask once when the user starts, and
-again when you need the text. Each read shows in the user's **Settings → Sensors**.
+In a password field, `before`, `selected` and `after` are empty and `password` is
+`true`. Do not keep what the user types there. The answer is `null` if the program
+does not share the text, and in a Hearthscale window unless the focus is in a view of
+your app. A read waits at most 400 ms. A browser answers only after the first request,
+so ask once when the user starts and again when you need the text. Each read appears
+in the user's **Settings → Sensors**.
 
 ## Type into other programs {#actions}
 
@@ -235,11 +233,15 @@ await ctx.desktop.keys(['ctrl+a', 'backspace']);
 
 `type` sends each character as a key press to the focused field of the
 program in front, in any script and on any keyboard layout. A line break
-presses Enter, so in a terminal it runs the line. `paste` puts the text on the
-clipboard, presses the paste keys, and puts back what the clipboard held; on
-Windows, that waits until the program has read the text, and a copy the user
-makes meanwhile stays. If another program takes the clipboard before the paste
-keys go, nothing is pasted and the request is refused with the reason. `keys` presses each combination in turn: a key, with `ctrl`, `shift`, `alt` or `meta` before it,
+presses Enter, so in a terminal it runs the line.
+
+`paste` puts the text on the clipboard, presses the paste keys and restores the
+clipboard. On Windows, the clipboard is restored once the program has read the text,
+at most 8 seconds later, or 1 second later if another action is waiting. A copy the
+user makes meanwhile stays. If another program takes the clipboard before the paste
+keys go, nothing is pasted and the request is refused with the reason.
+
+`keys` presses each combination in turn: a key, with `ctrl`, `shift`, `alt` or `meta` before it,
 such as `ctrl+shift+t`. A key is one character or `enter`, `tab`, `escape`,
 `backspace`, `delete`, `insert`, `space`, `up`, `down`, `left`, `right`,
 `home`, `end`, `pageup`, `pagedown` or `f1` to `f12`.

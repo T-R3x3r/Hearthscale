@@ -74,12 +74,12 @@ For image models, **Generation** sets size, steps, guidance, seed, sampler and s
 
 ## Audio settings {#audio}
 
-For a transcription model, set a language, or leave the field empty to detect it. A whisper.cpp or transcribe.cpp model can also translate into English, where the model does. English-only Whisper files, named `.en`, support neither setting, and a NeMo-Speech.cpp model does not translate. For a speech model, set a speaker number and a speed.
+For a transcription model, set a language, or leave the field empty to detect it. A whisper.cpp model, and a transcribe.cpp model that supports translation, can also translate into English. English-only Whisper files, named `.en`, support neither setting, and a NeMo-Speech.cpp model does not translate. For a speech model, set a speaker number and a speed.
 
-A NeMo-Speech.cpp or transcribe.cpp transcription model also has these, which an app's [speech model list](/docs/app/use/apps#speech-models) shows too:
+A NeMo-Speech.cpp or transcribe.cpp transcription model also has these settings. For a model on this computer, they also appear under **Models** on the [app's page](/docs/app/use/apps#speech-models):
 
-- **Hardware**: **Automatic** uses the graphics card. If the model fails there, as it loads or in the middle of a recording, it moves to the processor and hears the same recording again. **Processor** and a named graphics card report the error instead.
-- **Unload the model**: how long the model stays loaded while idle, over the Server's own time.
+- **Hardware**: **Automatic** uses the graphics card. If the model fails there, while loading or during a recording, it moves to the processor and transcribes the recording again. **Processor** and a named graphics card report the error instead.
+- **Unload the model**: how long the model stays loaded while idle. This replaces **Unload idle models after** for this model.
 
 ## Music settings {#music}
 

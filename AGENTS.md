@@ -151,7 +151,8 @@ Respect these. Do not re-open them; do not invent the rest.
    wherever OpenAI has one and `hearthscale/*` keys only where it has none,
    no alias, gated by `uses`) and the UI kit. This repository holds no UI of
    a particular app. Models never run inside an app: an app names the models
-   it needs, and the Server installs and runs them. An app package is at
+   it needs, and the Server installs and runs them. The Server states what each
+   model measured, and an app decides which models to recommend. An app package is at
    most 2 GB. No app signs anyone in or keeps a password: Hearthscale holds
    the person's accounts, on its own registrations with Google and
    Microsoft, and the person attaches each to the apps that use it; an

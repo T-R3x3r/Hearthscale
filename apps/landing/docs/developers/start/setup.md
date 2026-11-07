@@ -77,7 +77,7 @@ hearthscale doctor
 
 ```text
 daemon http://127.0.0.1:58125: api 3, seq 0, 0 running
-fence: enforced, keychain blocked, port blocked, Enforced through a Windows container: a fenced command cannot read the keychain or reach Hearthscale, and each one reaches the hosts it started with and those allowed while it runs, and the folders given to any of them until their app or conversation is removed. Apps run their own programs inside it too.
+fence: enforced, keychain blocked, port blocked, Enforced through a Windows container: a fenced command cannot read the keychain or reach Hearthscale, and each one reaches the hosts it started with and those allowed while it runs, and only the folders it started with. Apps run their own programs inside it too.
 attachment 2af1bc38-19f2-4c30-b588-8b1376bbe005: commands true
 environment process: files true, network true, children true, listen true
 provider hearthd: hearthd, ready, 20 cards

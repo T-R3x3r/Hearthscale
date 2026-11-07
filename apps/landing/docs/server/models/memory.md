@@ -34,8 +34,8 @@ or folder, so it can be ready when you send.
 ## How the Server plans a load {#plan}
 
 Before loading, the Server estimates memory for the model, runtime and prompt
-cache at the requested context length. It reserves 1 GB of system memory for
-other programs, beside what they hold now. On Windows, the load must also fit what
+cache at the requested context length. It keeps 1 GB of system memory free for
+other programs, in addition to the memory they use now. On Windows, the load must also fit what
 the system can still commit: Windows' commit limit, RAM and page file
 together, which counts graphics memory too. This includes what the page
 files can still grow by, up to their largest size: no more than the
@@ -63,7 +63,7 @@ overhead.
 
 Turn on **Use all memory** in [Model defaults](/docs/server/runtime/defaults)
 to run a model the Server would otherwise refuse. The Server then keeps no
-memory free, and what other programs hold refuses no load and stops no job.
+memory free, and memory that other programs use no longer blocks a load or stops a job.
 It still unloads idle models first, and waits for busy ones where the load
 fits once they finish. On the graphics card, a load still takes what is free
 and puts the rest in system memory.
