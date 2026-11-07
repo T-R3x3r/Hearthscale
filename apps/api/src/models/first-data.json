@@ -20,7 +20,8 @@
       "recipe": {
         "repo": "unsloth/Qwen3.8-27B-GGUF",
         "quants": ["Q4_0", "Q4_1"],
-        "projector": "mmproj-F16.gguf"
+        "projector": "mmproj-F16.gguf",
+        "vision": true
       },
       "base": {
         "id": "qwen/qwen3.8-27b",
@@ -55,7 +56,8 @@
       "recipe": {
         "repo": "ConwayResearch/Underdog-Saluki-27B-1.0",
         "quants": ["IQ2-mix"],
-        "projector": "mmproj-Underdog-Saluki-27B-1.0-F16.gguf"
+        "projector": "mmproj-Underdog-Saluki-27B-1.0-F16.gguf",
+        "vision": true
       },
       "base": {
         "id": "conwayresearch/underdog-saluki-27b-1.0",
@@ -90,7 +92,8 @@
       "recipe": {
         "repo": "unsloth/Qwen3.5-9B-GGUF",
         "quants": ["Q4_K_M"],
-        "projector": "mmproj-F16.gguf"
+        "projector": "mmproj-F16.gguf",
+        "vision": true
       },
       "base": {
         "id": "qwen/qwen3.5-9b",

@@ -261,7 +261,7 @@ export async function addRow(form: Record<string, unknown>): Promise<Change> {
       recipe: {
         repo,
         ...(quants.length > 0 && { quants }),
-        ...(projector && { projector }),
+        ...(projector && { vision: true, projector }),
       },
       base: {
         id,

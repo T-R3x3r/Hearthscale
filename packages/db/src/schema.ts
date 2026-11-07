@@ -436,11 +436,13 @@ export const installReport = hs.table(
 
 /** What the refresh job reads to make a row's files: the repository of its
  *  weights, the quantizations on offer, every one its files' names tell where
- *  none are named, the projector, the part its weights fill, and the companions
- *  that lie in other repositories. */
+ *  none are named, whether the model reads pictures and the projector it reads
+ *  them with, the part its weights fill, and the companions that lie in other
+ *  repositories. */
 export interface ModelRecipe {
   repo: string;
   quants?: string[];
+  vision?: boolean;
   projector?: string;
   part?: string;
   companions?: { part: string; repo: string; path: string }[];

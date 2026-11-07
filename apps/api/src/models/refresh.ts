@@ -233,12 +233,19 @@ async function readCanirun(record: ModelRefreshRecord, ranking: ModelRanking): P
         params: model.paramsBillions,
         activeParams: billions(model.activeParams),
       };
+      const vision = model.useCase.includes('vision');
       const held = rows.find((row) => row.canirunId === model.id);
       if (held) {
         if (held.origin === 'canirun' && model.supersededBy && held.pin === null) {
           await db.delete(modelOffer).where(eq(modelOffer.id, held.id));
         } else {
-          await db.update(modelOffer).set(facts).where(eq(modelOffer.id, held.id));
+          await db
+            .update(modelOffer)
+            .set({
+              ...facts,
+              ...(held.origin === 'canirun' && { recipe: { ...held.recipe!, vision } }),
+            })
+            .where(eq(modelOffer.id, held.id));
         }
         return;
       }
@@ -262,7 +269,7 @@ async function readCanirun(record: ModelRefreshRecord, ranking: ModelRanking): P
           kind: 'chat',
           origin: 'canirun',
           canirunId: model.id,
-          recipe: { repo },
+          recipe: { repo, vision },
           base: {
             id: `${publisher}/${model.id}`,
             name: model.name,
@@ -271,7 +278,7 @@ async function readCanirun(record: ModelRefreshRecord, ranking: ModelRanking): P
             engine: 'llama.cpp',
             format: 'gguf',
             capabilities: {
-              vision: model.useCase.includes('vision'),
+              vision,
               tools: model.tools === true,
               ...(model.thinking && { reasoning: 'on' }),
             },
@@ -310,8 +317,7 @@ async function readFiles(
         const recipe = row.recipe!;
         const repository = await hub(recipe.repo);
         if (repository.gated) throw new Error(`${recipe.repo} asks for an account to download`);
-        const seeing =
-          row.base.capabilities.vision === true && projectorOf(repository, recipe) !== undefined;
+        const seeing = recipe.vision === true && projectorOf(repository, recipe) !== undefined;
         const made = variantsOf(
           repository,
           recipe,
