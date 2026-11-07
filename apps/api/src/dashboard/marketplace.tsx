@@ -24,7 +24,7 @@ const FROM_MARKET = `properties.source = 'desktop' AND properties.package_source
 const STATES: Record<MarketState, string> = {
   listed: 'Listed',
   withheld: 'Withheld',
-  archived: 'Archived by its publisher',
+  archived: 'Archived by the publisher',
   removed: 'Removed',
 };
 

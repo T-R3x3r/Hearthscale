@@ -17,8 +17,8 @@ import {
 } from './parts.js';
 
 const ORIGINS: Record<string, string> = {
-  this_computer: 'This computer',
-  another_computer: 'Another computer',
+  this_computer: 'This device',
+  another_computer: 'Another device',
 };
 
 /** Each Server's hardware as its last start in the last 30 days told it:
@@ -116,7 +116,7 @@ export async function servers(): Promise<Page> {
             { label: 'Running in 30 days', value: count(recent[0]) },
             { label: 'Owned in 30 days', value: count(recent[1]) },
             { label: 'Used in 30 days', value: count(used[0]) },
-            { label: 'Used from another computer in 30 days', value: count(used[1]) },
+            { label: 'Used from another device in 30 days', value: count(used[1]) },
           ]}
         />
         <Daily

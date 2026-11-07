@@ -239,7 +239,7 @@ export async function models(): Promise<Page> {
         <Table
           title="Loads by graphics memory"
           span={5}
-          label="Model loads by the most graphics memory one device of the Server has"
+          label="Model loads by the most graphics memory one graphics card of the Server has"
           columns={[{ label: 'Graphics memory' }, ...outcomes]}
           rows={byMemory.map(([known, memory, done, failed]) => ({
             key: `${num(known)} ${num(memory)}`,

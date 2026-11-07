@@ -144,7 +144,7 @@ export function marketSiteRouter(dist: string): Router {
     const title =
       kind.id === 'all' ? 'Marketplace - Hearthscale' : `${kind.label} - Hearthscale Marketplace`;
     const description =
-      'Apps, connectors and themes for Hearthscale, each from its publisher’s own repository.';
+      'Apps, connectors and themes for Hearthscale, each from the publisher’s own repository.';
     res.setHeader('Vary', 'Accept');
     if (req.path.endsWith('.md') || prefersMarkdown(req.get('accept'))) {
       res.type('text/markdown');

@@ -29,13 +29,13 @@ export async function accounts(): Promise<Page> {
         })
         .from(user),
     ),
-    kept('accounts with a linked computer', () =>
+    kept('accounts with a linked device', () =>
       db
         .select({ accounts: countDistinct(linkedDevice.userId) })
         .from(linkedDevice)
         .where(liveLink),
     ),
-    kept('linked computers by kind', () =>
+    kept('linked devices by kind', () =>
       db
         .select({
           kind: linkedDevice.kind,
@@ -74,7 +74,7 @@ export async function accounts(): Promise<Page> {
           figures={[
             { label: 'Accounts', value: count(totals?.accounts) },
             { label: 'New in 30 days', value: count(totals?.recent) },
-            { label: 'With a linked computer', value: count(linked?.accounts) },
+            { label: 'With a linked device', value: count(linked?.accounts) },
             { label: 'Used on a desktop in 30 days', value: count(desktop[0]) },
           ]}
         />
@@ -86,19 +86,19 @@ export async function accounts(): Promise<Page> {
           tall
         />
         <Table
-          title="Linked computers"
+          title="Linked devices"
           span={4}
-          label="Linked computers by kind"
+          label="Linked devices by kind"
           columns={[
             { label: 'Kind' },
-            { label: 'Computers', numeric: true },
+            { label: 'Devices', numeric: true },
             { label: 'Accounts', numeric: true },
           ]}
           rows={devices.map((row) => ({
             key: row.kind,
             cells: [KINDS[row.kind] ?? row.kind, count(row.devices), count(row.accounts)],
           }))}
-          empty="No computer is linked to an account"
+          empty="No device is linked to an account"
         />
         <Table
           title="Sign-ins, last 30 days"

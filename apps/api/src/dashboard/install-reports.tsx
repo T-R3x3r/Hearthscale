@@ -189,9 +189,9 @@ export async function installReportDetails(id: string): Promise<Page | null> {
           empty=""
         />
         <Table
-          title="Graphics devices"
-          label="The graphics devices of the computer"
-          columns={[{ label: 'Device' }, { label: 'Driver' }]}
+          title="Graphics cards"
+          label="The graphics cards of the computer"
+          columns={[{ label: 'Card' }, { label: 'Driver' }]}
           rows={system.gpus.map((gpu, index) => ({
             key: String(index),
             cells: [gpu.name, gpu.driver ?? 'Not given'],

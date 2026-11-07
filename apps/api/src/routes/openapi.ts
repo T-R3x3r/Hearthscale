@@ -62,7 +62,7 @@ const DOCUMENT = {
   info: {
     title: 'Hearthscale Marketplace',
     version: '1',
-    description: `The public catalogue of the Hearthscale Marketplace: apps, connectors and themes, each listed from its publisher’s own GitHub releases. The reads need no account, and every origin may call them, up to 300 calls a minute per IP address. Every page of the store is also Markdown at its address with \`.md\` appended. The guide: ${GUIDE}.`,
+    description: `The public catalogue of the Hearthscale Marketplace: apps, connectors and themes, each listed from the publisher’s own GitHub releases. The reads need no account, and every origin may call them, up to 300 calls a minute per IP address. Every page of the store is also Markdown at its address with \`.md\` appended. The guide: ${GUIDE}.`,
   },
   externalDocs: { description: 'The Marketplace api', url: GUIDE },
   servers: [{ url: ORIGIN }],

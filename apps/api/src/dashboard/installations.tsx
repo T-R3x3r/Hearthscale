@@ -18,8 +18,8 @@ import {
 } from './parts.js';
 
 const PLACES: Record<string, string> = {
-  this_computer: 'This computer',
-  another_computer: 'Another computer',
+  this_computer: 'This device',
+  another_computer: 'Another device',
   provider: 'A provider',
 };
 

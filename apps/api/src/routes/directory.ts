@@ -75,7 +75,7 @@ directoryRouter.get('/account/devices', async (req, res) => {
   const db = getDb();
   if (!db) return res.status(503).json({ ok: false, error: 'Database not configured' });
   const user = await resolveUser(req);
-  if (!user) return res.status(401).json({ ok: false, error: 'Sign in to see your computers' });
+  if (!user) return res.status(401).json({ ok: false, error: 'Sign in to see your devices' });
 
   const devices = await devicesOf(db, user.id);
   const placed = new Set<string>();
@@ -101,17 +101,17 @@ directoryRouter.get('/account/devices', async (req, res) => {
  *  visitor's browser. */
 directoryRouter.delete('/account/devices/:endpointId', async (req, res) => {
   if (!config.trustedOrigins.includes(req.get('origin') ?? '')) {
-    return res.status(403).json({ ok: false, error: 'Open the account page to remove a computer' });
+    return res.status(403).json({ ok: false, error: 'Open the account page to remove a device' });
   }
   const db = getDb();
   if (!db) return res.status(503).json({ ok: false, error: 'Database not configured' });
   const user = await resolveUser(req);
-  if (!user) return res.status(401).json({ ok: false, error: 'Sign in to remove a computer' });
+  if (!user) return res.status(401).json({ ok: false, error: 'Sign in to remove a device' });
 
   const endpointId = req.params.endpointId.toLowerCase();
   const found = (await devicesOf(db, user.id)).find(({ row }) => row.endpointId === endpointId);
   if (!found)
-    return res.status(404).json({ ok: false, error: 'This computer is not on your account' });
+    return res.status(404).json({ ok: false, error: 'This device is not on your account' });
   const ids = found.partner ? [found.row.id, found.partner.id] : [found.row.id];
   await db
     .update(linkedDevice)

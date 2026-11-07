@@ -68,7 +68,7 @@ const VIEW_SDK = '@modelcontextprotocol/ext-apps';
 /** What each kind is, in the words of the scan's report. */
 const KIND_WORDS: Record<ManifestKind, string> = {
   app: 'an app: it shows surfaces',
-  headless: 'a headless app: it shows no surface, and its tools, skills or agent serve other apps',
+  headless: 'a headless app, with no surface: the tools, skills or agent serve other apps',
   connector: 'a connector: it holds MCP servers and nothing else',
 };
 
