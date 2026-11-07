@@ -162,6 +162,41 @@
       "params": 4
     },
     {
+      "id": "qwen/qwen3.5-2b",
+      "kind": "chat",
+      "origin": "data",
+      "canirunId": "qwen3.5-2b",
+      "recipe": {
+        "repo": "unsloth/Qwen3.5-2B-GGUF",
+        "quants": [
+          "Q4_K_M"
+        ]
+      },
+      "base": {
+        "id": "qwen/qwen3.5-2b",
+        "name": "Qwen 3.5 2B",
+        "publisher": "qwen",
+        "role": "chat",
+        "engine": "llama.cpp",
+        "format": "gguf",
+        "capabilities": {
+          "vision": false,
+          "tools": true,
+          "reasoning": "on"
+        },
+        "defaults": {
+          "load": {
+            "flashAttention": true
+          }
+        }
+      },
+      "variants": [],
+      "licenseName": "Apache 2.0",
+      "licenseCommercial": true,
+      "pin": 5,
+      "params": 2
+    },
+    {
       "id": "leejet/z-image-turbo",
       "kind": "image",
       "origin": "data",
