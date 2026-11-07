@@ -994,12 +994,14 @@ const SEAM_PIECES: usize = 2;
 /// before them, all among its first `SEAM_WORDS`. The earlier text's last
 /// word matches a whole word as its start where the words before it match
 /// too; one word alone matches only whole, after at most `SEAM_PIECES`
-/// others.
+/// others. The cut can also make another word of the piece it leaves, which two
+/// or more matching words before it give away.
 fn seam(before: &[&str], after: &[&str]) -> (usize, usize) {
     let last: Vec<String> = before.iter().map(|word| plain(word)).collect();
     let first: Vec<String> = after.iter().map(|word| plain(word)).collect();
     for n in (1..=SEAM_WORDS.min(last.len()).min(first.len())).rev() {
-        for skip in 0..=(SEAM_WORDS - n).min(first.len() - n) {
+        let furthest = (SEAM_WORDS - n).min(first.len() - n);
+        for skip in 0..=furthest {
             let anchored = n >= 2;
             if !anchored && skip > SEAM_PIECES {
                 break;
@@ -1013,6 +1015,13 @@ fn seam(before: &[&str], after: &[&str]) -> (usize, usize) {
                 return (0, skip + n);
             }
             if anchored && !cut.is_empty() && whole.starts_with(cut.as_str()) {
+                return (1, skip + n - 1);
+            }
+        }
+        if n >= 3 {
+            let words = &last[last.len() - n..last.len() - 1];
+            let found = (0..=furthest).find(|&skip| *words == first[skip..skip + n - 1]);
+            if let Some(skip) = found {
                 return (1, skip + n - 1);
             }
         }
