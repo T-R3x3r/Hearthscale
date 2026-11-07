@@ -8,6 +8,7 @@ import {
   type Page,
   type Question,
 } from './App.tsx';
+import { postAt } from './Blog.tsx';
 import { docsPageAt, docsTitle } from './docs/Docs.tsx';
 import { CONTACT_URL } from './legal.tsx';
 import { PICTURE_WIDTHS } from './pictures.ts';
@@ -43,15 +44,21 @@ export async function render(page: Page, path: string): Promise<string> {
   return new Response(prelude).text();
 }
 
-/** A page's title, the one the tab shows; a docs page's is its own. */
+/** A page's title, the one the tab shows; a docs page's and a post's is its
+ *  own. */
 export function title(page: Page, path = '/'): string {
-  return page === 'docs' ? docsTitle(path) : PAGE_TITLE[page];
+  if (page === 'docs') return docsTitle(path);
+  const post = page === 'blog' ? postAt(path) : undefined;
+  return post ? `${post.title} - Hearthscale` : PAGE_TITLE[page];
 }
 
 /** The documentation, for the build to write page by page. */
 export function docs() {
   return roots;
 }
+
+/** The blog's posts, for the build to write one by one. */
+export { posts } from './Blog.tsx';
 
 /** The smaller widths the pages name for each picture, for the build to
  *  write. */
@@ -114,6 +121,21 @@ export function structuredData(page: Page, path = '/'): string | null {
       isPartOf: { '@id': `${ORIGIN}/#website` },
       publisher: { '@id': `${ORIGIN}/#organization` },
     });
+  }
+  if (page === 'blog') {
+    const post = postAt(path);
+    return post
+      ? JSON.stringify({
+          '@context': 'https://schema.org',
+          '@type': 'BlogPosting',
+          headline: post.title,
+          description: post.description,
+          url: `${ORIGIN}${post.path}`,
+          datePublished: post.date,
+          isPartOf: { '@id': `${ORIGIN}/#website` },
+          publisher: { '@id': `${ORIGIN}/#organization` },
+        })
+      : null;
   }
   if (page === 'pricing') {
     return JSON.stringify({ '@context': 'https://schema.org', ...faqPage(PRICING_FAQ) });

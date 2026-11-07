@@ -53,9 +53,12 @@ import { NotFound } from './NotFound.tsx';
 import { KIND_SEGMENTS, entryAt } from '@hearthscale/ui';
 
 /** The modules of the pages that only their own addresses load: the
- *  documentation, the account, the Marketplace and the device link. */
+ *  documentation, the changelog, the blog, the account, the Marketplace and
+ *  the device link. */
 const MODULES = {
   docs: () => import('./docs/Docs.tsx'),
+  changelog: () => import('./Changelog.tsx'),
+  blog: () => import('./Blog.tsx'),
   account: () => import('./Account.tsx'),
   publishing: () => import('./Publishing.tsx'),
   marketplace: () => import('./Marketplace.tsx'),
@@ -63,6 +66,8 @@ const MODULES = {
 };
 
 const Docs = lazy(() => MODULES.docs().then((m) => ({ default: m.Docs })));
+const Changelog = lazy(() => MODULES.changelog().then((m) => ({ default: m.Changelog })));
+const Blog = lazy(() => MODULES.blog().then((m) => ({ default: m.Blog })));
 const Account = lazy(() => MODULES.account().then((m) => ({ default: m.Account })));
 const Publishing = lazy(() => MODULES.publishing().then((m) => ({ default: m.Publishing })));
 const Marketplace = lazy(() => MODULES.marketplace().then((m) => ({ default: m.Marketplace })));
@@ -337,7 +342,22 @@ function Nav({
               >
                 Marketplace
               </a>
-              <a href="/docs">Resources</a>
+              <div className="site-nav-more">
+                <a href="/docs" data-current={page === 'changelog' || page === 'blog'}>
+                  Resources
+                </a>
+                <div className="site-nav-more-menu">
+                  <div className="hs-menu hs-menu-surface">
+                    <a href="/docs">Docs</a>
+                    <a href="/changelog" data-current={page === 'changelog'}>
+                      Changelog
+                    </a>
+                    <a href="/blog" data-current={page === 'blog'}>
+                      Blog
+                    </a>
+                  </div>
+                </div>
+              </div>
               <a href="/enterprise" data-current={page === 'enterprise'}>
                 Enterprise
               </a>
@@ -835,6 +855,8 @@ function Footer({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Schem
         <div className="site-footer-col">
           <strong>Company</strong>
           <a href="/about">About</a>
+          <a href="/changelog">Changelog</a>
+          <a href="/blog">Blog</a>
           <a href="/enterprise">Enterprise</a>
           <a href="/contact">Contact</a>
         </div>
@@ -1590,6 +1612,8 @@ export type Page =
   | 'about'
   | 'contact'
   | 'docs'
+  | 'changelog'
+  | 'blog'
   | 'link'
   | 'not-found';
 
@@ -1608,6 +1632,8 @@ export const PAGE_TITLE: Record<Page, string> = {
   about: 'About - Hearthscale',
   contact: 'Contact - Hearthscale',
   docs: 'Docs - Hearthscale',
+  changelog: 'Changelog - Hearthscale',
+  blog: 'Blog - Hearthscale',
   link: 'Link this computer - Hearthscale',
   'not-found': 'Page not found - Hearthscale',
 };
@@ -1622,6 +1648,7 @@ const PAGE_AT: Record<string, Page> = {
   '/enterprise': 'enterprise',
   '/about': 'about',
   '/contact': 'contact',
+  '/changelog': 'changelog',
 };
 
 /** The pages that show the visitor's own email address, name,
@@ -1637,6 +1664,7 @@ const ALONE: Page[] = ['account', 'link', 'privacy', 'terms'];
 export function pageAt(pathname: string): Page {
   const clean = pathname.replace(/\/+$/, '');
   if (clean === '/docs' || clean.startsWith('/docs/')) return 'docs';
+  if (clean === '/blog' || clean.startsWith('/blog/')) return 'blog';
   if (/^\/link\/[A-Za-z0-9_-]{22}$/.test(clean)) return 'link';
   if (clean === '/marketplace') return 'marketplace';
   if (KIND_SEGMENTS.some((k) => clean === `/marketplace/${k}`)) return 'marketplace';
@@ -1662,7 +1690,7 @@ function App({
   const ink = useInk(nav, scheme);
   useEffect(() => void reveal(), []);
   useEffect(() => {
-    if (page !== 'docs') document.title = PAGE_TITLE[page];
+    if (page !== 'docs' && page !== 'blog') document.title = PAGE_TITLE[page];
   }, [page]);
   if (page === 'docs') {
     return (
@@ -1700,6 +1728,8 @@ function App({
         {page === 'pricing' && <Pricing />}
         {page === 'download' && <Download />}
         <Suspense>
+          {page === 'changelog' && <Changelog />}
+          {page === 'blog' && <Blog path={path} />}
           {page === 'account' && <Account />}
           {page === 'link' && <DeviceLink path={path} />}
           {page === 'publishing' && <Publishing />}

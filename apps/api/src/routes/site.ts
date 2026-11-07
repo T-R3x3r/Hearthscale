@@ -20,6 +20,8 @@ const PAGES = [
   { path: '/account/publishing', file: 'account-publishing' },
   { path: '/about', file: 'about' },
   { path: '/contact', file: 'contact' },
+  { path: '/changelog', file: 'changelog' },
+  { path: '/blog', file: 'blog' },
   { path: '/legal/privacy', file: 'legal-privacy' },
   { path: '/legal/terms', file: 'legal-terms' },
   { path: '/enterprise', file: 'enterprise' },
@@ -91,17 +93,20 @@ export function siteRouter(dist: string): Router {
     next();
   });
   router.get(['/docs', '/docs/'], (_req, res) => res.redirect(301, '/docs/app'));
-  router.get(/^\/docs\/(.+?)(\/|\.html)$/, (req, res) =>
-    res.redirect(301, `/docs/${req.params[0]}`),
-  );
-  router.get(/^\/docs\/([a-z0-9-]+(?:\/[a-z0-9-]+)*)$/, (req, res, next) => {
-    const file = join(dist, 'docs', `${req.params[0]}.html`);
-    if (!existsSync(file)) return next();
-    res.setHeader('Vary', 'Accept');
-    const markdown = prefersMarkdown(req.get('accept'));
-    if (!markdown) res.setHeader('Link', pageLinks(`${ORIGIN}/docs/${req.params[0]}.md`));
-    res.sendFile(markdown ? file.replace(/\.html$/, '.md') : file);
-  });
+  // A post of the blog is served as a page of the documentation is.
+  for (const folder of ['docs', 'blog']) {
+    router.get(new RegExp(`^/${folder}/(.+?)(/|\\.html)$`), (req, res) =>
+      res.redirect(301, `/${folder}/${req.params[0]}`),
+    );
+    router.get(new RegExp(`^/${folder}/([a-z0-9-]+(?:/[a-z0-9-]+)*)$`), (req, res, next) => {
+      const file = join(dist, folder, `${req.params[0]}.html`);
+      if (!existsSync(file)) return next();
+      res.setHeader('Vary', 'Accept');
+      const markdown = prefersMarkdown(req.get('accept'));
+      if (!markdown) res.setHeader('Link', pageLinks(`${ORIGIN}/${folder}/${req.params[0]}.md`));
+      res.sendFile(markdown ? file.replace(/\.html$/, '.md') : file);
+    });
+  }
 
   // Built assets carry a content hash in their name, so they never change
   // under one address and may be cached for good.

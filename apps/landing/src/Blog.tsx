@@ -1,0 +1,88 @@
+/// <reference types="vite/types/importMeta.d.ts" />
+import { ChevronRightGlyph, DocsMarkdown } from '@hearthscale/ui';
+import { parseFrontMatter } from '@hearthscale/ui/docs';
+import { Day } from './Day.tsx';
+
+/** The Markdown files under `blog/`, by their paths. */
+const FILES = import.meta.glob<string>('../blog/*.md', {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+});
+
+export interface Post {
+  slug: string;
+  /** The post's address on the site. */
+  path: string;
+  title: string;
+  description: string;
+  /** The day it was published, as an ISO date. */
+  date: string;
+  body: string;
+}
+
+/** The posts, the newest first. */
+export const posts: Post[] = Object.entries(FILES)
+  .map(([file, source]) => {
+    const { data, body } = parseFrontMatter(source);
+    const slug = file.slice(file.lastIndexOf('/') + 1, -'.md'.length);
+    if (!data.title || !data.description || !/^\d{4}-\d{2}-\d{2}$/.test(data.date ?? '')) {
+      throw new Error(`blog: ${file} needs a title, a description and a date`);
+    }
+    return {
+      slug,
+      path: `/blog/${slug}`,
+      title: data.title,
+      description: data.description,
+      date: data.date as string,
+      body,
+    };
+  })
+  .sort((a, b) => b.date.localeCompare(a.date));
+
+/** The post at an address. */
+export function postAt(pathname: string): Post | undefined {
+  const clean = pathname.replace(/\/+$/, '');
+  return posts.find((post) => post.path === clean);
+}
+
+/** The list of posts at `/blog`, or one post at its own address. */
+export function Blog({ path }: { path: string }) {
+  const post = postAt(path);
+  if (post) {
+    return (
+      <article className="site-wrap site-log site-post">
+        <nav className="site-post-path" aria-label="Path">
+          <a href="/blog">Blog</a>
+          <ChevronRightGlyph size={14} />
+          <span>{post.title}</span>
+        </nav>
+        <h1 className="site-tier-title">{post.title}</h1>
+        <p className="site-post-date">
+          <Day date={post.date} />
+        </p>
+        <DocsMarkdown source={post.body} />
+      </article>
+    );
+  }
+  return (
+    <div className="site-wrap site-log">
+      <div className="site-log-top">
+        <h1 className="site-tier-title">Blog</h1>
+        <a href="/changelog">Looking for the changelog?</a>
+      </div>
+      {posts.length === 0 && <p className="site-log-none">No posts yet.</p>}
+      {posts.map(({ slug, path: address, title, description, date }) => (
+        <section key={slug} className="site-log-entry">
+          <div className="site-log-head">
+            <h2>
+              <a href={address}>{title}</a>
+            </h2>
+            <Day date={date} />
+          </div>
+          <p>{description}</p>
+        </section>
+      ))}
+    </div>
+  );
+}

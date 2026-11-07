@@ -1,8 +1,10 @@
 name: Release
 
-# A pushed `v*.*.*` tag builds and signs every platform and publishes one
-# release into the public feed repository, T-R3x3r/hearthscale-releases. This
-# workflow runs no tests: verification in this repository is by hand.
+# A pushed `v*.*.*` tag builds and signs every platform, deploys the site and
+# the api, and publishes one release into the public feed repository,
+# T-R3x3r/hearthscale-releases, with the notes of the release's entry under
+# `apps/landing/changelog`. This workflow runs no tests: verification in this
+# repository is by hand.
 #
 # The secrets it reads, and the names the tools expect them under:
 #
@@ -52,8 +54,6 @@ jobs:
       version: ${{ steps.resolve.outputs.version }}
       tag: ${{ steps.resolve.outputs.tag }}
       name: ${{ steps.resolve.outputs.name }}
-      range: ${{ steps.resolve.outputs.range }}
-      date: ${{ steps.resolve.outputs.date }}
     steps:
       - name: The share is a whole number from 1 to 100
         if: ${{ github.event_name == 'workflow_dispatch' }}
@@ -66,8 +66,6 @@ jobs:
           fi
 
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - uses: actions/setup-node@v4
         with:
@@ -86,20 +84,16 @@ jobs:
             echo "::error::apps/desktop/package.json is $version; this run asks for ${ASKED#v}"
             exit 1
           fi
-          tag="v$version"
-
-          # The range the body prints. Without an earlier release there is no
-          # previous tag, and the range opens at the first commit.
-          previous=$(git tag --list 'v*.*.*' --sort=-version:refname | grep -Fxv "$tag" | head -n1 || true)
-          [ -n "$previous" ] || previous=$(git rev-list --max-parents=0 HEAD | tail -n1)
-
           {
             echo "version=$version"
-            echo "tag=$tag"
+            echo "tag=v$version"
             echo "name=Hearthscale $version"
-            echo "range=$previous..$tag"
-            echo "date=$(date -u +%Y-%m-%d)"
           } >> "$GITHUB_OUTPUT"
+
+      - name: The release has its entry in the changelog
+        env:
+          VERSION: ${{ steps.resolve.outputs.version }}
+        run: node tools/release/notes.mjs "$VERSION" "$RUNNER_TEMP/notes.md"
 
   build:
     needs: preflight
@@ -403,8 +397,21 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-  release:
+  # The site and the api go out once the build has passed and before the
+  # release is public: a new install asks the api for its models from its first
+  # start, and the changelog holds the release. A pre-release has no entry and
+  # needs no new api.
+  site:
     needs: [preflight, build]
+    if: ${{ !contains(needs.preflight.outputs.version, '-') }}
+    uses: ./.github/workflows/deploy.yml
+    secrets: inherit
+
+  # A pre-release skips `site`, and a job after a skipped one runs only when
+  # its own condition says so, here and in the two jobs that follow.
+  release:
+    needs: [preflight, build, site]
+    if: ${{ !cancelled() && needs.build.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.site.result) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -501,9 +508,10 @@ jobs:
       # share later. A pushed tag carries no share, and its release reaches
       # every install.
       - uses: actions/checkout@v4
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.share < 100 }}
         with:
-          sparse-checkout: tools/release
+          sparse-checkout: |
+            apps/landing/changelog
+            tools/release
           path: source
 
       - name: Stage the release to a share of the installs
@@ -512,11 +520,14 @@ jobs:
           SHARE: ${{ inputs.share }}
         run: node source/tools/release/rollout.mjs --dir release "$SHARE"
 
-      # `generate_release_notes` computes its notes from the target
-      # repository's history, and the feed repository holds no source, so the
-      # body is written here. A version with a pre-release part is published
-      # as a pre-release, which the feed's latest release, read by the
-      # updater, the bootstrapper and the download page, never names.
+      - name: The release's notes, from the changelog
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: node source/tools/release/notes.mjs "$VERSION" notes.md
+
+      # A version with a pre-release part is published as a pre-release, which
+      # the feed's latest release, read by the updater, the bootstrapper and
+      # the download page, never names.
       - uses: softprops/action-gh-release@v3
         with:
           repository: T-R3x3r/hearthscale-releases
@@ -524,15 +535,13 @@ jobs:
           tag_name: ${{ needs.preflight.outputs.tag }}
           name: ${{ needs.preflight.outputs.name }}
           prerelease: ${{ contains(needs.preflight.outputs.version, '-') }}
-          body: |
-            Hearthscale ${{ needs.preflight.outputs.version }}, ${{ needs.preflight.outputs.date }}.
-
-            ${{ github.repository }} ${{ needs.preflight.outputs.range }}
+          body_path: notes.md
           files: release/*
           fail_on_unmatched_files: true
 
   image:
     needs: [preflight, release]
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -601,6 +610,7 @@ jobs:
   # re-run alone after it.
   artifacts:
     needs: [release, image]
+    if: ${{ !cancelled() && needs.image.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       actions: write

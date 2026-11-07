@@ -13,8 +13,9 @@ product. [`docs/BACKLOG.md`](docs/BACKLOG.md) is the one list of what is not
 built; [`docs/payment/PLAN.md`](docs/payment/PLAN.md), the plan of the next
 thing to build, is the one other planning document.
 
-Two workflows: `.github/workflows/deploy.yml` ships the site and the api only
-when it is dispatched by hand — a push to `main` deploys nothing — and
+Two workflows: `.github/workflows/deploy.yml` ships the site and the api when
+it is dispatched by hand or a release calls it — a push to `main` deploys
+nothing — and
 `.github/workflows/release.yml` builds and publishes a release when a
 `v*.*.*` tag is pushed, or when it is dispatched by hand with a version and
 the share of installs its update reaches first. Its Windows leg runs on a
@@ -213,9 +214,11 @@ apps/
                `admin.` host, and the site from `FRONTEND_DIST` with
                the store's pages rendered live.
   landing/     hearthscale.com with its cookieless analytics, the account
-               and device-link approval pages, and the documentation under
-               `landing/docs/` (a root folder per documentation, `meta.json`
-               the order), prerendered to HTML with Markdown twins.
+               and device-link approval pages, the changelog under
+               `landing/changelog/`, the blog under `landing/blog/` and the
+               documentation under `landing/docs/` (a root folder per
+               documentation, `meta.json` the order), prerendered to HTML with
+               Markdown twins.
 packages/
   ui/          @hearthscale/ui — the design system: theme + components.
   contract/    The shared contracts: inference, the session API, the app
@@ -334,6 +337,30 @@ TAURI_CONFIG='{"build":{"devUrl":"http://localhost:5173"}}' cargo run --features
 - **Something not built goes into `docs/BACKLOG.md`**, one line, standalone,
   or, for the payments, into `docs/payment/PLAN.md`. Nothing else in `docs/`
   is created.
+
+## Releasing
+
+A release ships everything at one version, from one commit: the client, the
+platform, the Server, the api, the site and the npm packages.
+
+1. **Write the notes.** Every release has an entry in the site's changelog,
+   `apps/landing/changelog/<x.y.z>.md`, with `date` in the front matter. The body
+   is a short list of what changed: one plain line per change, only what a person
+   would notice, with any new npm package or app version by name. `## Copy`
+   applies. `release.yml` stops without this file and uses the same text as the
+   release's notes. Everything else for readers goes on the blog,
+   `apps/landing/blog/`.
+2. **Set the version.** Change `apps/desktop/package.json`, run
+   `node tools/release/stamp-version.mjs`, and run
+   `cargo update --workspace --offline` in `apps/inference`, `apps/installer`,
+   `apps/platform` and `apps/helper`.
+3. **Publish.** Commit to `main` and run
+   `gh workflow run release.yml -f version=x.y.z -f share=100`. It deploys the
+   site and the api before it publishes the release. A version such as
+   `0.3.0-rc.1` is a rehearsal: it deploys nothing and reaches no normal user.
+4. **npm.** When `@hearthscale/app` or `@hearthscale/app-ui` changed, a person
+   runs `npm login --auth-type=web` and `pnpm publish --no-git-checks` in each
+   package folder in a terminal of their own, then approves it on npmjs.com.
 
 ## Copy
 

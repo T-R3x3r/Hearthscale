@@ -429,6 +429,62 @@
   background: var(--btnhov);
 }
 
+/* The nav takes another ink over a ground; a menu's plate keeps the page's. */
+.site {
+  --page-text: var(--text);
+  --page-mut: var(--mut);
+}
+
+/* Resources opens the docs, and shows its places on hover and on keyboard
+   focus: as wide as the link, a little below the bar, whose middle the link
+   stands in. */
+.site-nav-more {
+  position: relative;
+  display: inline-flex;
+}
+
+.site-nav-more-menu {
+  --text: var(--page-text);
+  --mut: var(--page-mut);
+  position: absolute;
+  top: calc(50% + var(--nav-h) / 2 + 8px);
+  left: 0;
+  right: 0;
+  display: none;
+  color: var(--text);
+}
+
+/* The menu's own text starts under the link's. */
+.site-nav-more-menu a {
+  display: flex;
+  padding-inline: 6px;
+  white-space: nowrap;
+}
+
+@media (min-width: 961px) {
+  /* Carries the pointer from the link across the bar to the menu. */
+  .site-nav-more:hover::before {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    height: calc(var(--nav-h) / 2);
+  }
+
+  .site-nav-more:hover .site-nav-more-menu,
+  .site-nav-more:focus-within .site-nav-more-menu {
+    display: block;
+  }
+
+  .site-nav-more:hover > a,
+  .site-nav-more:focus-within > a {
+    color: var(--text);
+    background: var(--hov);
+    box-shadow: var(--gloss-edge);
+  }
+}
+
 .site-nav-actions {
   display: flex;
   align-items: center;
@@ -1552,6 +1608,110 @@ button.site-glass-link:disabled {
   color: var(--dim);
 }
 
+/* The changelog and the blog: a column of entries, each with its name and its
+   day on one line, with a line between them. An anchor lands below the nav. */
+.site-log {
+  width: min(800px, calc(100% - 48px));
+  padding: 120px 0;
+}
+
+.site-log-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 24px;
+}
+
+.site-log-top > a {
+  color: var(--mut);
+  font-size: 15px;
+}
+
+.site-log-none {
+  margin: 28px 0 0;
+  color: var(--mut);
+}
+
+.site-log-entry {
+  padding: 24px 0;
+  scroll-margin-top: 80px;
+}
+
+.site-log-entry:first-of-type {
+  margin-top: 20px;
+}
+
+.site-log-entry + .site-log-entry {
+  border-top: var(--bw) solid var(--tipline);
+}
+
+.site-log-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 24px;
+  margin-bottom: 10px;
+}
+
+.site-log-head h2 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: var(--fw-semi);
+  line-height: 1.4;
+}
+
+.site-log-head h2 a {
+  color: var(--text);
+  text-decoration: underline;
+  text-decoration-color: var(--tipline);
+  text-underline-offset: 4px;
+}
+
+.site-log-head h2 a:hover {
+  text-decoration-color: currentColor;
+}
+
+.site-log-head time,
+.site-post-date {
+  color: var(--dim);
+  font-size: 14px;
+}
+
+.site-log-entry > p {
+  margin: 0;
+  color: var(--mut);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.site-log-entry .hs-docs-prose > :last-child {
+  margin-bottom: 0;
+}
+
+/* One post: a narrower column, under the path back to the blog. */
+.site-post {
+  width: min(640px, calc(100% - 48px));
+}
+
+.site-post-path {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+  color: var(--mut);
+  font-size: 14px;
+}
+
+.site-post-path a {
+  color: var(--mut);
+}
+
+.site-post-date {
+  margin: 10px 0 28px;
+}
+
 .site-legal-lead {
   margin: 28px 0 0;
   font-size: 18px;
@@ -2594,6 +2754,15 @@ button.site-glass-link:disabled {
   }
   .site-nav-actions a {
     display: flex;
+  }
+  /* A narrow screen has no hover, so the sheet lists the places themselves. */
+  .site-nav-more,
+  .site-nav-more-menu,
+  .site-nav-more-menu .hs-menu {
+    display: contents;
+  }
+  .site-nav-more > a {
+    display: none;
   }
   .site-hero {
     padding-top: 120px;

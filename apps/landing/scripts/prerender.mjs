@@ -101,6 +101,18 @@ const PAGES = [
     description: 'How to reach Hearthscale.',
   },
   {
+    page: 'changelog',
+    file: 'changelog',
+    path: '/changelog',
+    description: 'What changed in each release of Hearthscale.',
+  },
+  {
+    page: 'blog',
+    file: 'blog',
+    path: '/blog',
+    description: 'News from Hearthscale.',
+  },
+  {
     page: 'privacy',
     file: 'legal-privacy',
     path: '/legal/privacy',
@@ -123,7 +135,7 @@ const PAGES = [
   },
 ];
 
-const { render, structuredData, title, docs, PICTURE_WIDTHS } = await import(
+const { render, structuredData, title, docs, posts, PICTURE_WIDTHS } = await import(
   pathToFileURL(join(SSR_DIR, 'entry-server.js')).href
 );
 
@@ -225,44 +237,54 @@ for (const { page, file, path, description, index = true, frame = false } of PAG
   }
 }
 
+/** Writes a page that has a file of its own under a folder of the build: the
+ *  page's HTML with its head and structured data, and its Markdown beside it. */
+async function writeFilePage(kind, file, { path, title: name, description }, text) {
+  mkdirSync(new URL(`${file}/..`, dist), { recursive: true });
+  const words = escape(description);
+  const heading = escape(name);
+  const html = await render(kind, path);
+  addAnchors(path, html, /<h[1-6]\b[^>]*?\sid="([^"]+)"/g);
+  const doc = shell
+    .replace(mount, `<div id="root" data-page="${kind}">${html}</div>`)
+    .replace(/<title>[^<]*<\/title>/, `<title>${heading}</title>`)
+    .replace(/(<meta\s+name="description"\s+content=")[^"]*(")/, `$1${words}$2`)
+    .replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${ORIGIN}${path}$2`)
+    .replace(
+      /(<link rel="alternate" type="text\/markdown" href=")[^"]*(")/,
+      `$1${ORIGIN}${path}.md$2`,
+    )
+    .replace(/(<meta property="og:url" content=")[^"]*(")/, `$1${ORIGIN}${path}$2`)
+    .replace(/(<meta property="og:title" content=")[^"]*(")/, `$1${heading}$2`)
+    .replace(/(<meta\s+property="og:description"\s+content=")[^"]*(")/, `$1${words}$2`)
+    .replace(/(<meta name="twitter:title" content=")[^"]*(")/, `$1${heading}$2`)
+    .replace(/(<meta\s+name="twitter:description"\s+content=")[^"]*(")/, `$1${words}$2`);
+  writeFileSync(new URL(`${file}.html`, dist), withStructuredData(doc, structuredData(kind, path)));
+  writeFileSync(new URL(`${file}.md`, dist), text);
+  twins.push({ source: `${file}.md`, path, text });
+}
+
+// The blog: a page per file under `blog/`, with its Markdown beside it.
+for (const post of posts) {
+  await writeFilePage(
+    'blog',
+    `blog/${post.slug}`,
+    { ...post, title: title('blog', post.path) },
+    markdownTwin({ ...post, description: `${post.description}\n\n${post.date}` }, ORIGIN),
+  );
+}
+
 // The documentation: a page per file under `docs/`, with its Markdown
 // beside it, and the manifest the desktop client reads the roots from.
 const roots = docs();
 const docsPages = roots.flatMap((root) => root.pages);
-mkdirSync(new URL('docs/', dist), { recursive: true });
 for (const page of docsPages) {
-  const file = `docs/${page.slug}`;
-  mkdirSync(new URL(`${file}/..`, dist), { recursive: true });
-  const description = escape(page.description);
-  const html = await render('docs', page.path);
-  addAnchors(page.path, html, /<h[1-6]\b[^>]*?\sid="([^"]+)"/g);
-  const doc = shell
-    .replace(mount, `<div id="root" data-page="docs">${html}</div>`)
-    .replace(/<title>[^<]*<\/title>/, `<title>${escape(title('docs', page.path))}</title>`)
-    .replace(/(<meta\s+name="description"\s+content=")[^"]*(")/, `$1${description}$2`)
-    .replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${ORIGIN}${page.path}$2`)
-    .replace(
-      /(<link rel="alternate" type="text\/markdown" href=")[^"]*(")/,
-      `$1${ORIGIN}${page.path}.md$2`,
-    )
-    .replace(/(<meta property="og:url" content=")[^"]*(")/, `$1${ORIGIN}${page.path}$2`)
-    .replace(
-      /(<meta property="og:title" content=")[^"]*(")/,
-      `$1${escape(title('docs', page.path))}$2`,
-    )
-    .replace(/(<meta\s+property="og:description"\s+content=")[^"]*(")/, `$1${description}$2`)
-    .replace(
-      /(<meta name="twitter:title" content=")[^"]*(")/,
-      `$1${escape(title('docs', page.path))}$2`,
-    )
-    .replace(/(<meta\s+name="twitter:description"\s+content=")[^"]*(")/, `$1${description}$2`);
-  writeFileSync(
-    new URL(`${file}.html`, dist),
-    withStructuredData(doc, structuredData('docs', page.path)),
+  await writeFilePage(
+    'docs',
+    `docs/${page.slug}`,
+    { ...page, title: title('docs', page.path) },
+    markdownTwin(page, ORIGIN),
   );
-  const text = markdownTwin(page, ORIGIN);
-  writeFileSync(new URL(`${file}.md`, dist), text);
-  twins.push({ source: `${file}.md`, path: page.path, text });
 }
 writeFileSync(
   new URL('docs/manifest.json', dist),
@@ -319,8 +341,8 @@ Every page is also Markdown at its address with \`.md\` appended.
 `,
 );
 
-// The sitemap dates a site page today, the day it was built, and a docs
-// page the day it was last committed.
+// The sitemap dates a site page today, the day it was built, a post the day
+// it was published, and a docs page the day it was last committed.
 writeFileSync(
   new URL('sitemap.xml', dist),
   `<?xml version="1.0" encoding="UTF-8"?>
@@ -330,6 +352,7 @@ ${[
     path,
     today,
   ]),
+  ...posts.map((post) => [post.path, post.date]),
   ...docsPages.map((page) => [page.path, page.lastModified.slice(0, 10)]),
 ]
   .map(

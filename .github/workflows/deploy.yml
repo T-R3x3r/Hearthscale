@@ -1,11 +1,13 @@
 name: Deploy (AWS Lightsail)
 
-# A manual dispatch ships hearthscale.com and the api from the chosen ref. A
-# push runs nothing: a deployment replaces the ENTIRE Lightsail service, so
-# every deploy is a decision. This workflow runs no tests: verification in
-# this repository is by hand.
+# A manual dispatch ships hearthscale.com and the api from the chosen ref, and
+# a release calls this workflow before it publishes. A push runs nothing: a
+# deployment replaces the ENTIRE Lightsail service, so every deploy is a
+# decision. This workflow runs no tests: verification in this repository is by
+# hand.
 on:
   workflow_dispatch:
+  workflow_call:
 
 # Service, region and public origins are literals. Credentials and connection
 # strings are GitHub environment secrets.

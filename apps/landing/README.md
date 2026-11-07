@@ -6,7 +6,10 @@ Markdown page requires a title and description in front matter. The site and
 desktop help view share @hearthscale/ui’s DocsMarkdown renderer. The
 Marketplace's two pages are frames: the build writes `marketplace.html` and
 `marketplace-entry.html` with no rows, and `apps/api` fills them from the live
-catalogue on every request.
+catalogue on every request. The changelog lives in changelog/: one Markdown file
+per release, named by its version, with a date in front matter, and `release.yml`
+takes the release's notes from it. Blog posts live in blog/: one Markdown file
+each, with a title, a description and a date in front matter.
 
 Run pnpm --filter @hearthscale/landing dev for the local site on port 5175.
 Run pnpm --filter @hearthscale/landing build for HTML, Markdown twins, the help
@@ -19,7 +22,7 @@ of `public/shots` and `public/docs/images` at the smaller widths of
 A built page shows its HTML and plays its reveal before its script loads:
 `src/main.tsx` is the small entry, and `src/mount.tsx`, which hydrates the
 page, loads once the reveal has played and the browser has painted it. The
-documentation, the account, the Marketplace and the device link are modules
+documentation, the changelog, the blog, the account, the Marketplace and the device link are modules
 of their own, which only their pages load. Until `mount.tsx` has hydrated
 the page, no React handler answers a press, so the narrow screen's menus,
 the nav's sheet and the documentation's drawer, open and close in
