@@ -7,6 +7,7 @@ mod in_use;
 pub mod input;
 mod keys;
 mod programs;
+pub mod selections;
 
 use std::collections::BTreeMap;
 use std::sync::RwLock;

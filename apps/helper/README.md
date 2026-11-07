@@ -18,7 +18,7 @@ a client of another protocol refuses it; `src/protocol.rs` and the client's
 on both sides.
 
 ```
-helper  {"event":"hello","protocol":7}
+helper  {"event":"hello","protocol":8}
 client  {"id":1,"request":"own","own":["<a program or a folder of Hearthscale>"]}
 helper  {"id":1,"ok":true}
 client  {"id":2,"request":"watch","watches":[
@@ -61,7 +61,9 @@ client  {"id":15,"request":"paste","text":"<text>","front":<window>}
 helper  {"id":15,"ok":true}
 client  {"id":16,"request":"around"}
 helper  {"id":16,"around":{"before":"…","selected":"…","after":"…"}}
-helper  {"id":17,"error":"<why the request does not fit, or why it cannot be done>"}
+client  {"id":17,"request":"selections"}
+helper  {"id":17,"selections":{"clipboard":{"text":"…","html":"…","rtf":"…","png":"<base64>"},"primary":"…"}}
+helper  {"id":18,"error":"<why the request does not fit, or why it cannot be done>"}
 ```
 
 `own` names Hearthscale's programs by their paths: the client, the helper,
@@ -211,7 +213,7 @@ gives the person at the seat the keyboards, the mice and `uinput`, and goes in w
   comes back. While a key counts as down its state is read ten times a second, which
   lets go of a key whose key-up a suspend took.
 - **A reader takes nothing from the program in front.** The program hears each key
-  of a hotkey once. A tap of `KEY_UNKNOWN` on the virtual keyboard ends the key's
+  of a hotkey once. A tap of `KEY_PROG3` on the virtual keyboard ends the key's
   auto-repeat there, for a program repeats the key pressed last, or a held
   Ctrl+Space would fill a terminal with `^@`. A held key alone reaches the program
   too, so the docs name no key that types.
@@ -220,6 +222,11 @@ gives the person at the seat the keyboards, the mice and `uinput`, and goes in w
   character by its place on a US layout. The client types and pastes through the
   clipboard itself, for a key's place says nothing of the character it types, and
   `type` and `paste` answer an error here.
+- **Selections**: `selections` reads them through the data control protocol of
+  wlroots or of `ext`, which a program with no window may use, and answers null where
+  the compositor has neither, as GNOME. KWin shows an XWayland program the clipboard
+  only while an XWayland window has the focus, so the client could not tell what to
+  put back after a paste.
 - **Program in front**: `_NET_ACTIVE_WINDOW` on the root window on X11, read as the
   file name of `_NET_WM_PID`, once per change of program. Wayland names no window, so
   the watch is refused in words, as is every start and end of a program.

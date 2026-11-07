@@ -258,10 +258,32 @@ pub fn apps_secrets(data_root: &Path) -> KeychainStore {
     KeychainStore::new(format!("hearthscale-apps ({})", data_root.display()))
 }
 
+/// Starts KWallet's Secret Service, which D-Bus starts only by its own name and which
+/// is not running until something asks. A desktop without it answers an error here,
+/// and its own Secret Service answers the keychain.
+fn start_kwallet_service() {
+    if cfg!(target_os = "linux") {
+        let _ = std::process::Command::new("busctl")
+            .args([
+                "--user",
+                "call",
+                "org.freedesktop.DBus",
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                "StartServiceByName",
+                "su",
+                "org.kde.secretservicecompat",
+                "0",
+            ])
+            .output();
+    }
+}
+
 /// A keychain that answers at all, checked once at boot: a headless Linux
 /// with no Secret Service refuses to start and says so, because there is
 /// no plaintext token file.
 pub fn check_keychain(store: &KeychainStore) -> std::result::Result<(), String> {
+    start_kwallet_service();
     store.get("probe").map(|_| ()).map_err(|e| {
         format!(
             "the OS keychain does not answer ({e}); Hearthscale keeps its tokens there and nowhere else"

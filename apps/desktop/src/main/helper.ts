@@ -36,7 +36,13 @@ import type {
 } from '@hearthscale/contract';
 
 /** The protocol this client speaks. */
-const PROTOCOL = 7;
+const PROTOCOL = 8;
+
+/** What the selections of a Wayland desktop hold, as the helper reads them. */
+export interface HeldSelections {
+  clipboard: { text?: string; html?: string; rtf?: string; png?: string };
+  primary: string | null;
+}
 
 /** The text around the cursor of a field; a password field gives none of it,
  *  and says so. */
@@ -105,6 +111,7 @@ type Answer =
   | { ok: true }
   | { ok: true; startedAt: number }
   | { around: TextAround | null }
+  | { selections: HeldSelections | null }
   | { error: string };
 
 type HelperLine =
@@ -235,6 +242,14 @@ export class Helper {
     const answer = await this.ask({ request: 'around' });
     if ('error' in answer) throw new Error(answer.error);
     return 'around' in answer ? answer.around : null;
+  }
+
+  /** What the selections hold, where the desktop lets a program with no focus read
+   *  them; null elsewhere. */
+  async selections(): Promise<HeldSelections | null> {
+    const answer = await this.ask({ request: 'selections' });
+    if ('error' in answer) throw new Error(answer.error);
+    return 'selections' in answer ? answer.selections : null;
   }
 
   /** Pastes text into the window `front`, by its handle, and puts back

@@ -22,8 +22,8 @@ const KEYS_UP: Duration = Duration::from_secs(2);
 /// The pause between the keys of a combination, so a program reads them in order.
 const KEY_PAUSE: Duration = Duration::from_millis(12);
 /// A key that types nothing. A program repeats the key pressed last, and stops when
-/// it comes up.
-const NEUTRAL: KeyCode = KeyCode::KEY_UNKNOWN;
+/// it comes up, but Qt counts only a key the keymap knows, as it knows this one.
+const NEUTRAL: KeyCode = KeyCode::KEY_PROG3;
 
 static DEVICE: Mutex<Option<VirtualDevice>> = Mutex::new(None);
 

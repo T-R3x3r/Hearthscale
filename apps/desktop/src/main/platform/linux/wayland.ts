@@ -5,11 +5,14 @@
  * through the clipboard and never as keys. The client itself runs through XWayland,
  * and its own focus is the one thing it can tell.
  */
-import { BrowserWindow } from 'electron';
+import { BrowserWindow, nativeImage } from 'electron';
 import type { Helper } from '../../helper.ts';
 import { AROUND_UNBUILT, type Combination, type Desktop } from '../platform.ts';
 import type { InputAccess } from './input-access.ts';
-import { pasteWithKeys } from './paste.ts';
+import { pasteWithKeys, selectionsThroughX11, type Selections } from './paste.ts';
+
+/** How long a program that holds a selection has to give it. */
+const SELECTIONS_MS = 1000;
 
 export function waylandDesktop(helper: Helper, access: InputAccess): Desktop {
   const press = async ({ modifiers, key }: Combination) => {
@@ -17,7 +20,24 @@ export function waylandDesktop(helper: Helper, access: InputAccess): Desktop {
     if (why) throw new Error(why);
     await helper.press(modifiers, key, 0);
   };
-  const paste = (text: string) => pasteWithKeys(text, press);
+  const selections = async (): Promise<Selections> => {
+    const read = await Promise.race([
+      helper.selections(),
+      new Promise<null>((done) => setTimeout(() => done(null), SELECTIONS_MS)),
+    ]);
+    if (read === null) return selectionsThroughX11();
+    const { text, html, rtf, png } = read.clipboard;
+    return {
+      text: text ?? '',
+      html: html ?? '',
+      rtf: rtf ?? '',
+      image: png
+        ? nativeImage.createFromBuffer(Buffer.from(png, 'base64'))
+        : nativeImage.createEmpty(),
+      primary: read.primary ?? '',
+    };
+  };
+  const paste = (text: string) => pasteWithKeys(text, press, selections);
   return {
     frontReason: 'Wayland does not name the program in front.',
     selectionReason: null,

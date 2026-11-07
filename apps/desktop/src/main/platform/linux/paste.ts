@@ -4,8 +4,28 @@
  * Ctrl+V does not, and some programs read the one selection and some the other.
  * What the selections held comes back after, unless something else has changed them.
  */
-import { clipboard } from 'electron';
+import { clipboard, type NativeImage } from 'electron';
 import type { Combination } from '../platform.ts';
+
+/** What the selections hold. */
+export interface Selections {
+  text: string;
+  html: string;
+  rtf: string;
+  image: NativeImage;
+  primary: string;
+}
+
+/** The selections as this client sees them through X11. */
+export function selectionsThroughX11(): Promise<Selections> {
+  return Promise.resolve({
+    text: clipboard.readText(),
+    html: clipboard.readHTML(),
+    rtf: clipboard.readRTF(),
+    image: clipboard.readImage(),
+    primary: clipboard.readText('selection'),
+  });
+}
 
 /** How long a program has to read the text before it goes. A program on Wayland
  *  reads it through the compositor. */
@@ -14,21 +34,17 @@ const READ_MS = 1000;
 export async function pasteWithKeys(
   text: string,
   press: (combination: Combination) => Promise<void>,
+  read: () => Promise<Selections>,
 ): Promise<void> {
-  const held = {
-    text: clipboard.readText(),
-    html: clipboard.readHTML(),
-    rtf: clipboard.readRTF(),
-    image: clipboard.readImage(),
-  };
-  const primary = clipboard.readText('selection');
+  const held = await read();
   clipboard.writeText(text);
   clipboard.writeText(text, 'selection');
   try {
     await press({ modifiers: ['shift'], key: 'insert' });
     await new Promise((done) => setTimeout(done, READ_MS));
   } finally {
-    if (clipboard.readText() === text) {
+    const now = await read();
+    if (now.text === text) {
       clipboard.clear();
       clipboard.write({
         ...(held.text && { text: held.text }),
@@ -37,6 +53,6 @@ export async function pasteWithKeys(
         ...(!held.image.isEmpty() && { image: held.image }),
       });
     }
-    if (clipboard.readText('selection') === text) clipboard.writeText(primary, 'selection');
+    if (now.primary === text) clipboard.writeText(held.primary, 'selection');
   }
 }

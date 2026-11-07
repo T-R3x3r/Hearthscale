@@ -11,6 +11,14 @@
 //! through `paste`.
 
 pub mod around;
+
+/// The selections, which only a Wayland desktop keeps from a program.
+pub mod selections {
+    pub fn read(id: u64) {
+        crate::protocol::send(serde_json::json!({ "id": id, "selections": null }));
+    }
+}
+
 pub mod controllers;
 mod devices;
 mod front;

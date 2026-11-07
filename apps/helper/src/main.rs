@@ -131,6 +131,10 @@ fn answer(line: &str) -> Value {
             system::input::press(id, modifiers, key, front);
             Value::Null
         }
+        Ok(Request::Selections { id }) => {
+            system::selections::read(id);
+            Value::Null
+        }
         Ok(Request::Around { id }) => {
             system::around::around(id);
             Value::Null

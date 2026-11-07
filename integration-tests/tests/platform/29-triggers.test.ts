@@ -634,7 +634,7 @@ test(
         });
     });
     try {
-      assert.equal(helper.protocol, 7, 'the helper speaks the protocol these requests are in');
+      assert.equal(helper.protocol, 8, 'the helper speaks the protocol these requests are in');
       assert.deepEqual(
         await helper.ask({ request: 'own', own: [realpathSync.native(dirname(own))] }),
         { ok: true },

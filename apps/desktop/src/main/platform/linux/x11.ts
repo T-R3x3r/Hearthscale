@@ -20,7 +20,7 @@ import {
   type Desktop,
   type KeyName,
 } from '../platform.ts';
-import { pasteWithKeys } from './paste.ts';
+import { pasteWithKeys, selectionsThroughX11 } from './paste.ts';
 
 /** How long an action waits for the person's modifiers to come up. */
 const KEYS_UP_MS = 2000;
@@ -479,6 +479,6 @@ export function x11Desktop(): Desktop {
       }
     },
     press,
-    paste: (text) => pasteWithKeys(text, press),
+    paste: (text) => pasteWithKeys(text, press, selectionsThroughX11),
   };
 }
