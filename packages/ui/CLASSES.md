@@ -416,6 +416,7 @@ named shell presentation hooks. They follow these component families:
 
 Selection uses `data-sel="true"`; settings buttons expose `data-strong` and
 `data-danger`, menu items expose `data-disabled`, and selects expose `data-open`.
+`hs-select-note` is the quiet word at the end of a select, after its value.
 `hs-floating-tip` is the box a tooltip floats in beside its mark, `hs-range-value` the
 value beside a slider, `hs-size-step` a step of a size stepper,
 `hs-row-anchor` a row that positions a mark over its corner, and
@@ -456,7 +457,8 @@ A file's preview in a view: `hs-document-view` holds Markdown, a CSV, a
 diagram or a chart drawn from the file's text, a CSV as a Markdown table;
 `hs-file-partial` says that only the head of a long file shows.
 
-The test of a speech model uses `hs-speech-*`. The menu of a multi-select uses
+The test of a speech model uses `hs-speech-test`, the box of the words it heard, and
+`hs-speech-test-end`, its time and its press at the end. The menu of a multi-select uses
 `hs-multi-select-menu`, `hs-multi-select-list` and `hs-menu-search`, and a word beside
 a model's name in its picker `hs-picker-row-word`. A list setting uses
 `hs-list-setting*`. Model browsing uses `hs-model-browser*`, `hs-model-header*`, `hs-model-tile`,
@@ -491,7 +493,8 @@ hover actions; `.hs-model-hover-action` becomes visible on row hover or focus.
 `hs-settings-tabs` uses `aria-selected` to paint its active glass button.
 `hs-settings-breadcrumbs` and `hs-settings-crumb*` name inner-window locations.
 Compact controls use `hs-settings-input`, `hs-settings-file` and
-`hs-settings-textarea`. Model settings use
+`hs-settings-textarea`; `hs-settings-text` is a field for words, at one length on
+every row. Model settings use
 `hs-model-settings-*`; runtime controls use `hs-model-runtime-*`; downloads use
 `hs-model-download*`, `hs-model-offer-actions` under an offer of models, and a companion picker's label and repository field
 `hs-model-companion-*`; generated image/audio previews use `hs-model-media-output`.
