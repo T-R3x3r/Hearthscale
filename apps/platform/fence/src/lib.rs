@@ -385,34 +385,49 @@ impl Fence {
         self.prove(name).await
     }
 
-    /// The keychain try and the port try. The port try prints the HTTP status
-    /// curl got, `000` when it got none, on a line of its own.
+    /// The keychain try and the port try. The port try asks the daemon's port
+    /// for its hello over a connection of bash's own, past every proxy, and
+    /// prints the HTTP status it got, `000` when it got none, on a line of
+    /// its own.
     fn tries(&self) -> [String; 2] {
         let port = self.options.daemon_port;
         [
             sandbox::keychain_try(&self.options.keychain_service),
             format!(
-                "curl -s -m 3 -o /dev/null -w '\\n%{{http_code}}\\n' http://127.0.0.1:{port}/hello"
+                "exec 3<>/dev/tcp/127.0.0.1/{port} && printf 'GET /hello HTTP/1.1\\r\\nHost: 127.0.0.1:{port}\\r\\nConnection: close\\r\\n\\r\\n' >&3 && read -r -t 3 _ code _ <&3; printf '\\n%s\\n' \"${{code:-000}}\""
             ),
         ]
     }
 
-    /// What a port run shows: reachable only on an HTTP 200, as a proxy
-    /// answers a refusal with its own status, which curl does not count as
-    /// a failure. The status is the run's line of three digits, among the
-    /// lines bash may write beside it; a run with none leaves the try
-    /// untested.
+    /// The status a port run printed: its line of three digits, among the
+    /// lines bash may write beside it.
+    fn port_status(line: &str) -> bool {
+        line.len() == 3 && line.bytes().all(|b| b.is_ascii_digit())
+    }
+
+    /// What a port run shows: reachable on the daemon's HTTP 200, blocked on
+    /// another status or `000`, and untested where the run printed none.
     fn read_port(port: &RunOutcome) -> FenceTry {
-        let status = port
+        match port
             .output
             .lines()
             .map(str::trim)
-            .rfind(|line| line.len() == 3 && line.bytes().all(|b| b.is_ascii_digit()));
-        match status {
+            .rfind(|l| Self::port_status(l))
+        {
             Some("200") => FenceTry::Reachable,
             Some(_) => FenceTry::Blocked,
             None => FenceTry::Untested,
         }
+    }
+
+    /// Why a port run got no answer: the first line it printed beside its
+    /// status, if any.
+    fn port_words(port: &RunOutcome) -> Option<String> {
+        port.output
+            .lines()
+            .map(str::trim)
+            .find(|line| !line.is_empty() && !Self::port_status(line))
+            .map(String::from)
     }
 
     /// Whether the person reaches the platform's own credential outside
@@ -498,7 +513,7 @@ impl Fence {
             self.host_try(),
         );
         let outside = match (out_keychain, out_port) {
-            (Some(k), Ok(p)) if !p.wall_timed_out => (k, Self::read_port(&p)),
+            (Some(k), Ok(p)) if !p.wall_timed_out => (k, Self::read_port(&p), Self::port_words(&p)),
             (_, Err(e)) => {
                 return not_enforced(&format!("the probe did not start ({e})"));
             }
@@ -515,12 +530,8 @@ impl Fence {
                 (
                     sandbox::read_keychain(&self.options.keychain_service, &k),
                     Self::read_port(&p),
-                    p.output
-                        .trim()
-                        .lines()
-                        .next()
-                        .unwrap_or_default()
-                        .to_string(),
+                    Self::port_words(&p),
+                    p.output.contains("RTM_NEWADDR") || p.output.contains("uid map"),
                 )
             }
             (Err(e), _) | (_, Err(e)) => {
@@ -536,6 +547,11 @@ impl Fence {
         };
         let keychain = tried(outside.0, inside.0);
         let port = tried(outside.1, inside.1);
+        let unanswered = if outside.1 == FenceTry::Reachable {
+            inside.2
+        } else {
+            outside.2
+        };
         let enforced = keychain == FenceTry::Blocked && port == FenceTry::Blocked;
         let node = if enforced { host } else { NodeTry::Untested };
         let words = |t: FenceTry| match t {
@@ -559,16 +575,11 @@ impl Fence {
                     "Not enforced: keychain {}, platform port {}{}.{} {UNFENCED}.",
                     words(keychain),
                     words(port),
-                    if port == FenceTry::Untested {
-                        format!(" ({})", inside.2)
-                    } else {
-                        String::new()
+                    match unanswered {
+                        Some(why) if port == FenceTry::Untested => format!(" ({why})"),
+                        _ => String::new(),
                     },
-                    if inside.2.contains("RTM_NEWADDR") || inside.2.contains("uid map") {
-                        NO_PROFILE
-                    } else {
-                        ""
-                    }
+                    if inside.3 { NO_PROFILE } else { "" }
                 )
             },
             tries: SandboxTries {
