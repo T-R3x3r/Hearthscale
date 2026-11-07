@@ -55,8 +55,9 @@ use ports::sandbox::{Approved, Violations};
 pub use ports::sandbox::{Folders, RunPolicy, Wrap};
 use ports::{Log, LogLevel};
 use regex::Regex;
+use sha2::{Digest, Sha256};
 use tokio::sync::{Notify, OnceCell};
-use toolkit::ids::random_hex;
+use toolkit::ids::{hex, random_hex};
 use toolkit::locked;
 use toolkit::paths::{is_inside_any, resolve};
 
@@ -236,6 +237,9 @@ type Allowed = (IndexSet<String>, IndexSet<String>);
 pub struct Fence {
     options: FenceOptions,
     temp_dir: PathBuf,
+    /// The folder of the runs of this data root, which one daemon holds at a
+    /// time, while every daemon of the user shares the temp folder.
+    runs: PathBuf,
     report: OnceCell<SandboxReport>,
     probed: Notify,
     approved: Mutex<HashMap<String, Allowed>>,
@@ -254,10 +258,13 @@ impl Fence {
             data_root: options.data_root.clone(),
             deny_read,
         });
+        let root = Sha256::digest(options.data_root.as_os_str().as_encoded_bytes());
+        let runs = temp_dir.join("runs").join(hex(&root[..8]));
         Fence {
             proxy: Arc::new(FenceProxy::new(options.daemon_port)),
             options,
             temp_dir,
+            runs,
             report: OnceCell::new(),
             probed: Notify::new(),
             approved: Mutex::default(),
@@ -357,6 +364,16 @@ impl Fence {
         #[cfg(unix)]
         if let Err(why) = posix::hold_temp(&self.temp_dir) {
             return not_enforced(&why);
+        }
+        // A run whose daemon stopped before its end left its folder.
+        if let Err(e) = std::fs::remove_dir_all(&self.runs)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            self.options.log.write(
+                "fence",
+                LogLevel::Warn,
+                &format!("{}: {e}", self.runs.display()),
+            );
         }
         let name = match self.sandbox.open(&self.proxy).await {
             Ok(name) => name,
@@ -665,7 +682,7 @@ impl Fence {
     /// One command under its policy, with a new folder of its own as its home,
     /// which it alone reaches; a working folder outside every folder is read.
     pub async fn wrap(&self, command: &str, options: Wrap) -> Result<Fenced, String> {
-        let own = self.temp_dir.join("runs").join(random_hex(8));
+        let own = self.runs.join(random_hex(8));
         std::fs::create_dir_all(&own).map_err(|e| format!("{}: {e}", own.display()))?;
         let mut policy = self.whole(options.policy, &options.cwd);
         policy.folders.write.insert(0, own.clone());
