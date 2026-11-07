@@ -361,9 +361,13 @@ platform, the Server, the api, the site and the npm packages.
    `cargo update --workspace --offline` in `apps/inference`, `apps/installer`,
    `apps/platform` and `apps/helper`.
 3. **Publish.** Commit to `main` and run
-   `gh workflow run release.yml -f version=x.y.z -f share=100`. It deploys the
-   site and the api before it publishes the release. A version such as
-   `0.3.0-rc.1` is a rehearsal: it deploys nothing and reaches no normal user.
+   `gh workflow run release.yml -f version=x.y.z -f share=100`. It publishes
+   the release, then deploys the site and the api. A version such as
+   `0.3.0-rc.1` is a rehearsal: it deploys nothing, reaches no normal user and
+   reads the production api, so a rehearsal of api changes points its programs
+   at another api with `HEARTHSCALE_API`. A change to `tools/release/shell/*`
+   builds the shell's runtime again, and MSYS2's setup then ends every Git
+   Bash process on the release runners' computer.
 4. **npm.** When `@hearthscale/app` or `@hearthscale/app-ui` changed, a person
    runs `npm login --auth-type=web` and `pnpm publish --no-git-checks` in each
    package folder in a terminal of their own, then approves it on npmjs.com.

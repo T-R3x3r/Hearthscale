@@ -22,7 +22,6 @@ const built = join(release, `srt-win-${COMMIT}.exe`);
 if (!existsSync(built)) {
   const work = join(release, 'old-sandbox');
   const archive = join(release, 'old-sandbox.tar');
-  execFileSync('git', ['fetch', '--quiet', 'origin', 'main'], { cwd: repo, stdio: 'inherit' });
   rmSync(work, { recursive: true, force: true });
   mkdirSync(work, { recursive: true });
   execFileSync('git', ['archive', `--output=${archive}`, COMMIT, 'apps/srt-win'], { cwd: repo });

@@ -5,7 +5,8 @@
 // Rust programs before the staging that copies them out of their Cargo
 // target directories, the site's build
 // of the documentation the client carries, and electron-builder last, over
-// a `resources` tree that is already complete.
+// a `resources` tree that is already complete. The shell needs the runtime
+// that `shell/build-runtime.sh` writes to `build-output/shell-runtime`.
 //
 //   pnpm --filter @hearthscale/desktop package
 import { execFileSync } from 'node:child_process';
@@ -25,6 +26,7 @@ run('pnpm', ['--filter', '@hearthscale/ui', 'build']);
 run('pnpm', ['--filter', '@hearthscale/app-ui', 'build']);
 run('pnpm', ['--filter', '@hearthscale/inference-ui', 'build']);
 run('cargo', ['build', '--release'], join(repo, 'apps', 'platform'));
+run('node', ['tools/release/old-sandbox.mjs']);
 run('node', ['tools/release/shell.mjs', join(output, 'shell-runtime')]);
 run('cargo', ['build', '--release'], join(repo, 'apps', 'helper'));
 run('pnpm', ['--filter', '@hearthscale/desktop', 'build']);

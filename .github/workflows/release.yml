@@ -163,8 +163,8 @@ jobs:
             unpacked: win-unpacked
             assets: assets-Windows
           # The client, the platform and the Server for Windows on Arm, with
-          # the runtimes the engine set has for it. The standalone Server and
-          # the headless archive stay x64.
+          # the runtimes the engine set has for it. The headless archive stays
+          # x64.
           - runner: release-arm64
             target: --win --arm64
             triple: aarch64-pc-windows-msvc
@@ -501,21 +501,19 @@ jobs:
           $report
           if ($report -notmatch 'Enforced through') { throw 'the fence is not enforced on Windows on Arm' }
 
-  # The site and the api go out once the build has passed and before the
-  # release is public: a new install asks the api for its models from its first
-  # start, and the changelog holds the release. A pre-release has no entry and
-  # needs no new api.
+  # The site and the api go out once the release is public, so the download
+  # page never links a file the latest release does not hold. A Server that
+  # asks the older api meanwhile asks again within minutes. A pre-release
+  # deploys nothing and reads the production api.
   site:
-    needs: [preflight, build, arm-fence]
-    if: ${{ !contains(needs.preflight.outputs.version, '-') }}
+    needs: [preflight, release]
+    if: ${{ !cancelled() && needs.release.result == 'success' && !contains(needs.preflight.outputs.version, '-') }}
     uses: ./.github/workflows/deploy.yml
     secrets: inherit
 
-  # A pre-release skips `site`, and a job after a skipped one runs only when
-  # its own condition says so, here and in the two jobs that follow.
   release:
-    needs: [preflight, build, arm-fence, site]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.arm-fence.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.site.result) }}
+    needs: [preflight, build, arm-fence]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.arm-fence.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
