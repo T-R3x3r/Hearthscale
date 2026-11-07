@@ -1661,7 +1661,8 @@ app.commandLine.appendSwitch('enable-blink-features', 'BlockingFocusWithoutUserA
 // One client per user: a second start hands off to the running one, which
 // brings its window forward. A start that fails says why and ends, so no
 // process without a window keeps the lock.
-if (app.requestSingleInstanceLock()) {
+if (platform.startsAgainForChromium()) app.exit(0);
+else if (app.requestSingleInstanceLock()) {
   app.on('second-instance', (_event, argv) => handOver(linkIn(argv)));
   app.on('open-url', (event, url) => {
     event.preventDefault();

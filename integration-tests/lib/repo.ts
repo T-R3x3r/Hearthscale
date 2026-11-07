@@ -61,9 +61,24 @@ export async function removeTree(path: string): Promise<void> {
 export async function endTree(child: ChildProcess): Promise<void> {
   if (child.pid === undefined || child.exitCode !== null || child.signalCode !== null) return;
   const exited = new Promise<void>((done) => child.once('exit', () => done()));
-  spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
-    stdio: 'ignore',
-    windowsHide: true,
-  });
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+  } else {
+    killDescendants(child.pid);
+  }
   await exited;
+}
+
+/** Ends a process and its children, the children first. */
+function killDescendants(pid: number): void {
+  const children = spawnSync('pgrep', ['-P', String(pid)], { encoding: 'utf8' }).stdout;
+  for (const child of children.split('\n').filter(Boolean)) killDescendants(Number(child));
+  try {
+    process.kill(pid, 'SIGKILL');
+  } catch {
+    return;
+  }
 }

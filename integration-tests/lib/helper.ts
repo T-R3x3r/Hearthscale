@@ -22,8 +22,17 @@ export interface HelperRun {
 }
 
 /** Starts the helper of this checkout; `heard` hears each fire as it comes. */
-export async function startHelper(heard: (fire: HelperFired) => void = () => {}): Promise<HelperRun> {
-  const program = join(repo, 'apps', 'helper', 'target', 'release', 'hearthscale-helper.exe');
+export async function startHelper(
+  heard: (fire: HelperFired) => void = () => {},
+): Promise<HelperRun> {
+  const program = join(
+    repo,
+    'apps',
+    'helper',
+    'target',
+    'release',
+    process.platform === 'win32' ? 'hearthscale-helper.exe' : 'hearthscale-helper',
+  );
   assertBuilt(program, 'cargo build --release in apps/helper');
   const child: ChildProcess = spawn(program, [], {
     stdio: ['pipe', 'pipe', 'ignore'],

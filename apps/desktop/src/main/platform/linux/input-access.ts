@@ -1,0 +1,109 @@
+/**
+ * The permission to read the keyboards and to send keys on Linux. One udev rule
+ * gives them to the person at the seat, and it goes in with `pkexec` the first
+ * time a held hotkey or a key action needs it, so a person who never uses these
+ * grants nothing. A person who refuses is not asked again until they record new
+ * keys, and the reason shows the commands that do the same by hand.
+ */
+import { execFile } from 'node:child_process';
+import { accessSync, constants, existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+const RULE_FILE = '/etc/udev/rules.d/70-hearthscale-input.rules';
+
+/** A number below 73, where `uaccess` is applied. */
+const RULE = [
+  'SUBSYSTEM=="input", ENV{ID_INPUT_KEYBOARD}=="1", TAG+="uaccess"',
+  'SUBSYSTEM=="input", ENV{ID_INPUT_MOUSE}=="1", TAG+="uaccess"',
+  'SUBSYSTEM=="misc", KERNEL=="uinput", OPTIONS+="static_node=uinput", TAG+="uaccess"',
+].join('\\n');
+
+const INSTALL = `printf '%b\\n' '${RULE}' > ${RULE_FILE}; modprobe uinput; udevadm control --reload; udevadm trigger --subsystem-match=input --action=change; udevadm trigger --subsystem-match=misc --sysname-match=uinput --action=change`;
+
+/** How long the access takes to reach this session once the rule is in. */
+const REACH_MS = 5000;
+
+const BY_HAND = `In a terminal, run: sudo sh -c "${INSTALL.replaceAll('"', '\\"')}"`;
+
+export const NO_ACCESS = `Hearthscale needs your permission to read the keyboard and to send keys. ${BY_HAND}`;
+
+const can = (file: string, mode: number) => {
+  try {
+    accessSync(file, mode);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** The event files of the keyboards, as the kernel lists its input devices. */
+function keyboards(): string[] {
+  let listed = '';
+  try {
+    listed = readFileSync('/proc/bus/input/devices', 'utf8');
+  } catch {
+    return [];
+  }
+  return [...listed.matchAll(/^H: Handlers=(.*)$/gm)].flatMap(([, handlers]) => {
+    const names = handlers!.split(' ');
+    const event = names.find((name) => name.startsWith('event'));
+    return names.includes('kbd') && event ? [join('/dev/input', event)] : [];
+  });
+}
+
+export const canReadKeyboards = () => keyboards().some((file) => can(file, constants.R_OK));
+
+export const canSendKeys = () => can('/dev/uinput', constants.W_OK);
+
+/** Why a press cannot reach this computer, where the person refused. */
+export class InputAccess {
+  private asking: Promise<string | null> | null = null;
+
+  constructor(
+    /** The mark of a person who refused, kept across starts. */
+    private readonly refusedMark: string,
+  ) {}
+
+  /** Why the person gave no permission; null where nothing stands in the way. */
+  reason(): string | null {
+    return existsSync(this.refusedMark) && !(canReadKeyboards() && canSendKeys())
+      ? NO_ACCESS
+      : null;
+  }
+
+  /** Lets the next need ask the person again. */
+  askAgain(): void {
+    rmSync(this.refusedMark, { force: true });
+  }
+
+  /** Why the access is not there, after asking the person once where it is the
+   *  first need; null once it is. */
+  ensure(): Promise<string | null> {
+    if (canReadKeyboards() && canSendKeys()) return Promise.resolve(null);
+    if (existsSync(this.refusedMark)) return Promise.resolve(NO_ACCESS);
+    this.asking ??= this.ask().finally(() => {
+      this.asking = null;
+    });
+    return this.asking;
+  }
+
+  private async ask(): Promise<string | null> {
+    const code = await new Promise<number | string>((done) => {
+      execFile('pkexec', ['/bin/sh', '-c', INSTALL], (error) => {
+        if (!error) done(0);
+        else done(error.code ?? 1);
+      });
+    });
+    if (code === 'ENOENT') return NO_ACCESS;
+    if (code !== 0) {
+      writeFileSync(this.refusedMark, '');
+      return NO_ACCESS;
+    }
+    const since = Date.now();
+    while (Date.now() - since < REACH_MS) {
+      if (canReadKeyboards() && canSendKeys()) return null;
+      await new Promise((done) => setTimeout(done, 100));
+    }
+    return `The permission is set, and takes effect after you sign out and in again.`;
+  }
+}

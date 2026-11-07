@@ -109,6 +109,9 @@ export const platform: Platform = {
   },
   // The login item is the app itself, wherever it lies.
   async renewLoginEntry() {},
+  startsAgainForChromium: () => false,
+  hotkeysThroughHelper: () => false,
+  heldKeysReason: () => Promise.resolve(null),
   startedAtLogin() {
     return app.getLoginItemSettings().wasOpenedAtLogin;
   },

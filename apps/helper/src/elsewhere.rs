@@ -1,19 +1,25 @@
-//! The systems the helper serves nothing on: each watch is answered with
+//! What the helper does not serve on a system: each watch is answered with
 //! the reason, and so is each start of a program's sound and each request
-//! of the game controllers.
+//! of the game controllers. macOS takes all of this, and Linux the parts it does
+//! not build.
 
+#[cfg(not(target_os = "linux"))]
 use std::collections::BTreeMap;
 use std::env::consts::OS;
 
+#[cfg(not(target_os = "linux"))]
 use crate::protocol::Watch;
 
 /// Hearthscale's own programs, which nothing here hears.
+#[cfg(not(target_os = "linux"))]
 pub fn own(_own: &[String]) {}
 
 /// Nothing here holds anything of the person's.
+#[cfg(not(target_os = "linux"))]
 pub fn finish() {}
 
 /// Refuses every watch.
+#[cfg(not(target_os = "linux"))]
 pub fn watch(watches: Vec<Watch>) -> BTreeMap<String, String> {
     watches
         .into_iter()
@@ -70,6 +76,7 @@ pub fn input_devices() -> Result<Vec<(String, String)>, String> {
 
 /// Keys sent to the program in front, which the client sends itself where
 /// the system lets it.
+#[cfg(not(target_os = "linux"))]
 pub mod input {
     use crate::protocol::answered;
 

@@ -214,6 +214,16 @@ export interface Platform {
   renewLoginEntry(): Promise<void>;
   /** Whether this process is the OS's start at sign-in. */
   startedAtLogin(): boolean;
+  /** Asks for a new start where Chromium needs a switch it reads only at its own
+   *  start, and answers whether this process must end for it. */
+  startsAgainForChromium(): boolean;
+  /** Whether every hotkey goes through the helper, for the system's own
+   *  shortcuts do not reach this client. */
+  hotkeysThroughHelper(): boolean;
+  /** Why the helper cannot hear held keys here; null where it can. It asks the
+   *  person first where the system needs a permission, and `again` lets it ask a
+   *  person who refused. */
+  heldKeysReason(again: boolean): Promise<string | null>;
   /** Other programs, opened at the first call, through the native helper
    *  where the system needs it. */
   desktop(helper: Helper): Desktop;

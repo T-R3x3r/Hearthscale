@@ -14,6 +14,11 @@ base64 = "0.22"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+[target.'cfg(target_os = "linux")'.dependencies]
+evdev = "0.13"
+libc = "0.2"
+x11rb = "0.13"
+
 [target.'cfg(windows)'.dependencies]
 # XInput reads controllers while no window of the process has the focus;
 # Windows.Gaming.Input, gilrs's default, does not.

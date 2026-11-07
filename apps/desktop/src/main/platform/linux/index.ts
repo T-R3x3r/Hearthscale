@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, release } from 'node:os';
@@ -6,6 +7,8 @@ import { app, clipboard } from 'electron';
 import { PLATFORM_NAMES } from '@hearthscale/contract';
 import { LOGIN_ARG, type Desktop, type Platform } from '../platform.ts';
 import { killGroup } from '../process-group.ts';
+import { InputAccess } from './input-access.ts';
+import { waylandDesktop } from './wayland.ts';
 import { onWayland, x11Desktop } from './x11.ts';
 
 /** The desktop session's autostart entry for the client. */
@@ -27,6 +30,15 @@ function execArgument(path: string): string {
 const POWER_SUPPLY = '/sys/class/power_supply';
 
 let desktop: Desktop | null = null;
+
+let inputAccess: InputAccess | null = null;
+
+/** The permission to read the keyboards and to send keys, whose answer a person
+ *  gives once. */
+function access(): InputAccess {
+  inputAccess ??= new InputAccess(join(app.getPath('userData'), 'input-access-refused'));
+  return inputAccess;
+}
 
 /** The fields of `/etc/os-release`; none where it cannot be read. */
 async function osRelease(): Promise<Record<string, string>> {
@@ -74,16 +86,13 @@ export const platform: Platform = {
       return 'Hearing the sound of one program is not built for Linux yet.';
     if (sense === 'controller') return 'Game controllers are not built for Linux yet.';
     if (sense === 'media-keys') return 'Hearing the media keys is not built for Linux yet.';
-    if (!onWayland()) return null;
-    switch (sense) {
-      case 'screen':
-      case 'window':
-        return 'Wayland lets a program see the screen only through a picker the person answers each time.';
-      case 'overlay':
-        return 'Wayland does not let a program place a window over the others.';
-      default:
-        return null;
+    if (sense === 'overlay' && !process.env.DISPLAY) {
+      return 'This desktop has no XWayland, which a window over the others needs.';
     }
+    if ((sense === 'screen' || sense === 'window') && onWayland()) {
+      return 'Wayland lets a program see the screen only through a picker the person answers each time.';
+    }
+    return null;
   },
   // Electron's power monitor tells a lock and the power source on Windows
   // and macOS alone.
@@ -146,8 +155,27 @@ export const platform: Platform = {
   startedAtLogin() {
     return process.argv.includes(LOGIN_ARG);
   },
-  desktop() {
-    desktop ??= x11Desktop();
+  // On Wayland the client goes through XWayland where there is one, for only an
+  // X11 window can place itself and stay above the others. Chromium has chosen its
+  // platform before this code runs. An AppImage's files go when its first process
+  // ends, so a new start goes through the image itself.
+  startsAgainForChromium() {
+    const chosen = process.argv.some((one) => one.startsWith('--ozone-platform='));
+    if (chosen || !onWayland() || !process.env.DISPLAY) return false;
+    spawn(
+      process.env.APPIMAGE ?? process.execPath,
+      [...process.argv.slice(1), '--ozone-platform=x11'],
+      { detached: true, stdio: 'inherit' },
+    ).unref();
+    return true;
+  },
+  hotkeysThroughHelper: onWayland,
+  heldKeysReason(again) {
+    if (again) access().askAgain();
+    return access().ensure();
+  },
+  desktop(helper) {
+    desktop ??= onWayland() ? waylandDesktop(helper, access()) : x11Desktop();
     return desktop;
   },
 };

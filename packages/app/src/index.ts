@@ -614,12 +614,14 @@ export interface AppContext {
     on(event: 'change', fn: (context: DesktopContext) => void): () => void;
     on(event: 'ended', fn: (ended: { reason: string }) => void): () => void;
     /** The window in front now, to name to `type` or `paste`, which then
-     *  refuse once another window is in front. */
-    front(): Promise<string>;
+     *  refuse once another window is in front. Null where the system names no
+     *  window, as Wayland does: the text then goes to whichever window has the
+     *  focus. */
+    front(): Promise<string | null>;
     /** Types the text into the focused field of the program in front. */
-    type(text: string, options?: { front?: string }): Promise<void>;
+    type(text: string, options?: { front?: string | null }): Promise<void>;
     /** Pastes the text there through the clipboard, which it restores. */
-    paste(text: string, options?: { front?: string }): Promise<void>;
+    paste(text: string, options?: { front?: string | null }): Promise<void>;
     /** Presses each combination in turn, at most 200, such as `ctrl+a` or
      *  `enter`: a key with `ctrl`, `shift`, `alt` or `meta` before it. */
     keys(keys: string[]): Promise<void>;

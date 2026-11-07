@@ -59,6 +59,8 @@ export class Triggers {
   /** The helper's watches by name, and the ones it refused. */
   private watched = new Map<string, { state: TriggerState; asked: HelperWatch }>();
   private helperRefused: Refused = {};
+  /** The person recorded keys, which answers a question they refused before. */
+  private recorded = false;
   /** The held hotkeys down now, by name. */
   private readonly pressed = new Map<string, TriggerState>();
   /** The last fire of each trigger on its way, by name. */
@@ -101,6 +103,7 @@ export class Triggers {
    *  after. */
   async suspend(on: boolean): Promise<void> {
     this.suspended = on;
+    if (!on) this.recorded = true;
     await this.register();
   }
 
@@ -138,7 +141,7 @@ export class Triggers {
         case 'hotkey':
           if (!keys || state.takenBy || this.suspended) break;
           if (trigger.armed === false && !state.armed) break;
-          if (trigger.hold === true || heldByHooks(keys)) {
+          if (trigger.hold === true || heldByHooks(keys) || platform.hotkeysThroughHelper()) {
             watch(state, { kind: 'hotkey', watch: name, keys });
           } else shortcuts.push({ state, keys });
           break;
@@ -185,7 +188,17 @@ export class Triggers {
     );
     this.refused = refused;
     this.watched = watched;
-    this.helperRefused = await this.helper.watch(watches);
+    const needsKeys = watches.some((asked) => asked.kind === 'hotkey');
+    const noKeys = needsKeys ? await platform.heldKeysReason(this.recorded) : null;
+    this.recorded = false;
+    this.helperRefused = await this.helper.watch(
+      noKeys ? watches.filter((asked) => asked.kind !== 'hotkey') : watches,
+    );
+    if (noKeys) {
+      for (const asked of watches) {
+        if (asked.kind === 'hotkey') this.helperRefused[asked.watch] = noKeys;
+      }
+    }
     // The helper's answer comes after it let go of the keys of the held
     // hotkeys that went, which a hotkey here may take.
     for (const { state, keys } of shortcuts) {

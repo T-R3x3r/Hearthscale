@@ -7,12 +7,11 @@
  * it second; a character no key carries is bound for the moment to a spare
  * keycode, as xdotool does. Typing reads the window in front before each
  * key and stops once it is another. An X error, such as a window that
- * closed meanwhile, is passed over. Wayland lets no program read or type
- * into another, so there both are unavailable.
+ * closed meanwhile, is passed over. An action waits for the person's modifiers to
+ * come up, or the program would read them with its keys.
  */
 import { readFileSync, readlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { clipboard } from 'electron';
 import type * as Koffi from 'koffi';
 import {
   AROUND_UNBUILT,
@@ -21,6 +20,13 @@ import {
   type Desktop,
   type KeyName,
 } from '../platform.ts';
+import { pasteWithKeys } from './paste.ts';
+
+/** How long an action waits for the person's modifiers to come up. */
+const KEYS_UP_MS = 2000;
+
+/** The keysyms of the modifiers a person may still hold. */
+const HELD_MODIFIERS = [0xffe1, 0xffe2, 0xffe3, 0xffe4, 0xffe9, 0xffea, 0xffeb, 0xffec, 0xfe03];
 
 /** The pause after each key, so the program in front reads a change of
  *  the keyboard mapping before the key that needs it. */
@@ -93,6 +99,7 @@ interface Xlib {
   sync: Call;
   flush: Call;
   fakeKey: Call;
+  queryKeymap: Call;
 }
 
 function openXlib(): Xlib | null {
@@ -139,6 +146,7 @@ function openXlib(): Xlib | null {
     sync: x.func('int XSync(Display *, int)'),
     flush: x.func('int XFlush(Display *)'),
     fakeKey: xtest.func('int XTestFakeKeyEvent(Display *, unsigned int, int, unsigned long)'),
+    queryKeymap: x.func('int XQueryKeymap(Display *, void *)'),
   };
 }
 
@@ -371,6 +379,24 @@ class Keys {
   }
 }
 
+/** Waits until the person holds no modifier. */
+async function modifiersUp(x: Xlib): Promise<void> {
+  const map = keyboard(x);
+  const codes = map.syms.flatMap((syms, i) =>
+    syms.some((sym) => HELD_MODIFIERS.includes(sym)) ? [map.first + i] : [],
+  );
+  const state = Buffer.alloc(32);
+  const since = Date.now();
+  for (;;) {
+    x.queryKeymap(x.display, state);
+    if (!codes.some((code) => state[code >> 3]! & (1 << (code & 7)))) return;
+    if (Date.now() - since > KEYS_UP_MS) {
+      throw new Error('A key stayed down, so nothing was typed.');
+    }
+    await pause(KEY_PAUSE_MS);
+  }
+}
+
 /** Whether the desktop session is Wayland's rather than X11's. */
 export function onWayland(): boolean {
   return (
@@ -379,47 +405,15 @@ export function onWayland(): boolean {
   );
 }
 
-/** The desktop of an X11 session; on Wayland, or with no display to open,
- *  each part says why it is not there. */
-const PASTE_SETTLE_MS = 250;
-
-async function pasteThroughClipboard(
-  text: string,
-  press: (combination: Combination) => Promise<void>,
-): Promise<void> {
-  const held = {
-    text: clipboard.readText(),
-    html: clipboard.readHTML(),
-    rtf: clipboard.readRTF(),
-    image: clipboard.readImage(),
-  };
-  clipboard.writeText(text);
-  try {
-    await press({ modifiers: ['ctrl'], key: 'v' });
-    await new Promise((done) => setTimeout(done, PASTE_SETTLE_MS));
-  } finally {
-    clipboard.clear();
-    clipboard.write({
-      ...(held.text && { text: held.text }),
-      ...(held.html && { html: held.html }),
-      ...(held.rtf && { rtf: held.rtf }),
-      ...(!held.image.isEmpty() && { image: held.image }),
-    });
-  }
-}
-
+/** The desktop of an X11 session; with no display to open, each part says why it
+ *  is not there. */
 export function x11Desktop(): Desktop {
-  const wayland = onWayland();
-  const x = wayland ? null : openXlib();
+  const x = openXlib();
   if (!x) {
     return unreachableDesktop({
-      front: wayland
-        ? 'Wayland does not let a program read which program is in front.'
-        : 'No X display is open to read the program in front.',
+      front: 'No X display is open to read the program in front.',
       selection: null,
-      typing: wayland
-        ? 'Wayland does not let a program type into others.'
-        : 'No X display is open to type into.',
+      typing: 'No X display is open to type into.',
     });
   }
   const frontId = () => {
@@ -427,6 +421,7 @@ export function x11Desktop(): Desktop {
     return window === null ? null : String(window);
   };
   const press = async ({ modifiers, key }: Combination) => {
+    await modifiersUp(x);
     const keys = new Keys(x);
     try {
       const held: number[] = [];
@@ -467,6 +462,7 @@ export function x11Desktop(): Desktop {
       return pid === null ? null : { pid, path: pathOf(pid) };
     },
     async type(text, front, signal) {
+      await modifiersUp(x);
       const keys = new Keys(x);
       try {
         const shift = await keys.code(MODIFIERS.shift);
@@ -483,6 +479,6 @@ export function x11Desktop(): Desktop {
       }
     },
     press,
-    paste: (text) => pasteThroughClipboard(text, press),
+    paste: (text) => pasteWithKeys(text, press),
   };
 }

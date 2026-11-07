@@ -191,6 +191,8 @@ export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
         '--disable-renderer-backgrounding',
         '--disable-background-timer-throttling',
         '--disable-features=CalculateNativeWinOcclusion',
+        // A client that starts itself again on Wayland would leave the driver.
+        ...(process.platform === 'linux' && process.env.DISPLAY ? ['--ozone-platform=x11'] : []),
       ],
       env: clientEnv(localAppData, options.dataRoot),
       cwd: repo,

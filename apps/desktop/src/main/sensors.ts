@@ -360,8 +360,9 @@ export class ComputerSensors {
       }
       case 'front': {
         const window = this.target(args);
-        if (window === null) throw new Error('No window is in front to type into.');
-        return `${PROCESS}:${window}`;
+        if (window !== null) return `${PROCESS}:${window}`;
+        if (this.desktop.frontReason !== null) return null;
+        throw new Error('No window is in front to type into.');
       }
       case 'around': {
         if (!this.ownInFront()) return this.desktop.around();
@@ -447,7 +448,8 @@ export class ComputerSensors {
    *  window is in front. */
   private target(args: Record<string, unknown>): string | null {
     const window = this.desktop.frontId();
-    if (args.front !== undefined && (window === null || args.front !== `${PROCESS}:${window}`)) {
+    const named = args.front !== undefined && args.front !== null;
+    if (named && (window === null || args.front !== `${PROCESS}:${window}`)) {
       throw new Error('The window in front changed, so nothing was typed.');
     }
     return window;

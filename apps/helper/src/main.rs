@@ -6,18 +6,22 @@
 //! capture with it, when its stdin closes, once what it holds of the person's has
 //! gone back.
 
-// Other systems read only the name of each watch, which they refuse, and
-// send no sound.
+// A system with no hooks reads only the name of each watch, which it refuses, and
+// sends no sound.
 #[cfg_attr(not(windows), allow(dead_code))]
 mod protocol;
 
 #[cfg(not(windows))]
 mod elsewhere;
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(windows)]
 mod windows;
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 use elsewhere as system;
+#[cfg(target_os = "linux")]
+use linux as system;
 #[cfg(windows)]
 use windows as system;
 

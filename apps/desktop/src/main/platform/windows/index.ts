@@ -90,6 +90,9 @@ export const platform: Platform = {
   // The Run entry names the installed executable, whose path an update
   // keeps.
   async renewLoginEntry() {},
+  startsAgainForChromium: () => false,
+  hotkeysThroughHelper: () => false,
+  heldKeysReason: () => Promise.resolve(null),
   startedAtLogin() {
     return process.argv.includes(LOGIN_ARG);
   },
