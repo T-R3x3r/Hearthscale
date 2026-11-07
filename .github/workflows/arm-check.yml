@@ -1,7 +1,8 @@
 name: Arm check
 
-# A scratch workflow of the packaging work, on the branch `packaging-arm-check` only: it reads what
-# GitHub's Windows on Arm runner offers. It deploys nothing and publishes nothing.
+# A scratch workflow of the packaging work, on the branch `packaging-arm-check` only: it carries
+# the Arm platform built on this computer to GitHub's Windows on Arm runner and reads the fence's
+# report there. It deploys nothing and publishes nothing.
 on:
   push:
     branches: [packaging-arm-check]
@@ -10,23 +11,50 @@ permissions:
   contents: read
 
 jobs:
-  look:
-    runs-on: windows-11-arm
-    timeout-minutes: 10
+  carry:
+    runs-on: [self-hosted, Windows, X64]
     steps:
-      - name: The machine
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arm-platform
+          path: E:/mxc-probe/pkg/arm-out
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 1
+
+  run:
+    needs: carry
+    runs-on: windows-11-arm
+    timeout-minutes: 20
+    defaults:
+      run:
         shell: pwsh
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: arm-platform
+          path: arm
+
+      - name: The machine
         run: |
           $os = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
           "Windows $($os.DisplayVersion) build $($os.CurrentBuild).$($os.UBR), $env:PROCESSOR_ARCHITECTURE"
-          (Get-CimInstance Win32_Processor).Name
-          (Get-CimInstance Win32_ComputerSystem).NumberOfLogicalProcessors
-          (Get-CimInstance Win32_OperatingSystem).Caption
-          whoami
-          sc.exe query bfs
-          reg query 'HKLM\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\arm64' /v Version
-          (Get-Command clang -ErrorAction SilentlyContinue).Source
-          cmdkey /list | Select-Object -First 6
-          git --version
-          node --version
-          rustc -V
+          Get-ChildItem arm/hearthp | Format-Table Name, Length -AutoSize | Out-String
+
+      - name: The shell runs by itself
+        continue-on-error: true
+        run: |
+          $shell = (Resolve-Path arm/hearthp/shell).Path
+          & "$shell\usr\bin\bash.exe" -c 'uname -a; echo bash $BASH_VERSION; /usr/bin/gawk --version | head -1; printf "fork works: "; (echo yes) | cat'
+          "exit: $LASTEXITCODE"
+          & "$shell\clangarm64\bin\git.exe" --version
+
+      - name: The fence's report
+        run: |
+          $hearthp = (Resolve-Path arm/hearthp/hearthp.exe).Path
+          & $hearthp --version
+          "version exit: $LASTEXITCODE"
+          & $hearthp sandbox status
+          "sandbox status exit: $LASTEXITCODE"
+          & (Resolve-Path arm/hearthp/hearthscale-jshost.exe).Path probe
+          "worker probe outside the fence, exit: $LASTEXITCODE"
