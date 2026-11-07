@@ -75,9 +75,14 @@ jobs:
           $g = [System.Drawing.Graphics]::FromImage($bmp)
           $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
           $bmp.Save("$env:RUNNER_TEMP/shots/desktop.png")
+          Get-NetTCPConnection -State Listen | Where-Object { $_.LocalPort -in 9334, 7284 } | Format-Table LocalAddress, LocalPort, OwningProcess -AutoSize | Out-String
+          Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object -First 2 | ForEach-Object { $_.CommandLine.Substring(0, [Math]::Min(400, $_.CommandLine.Length)) }
+          try { (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:9334/json/list -TimeoutSec 10).Content } catch { "port 9334: $_" }
           node source/.github/arm-drive.mjs installer "$env:RUNNER_TEMP/shots"
           "installer driver exit: $LASTEXITCODE"
           Get-Content "$env:RUNNER_TEMP/feed.log" -Tail 12
+          Get-Process -Id $app.Id -ErrorAction SilentlyContinue | Format-Table Name, Id, HasExited, MainWindowTitle -AutoSize | Out-String
+          Get-ChildItem (Join-Path $env:LOCALAPPDATA 'Programs') -ErrorAction SilentlyContinue | Format-Table Name -AutoSize | Out-String
 
       - name: The package, silently, where the bootstrapper did not install it
         run: |
@@ -89,6 +94,12 @@ jobs:
             $package = (Get-ChildItem arm -Filter 'Hearthscale-*-arm64.exe' | Select-Object -First 1).FullName
             $p = Start-Process -FilePath $package -ArgumentList '/S' -Wait -PassThru
             "package exit: $($p.ExitCode)"
+            for ($i = 0; $i -lt 90; $i++) {
+              if ((Test-Path (Join-Path $root 'Hearthscale.exe')) -and (Test-Path (Join-Path $root 'Uninstall Hearthscale.exe'))) { break }
+              Start-Sleep -Seconds 2
+            }
+            "waited $($i * 2) s for the files"
+            Start-Sleep -Seconds 5
           }
           "root=$root" >> $env:GITHUB_ENV
 
