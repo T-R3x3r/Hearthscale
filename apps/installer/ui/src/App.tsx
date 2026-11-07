@@ -657,8 +657,10 @@ export function App() {
           title: 'Your setup',
           text:
             placeProblem ??
-            (offer && rows.length === 0 ? offer.recommendations.problem : undefined) ??
-            `These models are recommended for this device. You can skip them if another device runs ${product.name} Server for you. You can add any model later in the Server settings.`,
+            (offer && rows.length === 0
+              ? (offer.recommendations.problem ??
+                'No models are recommended for this device. You can add a model later in the Server settings.')
+              : `These models are recommended for this device. You can skip them if another device runs ${product.name} Server for you. You can add any model later in the Server settings.`),
           body: offer ? (
             <div className="hs-installer-offer">
               <div className="hs-installer-specs">
