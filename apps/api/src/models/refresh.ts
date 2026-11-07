@@ -83,9 +83,13 @@ async function each<T>(items: T[], work: (item: T) => Promise<void>): Promise<vo
 export const hub = (repo: string): Promise<HubRepository> =>
   json<HubRepository>(`${HUGGING_FACE}/api/models/${repo}?blobs=true`);
 
-/** The name a GGUF's quantization goes by, read from the end of its file's name. */
+/** The name a GGUF's quantization goes by, read from the end of its file's name:
+ *  the type, the capitalised words joined before it and the words after it. */
 const QUANTIZATION =
-  /[-_.]((?:UD-)?(?:I?Q\d[A-Za-z0-9_]*(?:-mix)?|BF16|F16|F32))(?:-\d{5}-of-\d{5})?\.gguf$/i;
+  /[-_.]((?:[A-Z]+-)*(?:[Ii]?[Qq]\d[A-Za-z0-9_]*|[Bb][Ff]16|[Ff]16|[Ff]32)(?:-[A-Za-z][A-Za-z0-9]*)*)(?:-\d{5}-of-\d{5})?\.gguf$/;
+
+/** The name the shards of one file share. */
+const stemOf = (path: string): string => path.replace(/(-\d{5}-of-\d{5})?\.gguf$/i, '');
 
 /** The bits of a quantization's name: its first number. */
 const bitsOf = (quantization: string): number => Number(/\d+/.exec(quantization)?.[0] ?? 0);
@@ -97,7 +101,8 @@ const fileOf = (file: HubFile, part: string): OfferedFile | null =>
 
 /** Whether a file holds a model's weights: not the vision part beside them, the
  *  draft weights or the quantizer's importance matrix. */
-const holdsWeights = (path: string): boolean => !/(^|\/)(mmproj|mtp|imatrix)/i.test(path);
+const holdsWeights = (path: string): boolean =>
+  !/(^|[/._-])(mmproj|mtp|imatrix)([._-]|$)/i.test(path);
 
 /** The file that reads pictures for a model: the one the recipe names, else the
  *  16-bit one, else the first. */
@@ -121,7 +126,7 @@ function variantsOf(
   params: number | null,
   companions: OfferedFile[],
 ): ModelVariant[] {
-  const groups = new Map<string, HubFile[]>();
+  const groups = new Map<string, { quantization: string; weights: HubFile[] }>();
   for (const file of repository.siblings) {
     const quantization = QUANTIZATION.exec(file.rfilename)?.[1];
     if (!quantization || !holdsWeights(file.rfilename)) continue;
@@ -133,12 +138,13 @@ function variantsOf(
     ) {
       continue;
     }
-    groups.set(quantization, [...(groups.get(quantization) ?? []), file]);
+    const stem = stemOf(file.rfilename);
+    groups.set(stem, { quantization, weights: [...(groups.get(stem)?.weights ?? []), file] });
   }
   const projector = vision ? projectorOf(repository, recipe) : undefined;
   const source = { type: 'huggingface' as const, repo: repository.id, revision: repository.sha };
   const variants: ModelVariant[] = [];
-  for (const [quantization, weights] of groups) {
+  for (const { quantization, weights } of groups.values()) {
     const part = weights.length > 1 ? 'shard' : (recipe.part ?? 'weights');
     const made = weights.map((file) => fileOf(file, part));
     const shown = projector ? fileOf(projector, 'projector') : null;
@@ -287,7 +293,7 @@ async function readCanirun(record: ModelRefreshRecord, ranking: ModelRanking): P
           },
           variants: [],
           licenseName: model.license,
-          licenseCommercial: openForCommercialUse(model.license),
+          licenseCommercial: openForCommercialUse(model.license, ranking.limitingLicenses),
           graphicsFloorMib: Math.round(
             (facts.activeParams ?? facts.params) * ranking.graphicsMibPerBillion,
           ),

@@ -135,7 +135,9 @@ export async function addPart(form: Record<string, unknown>): Promise<Change> {
   }
   if (!sha256) return { ok: false, words: `${path} has no checksum the api can read.` };
   const licenseName = words('licence') || licenseNameOf(read.cardData);
-  const licenseCommercial = form.limited === undefined && openForCommercialUse(licenseName);
+  const licenseCommercial =
+    form.limited === undefined &&
+    openForCommercialUse(licenseName, (await readRanking()).limitingLicenses);
   const db = getDb()!;
   const [last] = await db
     .select({ rank: max(modelPart.rank) })

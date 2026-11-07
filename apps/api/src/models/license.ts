@@ -1,8 +1,10 @@
 import type { HubCard } from './maker.js';
 
-/** Whether a licence's name says it is not open for commercial use. */
-export const openForCommercialUse = (license: string | null): boolean =>
-  !/non-commercial|\bNC\b|\bMRL\b|research/i.test(license ?? '');
+/** Whether a licence is open for commercial use: its name says nothing of a
+ *  non-commercial or research licence, and the ranking does not list it among
+ *  the names that limit commercial use. */
+export const openForCommercialUse = (license: string | null, limiting: string[]): boolean =>
+  !/non-commercial|\bNC\b|research/i.test(license ?? '') && !limiting.includes(license ?? '');
 
 const WELL_KNOWN: Record<string, string> = { 'apache-2.0': 'Apache 2.0', mit: 'MIT' };
 

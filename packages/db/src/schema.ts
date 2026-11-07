@@ -467,6 +467,8 @@ export interface ModelRanking {
   /** The graphics memory a row the job makes needs for each billion of the
    *  parameters a token uses, in MiB; an admin changes the row's own floor. */
   graphicsMibPerBillion: number;
+  /** The licence names that limit commercial use though the names do not say so. */
+  limitingLicenses: string[];
   /** The most rows an answer holds of one kind. */
   limit: number;
 }
