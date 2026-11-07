@@ -21,10 +21,6 @@ export const config = {
   /** Postgres. Unset ⇒ the api still boots; product routes answer 503. */
   databaseUrl: process.env.DATABASE_URL ?? '',
 
-  /** Where the model refresh reads models and their files. */
-  canirunUrl: (process.env.CANIRUN_URL ?? 'https://canirun.ai').replace(/\/+$/, ''),
-  huggingFaceUrl: (process.env.HUGGINGFACE_URL ?? 'https://huggingface.co').replace(/\/+$/, ''),
-
   /** Canonical origin Better Auth uses to construct Google's callback URL. */
   publicUrl,
   /** Apex domain the session cookie is scoped to. */

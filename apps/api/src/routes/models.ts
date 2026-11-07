@@ -23,7 +23,6 @@ const ask = z.object({
   graphicsMib: memory,
   sharedMemory: z.boolean(),
   runtimes: z.array(z.string().max(64)).max(32),
-  kinds: z.array(z.string().max(64)).max(64).optional(),
 });
 
 modelsRouter.post('/models/recommend', readLimit(300), async (req, res) => {

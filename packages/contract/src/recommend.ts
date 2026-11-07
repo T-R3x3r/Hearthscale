@@ -15,8 +15,6 @@ export interface ModelsRecommendAsk {
   sharedMemory: boolean;
   /** The runtimes this Server runs models on. */
   runtimes: string[];
-  /** The kinds of model wanted; every kind where absent. */
-  kinds?: string[] | undefined;
 }
 
 export interface OfferedSource {

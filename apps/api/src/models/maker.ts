@@ -27,7 +27,7 @@ const compact = (name: string): string =>
     .join('');
 
 /** The repository a repository is a repackaging of, where the Hub says so. */
-export function parentOf(repo: string, tags: string[], card: HubCard | undefined): string | null {
+function parentOf(repo: string, tags: string[], card: HubCard | undefined): string | null {
   const named = [card?.base_model ?? []].flat();
   const bases = new Set(
     [

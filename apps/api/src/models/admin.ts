@@ -1,11 +1,10 @@
 import { createHash } from 'node:crypto';
 import { and, desc, eq, lt, max, min } from 'drizzle-orm';
 import { modelOffer, modelPart } from '@hearthscale/db';
-import { config } from '../config.js';
 import { getDb } from '../db/client.js';
 import type { Change } from '../market/admin.js';
 import { licenseNameOf, openForCommercialUse } from './license.js';
-import { hub, readRowFiles, refreshModels } from './refresh.js';
+import { HUGGING_FACE, hub, readRowFiles, refreshModels } from './refresh.js';
 import { forgetLoaded, readRanking, writeRanking } from './store.js';
 
 /**
@@ -127,7 +126,7 @@ export async function addPart(form: Record<string, unknown>): Promise<Change> {
   if (!file) return { ok: false, words: `${repo} publishes no file named ${path}.` };
   let sha256 = file.lfs?.sha256;
   if (!sha256 && (file.size ?? Infinity) <= PLAIN_FILE_MOST) {
-    const bytes = await fetch(`${config.huggingFaceUrl}/${repo}/resolve/${read.sha}/${path}`);
+    const bytes = await fetch(`${HUGGING_FACE}/${repo}/resolve/${read.sha}/${path}`);
     if (bytes.ok) {
       sha256 = createHash('sha256')
         .update(Buffer.from(await bytes.arrayBuffer()))

@@ -32,7 +32,7 @@ const isText = (role: string): boolean => role === 'chat' || role === 'utility';
 
 /** The tokens a second a text model reaches, estimated from the parameters a
  *  token uses and the share of its memory on each kind of memory. */
-export function tokensPerSecond(
+function tokensPerSecond(
   row: RankedRow,
   variant: ModelVariant,
   ask: ModelsRecommendAsk,
@@ -126,12 +126,7 @@ export function recommend(
   version: string,
 ): Omit<ModelsRecommendAnswer, 'usualParts'> {
   const graphics = ask.sharedMemory ? ask.systemMib : ask.graphicsMib;
-  const allowed = rows.filter(
-    (row) =>
-      !row.hidden &&
-      ask.runtimes.includes(row.base.engine) &&
-      (!ask.kinds || ask.kinds.includes(row.kind)),
-  );
+  const allowed = rows.filter((row) => !row.hidden && ask.runtimes.includes(row.base.engine));
   const running = allowed.flatMap((row) => {
     const floor = row.graphicsFloorMib ?? 0;
     const variant =

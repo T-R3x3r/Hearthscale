@@ -8,7 +8,6 @@ import {
   type ModelRefreshRecord,
   type ModelVariant,
 } from '@hearthscale/db';
-import { config } from '../config.js';
 import { getDb } from '../db/client.js';
 import { openForCommercialUse } from './license.js';
 import { makerOf, type HubCard } from './maker.js';
@@ -22,6 +21,8 @@ import { forgetLoaded, readRanking, seedModels } from './store.js';
  * new revision only for new bytes. What an admin set stays as it is.
  */
 
+const CANIRUN = 'https://canirun.ai';
+export const HUGGING_FACE = 'https://huggingface.co';
 const DAY_MS = 86_400_000;
 /** The requests a refresh runs at once: few, since Hugging Face and canirun.ai
  *  both limit how fast a caller reads. */
@@ -80,7 +81,7 @@ async function each<T>(items: T[], work: (item: T) => Promise<void>): Promise<vo
 }
 
 export const hub = (repo: string): Promise<HubRepository> =>
-  json<HubRepository>(`${config.huggingFaceUrl}/api/models/${repo}?blobs=true`);
+  json<HubRepository>(`${HUGGING_FACE}/api/models/${repo}?blobs=true`);
 
 /** The name a GGUF's quantization goes by, read from the end of its file's name. */
 const QUANTIZATION =
@@ -197,7 +198,7 @@ async function ggufRepository(model: CanirunSummary): Promise<string | null> {
   if (/-gguf$/i.test(named)) return named;
   const stem = named.slice(named.indexOf('/') + 1);
   const found = await json<{ id: string }[]>(
-    `${config.huggingFaceUrl}/api/models?search=${encodeURIComponent(stem)}&filter=gguf&sort=downloads&limit=100`,
+    `${HUGGING_FACE}/api/models?search=${encodeURIComponent(stem)}&filter=gguf&sort=downloads&limit=100`,
   );
   const wanted = `${stem}-gguf`.toLowerCase();
   return (
@@ -221,12 +222,12 @@ const billions = (params: string | null): number | null => {
 /** Reads canirun.ai's models and updates, or makes, the row of each. */
 async function readCanirun(record: ModelRefreshRecord, ranking: ModelRanking): Promise<void> {
   const db = getDb()!;
-  const list = await json<{ models: CanirunSummary[] }>(`${config.canirunUrl}/api/models`);
+  const list = await json<{ models: CanirunSummary[] }>(`${CANIRUN}/api/models`);
   record.read = list.models.length;
   const rows = await db.select().from(modelOffer);
   await each(list.models, async (summary) => {
     try {
-      const model = await json<CanirunDetail>(`${config.canirunUrl}/api/models/${summary.id}`);
+      const model = await json<CanirunDetail>(`${CANIRUN}/api/models/${summary.id}`);
       const facts = {
         quality: model.intelligenceIndex,
         released: model.releaseDate,
