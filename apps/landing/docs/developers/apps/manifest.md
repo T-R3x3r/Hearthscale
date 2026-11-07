@@ -177,7 +177,7 @@ Undeclared namespaces are unavailable to backends and views.
 | `db`                    | `ctx.db`: the app's SQLite database. See [Keep records in a database](/docs/developers/apps/storage#database).                                                         | `hearthscale/db/*`, the same database.                |
 | `net.ask`               | `ctx.net.ask`: asks the user to let the backend reach a server they name. See [Reach a server the user names](/docs/developers/apps/environment#hosts-the-user-names). |                                                       |
 | `models`                | `ctx.models`: completions, live transcription, the models the user can run, and models to find and install.                                                            | `hearthscale/models/*` and MCP sampling.              |
-| `jobs`                  | `ctx.jobs`: jobs of every kind but chat, such as pictures, video, music, stems, speech, transcriptions and embeddings.                                                        | `hearthscale/jobs/*`.                                 |
+| `jobs`                  | `ctx.jobs`: jobs of every kind but chat, such as pictures, video, music, stems, speech, transcriptions and embeddings.                                                 | `hearthscale/jobs/*`.                                 |
 | `peers`                 | `ctx.peers`: the app's rooms on other computers.                                                                                                                       | `hearthscale/peers/*`.                                |
 | `index`                 | `ctx.index`: the app's documents in the shared index, and search over them.                                                                                            |                                                       |
 | `capture.microphone`    | `ctx.capture`: the microphone of the person's computer.                                                                                                                |                                                       |
@@ -273,11 +273,11 @@ Server's reason.
 "download": { "kind": "image", "repo": "<owner>/<name>", "file": "<file>.gguf" }
 ```
 
-To offer the best model for the user's computer, name the kind alone. If your manifest
+To offer the model recommended for the user's device, name the kind alone. If your manifest
 names a [`recommend`](/docs/developers/apps/models#recommend) tool for the kind, the
-card takes the first model it returns. Otherwise it takes the first model
-[Hearthscale recommends](/docs/developers/apps/models#recommended), and where there is
-none, the first model a search finds. The card finds the model when it opens.
+card shows the first model the tool returns. Otherwise the card shows the first
+[recommended model](/docs/developers/apps/models#recommended), and where there is
+none, the first result of a search. The model is found when the card opens.
 
 ```json title="app.json"
 "download": { "best": "transcription" }

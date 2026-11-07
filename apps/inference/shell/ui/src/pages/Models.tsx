@@ -139,7 +139,7 @@ export function ModelsPage({
       )}
       {offering && (
         <>
-          <SettingsSection first={quiet}>Recommended for this computer</SettingsSection>
+          <SettingsSection first={quiet}>Recommended for this device</SettingsSection>
           <ModelOffer
             rows={offer}
             onDownload={(ids) =>
@@ -278,7 +278,7 @@ export function ModelsPage({
                   (model.state === 'present' || model.state === 'failed') && (
                     <SettingsButton
                       disabled={pending !== null}
-                      tip={`Downloads ${sizeWords(model.newerBytes)}`}
+                      tip={`${sizeWords(model.newerBytes)} will be downloaded.`}
                       onClick={() =>
                         void run(model.id, () =>
                           post('/local/models/pull', { catalogue: model.id, update: true }),

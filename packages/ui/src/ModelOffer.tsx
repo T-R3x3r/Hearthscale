@@ -86,7 +86,7 @@ export function ModelOffer({
                     {model.state === 'downloading'
                       ? `Downloading, ${percentWords(received)}`
                       : HELD.has(model.state)
-                        ? 'On this computer'
+                        ? 'On this device'
                         : sizeWords(model.sizeBytes)}
                   </span>
                 </>

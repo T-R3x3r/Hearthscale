@@ -42,7 +42,7 @@ Downloading an app update, a runtime or a model connects to the host it comes fr
 
 ## What the Server asks about models {#recommended-models}
 
-To recommend models that run on your computer, the Server asks hearthscale.com when it starts for the first time, once a day after that, and when your hardware changes. The question holds your system memory, your graphics memory, whether the two are shared, and which runtimes the Server has. It holds no account and no identifier. hearthscale.com stores nothing of it.
+To recommend models for your device, the Server asks hearthscale.com when it starts for the first time, once a day after that, and when your hardware changes. The question holds your system memory, your graphics memory, whether the two are shared, and which runtimes the Server has. It holds no account and no identifier, and nothing of it is stored.
 
 ## What the Marketplace connects to {#the-marketplace}
 

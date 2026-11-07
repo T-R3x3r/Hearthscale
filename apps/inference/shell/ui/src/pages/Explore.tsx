@@ -820,7 +820,7 @@ export function ExplorePage({
                 {task === 'speech-packs'
                   ? 'Curated speech packs'
                   : showRanked
-                    ? 'Recommended for this computer'
+                    ? 'Recommended for this device'
                     : searching
                       ? 'Searching Hugging Face…'
                       : query.trim()

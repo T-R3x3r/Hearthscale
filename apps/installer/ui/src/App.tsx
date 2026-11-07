@@ -663,7 +663,7 @@ export function App() {
           text:
             placeProblem ??
             offer?.modelsProblem ??
-            `${product.name} picks the best models for your computer. Skip them if another device runs ${product.name} Server for you. Add any model later in the Server settings.`,
+            `These models are recommended for this device. You can skip them if another device runs ${product.name} Server for you. You can add any model later in the Server settings.`,
           body: offer ? (
             <div className="hs-installer-offer">
               <div className="hs-installer-specs">
@@ -702,7 +702,7 @@ export function App() {
                     label={m.name}
                     detail={
                       m.present
-                        ? 'on this computer'
+                        ? 'on this device'
                         : m.limitingLicense
                           ? `${m.limitingLicense}, ${gigabytes(m.bytes)}`
                           : gigabytes(m.bytes)

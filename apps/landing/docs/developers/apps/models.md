@@ -267,14 +267,15 @@ which a view shows as it is. Each card has these fields:
 ## Offer the recommended models {#recommended}
 
 ```javascript
-const [best] = await ctx.models.recommended('image');
-if (best?.state === 'absent') await ctx.models.install(best.id);
+const [first] = await ctx.models.recommended('image');
+if (first?.state === 'absent') await ctx.models.install(first.id);
 ```
 
-`ctx.models.recommended(kind)` answers the models Hearthscale recommends of a kind
-for each Server's computer, best first and in every state, this computer's Server
-first. The answer is empty where a Server has no answer from Hearthscale. A
-Server older than this call answers at most one model of the kind.
+`ctx.models.recommended(kind)` returns the models recommended of a kind for the
+device of each Server, the first recommendation first and in every state, with the
+Server on this device ahead of the others. The list is empty where a Server has
+no recommendations. A Server older than this call returns at most one model of the
+kind.
 
 A model's `limitingLicense` names a licence that limits commercial use. Show it where
 you offer the model.

@@ -109,7 +109,7 @@ export const PRIVACY: LegalText = {
     {
       heading: '4. Model Downloads',
       body: [
-        'To recommend models that run on your computer, your Server asks our server. The question holds your system memory, your graphics memory, whether the two are shared, and which runtimes the Server has. It holds no account and no identifier, and we store nothing of it. Our server uses your IP address only to limit repeated requests and does not store it. The Server keeps the last answer on your computer.',
+        'To recommend models for your device, your Server asks our server. The question holds your system memory, your graphics memory, whether the two are shared, and which runtimes the Server has. It holds no account and no identifier, and we store nothing of it. Our server uses your IP address only to limit repeated requests and does not store it. The Server keeps the last answer on your device.',
         'Model downloads go directly from your device to the model host, such as Hugging Face, which may log the request according to its own privacy policy. We do not see these requests.',
         'If you connect a cloud model provider with your own API key, the prompts you send to it are subject to that provider’s privacy policy.',
       ],

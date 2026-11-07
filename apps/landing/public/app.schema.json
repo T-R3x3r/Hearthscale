@@ -1457,7 +1457,7 @@
       ]
     },
     "BestModel": {
-      "description": "The model of a kind that the app's own tool recommends, where its manifest\nnames one, else the first that Hearthscale recommends for this computer, else\nthe first of a search, found when the card opens.",
+      "description": "The model of a kind that the app's own tool recommends, where its manifest\nnames one, else the first recommended for the user's device, else\nthe first of a search, found when the card opens.",
       "type": "object",
       "properties": {
         "best": {

@@ -128,7 +128,7 @@ export function Setup() {
         </p>
         {!skipped && rows.length > 0 && (untouched || pulling) && (
           <div className="site-account-part">
-            <p className="site-tier-lead">Models for this computer</p>
+            <p className="site-tier-lead">Models for this device</p>
             <PublisherPicturesContext value={pictureOf}>
               <ModelOffer
                 rows={rows}

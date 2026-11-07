@@ -1876,7 +1876,7 @@ pub enum OnboardingDownload {
 }
 
 /// The model of a kind that the app's own tool recommends, where its manifest
-/// names one, else the first that Hearthscale recommends for this computer, else
+/// names one, else the first recommended for the user's device, else
 /// the first of a search, found when the card opens.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]

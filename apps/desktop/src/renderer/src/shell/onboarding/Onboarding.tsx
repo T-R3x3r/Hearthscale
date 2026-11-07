@@ -406,7 +406,9 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
   const downloadRow = (at: number, asked: OnboardingDownload) => {
     const want = typeof asked === 'object' && 'best' in asked ? bests[at] : asked;
     if (!want) {
-      return <InfoRow title={want === null ? 'No model found' : 'Finding a model'} value={null} />;
+      return (
+        <InfoRow title={want === null ? 'No model was found.' : 'Finding a model…'} value={null} />
+      );
     }
     if (typeof want === 'string') {
       const model = library?.models.find((m) => m.id === want) ?? null;
@@ -833,7 +835,7 @@ export function ClientOnboarding({
           )}
           {library && !installing && rows.length === 0 && (
             <InfoRow
-              title={library.recommendations?.problem ?? "This computer's engine offers no model."}
+              title={library.recommendations?.problem ?? 'No model is available on this device.'}
               value={null}
             />
           )}
