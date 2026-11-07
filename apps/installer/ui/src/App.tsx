@@ -249,14 +249,16 @@ function PickRow({
   tip?: string;
   onToggle?: () => void;
 }) {
+  const { hover, tip: floating } = useFloatingTips()(label, tip);
   return (
     <span
       className={`hs-glassbtn hs-inktext hs-installer-pick${fixed ? '' : ' hs-hovink'}`}
       data-ticked={checked ? 'true' : 'false'}
       data-fixed={fixed ? 'true' : undefined}
-      title={tip}
       onClick={fixed ? undefined : onToggle}
+      {...hover}
     >
+      {floating}
       <span className="hs-installer-tick">
         {checked ? <CheckedGlyph size={16} /> : <UncheckedGlyph size={16} />}
       </span>

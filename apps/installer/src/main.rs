@@ -591,8 +591,8 @@ fn run(app: &AppHandle, _directory: &Path) -> Result<(), Fail> {
                 id: "preview/small".to_string(),
                 name: "Small text model".to_string(),
                 identity: ModelIdentity {
-                    publisher: "Preview".into(),
-                    repository: None,
+                    publisher: "Qwen".into(),
+                    repository: Some("Qwen/Qwen3.5-9B".into()),
                 },
                 bytes: 2_700_000_000,
                 present: false,
@@ -603,8 +603,8 @@ fn run(app: &AppHandle, _directory: &Path) -> Result<(), Fail> {
                 id: "preview/image".to_string(),
                 name: "Image model".to_string(),
                 identity: ModelIdentity {
-                    publisher: "Preview".into(),
-                    repository: None,
+                    publisher: "Qwen".into(),
+                    repository: Some("Qwen/Qwen3.5-9B".into()),
                 },
                 bytes: 6_700_000_000,
                 present: false,

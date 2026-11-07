@@ -273,16 +273,16 @@ Hidden entries start with `.` or have the Windows hidden attribute.
 
 ## Models (`models`) {#models}
 
-| Method                          | Params                                     | Result                                      |
-| ------------------------------- | ------------------------------------------ | ------------------------------------------- |
-| `hearthscale/models/complete`   | `{ stream, request }`                      | `{}` once the stream has ended              |
-| `hearthscale/models/cancel`     | `{ stream }`                               | `{}`                                        |
-| `hearthscale/models/list`       | `{ kind?, task?, state? }`                 | `{ cards, chosen }`                         |
-| `hearthscale/models/servers`    | `{}`                                       | `{ servers }`                               |
-| `hearthscale/models/recommended`| `{ kind }`                                 | `{ cards }`                                 |
-| `hearthscale/models/discover`   | `{ server, task, search?, sort? }`. Click. | `{ repositories }`                          |
-| `hearthscale/models/repository` | `{ server, repo }`. Click.                 | `{ listing }`                               |
-| `hearthscale/models/install`    | `{ target }`. Click.                       | `{ card }`, with `card: null` when declined |
+| Method                           | Params                                     | Result                                      |
+| -------------------------------- | ------------------------------------------ | ------------------------------------------- |
+| `hearthscale/models/complete`    | `{ stream, request }`                      | `{}` once the stream has ended              |
+| `hearthscale/models/cancel`      | `{ stream }`                               | `{}`                                        |
+| `hearthscale/models/list`        | `{ kind?, task?, state? }`                 | `{ cards, chosen }`                         |
+| `hearthscale/models/servers`     | `{}`                                       | `{ servers }`                               |
+| `hearthscale/models/recommended` | `{ kind }`                                 | `{ cards }`                                 |
+| `hearthscale/models/discover`    | `{ server, task, search?, sort? }`. Click. | `{ repositories }`                          |
+| `hearthscale/models/repository`  | `{ server, repo }`. Click.                 | `{ listing }`                               |
+| `hearthscale/models/install`     | `{ target }`. Click.                       | `{ card }`, with `card: null` when declined |
 
 Use a unique `stream` per active completion. Requests match
 `ctx.models.complete`, `model` and `options` included; deltas arrive through
