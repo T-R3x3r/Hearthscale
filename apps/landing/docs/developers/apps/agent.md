@@ -11,14 +11,14 @@ the conversations; your backend implements custom tools.
 ```json
 "agent": {
   "name": "Hello",
-  "model": { "kind": "chat", "tools": true, "recommend": ["hearthscale/qwen3-4b"] }
+  "model": { "kind": "chat", "tools": true, "recommend": ["qwen/qwen3.5-9b"] }
 }
 ```
 
 Model selection uses the conversation's choice, the app's choice, the user's
 default, your recommendations, the model the Server recommends for that
 computer, then the first other available model that leaves enough memory.
-Recommendations use catalogue IDs and must meet the requirements. An
+Recommendations use model ids and must meet the requirements. An
 explicitly selected model that cannot run produces an error.
 
 - `vision: true` declares picture support. Users can attach pictures either
