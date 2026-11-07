@@ -47,21 +47,21 @@ backend runs.
 
 ## Kinds {#kinds}
 
-| `kind`          | Fields                                                  | When it fires                                                                   | Data                                                                     |
-| --------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| `hotkey`        | `keys`, `hold`, `armed`: all optional                   | The user presses the keys in any program.                                       | `{ phase: 'pressed' }`; with `hold`, also `'released'` and `'cancelled'` |
-| `tray`          | `title`: the item's words, at most 60 characters        | The user chooses the item in the tray's menu.                                   | `null`                                                                   |
-| `time`          |                                                         | An alarm the backend set comes due. See [Alarms](#alarms).                      | `{ alarm, data? }`                                                       |
-| `folder`        |                                                         | A file changes in a place the backend watches. See [Watch a folder](#folder).   | `{ root, path, change, many? }`                                          |
-| `device-in-use` | `devices`: `microphone`, `camera`                       | Another program starts or stops using the device.                               | `{ device, inUse }`                                                      |
-| `program`       | `events`: `start`, `end`, `front`; `programs`: optional | A program starts, ends or comes to the front.                                   | `{ event, program }`                                                     |
-| `device`        | `filters`: `{ vendorId, productId? }`                   | A USB or HID device that a filter names is connected or removed.                | `{ event: 'connected' \| 'removed', vendorId, productId, name? }`        |
-| `system`        | `events`; `idleSeconds` with `idle` or `active`         | The computer goes idle, locks, sleeps, changes power or network.                | `{ event, power?, online? }`                                             |
-| `event`         | `app`, `event`: an event that app offers                | That app publishes the event. See [Another app's events](#event).               | `{ app, event, data }`                                                   |
-| `inbound`       |                                                         | A program on this computer posts to its address. See [Inbound calls](#inbound). | The JSON body, or `null`                                                 |
+| `kind`          | Fields                                                  | When it fires                                                                 | Data                                                                     |
+| --------------- | ------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| `hotkey`        | `keys`, `hold`, `armed`: all optional                   | The user presses the keys in any program.                                     | `{ phase: 'pressed' }`; with `hold`, also `'released'` and `'cancelled'` |
+| `tray`          | `title`: the item's words, at most 60 characters        | The user chooses the item in the tray's menu.                                 | `null`                                                                   |
+| `time`          |                                                         | An alarm the backend set comes due. See [Alarms](#alarms).                    | `{ alarm, data? }`                                                       |
+| `folder`        |                                                         | A file changes in a place the backend watches. See [Watch a folder](#folder). | `{ root, path, change, many? }`                                          |
+| `device-in-use` | `devices`: `microphone`, `camera`                       | Another program starts or stops using the device.                             | `{ device, inUse }`                                                      |
+| `program`       | `events`: `start`, `end`, `front`; `programs`: optional | A program starts, ends or comes to the front.                                 | `{ event, program }`                                                     |
+| `device`        | `filters`: `{ vendorId, productId? }`                   | A USB or HID device that a filter names is connected or removed.              | `{ event: 'connected' \| 'removed', vendorId, productId, name? }`        |
+| `system`        | `events`; `idleSeconds` with `idle` or `active`         | The device goes idle, locks, sleeps, changes power or network.                | `{ event, power?, online? }`                                             |
+| `event`         | `app`, `event`: an event that app offers                | That app publishes the event. See [Another app's events](#event).             | `{ app, event, data }`                                                   |
+| `inbound`       |                                                         | A program on this device posts to its address. See [Inbound calls](#inbound). | The JSON body, or `null`                                                 |
 
 Hotkeys, tray items, devices in use, programs, devices and system events
-work while the Hearthscale desktop app runs on the user's computer, as far
+work while the Hearthscale desktop app runs on the user's device, as far
 as [its system lets it](#systems). Alarms, folder changes, other apps'
 events and inbound calls need only the platform. The app's settings page lists each trigger and says
 when one is not active, and why.
@@ -198,7 +198,7 @@ each time it opens. The user records keys on the app's page in
 **Settings → Apps**, under the app's triggers. A view opens that page with
 [`hearthscale/ui/open-settings`](/docs/developers/apps/settings#open).
 
-### Programs, devices and the computer {#events}
+### Programs, devices and system state {#events}
 
 A `program` trigger names program file names in `programs`, such as
 `zoom.exe`, compared without case; without `programs` it hears every
@@ -261,8 +261,8 @@ On Windows:
 
 With a `time` trigger, the backend sets alarms with `ctx.alarms`. The
 platform keeps them across restarts and fires each at its time, starting
-the backend when it is stopped. A time that passed while the computer slept
-or Hearthscale was stopped fires once, soon after the computer wakes or
+the backend when it is stopped. A time that passed while the device slept
+or Hearthscale was stopped fires once, soon after the device wakes or
 Hearthscale starts.
 
 ```javascript
@@ -286,7 +286,7 @@ await ctx.alarms.clear(alarm.id);
 An alarm needs `at`, `every` or both; with `every` alone it first fires
 `every` minutes from now. An alarm with `every` comes due at its first time
 plus whole multiples of `every` minutes: after a time missed while the
-computer slept or Hearthscale was stopped, it fires once and goes on at the
+device slept or Hearthscale was stopped, it fires once and goes on at the
 next time of the same schedule. An alarm without `every` goes once it
 fired.
 `set` returns the alarm, `{ id, trigger, at, every?, data? }`, with `at` the
@@ -355,7 +355,7 @@ or the agent's `tool_search`.
 ## Inbound calls {#inbound}
 
 Each inbound trigger has an address of its own, which the app's settings page
-shows. A script, a webhook relay or a browser extension on this computer
+shows. A script, a webhook relay or a browser extension on this device
 starts the app with a `POST` to it. A JSON body of at most 64 KiB is the
 handler's `data`; an empty body is `null`.
 
@@ -453,7 +453,7 @@ result is `{ session, text, stopReason }`.
 | `{ file: { root, path } }` | A file of a read-write mount, written whole. | `roots`           |
 
 A destination is refused before the turn runs when the manifest does not
-use what it needs, or when the user's computer cannot take it, such as
+use what it needs, or when the user's device cannot take it, such as
 typing on macOS. A `caret` or `selection` answer goes only to the window
 that was in front when the handoff started: when the user moved to
 another window meanwhile, the answer is refused, and the result of the

@@ -170,7 +170,7 @@ A kind that signs in with OAuth names `oauth`:
 | `scopes`        | The scopes every sign-in asks for, such as `openid` and `email`.                                              |
 | `params`        | The service's own fields on the authorization address, such as `access_type`.                                 |
 
-Every endpoint is an `https:` address, or `http:` on the user's computer. Each
+Every endpoint is an `https:` address, or `http:` on the user's device. Each
 kind a package adds is a consent fact, and so is each of its `hosts` and each
 endpoint a sign-in reaches, so an update that changes them waits for the
 user's review.

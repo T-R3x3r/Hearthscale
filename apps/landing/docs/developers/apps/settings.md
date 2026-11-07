@@ -43,12 +43,12 @@ Each setting belongs to exactly one `layout` group. Without layout, one
 Switches and pickers save immediately; fields save on blur or Enter. A field with
 `multiline` holds several lines and saves on blur.
 Invalid input shows an error and restores the previous value. Settings stay
-on this computer through uninstall until retained app data is deleted.
+on this device through uninstall until retained app data is deleted.
 
 ### Fill a picker from a tool {#options-from}
 
 `enum` states its choices in the manifest. For a list that depends on the
-computer, such as its microphones, cameras or windows, name a tool with
+device, such as its microphones, cameras or windows, name a tool with
 `optionsFrom` in place of `enum`:
 
 ```json title="app.json"

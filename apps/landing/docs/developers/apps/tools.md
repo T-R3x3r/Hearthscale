@@ -48,7 +48,7 @@ apps can read the returned fields.
 "outbound": true
 ```
 
-`mutating` declares changes; `outbound` declares data sent off this computer.
+`mutating` declares changes; `outbound` declares data sent off this device.
 Users approve these effects when enabling the app. The
 [backend reference](/docs/developers/reference/context#inside-a-tool-body)
 lists which APIs require each flag.

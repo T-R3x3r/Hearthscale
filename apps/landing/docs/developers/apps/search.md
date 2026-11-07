@@ -3,7 +3,7 @@ title: Search what your app keeps
 description: Put documents in the shared index, keep a folder in it, and search by meaning and by words.
 ---
 
-The shared index keeps text for every app in one place on the computer. An
+The shared index keeps text for every app in one place on the device. An
 app finds only what it put there itself.
 
 ```json title="app.json"
@@ -43,7 +43,7 @@ the recommended one. The default limit is 10. Each hit gives the passage,
 its source, title, page and score; a higher score is a better answer.
 
 The index sends text only to models on a Hearthscale Server, this
-computer's or a paired one, so what an app keeps in it never goes to a
+device's or a paired one, so what an app keeps in it never goes to a
 cloud provider. When the app's embedding or rerank model is on another
 provider, the index works as if there were none.
 

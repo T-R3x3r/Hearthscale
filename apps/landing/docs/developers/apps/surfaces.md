@@ -41,7 +41,7 @@ with the active app's surfaces first.
 ## Choose a view or web page {#kinds}
 
 - `view`: a bundled module or MCP server `ui://` resource.
-- `web`: HTTPS, or HTTP on this computer, with its host declared in
+- `web`: HTTPS, or HTTP on this device, with its host declared in
   `environment.network`. Only rail and tab placements are allowed.
 
 View fields also include:

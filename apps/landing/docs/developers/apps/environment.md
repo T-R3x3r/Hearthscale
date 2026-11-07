@@ -17,7 +17,7 @@ Apps are unavailable where Hearthscale cannot enforce their requirements.
 
 | Kind      | What it is                                                                                                                                              |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `process` | On this computer, inside the sandbox where it is configured. The code reaches the app's mounts and the hosts the manifest names.                        |
+| `process` | On this device, inside the sandbox where it is configured. The code reaches the app's mounts and the hosts the manifest names.                          |
 | `vm`      | A separate virtual machine. Not implemented in this release: an app that declares it is unavailable, with the reason `the vm environment is not built`. |
 
 Process backends and bundled servers run in separate V8 isolates in one
@@ -123,7 +123,7 @@ calls. Three crashes in five minutes quarantine an app, except development-linke
 
 ## Take connections from programs (`listen`) {#listen}
 
-A service can take connections from other programs on the same computer, such
+A service can take connections from other programs on the same device, such
 as a tool that speaks its protocol. Declare each port:
 
 ```json
@@ -140,7 +140,7 @@ const listener = await ctx.net.listen(4318, (connection) => {
 
 Hearthscale opens the port on `127.0.0.1` itself and relays each connection as
 a [connection](/docs/developers/reference/context#connections). Programs on other
-computers cannot reach it, and the backend cannot listen on a port the manifest
+devices cannot reach it, and the backend cannot listen on a port the manifest
 does not declare. Users review each port when enabling the app.
 
 A manifest cannot declare 7283, 11434 or 1234: the Hearthscale Server, Ollama

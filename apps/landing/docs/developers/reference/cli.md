@@ -3,7 +3,7 @@ title: hearthscale CLI
 description: hearthscale commands, arguments, output and exit status.
 ---
 
-`hearthscale` runs the platform daemon and provides the command-line client. Start the daemon with `serve`. Most other commands connect to it; commands marked **Standalone** don't need a running daemon. `logs`, `fsck`, `backup` and `restore` read or write the data root, `pack`, `publish` and `import` work on your folder, and `pair` with an endpoint id reaches the other computer directly.
+`hearthscale` runs the platform daemon and provides the command-line client. Start the daemon with `serve`. Most other commands connect to it; commands marked **Standalone** don't need a running daemon. `logs`, `fsck`, `backup` and `restore` read or write the data root, `pack`, `publish` and `import` work on your folder, and `pair` with an endpoint id reaches the other device directly.
 
 The Windows installer adds the command to your user `PATH`. See [Set up your environment](/docs/developers/start/setup). The command includes the bundler and the JavaScript host, so `dev`, `pack`, `publish` and `import` need nothing else. `dev` needs a daemon started with `--dev`.
 
@@ -16,9 +16,9 @@ The Windows installer adds the command to your user `PATH`. See [Set up your env
 | `hearthscale cards [<card> <option>\|no]`                    | Lists the open cards with their options, or answers one with an option or `no`.                                                                                             |
 | `hearthscale model role <kind> [card]`                       | Lists the model role and available cards for a kind, or assigns a card to that role.                                                                                        |
 | `hearthscale level [app] [level] [--confirm]`                | Lists permission levels, shows one app's level, or sets it. See [level](#level).                                                                                            |
-| `hearthscale account [link\|unlink\|cancel]`                 | Shows, links or unlinks the Hearthscale account of this computer. The installed Server signs in and out with it. `cancel` stops a link that waits for approval.             |
-| `hearthscale connector login <id>`                           | Signs a connector in from a computer with no desktop window. See [connector login](#connector-login).                                                                       |
-| `hearthscale app login <app>`                                | Signs an app in to its service from a computer with no desktop window. See [app login](#app-login).                                                                         |
+| `hearthscale account [link\|unlink\|cancel]`                 | Shows, links or unlinks the Hearthscale account of this device. The installed Server signs in and out with it. `cancel` stops a link that waits for approval.               |
+| `hearthscale connector login <id>`                           | Signs a connector in from a device with no desktop window. See [connector login](#connector-login).                                                                         |
+| `hearthscale app login <app>`                                | Signs an app in to its service from a device with no desktop window. See [app login](#app-login).                                                                           |
 | `hearthscale chat <text>`                                    | Runs one completion on the model of the chat role, and streams it to the terminal.                                                                                          |
 | `hearthscale dev [dir]`                                      | Links an app folder into the daemon, and links it again on every save.                                                                                                      |
 | `hearthscale logs [app]`                                     | Follows the daemon's log, or only the lines of one app or connector, by its id. **Standalone.**                                                                             |
@@ -29,12 +29,12 @@ The Windows installer adds the command to your user `PATH`. See [Set up your env
 | `hearthscale fsck`                                           | Checks and repairs a data root while no daemon runs on it. **Standalone.**                                                                                                  |
 | `hearthscale backup <file>`                                  | Writes the profile of the data root and the shared settings to a `.tar.gz` file while no daemon runs on it. See [backup and restore](#backup). **Standalone.**              |
 | `hearthscale restore [--replace] <file>`                     | Unpacks a backup into an empty data root, or with `--replace` in place of the profile there, while no daemon runs on it. See [backup and restore](#backup). **Standalone.** |
-| `hearthscale pair [endpoint id]`                             | With an endpoint id, pairs this computer with another, so it can drive that computer's Hearthscale, **Standalone**. Alone, lists the pairings. See [pair](#pair).           |
-| `hearthscale unpair <computer>`                              | Forgets a paired computer on both sides. See [pair](#pair).                                                                                                                 |
+| `hearthscale pair [endpoint id]`                             | With an endpoint id, pairs this device with another, so it can drive that device's Hearthscale, **Standalone**. Alone, lists the pairings. See [pair](#pair).               |
+| `hearthscale unpair <device>`                                | Forgets a paired device on both sides. See [pair](#pair).                                                                                                                   |
 
 `dir` is the current folder when you leave it out. `HEARTHSCALE_DATA_ROOT` names the data root for every command that uses one, and `serve --data-root` overrides it.
 
-`hearthscale --on <computer> <command>` runs `stop`, `authority`, `cards`, `model`, `level`, `account`, `connector`, `app` or `chat` on a computer this one drives. See [pair](#pair).
+`hearthscale --on <device> <command>` runs `stop`, `authority`, `cards`, `model`, `level`, `account`, `connector`, `app` or `chat` on a device this one drives. See [pair](#pair).
 
 If a command needs the daemon and finds none, it fails with ``no daemon is running on <data root>; start one with `hearthscale serve` ``. If the daemon that the data root names does not answer, it fails with `the daemon named in <data root> does not answer on <url>: <reason>`.
 
@@ -73,7 +73,7 @@ scratch-vault is signed in
 
 Only HTTP connectors support this command. It uses the sign-in flow offered by the connector's server:
 
-- **In the browser.** The terminal displays the same approval request as the sign-in card. An open desktop window shows the card as well, and the first answer counts. Then the command opens your browser at the sign-in page and waits up to ten minutes for the redirect back to this computer. If the redirect never arrives, the command fails with `the browser never came back`.
+- **In the browser.** The terminal displays the same approval request as the sign-in card. An open desktop window shows the card as well, and the first answer counts. Then the command opens your browser at the sign-in page and waits up to ten minutes for the redirect back to this device. If the redirect never arrives, the command fails with `the browser never came back`.
 - **With a code.** If the server offers a device code, the command asks nothing and opens no browser. It prints `open <address> and enter the code <code>` and `the daemon finishes the sign-in when the server confirms the code`, and exits. The daemon finishes the sign-in once you enter the code at that address.
 
 ## Sign in an app (`app login`) {#app-login}
@@ -85,7 +85,7 @@ sign in at https://accounts.example.com/authorize?response_type=code&client_id=�
 mail-sorter is signed in to https://accounts.example.com
 ```
 
-The command waits for the app's sign-in card, which shows when one of the app's remote MCP servers waits for a sign-in, or when an OAuth account is added to the app. The terminal asks the same question as the card; an open desktop window shows the card as well, and the first answer counts. When a window answers first, the command stops asking and exits with 1. After a yes, the command opens your browser at the sign-in page and waits up to ten minutes for the redirect back to this computer. A no ends the sign-in and the command exits with 1.
+The command waits for the app's sign-in card, which shows when one of the app's remote MCP servers waits for a sign-in, or when an OAuth account is added to the app. The terminal asks the same question as the card; an open desktop window shows the card as well, and the first answer counts. When a window answers first, the command stops asking and exits with 1. After a yes, the command opens your browser at the sign-in page and waits up to ten minutes for the redirect back to this device. A no ends the sign-in and the command exits with 1.
 
 A service that signs in with a code shows the code instead:
 
@@ -160,7 +160,7 @@ engine hearthd 0.2.3: llama.cpp b12024 running, …; log …
 
 - An app that is not available shows the reason at the end of its line.
 - `doctor` prints one line for `chat`, for each kind a model answers on, a role names or an app needs, then `utility`.
-- A kind no role names reads `recommended` with the model's name: the model the Server recommends for this computer, or else the first one that can run it and leaves half of the computer's memory free. A kind you set a role for names its model. A kind nothing can run reads `none, <reason>`.
+- A kind no role names reads `recommended` with the model's name: the model the Server recommends for this device, or else the first one that can run it and leaves half of the device's memory free. A kind you set a role for names its model. A kind nothing can run reads `none, <reason>`.
 - `doctor` lists its own attachment as `commands false`.
 
 Each check waits up to ten seconds for a response from the daemon or engine. An engine that does not answer reads `engine hearthd not answering (no answer within 10 s); log …`, and one that refuses reads `engine hearthd answered HTTP <status>: <reason>; log …`. A daemon that does not answer ends the command with a line that says what did not answer. An unavailable app or an engine error is printed but does not by itself make `doctor` exit with status 1.
@@ -192,7 +192,7 @@ ash: Auto
 
 `bypass` prints the warning the window shows before Bypass all permissions, changes nothing, and exits with status 1. Run it again with `--confirm` to set it. See [the permission levels](/docs/developers/apps/permissions#levels).
 
-## Move a profile to another computer (`backup`, `restore`) {#backup}
+## Move a profile to another device (`backup`, `restore`) {#backup}
 
 Quit Hearthscale from the tray icon, then write the backup:
 
@@ -200,7 +200,7 @@ Quit Hearthscale from the tray icon, then write the backup:
 hearthscale backup $HOME\hearthscale-profile.tar.gz
 ```
 
-Copy the file to the other computer and install Hearthscale there. The
+Copy the file to the other device and install Hearthscale there. The
 installer opens Hearthscale when it finishes; quit it from the tray icon.
 Then restore the backup in place of the new, empty profile:
 
@@ -226,53 +226,53 @@ The backup holds the platform's data root and the settings in the
 - the appearance, themes, fonts, icon sets, keybindings, release channel
   and the desktop app's other choices.
 
-It leaves out what belongs to one computer, and every secret:
+It leaves out what belongs to one device, and every secret:
 
 - the daemon's discovery file, lock and logs, the programs and commands
   it runs, and the Marketplace's downloads in progress;
-- the pairings with other computers, the switch that lets them control
-  this one, and the rooms that apps joined, which hold this computer's
+- the pairings with other devices, the switch that lets them control
+  this one, and the rooms that apps joined, which hold this device's
   keys;
-- the inbound triggers' secret addresses, which the new computer makes
-  again, and the hotkeys this computer's apps hold;
-- the Server render jobs this computer follows, and the log of what apps
+- the inbound triggers' secret addresses, which the new device makes
+  again, and the hotkeys this device's apps hold;
+- the Server render jobs this device follows, and the log of what apps
   did with its sensors;
-- the walkthroughs this computer finished and whether its Server starts
-  with the desktop app, so the first run on the new computer sets up its
+- the walkthroughs this device finished and whether its Server starts
+  with the desktop app, so the first run on the new device sets up its
   Server;
 - every link in the profile's folders, which points at a place on this
-  computer; Hearthscale makes new links when it needs them;
+  device; Hearthscale makes new links when it needs them;
 - the secrets in the system's keychain, and the desktop app's own data:
-  its start at sign-in, its usage-data ids, each conversation's draft and
+  the start at sign-in, the usage-data ids, each conversation's draft and
   reading place, and the browser data of app views and web pages, saved
   passwords included.
 
 After the restore, sign in again to the providers, connectors, apps and
 the account that need it. A folder a grant names that does not exist on
-the new computer stays refused until you grant it again.
+the new device stays refused until you grant it again.
 
 The settings go to the `shared` folder of your user also when
 `HEARTHSCALE_DATA_ROOT` moves the data root. `restore` refuses a file
 that is not a backup, a link, and a path that leaves the data root or the
 `shared` folder.
 
-## Drive another computer (`pair`) {#pair}
+## Drive another device (`pair`) {#pair}
 
 ```text
 $ hearthscale pair 6f1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c
-confirm the pairing in Hearthscale on that computer; its card shows this computer as 0a1b2c3d…4e5f6a7b
+confirm the pairing in Hearthscale on that device; its card shows this device as 0a1b2c3d…4e5f6a7b
 paired with studio; run a command there with `hearthscale --on studio <command>`
 ```
 
-- On the other computer, turn on **Let paired computers control this computer** in **Settings → Permissions → Paired computers**. It is off until you turn it on, and while it is off that computer takes no pairing request and no command from a paired computer.
-- The endpoint id is in the same section; **Copy** copies it. A pairing card opens there and shows the start and end of this computer's endpoint id. Check it against **Paired computers** on this computer, or the line `pair` printed. Only a Hearthscale window on that computer can confirm the card; the command waits until it is answered.
-- A computer shows one pairing card at a time, from any computer, and takes a new pairing request at most every 30 seconds.
-- A paired computer drives the other with your full authority: everything a Hearthscale window there can do. Commands and tools still run on the computer it drives.
-- `--on` takes the computer's name or the first characters of its endpoint id. A computer that does not answer has remote control off, or Hearthscale does not run there.
-- `pair` alone prints this computer's endpoint id with the command another computer pairs with, whether remote control is on, the computers that drive this one and the computers it drives.
-- `unpair` takes a name or the first characters of an endpoint id. For a computer this one drives, it asks that computer to forget this one, then forgets it here. For a computer that drives this one, it unpairs it in this daemon. **Unpair** in **Paired computers** does the same, and the other computer forgets this one the next time it runs a command here with `--on`, which then asks you to pair again.
-- Unpairing ends the other computer's access. What it changed while it was paired stays: permission levels, grants, providers, sign-ins and conversations.
-- The computers find each other on the same network, and through the relay elsewhere.
+- On the other device, turn on **Let paired devices control this device** in **Settings → Permissions → Paired devices**. It is off until you turn it on, and while it is off that device takes no pairing request and no command from a paired device.
+- The endpoint id is in the same section; **Copy** copies it. A pairing card opens there and shows the start and end of this device's endpoint id. Check it against **Paired devices** on this device, or the line `pair` printed. Only a Hearthscale window on that device can confirm the card; the command waits until it is answered.
+- A device shows one pairing card at a time, from any device, and takes a new pairing request at most every 30 seconds.
+- A paired device drives the other with your full authority: everything a Hearthscale window there can do. Commands and tools still run on the device it drives.
+- `--on` takes the device's name or the first characters of its endpoint id. A device that does not answer has remote control off, or Hearthscale does not run there.
+- `pair` alone prints this device's endpoint id with the command another device pairs with, whether remote control is on, the devices that drive this one and the devices it drives.
+- `unpair` takes a name or the first characters of an endpoint id. For a device this one drives, it asks that device to forget this one, then forgets it here. For a device that drives this one, it unpairs it in this daemon. **Unpair** in **Paired devices** does the same, and the other device forgets this one the next time it runs a command here with `--on`, which then asks you to pair again.
+- Unpairing ends the other device's access. What it changed while it was paired stays: permission levels, grants, providers, sign-ins and conversations.
+- The devices find each other on the same network, and through the relay elsewhere.
 
 ## Answer cards (`cards`) {#cards}
 
@@ -284,7 +284,7 @@ $ hearthscale cards 3c2d9e41-7a0b-4f6e-9d2c-1b8a5f3e6c70 once
 answered
 ```
 
-`no` refuses a card. A pairing card is answered only in a window on that computer.
+`no` refuses a card. A pairing card is answered only in a window on that device.
 
 ## Chat from the terminal (`chat`) {#chat}
 
@@ -295,4 +295,4 @@ Two plus two is four.
 
 While the Server loads the model, `chat` prints `Loading Qwen 3.5 9B into memory, 40%` on one line. The percentage is omitted if the Server doesn't report one. While loading waits for memory, the line displays the Server's message instead. Then `chat` streams the answer without the model's reasoning. The final line reports token usage and the stop reason.
 
-The model is the card of the chat role, which may run on another computer or provider. If nothing can run the chat role, the command fails with the reason.
+The model is the card of the chat role, which may run on another device or provider. If nothing can run the chat role, the command fails with the reason.

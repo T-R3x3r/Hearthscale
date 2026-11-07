@@ -21,10 +21,10 @@ Declaring a host allows access from all of your app's views, web pages, backend 
 | `api.example.com`           | `https://` and `wss://` on that host, on any port; pictures, scripts and frames from it too. |
 | `api.example.com:8443`      | The same, on that port only.                                                                 |
 | `*.example.com`             | The hosts under `example.com`, not `example.com` itself. List both to reach both.            |
-| `localhost`, `127.0.0.1`    | Also `http://` and `ws://` on this computer.                                                 |
+| `localhost`, `127.0.0.1`    | Also `http://` and `ws://` on this device.                                                   |
 | `*`                         | Every `https:` and `wss:` host. `*` must be the only entry in the list.                      |
 
-Hearthscale enforces the list twice: as the view's content security policy, and with a filter on every request the view's frame makes. The filter refuses any other address before it leaves the computer.
+Hearthscale enforces the list twice: as the view's content security policy, and with a filter on every request the view's frame makes. The filter refuses any other address before it leaves the device.
 
 A `ui://` view of an MCP server reaches only the hosts that its `_meta.ui.csp` names and that the app's network also covers.
 
@@ -105,7 +105,7 @@ data folder, by its name or through a link, answers `404` with
 
 A view also opens HID, USB, serial, Bluetooth and MIDI devices, each of which the user picks. See [Open devices from a view](/docs/developers/views/devices).
 
-A view whose tab is out of sight keeps running, and keeps what it hears, until it has been out of sight for 30 minutes or the computer runs low on memory; then it is unloaded. For a recording that must go on, capture in the backend with [`ctx.capture`](/docs/developers/apps/sensors#sound), which runs until the app stops it. Live transcription, [`ctx.models.listen`](/docs/developers/apps/models#listen), runs in the backend too.
+A view whose tab is out of sight keeps running, and keeps what it hears, until it has been out of sight for 30 minutes or the device runs low on memory; then it is unloaded. For a recording that must go on, capture in the backend with [`ctx.capture`](/docs/developers/apps/sensors#sound), which runs until the app stops it. Live transcription, [`ctx.models.listen`](/docs/developers/apps/models#listen), runs in the backend too.
 
 ## Add model context {#chips}
 

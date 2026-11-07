@@ -10,10 +10,10 @@ the user to approve access before running code.
 
 | Word      | What it means                                                                                                                                                                                                |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| window    | The Hearthscale desktop window on the computer the user works at. It shows your views and the cards, and it can run on another computer than the platform.                                                   |
+| window    | The Hearthscale desktop window on the device the user works at. It shows your views and the cards, and it can run on another device than the platform.                                                       |
 | card      | A request the user answers in the window, such as the enable card or an install card. A model's entry in `ctx.models.list` is its [model card](/docs/developers/apps/models#declare-the-kinds-the-app-runs). |
 | kind word | The word for what a model does, such as `chat`, `image` or `separation`.                                                                                                                                     |
-| room      | Copies of your app on several computers that send each other messages. See [Rooms](/docs/developers/apps/peers).                                                                                             |
+| room      | Copies of your app on several devices that send each other messages. See [Rooms](/docs/developers/apps/peers).                                                                                               |
 
 ## Files in an app folder {#the-folder}
 

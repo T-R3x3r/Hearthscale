@@ -81,9 +81,9 @@ Selection uses the first configured choice:
 2. The app's model for the kind.
 3. The user's default for the kind.
 4. The agent's recommended models meeting its requirements.
-5. The model the Server recommends for that computer and kind.
+5. The model the Server recommends for that device and kind.
 6. The first other suitable catalogue model that leaves half of its
-   computer's memory free.
+   device's memory free.
 
 The Server asks Hearthscale which models suit the device, from the device's memory
 and the Server's runtimes, and keeps the last answer. A recommended model fits whole
@@ -155,8 +155,8 @@ not as rejected promises.
 
 A completion, a job, a transcription stream, a Discover search or an install
 whose provider does not answer fails in words that name it as the user knows
-it, which you can show as they are: `This computer’s Hearthscale Server does
-not answer. Start it, then try again.`, a paired Server by the computer's
+it, which you can show as they are: `This device’s Hearthscale Server does
+not answer. Start it, then try again.`, a paired Server by the device's
 name, or another provider by its name. The technical cause goes to the log.
 
 Work a person waits on runs first. A completion or a job is interactive if your
@@ -232,7 +232,7 @@ holds every kind there is a model of or an app needs. With `state`, it answers t
 that state instead: `absent` for the models a Hearthscale Server lists and
 does not hold yet, which you can [ask to install](#install), `downloading`
 for the ones on their way, and `unavailable` for the ones that cannot run on
-their computer now. A kind of `chosen` with no model holds `reason`: plain
+their device now. A kind of `chosen` with no model holds `reason`: plain
 words for the user, such as why the chosen model cannot run and what to do,
 which a view shows as it is. Each card has these fields:
 
@@ -240,7 +240,7 @@ which a view shows as it is. Each card has these fields:
 | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `id`                           | `<provider>/<model>`: what `model` names.                                                                                           |
 | `kind`, `label`                | The kind it answers on, and the name the user sees.                                                                                 |
-| `provider`, `location`         | Who serves it, and whether that is this computer, the network or the cloud.                                                         |
+| `provider`, `location`         | Who serves it, and whether that is this device, the network or the cloud.                                                           |
 | `contextTokens`, `params`      | The window one request gets, and the parameter count, where its provider states them.                                               |
 | `sizeBytes`                    | The size of its files, where its provider states it.                                                                                |
 | `tasks`                        | Its Hugging Face task words, such as `text-to-image`, where its provider states them.                                               |
@@ -257,14 +257,14 @@ which a view shows as it is. Each card has these fields:
 
 ### Speech facts {#speech-facts}
 
-| Field              | Value                                                                                                                                        |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `languages`        | The languages it supports, as short codes.                                                                                                   |
-| `errors`           | The percent of words wrong on a public test set, by language, where the publisher measured them.                                             |
-| `seconds`          | How long 30 seconds of speech took on a graphics card, measured by the publisher on the reference computer closest to the Server, or `null`. |
-| `processorSeconds` | The same on the processor, or `null`.                                                                                                        |
-| `translates`       | Whether it translates into English, or `null` where neither the card nor the file states it.                                                 |
-| `detects`          | Whether it detects the language, or `null`.                                                                                                  |
+| Field              | Value                                                                                                                                      |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `languages`        | The languages it supports, as short codes.                                                                                                 |
+| `errors`           | The percent of words wrong on a public test set, by language, where the publisher measured them.                                           |
+| `seconds`          | How long 30 seconds of speech took on a graphics card, measured by the publisher on the reference device closest to the Server, or `null`. |
+| `processorSeconds` | The same on the processor, or `null`.                                                                                                      |
+| `translates`       | Whether it translates into English, or `null` where neither the card nor the file states it.                                               |
+| `detects`          | Whether it detects the language, or `null`.                                                                                                |
 
 ## Offer the recommended models {#recommended}
 
@@ -289,15 +289,15 @@ const servers = await ctx.models.servers();
 const server = servers.find((s) => s.here && s.status === 'ready');
 ```
 
-`ctx.models.servers()` lists the Hearthscale Servers the user's computer
-uses: its own first, then the Servers on the user's other computers with
+`ctx.models.servers()` lists the Hearthscale Servers the user's device
+uses: its own first, then the Servers on the user's other devices with
 the same account, then the Servers the user added. Each is `{ id, name, here, status, message? }`:
 
 | Field     | Value                                                                                          |
 | --------- | ---------------------------------------------------------------------------------------------- |
 | `id`      | The Server's id. The card ids of its models start with it, such as `hearthd/`.                 |
 | `name`    | The name the user sees it under.                                                               |
-| `here`    | `true` for this computer's own Server.                                                         |
+| `here`    | `true` for this device's own Server.                                                           |
 | `status`  | `ready` when the Server answers; `unreachable`, `unauthenticated` or `error` when it does not. |
 | `message` | Why the Server does not answer, in plain words for the user.                                   |
 
@@ -393,7 +393,7 @@ Name a tool on a kind to say which models you recommend:
 ```
 
 The tool receives `{ languages, models }`: the languages the user chose, or else the
-computer's first language, and the models of the search, each with `repo` and
+device's first language, and the models of the search, each with `repo` and
 [`speech`](#speech-facts). It returns
 `{ recommended: [{ repo, word }] }`, with your first choice first. `word` appears
 beside the model.
@@ -456,14 +456,14 @@ The Server plans the install first. It reads the files and their
 checksums, picks the runtime and checks the disk, and writes nothing.
 Hearthscale then shows a card at every permission level that names the
 model and what it takes on disk, and the Server where it is on another
-computer, because only the user decides what goes on their computer. It
+device, because only the user decides what goes on their device. It
 asks only inside a call that a user's click started; at other times the
 call is refused. While one install of a target waits for the user, another
 of the same target from your app is refused.
 
 `install` answers the card id of the model, `<server>/<model id>`, when
-the user allowed it, and `null` when they declined. On this computer's
-Server the download starts at once. A Server on another computer installs
+the user allowed it, and `null` when they declined. On this device's
+Server the download starts at once. A Server on another device installs
 the model once the person there approves it too: its window shows the
 request with your app's id and the kind. Until then the model is not on
 its way: a card the Server lists stays `absent`, and a Hugging Face file
@@ -542,7 +542,7 @@ shown to avoid missing completion. `outputs` lists what the job made. Use
 `cancel(id)` to stop a job. What each kind takes, the outputs, and saving
 them to a folder are in [Model jobs](/docs/developers/apps/jobs). An asset
 a job reads can be any size your app holds: Hearthscale streams it to the
-Server before the job, also to a Server on another computer.
+Server before the job, also to a Server on another device.
 
 Jobs submitted in another app's conversation belong to that conversation.
 The submitting app also holds their assets until `ctx.assets.release`.

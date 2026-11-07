@@ -58,7 +58,7 @@ popovers, or `width` and `maxHeight: 720` under a tool result. `displayMode` is
 with `ui/notifications/size-changed`. `locale` is the person's BCP 47
 locale, with the hour cycle (`-u-hc-`) and the first day of the week
 (`-u-fw-`) where the system's settings state them, and `timeZone` the IANA
-time zone of the computer they use; pass both to `Intl` to show dates the
+time zone of the device they use; pass both to `Intl` to show dates the
 way the person reads them. Additional host-context keys are:
 
 - `hearthscale/appearance`: theme stylesheet.
@@ -263,7 +263,7 @@ Shared with `ctx.db`. Bytes are `{ "$bytes": "<base64>" }`. See
 | `hearthscale/vcs/diff`      | One scope of a comparison: `working`, `staged`, `branch` with `base`, or `commit` with its full id in `commit` | The scope's patch                                                                                                                      |
 | `hearthscale/vcs/file`      | One file of a scope                                                                                            | The complete file from the comparison's new side                                                                                       |
 
-Paths are absolute on the daemon's computer and must stay within the app's
+Paths are absolute on the daemon's device and must stay within the app's
 data folder (`hearthscale/data` in the host context) or granted files or
 folders, including repository access. `fs/list`, `fs/read` and `fs/raw` need
 no `uses` entry; without `roots`, the data folder is all they reach.

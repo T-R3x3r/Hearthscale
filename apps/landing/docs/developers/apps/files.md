@@ -74,7 +74,7 @@ copy owner, ACLs or extended attributes. Symlinks remain links.
 `resources/subscribe` sends `notifications/resources/updated` for external
 changes, excluding the view's own writes.
 
-MCP tool calls carry `_meta['openai/resource'].path` on the platform computer.
+MCP tool calls carry `_meta['openai/resource'].path` on the platform device.
 The view never sees it. Bundled servers cannot open it outside their package
 or data folder; use resource reads in the view.
 

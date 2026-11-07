@@ -214,7 +214,7 @@ localStorage.setItem('lastFilter', 'open');
 ```
 
 All views of an app share its origin's `localStorage` and IndexedDB on this
-computer. Other apps cannot read them. Storage survives reloads, restarts
+device. Other apps cannot read them. Storage survives reloads, restarts
 and removal until the user deletes the app's remaining data in Permissions.
 Use the [app store](/docs/developers/apps/storage) for data needed by the
-backend or another computer.
+backend or another device.

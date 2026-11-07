@@ -61,7 +61,7 @@ Keep stdout for MCP messages and write logs to stderr. See the [MCP server guide
 ## Install a connector from a folder {#install-it}
 
 1. Open **Settings → Connectors → Install a connector**.
-2. Set **Connect to** to **A folder on this computer** and choose the package folder.
+2. Set **Connect to** to **A folder on this device** and choose the package folder.
 3. Click **Install**. The connector's page opens.
 4. If the server declares `env`, enter a value for each name under **Secrets**, then click **Save secrets**.
 5. Use **Apps** on the connector's page to attach it.
@@ -81,7 +81,7 @@ Hearthscale copies the package, stores each secret in the keychain and starts th
 }
 ```
 
-Use HTTPS, or HTTP for a server on this computer. Remote connectors use Streamable HTTP and declare no `environment`.
+Use HTTPS, or HTTP for a server on this device. Remote connectors use Streamable HTTP and declare no `environment`.
 
 To connect without a package, choose **A server address** in the installation form. Enter a name and the full MCP endpoint, including its path, then **Install**.
 
@@ -95,7 +95,7 @@ Choose **Sign in** on the connector's page and finish in your browser within ten
 
 Never put tokens in the URL. Without a desktop window, use [`hearthscale connector login`](/docs/developers/reference/cli#connector-login).
 
-A server that publishes no OAuth metadata, such as one behind a service's own sign-in, signs in with what its package names: the public client the service issued, its endpoints and the scopes to ask for. With a `device` endpoint the user types a code at the service; without one the browser comes back to this computer through `authorization`.
+A server that publishes no OAuth metadata, such as one behind a service's own sign-in, signs in with what its package names: the public client the service issued, its endpoints and the scopes to ask for. With a `device` endpoint the user types a code at the service; without one the browser comes back to this device through `authorization`.
 
 ```json title="app.json"
 "mcp": [

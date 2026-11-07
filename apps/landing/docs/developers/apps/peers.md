@@ -1,9 +1,9 @@
 ---
-title: Connect computers in a room
-description: Let your app exchange messages with the same app on other computers, in rooms the user opens or joins.
+title: Connect devices in a room
+description: Let your app exchange messages with the same app on other devices, in rooms the user opens or joins.
 ---
 
-Rooms exchange your app's JSON messages between computers running the same
+Rooms exchange your app's JSON messages between devices running the same
 app. Connections are encrypted; the host forwards messages to other members.
 Rooms grant no access to files, processes, credentials or platform APIs.
 
@@ -21,14 +21,14 @@ ticketField.value = room.ticket;
 Creation requires a user click. Share the returned `hearthscale://join` ticket
 with another user.
 
-| Field    | Value                                                                  |
-| -------- | ---------------------------------------------------------------------- |
-| `id`     | The room's id, the same on every member's computer.                    |
-| `app`    | Your app's id.                                                         |
-| `ticket` | The ticket.                                                            |
-| `me`     | This computer's member id in the room.                                 |
-| `opener` | The member that opened the room.                                       |
-| `peers`  | The other members this computer is with now, in the order they joined. |
+| Field    | Value                                                                |
+| -------- | -------------------------------------------------------------------- |
+| `id`     | The room's id, the same on every member's device.                    |
+| `app`    | Your app's id.                                                       |
+| `ticket` | The ticket.                                                          |
+| `me`     | This device's member id in the room.                                 |
+| `opener` | The member that opened the room.                                     |
+| `peers`  | The other members this device is with now, in the order they joined. |
 
 Members keep their room-specific ID until leaving or the room ends.
 

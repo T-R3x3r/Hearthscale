@@ -10,7 +10,7 @@ use `ctx.jobs`; agents use the core `generate` tool, whose result shows the
 outputs to the user and gives the model the job's [`data`](#follow-it) as
 text.
 
-A model that is not on the user's computer yet can be installed first: see
+A model that is not on the user's device yet can be installed first: see
 [Ask the user to install a model](/docs/developers/apps/models#install).
 
 ## Submit a job {#submit-one}
@@ -97,10 +97,10 @@ another provider is refused.
 
 A recording can be any length: a whole song to separate, or a whole
 meeting to transcribe and diarize. Before the job starts, Hearthscale
-streams each asset to the Server, on this computer or another one, so the
+streams each asset to the Server, on this device or another one, so the
 job waits while a large file travels. The Server refuses a file the disk
 has no space for, and a job that needs more memory than the Server's
-computer has fails with the reason. How each engine hears a long recording
+device has fails with the reason. How each engine handles a long recording
 is in [Long recordings](/docs/server/api/media#long).
 
 To run a job on the user's own file, take it in the view from an

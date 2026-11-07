@@ -16,7 +16,7 @@ hosts. Tools control them through [surface commands](/docs/developers/reference/
 ]
 ```
 
-`entry` accepts HTTPS, or HTTP on this computer. Declare its host in
+`entry` accepts HTTPS, or HTTP on this device. Declare its host in
 `environment.network`. Pages restore their last URL, otherwise `entry`.
 Web surfaces support only `rail` and `tab` placements. Ordinary tabs use
 the page title and icon; rail tabs keep the app's identity.

@@ -1,27 +1,27 @@
 ---
 title: Capture and act on the desktop
-description: Record the microphone, the computer's sound, the screen, a window or the camera, read what other programs show, type into them, show notes and views over them, and read game controllers and the state of the computer, with the user's sensors and actions.
+description: Record the microphone, the device's sound, the screen, a window or the camera, read what other programs show, type into them, show notes and views over them, and read game controllers and the state of the device, with the user's sensors and actions.
 ---
 
 An app's backend never opens a device itself. It asks the platform, and the
-Hearthscale window on the user's computer captures or acts for it. Each
+Hearthscale window on the user's device captures or acts for it. Each
 sensor and action is one `uses` entry, which the enable card shows as one
 line:
 
-| `uses`                  | Gives the backend                             | Enable card                                                                                                    |
-| ----------------------- | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `capture.microphone`    | `ctx.capture.start('microphone')`             | Uses your microphone                                                                                           |
-| `capture.system-sound`  | `ctx.capture.start('system-sound')`           | Listens to the sound your computer plays                                                                       |
-| `capture.program-sound` | `ctx.capture.start('program-sound', options)` | Listens to the sound your other programs play                                                                  |
-| `capture.screen`        | `ctx.capture.start('screen', options)`        | Sees your screen                                                                                               |
-| `capture.window`        | `ctx.capture.start('window', options)`        | Sees the windows of your other programs                                                                        |
-| `capture.camera`        | `ctx.capture.start('camera', options)`        | Uses your camera                                                                                               |
-| `desktop.context`       | `ctx.desktop.context`, `watch`, `unwatch`     | Reads which program you are using, the text you select and your clipboard                                      |
-| `desktop.around`        | `ctx.desktop.around`                          | Reads the text around the cursor in your programs                                                              |
-| `desktop.actions`       | `ctx.desktop.type`, `paste`, `keys`           | Types into your programs                                                                                       |
-| `desktop.overlay`       | `ctx.overlay.show`, `hide`, `view`, `close`   | Shows notes and panels over your other programs                                                                |
-| `input.controller`      | `ctx.controllers.list`, `on`, `rumble`        | Reads your game controllers, even while you use other programs, and makes them rumble                          |
-| `system.state`          | `ctx.system.state`, `on`                      | Reads when you are away, and your computer’s lock, power, network, displays, light or dark mode and media keys |
+| `uses`                  | Gives the backend                             | Enable card                                                                                                  |
+| ----------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `capture.microphone`    | `ctx.capture.start('microphone')`             | Uses your microphone                                                                                         |
+| `capture.system-sound`  | `ctx.capture.start('system-sound')`           | Listens to the sound your device plays                                                                       |
+| `capture.program-sound` | `ctx.capture.start('program-sound', options)` | Listens to the sound your other programs play                                                                |
+| `capture.screen`        | `ctx.capture.start('screen', options)`        | Sees your screen                                                                                             |
+| `capture.window`        | `ctx.capture.start('window', options)`        | Sees the windows of your other programs                                                                      |
+| `capture.camera`        | `ctx.capture.start('camera', options)`        | Uses your camera                                                                                             |
+| `desktop.context`       | `ctx.desktop.context`, `watch`, `unwatch`     | Reads which program you are using, the text you select and your clipboard                                    |
+| `desktop.around`        | `ctx.desktop.around`                          | Reads the text around the cursor in your programs                                                            |
+| `desktop.actions`       | `ctx.desktop.type`, `paste`, `keys`           | Types into your programs                                                                                     |
+| `desktop.overlay`       | `ctx.overlay.show`, `hide`, `view`, `close`   | Shows notes and panels over your other programs                                                              |
+| `input.controller`      | `ctx.controllers.list`, `on`, `rumble`        | Reads your game controllers, even while you use other programs, and makes them rumble                        |
+| `system.state`          | `ctx.system.state`, `on`                      | Reads when you are away, and your device’s lock, power, network, displays, light or dark mode and media keys |
 
 While an app captures or acts, a red dot on the tray icon shows it, as does
 one on the taskbar button on Windows and a badge on the Dock icon on macOS.
@@ -71,7 +71,7 @@ from the system's default input or the `device` you name, with no
 noise suppression or gain control, and no echo cancellation unless you ask
 for it. Each part carries its `seq`, its time `at`, its loudness `level` in
 dBFS and `voice`, which is true when a stretch of 20 ms in it is louder than
--45 dBFS. For shorter parts of a microphone or the sound your computer plays, set
+-45 dBFS. For shorter parts of a microphone or the sound your device plays, set
 `part` in milliseconds, from 50 to 500: `ctx.capture.start('microphone', { part: 100 })`.
 `ctx.capture.stop` answers after the last part, so the last word before a stop is
 kept. A capture
@@ -89,7 +89,7 @@ stream](/docs/developers/apps/models#listen) for each.
 
 `start` answers `{ capture, startedAt }`. `startedAt` is when the first
 sample or picture was taken, in milliseconds since the Unix epoch on the
-computer that captures, and every capture on that computer shares the
+device that captures, and every capture on that device shares the
 clock. Each part's `at` is its time from the capture's start, in
 milliseconds: for sound, `seq` times the length of a part. A part's moment is
 `startedAt + at`, so the parts of two captures line up:
@@ -122,7 +122,7 @@ keep both with `keep: true`, and add their samples into one 16 kHz mono
 WAV, the later one shifted by the difference of the two `startedAt`.
 
 `echo: true` on the microphone turns on Chromium's echo cancellation for
-all sound the computer plays (`echoCancellation: "all"`), so that the other
+all sound the device plays (`echoCancellation: "all"`), so that the other
 side of a call from the speakers stays out of the microphone. Noise
 suppression and gain control stay off. How much echo it takes out depends
 on the system and its sound devices.
@@ -132,7 +132,7 @@ call. It is the loopback of the default output, its one device `default`. macOS
 refuses it with the reason.
 
 `program-sound` captures the sound of one program and the programs it
-starts, such as a call program, and nothing else the computer plays. Its
+starts, such as a call program, and nothing else the device plays. Its
 devices are the programs that play sound or played it since they started,
 by their process, and a start names one of them: any other process is
 refused. Windows hears a program only with the programs it started, so a
@@ -197,7 +197,7 @@ await ctx.desktop.watch();
 ctx.desktop.on('change', (context) => update(context));
 ```
 
-A field is missing where the computer cannot read it. The program in front is
+A field is missing where the device cannot read it. The program in front is
 read on Windows and on Linux with X11, and the selected text on Linux with X11.
 Elsewhere, the user's **Settings → Sensors** shows what other programs show as
 partly available, with the reason. The selection and the clipboard are cut to
@@ -338,7 +338,7 @@ Windows, which serves up to four Xbox and Xbox-compatible controllers; macOS
 and Linux refuse with the reason. A view that is on screen can also use the
 browser's Gamepad API.
 
-## Read the state of the computer {#system}
+## Read the state of the device {#system}
 
 ```javascript
 const now = await ctx.system.state();
@@ -349,7 +349,7 @@ ctx.system.on('change', (state) => (state.locked ? pause() : resume()));
 
 `idleSeconds` is how long the user has given no input. `locked` and `power`
 (`ac` or `battery`) are missing where the system does not tell Hearthscale,
-as on Linux, and `battery`, from 0 to 1, where the computer has no battery.
+as on Linux, and `battery`, from 0 to 1, where the device has no battery.
 Each display gives its size in points and `scale`, the pixels one point
 takes. `theme` is the scheme Hearthscale shows, `dark` or `light`, which
 follows the system's unless the user chose one.
@@ -364,7 +364,7 @@ ctx.system.on('mediaKey', ({ key }) => {
 `play-pause`, `next`, `previous` and `stop`, once each time a key goes
 down. A key still reaches the program it is meant for: Hearthscale's
 keyboard hook observes these four keys, passes every key on unchanged, and
-runs only while an app watches the state of the computer. The volume keys
+runs only while an app watches the state of the device. The volume keys
 are not heard. Media keys are heard on Windows; macOS and Linux leave them
 out, and **Settings → Sensors** says why.
 
@@ -385,5 +385,5 @@ A request rejects with `capability.denied:` and the reason, such as:
 - a program whose programs include one of Hearthscale's, for
   `program-sound`;
 - the user stopped all sensors and actions;
-- no Hearthscale window is open on a computer;
-- the computer cannot serve it, with the computer's own reason.
+- no Hearthscale window is open on a device;
+- the device cannot serve it, with the device's own reason.
