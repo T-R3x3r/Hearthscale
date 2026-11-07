@@ -378,9 +378,10 @@ description, reads as Apple would write it: neutral, professional, concise.
 - A model is never the one who acts, and neither is Hearthscale: no "it fits",
   "this model runs", "picks the best model for your hardware". Write "This model
   is recommended for your language."
-- Say "device" for anything Hearthscale runs on, not "computer": "Link your
-  devices", "On this device". A part of a device goes by its own name: "graphics
-  card", "microphone".
+- Say "device" for anything Hearthscale runs on, in all text that applies to more
+  than one system: "Link your devices", "On this device". Text only about Windows
+  or Linux may say "computer", and text only about macOS says "Mac". A part of a
+  device goes by its own name: "graphics card", "microphone".
 - A LoRA adapter is "compatible with" a model. It does not "fit" one.
 - Whole, plain sentences in proper English. They may be short, never clipped.
 - No personified lines, filler, hype or AI slop. Read an untouched page first
