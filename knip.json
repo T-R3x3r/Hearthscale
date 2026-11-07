@@ -6,7 +6,7 @@
       "project": ["tools/**/*.mjs", "web/brand/*.mjs"]
     },
     "apps/desktop": {
-      "entry": ["src/renderer/src/{main,overlay}.tsx", "scripts/*.mjs"],
+      "entry": ["src/renderer/src/{main,overlay,server}.tsx", "scripts/*.mjs"],
       "project": ["src/**/*.{ts,tsx}", "scripts/*.mjs"],
       "ignoreDependencies": [
         // Resolved to its file through a `createRequire` the analysis
