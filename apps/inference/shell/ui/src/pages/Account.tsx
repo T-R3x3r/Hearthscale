@@ -105,15 +105,15 @@ export function AccountPage({ account, onChanged }: { account: Account; onChange
           title={`${remote ?? 'This device'} is not linked`}
           sub={
             remote === null
-              ? 'Link it to your Hearthscale account and your other computers use its models with no approval.'
-              : 'Only its own computer can link it to your Hearthscale account.'
+              ? 'Link this Server to your Hearthscale account, and your other devices can use the models with no approval.'
+              : 'Only the Server’s own device can link it to your Hearthscale account.'
           }
           value={
             remote === null && (
               <SettingsButton
                 label="Sign in and link"
                 strong
-                tip="Signing in here also signs in Hearthscale on this computer."
+                tip="Signing in here also signs in Hearthscale on this device."
                 onClick={() => void post('/local/link').then(onChanged)}
               />
             )
@@ -147,7 +147,7 @@ export function AccountPage({ account, onChanged }: { account: Account; onChange
                 <SettingsButton
                   label="Unlink"
                   danger
-                  tip="Unlinking here also signs out Hearthscale on this computer."
+                  tip="Unlinking here also signs out Hearthscale on this device."
                   onClick={() => {
                     setUnlinkFailure(null);
                     void post('/local/unlink')
@@ -164,7 +164,7 @@ export function AccountPage({ account, onChanged }: { account: Account; onChange
           {computers(devices ?? []).map((computer) => (
             <Fragment key={computer.key}>
               <SettingsSection>
-                {computer.here ? (remote ?? 'This computer') : computer.name}
+                {computer.here ? (remote ?? 'This device') : computer.name}
               </SettingsSection>
               <SettingsCard>
                 <InfoRow

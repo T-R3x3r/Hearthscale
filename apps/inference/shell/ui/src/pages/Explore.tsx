@@ -225,7 +225,7 @@ function HubRow({
   const measured = useFloatingTips()(
     'measured',
     Object.keys(f.speech?.errors ?? {}).length > 0
-      ? 'Errors on a public test set, and speed on a reference computer, as the publisher measured them.'
+      ? 'Errors on a public test set, and speed on reference hardware, as the publisher measured them.'
       : undefined,
   );
   return (

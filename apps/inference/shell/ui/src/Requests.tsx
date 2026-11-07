@@ -90,8 +90,8 @@ export function RequestCards({
     <Modal
       title={
         linked
-          ? "A computer that is not on your account asks to use this Server's models"
-          : "A computer asks to use this Server's models"
+          ? "A device that is not on your account asks to use this Server's models"
+          : "A device asks to use this Server's models"
       }
       onClose={onClose}
     >
@@ -125,7 +125,7 @@ export function RequestList({
               <RequestRow
                 key={knock.endpointId}
                 knock={knock}
-                {...(linked && { tip: 'This computer is not on your account.' })}
+                {...(linked && { tip: 'This device is not on your account.' })}
                 pending={pending}
                 answer={answer}
               />

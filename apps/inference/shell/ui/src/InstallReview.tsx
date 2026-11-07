@@ -47,8 +47,8 @@ export function InstallReview({
       <div className="hs-scroll hs-model-settings-body">
         <p className="hs-model-settings-note">
           {plan.install
-            ? 'This model needs a runtime build this computer does not have. Server installs the build below, then downloads the model.'
-            : 'This model needs a runtime build this computer has but does not run.'}
+            ? 'This model needs a runtime build this device does not have. The build below is installed first, then the model is downloaded.'
+            : 'This model needs a runtime build that is on this device but not in use.'}
           {plan.select
             ? ` The build becomes the active ${plan.runtime.engine} build, which every ${plan.runtime.engine} model then runs on.`
             : ''}{' '}
@@ -75,7 +75,7 @@ export function InstallReview({
             title="Download"
             sub={
               plan.cost.reusedBytes > 0
-                ? `${sizeWords(plan.cost.reusedBytes)} already on this computer is kept.`
+                ? `${sizeWords(plan.cost.reusedBytes)} already on this device is kept.`
                 : `${sizeWords(plan.cost.storeBytes)} kept on disk once installed.`
             }
             value={
@@ -89,7 +89,7 @@ export function InstallReview({
             sub={
               plan.verified
                 ? 'The installed runtime passed its hardware survey.'
-                : `Published for ${hostLabel(plan.runtime)}; checked on this computer after install.`
+                : `Published for ${hostLabel(plan.runtime)}, and checked on this device after install.`
             }
             value={
               <ModelFit

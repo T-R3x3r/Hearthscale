@@ -527,7 +527,7 @@ export function ModelPreview({
           <div className="hs-settings-textarea">
             <SettingsFileInput
               label="Image to understand"
-              hint="Optional PNG, JPEG or WebP image from this computer."
+              hint="Optional PNG, JPEG or WebP image from this device."
               accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
               disabled={pending}
               onChange={setImageFile}
@@ -537,7 +537,7 @@ export function ModelPreview({
         {reranks && (
           <SettingsTextArea
             label="Documents"
-            hint="One document per line. The model ranks them by relevance to your query."
+            hint="One document per line. Documents are ranked by relevance to your query."
             value={documents}
             disabled={pending}
             onChange={(event) => setDocuments(event.target.value)}

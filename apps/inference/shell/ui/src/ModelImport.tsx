@@ -101,7 +101,7 @@ export function ModelImport({
         <SettingsCard>
           <InfoRow
             title="Model file"
-            sub={path ? filename(path) : 'Choose a GGUF model from this computer.'}
+            sub={path ? filename(path) : 'Choose a GGUF model from this device.'}
             value={
               <SettingsButton
                 disabled={busy}

@@ -492,7 +492,7 @@ export function App() {
                 {...(server.automatic &&
                   !canStart && {
                     title:
-                      'Hearthscale starts the Server again at once while Start Server automatically is on in its Settings, General.',
+                      'The Server starts again at once while Start Server automatically is on in Hearthscale Settings, under General.',
                   })}
               >
                 {canStart

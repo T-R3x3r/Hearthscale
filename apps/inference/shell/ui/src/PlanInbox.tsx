@@ -43,7 +43,7 @@ export function PlanInbox({ plans, onChanged }: { plans: InstallPlan[]; onChange
   };
   return (
     <>
-      <SettingsSection first>Requests from other computers</SettingsSection>
+      <SettingsSection first>Requests from other devices</SettingsSection>
       <SettingsCard>
         {waiting.map((plan) => (
           <ListRow

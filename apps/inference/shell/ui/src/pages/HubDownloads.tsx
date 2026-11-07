@@ -452,7 +452,7 @@ export function HubDownloads({
           title="No supported download in this repository"
           sub={
             sources.length > 1
-              ? 'Choose another source above. Server checks its files and required components before offering a download.'
+              ? 'Choose another source above. The files and required components of a source are checked before a download is offered.'
               : quantizations.busy
                 ? 'Checking for separately published quantizations…'
                 : 'No recognized layout or declared quantization is available through the current runtime adapters.'
@@ -461,7 +461,7 @@ export function HubDownloads({
         />
       )}
       {selected?.role === 'adapter' && (
-        <InfoRow title="Fits" value={fitsWords(selected.fits, models)} />
+        <InfoRow title="Compatible with" value={fitsWords(selected.fits, models)} />
       )}
       {selected && (
         <div className="hs-model-download">

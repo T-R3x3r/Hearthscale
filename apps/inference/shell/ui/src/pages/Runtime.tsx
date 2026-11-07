@@ -81,7 +81,7 @@ export function RuntimePage({
       <SettingsSection first>Runtimes</SettingsSection>
       <p className="hs-model-settings-note">
         Each runtime runs the tasks and model formats listed on its card. Choose an acceleration
-        method and a build for this computer.
+        method and a build for this device.
       </p>
       {engines.kindsOff && engines.kindsOff.length > 0 && (
         <p className="hs-model-settings-note">{kindsOffWords(engines.kindsOff)}</p>
@@ -215,7 +215,7 @@ export function RuntimePage({
                       disabled: engine.status.state === 'incompatiblePlatform' && !engine.installed,
                       sub: [
                         engine.status.state === 'incompatiblePlatform'
-                          ? (engine.status.reason ?? 'Not compatible with this computer')
+                          ? (engine.status.reason ?? 'Not compatible with this device')
                           : key(engine) === engines.selected[kind] && engine.installed
                             ? 'Active'
                             : engine.installed
@@ -256,7 +256,7 @@ export function RuntimePage({
                       (current.installed && current.status.state !== 'compatible')) && (
                       <span className="hs-model-error">
                         {current.status.reason ??
-                          'This runtime is not compatible with this computer.'}
+                          'This runtime is not compatible with this device.'}
                       </span>
                     )}
                   {installing ? (
@@ -431,7 +431,7 @@ export function RuntimePage({
           />
           <InfoRow
             title="Minimum automatic context"
-            help="The minimum context per request when the runtime fits a model into memory."
+            help="The minimum context per request when memory is fitted automatically."
             value={
               <SettingsInput
                 aria-label="Minimum automatic context"
@@ -452,7 +452,7 @@ export function RuntimePage({
           />
           <ToggleRow
             title="Use all memory"
-            help="Keeps no memory free and refuses no model for what other programs hold. The computer may get slow, and a model larger than it can hold fails as it loads."
+            help="Keeps no memory free and refuses no model for what other programs hold. The device may get slow, and a model larger than it can hold fails as it loads."
             on={allMemory}
             onFlip={() => setDefaults((current) => ({ ...current, allMemory: !allMemory }))}
           />
@@ -558,7 +558,7 @@ export function RuntimePage({
           />
         }
       >
-        This computer
+        This device
       </SettingsSection>
       <SettingsCard>
         <InfoRow title="Memory" value={sizeWords(host.memoryMib * 1024 * 1024)} />

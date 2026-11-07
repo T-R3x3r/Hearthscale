@@ -204,7 +204,7 @@ export function ModelsPage({
                 <span>{model.quantization || formatLabel(model.format)}</span>
                 {model.sizeBytes > 0 && <span>{sizeWords(model.sizeBytes)}</span>}
                 {model.role === 'adapter' && model.state === 'present' && (
-                  <span>Fits {fitsWords(model.fits, models)}</span>
+                  <span>Compatible with {fitsWords(model.fits, models)}</span>
                 )}
                 <ModelCapabilities capabilities={model.capabilities} />
                 {model.memory && <ModelMemory plan={model.memory} />}
@@ -394,7 +394,7 @@ export function ModelsPage({
               ? "This removes the model from your library. The Server never changes or deletes the other app's file."
               : imports.has(remove.id)
                 ? 'This removes the imported copies from your library. Your original files stay unchanged and can be imported again.'
-                : 'This removes the downloaded files from this computer. You can download the model again from Explore.'}
+                : 'This removes the downloaded files from this device. You can download the model again from Explore.'}
           </p>
           {refusal?.id === remove.id && (
             <p className="hs-settings-note hs-model-error" role="alert">

@@ -813,7 +813,7 @@ export function ModelSettingsPage({
                                 <InfoRow
                                   key={id}
                                   title={label}
-                                  help="How strongly the adapter applies: 1 as it learned, 0 not at all, below 0 against it. Empty: the model loads without it."
+                                  help="How strongly the adapter applies: 1 at full strength, 0 not at all, below 0 in reverse. Leave empty to load the model without it."
                                   value={
                                     <SettingsInput
                                       aria-label={`Weight of ${label}`}
@@ -1130,14 +1130,18 @@ export function ModelSettingsPage({
                     {toggle(
                       'image',
                       'vaeOnCpu',
-                      'Decode images on CPU',
-                      'Run the image decoder on the CPU to reduce GPU memory use.',
+                      video ? 'Decode video on CPU' : 'Decode images on CPU',
+                      video
+                        ? 'Run the video decoder on the CPU to reduce GPU memory use.'
+                        : 'Run the image decoder on the CPU to reduce GPU memory use.',
                     )}
                     {toggle(
                       'image',
                       'vaeTiling',
-                      'Tile image decoding',
-                      'Decode the image in smaller tiles to reduce peak memory use.',
+                      video ? 'Tile video decoding' : 'Tile image decoding',
+                      video
+                        ? 'Decode each frame in smaller tiles to reduce peak memory use.'
+                        : 'Decode the image in smaller tiles to reduce peak memory use.',
                     )}
                   </SettingsCard>
                 </>
@@ -1153,7 +1157,9 @@ export function ModelSettingsPage({
                         'image',
                         'negativePrompt',
                         'Negative prompt',
-                        'Describe what generated images should avoid.',
+                        video
+                          ? 'Describe what generated videos should avoid.'
+                          : 'Describe what generated images should avoid.',
                       )
                     ) : (
                       <>

@@ -87,7 +87,7 @@ export function LocalApiPage({
           <SettingsCard>
             <InfoRow
               title={`${windowHost().base}/v1`}
-              sub="Chat, images and audio through an OpenAI-compatible API on this computer."
+              sub="Chat, images and audio through an OpenAI-compatible API on this device."
               value={
                 <SettingsButton
                   label={copied === 'endpoint' ? 'Copied' : 'Copy address'}
@@ -107,7 +107,7 @@ export function LocalApiPage({
             />
             <InfoRow
               title="Connected to Hearthscale"
-              sub="Applications connected through Hearthscale can use these models through its own API."
+              sub="Applications connected through Hearthscale can use these models through the Hearthscale API."
               value={null}
             />
           </SettingsCard>
@@ -131,7 +131,7 @@ export function LocalApiPage({
         />
         <InfoRow
           title="Authenticated access"
-          sub="Loopback clients use the access token. Remote devices connect over encrypted iroh connections when they are on this account or hold a standing grant. Computers that can manage this Server reach the management routes too."
+          sub="Loopback clients use the access token. Remote devices connect over encrypted iroh connections when they are on this account or hold a standing grant. Devices that can manage this Server reach the management routes too."
           value={null}
         />
       </SettingsCard>

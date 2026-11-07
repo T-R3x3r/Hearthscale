@@ -105,7 +105,7 @@ export interface EngineSet {
 /** The sentence for kinds of model no runtime has a build for here. */
 export function kindsOffWords(kinds: string[]): string {
   const list = new Intl.ListFormat('en', { type: 'conjunction' }).format(kinds.map(roleLabel));
-  return `${list} ${kinds.length === 1 ? 'is' : 'are'} off on this computer. No runtime has a build for this system yet.`;
+  return `${list} ${kinds.length === 1 ? 'is' : 'are'} off on this device. No runtime has a build for this system yet.`;
 }
 
 /** A family's switch to another build under way: an install from Build or

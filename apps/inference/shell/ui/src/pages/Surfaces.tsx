@@ -19,9 +19,9 @@ import type { Host, Knock, SurfaceRow } from '../types.ts';
 const MANAGES = 'Allows downloading models and changing settings from Hearthscale.';
 
 const LOCKED = {
-  off: "Only the Server's own computer can turn this on.",
-  account: 'Always on for computers on your account.',
-  only: 'Always on for the last computer that can manage the Server.',
+  off: "Only the Server's own device can turn this on.",
+  account: 'Always on for devices on your account.',
+  only: 'Always on for the last device that can manage the Server.',
 };
 
 export function SurfacesPage({
@@ -78,7 +78,7 @@ export function SurfacesPage({
         {surfaces.length === 0 && (
           <InfoRow
             title="Nothing uses this engine yet."
-            sub="A computer on your account or one you allow appears here."
+            sub="A device on your account, or one you allow, appears here."
             value={null}
           />
         )}
@@ -111,7 +111,7 @@ export function SurfacesPage({
                 id={s.id}
                 title={
                   s.kind === 'platform' ? (
-                    `The Hearthscale app on ${windowHost().remote ?? 'this computer'}`
+                    `The Hearthscale app on ${windowHost().remote ?? 'this device'}`
                   ) : (
                     <Mono>{shortKey(s.id)}</Mono>
                   )
@@ -168,13 +168,13 @@ export function SurfacesPage({
         <Modal title="What this device serves" onClose={() => setHelp(false)} width={500}>
           <div className="hs-server-help">
             <p>
-              Your models run on this computer and serve other apps. Prompts and answers never leave
-              your devices.
+              Your models run on this device and are available to other apps. Prompts and answers
+              never leave your devices.
             </p>
             <p>
               The endpoint id is this device's address and key in one. Enter it in a Hearthscale app
               on another device to use these models over an encrypted connection. A new device is
-              approved here, on this computer, and revoked here too.
+              approved here, on this device, and revoked here too.
             </p>
             <p>
               Every device on your Hearthscale account uses these models with no approval. An
