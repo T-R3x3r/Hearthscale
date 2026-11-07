@@ -40,6 +40,7 @@ const FILES: Record<string, RankedRow['variants']> = {
   'conwayresearch/underdog-saluki-27b-1.0': [variant('IQ2-mix', 7.9, 0.93)],
   'qwen/qwen3.5-9b': [variant('Q4_K_M', 5.68, 0.92)],
   'qwen/qwen3.5-4b': [variant('Q4_K_M', 2.74)],
+  'qwen/qwen3.5-2b': [variant('Q4_K_M', 1.28)],
   'leejet/z-image-turbo': [
     variant('Q8_0', 9.4, 0, 'diffusion_model'),
     variant('Q4_K', 6.7, 0, 'diffusion_model'),
@@ -120,6 +121,14 @@ test('a small computer where big and small are one model is offered that one for
   const answer = recommend(rows(), first.ranking, computer(8192, 0), 'v');
   assert.equal(answer.kinds.chat![0]!.id, 'qwen/qwen3.5-4b');
   assert.deepEqual(new Set(answer.firstInstall.map((offer) => offer.id)).size, 1);
+});
+
+test('a computer too small for the small model is offered the next one down', () => {
+  const answer = recommend(rows(), first.ranking, computer(4096, 0), 'v');
+  assert.deepEqual(
+    answer.firstInstall.map((offer) => offer.id),
+    ['qwen/qwen3.5-2b', 'qwen/qwen3.5-2b'],
+  );
 });
 
 test('a computer with too little memory for any model is offered none', () => {

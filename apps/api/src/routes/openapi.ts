@@ -5,9 +5,10 @@ import { ORIGIN } from './site.js';
 /**
  * The public api as an OpenAPI document at `/openapi.json`: the three
  * catalogue reads, which need no account and which every origin may
- * call. Nothing else the api serves is public. `/.well-known/api-catalog`
- * names the document and the page that explains the api, as RFC 9727 has
- * it.
+ * call. Beside them, only a Server's question about models needs no account
+ * (`routes/models.ts`), and it is no part of this document.
+ * `/.well-known/api-catalog` names the document and the page that explains
+ * the api, as RFC 9727 has it.
  */
 
 /** One catalogue entry, by the schemas `npm run contract` writes from the
