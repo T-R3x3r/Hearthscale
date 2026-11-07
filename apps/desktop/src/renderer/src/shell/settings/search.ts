@@ -217,7 +217,7 @@ const FIXED: SettingsHit[] = [
     page: 'providers',
     title: 'Defaults',
     sub: 'The model each kind of work runs on',
-    keywords: 'role chat utility image speech transcription music embedding rerank default model',
+    keywords: 'role chat utility image video speech transcription music embedding rerank default model',
   },
   {
     id: 'sandbox',

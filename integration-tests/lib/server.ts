@@ -31,7 +31,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { createServer } from 'node:net';
-import { join } from 'node:path';
+import { extname, join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { assertBuilt, endTree, removeTree, repo } from './repo.ts';
 import { CLOSED_URL, keyring } from './daemon.ts';
@@ -451,6 +451,24 @@ async function quiet(data: string): Promise<void> {
   await writeJson(join(data, 'telemetry', 'client-switch.json'), { on: false });
 }
 
+/** Links the files a model's record keeps among the shared weights of
+ *  `CURRENT`, named by their checksums, into a root's own. */
+async function linkShared(folder: string, data: string): Promise<void> {
+  const { files } = await readJson<{
+    files: { shared?: boolean; sha256?: string; path: string }[];
+  }>(join(folder, 'model.json'));
+  const shared = join(data, 'models', '.shared');
+  for (const file of files.filter((f) => f.shared)) {
+    const name = `${file.sha256!.toLowerCase()}${extname(file.path).toLowerCase()}`;
+    const source = join(dataOf(CURRENT), 'models', '.shared', name);
+    const target = join(shared, name);
+    if (existsSync(source) && !existsSync(target)) {
+      await mkdir(shared, { recursive: true });
+      await link(source, target);
+    }
+  }
+}
+
 /** Seeds a root: the runtimes a cache root records, the models of
  *  `CURRENT` named, fresh update stamps and identities. */
 export async function seedRoot(
@@ -468,7 +486,9 @@ export async function seedRoot(
   await writeStamps(engines, from.sources);
   for (const id of from.models) {
     const path = id.split('/');
-    await linkTree(join(dataOf(CURRENT), 'models', ...path), join(data, 'models', ...path));
+    const folder = join(dataOf(CURRENT), 'models', ...path);
+    await linkTree(folder, join(data, 'models', ...path));
+    await linkShared(folder, data);
   }
   await writeIdentities(data, from.models);
 }

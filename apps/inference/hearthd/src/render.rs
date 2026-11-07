@@ -5,7 +5,7 @@
 //! class in queue order. Before a job starts, the memory broker gives it a
 //! budget beside the loaded models, unloading idle ones or waiting for busy
 //! ones; one-at-a-time mode instead closes admission, waits for active text
-//! requests and unloads every text model before an image or music job.
+//! requests and unloads every text model before an image, video or music job.
 //! Every job exposes progress and cancellation, the latest preview its
 //! engine drew while it runs, and hands each of its outputs over once,
 //! from a file it keeps on disk until then. The uploads a job reads go as
@@ -279,7 +279,7 @@ pub struct Job {
     pub kind: Kind,
     lane: Lane,
     pub model: String,
-    /// The prompt of an image or music job, the text of a speech job, and
+    /// The prompt of an image, video or music job, the text of a speech job, and
     /// the length of a transcription job's audio.
     pub prompt: String,
     /// The request's size in the units its memory grows with, and the

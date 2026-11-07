@@ -365,7 +365,7 @@ never what is free at the moment, so it reads the same at every start.
 Where nothing recommends a model, the platform's pick passes over a
 cramped row, and names its words when every row is cramped.
 
-Media jobs run on three lanes (`render.rs`): images and music on the first
+Media jobs run on three lanes (`render.rs`): images, video and music on the first
 graphics device, speech and transcription on the CPU, and the transcriptions of
 a resident engine on their own, so a person's dictation never waits behind
 another app's speaker diarization. A job follows a plan
@@ -689,9 +689,9 @@ read the same with the person's token), and
 `publisher_pictures.rs` reads with no token and keeps under
 `publisher-pictures/`, a found one checked again after seven days and a
 publisher without one after a day; chat, `/v1/embeddings`,
-`/v1/rerank`, and one queue of media jobs (`render.rs`) for images, music,
+`/v1/rerank`, and one queue of media jobs (`render.rs`) for images, video, music,
 speech and transcription, which `/control/renders` submits and follows and the
-OpenAI routes under `/v1/images` and `/v1/audio` also feed. A job kind is
+OpenAI routes under `/v1/images`, `/v1/videos` and `/v1/audio` also feed. A job kind is
 an adapter of `adapters.rs`: the JSON Schema of its input on each model,
 which `/control/models` lists in the model's `jobs` and a submit is
 checked against, and the job it queues; on each lane

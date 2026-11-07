@@ -99,6 +99,7 @@ interface Generated {
 /** What a `generate` call of a kind with words of its own makes. */
 const GENERATED: Partial<Record<ModelKind, Generated>> = {
   image: { what: 'an image', many: 'images', role: 'image' },
+  video: { what: 'a video', many: 'videos', role: 'camera' },
   music: { what: 'music', many: 'pieces of music', role: 'music' },
   speech: { what: 'speech', many: 'speech files', role: 'speech' },
   transcription: { what: 'a transcription', many: 'transcriptions', role: 'transcript' },
