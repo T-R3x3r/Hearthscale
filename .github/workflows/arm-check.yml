@@ -76,7 +76,8 @@ jobs:
           $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
           $bmp.Save("$env:RUNNER_TEMP/shots/desktop.png")
           Get-NetTCPConnection -State Listen | Where-Object { $_.LocalPort -in 9334, 7284 } | Format-Table LocalAddress, LocalPort, OwningProcess -AutoSize | Out-String
-          Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Select-Object -First 2 | ForEach-Object { $_.CommandLine.Substring(0, [Math]::Min(400, $_.CommandLine.Length)) }
+          Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'webview-exe-name=Hearthscale|remote-debugging|hearthscale' } | Select-Object -First 2 | ForEach-Object { $_.CommandLine.Substring(0, [Math]::Min(500, $_.CommandLine.Length)) }
+          "webview processes naming the installer: $((Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'Hearthscale' }).Count)"
           try { (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:9334/json/list -TimeoutSec 10).Content } catch { "port 9334: $_" }
           node source/.github/arm-drive.mjs installer "$env:RUNNER_TEMP/shots"
           "installer driver exit: $LASTEXITCODE"
@@ -100,6 +101,8 @@ jobs:
             }
             "waited $($i * 2) s for the files"
             Start-Sleep -Seconds 5
+            Get-ChildItem $root -ErrorAction SilentlyContinue | Format-Table Name -AutoSize | Out-String
+            "files installed: $((Get-ChildItem $root -Recurse -File -ErrorAction SilentlyContinue).Count)"
           }
           "root=$root" >> $env:GITHUB_ENV
 
