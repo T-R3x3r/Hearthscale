@@ -76,7 +76,7 @@ jobs:
           $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
           $bmp.Save("$env:RUNNER_TEMP/shots/desktop.png")
           Get-NetTCPConnection -State Listen | Where-Object { $_.LocalPort -in 9334, 7284 } | Format-Table LocalAddress, LocalPort, OwningProcess -AutoSize | Out-String
-          Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'webview-exe-name=Hearthscale|remote-debugging|hearthscale' } | Select-Object -First 2 | ForEach-Object { $_.CommandLine.Substring(0, [Math]::Min(500, $_.CommandLine.Length)) }
+          Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'webview-exe-name=Hearthscale|remote-debugging|hearthscale' } | Select-Object -First 2 | ForEach-Object { $_.CommandLine.Substring(0, [Math]::Min(1800, $_.CommandLine.Length)) }
           "webview processes naming the installer: $((Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" | Where-Object { $_.CommandLine -match 'Hearthscale' }).Count)"
           try { (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:9334/json/list -TimeoutSec 10).Content } catch { "port 9334: $_" }
           node source/.github/arm-drive.mjs installer "$env:RUNNER_TEMP/shots"
@@ -139,10 +139,25 @@ jobs:
         continue-on-error: true
         run: |
           $hearthd = "$env:root\resources\inference\hearthd.exe"
-          Start-Sleep -Seconds 60
+          Start-Sleep -Seconds 45
+          Get-NetTCPConnection -LocalPort 7283 -ErrorAction SilentlyContinue | Format-Table LocalAddress, LocalPort, State, OwningProcess -AutoSize | Out-String
+          Get-Process | Where-Object { $_.Path -like "$env:root*" } | Group-Object Name | Format-Table Name, Count -AutoSize | Out-String
+          Get-Content "$env:RUNNER_TEMP/client.log" | Select-String 'server app' | Select-Object -Last 8
+          & $hearthd logs -n 40
+          Get-ChildItem "$env:LOCALAPPDATA\Hearthscale" -ErrorAction SilentlyContinue | Format-Table Name -AutoSize | Out-String
+          Get-ChildItem "$env:LOCALAPPDATA\Hearthscale\inference" -ErrorAction SilentlyContinue | Format-Table Name -AutoSize | Out-String
+          foreach ($f in (Get-ChildItem "$env:LOCALAPPDATA\Hearthscale\inference" -Recurse -Filter '*.log' -ErrorAction SilentlyContinue | Select-Object -First 3)) { "== $($f.FullName)"; Get-Content $f.FullName -Tail 30 }
+          "== the client ends, and hearthd runs by itself"
+          Get-Process | Where-Object { $_.Path -like "$env:root*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 3
+          $server = Start-Process -FilePath $hearthd -ArgumentList 'run' -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP/hearthd.log" -RedirectStandardError "$env:RUNNER_TEMP/hearthd.err"
+          Start-Sleep -Seconds 75
+          "hearthd alive: $(-not $server.HasExited), exit: $($server.ExitCode)"
+          Get-Content "$env:RUNNER_TEMP/hearthd.log" -Tail 40
+          Get-Content "$env:RUNNER_TEMP/hearthd.err" -Tail 40
           & $hearthd status
           & $hearthd runtime list
-          (& $hearthd runtime list --json | ConvertFrom-Json).kindsOff -join ', '
+          "kinds off: $((& $hearthd runtime list --json | ConvertFrom-Json).kindsOff -join ', ')"
 
       - name: A model answers on this machine
         continue-on-error: true
