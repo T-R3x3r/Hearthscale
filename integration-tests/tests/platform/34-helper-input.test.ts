@@ -114,38 +114,73 @@ test('the text around the cursor of the focused field is read', onWindows, async
   });
 });
 
-test('a password field says so and gives no text, and a field that gives no text answers nothing', onWindows, async () => {
-  assert.deepEqual(await aroundIn({ text: 'hunter2', start: 0, length: 0, password: true }), {
-    before: '',
-    selected: '',
-    after: '',
-    password: true,
-  });
-  await box.front();
-  await box.clear();
-  await typing('A box of another kind', box.window);
-  await box.holds('A box of another kind');
-  assert.equal((await helper.ask({ request: 'around' })).around, null);
-});
+test(
+  'a password field says so and gives no text, and a field that gives no text answers nothing',
+  onWindows,
+  async () => {
+    assert.deepEqual(await aroundIn({ text: 'hunter2', start: 0, length: 0, password: true }), {
+      before: '',
+      selected: '',
+      after: '',
+      password: true,
+    });
+    await box.front();
+    await box.clear();
+    await typing('A box of another kind', box.window);
+    await box.holds('A box of another kind');
+    assert.equal((await helper.ask({ request: 'around' })).around, null);
+  },
+);
 
-test('modifiers of one side held together fire, and another key cancels them', onWindows, async () => {
-  await box.front();
-  await watching({ 'a/chord': 'LeftControl+LeftAlt' });
-  let from = helper.fired.length;
-  await hold([LEFT_CONTROL], 200);
-  await hold([ALT], 200);
-  assert.deepEqual(phases('a/chord', from), [], 'one of the keys alone does not fire');
-  from = helper.fired.length;
-  await hold([LEFT_CONTROL, ALT], 200);
-  assert.deepEqual(phases('a/chord', from), ['pressed', 'released']);
-  from = helper.fired.length;
-  await hold([ALT, LEFT_CONTROL], 200);
-  assert.deepEqual(phases('a/chord', from), ['pressed', 'released'], 'in either order');
-  from = helper.fired.length;
-  await hold([LEFT_CONTROL, ALT, F20], 200);
-  assert.deepEqual(phases('a/chord', from), ['pressed', 'cancelled']);
-  await watching({});
-});
+test(
+  'a combination fires whichever of its keys lands last, and a key held longer is typing',
+  onWindows,
+  async () => {
+    await box.front();
+    await watching({ 'a/combo': 'Control+Alt+F20' });
+    for (const order of [
+      [LEFT_CONTROL, ALT, F20],
+      [ALT, LEFT_CONTROL, F20],
+      [F20, LEFT_CONTROL, ALT],
+      [LEFT_CONTROL, F20, ALT],
+    ]) {
+      const from = helper.fired.length;
+      await hold(order, 200);
+      assert.deepEqual(phases('a/combo', from), ['pressed', 'released'], `in the order ${order}`);
+    }
+    const from = helper.fired.length;
+    await box.key(F20, false);
+    await sleep(400);
+    await hold([LEFT_CONTROL, ALT], 100);
+    await box.key(F20, true);
+    await sleep(150);
+    assert.deepEqual(phases('a/combo', from), [], 'a main key held from before starts nothing');
+    await watching({});
+  },
+);
+
+test(
+  'modifiers of one side held together fire, and another key cancels them',
+  onWindows,
+  async () => {
+    await box.front();
+    await watching({ 'a/chord': 'LeftControl+LeftAlt' });
+    let from = helper.fired.length;
+    await hold([LEFT_CONTROL], 200);
+    await hold([ALT], 200);
+    assert.deepEqual(phases('a/chord', from), [], 'one of the keys alone does not fire');
+    from = helper.fired.length;
+    await hold([LEFT_CONTROL, ALT], 200);
+    assert.deepEqual(phases('a/chord', from), ['pressed', 'released']);
+    from = helper.fired.length;
+    await hold([ALT, LEFT_CONTROL], 200);
+    assert.deepEqual(phases('a/chord', from), ['pressed', 'released'], 'in either order');
+    from = helper.fired.length;
+    await hold([LEFT_CONTROL, ALT, F20], 200);
+    assert.deepEqual(phases('a/chord', from), ['pressed', 'cancelled']);
+    await watching({});
+  },
+);
 
 test('a mouse button fires, and with its modifiers only', onWindows, async () => {
   const press = async (button: 4 | 5) => {
@@ -183,33 +218,37 @@ test('a mouse button fires, and with its modifiers only', onWindows, async () =>
   }
 });
 
-test('the auto-repeat of a held modifier does not cancel a mouse button, and a new key does', onWindows, async () => {
-  await box.front();
-  await watching({ 'a/held': 'Control+Mouse5' });
-  let from = helper.fired.length;
-  await box.key(LEFT_CONTROL, false);
-  await box.mouse(5, false);
-  await sleep(100);
-  await box.key(LEFT_CONTROL, false);
-  await box.key(LEFT_CONTROL, false);
-  await sleep(100);
-  await box.mouse(5, true);
-  await box.key(LEFT_CONTROL, true);
-  await sleep(150);
-  assert.deepEqual(phases('a/held', from), ['pressed', 'released']);
-  from = helper.fired.length;
-  await box.key(LEFT_CONTROL, false);
-  await box.mouse(5, false);
-  await sleep(100);
-  await box.key(F20, false);
-  await box.key(F20, true);
-  await sleep(100);
-  await box.mouse(5, true);
-  await box.key(LEFT_CONTROL, true);
-  await sleep(150);
-  assert.deepEqual(phases('a/held', from), ['pressed', 'cancelled']);
-  await watching({});
-});
+test(
+  'the auto-repeat of a held modifier does not cancel a mouse button, and a new key does',
+  onWindows,
+  async () => {
+    await box.front();
+    await watching({ 'a/held': 'Control+Mouse5' });
+    let from = helper.fired.length;
+    await box.key(LEFT_CONTROL, false);
+    await box.mouse(5, false);
+    await sleep(100);
+    await box.key(LEFT_CONTROL, false);
+    await box.key(LEFT_CONTROL, false);
+    await sleep(100);
+    await box.mouse(5, true);
+    await box.key(LEFT_CONTROL, true);
+    await sleep(150);
+    assert.deepEqual(phases('a/held', from), ['pressed', 'released']);
+    from = helper.fired.length;
+    await box.key(LEFT_CONTROL, false);
+    await box.mouse(5, false);
+    await sleep(100);
+    await box.key(F20, false);
+    await box.key(F20, true);
+    await sleep(100);
+    await box.mouse(5, true);
+    await box.key(LEFT_CONTROL, true);
+    await sleep(150);
+    assert.deepEqual(phases('a/held', from), ['pressed', 'cancelled']);
+    await watching({});
+  },
+);
 
 test('Escape held as a key alone stays from the program, and fires', onWindows, async () => {
   await box.front();
@@ -227,26 +266,34 @@ test('Escape held as a key alone stays from the program, and fires', onWindows, 
 
 // ---- Typing ----------------------------------------------------------------
 
-test('typing reaches the window in front in any script, with line breaks and tabs', onWindows, async () => {
-  await box.front();
-  await box.clear();
-  const text = 'Grüße, ça va? 你好 こんにちは 🔥\nzweite Zeile\tEnde';
-  assert.deepEqual(await typing(text, box.window), { ok: true });
-  await box.holds(text.replace('\n', '\r\n'));
-});
+test(
+  'typing reaches the window in front in any script, with line breaks and tabs',
+  onWindows,
+  async () => {
+    await box.front();
+    await box.clear();
+    const text = 'Grüße, ça va? 你好 こんにちは 🔥\nzweite Zeile\tEnde';
+    assert.deepEqual(await typing(text, box.window), { ok: true });
+    await box.holds(text.replace('\n', '\r\n'));
+  },
+);
 
-test('typing is refused when the named window is not in front, and types nothing', onWindows, async () => {
-  await other.front();
-  await other.clear();
-  await box.clear();
-  assert.deepEqual(await typing('nothing', box.window), {
-    error: 'The window in front changed, so nothing was typed.',
-  });
-  await sleep(200);
-  assert.equal(other.text(), '');
-  assert.equal(box.text(), '');
-  assert.deepEqual(await typing('nothing', 0), { error: 'No window is in front to type into.' });
-});
+test(
+  'typing is refused when the named window is not in front, and types nothing',
+  onWindows,
+  async () => {
+    await other.front();
+    await other.clear();
+    await box.clear();
+    assert.deepEqual(await typing('nothing', box.window), {
+      error: 'The window in front changed, so nothing was typed.',
+    });
+    await sleep(200);
+    assert.equal(other.text(), '');
+    assert.equal(box.text(), '');
+    assert.deepEqual(await typing('nothing', 0), { error: 'No window is in front to type into.' });
+  },
+);
 
 test('typing ends once another window comes to the front', onWindows, async () => {
   await box.front();
@@ -273,24 +320,28 @@ test('a stop ends the typing', onWindows, async () => {
   assert.ok(box.text().length < text.length, 'the typing stopped short');
 });
 
-test('a combination acts on the window in front, in the keyboard’s own letters', onWindows, async () => {
-  await box.front();
-  await box.clear();
-  await typing('to go', box.window);
-  await box.holds('to go');
-  const press = (modifiers: string[], key: string, front: number) =>
-    helper.ask({ request: 'press', modifiers, key, front });
-  assert.deepEqual(await press(['ctrl'], 'a', box.window), { ok: true });
-  assert.deepEqual(await press([], 'backspace', box.window), { ok: true });
-  await box.holds('');
+test(
+  'a combination acts on the window in front, in the keyboard’s own letters',
+  onWindows,
+  async () => {
+    await box.front();
+    await box.clear();
+    await typing('to go', box.window);
+    await box.holds('to go');
+    const press = (modifiers: string[], key: string, front: number) =>
+      helper.ask({ request: 'press', modifiers, key, front });
+    assert.deepEqual(await press(['ctrl'], 'a', box.window), { ok: true });
+    assert.deepEqual(await press([], 'backspace', box.window), { ok: true });
+    await box.holds('');
 
-  await typing('stays', box.window);
-  await box.holds('stays');
-  assert.deepEqual(await press([], 'backspace', other.window), {
-    error: 'The window in front changed, so nothing was typed.',
-  });
-  await box.holds('stays');
-});
+    await typing('stays', box.window);
+    await box.holds('stays');
+    assert.deepEqual(await press([], 'backspace', other.window), {
+      error: 'The window in front changed, so nothing was typed.',
+    });
+    await box.holds('stays');
+  },
+);
 
 // ---- Pasting ---------------------------------------------------------------
 
@@ -312,19 +363,23 @@ test('a paste reaches the window and the clipboard comes back whole', onWindows,
   });
 });
 
-test('a paste waits while a program that listens to the clipboard holds it', onWindows, async () => {
-  await box.front();
-  await box.clear();
-  await box.copy('what the person copied');
-  await other.holdOnChange(200);
-  assert.deepEqual(await pasting('Held a moment', box.window), { ok: true });
-  await box.holds('Held a moment');
-  await until(
-    'the clipboard to come back',
-    async () => (await box.clipboard()).text === 'what the person copied',
-    12_000,
-  );
-});
+test(
+  'a paste waits while a program that listens to the clipboard holds it',
+  onWindows,
+  async () => {
+    await box.front();
+    await box.clear();
+    await box.copy('what the person copied');
+    await other.holdOnChange(200);
+    assert.deepEqual(await pasting('Held a moment', box.window), { ok: true });
+    await box.holds('Held a moment');
+    await until(
+      'the clipboard to come back',
+      async () => (await box.clipboard()).text === 'what the person copied',
+      12_000,
+    );
+  },
+);
 
 test('a copy the person makes while a paste waits stays on the clipboard', onWindows, async () => {
   await box.front();
@@ -337,123 +392,150 @@ test('a copy the person makes while a paste waits stays on the clipboard', onWin
   assert.equal((await box.clipboard()).text, 'the newer copy');
 });
 
-test('a window that never reads the clipboard gets its clipboard back in the end', onWindows, async () => {
-  await box.front();
-  await box.clear();
-  await box.readOnly(true);
-  try {
-    await box.copy('still here');
-    const started = Date.now();
-    assert.deepEqual(await pasting('unread', box.window), { ok: true });
-    assert.ok(Date.now() - started < 2_000, 'the answer does not wait for a read');
-    assert.equal(box.text(), '');
-    await until(
-      'the clipboard to come back',
-      async () => (await box.clipboard()).text === 'still here',
-      12_000,
-    );
-  } finally {
-    await box.readOnly(false);
-  }
-});
+test(
+  'a window that never reads the clipboard gets its clipboard back in the end',
+  onWindows,
+  async () => {
+    await box.front();
+    await box.clear();
+    await box.readOnly(true);
+    try {
+      await box.copy('still here');
+      const started = Date.now();
+      assert.deepEqual(await pasting('unread', box.window), { ok: true });
+      assert.ok(Date.now() - started < 2_000, 'the answer does not wait for a read');
+      assert.equal(box.text(), '');
+      await until(
+        'the clipboard to come back',
+        async () => (await box.clipboard()).text === 'still here',
+        12_000,
+      );
+    } finally {
+      await box.readOnly(false);
+    }
+  },
+);
 
-test('a paste is refused when the named window is not in front, and the clipboard stays', onWindows, async () => {
-  await other.front();
-  await box.copy('untouched');
-  assert.deepEqual(await pasting('nothing', box.window), {
-    error: 'The window in front changed, so nothing was typed.',
-  });
-  assert.equal((await box.clipboard()).text, 'untouched');
-});
-
-test('actions asked behind a paste before its keys go leave the paste whole, in their order', onWindows, async () => {
-  const comesBack = () =>
-    until(
-      'the clipboard to come back',
-      async () => (await box.clipboard()).text === 'what the person copied',
-      12_000,
-    );
-  await box.front();
-  await box.clear();
-  await box.copy('what the person copied');
-  assert.deepEqual(
-    await Promise.all([pasting('Pasted', box.window), typing(' and typed', box.window)]),
-    [{ ok: true }, { ok: true }],
-  );
-  await box.holds('Pasted and typed');
-  await comesBack();
-
-  await box.clear();
-  assert.deepEqual(
-    await Promise.all([
-      pasting('First', box.window),
-      pasting(' second', box.window),
-      pasting(' third', box.window),
-    ]),
-    [{ ok: true }, { ok: true }, { ok: true }],
-  );
-  await box.holds('First second third');
-  await comesBack();
-});
-
-test('a program that takes the clipboard before the keys go keeps it, and nothing is pasted', onWindows, async () => {
-  await box.front();
-  await box.clear();
-  await box.copy('the old copy');
-  await other.copyOnClipboard('the newer copy');
-  assert.deepEqual(await pasting('Pasted', box.window), {
-    error: 'Another program took the clipboard, so nothing was pasted.',
-  });
-  await sleep(600);
-  assert.equal(box.text(), '', 'the keys did not go');
-  assert.equal((await box.clipboard()).text, 'the newer copy');
-});
-
-test('a helper that ends while a paste waits lets go of its keys and gives the clipboard back first', onWindows, async () => {
-  await box.front();
-  await box.clear();
-  await box.readOnly(true);
-  const ending = await startHelper();
-  try {
-    await ending.ask({
-      request: 'watch',
-      watches: [{ kind: 'hotkey', watch: 'a/ending', keys: 'Control+Shift+F19' }],
+test(
+  'a paste is refused when the named window is not in front, and the clipboard stays',
+  onWindows,
+  async () => {
+    await other.front();
+    await box.copy('untouched');
+    assert.deepEqual(await pasting('nothing', box.window), {
+      error: 'The window in front changed, so nothing was typed.',
     });
-    await box.copy('still here');
+    assert.equal((await box.clipboard()).text, 'untouched');
+  },
+);
+
+test(
+  'actions asked behind a paste before its keys go leave the paste whole, in their order',
+  onWindows,
+  async () => {
+    const comesBack = () =>
+      until(
+        'the clipboard to come back',
+        async () => (await box.clipboard()).text === 'what the person copied',
+        12_000,
+      );
+    await box.front();
+    await box.clear();
+    await box.copy('what the person copied');
     assert.deepEqual(
-      await ending.ask({ request: 'paste', text: 'unread', front: box.window }),
-      { ok: true },
+      await Promise.all([pasting('Pasted', box.window), typing(' and typed', box.window)]),
+      [{ ok: true }, { ok: true }],
     );
-    const ended = ending.stop();
-    await sleep(500);
-    await watching({ 'a/next': 'Control+Shift+F19' });
-    await ended;
-    assert.equal((await box.clipboard()).text, 'still here');
-  } finally {
-    await watching({});
-    await box.readOnly(false);
-  }
-});
+    await box.holds('Pasted and typed');
+    await comesBack();
+
+    await box.clear();
+    assert.deepEqual(
+      await Promise.all([
+        pasting('First', box.window),
+        pasting(' second', box.window),
+        pasting(' third', box.window),
+      ]),
+      [{ ok: true }, { ok: true }, { ok: true }],
+    );
+    await box.holds('First second third');
+    await comesBack();
+  },
+);
+
+test(
+  'a program that takes the clipboard before the keys go keeps it, and nothing is pasted',
+  onWindows,
+  async () => {
+    await box.front();
+    await box.clear();
+    await box.copy('the old copy');
+    await other.copyOnClipboard('the newer copy');
+    assert.deepEqual(await pasting('Pasted', box.window), {
+      error: 'Another program took the clipboard, so nothing was pasted.',
+    });
+    await sleep(600);
+    assert.equal(box.text(), '', 'the keys did not go');
+    assert.equal((await box.clipboard()).text, 'the newer copy');
+  },
+);
+
+test(
+  'a helper that ends while a paste waits lets go of its keys and gives the clipboard back first',
+  onWindows,
+  async () => {
+    await box.front();
+    await box.clear();
+    await box.readOnly(true);
+    const ending = await startHelper();
+    try {
+      await ending.ask({
+        request: 'watch',
+        watches: [{ kind: 'hotkey', watch: 'a/ending', keys: 'Control+Shift+F19' }],
+      });
+      await box.copy('still here');
+      assert.deepEqual(await ending.ask({ request: 'paste', text: 'unread', front: box.window }), {
+        ok: true,
+      });
+      const ended = ending.stop();
+      await sleep(500);
+      await watching({ 'a/next': 'Control+Shift+F19' });
+      await ended;
+      assert.equal((await box.clipboard()).text, 'still here');
+    } finally {
+      await watching({});
+      await box.readOnly(false);
+    }
+  },
+);
 
 // ---- Hotkeys ---------------------------------------------------------------
 
-test('a combination held fires pressed and released once, whatever the auto-repeat', onWindows, async () => {
-  await box.front();
-  await watching({ 'a/held': 'Control+Shift+F20' });
-  const from = helper.fired.length;
-  await hold([LEFT_CONTROL, LEFT_SHIFT, F20], 800);
-  assert.deepEqual(phases('a/held', from), ['pressed', 'released']);
-});
+test(
+  'a combination held fires pressed and released once, whatever the auto-repeat',
+  onWindows,
+  async () => {
+    await box.front();
+    await watching({ 'a/held': 'Control+Shift+F20' });
+    const from = helper.fired.length;
+    await hold([LEFT_CONTROL, LEFT_SHIFT, F20], 800);
+    assert.deepEqual(phases('a/held', from), ['pressed', 'released']);
+  },
+);
 
-test('a modifier alone fires pressed and released, and reaches the program', onWindows, async () => {
-  await box.front();
-  await watching({ 'a/right': 'RightControl' });
-  const from = helper.fired.length;
-  box.keys.length = 0;
-  await hold([RIGHT_CONTROL], 700);
-  assert.deepEqual(phases('a/right', from), ['pressed', 'released']);
-  assert.ok(box.keys.includes(0x11), 'the program hears the modifier');
-});
+test(
+  'a modifier alone fires pressed and released, and reaches the program',
+  onWindows,
+  async () => {
+    await box.front();
+    await watching({ 'a/right': 'RightControl' });
+    const from = helper.fired.length;
+    box.keys.length = 0;
+    await hold([RIGHT_CONTROL], 700);
+    assert.deepEqual(phases('a/right', from), ['pressed', 'released']);
+    assert.ok(box.keys.includes(0x11), 'the program hears the modifier');
+  },
+);
 
 test('a second key cancels a key alone, and does what it does anyway', onWindows, async () => {
   await box.front();
@@ -469,39 +551,47 @@ test('a second key cancels a key alone, and does what it does anyway', onWindows
   await box.holds('replaced');
 });
 
-test('a spare key alone stays held past the ticks and is kept from the program', onWindows, async () => {
-  await box.front();
-  await watching({ 'a/spare': 'F24' });
-  const from = helper.fired.length;
-  box.keys.length = 0;
-  await box.key(F24, false);
-  await sleep(600);
-  assert.deepEqual(phases('a/spare', from), ['pressed'], 'it stays down between the ticks');
-  await box.key(F24, true);
-  await sleep(150);
-  assert.deepEqual(phases('a/spare', from), ['pressed', 'released']);
-  assert.ok(!box.keys.includes(F24.vk), 'the program does not hear it');
-});
+test(
+  'a spare key alone stays held past the ticks and is kept from the program',
+  onWindows,
+  async () => {
+    await box.front();
+    await watching({ 'a/spare': 'F24' });
+    const from = helper.fired.length;
+    box.keys.length = 0;
+    await box.key(F24, false);
+    await sleep(600);
+    assert.deepEqual(phases('a/spare', from), ['pressed'], 'it stays down between the ticks');
+    await box.key(F24, true);
+    await sleep(150);
+    assert.deepEqual(phases('a/spare', from), ['pressed', 'released']);
+    assert.ok(!box.keys.includes(F24.vk), 'the program does not hear it');
+  },
+);
 
-test('AltGr is one key: its false left Ctrl presses nothing, and a letter with it cancels', onWindows, async (t) => {
-  await box.front();
-  await watching({ 'a/alt-gr': 'RightAlt', 'a/left': 'LeftControl' });
-  let from = helper.fired.length;
-  box.keys.length = 0;
-  await hold([RIGHT_ALT], 400);
-  assert.deepEqual(phases('a/alt-gr', from), ['pressed', 'released']);
-  assert.deepEqual(phases('a/left', from), [], 'the left Ctrl of AltGr is no person’s press');
-  t.diagnostic(
-    box.keys.includes(0x11)
-      ? 'this keyboard layout sends the false left Ctrl of AltGr'
-      : 'this keyboard layout has no AltGr',
-  );
+test(
+  'AltGr is one key: its false left Ctrl presses nothing, and a letter with it cancels',
+  onWindows,
+  async (t) => {
+    await box.front();
+    await watching({ 'a/alt-gr': 'RightAlt', 'a/left': 'LeftControl' });
+    let from = helper.fired.length;
+    box.keys.length = 0;
+    await hold([RIGHT_ALT], 400);
+    assert.deepEqual(phases('a/alt-gr', from), ['pressed', 'released']);
+    assert.deepEqual(phases('a/left', from), [], 'the left Ctrl of AltGr is no person’s press');
+    t.diagnostic(
+      box.keys.includes(0x11)
+        ? 'this keyboard layout sends the false left Ctrl of AltGr'
+        : 'this keyboard layout has no AltGr',
+    );
 
-  from = helper.fired.length;
-  await hold([RIGHT_ALT, KEY_Q], 200);
-  assert.deepEqual(phases('a/alt-gr', from), ['pressed', 'cancelled']);
-  assert.deepEqual(phases('a/left', from), []);
-});
+    from = helper.fired.length;
+    await hold([RIGHT_ALT, KEY_Q], 200);
+    assert.deepEqual(phases('a/alt-gr', from), ['pressed', 'cancelled']);
+    assert.deepEqual(phases('a/left', from), []);
+  },
+);
 
 test('a key alone that is an accelerator’s word still is a combination', onWindows, async () => {
   await watching({ 'a/space': 'Control+Shift+Space' });

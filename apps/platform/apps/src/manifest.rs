@@ -423,7 +423,7 @@ fn permission_checks(m: &Manifest) -> Vec<String> {
 const TAKEN_KEYS: [(&str, &str); 5] = [
     (
         "primary",
-        "a c f n o p q r s t v w x y z tab space enter backspace delete insert escape left right up down home end",
+        "a c f n o p q r s t v w x y z tab enter backspace delete insert escape left right up down home end",
     ),
     ("primary+shift", "z tab escape"),
     ("alt", "tab f4 space escape left right"),

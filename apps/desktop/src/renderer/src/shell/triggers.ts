@@ -104,13 +104,18 @@ function keyAlone(code: string): string | null {
   return PERSON_KEYS_PATTERN.test(word) ? word : null;
 }
 
-/** The keys of a hotkey as the person reads them: each of two words apart. */
+/** The keys of a hotkey as the person reads them, in the words of the shell's
+ *  shortcuts: each of two words apart. */
 export function keysShown(keys: string): string {
   return keys
     .split('+')
-    .map((word) =>
-      word.replace(/^([A-Z][a-z]+)([A-Z][a-z]+)$/, '$1 $2').replace(/^Mouse/, 'Mouse '),
-    )
+    .map((word) => {
+      const own = word.replace(/^(CommandOrControl|CmdOrCtrl)$/, MAC ? 'Command' : 'Control');
+      const apart = own
+        .replace(/^([A-Z][a-z]+)([A-Z][a-z]+)$/, '$1 $2')
+        .replace(/^Mouse/, 'Mouse ');
+      return MAC ? apart : apart.replace(/Control$/, 'Ctrl').replace(/Super$/, 'Win');
+    })
     .join('+');
 }
 
@@ -165,7 +170,7 @@ export function acceleratorOf(e: KeyboardEvent): {
   const key = acceleratorKey(e.code);
   return {
     combo: key && modifiers.length > 0 ? [...modifiers, key].join('+') : null,
-    held: modifiers.join('+'),
+    held: keysShown(modifiers.join('+')),
     alone: keyAlone(e.code),
   };
 }

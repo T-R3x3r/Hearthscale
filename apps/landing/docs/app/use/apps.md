@@ -101,11 +101,12 @@ its settings page lists them with **Active** or **Not active**. Move the
 pointer onto the question mark to see why one is not active.
 
 To change a hotkey, click its keys beside **Keys for** and the hotkey's
-name, then press the new keys. They need at least one of Ctrl, Alt, Shift
+name, or under the app's name in **Settings → Keybindings**, then press the new keys. They need at least one of Ctrl, Alt, Shift
 or the Windows key. While you record, no app's hotkey fires.
 **Escape** or a click elsewhere cancels. **Reset** returns to the keys the
 app came with. A hotkey that shows **Not set** works once you set its keys.
-If another app holds the same keys, the question mark names it.
+If another app holds the same keys, the question mark names it. If the keys cannot
+be used, the row says why.
 
 On Windows, a hotkey can also be:
 

@@ -8,7 +8,8 @@
  * registered and no key pressed on the system. Keys that type text or that other
  * programs or the system use are refused in the platform's words and
  * kept nowhere; keys the rules take are kept by the platform, shown on the
- * page and registered by the main process. The first app to hold a
+ * page and registered by the main process. The Keybindings page lists each
+ * hotkey under its app, with the same keys. The first app to hold a
  * combination keeps it: another app's hotkey with the same keys stays
  * off and names the holder, the holder's keys are refused to the other,
  * and a Reset hands the keys on.
@@ -32,6 +33,8 @@ let desktop: Desktop;
 
 /** The combination the cases keep. */
 const KEYS = 'Control+Alt+Shift+F9';
+/** As the page shows it. */
+const SHOWN = 'Ctrl+Alt+Shift+F9';
 
 /** Links an app whose backend a hotkey starts. */
 async function hotkeyApp(id: string, trigger: Record<string, unknown>): Promise<void> {
@@ -195,13 +198,13 @@ test('while it records, the recorder shows the modifiers held, they record toget
   await page.keyboard.down('ControlLeft');
   await page.keyboard.down('ShiftLeft');
   await until(page, 'the held modifiers in the recorder', async () =>
-    (await pill.innerText()).trim() === 'Left Control+Left Shift' ? true : null,
+    (await pill.innerText()).trim() === 'Left Ctrl+Left Shift' ? true : null,
   );
   assert.equal(await pill.count(), 1, 'it waits while they are down');
   await page.keyboard.up('ShiftLeft');
   await page.keyboard.up('ControlLeft');
   await until(page, 'the modifiers on the page', async () =>
-    (await shownKeys(row)) === 'Left Control+Left Shift' ? true : null,
+    (await shownKeys(row)) === 'Left Ctrl+Left Shift' ? true : null,
   );
   assert.equal((await stateOf('dictation', 'talk'))?.keys, 'LeftControl+LeftShift');
   await row.getByRole('button', { name: 'Reset' }).click();
@@ -223,7 +226,7 @@ test('a modifier of one side and a spare key record alone, and the page names th
   const page = desktop.page;
   const row = keysRow(page, 'talk');
   for (const [press, kept, shown] of [
-    ['ControlRight', 'RightControl', 'Right Control'],
+    ['ControlRight', 'RightControl', 'Right Ctrl'],
     ['AltRight', 'RightAlt', 'Right Alt'],
     ['ShiftLeft', 'LeftShift', 'Left Shift'],
     ['F9', 'F9', 'F9'],
@@ -248,7 +251,7 @@ test('a modifier of one side and a spare key record alone, and the page names th
     (await row.locator('.hs-key-record').count()) === 0 ? true : null,
   );
   await until(page, 'a second key to make it a combination', async () =>
-    (await shownKeys(row)) === 'Control+K' ? true : null,
+    (await shownKeys(row)) === 'Ctrl+K' ? true : null,
   );
   await row.getByRole('button', { name: 'Reset' }).click();
   await until(page, 'the keys to go', async () =>
@@ -261,11 +264,8 @@ test('keys that type text or that the system uses are refused in words and kept 
   const row = keysRow(page, 'talk');
   await recordKeys(page, row, 'Shift+K');
   await refusedIn(page, 'Shift+K, which types text in every program, cannot be a hotkey.');
-  await recordKeys(page, row, 'Control+Space');
-  await refusedIn(
-    page,
-    'Control+Space, which other programs or the system use, cannot be a hotkey.',
-  );
+  await recordKeys(page, row, 'Control+C');
+  await refusedIn(page, 'Control+C, which other programs or the system use, cannot be a hotkey.');
   assert.equal(await shownKeys(row), 'Not set');
   assert.equal((await stateOf('dictation', 'talk'))?.keys, undefined);
   assert.deepEqual((await shortcuts()).held, [], 'nothing is registered');
@@ -276,7 +276,7 @@ test('keys the rules take are kept by the platform, shown on the page and regist
   const row = keysRow(page, 'talk');
   await recordKeys(page, row, KEYS);
   await until(page, 'the keys on the page', async () =>
-    (await shownKeys(row)) === KEYS ? true : null,
+    (await shownKeys(row)) === SHOWN ? true : null,
   );
   assert.equal(await notice(page).count(), 0, 'no refusal');
   assert.equal(await row.locator('.hs-key-binding').getAttribute('data-set'), 'true');
@@ -288,6 +288,43 @@ test('keys the rules take are kept by the platform, shown on the page and regist
   );
   assert.equal(kept.keys['dictation/talk'], KEYS);
   assert.equal(kept.hotkeys['alt+control+shift+f9'], 'dictation/talk');
+  await registered(page, [KEYS]);
+});
+
+test('Control+Space can be a hotkey', async () => {
+  const page = desktop.page;
+  const row = keysRow(page, 'talk');
+  await recordKeys(page, row, 'Control+Space');
+  await until(page, 'the keys on the page', async () =>
+    (await shownKeys(row)) === 'Ctrl+Space' ? true : null,
+  );
+  assert.equal(await notice(page).count(), 0, 'no refusal');
+  await recordKeys(page, row, KEYS);
+  await registered(page, [KEYS]);
+});
+
+test('the Keybindings page lists a hotkey under its app, and a change shows on both pages', async () => {
+  const page = desktop.page;
+  await openSettings(page, 'Keybindings');
+  await visible(
+    page,
+    page.getByText('Test dictation', { exact: true }).last(),
+    'the app’s section',
+  );
+  const row = page.locator('.hs-info-row', {
+    has: page.locator('.hs-setting-title', { hasText: /^Talk$/ }),
+  });
+  assert.equal(await shownKeys(row), SHOWN);
+  const other = 'Control+Alt+Shift+F10';
+  await recordKeys(page, row, other);
+  await until(page, 'the keys on the Keybindings page', async () =>
+    (await shownKeys(row)) === 'Ctrl+Alt+Shift+F10' ? true : null,
+  );
+  assert.equal((await stateOf('dictation', 'talk'))?.keys, other);
+  await appPage(page, 'Test dictation');
+  const own = keysRow(page, 'talk');
+  assert.equal(await shownKeys(own), 'Ctrl+Alt+Shift+F10');
+  await recordKeys(page, own, KEYS);
   await registered(page, [KEYS]);
 });
 
@@ -304,7 +341,7 @@ test('the recorder lets go of every hotkey while it records, and takes them back
   );
   await page.keyboard.press('Escape');
   await registered(page, [KEYS]);
-  assert.equal(await shownKeys(row), KEYS, 'Escape keeps the keys in force');
+  assert.equal(await shownKeys(row), SHOWN, 'Escape keeps the keys in force');
 });
 
 // ---- Two apps, one combination ----------------------------------------------------
@@ -321,7 +358,7 @@ test('a hotkey whose keys another app holds stays off and names the holder', asy
   await appPage(page, 'Test notes');
   const row = keysRow(page, 'capture');
   await visible(page, row, 'the row of the capture hotkey');
-  assert.equal(await shownKeys(row), KEYS);
+  assert.equal(await shownKeys(row), SHOWN);
   assert.equal((await row.locator('.hs-status').innerText()).trim(), 'Not active');
   assert.equal(await helpOf(page, row), 'Test dictation holds these keys.');
   assert.equal(

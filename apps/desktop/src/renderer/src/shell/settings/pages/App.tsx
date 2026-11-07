@@ -35,7 +35,6 @@ import {
   FactRow,
   HammerGlyph,
   InfoRow,
-  KeyRecorder,
   LaptopGlyph,
   ListRow,
   LockClosedGlyph,
@@ -64,7 +63,6 @@ import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
 import { AppMark } from '../../AppMark.tsx';
 import { AppConsentRow, AppStateRow } from '../../appFacts.tsx';
 import { useShell } from '../../context.ts';
-import { acceleratorOf, keysShown, keysTogether, mouseButtonOf } from '../../triggers.ts';
 import { pairedServers, usePairedAsks } from '../../pairedAsks.ts';
 import { settingChanged } from '../../telemetry.ts';
 import { kindWords, listed, plural, problemWords, runningWords, shortDate } from '../../words.ts';
@@ -72,6 +70,7 @@ import { AppSettings } from '../AppSettings.tsx';
 import { ArchiveSection } from '../ArchiveSection.tsx';
 import { ConnectorMark } from '../ConnectorMark.tsx';
 import { ModelHardware, ModelRow, type ModelRowProps } from '../ModelRows.tsx';
+import { HotkeyRow } from '../HotkeyRow.tsx';
 import { SpeechRows } from '../SpeechModels.tsx';
 import { GrantGroups, shortPath } from '../GrantGroups.tsx';
 import { LevelRow } from '../LevelRow.tsx';
@@ -389,7 +388,7 @@ export function AppPage({
       {app.state === 'enabled' && <HeadlessSection app={app} apps={apps} busy={busy} act={act} />}
 
       {app.state === 'enabled' && (manifest.triggers?.length ?? 0) > 0 && (
-        <TriggersSection app={app} busy={busy} act={act} />
+        <TriggersSection app={app} />
       )}
 
       {app.state === 'enabled' && readers.length > 0 && (
@@ -924,54 +923,22 @@ const TRIGGER_TITLES: Record<
  *  the whole of what a program needs to start the app; each event of
  *  another app it hears, active while that app is switched on; and every
  *  other trigger with whether it is active and why not. */
-function TriggersSection({
-  app,
-  busy,
-  act,
-}: {
-  app: AppRecord;
-  busy: boolean;
-  act: (work: () => Promise<unknown>) => Promise<void>;
-}) {
+function TriggersSection({ app }: { app: AppRecord }) {
   const { platform, triggers } = useShell();
   const url = platform.daemon?.kind === 'running' ? platform.daemon.url : '';
   const nameOf = (id: string) => platform.apps.find((a) => a.id === id)?.manifest.name ?? id;
   const states = triggers.states.filter((state) => state.app === app.id);
-  const setKeys = (name: string, keys: string | null) =>
-    void act(() => client.triggers.setKeys(app.id, name, keys));
   return (
     <>
       <SettingsSection>Triggers</SettingsSection>
       <SettingsCard>
-        {states.map(({ trigger, takenBy, path, keys }) => {
+        {states.map((state) => {
+          const { trigger, path } = state;
           const missing = triggers.unregistered[`${app.id}/${trigger.name}`];
           const notActive = <StatusWord tone="warn">Not active</StatusWord>;
           if (trigger.kind === 'hotkey') {
-            const reason = takenBy
-              ? `${nameOf(takenBy)} holds these keys.`
-              : keys
-                ? missing
-                : 'Set keys to use this hotkey.';
             return (
-              <InfoRow
-                key={trigger.name}
-                title={`Keys for ${trigger.name}`}
-                {...(reason && { help: reason })}
-                value={
-                  <KeyRecorder
-                    keys={keys ? keysShown(keys) : null}
-                    read={acceleratorOf}
-                    readPointer={mouseButtonOf}
-                    together={keysTogether}
-                    onRecord={(recorded) => setKeys(trigger.name, recorded)}
-                    onStart={() => void window.hearthscale.triggers.suspend(true)}
-                    onEnd={() => void window.hearthscale.triggers.suspend(false)}
-                    {...(keys !== trigger.keys && { onReset: () => setKeys(trigger.name, null) })}
-                    {...(reason && { status: notActive })}
-                    disabled={busy}
-                  />
-                }
-              />
+              <HotkeyRow key={trigger.name} state={state} title={`Keys for ${trigger.name}`} />
             );
           }
           if (trigger.kind === 'tray') {

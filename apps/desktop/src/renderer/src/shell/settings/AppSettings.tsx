@@ -319,6 +319,8 @@ function Field({
     <SettingsInput
       aria-label={schema.title}
       type={number ? 'number' : 'text'}
+      {...(!number && { className: 'hs-settings-text' })}
+      {...(schema.type === 'string' && schema.placeholder && { placeholder: schema.placeholder })}
       {...range}
       value={draft}
       onChange={(e) => setDraft(e.target.value)}

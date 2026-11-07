@@ -1,6 +1,7 @@
 /**
  * The shell's shortcuts, each rebindable in place: click the key, press a
- * combination, done. A clash blocks the save and offers one remedy inline.
+ * combination, done. A clash blocks the save and offers one remedy inline. Each
+ * app's hotkeys follow under the app's name, the same keys its page shows.
  */
 import { Fragment, useMemo, useState } from 'react';
 import {
@@ -28,10 +29,19 @@ import {
   setBinding,
   useKeybindingOverrides,
 } from '../../keybindings.ts';
+import { keysShown } from '../../triggers.ts';
+import { HotkeyRow } from '../HotkeyRow.tsx';
+
+/** A hotkey's name as a row's title: `push_to_talk` reads `Push to talk`. */
+const hotkeyTitle = (name: string) => {
+  const words = name.replace(/[-_]+/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
 
 export function KeybindingsPage() {
   const overrides = useKeybindingOverrides();
-  const { apps } = useShell().platform;
+  const { platform, triggers } = useShell();
+  const { apps } = platform;
   const commands = useMemo(() => commandList(apps), [apps]);
   const [filter, setFilter] = useState('');
   const [clash, setClash] = useState<{ id: string; combo: string; other: string } | null>(null);
@@ -52,6 +62,15 @@ export function KeybindingsPage() {
     );
   });
   const changed = Object.keys(overrides).length > 0;
+  const hotkeys = triggers.states.filter((state) => {
+    if (state.trigger.kind !== 'hotkey') return false;
+    const appName = apps.find((a) => a.id === state.app)?.manifest.name ?? state.app;
+    return [appName, hotkeyTitle(state.trigger.name), state.keys ? keysShown(state.keys) : '']
+      .join('\n')
+      .toLowerCase()
+      .includes(q);
+  });
+  const appsWithKeys = apps.filter((a) => hotkeys.some((state) => state.app === a.id));
 
   return (
     <>
@@ -128,6 +147,22 @@ export function KeybindingsPage() {
           );
         })}
       </SettingsCard>
+      {appsWithKeys.map((a) => (
+        <Fragment key={a.id}>
+          <SettingsSection>{a.manifest.name}</SettingsSection>
+          <SettingsCard>
+            {hotkeys
+              .filter((state) => state.app === a.id)
+              .map((state) => (
+                <HotkeyRow
+                  key={state.trigger.name}
+                  state={state}
+                  title={hotkeyTitle(state.trigger.name)}
+                />
+              ))}
+          </SettingsCard>
+        </Fragment>
+      ))}
       <SettingsSection>Composer</SettingsSection>
       <SettingsCard>
         <InfoRow id="composer-send" title="Send message" value={<Kbd>{COMPOSER_KEYS.send}</Kbd>} />

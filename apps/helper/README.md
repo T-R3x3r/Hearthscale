@@ -128,7 +128,9 @@ watches on again.
   holds is refused. A low-level keyboard hook, set only while a
   combination is held or the media keys are watched, receives every key,
   passes every key on unchanged, and acts only on the main keys and the
-  modifiers of the held combinations; an auto-repeat presses nothing.
+  modifiers of the held combinations; an auto-repeat presses nothing. A
+  combination fires when its last key goes down, so fingers that land in any
+  order make one press: a modifier may follow the main key by up to 150 ms.
   While a main key or a combination is down, the keys' state is read ten
   times a second, which lets go of a combination whose key-up the hook
   never received, as when an elevated window or the secure desktop has

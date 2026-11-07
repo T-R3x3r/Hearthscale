@@ -8,7 +8,7 @@
  * languages in a row search once. The hardware of a model shows only once that
  * model's settings answered. An introduction card finds the best model of a kind
  * through the task that lists the kind, and a manifest that names a kind no task
- * lists is refused. The tool an app names for a kind says what the app recommends:
+ * lists is refused. A wheel scrolls the languages menu. The tool an app names for a kind says what the app recommends:
  * the menu shows its words in its order, and an app with no such tool has no words.
  */
 import { after, before, test } from 'node:test';
@@ -31,8 +31,14 @@ const FILES: Record<string, string> = {
   'pub/chatty': 'Chatty file',
 };
 
+/** More languages than the menu shows at once. */
+const LANGUAGES =
+  'en de fr es it pt nl sv da no fi pl cs sk sl hu ro bg el tr ru uk ar he hi ja ko zh vi th'.split(
+    ' ',
+  );
+
 const factsOf = (errors: Record<string, number>) => ({
-  languages: ['en', 'de', 'fr'],
+  languages: LANGUAGES,
   errors,
   seconds: 1,
   processorSeconds: 1,
@@ -282,6 +288,21 @@ test('a repository whose name starts a card’s is suggested, and the card keeps
   assert.doesNotMatch(own, /30\.0% errors/);
   assert.ok(!listings.includes('pub/whisper-turbo'), 'the repository of a card is not read');
   await closeMenu();
+});
+
+test('a wheel over the languages menu scrolls its list', async () => {
+  const page = desktop.page;
+  await openPage();
+  await page.locator('[data-row="model-languages"] button').first().click();
+  const list = page.locator('.hs-multi-select-list');
+  await visible(page, list, 'the languages menu');
+  const box = (await list.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 300);
+  await until(page, 'the list to scroll', async () =>
+    (await list.evaluate((element) => element.scrollTop)) > 0 ? true : null,
+  );
+  await page.keyboard.press('Escape');
 });
 
 test('the menu shows what the app recommends, in its order and in its words', async () => {

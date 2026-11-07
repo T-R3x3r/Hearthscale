@@ -85,7 +85,8 @@ as well as with `Control`. When two hotkeys hold the same keys, the one that
 held them first keeps them. `CommandOrControl+K` and `Control+K` are the
 same keys on Windows and Linux.
 
-On Windows, the user can also record these on the settings page. In a manifest, only
+The user can change the keys on your app's settings page and in **Settings →
+Keybindings**, where each hotkey shows under your app's name. On Windows, the user can also record these. In a manifest, only
 a hotkey with `"armed": false` can name them.
 
 - One key: a left or right modifier, such as `RightControl` or `LeftShift`, or

@@ -184,13 +184,17 @@ export function MenuSurface({
       cleanup();
     };
   }, [anchor.element, align, dir, minWidth, maxWidth, maxHeight, fit]);
-  // A wheel over the menu scrolls its list where the list is longer than
-  // the menu, and nothing otherwise; the page under it never moves.
+  // A wheel over the menu scrolls the list under the pointer where that list is
+  // longer than its box, and nothing otherwise; the page under it never moves.
   useEffect(() => {
     const floating = menu.current!;
     const wheel = (e: WheelEvent) => {
-      const surface = floating.firstElementChild as HTMLElement;
-      if (surface.scrollHeight <= surface.clientHeight) e.preventDefault();
+      for (let at = e.target as HTMLElement | null; at; at = at.parentElement) {
+        if (at.scrollHeight > at.clientHeight && getComputedStyle(at).overflowY !== 'hidden')
+          return;
+        if (at === floating) break;
+      }
+      e.preventDefault();
     };
     floating.addEventListener('wheel', wheel, { passive: false });
     return () => floating.removeEventListener('wheel', wheel);

@@ -9236,10 +9236,15 @@ a.hs-docs-card:hover {
   justify-content: space-between;
   gap: var(--gap-inline);
 }
+/* A field for words holds its text from the left, at one length on every row. */
+.hs-settings-text,
 .hs-list-setting-input {
-  flex: 0 1 calc(var(--space) * 60);
+  width: calc(var(--space) * 60);
   min-width: 0;
   text-align: left;
+}
+.hs-list-setting-input {
+  flex: 0 1 auto;
 }
 .hs-list-setting-chips {
   display: flex;
@@ -10098,6 +10103,7 @@ a.hs-docs-card:hover {
 .hs-key-control {
   display: inline-flex;
   align-items: center;
+  min-height: var(--h-ctl);
   gap: var(--gap-inline);
 }
 .hs-key-binding {

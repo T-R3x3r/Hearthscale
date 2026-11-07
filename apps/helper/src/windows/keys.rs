@@ -4,8 +4,9 @@
 //! set only while some combination or key alone is held or the media keys are watched,
 //! receives every key, passes every key on unchanged, and acts only on
 //! these: the main keys and the modifiers of the held combinations,
-//! `pressed` when a main key goes down, not by auto-repeat, with exactly a
-//! combination's modifiers, `released` when that main key or one of those
+//! `pressed` when the last key of a combination goes down, not by auto-repeat,
+//! with exactly the combination's modifiers, a modifier counting as last only
+//! within `ROLL` of the main key, `released` when that main key or one of those
 //! modifiers comes up; and, while the media keys are watched, play/pause,
 //! next track, previous track and stop, each reported once when it goes
 //! down. A key-up the hook never receives, as when an elevated window or
@@ -30,7 +31,7 @@
 //! hook passes over. Everything here runs on the `ui` thread.
 
 use std::cell::RefCell;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::thread;
 
 use serde_json::json;
@@ -52,6 +53,11 @@ use crate::protocol::{fire, media_key};
 /// How often the keys' state is read while a main key or a combination is
 /// down, in milliseconds.
 const TICK: u32 = 100;
+
+/// How long before a modifier a main key may go down and still make one press
+/// with it, in milliseconds. Fingers that press together land in any order, and a
+/// main key held longer than this is typing.
+const ROLL: u32 = 150;
 
 /// The media keys the hook reports while they are watched, by the names
 /// the client reads.
@@ -123,8 +129,9 @@ struct Keys {
     /// The hook of the mouse, while a hotkey names a button.
     mouse_hook: Option<HHOOK>,
     next_id: i32,
-    /// The main keys down now, so that their auto-repeat presses nothing.
-    keys_down: HashSet<u16>,
+    /// The main keys down now, with when each went down, so that their auto-repeat
+    /// presses nothing.
+    keys_down: HashMap<u16, u32>,
     /// The keys and buttons a person holds, so that their auto-repeat cancels
     /// nothing.
     person_down: HashSet<u16>,
@@ -321,8 +328,8 @@ impl Keys {
         kept
     }
 
-    /// A key that went down or came up.
-    fn heard(&mut self, key: VIRTUAL_KEY, up: bool) {
+    /// A key that went down or came up, at a time of the system's clock.
+    fn heard(&mut self, key: VIRTUAL_KEY, up: bool, at: u32) {
         if self.media
             && let Some((_, name)) = MEDIA_KEYS.iter().find(|(media, _)| *media == key)
         {
@@ -342,13 +349,30 @@ impl Keys {
                     fire(&held.watch, json!({ "phase": "released" }));
                 }
             }
-        } else if main && self.keys_down.insert(key.0) {
-            let modifiers = modifiers_down();
-            if let Some(held) = self.held.iter_mut().find(|held| {
-                !held.down && held.combination.key == key && held.combination.modifiers == modifiers
-            }) {
-                held.down = true;
-                fire(&held.watch, json!({ "phase": "pressed" }));
+        } else {
+            let fresh = main && !self.keys_down.contains_key(&key.0);
+            if fresh {
+                self.keys_down.insert(key.0, at);
+            }
+            let going = modifier_of(key);
+            if fresh || going.is_some() {
+                let modifiers = modifiers_down() | going.unwrap_or_default();
+                let keys_down = &self.keys_down;
+                let lands = |combination: Combination| {
+                    if combination.key == key {
+                        return fresh;
+                    }
+                    going.is_some()
+                        && keys_down
+                            .get(&combination.key.0)
+                            .is_some_and(|&since| at.wrapping_sub(since) <= ROLL)
+                };
+                if let Some(held) = self.held.iter_mut().find(|held| {
+                    !held.down && held.combination.modifiers == modifiers && lands(held.combination)
+                }) {
+                    held.down = true;
+                    fire(&held.watch, json!({ "phase": "pressed" }));
+                }
             }
         }
         self.time();
@@ -357,7 +381,7 @@ impl Keys {
     /// Lets go of the main keys and the combinations whose keys the system
     /// no longer counts down.
     fn tick(&mut self) {
-        self.keys_down.retain(|&key| is_down(VIRTUAL_KEY(key)));
+        self.keys_down.retain(|&key, _| is_down(VIRTUAL_KEY(key)));
         self.media_down.retain(|&key| is_down(VIRTUAL_KEY(key)));
         let modifiers = modifiers_down();
         for held in &mut self.held {
@@ -428,7 +452,7 @@ unsafe extern "system" fn heard(code: i32, wparam: WPARAM, lparam: LPARAM) -> LR
                 return false;
             };
             let kept = person && keys.heard_alone(key, up);
-            keys.heard(key, up);
+            keys.heard(key, up, info.time);
             kept
         });
         if kept {
@@ -601,6 +625,17 @@ fn modifiers_down() -> HOT_KEY_MODIFIERS {
         }
     }
     modifiers
+}
+
+/// The modifier a key is.
+fn modifier_of(key: VIRTUAL_KEY) -> Option<HOT_KEY_MODIFIERS> {
+    match key {
+        VK_LCONTROL | VK_RCONTROL | VK_CONTROL => Some(MOD_CONTROL),
+        VK_LMENU | VK_RMENU | VK_MENU => Some(MOD_ALT),
+        VK_LSHIFT | VK_RSHIFT | VK_SHIFT => Some(MOD_SHIFT),
+        VK_LWIN | VK_RWIN => Some(MOD_WIN),
+        _ => None,
+    }
 }
 
 /// Whether a key coming up lets go of one of the modifiers.
