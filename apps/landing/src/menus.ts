@@ -1,10 +1,11 @@
 /**
- * The menus of a narrow screen: the nav's sheet and the documentation's
- * drawer. They open and close here, in the page's first script, so they
- * answer from the moment the page shows, before the page's own script has
- * loaded. Whether each is open lives on its element, where the stylesheet
- * reads it: `data-open` on the nav and `data-drawer` on the documentation.
- * The page renders each closed and leaves the state to this module.
+ * The menus of a narrow screen, the nav's sheet and the documentation's
+ * drawer, and a download's menu of builds. They open and close here, in the
+ * page's first script, so they answer from the moment the page shows, before
+ * the page's own script has loaded. Whether each is open lives on its element,
+ * where the stylesheet reads it: `data-open` on the nav and on a download, and
+ * `data-drawer` on the documentation. The page renders each closed and leaves
+ * the state to this module.
  */
 
 function setNav(nav: HTMLElement, open: boolean): void {
@@ -35,6 +36,22 @@ function pressLogEntry(target: Element): void {
   if (open) entry.scrollIntoView({ block: 'nearest' });
 }
 
+/** Opens or closes a download's menu of builds. */
+function setBuilds(split: Element, open: boolean): void {
+  split.toggleAttribute('data-open', open);
+  split.querySelector('.site-split-more')?.setAttribute('aria-expanded', String(open));
+}
+
+/** A press on a download's button opens or closes the menu of builds, and any
+ *  other press closes every other one. */
+function pressBuilds(target: Element): void {
+  const split = target.closest('.site-split-more')?.closest('.site-split') ?? null;
+  for (const open of document.querySelectorAll('.site-split[data-open]')) {
+    if (open !== split) setBuilds(open, false);
+  }
+  if (split) setBuilds(split, !split.hasAttribute('data-open'));
+}
+
 /** The menu button opens and closes the nav's sheet, and a press outside
  *  the nav or Escape closes it. The drawer opens from its button in the
  *  documentation's top bar, and closes from its own button, a press on
@@ -43,6 +60,7 @@ export function startMenus(): void {
   document.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return;
     pressLogEntry(event.target);
+    pressBuilds(event.target);
     const nav = document.querySelector<HTMLElement>('.site-nav');
     if (nav) {
       const open = nav.dataset.open === 'true';
@@ -54,6 +72,7 @@ export function startMenus(): void {
   });
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape') return;
+    for (const open of document.querySelectorAll('.site-split[data-open]')) setBuilds(open, false);
     const nav = document.querySelector<HTMLElement>('.site-nav');
     if (nav?.dataset.open === 'true') setNav(nav, false);
     setDrawer(false);

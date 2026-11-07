@@ -459,8 +459,9 @@
   top: calc(50% + var(--nav-h) / 2 + 3px);
 }
 
-/* The menu's plate is the glass of the bar with its outline. */
-.site-nav-more-menu .hs-menu-surface {
+/* A menu's plate on the site is the glass of the bar with its outline. */
+.site-nav-more-menu .hs-menu-surface,
+.site-split-menu.hs-menu-surface {
   border-color: var(--tipline);
   border-radius: var(--r-card);
   background: var(--tipbg);
@@ -469,7 +470,8 @@
   box-shadow: var(--gloss-edge), var(--shadow-pop);
 }
 
-.site[data-theme='light'] .site-nav-more-menu .hs-menu-surface {
+.site[data-theme='light'] .site-nav-more-menu .hs-menu-surface,
+.site[data-theme='light'] .site-split-menu.hs-menu-surface {
   background: rgb(var(--tiprgb) / 0.7);
 }
 
@@ -1163,13 +1165,86 @@ button.site-glass-link:disabled {
   margin-top: 12px;
 }
 
-.site-stack > .site-glass-link {
+.site-stack > .site-glass-link,
+.site-split > a {
   box-sizing: border-box;
   width: 100%;
   justify-content: flex-start;
   gap: 10px;
   padding: 10px 16px;
   white-space: nowrap;
+}
+
+/* A download with several builds: the row, a line, and the button that lists
+   them, in a menu as wide as the two together. */
+.site-split {
+  position: relative;
+  display: flex;
+}
+
+.site-split > a {
+  min-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  border-right: 0;
+}
+
+.site-split-more {
+  flex: none;
+  padding: 0 12px;
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.site-split-more svg {
+  transition: transform var(--dur) var(--ease-out);
+}
+
+.site-split[data-open] .site-split-more svg {
+  transform: rotate(180deg);
+}
+
+/* The menu stands over whatever the page puts below its row. */
+.site-reveal-item:has(.site-split[data-open]) {
+  position: relative;
+  z-index: 5;
+}
+
+.site-split-menu {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 0;
+  right: 0;
+  z-index: 5;
+  display: none;
+}
+
+.site-split[data-open] .site-split-menu {
+  display: flex;
+}
+
+.site-split-menu a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--r-ctl);
+  color: var(--mut);
+  font-size: 14px;
+  font-weight: var(--fw-med);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.site-split-menu a:hover {
+  color: var(--text);
+  background: var(--hov);
+}
+
+.site-stack-note {
+  margin-left: auto;
+  color: var(--mut);
+  font-size: 12px;
 }
 
 /* The download glyph at the row's end, all but hidden until the row is
@@ -1185,11 +1260,6 @@ button.site-glass-link:disabled {
 
 .site-stack > .site-glass-link:hover .site-stack-get {
   opacity: 0.8;
-}
-
-.site-stack-early {
-  font-size: 12px;
-  color: var(--mut);
 }
 
 /* Every mark stands in the same box, so every label starts on one line. */

@@ -143,28 +143,53 @@ const FEED = 'https://github.com/T-R3x3r/hearthscale-releases/releases/latest/do
  *  life of the product. A platform not here has no build on the feed. */
 export const DOWNLOAD: Partial<Record<Os, string>> = {
   Windows: `${FEED}/Hearthscale-Setup-x64.exe`,
-  Linux: `${FEED}/Hearthscale-x86_64.AppImage`,
+  Linux: `${FEED}/Hearthscale-x86_64.deb`,
 };
 
-/** One row of a list of downloads; a row with no address has no build yet. */
+/** One build in a download's menu; `early` says what an early build lacks. */
+interface DownloadChoice {
+  label: string;
+  href: string;
+  early?: string;
+}
+
+/** One row of a list of downloads; a row with no address has no build yet.
+ *  `build` says which build the row itself downloads, the first of its
+ *  `choices`, which open from the button at its end. */
 interface DownloadRow {
   os: Os;
   label: string;
   href?: string;
-  early?: boolean;
+  build?: string;
+  choices?: DownloadChoice[];
 }
 
 const APP_ROWS: DownloadRow[] = [
-  { os: 'Windows', label: 'Windows', href: DOWNLOAD.Windows },
   {
     os: 'Windows',
-    label: 'Windows on Arm',
-    href: `${FEED}/Hearthscale-Setup-arm64.exe`,
-    early: true,
+    label: 'Windows',
+    href: DOWNLOAD.Windows,
+    build: 'x64',
+    choices: [
+      { label: 'Windows x64', href: DOWNLOAD.Windows! },
+      {
+        label: 'Windows ARM64',
+        href: `${FEED}/Hearthscale-Setup-arm64.exe`,
+        early: 'An early build. Image, music and video are off.',
+      },
+    ],
   },
   { os: 'macOS', label: 'macOS' },
-  { os: 'Linux', label: 'Linux (.deb)', href: `${FEED}/Hearthscale-x86_64.deb` },
-  { os: 'Linux', label: 'Linux (AppImage)', href: DOWNLOAD.Linux },
+  {
+    os: 'Linux',
+    label: 'Linux',
+    href: DOWNLOAD.Linux,
+    build: '.deb',
+    choices: [
+      { label: 'Linux .deb', href: DOWNLOAD.Linux! },
+      { label: 'Linux AppImage', href: `${FEED}/Hearthscale-x86_64.AppImage` },
+    ],
+  },
 ];
 
 const SERVER_ROWS: DownloadRow[] = [
@@ -1251,12 +1276,14 @@ function Tile({ kind }: { kind: 'app' | 'server' }) {
   );
 }
 
-/** A download for each build, stacked, the same width; a platform with no
- *  build is shown greyed, as coming. */
+/** A download for each platform, stacked, the same width; a platform with no
+ *  build is shown greyed, as coming. A platform with several builds downloads
+ *  the first, and lists them all from the button at its end, which opens and
+ *  closes in `menus.ts`, so it answers before the page's script has loaded. */
 function Stack({ name, rows }: { name: string; rows: DownloadRow[] }) {
   return (
     <div className="site-stack">
-      {rows.map(({ os, label, href, early }) => {
+      {rows.map(({ os, label, href, build, choices }) => {
         const row = (
           <>
             <span className="site-stack-mark">
@@ -1265,6 +1292,41 @@ function Stack({ name, rows }: { name: string; rows: DownloadRow[] }) {
             {name} for {label}
           </>
         );
+        if (href && choices) {
+          return (
+            <div key={label} className="site-split">
+              <a href={href} className="site-glass-link" onClick={() => countDownload(href)}>
+                {row}
+                <small className="site-stack-note">{build}</small>
+              </a>
+              <button
+                type="button"
+                className="site-glass-link site-split-more"
+                aria-label={`Other builds of ${name} for ${label}`}
+                aria-expanded={false}
+              >
+                <ChevronDownGlyph size={16} />
+              </button>
+              <div className="site-split-menu hs-menu hs-menu-surface">
+                {choices.map((choice) => (
+                  <a
+                    key={choice.label}
+                    href={choice.href}
+                    onClick={() => countDownload(choice.href)}
+                  >
+                    <DownloadGlyph size={15} />
+                    {choice.label}
+                    {choice.early && (
+                      <small className="site-stack-note" title={choice.early}>
+                        Early
+                      </small>
+                    )}
+                  </a>
+                ))}
+              </div>
+            </div>
+          );
+        }
         return href ? (
           <a
             key={label}
@@ -1273,7 +1335,6 @@ function Stack({ name, rows }: { name: string; rows: DownloadRow[] }) {
             onClick={() => countDownload(href)}
           >
             {row}
-            {early && <small className="site-stack-early">Early</small>}
             <span className="site-stack-get">
               <DownloadGlyph size={15} />
             </span>
@@ -1316,8 +1377,6 @@ function Download() {
           style={{ '--delay': '0.2s' } as React.CSSProperties}
         >
           Windows 10 or 11, and Linux, 64-bit. macOS is coming.
-          <br />
-          Windows on Arm is an early build: image, music and video are off.
         </p>
       </section>
       <section className="site-tier site-reveal">
