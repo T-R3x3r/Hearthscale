@@ -14,6 +14,8 @@
 //! What the clipboard held never comes back before the program has had its time
 //! to read: a program that read then gets the person's copy. And once another
 //! program has taken the clipboard the keys do not go, for the same reason.
+//! Where the clipboard stays busy until the paste ends, the window renders the
+//! text as it goes, so the clipboard never keeps a promise that nobody renders.
 //!
 //! Clipboard ownership and delayed rendering belong to a thread with a message
 //! loop, which the thread of the actions runs while a paste lasts, and the keys go
@@ -48,8 +50,8 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{VK_CONTROL, VK_V};
 use windows::Win32::UI::WindowsAndMessaging::{
     CopyImage, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GDI_IMAGE_TYPE,
     GetMessageW, HWND_MESSAGE, IMAGE_FLAGS, KillTimer, MSG, PostQuitMessage, RegisterClassW,
-    SetTimer, WINDOW_EX_STYLE, WINDOW_STYLE, WM_DESTROYCLIPBOARD, WM_RENDERFORMAT, WM_TIMER,
-    WNDCLASSW,
+    SetTimer, WINDOW_EX_STYLE, WINDOW_STYLE, WM_DESTROYCLIPBOARD, WM_RENDERALLFORMATS,
+    WM_RENDERFORMAT, WM_TIMER, WNDCLASSW,
 };
 use windows::core::{PCWSTR, w};
 
@@ -155,6 +157,11 @@ impl Paste {
         }
     }
 
+    /// Whether the clipboard still holds this paste's text.
+    fn ours(&self) -> bool {
+        !self.lost.get() && unsafe { GetClipboardSequenceNumber() } == self.sequence.get()
+    }
+
     /// Keeps the keys from going out, once the clipboard is another program's.
     fn call_off(&self) {
         let mut keys = keys_of(&self.keys);
@@ -206,9 +213,7 @@ impl Paste {
         if !self.over(now, unsent.is_some()) {
             return;
         }
-        let ours =
-            !self.lost.get() && unsafe { GetClipboardSequenceNumber() } == self.sequence.get();
-        if ours && !unsafe { self.put_back(window) } {
+        if self.ours() && !unsafe { self.put_back(window) } {
             self.back_tries.set(self.back_tries.get() + 1);
             if self.back_tries.get() < OPEN_TRIES {
                 return;
@@ -408,6 +413,17 @@ unsafe extern "system" fn messages(
             }
             LRESULT(0)
         }
+        (WM_RENDERALLFORMATS, Some(paste)) => {
+            unsafe {
+                if open(window).is_ok() {
+                    if paste.ours() {
+                        paste.render();
+                    }
+                    let _ = CloseClipboard();
+                }
+            }
+            LRESULT(0)
+        }
         (WM_DESTROYCLIPBOARD, Some(paste)) => {
             paste.lost.set(true);
             paste.call_off();
@@ -480,8 +496,8 @@ fn run(id: u64, text: String, front: i64) -> Result<(), String> {
     let sequence = match published {
         Ok(sequence) => sequence,
         Err(words) => {
-            NOW.set(None);
             let _ = unsafe { DestroyWindow(window) };
+            NOW.set(None);
             return Err(words);
         }
     };
@@ -499,8 +515,8 @@ fn run(id: u64, text: String, front: i64) -> Result<(), String> {
         while GetMessageW(&mut message, None, 0, 0).0 > 0 {
             DispatchMessageW(&message);
         }
-        NOW.set(None);
         let _ = DestroyWindow(window);
+        NOW.set(None);
     }
     let _ = sender.join();
     Ok(())
