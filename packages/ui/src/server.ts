@@ -44,7 +44,7 @@ export { MarketMark } from './market/MarketMark.js';
 
 export { MARKET_KINDS, MarketBrowse } from './market/MarketBrowse.js';
 export { MarketDetail, information as entryInformation } from './market/MarketDetail.js';
-export { factLines } from './market/facts.js';
+export { factLines, hotkeyWords } from './market/facts.js';
 export { kindLabel, listingKind } from './market/MarketBrowse.js';
 export { MarketOpenInClient } from './market/MarketOpenInClient.js';
 export { MarketRate } from './market/MarketRate.js';

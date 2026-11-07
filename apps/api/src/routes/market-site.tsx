@@ -13,6 +13,7 @@ import {
   entryInformation,
   factLines,
   filtersAt,
+  hotkeyWords,
   kindLabel,
   listingKind,
   renderToString,
@@ -227,6 +228,7 @@ export function marketSiteRouter(dist: string): Router {
         rate={<MarketRate id={entry.id} returnTo={entryHref(entry)} onRated={() => {}} />}
         readme={text}
         versions={versions}
+        keysOf={hotkeyWords}
         hrefOf={entryHref}
       />,
     );
@@ -407,7 +409,11 @@ function entryMarkdown(
     out.push('## About', '', text.replace(/^#\s[^\n]*\n+/, '').trim(), '');
   }
   if ('facts' in entry) {
-    const lines = factLines(entry, (id) => entries.find((e) => e.id === id)?.name ?? id);
+    const lines = factLines(
+      entry,
+      (id) => entries.find((e) => e.id === id)?.name ?? id,
+      hotkeyWords,
+    );
     out.push('## Access and requirements', '');
     out.push(
       ...(lines.length === 0

@@ -168,15 +168,6 @@ interface Titles {
   providers?: Record<string, string>;
 }
 
-/**
- * What a package may do, in the words a person reads: one line per fact,
- * and one per group of tools, formats and asks. The settings page, the
- * enable card and the Marketplace say the same lines. A manifest adds
- * what the package draws itself and the pages of its surfaces; both name
- * tools and asks by their titles.
- * `nameOf` names a package the manifest recommends, by its id, as the
- * caller knows it.
- */
 /** The keys of a hotkey as a person reads them, in the words of the shell's
  *  shortcuts: each of two words apart. @category Settings */
 export function hotkeyWords(keys: string, mac = false): string {
@@ -192,12 +183,26 @@ export function hotkeyWords(keys: string, mac = false): string {
     .join('+');
 }
 
+/**
+ * What a package may do, in the words a person reads: one line per fact,
+ * and one per group of tools, formats and asks. The settings page, the
+ * enable card and the Marketplace say the same lines. A manifest adds
+ * what the package draws itself and the pages of its surfaces; both name
+ * tools and asks by their titles.
+ * `nameOf` names a package the manifest recommends, by its id, as the
+ * caller knows it. `keysOf` writes the keys of a hotkey in the words of
+ * the reader's system, where the caller knows it, and in `hotkeyWords`'
+ * own words where it does not.
+ */
 export function factLines(
   of: Manifest | MarketPackageEntry,
   nameOf: (id: string) => string,
+  keysOf: (keys: string) => string,
 ): string[] {
-  if ('facts' in of) return wordsOf(of.facts, of.titles, nameOf);
-  return [...new Set([...drawnLines(of), ...wordsOf(declaredFacts(of), titlesOf(of), nameOf)])];
+  if ('facts' in of) return wordsOf(of.facts, of.titles, nameOf, keysOf);
+  return [
+    ...new Set([...drawnLines(of), ...wordsOf(declaredFacts(of), titlesOf(of), nameOf, keysOf)]),
+  ];
 }
 
 /** Facts an app's update added, which wait for the person's review, in
@@ -207,8 +212,9 @@ export function reviewLines(
   facts: string[],
   manifest: Manifest,
   nameOf: (id: string) => string,
+  keysOf: (keys: string) => string,
 ): string[] {
-  return wordsOf(facts, titlesOf(manifest), nameOf);
+  return wordsOf(facts, titlesOf(manifest), nameOf, keysOf);
 }
 
 /** The titles a manifest gives its tools and asks. */
@@ -222,7 +228,12 @@ function titlesOf(manifest: Manifest): Titles {
 
 /** Consent facts in words: one line per fact, and one per group of tools,
  *  formats and asks. */
-function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string): string[] {
+function wordsOf(
+  facts: string[],
+  titles: Titles,
+  nameOf: (id: string) => string,
+  keysOf: (keys: string) => string,
+): string[] {
   const lines: string[] = [];
   const values = (kind: string, among = facts) =>
     among.filter((f) => f.startsWith(`${kind}:`)).map((f) => f.slice(kind.length + 1));
@@ -364,7 +375,7 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
   const triggers = values('trigger');
   for (const fact of values('hotkey', triggers)) {
     const [keys = '', ...flags] = fact.split(':');
-    const pressed = keys === '-' ? 'keys you choose' : hotkeyWords(keys);
+    const pressed = keys === '-' ? 'keys you choose' : keysOf(keys);
     const hold = flags.includes('hold');
     const letGo = hold ? ', and knows when you let go' : '';
     lines.push(

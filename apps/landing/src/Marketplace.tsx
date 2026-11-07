@@ -9,6 +9,7 @@ import {
   entryAt,
   entryHref,
   filtersAt,
+  hotkeyWords,
   type MarketFilters,
 } from '@hearthscale/ui';
 import type { MarketEntry } from '@hearthscale/contract';
@@ -117,6 +118,7 @@ export function MarketplaceEntry({ path }: { path: string }) {
           <MarketDetail
             entry={data.entry}
             entries={data.entries}
+            keysOf={hotkeyWords}
             install={
               <MarketOpenInClient
                 id={data.entry.id}

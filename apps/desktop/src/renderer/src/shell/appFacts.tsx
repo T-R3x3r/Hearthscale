@@ -4,6 +4,7 @@
  */
 import type { AppRecord } from '@hearthscale/contract';
 import { FactRow, StatusWord, factLines, type StatusTone } from '@hearthscale/ui';
+import { keysShown } from './triggers.ts';
 
 const STATE: Record<AppRecord['state'], [string, StatusTone]> = {
   enabled: ['Enabled', 'ok'],
@@ -22,7 +23,7 @@ export function AppStateRow({ app }: { app: AppRecord }) {
 export function AppConsentRow({ app, nameOf }: { app: AppRecord; nameOf: (id: string) => string }) {
   const { recommends = [], ...unrecommended } = app.manifest;
   const lines = [
-    ...factLines(unrecommended, nameOf),
+    ...factLines(unrecommended, nameOf, keysShown),
     ...recommends.map((other) => `Works with ${nameOf(other)}`),
   ];
   return (

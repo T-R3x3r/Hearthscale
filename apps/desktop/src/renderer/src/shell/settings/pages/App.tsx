@@ -71,6 +71,7 @@ import { ArchiveSection } from '../ArchiveSection.tsx';
 import { ConnectorMark } from '../ConnectorMark.tsx';
 import { ModelHardware, ModelRow, type ModelRowProps } from '../ModelRows.tsx';
 import { HotkeyRow } from '../HotkeyRow.tsx';
+import { keysShown } from '../../triggers.ts';
 import { SpeechRows } from '../SpeechModels.tsx';
 import { GrantGroups, shortPath } from '../GrantGroups.tsx';
 import { LevelRow } from '../LevelRow.tsx';
@@ -268,7 +269,7 @@ export function AppPage({
           <SettingsNote>
             This app needs more than you approved:
             <ul className="hs-app-review">
-              {reviewLines(app.review, manifest, nameOf).map((line) => (
+              {reviewLines(app.review, manifest, nameOf, keysShown).map((line) => (
                 <li key={line}>{line}</li>
               ))}
             </ul>

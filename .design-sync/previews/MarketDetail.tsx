@@ -1,4 +1,4 @@
-import { MarketDetail } from '@hearthscale/ui';
+import { MarketDetail, hotkeyWords } from '@hearthscale/ui';
 import type { MarketEntry } from '@hearthscale/contract';
 
 // One entry's page as both hosts draw it: the banner with the host's
@@ -50,6 +50,7 @@ export function Detail() {
         entry={notes}
         entries={[notes]}
         install={<span className="hs-glassbtn">Install</span>}
+        keysOf={hotkeyWords}
         readme={'# Notes\n\nKeeps a daily note and answers questions about it.'}
         onOpen={() => {}}
       />

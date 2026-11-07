@@ -29,6 +29,7 @@ import type { MemoryState } from './memory.ts';
 import type { PanelsState } from './panels.tsx';
 import type { SessionsState } from './sessions.tsx';
 import { forgetGoneApps } from './appStorage.ts';
+import { keysShown } from './triggers.ts';
 import type { WorkspaceHook } from './workspace/useWorkspace.ts';
 
 export function dropFrom(set: Set<string>, id: string): Set<string> {
@@ -265,7 +266,7 @@ export function usePlatform() {
       const nameOf = (id: string) => apps.find((a) => a.id === id)?.manifest.name ?? id;
       window.hearthscale.notify({
         title: `${app.manifest.name} needs your approval`,
-        body: `Its update asks for more than you approved. ${reviewLines(app.review, app.manifest, nameOf).join('. ')}.`,
+        body: `Its update asks for more than you approved. ${reviewLines(app.review, app.manifest, nameOf, keysShown).join('. ')}.`,
         app: app.id,
       });
     }

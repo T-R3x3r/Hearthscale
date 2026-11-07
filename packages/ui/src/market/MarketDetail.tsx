@@ -36,6 +36,7 @@ export function MarketDetail({
   readme,
   status,
   versions,
+  keysOf,
   hrefOf,
   onOpen,
   onExternal,
@@ -55,13 +56,16 @@ export function MarketDetail({
   /** The versions the registry listed, newest first, each with the day;
    *  absent where the host does not read them. */
   versions?: { version: string; at: string }[];
+  /** The keys of a hotkey in the words of the reader's system, where the
+   *  host knows it. */
+  keysOf: (keys: string) => string;
   /** Where a link off the page goes: a host with no tabs hands it out. */
   onExternal?: ((href: string) => void) | undefined;
 } & MarketLinking) {
   const linking = (hrefOf ? { hrefOf } : { onOpen }) as MarketLinking;
   const asks =
     'facts' in entry
-      ? factLines(entry, (id) => entries.find((e) => e.id === id)?.name ?? id)
+      ? factLines(entry, (id) => entries.find((e) => e.id === id)?.name ?? id, keysOf)
       : null;
   // The banner's colours are the picture's own; a picture without colour
   // gets a grey wash at its own lightness.

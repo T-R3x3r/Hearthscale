@@ -40,6 +40,7 @@ import { applyAppearance, themePick, useAppearance, wearing } from '../../appear
 import { PlatformEvents, usePlatformEvent } from '../../events.ts';
 import { client } from '../../platform.ts';
 import { appPage } from '../settings/corePages.tsx';
+import { keysShown } from '../triggers.ts';
 
 /** The four phases of `market.install`, in the words the page shows. */
 const PHASE_WORDS: Record<Exclude<InstallPhase, 'failed'>, string> = {
@@ -220,6 +221,7 @@ function Entry({
     <MarketDetail
       entry={entry}
       entries={entries}
+      keysOf={keysShown}
       install={
         entry.kind === 'theme' ? (
           <ThemeInstall entry={entry} onSettings={openSettings} />
@@ -449,7 +451,7 @@ export function InstallConfirm({
 /** What a package may do once it is installed and enabled, in the lines
  *  its settings page says. */
 function Access({ entry, entries }: { entry: MarketPackageEntry; entries: MarketEntry[] }) {
-  const lines = factLines(entry, (id) => entries.find((e) => e.id === id)?.name ?? id);
+  const lines = factLines(entry, (id) => entries.find((e) => e.id === id)?.name ?? id, keysShown);
   return lines.length === 0 ? (
     <span>
       Once installed, {entry.name} is enabled. It needs no access outside the package folder.
