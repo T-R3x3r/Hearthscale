@@ -406,7 +406,7 @@ fn summary(
     ];
     for device in &host.devices {
         lines.push((
-            "Device",
+            "Graphics",
             cell(format!(
                 "{} — {} free of {}",
                 device.name,
