@@ -3,7 +3,7 @@ title: Permissions
 description: Declare the APIs and network hosts your app needs, request folder access and handle permission decisions.
 ---
 
-Declare the APIs and hosts your app needs in its manifest. Users review them
+Declare the APIs and hosts your app needs in the manifest. Users review them
 when enabling the app, then grant folders, connectors and tool access as needed.
 
 ## Declare platform APIs (`uses`) {#declare-namespaces}
@@ -94,7 +94,7 @@ the user's access.
 
 File tools and sandboxed programs cannot access Hearthscale's state,
 credential or browser-profile folders, or Hearthscale's port. Workspace and
-memory roots remain accessible; an app's data folder is available to its
+memory roots remain accessible; an app's data folder is available to the app's
 backend and programs, not agent file tools.
 
 These limits do not hold for unsandboxed commands. Supervised asks, Auto checks
@@ -135,7 +135,7 @@ Mutating or outbound tools require a click. Supervised asks unless an existing
 grant covers the call; Auto and Full access allow it. Read-only calls need
 no card.
 
-Outside a conversation, tools reserved for the app's views and its bundled
+Outside a conversation, tools reserved for the app's views and the app's bundled
 MCP tools run on a click at every level, as accepted when enabling the app.
 The card uses the tool's title and the view's action label. See
 [Call a tool](/docs/developers/views#tools).

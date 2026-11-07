@@ -91,7 +91,7 @@ system file manager.
 
 Credential, key-store, browser-profile and protected Hearthscale data paths
 are refused below Bypass when opening in an app, and at every level for
-system handlers or folders. Your app's own data folder and its files are the
+system handlers or folders. Your app's own data folder and the files in it are the
 exception: they open in your app's views, the system app and the file
 manager at every level. Another app's data stays refused. Workspaces and
 memory stores remain accessible.
@@ -149,7 +149,7 @@ inside its data folder; `asset` is an asset your app holds. The file opens
 in the other app's view surface whose `opens` names its kind: the
 `surface` you name, or else its first. The kind is the extension of the
 file's name; for an asset, the extension of the name your app holds it by,
-else the first extension of its media type. The other app gets its own
+else the first extension of its media type. The other app gets a separate
 reference to the file:
 
 - A file of a folder or file the user granted: a grant to read that one

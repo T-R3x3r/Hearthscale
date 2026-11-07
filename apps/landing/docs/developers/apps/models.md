@@ -86,13 +86,13 @@ Selection uses the first configured choice:
    device's memory free.
 
 The Server asks Hearthscale which models suit the device, from the device's memory
-and the Server's runtimes, and keeps the last answer. A recommended model fits whole
-on the graphics card, with room for its context, or runs on the processor in half of
+and the Server's runtimes, and keeps the last answer. A recommended model is small enough to load whole
+on the graphics card, with room for its context, or to run on the processor in half of
 the device's memory, as on a device with no graphics card.
 Explicit choices are never replaced; unavailable models return an explanation.
-A model installed for your app, from its
+A model installed for your app, from the app's
 [introduction card](/docs/developers/apps/manifest#onboarding) or with
-[`install`](#install) after the user's yes, becomes the app's model for its
+[`install`](#install) after the user's yes, becomes the app's model for that
 kind once it is ready, if `models` or your agent names that kind and the app
 has no model of it. A restart in between does not lose it, and a disabled
 app takes it once it is enabled again. An install that ends without the
@@ -472,7 +472,7 @@ way, a file the Server does not run, a model that serves no app's
 requests, or a Server that does not answer or refuses the install, rejects
 with the reason. A model your app already asked for and the Server already
 took answers its card id at once, and the user sees nothing. Once the model
-is ready, it becomes your app's model of its kind, as [every model installed
+is ready, it becomes your app's model of that kind, as [every model installed
 for your app](#effective) does.
 
 ## Follow a download {#follow}
@@ -588,7 +588,7 @@ they are spoken, and `tentative` with the words after them that may still change
 Other models send each segment once it ends. A segment that fails
 sends `error` with its `index` and the reason. A stream that fails sends
 `error` with the reason, then `done`. `close()` drops the stream at
-once. The streams of an app close when its backend stops.
+once. The streams of an app close when the app's backend stops.
 
 With `pauses: false`, the stream keeps one segment until `end()`, however long the
 speaker pauses. Use this for a dictated message. A live model still sends `partial`.

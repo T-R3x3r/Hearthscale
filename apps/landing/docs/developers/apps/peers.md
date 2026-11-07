@@ -86,7 +86,7 @@ The example also needs `store` to retain messages.
 ## How a room ends
 
 A host leaving or quitting Hearthscale ends the room. A crash or network loss
-causes members to retry instead. Disabling, updating or removing an app leaves its rooms.
+causes members to retry instead. Disabling, updating or removing an app leaves the app's rooms.
 
 ## Reconnect to a room
 

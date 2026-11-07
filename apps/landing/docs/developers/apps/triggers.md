@@ -438,7 +438,7 @@ ctx.triggers.on('rewrite', async () => {
 
 Each material reaches the model fenced as untrusted, with its `source`: a
 `text`, or a `file` of a mount as `{ kind: 'file', root, path, source }`. A
-file must be text of at most 256 KiB. The turn runs in a new conversation of the app, which the user finds in its
+file must be text of at most 256 KiB. The turn runs in a new conversation of the app, which the user finds in the app's
 list, or of another app named by `app`, which needs `sessions.create`. The
 result is `{ session, text, stopReason }`.
 

@@ -49,9 +49,9 @@ For a theme, choose **Install**, then **Apply**. This applies its appearance jus
 
 Hearthscale never replaces a theme of your own. If its folder has the same name as a catalogue theme, the Marketplace asks you to rename your folder first.
 
-An app may include other apps or connectors in its installation. The confirmation shows a switch for each at the top, on by default, followed by the access requested by the app and each package you keep selected. The button counts the selected packages, for example **Install 2**. Packages you already have are reused, and an included connector is attached to the app.
+An app may include other apps or connectors in the installation. The confirmation shows a switch for each at the top, on by default, followed by the access requested by the app and each package you keep selected. The button counts the selected packages, for example **Install 2**. Packages you already have are reused, and an included connector is attached to the app.
 
-An agent may suggest an app from the catalogue. A bar above the composer says that the app is not installed, with **Install** and **Not now**. **Install** installs the app without enabling it and opens its settings page, so you see what it may do before you enable it.
+An agent may suggest an app from the catalogue. A bar above the composer says that the app is not installed, with **Install** and **Not now**. **Install** installs the app without enabling it and opens the app's settings page, so you see what it may do before you enable it.
 
 A package made for another version of Hearthscale cannot be installed, and its button says why: **Needs a newer Hearthscale** or **Built for an older Hearthscale**.
 

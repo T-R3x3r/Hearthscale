@@ -62,7 +62,7 @@ other times the call is refused.
 - For a kind the user fills in, a form asks for its fields. A password field
   hides what the user types.
 - For a kind that signs in with OAuth, a sign-in card opens the user's
-  browser. Your app gets its own sign-in, with its own scopes.
+  browser. Your app gets a separate sign-in, with separate scopes.
 
 `add` returns the account, now attached to your app, or `null` when the user
 says no. Call it again for an OAuth account to sign in again.
@@ -105,11 +105,11 @@ Your app sees no other app's use of an account.
 
 Settings › Connectors lists every account. Each has a switch for each app
 that uses its kind, **Sign in again** for an app whose sign-in ended, and
-**Remove**. Turning an app off ends its sign-in for that account. A service
+**Remove**. Turning an app off ends the app's sign-in for that account. A service
 revokes the sign-in only when no other app still holds one for the same
 account, because some services end every sign-in of a client at once.
 
-Uninstalling your app takes its accounts off it. An account stays with the
+Uninstalling your app detaches the accounts it uses. An account stays with the
 user, also when your app was the only one that held it: Settings ›
 Connectors lists it, attached to no app, with its password in the keychain,
 until the user removes it. Installed again, your app holds no account until
@@ -117,7 +117,7 @@ it calls `add`, and the card offers the accounts the user kept. An account
 of a kind that only your package adds stays too, but no app can attach it
 while no enabled package adds that kind.
 
-Your app's sign-ins stay with its retained data, and Hearthscale does not
+Your app's sign-ins stay with the retained data of the app, and Hearthscale does not
 revoke them at the service. Deleting the app's **Left behind** data deletes
 them from the keychain.
 

@@ -84,7 +84,7 @@ name of one of the app's tools.
 ## Hand a file to another app {#hand-off}
 
 Your app can open a file or an asset it holds in another app's view, such
-as a mail's attachment in a PDF viewer. The other app gets its own
+as a mail's attachment in a PDF viewer. The other app gets a separate
 reference to it. See [Hand a file to another app](/docs/developers/apps/files#hand-off).
 
 ## Use tools other apps offer {#reach-what-other-apps-offer}

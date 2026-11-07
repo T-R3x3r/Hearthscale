@@ -173,8 +173,8 @@ Apps without declared settings have no settings host context, and backend
 
 ## Open your app's settings page {#open}
 
-Your app's page in **Settings → Apps** shows its settings, its models, its
-triggers and its permission level. To send the user there from a view, call
+Your app's page in **Settings → Apps** shows the app's settings, models,
+triggers and permission level. To send the user there from a view, call
 `hearthscale/ui/open-settings` on a click, with the `call` helper from
 [Connect to Hearthscale](/docs/developers/views#connect):
 

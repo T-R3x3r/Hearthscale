@@ -1,6 +1,6 @@
 ---
 title: Add an MCP server
-description: Bundle an MCP server in your app or connect a remote one, and use its tools, views and resources as your app's.
+description: Bundle an MCP server in your app or connect a remote one, and use the server's tools, views and resources as your app's.
 ---
 
 Bundle an MCP server or connect a remote one. Its tools, MCP Apps views and

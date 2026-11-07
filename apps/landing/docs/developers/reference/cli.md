@@ -18,7 +18,7 @@ The Windows installer adds the command to your user `PATH`. See [Set up your env
 | `hearthscale level [app] [level] [--confirm]`                | Lists permission levels, shows one app's level, or sets it. See [level](#level).                                                                                            |
 | `hearthscale account [link\|unlink\|cancel]`                 | Shows, links or unlinks the Hearthscale account of this device. The installed Server signs in and out with it. `cancel` stops a link that waits for approval.               |
 | `hearthscale connector login <id>`                           | Signs a connector in from a device with no desktop window. See [connector login](#connector-login).                                                                         |
-| `hearthscale app login <app>`                                | Signs an app in to its service from a device with no desktop window. See [app login](#app-login).                                                                           |
+| `hearthscale app login <app>`                                | Signs an app in to a service from a device with no desktop window. See [app login](#app-login).                                                                             |
 | `hearthscale chat <text>`                                    | Runs one completion on the model of the chat role, and streams it to the terminal.                                                                                          |
 | `hearthscale dev [dir]`                                      | Links an app folder into the daemon, and links it again on every save.                                                                                                      |
 | `hearthscale logs [app]`                                     | Follows the daemon's log, or only the lines of one app or connector, by its id. **Standalone.**                                                                             |
@@ -186,7 +186,7 @@ global: Supervised
 ash: Auto
 ```
 
-- With no argument, `level` prints the global level and each app that sets its own. If Auto cannot run, it adds `Auto is unavailable: <reason>`.
+- With no argument, `level` prints the global level and each app that sets a separate level. If Auto cannot run, it adds `Auto is unavailable: <reason>`.
 - With an app, it prints that app's level, or `<level> (the global level)` for an app that follows the global level.
 - A level after the app sets it: `supervised`, `auto`, `full` or `bypass`, or `global` to make the app follow the global level again. The command cannot set the global level.
 

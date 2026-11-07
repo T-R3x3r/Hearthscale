@@ -213,7 +213,7 @@ belongs to the tab; result-view state belongs to its conversation.
 localStorage.setItem('lastFilter', 'open');
 ```
 
-All views of an app share its origin's `localStorage` and IndexedDB on this
+All views of an app share the app's origin's `localStorage` and IndexedDB on this
 device. Other apps cannot read them. Storage survives reloads, restarts
 and removal until the user deletes the app's remaining data in Permissions.
 Use the [app store](/docs/developers/apps/storage) for data needed by the

@@ -107,7 +107,7 @@ following a click or key press in your view.
 
 The composer of a chat or composer slot shows your app's model picker: your
 agent's model first, then the other kinds of model your manifest declares.
-If your app chooses its models only on its page in **Settings → Apps**, set
+If your app's models are chosen only on the app's page in **Settings → Apps**, set
 `modelPicker: false` on the slot:
 
 ```javascript

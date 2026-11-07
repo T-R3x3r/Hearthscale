@@ -342,7 +342,7 @@ the user chooses. Safe file types can open in the system app. Folders open
 in the system file manager.
 
 The system app and file manager always refuse credential, browser-profile
-and Hearthscale data paths, all but your app's own data folder and its files.
+and Hearthscale data paths, all but your app's own data folder and the files in it.
 Opening in an app refuses protected paths below Bypass, all but the data of
 the app that opens them.
 

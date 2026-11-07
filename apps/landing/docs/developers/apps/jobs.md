@@ -312,7 +312,7 @@ const stop = ctx.jobs.on('progress', (job) => {
 Subscribe to progress, then read `get(id)` to catch jobs that already finished.
 `cancel(id)` stops queued or running jobs. A job whose outputs are being
 kept when the cancel arrives completes with them. `on('progress')` hears
-every job of your app, also the ones its views submit.
+every job of your app, also the ones your views submit.
 
 A `music`, `separation` or `diarization` job reports no progress before it
 ends: its `fraction` stays at 0 until it completes, so show that it runs,
@@ -401,7 +401,7 @@ names `kind`, `input` and `model`; its outputs are assets of the app.
 `save` is the backend's alone: to keep a view's outputs in a folder, pass
 their assets to a tool that calls `ctx.fs.export`. View-submitted jobs
 belong to the app. A view hears `hearthscale/jobs/progress` for every job
-of its app, the ones its backend submits included, and `get` and `cancel`
+of the app, the ones the app's backend submits included, and `get` and `cancel`
 reach each of them.
 
 A view shows a picture or plays a video, a song or a recording straight from its

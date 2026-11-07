@@ -63,7 +63,7 @@ Put folders under `skills/` and name that directory, or a directory inside it, i
 
 ## Add skills while the app runs {#at-run-time}
 
-An app with an agent can add skills of its own while it runs, such as the
+An app with an agent can add skills while it runs, such as the
 user's own recipes. Hearthscale keeps them; your agents carry them and the
 `/` menu lists them, as the skills of your package:
 

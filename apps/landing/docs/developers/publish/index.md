@@ -1,9 +1,9 @@
 ---
 title: Publish to the Marketplace
-description: Package an app, publish a GitHub release and submit its repository.
+description: Package an app, publish a GitHub release and submit the repository.
 ---
 
-Publish packages through a public GitHub repository. Hearthscale scans its
+Publish packages through a public GitHub repository. Hearthscale scans the
 latest release and lists packages that pass. Users download from GitHub;
 Hearthscale checks each package's recorded size and hash before installation.
 
@@ -95,7 +95,7 @@ Listing content comes from the release tag. Publish a release to change it.
 | Categories                                                        | The package's manifest                                                                                |
 | Sample prompts under **Try asking**                               | The manifest's `examples`                                                                             |
 | Icon, screenshots, cover and the text under **About**             | The icon, `screenshots/`, the cover and `README.md` beside the manifest                               |
-| **Access and requirements**                                       | What the app asks for in its manifest: the facts `hearthscale pack` prints                            |
+| **Access and requirements**                                       | What the app asks for in the manifest: the facts `hearthscale pack` prints                            |
 | **Also installed**                                                | The manifest's `recommends`                                                                           |
 | Publisher, repository and licence                                 | GitHub: the account that owns the repository, and the licence GitHub reports                          |
 | The **Build of** tile, with its date: **Scanned** or **Verified** | The scan of the listed version and its [build verification](/docs/developers/publish/verified-source) |

@@ -39,12 +39,12 @@ environment process: files true, network true, children true, listen true
 The command reports missing enforcement and its reason. The app's
 **Sandbox** settings row shows the same status.
 
-| Enforcement | Meaning                                                                                                               |
-| ----------- | --------------------------------------------------------------------------------------------------------------------- |
-| `files`     | The app's code reaches files only in its package, to read, and in its mounts. It writes only its read-write mounts.   |
-| `network`   | The backend reaches only the hosts in `environment.network`, through Hearthscale's relay.                             |
-| `children`  | A program the backend runs is fenced too.                                                                             |
-| `listen`    | The backend takes connections only on the ports in `environment.listen`, on `127.0.0.1`, through Hearthscale's relay. |
+| Enforcement | Meaning                                                                                                                        |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `files`     | The app's code reaches files only in the app's package, to read, and in the app's mounts. It writes only to read-write mounts. |
+| `network`   | The backend reaches only the hosts in `environment.network`, through Hearthscale's relay.                                      |
+| `children`  | A program the backend runs is fenced too.                                                                                      |
+| `listen`    | The backend takes connections only on the ports in `environment.listen`, on `127.0.0.1`, through Hearthscale's relay.          |
 
 ## The sandbox on Windows, Linux and macOS
 

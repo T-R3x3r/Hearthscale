@@ -1,6 +1,6 @@
 ---
 title: Develop and debug
-description: Link your app while you work on it, find its errors, and read its log.
+description: Link your app while you work on it, find errors, and read the log.
 ---
 
 `hearthscale dev` builds your app, links it to the daemon you [started with `--dev`](/docs/developers/start/setup#start-it) and rebuilds on each save.

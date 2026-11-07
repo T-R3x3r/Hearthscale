@@ -53,7 +53,7 @@ The calling agent needs `tool_search` and `tool_call`. Try:
 
 > Find the greeting tool with tool_search, then use tool_call to greet Morgan.
 
-The headless app's backend executes the tool in its own environment. Its call and result appear in the caller's conversation. Unattached calls fail with an explanation.
+The headless app's backend executes the tool in the headless app's environment. Its call and result appear in the caller's conversation. Unattached calls fail with an explanation.
 
 ## Show views and offer skills {#views-and-skills}
 
@@ -98,7 +98,7 @@ A [view over other programs](/docs/developers/views/display#overlay) and a [view
 
 ## Permissions and disabling {#lifecycle-and-consent}
 
-Disabling the app immediately blocks its shared tools and skills. `tool_search` still lists its tools as "(not enabled)"; calls fail with a reason.
+Disabling the app immediately blocks the app's shared tools and skills. `tool_search` still lists the tools as "(not enabled)"; calls fail with a reason.
 
 Callers receive tool results, without access to the headless app's store, secrets or folders. Calls use the caller's [permission level](/docs/developers/apps/permissions#levels). Declare tool effects and network hosts accurately.
 

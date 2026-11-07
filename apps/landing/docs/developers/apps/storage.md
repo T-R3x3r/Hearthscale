@@ -1,6 +1,6 @@
 ---
 title: Store data and run the backend
-description: Choose where your app keeps its data, start the backend quickly and stop it cleanly.
+description: Choose where your app keeps data, start the backend quickly and stop it cleanly.
 ---
 
 Choose storage by data ownership and sensitivity. App data is shared with
@@ -48,7 +48,7 @@ data and [widget state](/docs/developers/views/display#state) for a tab's positi
 "uses": ["db"]
 ```
 
-Each app has its own SQLite database. Use it for records you look up, sort
+Each app has a separate SQLite database. Use it for records you look up, sort
 or search, such as messages, notes or a library:
 
 ```javascript
@@ -147,7 +147,7 @@ Views reach the same folder; see [Files of the app](/docs/developers/views/conte
 Keep large media your app owns, such as a song library or recordings, as
 files here: a job's `save` writes them there, and a view plays them from
 the folder's streamed address, by range. A file stays until your app
-removes it, also after the app is removed, until the user deletes its
+removes it, also after the app is removed, until the user deletes the app's
 **Left behind** data.
 
 `ctx.fs.write`, `writeBytes`, `export` and `rename` make the folders above the
