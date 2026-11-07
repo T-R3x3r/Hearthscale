@@ -29,7 +29,7 @@ export function modelOfferRows(
 }
 
 /** Whether a person may still answer an offer: nothing of it is on the way. */
-export const modelOfferOpen = (rows: ModelOfferRow[]): boolean =>
+const modelOfferOpen = (rows: ModelOfferRow[]): boolean =>
   rows.some(({ model }) => !HELD.has(model.state)) &&
   !rows.some(({ model }) => model.state === 'downloading');
 
