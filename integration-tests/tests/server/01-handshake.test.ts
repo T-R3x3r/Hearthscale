@@ -44,6 +44,7 @@ const JOBS: Record<ModelKind, string[]> = {
   speech: ['speech'],
   image: ['image'],
   edit: ['image'],
+  video: ['video'],
   music: ['music'],
 };
 
@@ -63,6 +64,7 @@ const TASKS: Record<ModelKind, string> = {
   speech: 'text-to-speech',
   image: 'text-to-image',
   edit: 'text-to-image',
+  video: 'text-to-video',
   music: 'text-to-audio',
 };
 

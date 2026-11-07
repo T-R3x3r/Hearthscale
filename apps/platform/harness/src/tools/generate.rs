@@ -142,7 +142,7 @@ pub fn generate_tool(cards: &[JobCard]) -> Tool {
             "properties": {
                 "kind": {
                     "type": "string",
-                    "description": "What to make, as a kind word such as image, music, speech or transcription. No model on this computer makes one now; a call says what the person can do about it.",
+                    "description": "What to make, as a kind word such as image, video, music, speech or transcription. No model on this computer makes one now; a call says what the person can do about it.",
                 },
                 "input": { "type": "object", "description": "The input of the kind" },
             },
@@ -170,7 +170,7 @@ pub fn generate_tool(cards: &[JobCard]) -> Tool {
     Tool::core(
         definition(
             "generate",
-            "Makes an image, music, speech, a transcription or any other kind of output a model of this computer runs as a job, with the model set for that kind or the one named. The result is kept as a file the person sees in the chat.",
+            "Makes an image, a video, music, speech, a transcription or any other kind of output a model of this computer runs as a job, with the model set for that kind or the one named. The result is kept as a file the person sees in the chat.",
             parameters,
         ),
         "Generate media",

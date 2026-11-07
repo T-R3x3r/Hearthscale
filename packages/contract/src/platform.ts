@@ -1629,6 +1629,7 @@ export type AppEffectiveModel = {
 export type DiscoverTask =
   | 'text'
   | 'image'
+  | 'video'
   | 'transcription'
   | 'diarization'
   | 'separation'

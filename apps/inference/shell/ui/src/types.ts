@@ -297,6 +297,7 @@ export const roleLabel = (role: string): string =>
     utility: 'Utility',
     vision: 'Vision',
     image: 'Image generation',
+    video: 'Video generation',
     music: 'Music generation',
     transcription: 'Transcription',
     speech: 'Speech synthesis',
@@ -360,6 +361,7 @@ export function stateLabel(m: CatalogModel, operation: 'download' | 'import' = '
 
 export const RENDER_KIND_LABELS: Record<RenderKind, string> = {
   image: 'Image',
+  video: 'Video',
   music: 'Music',
   speech: 'Speech',
   transcription: 'Transcription',

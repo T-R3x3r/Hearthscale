@@ -2,7 +2,8 @@
 //! adapters' inputs, and the selected `sd-cli` run once per job — the
 //! model loads, draws its pictures one after another or enlarges one,
 //! exits — with its progress read off its own output and its preview
-//! picture off its file as it runs.
+//! picture off its file as it runs. `crate::video` runs the same program
+//! for a clip.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -17,7 +18,7 @@ use crate::fail::fail;
 use crate::library::ModelRecord;
 use crate::memory::probe::Peak;
 use crate::model_settings::{ImageConfig, ModelSettings};
-use crate::render::{ImageInput, Input, Job, Made, Output, Priority};
+use crate::render::{Drawing, ImageInput, Input, Job, Made, Output, Priority};
 use crate::state::SharedState;
 use crate::uploads::Asset;
 
@@ -33,6 +34,16 @@ const MOST_PICTURES: u32 = 4;
 /// The most reference pictures one job reads: the engine sets no limit,
 /// and ten is the most a model it runs is made to read.
 const MOST_REFERENCES: u32 = 10;
+
+/// A prompt's field in a schema.
+pub fn prompt_schema() -> Value {
+    json!({ "type": "string", "minLength": 1, "maxLength": PROMPT_CHARS })
+}
+
+/// A negative prompt's field in a schema, of what the job makes.
+pub fn negative_prompt_schema(what: &str) -> Value {
+    json!({ "type": "string", "maxLength": PROMPT_CHARS, "description": format!("What the {what} must not show.") })
+}
 
 /// How far a job moves from the picture it starts from, where it states
 /// no strength.
@@ -55,14 +66,8 @@ pub fn input(
     let side =
         json!({ "type": "integer", "minimum": 64, "maximum": LARGEST_SIDE, "multipleOf": 64 });
     let mut properties = Map::new();
-    properties.insert(
-        "prompt".into(),
-        json!({ "type": "string", "minLength": 1, "maxLength": PROMPT_CHARS }),
-    );
-    properties.insert(
-        "negativePrompt".into(),
-        json!({ "type": "string", "maxLength": PROMPT_CHARS, "description": "What the picture must not show." }),
-    );
+    properties.insert("prompt".into(), prompt_schema());
+    properties.insert("negativePrompt".into(), negative_prompt_schema("picture"));
     properties.insert("width".into(), side.clone());
     properties.insert("height".into(), side);
     properties.insert(
@@ -77,14 +82,7 @@ pub fn input(
         "guidance".into(),
         json!({ "type": "number", "minimum": 0, "maximum": 100, "description": "How closely the picture follows the prompt." }),
     );
-    for (field, option) in [
-        ("sampler", "--sampling-method"),
-        ("scheduler", "--scheduler"),
-    ] {
-        if let Some(choices) = published.values.get(option) {
-            properties.insert(field.into(), json!({ "type": "string", "enum": choices }));
-        }
-    }
+    method_choices(&mut properties, published);
     let supports = |option| crate::load::supports(&published.options, option);
     if supports("batch-count") {
         properties.insert(
@@ -186,6 +184,19 @@ pub fn input(
     Some(schema)
 }
 
+/// The samplers and schedulers the selected build lists, as a schema's
+/// fields.
+pub fn method_choices(properties: &mut Map<String, Value>, published: &Published) {
+    for (field, option) in [
+        ("sampler", "--sampling-method"),
+        ("scheduler", "--scheduler"),
+    ] {
+        if let Some(choices) = published.values.get(option) {
+            properties.insert(field.into(), json!({ "type": "string", "enum": choices }));
+        }
+    }
+}
+
 /// Whether a model's parts are a diffusion network the engine loads
 /// beside its own encoders, as `--diffusion-model`, rather than a complete
 /// checkpoint.
@@ -264,6 +275,42 @@ pub fn queue<'a>(
     Box::pin(async move { submit(state, requester, model, priority, typed(input)?).await })
 }
 
+/// A model the library holds on disk.
+pub fn present_model(state: &SharedState, id: &str) -> Result<ModelRecord> {
+    let model = state
+        .model(id)
+        .ok_or_else(|| fail("model_unknown", format!("no model named {id}")))?;
+    if !crate::library::present(&model) {
+        return Err(fail("model_unavailable", format!("{id} is not downloaded")));
+    }
+    Ok(model)
+}
+
+/// Whether a job's prompts hold the tag the engine reads adapters from.
+pub fn names_adapter(prompt: &str, negative: Option<&str>) -> bool {
+    prompt.contains(ADAPTER_TAG) || negative.is_some_and(|words| words.contains(ADAPTER_TAG))
+}
+
+/// What a job draws with, from its settings resolved under what the job
+/// states.
+pub fn drawing(config: ImageConfig, width: u32, height: u32, steps: u32, seed: i64) -> Drawing {
+    Drawing {
+        negative: config.negative_prompt.unwrap_or_default(),
+        width,
+        height,
+        steps,
+        seed,
+        cfg_scale: config.cfg_scale,
+        sampler: config.sampler,
+        scheduler: config.scheduler,
+        offload_to_cpu: config.offload_to_cpu.unwrap_or(false),
+        clip_on_cpu: config.clip_on_cpu.unwrap_or(false),
+        vae_on_cpu: config.vae_on_cpu.unwrap_or(false),
+        vae_tiling: config.vae_tiling.unwrap_or(false),
+        model_args: config.model_args.unwrap_or_default(),
+    }
+}
+
 /// A seed the Server draws. It has 31 bits, so the seed of every picture
 /// of a job that starts from it stays within the schema's range.
 pub fn drawn_seed() -> i64 {
@@ -282,20 +329,8 @@ async fn submit(
     job: ImageJob,
 ) -> Result<String> {
     let _plan = state.residency.lock().await;
-    let model = state
-        .model(model_id)
-        .ok_or_else(|| fail("model_unknown", format!("no model named {model_id}")))?;
-    if !crate::library::present(&model) {
-        return Err(fail(
-            "model_unavailable",
-            format!("{model_id} is not downloaded"),
-        ));
-    }
-    if [Some(&job.prompt), job.negative_prompt.as_ref()]
-        .into_iter()
-        .flatten()
-        .any(|words| words.contains(ADAPTER_TAG))
-    {
+    let model = present_model(state, model_id)?;
+    if names_adapter(&job.prompt, job.negative_prompt.as_deref()) {
         return Err(fail(
             "invalid_request",
             format!("A prompt cannot hold {ADAPTER_TAG}; name LoRA adapters in loras"),
@@ -375,23 +410,11 @@ async fn submit(
         model.id,
         job.prompt,
         Input::Image(ImageInput {
-            negative: config.negative_prompt.unwrap_or_default(),
-            width,
-            height,
-            steps,
-            seed,
+            drawing: drawing(config, width, height, steps, seed),
             count,
             init,
             references,
-            cfg_scale: config.cfg_scale,
             image_cfg_scale: job.image_guidance,
-            sampler: config.sampler,
-            scheduler: config.scheduler,
-            offload_to_cpu: config.offload_to_cpu.unwrap_or(false),
-            clip_on_cpu: config.clip_on_cpu.unwrap_or(false),
-            vae_on_cpu: config.vae_on_cpu.unwrap_or(false),
-            vae_tiling: config.vae_tiling.unwrap_or(false),
-            model_args: config.model_args.unwrap_or_default(),
             loras,
         }),
         priority,
@@ -448,15 +471,7 @@ pub fn upscale_queue<'a>(
         let picture = Picture::of(&job.image)?;
         let (width, height) = (picture.width, picture.height);
         let _plan = state.residency.lock().await;
-        let model = state
-            .model(model_id)
-            .ok_or_else(|| fail("model_unknown", format!("no model named {model_id}")))?;
-        if !crate::library::present(&model) {
-            return Err(fail(
-                "model_unavailable",
-                format!("{model_id} is not downloaded"),
-            ));
-        }
+        let model = present_model(state, model_id)?;
         state.engines.lock().unwrap().selected_binary(ENGINE)?;
         state.renders.submit(Job::new(
             requester,
@@ -520,7 +535,7 @@ pub fn upscale(
 }
 
 /// The longest side of a picture a job draws or reads.
-const LARGEST_SIDE: u32 = 8192;
+pub const LARGEST_SIDE: u32 = 8192;
 
 /// The bytes a picture file of a size may take beside its pixels at 16
 /// bits to each of four channels, stored without compression: room for
@@ -530,7 +545,7 @@ const PICTURE_ROOM: u64 = 1024 * 1024;
 /// A picture a job reads: its upload's file, which the runtime reads, and
 /// its width and height.
 pub struct Picture {
-    path: PathBuf,
+    pub path: PathBuf,
     pub width: u32,
     pub height: u32,
 }
@@ -538,7 +553,7 @@ pub struct Picture {
 impl Picture {
     /// A PNG or JPEG upload whose header states a size the runtime takes,
     /// on a file no larger than such a picture holds.
-    fn of(asset: &Asset) -> Result<Self> {
+    pub fn of(asset: &Asset) -> Result<Self> {
         let png = match asset.media_type.as_str() {
             "image/png" => true,
             "image/jpeg" => false,
@@ -624,7 +639,6 @@ pub struct RenderArgs {
     pub weights: PathBuf,
     pub files: Vec<(String, PathBuf)>,
     pub prompt: String,
-    pub input: ImageInput,
     /// Whether the build draws a preview picture as it samples.
     pub preview: bool,
     /// Whether the build's `--auto-fit` takes `on` or `off`; else it is a
@@ -656,20 +670,16 @@ pub const GENERATE: crate::engines::Required = crate::engines::Required {
     options: &["--steps"],
 };
 
-/// Draws a job's pictures and answers them as PNG files with their seeds,
-/// and the most memory the engine held. `on_progress` receives the share
-/// of the sampling done as the engine prints it, `on_preview` each new
-/// preview picture. Blocks on the child; call it from a blocking task.
-pub fn generate(
-    args: RenderArgs,
-    cancelled: impl Fn() -> bool,
-    mut on_progress: impl FnMut(f64) + Send,
-    mut on_preview: impl FnMut(Vec<u8>) + Send,
-) -> Result<(Made, Peak)> {
-    let folder = crate::render::scratch("hearthscale-render-")?;
-    let pictures = folder.path().join("pictures");
-    std::fs::create_dir(&pictures)?;
-    let input = &args.input;
+/// The selected `sd-cli` with a model's files and what a job draws with: its
+/// prompts, size, steps, seed and how its parts are placed in memory.
+/// `vision`: whether the job has a picture its encoder reads through its
+/// vision part.
+pub fn command(
+    args: &RenderArgs,
+    drawing: &Drawing,
+    prompt: &str,
+    vision: bool,
+) -> std::process::Command {
     let mut command = std::process::Command::new(&args.exe);
     let weight_arg = if separate(args.files.iter().map(|(part, _)| part.as_str())) {
         "--diffusion-model"
@@ -684,32 +694,36 @@ pub fn generate(
             "vae" => "--vae",
             "llm" => "--llm",
             "tokenizer" => "--tokenizer",
-            // The encoder reads reference pictures through its vision
-            // part, which it loads only where a job has some.
-            "llm_vision" if !input.references.is_empty() => "--llm_vision",
+            "audio_vae" => "--audio-vae",
+            "clip_vision" => "--clip_vision",
+            "embeddings_connectors" => "--embeddings-connectors",
+            "high_noise_diffusion_model" => "--high-noise-diffusion-model",
+            // The encoder reads pictures through its vision part, which it
+            // loads only where a job has some.
+            "llm_vision" if vision => "--llm_vision",
             _ => continue,
         };
         command.arg(option).arg(path);
     }
-    if let Some(scale) = input.cfg_scale {
+    if let Some(scale) = drawing.cfg_scale {
         command.arg("--cfg-scale").arg(scale.to_string());
     }
-    if let Some(sampler) = &input.sampler {
+    if let Some(sampler) = &drawing.sampler {
         command.arg("--sampling-method").arg(sampler);
     }
-    if let Some(scheduler) = &input.scheduler {
+    if let Some(scheduler) = &drawing.scheduler {
         command.arg("--scheduler").arg(scheduler);
     }
     for (enabled, option) in [
-        (input.offload_to_cpu, "--offload-to-cpu"),
-        (input.vae_tiling, "--vae-tiling"),
+        (drawing.offload_to_cpu, "--offload-to-cpu"),
+        (drawing.vae_tiling, "--vae-tiling"),
     ] {
         if enabled {
             command.arg(option);
         }
     }
-    if !input.model_args.is_empty() {
-        let list: Vec<String> = input
+    if !drawing.model_args.is_empty() {
+        let list: Vec<String> = drawing
             .model_args
             .iter()
             .map(|(key, value)| format!("{key}={value}"))
@@ -718,10 +732,13 @@ pub fn generate(
             .arg(crate::model_settings::MODEL_ARGS)
             .arg(list.join(","));
     }
-    let placements: Vec<&str> = [(input.clip_on_cpu, "te=cpu"), (input.vae_on_cpu, "vae=cpu")]
-        .into_iter()
-        .filter_map(|(on, assignment)| on.then_some(assignment))
-        .collect();
+    let placements: Vec<&str> = [
+        (drawing.clip_on_cpu, "te=cpu"),
+        (drawing.vae_on_cpu, "vae=cpu"),
+    ]
+    .into_iter()
+    .filter_map(|(on, assignment)| on.then_some(assignment))
+    .collect();
     if !placements.is_empty() {
         command.arg("--backend").arg(placements.join(","));
     }
@@ -731,7 +748,7 @@ pub fn generate(
     // `--auto-fit` is a flag places nothing itself without it.
     match args
         .budget_mib
-        .filter(|_| placements.is_empty() && !input.offload_to_cpu)
+        .filter(|_| placements.is_empty() && !drawing.offload_to_cpu)
     {
         Some(budget) => {
             command.arg("--auto-fit");
@@ -747,6 +764,46 @@ pub fn generate(
         }
         None => {}
     }
+    command
+        .current_dir(args.exe.parent().unwrap_or(Path::new(".")))
+        .arg(weight_arg)
+        .arg(&args.weights)
+        .args(["-p", prompt, "-n", &drawing.negative])
+        .args([
+            "-W",
+            &drawing.width.to_string(),
+            "-H",
+            &drawing.height.to_string(),
+            "--steps",
+            &drawing.steps.to_string(),
+            "-s",
+            &drawing.seed.to_string(),
+        ]);
+    command
+}
+
+/// Draws a job's pictures and answers them as PNG files with their seeds,
+/// and the most memory the engine held. `on_progress` receives the share
+/// of the sampling done as the engine prints it, `on_preview` each new
+/// preview picture. Blocks on the child; call it from a blocking task.
+pub fn generate(
+    args: RenderArgs,
+    input: ImageInput,
+    cancelled: impl Fn() -> bool,
+    mut on_progress: impl FnMut(f64) + Send,
+    mut on_preview: impl FnMut(Vec<u8>) + Send,
+) -> Result<(Made, Peak)> {
+    let folder = crate::render::scratch("hearthscale-render-")?;
+    let pictures = folder.path().join("pictures");
+    std::fs::create_dir(&pictures)?;
+    let mut prompt = args.prompt.clone();
+    for adapter in &input.loras {
+        prompt.push_str(&format!(
+            " {ADAPTER_TAG}{}:{}>",
+            adapter.name, adapter.weight
+        ));
+    }
+    let mut command = command(&args, &input.drawing, &prompt, !input.references.is_empty());
     if let Some(init) = &input.init {
         command
             .arg("--init-img")
@@ -769,17 +826,10 @@ pub fn generate(
     if input.count > 1 {
         command.arg("--batch-count").arg(input.count.to_string());
     }
-    let mut prompt = args.prompt.clone();
     if !input.loras.is_empty() {
         command
             .arg("--lora-model-dir")
             .arg(crate::paths::models_dir());
-        for adapter in &input.loras {
-            prompt.push_str(&format!(
-                " {ADAPTER_TAG}{}:{}>",
-                adapter.name, adapter.weight
-            ));
-        }
     }
     let preview = args.preview.then(|| folder.path().join("preview.png"));
     if let Some(path) = &preview {
@@ -787,22 +837,7 @@ pub fn generate(
             .args(["--preview", "proj", "--preview-path"])
             .arg(path);
     }
-    command
-        .current_dir(args.exe.parent().unwrap_or(Path::new(".")))
-        .arg(weight_arg)
-        .arg(&args.weights)
-        .args(["-p", &prompt, "-n", &input.negative, "-o"])
-        .arg(pictures.join("image.png"))
-        .args([
-            "-W",
-            &input.width.to_string(),
-            "-H",
-            &input.height.to_string(),
-            "--steps",
-            &input.steps.to_string(),
-            "-s",
-            &input.seed.to_string(),
-        ]);
+    command.arg("-o").arg(pictures.join("image.png"));
     let count = input.count;
     let mut sampling = Sampling::default();
     let mut seen = None;
@@ -819,7 +854,10 @@ pub fn generate(
                     (f64::from(picture) + f64::from(done) / f64::from(total)) / f64::from(count),
                 );
             }
-            if let Some(png) = preview.as_deref().and_then(|path| fresh(path, &mut seen)) {
+            if let Some(png) = preview
+                .as_deref()
+                .and_then(|path| fresh(path, &mut seen, whole_png))
+            {
                 on_preview(png);
             }
         },
@@ -843,7 +881,9 @@ pub fn generate(
         .map(|(n, path)| Output::kept(format!("image-{}.png", n + 1), "image/png", path))
         .collect::<Result<Vec<_>>>()?;
     // The engine draws the picture at index n with the job's seed plus n.
-    let seeds: Vec<i64> = (0..i64::from(count)).map(|n| input.seed + n).collect();
+    let seeds: Vec<i64> = (0..i64::from(count))
+        .map(|n| input.drawing.seed + n)
+        .collect();
     Ok((
         Made {
             outputs,
@@ -893,7 +933,7 @@ impl Sampling {
 /// like `|=====>    | 6/20 - 4.9it/s`, separated by carriage returns while
 /// a bar is redrawn. Loading draws bars of its own in MB/s, which are not
 /// iteration bars.
-fn bar(line: &str) -> Option<(u32, u32)> {
+pub fn bar(line: &str) -> Option<(u32, u32)> {
     let rest = line.rsplit('|').next()?.trim();
     if !rest.contains("it/s") && !rest.contains("s/it") {
         return None;
@@ -907,19 +947,27 @@ fn bar(line: &str) -> Option<(u32, u32)> {
 /// The closing chunk of a PNG file, which only a whole file ends with.
 const IEND: [u8; 12] = [0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xAE, 0x42, 0x60, 0x82];
 
+fn whole_png(bytes: &[u8]) -> bool {
+    bytes.ends_with(&IEND)
+}
+
 /// The preview picture, where the engine has written a whole new one
 /// since the one written at `seen`.
-fn fresh(path: &Path, seen: &mut Option<SystemTime>) -> Option<Vec<u8>> {
+pub fn fresh(
+    path: &Path,
+    seen: &mut Option<SystemTime>,
+    whole: fn(&[u8]) -> bool,
+) -> Option<Vec<u8>> {
     let written = std::fs::metadata(path)
         .and_then(|meta| meta.modified())
         .ok()?;
     if *seen == Some(written) {
         return None;
     }
-    let png = std::fs::read(path).ok()?;
-    if !png.ends_with(&IEND) {
+    let picture = std::fs::read(path).ok()?;
+    if !whole(&picture) {
         return None;
     }
     *seen = Some(written);
-    Some(png)
+    Some(picture)
 }

@@ -1,6 +1,6 @@
 ---
-title: Images, audio and music
-description: Generate and upscale images, transcribe audio, find its speakers, separate its stems, and make speech or music through the local API.
+title: Images, video, audio and music
+description: Generate and upscale images, make video, transcribe audio, find its speakers, separate its stems, and make speech or music through the local API.
 ---
 
 ## Images {#images}
@@ -8,6 +8,12 @@ description: Generate and upscale images, transcribe audio, find its speakers, s
 Send `model` and `prompt` to `POST /v1/images/generations`. With no `model`, the Server uses one of your downloaded image models, so name the model when you have more than one. You can add `size` (such as `1024x1024`, each side a multiple of 64), `negative_prompt`, `steps`, `seed` (`-1` draws one), `cfg_scale`, `sampler` and `scheduler`.
 
 The response is a `jobId`, not the image. Poll `GET /control/renders/{jobId}` until its `state` is `completed`, `failed` or `cancelled`, then read the picture once, as a [job's output](#jobs). The control routes are at `http://127.0.0.1:7283`, without `/v1`, and take the same token.
+
+## Video {#video}
+
+Send `model` and `prompt` to `POST /v1/videos/generations`. With no `model`, the Server uses one of your downloaded video models, so name the model when you have more than one. You can add `size` (such as `832x480`), `frames`, `frame_rate`, `negative_prompt`, `steps`, `seed` (`-1` draws one), `cfg_scale`, `sampler` and `scheduler`.
+
+The response is a `jobId`, not the clip. Follow it as a [job](#jobs), and read the clip once from its output. To start from a picture, send a `video` job to `POST /control/renders`.
 
 ## Transcription {#transcription}
 
@@ -86,6 +92,7 @@ Every kind of request on this page can also run as a job that reports its progre
 | `kind`          | `input`                                                                                                                                                                                                                                                                                                                                           |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `image`         | `prompt`, `negativePrompt`, `width`, `height`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `count`, a starting `image` with `strength`, a `mask`, [`references`](#references) with `imageGuidance`, and [`loras`](#loras), as the model's engine allows.                                                                                 |
+| `video`         | `prompt`, `negativePrompt`, `width`, `height`, `frames`, `frameRate`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, and a starting `image` and an `endImage` where the model takes them. See [Make video](#video-jobs). |
 | `music`         | `prompt` (the style), `seconds` (an upper limit from 1 to 300), `lyrics` and `seed`. An audio.cpp model also takes `steps`, `guidance`, a source `audio` where it edits audio, and the other options its GGUF names, such as `negativePrompt`. A model whose GGUF has a `tags` option, such as HeartMuLa, reads `prompt` as comma-separated tags. |
 | `speech`        | `text`, `voice` (a speaker number) and `speed`.                                                                                                                                                                                                                                                                                                   |
 | `transcription` | `audio` (a mono, 16-bit PCM WAV recording of any length), `language`, [`words` and `aliases`](#transcription-words), and `translate` where the model translates.                                                                                                                                                                                  |
@@ -135,24 +142,38 @@ Only a model made for editing follows its references: FLUX.1 Kontext, FLUX.2 and
 
 A Qwen-Image-Edit model also reads its references through the vision part of its Qwen2.5-VL encoder, where the encoder file holds one, as the combined safetensors file does. A GGUF encoder has no vision part: install the model with the encoder's vision projector, its `mmproj` GGUF, as the `llm_vision` companion, and the Server gives it to the runtime for each job with references. Qwen-Image 2.1, Mage-Flow, Boogu-Image, Krea 2, LongCat-Image and FIBO 2 read their references the same way.
 
+### Make video {#video-jobs}
+
+A model's schema states what its family makes, so read it before you offer a size or a length:
+
+- `width` and `height` have a `multipleOf`: 16 for Wan 2.1 and HunyuanVideo, and 32 for Wan 2.2 TI2V, LTX-2 and MiniMax-H3.
+- `frames` lists every length the model makes in its `enum`: 5, 9, 13 and on for Wan and HunyuanVideo, 9, 17, 25 and on for LTX-2, and 5, 22, 39 and on for MiniMax-H3. The Server refuses any other length. It does not change the length you ask for.
+- `frameRate` is how many frames the clip shows each second. MiniMax-H3 makes 24 frames a second only, so its schema has no `frameRate`.
+- `image` is the picture the clip starts from, and `endImage` the picture it ends on. A text-to-video network, such as Wan 2.1 T2V, has neither. The runtime scales a picture to the clip's size.
+
+A model of two networks, such as Wan 2.2 A14B, installs as its low-noise file with its high-noise file as the `high_noise_diffusion_model` companion. One job samples with both, and `steps` counts both.
+
+Each frame costs memory and time, and a clip of 33 frames costs far more than a picture of its size. The plan names what the job takes, as for every [job that does not fit](#memory), and draws the frames in tiles if the whole clip does not get the graphics memory it needs.
+
 Set `priority` to `"interactive"` for a job a person waits on and to `"batch"` for any other job. On each worker, interactive jobs run before batch jobs, each class in the order it came. The OpenAI-shaped routes run their jobs as interactive.
 
-An image job draws each picture with the seed after the one before, so `seed` plus `count`, less one, must be at most 4294967295. Its `data.seeds` lists the seed of each picture: send one as `seed` with no `count` to draw that picture again.
+An image job draws each picture with the seed after the one before, so `seed` plus `count`, less one, must be at most 4294967295. Its `data.seeds` lists the seed of each picture: send one as `seed` with no `count` to draw that picture again. A video job's `data.seed` draws the same clip again.
 
 The response is a `jobId`. `GET /control/renders/{jobId}` returns the job's `state`:
 
 - `queued`
 - `waiting`, with a `reason` explaining the wait
-- `running`, with `progress` from 0 to 1, the `phase` it is in where the engine names one, and `preview`, the number of preview pictures made so far
+- `running`, with `progress` from 0 to 1, the `phase` it is in where the engine names one, such as a video job's `Sampling` and `Decoding`, and `preview`, the number of preview pictures made so far
 - `completed`, with `outputs` (each with its `name`, `mediaType` and `bytes`) and `data` where the job gives more, such as an image job's `seeds`, a transcription's timed `segments`, or a diarization's `turns`
 - `failed`, with `error`
 - `cancelled`
 
-A sherpa-onnx transcription of more than an hour moves its `progress` after each hour. A music, separation or diarization job reports no progress before it ends, so its `progress` stays at 0 until it is done. `GET /control/renders/{jobId}/preview` returns the latest preview picture of a running job. Read each output of a completed job once from `GET /control/renders/{jobId}/outputs/{index}`: a PNG, a WAV, or the transcript as text. `POST /control/renders/{jobId}/cancel` cancels the job.
+A sherpa-onnx transcription of more than an hour moves its `progress` after each hour. A music, separation or diarization job reports no progress before it ends, so its `progress` stays at 0 until it is done. `GET /control/renders/{jobId}/preview` returns the latest preview picture of a running job: an animated WebP for a video job, and otherwise a PNG. A video job's `progress` covers its sampling, and it decodes its frames after that. Read each output of a completed job once from `GET /control/renders/{jobId}/outputs/{index}`: a PNG, a WebM, a WAV, or the transcript as text. `POST /control/renders/{jobId}/cancel` cancels the job.
 
 | `kind`          | Outputs                                                                                       |
 | --------------- | --------------------------------------------------------------------------------------------- |
 | `image`         | `image-1.png` and on, with `data.seeds`                                                       |
+| `video`         | `video.webm`, with `data`: `seed`, `frames`, `frameRate`, `seconds` and `sound`               |
 | `music`         | `music.wav`, or `music-1.wav` and on where the model writes more than one                     |
 | `speech`        | `speech.wav`                                                                                  |
 | `transcription` | `transcript.txt`, with `data.segments`: the model's own timed stretches, or one for each part |

@@ -248,7 +248,7 @@
     {
       "name": "stable-diffusion.cpp-win32-x64-vulkan",
       "engine": "stable-diffusion.cpp",
-      "build": "master-1031-c6dfa9d",
+      "build": "master-1053-5a1ba5d",
       "repo": "leejet/stable-diffusion.cpp",
       "platform": "win32",
       "cpu": {
@@ -259,14 +259,14 @@
         "framework": "Vulkan"
       },
       "formats": ["safetensors", "ckpt"],
-      "roles": ["image", "upscale"],
+      "roles": ["image", "upscale", "video"],
       "default": true,
-      "path": "stable-diffusion.cpp-master-1031-c6dfa9d-win32-x64-vulkan",
+      "path": "stable-diffusion.cpp-master-1053-5a1ba5d-win32-x64-vulkan",
       "assets": [
         {
-          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1031-c6dfa9d/sd-master-c6dfa9d-bin-win-vulkan-x64.zip",
-          "sha256": "31a26c404fab36ba8fe527116c4f039e70fe3f440cd6b75b28ff06305532208c",
-          "bytes": 29827028
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1053-5a1ba5d/sd-master-5a1ba5d-bin-win-vulkan-x64.zip",
+          "sha256": "a6d83fd98f716de5f0845b1b00cfbd01211f1e89a7fc2b8285516c48537c5b46",
+          "bytes": 29874869
         }
       ],
       "shape": "job"
@@ -274,7 +274,7 @@
     {
       "name": "stable-diffusion.cpp-win32-x64-cpu",
       "engine": "stable-diffusion.cpp",
-      "build": "master-1031-c6dfa9d",
+      "build": "master-1053-5a1ba5d",
       "repo": "leejet/stable-diffusion.cpp",
       "platform": "win32",
       "cpu": {
@@ -285,14 +285,14 @@
         "framework": "CPU"
       },
       "formats": ["safetensors", "ckpt"],
-      "roles": ["image", "upscale"],
+      "roles": ["image", "upscale", "video"],
       "default": true,
-      "path": "stable-diffusion.cpp-master-1031-c6dfa9d-win32-x64-cpu",
+      "path": "stable-diffusion.cpp-master-1053-5a1ba5d-win32-x64-cpu",
       "assets": [
         {
-          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1031-c6dfa9d/sd-master-c6dfa9d-bin-win-cpu-x64.zip",
-          "sha256": "82f2fa57e325895d2d1d649a9ed48e35cda7a415a255f9fc3c9d682381960f08",
-          "bytes": 18094519
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1053-5a1ba5d/sd-master-5a1ba5d-bin-win-cpu-x64.zip",
+          "sha256": "583246569b26ec1cf63dbe006b1824565708efb4d4c7cf302221ac6b69c4f2bf",
+          "bytes": 18106019
         }
       ],
       "shape": "job"
@@ -300,7 +300,7 @@
     {
       "name": "stable-diffusion.cpp-darwin-arm64-metal",
       "engine": "stable-diffusion.cpp",
-      "build": "master-1031-c6dfa9d",
+      "build": "master-1053-5a1ba5d",
       "repo": "leejet/stable-diffusion.cpp",
       "platform": "darwin",
       "cpu": {
@@ -311,14 +311,14 @@
         "framework": "Metal"
       },
       "formats": ["safetensors", "ckpt"],
-      "roles": ["image", "upscale"],
+      "roles": ["image", "upscale", "video"],
       "default": true,
-      "path": "stable-diffusion.cpp-master-1031-c6dfa9d-darwin-arm64-metal",
+      "path": "stable-diffusion.cpp-master-1053-5a1ba5d-darwin-arm64-metal",
       "assets": [
         {
-          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1031-c6dfa9d/sd-master-c6dfa9d-bin-Darwin-macOS-26.6.2-arm64.zip",
-          "sha256": "33282a6708809185d9c66d073bfb2feed7b302a4eb40c5e1829c13dab1a80f5d",
-          "bytes": 37603978
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1053-5a1ba5d/sd-master-5a1ba5d-bin-Darwin-macOS-26.7.2-arm64.zip",
+          "sha256": "b2d5fd9b9757371d27189772952a8b357e873b3e3c99c179ddeb3214aeeb9142",
+          "bytes": 37747685
         }
       ],
       "shape": "job"
@@ -326,7 +326,7 @@
     {
       "name": "stable-diffusion.cpp-linux-x64-vulkan",
       "engine": "stable-diffusion.cpp",
-      "build": "master-1031-c6dfa9d",
+      "build": "master-1043-3be2378",
       "repo": "leejet/stable-diffusion.cpp",
       "platform": "linux",
       "cpu": {
@@ -337,14 +337,14 @@
         "framework": "Vulkan"
       },
       "formats": ["safetensors", "ckpt"],
-      "roles": ["image", "upscale"],
+      "roles": ["image", "upscale", "video"],
       "default": true,
-      "path": "stable-diffusion.cpp-master-1031-c6dfa9d-linux-x64-vulkan",
+      "path": "stable-diffusion.cpp-master-1043-3be2378-linux-x64-vulkan",
       "assets": [
         {
-          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1031-c6dfa9d/sd-master-c6dfa9d-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip",
-          "sha256": "8c7a4b9364ac8ff75635cd6ddbc858bea4e0224a746b0ba0dc7d2e32e4929a41",
-          "bytes": 37698801
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1043-3be2378/sd-master-3be2378-bin-Linux-Ubuntu-24.04-x86_64-vulkan.zip",
+          "sha256": "7608901016fb4a348bc5b75c46fc971085dadadf44e6f30daa97301844b1ce2e",
+          "bytes": 37675781
         }
       ],
       "shape": "job"
@@ -352,7 +352,7 @@
     {
       "name": "stable-diffusion.cpp-linux-x64-cpu",
       "engine": "stable-diffusion.cpp",
-      "build": "master-1031-c6dfa9d",
+      "build": "master-1043-3be2378",
       "repo": "leejet/stable-diffusion.cpp",
       "platform": "linux",
       "cpu": {
@@ -363,14 +363,14 @@
         "framework": "CPU"
       },
       "formats": ["safetensors", "ckpt"],
-      "roles": ["image", "upscale"],
+      "roles": ["image", "upscale", "video"],
       "default": true,
-      "path": "stable-diffusion.cpp-master-1031-c6dfa9d-linux-x64-cpu",
+      "path": "stable-diffusion.cpp-master-1043-3be2378-linux-x64-cpu",
       "assets": [
         {
-          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1031-c6dfa9d/sd-master-c6dfa9d-bin-Linux-Ubuntu-24.04-x86_64.zip",
-          "sha256": "05020fdf7fd5c710c2b55bf3bd43a3b60439bdd6b57eee7fca5d14c2084b421a",
-          "bytes": 27338281
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1043-3be2378/sd-master-3be2378-bin-Linux-Ubuntu-24.04-x86_64.zip",
+          "sha256": "01e1c773c1bc2a6276952f6dbd13294e58b7255c659b4a770086934c4e8fad3a",
+          "bytes": 27322680
         }
       ],
       "shape": "job"

@@ -332,6 +332,7 @@ pub fn record(found: &Found) -> Result<ModelRecord> {
         spec: None,
         triggers: Vec::new(),
         added_at: 0,
+        family: None,
     })
 }
 

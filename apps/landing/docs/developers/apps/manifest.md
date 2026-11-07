@@ -102,7 +102,7 @@ Declare models used outside agent conversations, for example:
 "models": { "image": { "required": true, "tasks": ["text-to-image"] } }
 ```
 
-Each key is a kind word, such as `chat`, `image`, `music`, `speech`,
+Each key is a kind word, such as `chat`, `image`, `video`, `music`, `speech`,
 `transcription`, `separation`, `upscale`, `diarization`, `embedding`,
 `rerank`, or any kind a runtime adds: a lowercase letter, then lowercase
 letters, digits and dashes.
@@ -177,7 +177,7 @@ Undeclared namespaces are unavailable to backends and views.
 | `db`                    | `ctx.db`: the app's SQLite database. See [Keep records in a database](/docs/developers/apps/storage#database).                                                         | `hearthscale/db/*`, the same database.                |
 | `net.ask`               | `ctx.net.ask`: asks the user to let the backend reach a server they name. See [Reach a server the user names](/docs/developers/apps/environment#hosts-the-user-names). |                                                       |
 | `models`                | `ctx.models`: completions, live transcription, the models the user can run, and models to find and install.                                                            | `hearthscale/models/*` and MCP sampling.              |
-| `jobs`                  | `ctx.jobs`: jobs of every kind but chat, such as pictures, music, stems, speech, transcriptions and embeddings.                                                        | `hearthscale/jobs/*`.                                 |
+| `jobs`                  | `ctx.jobs`: jobs of every kind but chat, such as pictures, video, music, stems, speech, transcriptions and embeddings.                                                        | `hearthscale/jobs/*`.                                 |
 | `peers`                 | `ctx.peers`: the app's rooms on other computers.                                                                                                                       | `hearthscale/peers/*`.                                |
 | `index`                 | `ctx.index`: the app's documents in the shared index, and search over them.                                                                                            |                                                       |
 | `capture.microphone`    | `ctx.capture`: the microphone of the person's computer.                                                                                                                |                                                       |

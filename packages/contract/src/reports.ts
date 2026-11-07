@@ -95,7 +95,15 @@ export interface ReportAnswers {
 
 /** Media jobs of one kind; the median is over the jobs that succeeded. */
 export interface ReportJobs {
-  kind: 'image' | 'music' | 'speech' | 'transcription' | 'separation' | 'upscale' | 'diarization';
+  kind:
+    | 'image'
+    | 'video'
+    | 'music'
+    | 'speech'
+    | 'transcription'
+    | 'separation'
+    | 'upscale'
+    | 'diarization';
   ok: number;
   failed: number;
   seconds?: number;

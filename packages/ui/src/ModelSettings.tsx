@@ -196,7 +196,7 @@ export function ModelMediaOutput({
   source,
   label,
 }: {
-  kind: 'image' | 'audio';
+  kind: 'image' | 'audio' | 'video';
   source: string;
   label: string;
 }) {
@@ -204,18 +204,24 @@ export function ModelMediaOutput({
     <div className="hs-model-media-output">
       {kind === 'image' ? (
         <img src={source} alt={label} />
+      ) : kind === 'video' ? (
+        <video src={source} controls aria-label={label} />
       ) : (
         <audio src={source} controls aria-label={label} />
       )}
-      <a
-        href={source}
-        download={kind === 'image' ? 'hearthscale-image.png' : 'hearthscale-audio.wav'}
-      >
-        Save {kind === 'image' ? 'image' : 'audio'}
+      <a href={source} download={MEDIA_FILES[kind]}>
+        Save {kind}
       </a>
     </div>
   );
 }
+
+/** The name a preview's media saves under, by its kind. */
+const MEDIA_FILES = {
+  image: 'hearthscale-image.png',
+  audio: 'hearthscale-audio.wav',
+  video: 'hearthscale-video.webm',
+};
 
 /** A runtime's identity, supported tasks and formats, and build controls. @category Settings */
 export function ModelRuntimeRow({

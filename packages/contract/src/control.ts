@@ -60,6 +60,7 @@ export type CatalogRole =
   | 'utility'
   | 'vision'
   | 'image'
+  | 'video'
   | 'transcription'
   | 'speech'
   | 'music'
@@ -355,7 +356,14 @@ export interface RenderRequest {
 
 /** The kinds of media job the Server's adapters run. */
 export type RenderKind =
-  'image' | 'music' | 'speech' | 'transcription' | 'separation' | 'upscale' | 'diarization';
+  | 'image'
+  | 'video'
+  | 'music'
+  | 'speech'
+  | 'transcription'
+  | 'separation'
+  | 'upscale'
+  | 'diarization';
 
 /** `POST /v1/audio/transcriptions/streams` opens a transcription stream
  *  on a transcription model; the answer names the stream. `pauses` says
@@ -425,7 +433,8 @@ export interface RenderOutput {
  *  so far; `GET /control/renders/:jobId/preview` answers the latest while
  *  it runs. Each of a completed job's `outputs` is read once from
  *  `GET /control/renders/:jobId/outputs/:index`: an image job's
- *  `image-<n>.png` with `data.seeds`, `music.wav` (or `music-<n>.wav`
+ *  `image-<n>.png` with `data.seeds`, a video job's `video.webm` with
+ *  `data.seed`, `frames`, `frameRate`, `seconds` and `sound`, `music.wav` (or `music-<n>.wav`
  *  where a model writes more than one), `speech.wav`, `transcript.txt`
  *  with `data.segments`, the runtime's own timed stretches or one for
  *  each part the Server sent the recording in, a separation's
@@ -522,6 +531,7 @@ export interface InstallPlan {
 export type HubTask =
   | 'text'
   | 'image'
+  | 'video'
   | 'transcription'
   | 'diarization'
   | 'separation'

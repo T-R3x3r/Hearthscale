@@ -60,6 +60,7 @@ export function discoverTask(kind: ModelKind): DiscoverTask | null {
     case 'text':
       return 'text';
     case 'image':
+    case 'video':
     case 'transcription':
     case 'diarization':
     case 'separation':

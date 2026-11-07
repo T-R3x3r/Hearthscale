@@ -131,7 +131,7 @@ fn task(info: &GgufInfo, path: &Path) -> Result<(&'static str, &'static str)> {
     if let Some(role) = language_role(info) {
         return Ok(("llama.cpp", role));
     }
-    match crate::image_families::of_file(path) {
+    match crate::diffusion_families::of_file(path) {
         Ok(family) if family.complete() => Ok((crate::sd::ENGINE, "image")),
         Ok(family) => bail!("This {} GGUF loads beside separate encoder and VAE files. Import a complete image checkpoint", family.name),
         Err(_) => bail!("The GGUF metadata does not identify a supported language model, draft, embedding, reranker, or complete image checkpoint"),
@@ -323,6 +323,7 @@ pub fn prepare(request: Request) -> Result<(ModelRecord, Sources)> {
         spec: None,
         triggers: Vec::new(),
         added_at: 0,
+        family: None,
     };
     let sources = Sources { assets };
     sources.validate(&model)?;

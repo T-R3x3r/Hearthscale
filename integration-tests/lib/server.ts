@@ -105,6 +105,7 @@ const MODEL_KINDS = [
   'speech',
   'image',
   'edit',
+  'video',
   'music',
 ] as const;
 export type ModelKind = (typeof MODEL_KINDS)[number];

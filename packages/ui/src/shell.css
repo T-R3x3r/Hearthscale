@@ -3220,6 +3220,7 @@
   cursor: zoom-in;
 }
 
+.hs-chat-image video,
 .hs-chat-image img {
   display: block;
   width: 100%;
@@ -9585,6 +9586,7 @@ a.hs-docs-card:hover {
   gap: calc(var(--space) * 3);
   margin-top: calc(var(--space) * 4);
 }
+.hs-model-media-output video,
 .hs-model-media-output img {
   max-width: 100%;
   max-height: calc(var(--space) * 105);

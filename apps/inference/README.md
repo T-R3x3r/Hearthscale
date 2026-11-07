@@ -204,12 +204,14 @@ MiniMax-Music3's component directory is one model; a component GGUF with
 no spec of its own takes the spec of the GGUF beside it that names it. The
 record keeps the spec, so a catalogue row carries it too.
 
-An image model's family (`image_families.rs`) is read from its main
-weights' header, a GGUF's tensor directory or a safetensors header, by the
-rules and in the order of stable-diffusion.cpp's model loader at the
-pinned build; never from a name. The family names the companion roles the
-Hugging Face reader asks for (`vae`, `clip_l`, `clip_g`, `t5xxl`, `llm`,
-`tokenizer`), the roles it takes where an install names a file (`offers`:
+An image or video model's family (`diffusion_families.rs`) is read from its
+main weights' header, a GGUF's tensor directory or a safetensors header, by
+the rules and in the order of stable-diffusion.cpp's model loader at the
+pinned build; never from a name. The family sets the model's role, whatever
+its repository's task says. The family names the companion roles the
+Hugging Face reader asks for (`vae`, `audio_vae`, `clip_l`, `clip_g`,
+`clip_vision`, `t5xxl`, `llm`, `embeddings_connectors`, `tokenizer`), the
+roles it takes where an install names a file (`offers`:
 `llm_vision`, the vision projector a GGUF encoder lacks, for the families
 whose encoder reads the reference pictures; `sd.rs` passes it only to a job
 with references), and the picture size, steps and guidance the model's
@@ -218,9 +220,17 @@ enters the library, beneath the catalogue row's own defaults and the
 person's). Where a family's releases share one layout and draw with other
 values, a distilled release beside its base (Z-Image and Z-Image-Turbo,
 FLUX.2 klein and klein base), it starts from guidance 1, which the
-distilled release needs, and the base's steps. A family the Server does
-not run is refused in words that name it: video families, the inpainting
-and control variants, PiD, Ideogram 4, LLaDA-Image and SenseNova-U1.5. A
+distilled release needs, and the base's steps. The one thing a name
+decides is the pair of a Wan 2.2 A14B model: its low-noise and high-noise
+networks have one layout, so a video file named low-noise asks for a
+`high_noise_diffusion_model`, and a file named high-noise is never offered
+alone. A video family also states what a clip of it is (`Clip`): the steps
+of its sides and of its frames, which pictures it starts from and ends on
+(`video.rs` leaves the rest out of the job's schema), and the length and
+frame rate it starts from. A family the Server does not run is refused in
+words that name it: Stable Video Diffusion, Wan S2V and VACE, the
+inpainting and control variants, PiD, Ideogram 4, LLaDA-Image and
+SenseNova-U1.5. A
 `.ckpt` has no header to read and is refused. Each job's schema states the
 model's resolved settings as its fields' `default`s (`adapters::defaults`),
 and an image job whose settings state no size or steps is refused. An

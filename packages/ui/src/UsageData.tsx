@@ -30,6 +30,7 @@ const SYSTEMS: Record<string, string> = { windows: 'Windows', macos: 'macOS', li
 
 const JOB_WORDS: Record<ReportJobs['kind'], string> = {
   image: 'Pictures',
+  video: 'Videos',
   music: 'Music',
   speech: 'Speech',
   transcription: 'Transcriptions',

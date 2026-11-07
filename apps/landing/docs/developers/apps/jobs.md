@@ -1,9 +1,9 @@
 ---
 title: Run model jobs
-description: Make pictures, music, speech, transcriptions, stems, upscaled pictures, speaker turns and embeddings from your app, on the model you pick or the one set for the kind, and follow, cancel or save the work.
+description: Make pictures, video, music, speech, transcriptions, stems, upscaled pictures, speaker turns and embeddings from your app, on the model you pick or the one set for the kind, and follow, cancel or save the work.
 ---
 
-Jobs run a model of a kind other than chat: they generate images, music,
+Jobs run a model of a kind other than chat: they generate images, video, music,
 speech, transcripts, stems, upscaled pictures, speaker turns, embeddings,
 or any other kind a runtime adds. Backends
 use `ctx.jobs`; agents use the core `generate` tool, whose result shows the
@@ -33,7 +33,7 @@ A request has these fields:
 
 | Field   | Value                                                                                                                                                                 |
 | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kind`  | Required. The kind word, such as `image`, `music`, `speech`, `transcription`, `separation`, `upscale`, `diarization` or `embedding`.                                  |
+| `kind`  | Required. The kind word, such as `image`, `video`, `music`, `speech`, `transcription`, `separation`, `upscale`, `diarization` or `embedding`.                                  |
 | `input` | Required. The input the model takes for the kind, an object. See [what a model takes](#inputs).                                                                       |
 | `model` | A model the user can run now, by its card id, such as one [`ctx.models.list`](/docs/developers/apps/models#list) answers. Absent, the model set for the kind runs it. |
 | `save`  | `{ root, path }`: a folder of one of your app's writable mounts the outputs are written to. Absent, the outputs are assets.                                           |
@@ -63,6 +63,7 @@ model. The inputs of the first other kinds:
 | Kind            | Input                                                                                                                                                                                                                                                          | Outputs                                                                         |
 | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | `image`         | `prompt`, and where the model reads them `negativePrompt`, `width`, `height`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `count` (1 to 4), `image` with `strength`, `mask`, [`references`](#references) with `imageGuidance`, and [`loras`](#loras). | `image-1.png` and on; `data.seeds`, the seed of each picture.                   |
+| `video`         | `prompt`, and where the model reads them `negativePrompt`, `width`, `height`, `frames`, `frameRate`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `image` and `endImage`. See [Make a video](#video).                                                  | `video.webm`; `data`: `seed`, `frames`, `frameRate`, `seconds`, `sound`.        |
 | `music`         | `prompt`, and where the model reads them `seconds`, `lyrics`, `seed`, `steps`, `guidance`, a source `audio`, and the other options the model names.                                                                                                            | `music.wav`, or `music-1.wav` and on for more than one.                         |
 | `speech`        | `text`, and where the model reads them `voice` and `speed`.                                                                                                                                                                                                    | `speech.wav`.                                                                   |
 | `transcription` | `audio`, and where the model reads them `language` and `words`, the [names and terms to expect](/docs/server/api/media#transcription-words).                                                                                                                   | `transcript.txt`; `data.segments`, each `{ start, end, text }`.                 |
@@ -88,6 +89,7 @@ another provider is refused.
 | Field                                              | Takes                                          |
 | -------------------------------------------------- | ---------------------------------------------- |
 | `image`, `mask` and `references` of an `image` job | PNG or JPEG, at most 8192 pixels on each side. |
+| `image` and `endImage` of a `video` job            | PNG or JPEG, at most 8192 pixels on each side. |
 | `image` of an `upscale` job                        | PNG or JPEG, at most 8192 pixels on each side. |
 | `audio` of a `transcription` or `diarization` job  | Mono 16-bit PCM WAV, at 8 to 384 kHz.          |
 | `audio` of a `separation` job                      | PCM WAV at 44.1 kHz, mono or stereo.           |
@@ -208,6 +210,39 @@ To let the user find more adapters, open the Server's Explore page from a
 view when the user clicks. Call
 [`hearthscale/ui/open-explore`](/docs/developers/reference/bridge#ui) with
 `{ kind: 'adapter' }`.
+
+### Make a video {#video}
+
+Declare the kind, and read what the model makes from its schema:
+
+```json title="app.json"
+"uses": ["jobs"],
+"models": { "video": { "required": false } }
+```
+
+```javascript
+const { cards } = await ctx.models.list({ kind: 'video' });
+const input = cards[0].jobs.video.input;
+const lengths = input.properties.frames.enum; // [5, 9, 13, 17, ...]
+const starts = 'image' in input.properties;
+
+const job = await ctx.jobs.submit({
+  kind: 'video',
+  model: cards[0].id,
+  input: { prompt: 'A red fox runs through deep snow', width: 832, height: 480, frames: 33 },
+});
+// done.outputs: [{ name: 'video.webm', mediaType: 'video/webm', asset }]
+// done.data: { seed, frames: 33, frameRate: 16, seconds: 2.0625, sound: false }
+```
+
+- `width` and `height` are multiples of the `multipleOf` their schema states, which differs between families.
+- `frames` is one of the lengths in its `enum`. Any other length is refused, so offer those or snap to the nearest. The Server never changes the length you ask for.
+- `frameRate` sets how many frames the clip shows each second. It is absent on a model that makes one rate.
+- `image` is a picture to start from, and `endImage` a picture to end on. A field is absent on a model that does not read it. `endImage` needs `image`.
+- `data.sound` says whether the clip holds sound. It holds sound where the model makes it, such as LTX-2 and MiniMax-H3. Your prompt describes the sound too.
+- `data.seed` draws the same clip again with the same input.
+
+A job's `progress` covers its sampling, and its `phase` is then `Sampling`. Then it decodes the frames: `fraction` stays at 1 and `phase` is `Decoding`. The preview is an animated picture of the clip so far. Show the clip in a `<video>` element, from its [asset's address](/docs/developers/views/context#asset-bytes).
 
 ### Make music {#music}
 
@@ -369,6 +404,6 @@ belong to the app. A view hears `hearthscale/jobs/progress` for every job
 of its app, the ones its backend submits included, and `get` and `cancel`
 reach each of them.
 
-A view shows a picture or plays a song or a recording straight from its
+A view shows a picture or plays a video, a song or a recording straight from its
 asset's address, streamed and by range, instead of reading it whole in
 base64: see [Stream an asset](/docs/developers/views/context#asset-bytes).

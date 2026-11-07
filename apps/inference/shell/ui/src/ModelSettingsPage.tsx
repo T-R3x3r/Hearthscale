@@ -67,7 +67,8 @@ export function ModelSettingsPage({
   const auxiliary = isAuxiliaryRole(model.role);
   const text = isTextRole(model.role) && !auxiliary;
   const generative = text && model.role !== 'embedding' && model.role !== 'rerank';
-  const image = model.role === 'image';
+  const video = model.role === 'video';
+  const image = model.role === 'image' || video;
   const music = model.role === 'music';
   const audio = music || model.role === 'speech' || model.role === 'transcription';
   const [tab, setTab] = useState<Tab>(
@@ -1072,10 +1073,15 @@ export function ModelSettingsPage({
               )}
               {tab === 'generation' && image && (
                 <>
-                  <SettingsSection first>Image generation</SettingsSection>
+                  <SettingsSection first>
+                    {video ? 'Video generation' : 'Image generation'}
+                  </SettingsSection>
                   <SettingsCard>
                     {number('image', 'width', 'Width', { min: 64, max: 8192, step: 8 })}
                     {number('image', 'height', 'Height', { min: 64, max: 8192, step: 8 })}
+                    {video && number('video', 'frames', 'Frames', { min: 1, max: 481 })}
+                    {video &&
+                      number('video', 'frameRate', 'Frames per second', { min: 1, max: 60 })}
                     {number('image', 'steps', 'Sampling steps', { min: 1, max: 1000 })}
                     {number('image', 'cfgScale', 'Guidance scale', { min: 0, max: 100, step: 0.1 })}
                     {number('image', 'seed', 'Random seed', {
@@ -1138,7 +1144,9 @@ export function ModelSettingsPage({
               )}
               {tab === 'prompt' && (
                 <>
-                  <SettingsSection first>{image ? 'Image prompt' : 'Prompt'}</SettingsSection>
+                  <SettingsSection first>
+                    {video ? 'Video prompt' : image ? 'Image prompt' : 'Prompt'}
+                  </SettingsSection>
                   <SettingsCard>
                     {image ? (
                       prose(

@@ -117,6 +117,13 @@ export interface ImageConfig {
   modelArgs?: Record<string, string>;
 }
 
+/** What a video model's clip has beside what it is drawn with, which its
+ *  `image` settings state. */
+export interface VideoConfig {
+  frames?: number;
+  frameRate?: number;
+}
+
 export interface AudioConfig {
   threads?: number;
   language?: string;
@@ -145,6 +152,7 @@ export interface ModelSettings {
   generation?: GenerationConfig;
   prompt?: PromptConfig;
   image?: ImageConfig;
+  video?: VideoConfig;
 }
 
 export interface ModelSettingsDocument {
