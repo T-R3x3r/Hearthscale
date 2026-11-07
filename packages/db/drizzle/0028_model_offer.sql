@@ -21,10 +21,26 @@ CREATE TABLE "hearthscale"."model_offer" (
 	CONSTRAINT "model_offer_origin_valid" CHECK ("hearthscale"."model_offer"."origin" in ('canirun', 'data'))
 );
 --> statement-breakpoint
+CREATE TABLE "hearthscale"."model_part" (
+	"id" serial PRIMARY KEY NOT NULL,
+	"family" text NOT NULL,
+	"role" text NOT NULL,
+	"rank" integer NOT NULL,
+	"repo" text NOT NULL,
+	"path" text NOT NULL,
+	"revision" text NOT NULL,
+	"size_bytes" bigint NOT NULL,
+	"sha256" text NOT NULL,
+	"license_name" text,
+	"license_commercial" boolean DEFAULT true NOT NULL,
+	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 CREATE TABLE "hearthscale"."model_setting" (
 	"key" text PRIMARY KEY NOT NULL,
 	"value" jsonb NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 --> statement-breakpoint
-CREATE INDEX "model_offer_kind_idx" ON "hearthscale"."model_offer" USING btree ("kind");
+CREATE INDEX "model_offer_kind_idx" ON "hearthscale"."model_offer" USING btree ("kind");--> statement-breakpoint
+CREATE UNIQUE INDEX "model_part_file_idx" ON "hearthscale"."model_part" USING btree ("family","role","repo","path");
