@@ -480,10 +480,15 @@ export class ComputerSensors {
 
   /** The window page's next display media request gets the choice: a
    *  window of another program, or the sound the computer plays with the
-   *  primary screen, which the page lets go. */
+   *  pictures of a screen, which the page lets go. A Linux desktop may give no
+   *  screen without a picker, so there the pictures are the page's own. */
   async expectDisplay(choice: DisplayChoice): Promise<void> {
     if ('sound' in choice) {
-      this.display = { video: await this.screenSource(undefined), audio: 'loopback' };
+      this.display = {
+        video:
+          this.platform.os === 'linux' ? this.shell.mainFrame : await this.screenSource(undefined),
+        audio: 'loopback',
+      };
       return;
     }
     const sources = await desktopCapturer.getSources({

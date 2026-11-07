@@ -5,11 +5,10 @@
  * picture was taken, on the computer's clock, and each part its time from
  * then: a sound part by the samples before it, which the audio graph
  * delivers without a gap, silence included, and a picture by when it was
- * taken. The sound the computer plays is the monitor
- * device of PulseAudio or PipeWire on Linux, and on Windows the system's
- * loopback, which the page opens through `getDisplayMedia` once the main
- * process holds its choice, as it holds a window's; the page lets go of
- * the screen's pictures that come with the loopback. A capture's parts go
+ * taken. The sound the computer plays is the system's loopback, which the
+ * page opens through `getDisplayMedia` once the main process holds its choice,
+ * as it holds a window's; the page lets go of the pictures that come with
+ * the loopback. A capture's parts go
  * to the platform; one the platform no longer takes ends.
  */
 import { ClientError } from '@hearthscale/client';
@@ -26,19 +25,13 @@ import { loudness, RATE, voiced } from '../../../shared/sound.ts';
 import { client } from '../platform.ts';
 import { capture, openInput, pcm16, readyCapture, release } from './sound.ts';
 
-/** How PulseAudio and PipeWire name the device that carries the sound the
- *  computer plays. */
-const MONITOR = /^Monitor of /;
-
 /** The ids Chromium gives the system's default input and its input for calls
  *  beside the devices themselves, which the list names once. */
 const INPUT_ALIASES = ['default', 'communications'];
 
-/** The id of the output device Windows plays to by default, whose sound
+/** The id of the output device the system plays to by default, whose sound
  *  its loopback carries. */
 const DEFAULT_OUTPUT = 'default';
-
-const LINUX = window.hearthscale.platformName === 'linux';
 
 /** The echo cancellation that takes out all sound the system plays, not
  *  only the page's own, as Chromium offers it; TypeScript's DOM types
@@ -102,21 +95,6 @@ function openDisplay(
   return opened;
 }
 
-/** The device of the sound the computer plays, on Linux. */
-async function monitorOf(device: string | undefined): Promise<string> {
-  const devices = await navigator.mediaDevices.enumerateDevices();
-  const monitors = devices.filter((d) => d.kind === 'audioinput' && MONITOR.test(d.label));
-  const monitor = device === undefined ? monitors[0] : monitors.find((d) => d.deviceId === device);
-  if (!monitor) {
-    throw new Error(
-      device === undefined
-        ? 'No device carries the sound this computer plays.'
-        : 'No device of the sound this computer plays has this id; devices lists them.',
-    );
-  }
-  return monitor.deviceId;
-}
-
 /** A device id an app names, refused unless the source's own list holds
  *  it, so that no source opens another source's device. */
 async function listedDevice(
@@ -148,7 +126,6 @@ async function soundStream(source: CaptureSource, args: Record<string, unknown>)
       ...(args.echo === true && ECHO_ALL),
     });
   }
-  if (LINUX) return openInput({ ...raw, deviceId: { exact: await monitorOf(device) } });
   if (device !== undefined && device !== DEFAULT_OUTPUT) {
     throw new Error(`The sound this computer plays has one device, "${DEFAULT_OUTPUT}".`);
   }
@@ -339,16 +316,11 @@ export async function devicesOf(source: unknown): Promise<CaptureDevice[]> {
       .map((d) => ({ id: d.deviceId, name: d.label }));
   switch (source) {
     case 'capture.microphone':
-      return listed(
-        'audioinput',
-        (d) => !MONITOR.test(d.label) && !INPUT_ALIASES.includes(d.deviceId),
-      );
+      return listed('audioinput', (d) => !INPUT_ALIASES.includes(d.deviceId));
     case 'capture.camera':
       return listed('videoinput', () => true);
     case 'capture.system-sound':
-      return LINUX
-        ? listed('audioinput', (d) => MONITOR.test(d.label))
-        : listed('audiooutput', (d) => d.deviceId === DEFAULT_OUTPUT);
+      return listed('audiooutput', (d) => d.deviceId === DEFAULT_OUTPUT);
     default:
       throw new Error(`The main process lists the devices of ${String(source)}.`);
   }
@@ -366,15 +338,8 @@ export async function refined(abilities: Ability[]): Promise<Ability[]> {
   });
   return abilities.map((one) => {
     if (!one.available) return one;
-    if (one.sensor === 'capture.microphone' && !inputs.some((d) => !MONITOR.test(d.label))) {
+    if (one.sensor === 'capture.microphone' && inputs.length === 0) {
       return absent(one.sensor, 'This computer has no microphone.');
-    }
-    if (
-      one.sensor === 'capture.system-sound' &&
-      LINUX &&
-      !inputs.some((d) => MONITOR.test(d.label))
-    ) {
-      return absent(one.sensor, 'No device carries the sound this computer plays.');
     }
     if (one.sensor === 'capture.camera' && !devices.some((d) => d.kind === 'videoinput')) {
       return absent(one.sensor, 'This computer has no camera.');

@@ -20,6 +20,10 @@ const RULE = [
 
 const INSTALL = `printf '%b\\n' '${RULE}' > ${RULE_FILE}; modprobe uinput; udevadm control --reload; udevadm trigger --subsystem-match=input --action=change; udevadm trigger --subsystem-match=misc --sysname-match=uinput --action=change`;
 
+/** The command `pkexec` runs. Its prompt shows the first 38 and the last 37
+ *  characters of the command line, so what a person reads is the no-op at each end. */
+const ASKED = `: Let Hearthscale read keys; ${INSTALL}; : so Hearthscale can also send keys`;
+
 /** How long the access takes to reach this session once the rule is in. */
 const REACH_MS = 5000;
 
@@ -51,9 +55,13 @@ function keyboards(): string[] {
   });
 }
 
-export const canReadKeyboards = () => keyboards().some((file) => can(file, constants.R_OK));
+const canReadKeyboards = () => keyboards().some((file) => can(file, constants.R_OK));
 
-export const canSendKeys = () => can('/dev/uinput', constants.W_OK);
+const canSendKeys = () => can('/dev/uinput', constants.W_OK);
+
+/** Whether the person gave the permission. While another session has the seat the
+ *  rule stands and the access is away for the moment, so nobody needs asking. */
+const granted = () => existsSync(RULE_FILE) || (canReadKeyboards() && canSendKeys());
 
 /** Why a press cannot reach this computer, where the person refused. */
 export class InputAccess {
@@ -66,9 +74,7 @@ export class InputAccess {
 
   /** Why the person gave no permission; null where nothing stands in the way. */
   reason(): string | null {
-    return existsSync(this.refusedMark) && !(canReadKeyboards() && canSendKeys())
-      ? NO_ACCESS
-      : null;
+    return existsSync(this.refusedMark) && !granted() ? NO_ACCESS : null;
   }
 
   /** Lets the next need ask the person again. */
@@ -79,7 +85,10 @@ export class InputAccess {
   /** Why the access is not there, after asking the person once where it is the
    *  first need; null once it is. */
   ensure(): Promise<string | null> {
-    if (canReadKeyboards() && canSendKeys()) return Promise.resolve(null);
+    if (granted()) return Promise.resolve(null);
+    if (keyboards().length === 0) {
+      return Promise.resolve('This computer has no keyboard that Hearthscale can read.');
+    }
     if (existsSync(this.refusedMark)) return Promise.resolve(NO_ACCESS);
     this.asking ??= this.ask().finally(() => {
       this.asking = null;
@@ -89,7 +98,7 @@ export class InputAccess {
 
   private async ask(): Promise<string | null> {
     const code = await new Promise<number | string>((done) => {
-      execFile('pkexec', ['/bin/sh', '-c', INSTALL], (error) => {
+      execFile('pkexec', ['/bin/sh', '-c', ASKED], (error) => {
         if (!error) done(0);
         else done(error.code ?? 1);
       });

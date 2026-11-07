@@ -1,6 +1,7 @@
 //! Hotkeys read from `/dev/input/event*`, on X11 and on Wayland alike. A reader
-//! consumes nothing, so every key also reaches the program in front. Devices are
-//! open only while a hotkey is watched. They are looked for again each second, so
+//! consumes nothing, so every key also reaches the program in front, once: a hotkey
+//! that fires ends the key's auto-repeat there. Devices are open only while a hotkey
+//! is watched. They are looked for again each second, so
 //! a keyboard plugged in later counts, and a device whose access went, as when the
 //! seat moves to another session, is closed at once: an open device would go on
 //! reading. While a key counts as down, the devices' own state is read each `TICK`,
@@ -25,7 +26,7 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 use evdev::{Device, EventSummary, KeyCode};
 use serde_json::json;
 
-use super::input::OWN_DEVICE;
+use super::input::{OWN_DEVICE, stand_by, stop_repeat};
 use crate::protocol::fire;
 
 /// How often the devices are looked for again.
@@ -124,14 +125,8 @@ pub fn set(asked: Vec<(String, String)>) -> Vec<(String, String)> {
             Err(why) => refused.push((watch, why)),
         }
     }
-    if !taken.is_empty() && !any_keyboard_readable() {
-        let why = "No keyboard can be read on this computer.";
-        for one in taken.drain(..) {
-            let watch = match one {
-                Asked::Combination { watch, .. } | Asked::Single { watch, .. } => watch,
-            };
-            refused.push((watch, why.to_owned()));
-        }
+    if !taken.is_empty() {
+        stand_by();
     }
     let (orders, waker) = reader();
     // The reader thread ends only with the process.
@@ -168,15 +163,6 @@ fn is_keyboard(device: &Device) -> bool {
             || keys.contains(KeyCode::KEY_ENTER)
             || keys.contains(KeyCode::KEY_SPACE)
     }) && device.name() != Some(OWN_DEVICE)
-}
-
-fn any_keyboard_readable() -> bool {
-    event_files().iter().any(|path| {
-        readable(path)
-            && Device::open(path)
-                .map(|device| is_keyboard(&device))
-                .unwrap_or(false)
-    })
 }
 
 /// The modifiers each keyboard holds now, and whether any is held: what the
@@ -472,6 +458,9 @@ impl Keys {
             {
                 single.down = true;
                 fire(&single.watch, json!({ "phase": "pressed" }));
+                if repeats(key) {
+                    stop_repeat();
+                }
             }
         }
         let going = modifier_of(key);
@@ -497,9 +486,15 @@ impl Keys {
             {
                 combination.down = true;
                 fire(&combination.watch, json!({ "phase": "pressed" }));
+                stop_repeat();
             }
         }
     }
+}
+
+/// Whether a program repeats this key while it is held.
+fn repeats(key: KeyCode) -> bool {
+    modifier_of(key) == 0 && !BUTTONS.contains(&key)
 }
 
 fn now() -> u64 {

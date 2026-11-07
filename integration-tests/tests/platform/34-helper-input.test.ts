@@ -1,5 +1,5 @@
 /**
- * The native helper's keys, on Windows: text typed and pasted into the window
+ * The native helper's keys. On Windows: text typed and pasted into the window
  * in front, and hotkeys held. A scratch window of another program takes the
  * text and presses keys with no mark, as a keyboard or a remapper does, so
  * this file sends real keys to the system: nobody uses the keyboard meanwhile.
@@ -7,10 +7,18 @@
  * goes down with them. A spare key is kept from the program in front, and the
  * helper's own keys start no hotkey. What the clipboard held never reaches a
  * program, whatever comes behind a paste, and comes back before the helper ends.
+ *
+ * On Linux: hotkeys read from the kernel's input devices, whose keys a device of
+ * `uinput` presses, on X11 and on Wayland alike. A keyboard plugged in later counts,
+ * and one pulled out lets go of its keys. The microphone another program uses fires,
+ * and the program in front is heard on X11 and refused in words on Wayland. A system
+ * with no input devices skips these cases.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn, spawnSync } from 'node:child_process';
 import { startHelper, type HelperRun } from '../../lib/helper.ts';
+import { CODE, noKeysReason, openLinuxKeys, type LinuxKeys } from '../../lib/linux-keys.ts';
 import {
   ALT,
   F20,
@@ -34,6 +42,9 @@ const windows = process.platform === 'win32';
 let helper: HelperRun;
 let box: ScratchWindow;
 let other: ScratchWindow;
+let keys: LinuxKeys;
+
+const noKeys = noKeysReason();
 
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -62,21 +73,27 @@ const typing = (text: string, front: number) => helper.ask({ request: 'type', te
 const pasting = (text: string, front: number) => helper.ask({ request: 'paste', text, front });
 
 before(async () => {
-  if (!windows) return;
-  helper = await startHelper();
-  box = await openScratchWindow();
-  other = await openScratchWindow();
+  if (windows) {
+    helper = await startHelper();
+    box = await openScratchWindow();
+    other = await openScratchWindow();
+  } else if (!noKeys) {
+    helper = await startHelper();
+    keys = await openLinuxKeys();
+  }
 });
 
 after(async () => {
   await box?.close();
   await other?.close();
+  await keys?.close();
   await helper?.stop();
 });
 
-const onWindows = { skip: !windows && 'the helper sends keys on Windows only' };
+const onWindows = { skip: !windows && 'these keys are Windows’s' };
+const onLinux = { skip: noKeys ?? false };
 
-test('the helper speaks protocol 7', onWindows, () => {
+test('the helper speaks protocol 7', { skip: !windows && noKeys ? noKeys : false }, () => {
   assert.equal(helper.protocol, 7);
 });
 
@@ -622,4 +639,185 @@ test('a key another program sends counts, as a remapper’s does', onWindows, as
   const from = helper.fired.length;
   await hold([ALT], 200);
   assert.deepEqual(phases('a/alt', from), ['pressed', 'released']);
+});
+
+// ---- Linux -----------------------------------------------------------------
+
+/** Holds the codes down in order for a while, and lets go in reverse. */
+async function holdCodes(codes: number[], ms = 200): Promise<void> {
+  for (const code of codes) await keys.down(code);
+  await sleep(ms);
+  for (const code of [...codes].reverse()) await keys.up(code);
+  await sleep(150);
+}
+
+test('a combination fires whichever of its keys lands last on Linux', onLinux, async () => {
+  const { LEFT_CONTROL, LEFT_ALT, F20 } = CODE;
+  await watching({ 'a/combo': 'Control+Alt+F20' });
+  await sleep(1_500);
+  for (const order of [
+    [LEFT_CONTROL, LEFT_ALT, F20],
+    [LEFT_ALT, LEFT_CONTROL, F20],
+    [F20, LEFT_CONTROL, LEFT_ALT],
+    [LEFT_CONTROL, F20, LEFT_ALT],
+  ]) {
+    const from = helper.fired.length;
+    await holdCodes(order);
+    assert.deepEqual(phases('a/combo', from), ['pressed', 'released'], `in the order ${order}`);
+  }
+  const from = helper.fired.length;
+  await keys.down(F20);
+  await sleep(400);
+  await holdCodes([LEFT_CONTROL, LEFT_ALT], 100);
+  await keys.up(F20);
+  await sleep(150);
+  assert.deepEqual(phases('a/combo', from), [], 'a main key held from before starts nothing');
+  await watching({});
+});
+
+test('modifiers of one side fire together, and another key cancels them', onLinux, async () => {
+  const { LEFT_CONTROL, LEFT_ALT, F20 } = CODE;
+  await watching({ 'a/chord': 'LeftControl+LeftAlt' });
+  await sleep(1_500);
+  let from = helper.fired.length;
+  await holdCodes([LEFT_CONTROL]);
+  await holdCodes([LEFT_ALT]);
+  assert.deepEqual(phases('a/chord', from), [], 'one of the keys alone does not fire');
+  from = helper.fired.length;
+  await holdCodes([LEFT_ALT, LEFT_CONTROL]);
+  assert.deepEqual(phases('a/chord', from), ['pressed', 'released']);
+  from = helper.fired.length;
+  await holdCodes([LEFT_CONTROL, LEFT_ALT, F20]);
+  assert.deepEqual(phases('a/chord', from), ['pressed', 'cancelled']);
+  await watching({});
+});
+
+test(
+  'one key alone fires, a second key cancels it, and a repeat does nothing',
+  onLinux,
+  async () => {
+    const { RIGHT_CONTROL, Q } = CODE;
+    await watching({ 'a/right': 'RightControl' });
+    await sleep(1_500);
+    let from = helper.fired.length;
+    await keys.down(RIGHT_CONTROL);
+    await keys.repeat(RIGHT_CONTROL);
+    await keys.repeat(RIGHT_CONTROL);
+    await sleep(150);
+    await keys.up(RIGHT_CONTROL);
+    await sleep(150);
+    assert.deepEqual(phases('a/right', from), ['pressed', 'released']);
+    from = helper.fired.length;
+    await holdCodes([RIGHT_CONTROL, Q]);
+    assert.deepEqual(phases('a/right', from), ['pressed', 'cancelled']);
+    await watching({});
+  },
+);
+
+test('a mouse button fires on Linux, and with its modifiers only', onLinux, async () => {
+  const { LEFT_CONTROL, MOUSE_SIDE, MOUSE_EXTRA } = CODE;
+  await watching({ 'a/mouse': 'Mouse4', 'a/held': 'Control+Mouse5' });
+  await sleep(1_500);
+  let from = helper.fired.length;
+  await holdCodes([MOUSE_SIDE]);
+  assert.deepEqual(phases('a/mouse', from), ['pressed', 'released']);
+  from = helper.fired.length;
+  await holdCodes([LEFT_CONTROL, MOUSE_EXTRA]);
+  assert.deepEqual(phases('a/held', from), ['pressed', 'released']);
+  from = helper.fired.length;
+  await holdCodes([MOUSE_EXTRA]);
+  assert.deepEqual(phases('a/held', from), [], 'without its modifier it does not fire');
+  from = helper.fired.length;
+  await holdCodes([LEFT_CONTROL, MOUSE_SIDE]);
+  assert.deepEqual(phases('a/mouse', from), [], 'with another modifier it does not fire');
+  await watching({});
+});
+
+test('a keyboard plugged in later counts, and one pulled out lets go', onLinux, async () => {
+  await watching({ 'a/spare': 'F24' });
+  await sleep(500);
+  await keys.plug('hs-test-later');
+  await sleep(1_500);
+  const from = helper.fired.length;
+  await keys.down(CODE.F24, 'hs-test-later');
+  await until('the key to fire', async () => phases('a/spare', from).length === 1, 3_000);
+  assert.deepEqual(phases('a/spare', from), ['pressed']);
+  await keys.unplug('hs-test-later');
+  await until('the key to let go', async () => phases('a/spare', from).length === 2, 3_000);
+  assert.deepEqual(phases('a/spare', from), ['pressed', 'released']);
+  await watching({});
+});
+
+test('the helper’s own keys start no hotkey on Linux', onLinux, async () => {
+  await watching({ 'a/left': 'LeftControl', 'a/a': 'Control+F20' });
+  await sleep(1_500);
+  const from = helper.fired.length;
+  const press = (modifiers: string[], key: string) =>
+    helper.ask({ request: 'press', modifiers, key, front: 0 });
+  assert.deepEqual(await press(['ctrl'], 'f12'), { ok: true });
+  await sleep(300);
+  assert.deepEqual(helper.fired.slice(from), []);
+  assert.deepEqual(await press([], 'no-such-key'), { error: 'There is no key no-such-key.' });
+  await watching({});
+});
+
+/** The first source of the sound server that records something real. */
+function realSource(): string | null {
+  const listed = spawnSync('pactl', ['list', 'short', 'sources'], { encoding: 'utf8' });
+  if (listed.status !== 0) return null;
+  const names = listed.stdout.split('\n').map((line) => line.split('\t')[1] ?? '');
+  return names.find((name) => name !== '' && !name.endsWith('.monitor')) ?? null;
+}
+
+test(
+  'the microphone another program uses fires, and what the computer plays does not',
+  { skip: noKeys ?? (!realSource() && 'this session has no microphone') },
+  async () => {
+    const answer = await helper.ask({
+      request: 'watch',
+      watches: [{ kind: 'device-in-use', watch: 'a/mic', devices: ['microphone'] }],
+    });
+    assert.deepEqual(answer.refused ?? {}, {});
+    await sleep(1_000);
+    const usedBy = (source: string) => spawn('parecord', [`--device=${source}`, '/dev/null']);
+    const from = helper.fired.length;
+    const sink = spawnSync('pactl', ['get-default-sink'], { encoding: 'utf8' }).stdout.trim();
+    const monitor = usedBy(`${sink}.monitor`);
+    await sleep(1_500);
+    monitor.kill();
+    await sleep(1_000);
+    assert.deepEqual(helper.fired.slice(from), [], 'a recording of what the computer plays');
+    const recorder = usedBy(realSource()!);
+    await until(
+      'the microphone to be in use',
+      async () => helper.fired.slice(from).some((fire) => fire.data.inUse === true),
+      5_000,
+    );
+    recorder.kill();
+    await until(
+      'the microphone to be free',
+      async () => helper.fired.slice(from).some((fire) => fire.data.inUse === false),
+      5_000,
+    );
+    await helper.ask({ request: 'watch', watches: [] });
+  },
+);
+
+test('the program in front is heard on X11 only', onLinux, async () => {
+  const onWayland = process.env.XDG_SESSION_TYPE === 'wayland';
+  const answer = await helper.ask({
+    request: 'watch',
+    watches: [
+      { kind: 'program', watch: 'a/front', events: ['front'] },
+      { kind: 'program', watch: 'a/start', events: ['start', 'end'] },
+    ],
+  });
+  const refused = answer.refused as Record<string, string>;
+  const noName = 'Wayland does not name the program in front.';
+  assert.equal(
+    refused['a/start'],
+    onWayland ? noName : 'On Linux, only a program coming to the front is heard.',
+  );
+  assert.equal(refused['a/front'], onWayland ? noName : undefined);
+  await helper.ask({ request: 'watch', watches: [] });
 });

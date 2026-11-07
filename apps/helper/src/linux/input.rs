@@ -21,6 +21,9 @@ const NEW_DEVICE: Duration = Duration::from_millis(500);
 const KEYS_UP: Duration = Duration::from_secs(2);
 /// The pause between the keys of a combination, so a program reads them in order.
 const KEY_PAUSE: Duration = Duration::from_millis(12);
+/// A key that types nothing. A program repeats the key pressed last, and stops when
+/// it comes up.
+const NEUTRAL: KeyCode = KeyCode::KEY_UNKNOWN;
 
 static DEVICE: Mutex<Option<VirtualDevice>> = Mutex::new(None);
 
@@ -189,6 +192,32 @@ fn send(device: &mut VirtualDevice, key: KeyCode, down: bool) -> Result<(), Stri
         .map_err(|e| format!("The key did not go out: {e}"))?;
     thread::sleep(KEY_PAUSE);
     Ok(())
+}
+
+/// Makes the virtual keyboard ahead of its first key, where this user may.
+pub fn stand_by() {
+    thread::spawn(|| {
+        let mut device = DEVICE
+            .lock()
+            .expect("the virtual keyboard is never poisoned");
+        if device.is_none() {
+            *device = make_device().ok();
+        }
+    });
+}
+
+/// Ends the auto-repeat of a hotkey's key, which the program in front also hears, so
+/// a key held for a while does not fill a terminal.
+pub fn stop_repeat() {
+    thread::spawn(|| {
+        let mut device = DEVICE
+            .lock()
+            .expect("the virtual keyboard is never poisoned");
+        if let Some(device) = device.as_mut() {
+            // Without the tap a program goes on repeating, and the hotkey still holds.
+            let _ = send(device, NEUTRAL, true).and_then(|()| send(device, NEUTRAL, false));
+        }
+    });
 }
 
 fn pressed(modifiers: &[String], word: &str) -> Result<(), String> {
