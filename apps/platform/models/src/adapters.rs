@@ -353,6 +353,7 @@ fn card(
         progress: None,
         fits: None,
         triggers: None,
+        limiting_license: None,
     }
 }
 

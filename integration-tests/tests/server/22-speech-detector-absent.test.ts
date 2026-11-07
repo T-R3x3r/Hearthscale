@@ -11,7 +11,7 @@ import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
-  catalogue,
+  engineSet,
   readJson,
   startServer,
   writeJson,
@@ -177,7 +177,7 @@ describe('a computer that cannot reach the voice detector’s file', () => {
     assert.ok(heard(textOf(frames)) >= LEAST_HEARD, JSON.stringify(frames));
     const end = frames.find((frame) => frame.type === 'segment')!.end as number;
     assert.ok(end > sound.length / RATE - 1, `the stream kept all its sound: ${end} s`);
-    const detector = catalogue().voiceDetector;
+    const detector = engineSet().voiceDetector;
     assert.equal(existsSync(join(server.data, 'speech-helpers', detector.file)), false);
   });
 });

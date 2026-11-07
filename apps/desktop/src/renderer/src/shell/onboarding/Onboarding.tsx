@@ -164,7 +164,11 @@ function ModelRow({
   return (
     <InfoRow
       title={model.label}
-      sub={`${model.role}, ${sizeWords(model.sizeBytes)}${model.reason ? `. ${model.reason}` : ''}`}
+      sub={`${model.role}, ${sizeWords(model.sizeBytes)}${
+        model.license && !model.license.commercial
+          ? `, ${model.license.name} limits commercial use`
+          : ''
+      }${model.reason ? `. ${model.reason}` : ''}`}
       value={
         held ? (
           'On this computer'
@@ -218,12 +222,20 @@ async function readHub(file: HubFile): Promise<HubRead> {
   }
 }
 
-/** The file the app recommends for the person's first language, or else of the
- *  first model that hears it. */
-async function bestFile(app: AppRecord, kind: ModelKind): Promise<HubFile | null> {
+/** What an introduction card takes for a kind: the file the app's own tool
+ *  recommends, where its manifest names one; else the first model Hearthscale
+ *  recommends for this computer, by its id; else the first model a search of the
+ *  person's first language finds. */
+async function bestModel(app: AppRecord, kind: ModelKind): Promise<HubFile | string | null> {
+  const server = await localServer();
+  if (!app.manifest.models?.[kind]?.recommend) {
+    const local = (await client.models.recommended(kind)).find(
+      (card) => card.provider === server,
+    );
+    if (local) return local.id.slice(local.provider.length + 1);
+  }
   const task = discoverTask(kind);
   if (!task) return null;
-  const server = await localServer();
   const language = ownLanguages()[0]!;
   const rows = await client.models.discover(server, { task, sort: 'downloads', language });
   const recommended = await recommendedBy(app, kind, [language], rows);
@@ -336,7 +348,7 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
    *  for every card when the introduction opens. */
   const [hubReads, setHubReads] = useState<Record<number, HubRead>>({});
   const hubAsked = useRef(new Set<number>());
-  const [bests, setBests] = useState<Record<number, HubFile | null>>({});
+  const [bests, setBests] = useState<Record<number, HubFile | string | null>>({});
   useEffect(() => {
     intro?.cards.forEach((card, at) => {
       const want = card.download;
@@ -344,7 +356,7 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
       hubAsked.current.add(at);
       const file =
         'best' in want
-          ? bestFile(app, want.best).then(
+          ? bestModel(app, want.best).then(
               (found) => {
                 setBests((held) => ({ ...held, [at]: found }));
                 return found;
@@ -356,7 +368,7 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
             )
           : Promise.resolve(want);
       void file.then(async (found) => {
-        if (!found) return;
+        if (!found || typeof found === 'string') return;
         const read = await readHub(found);
         setHubReads((held) => ({ ...held, [at]: read }));
       });
@@ -393,7 +405,7 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
     if (!want) {
       return (
         <InfoRow
-          title={want === null ? 'No model found' : 'Finding a model for your language'}
+          title={want === null ? 'No model found' : 'Finding a model'}
           value={null}
         />
       );
@@ -775,11 +787,18 @@ export function ClientOnboarding({
       ),
   });
 
-  const recommended = Object.values(library?.recommended ?? {});
-  const rows = (library?.models ?? []).filter((m) => recommended.includes(m.id));
+  // A Server older than the api's answer names only what its first run takes.
+  const offered = library?.recommendations
+    ? library.recommendations.firstInstall.map(({ id }) => id)
+    : Object.values(library?.recommended ?? {});
+  const taken = Object.values(library?.recommended ?? {});
+  const rows = (library?.models ?? []).filter((m) => offered.includes(m.id));
+  const takenRows = rows.filter((m) => taken.includes(m.id));
   const installing = library?.runtimesInstalling === true;
-  const modelsReady = !installing && rows.length > 0 && rows.every((m) => HELD.has(m.state));
-  const needsModels = libraryProblem !== null || installing || rows.some((m) => !HELD.has(m.state));
+  const modelsReady =
+    !installing && takenRows.length > 0 && takenRows.every((m) => HELD.has(m.state));
+  const needsModels =
+    libraryProblem !== null || installing || takenRows.some((m) => !HELD.has(m.state));
   // The Server installs its runtimes and raises nothing here, so the card
   // asks again while they install and at no other time.
   useEffect(() => {
@@ -804,7 +823,12 @@ export function ClientOnboarding({
             <Prose>Setting up this computer&apos;s engine…</Prose>
           )}
           {library && !installing && rows.length === 0 && (
-            <InfoRow title="This computer's engine offers no model." value={null} />
+            <InfoRow
+              title={
+                library.recommendations?.problem ?? "This computer's engine offers no model."
+              }
+              value={null}
+            />
           )}
           {rows.map((m) => (
             <ModelRow

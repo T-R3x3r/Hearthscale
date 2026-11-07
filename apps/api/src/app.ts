@@ -24,6 +24,7 @@ import { installReportsRouter } from './routes/install-reports.js';
 import { telemetryRouter } from './routes/telemetry.js';
 import { enterpriseRouter } from './routes/enterprise.js';
 import { marketRouter } from './routes/market.js';
+import { modelsRouter } from './routes/models.js';
 import { marketSiteRouter } from './routes/market-site.js';
 import { openapiRouter } from './routes/openapi.js';
 import { siteRouter } from './routes/site.js';
@@ -94,6 +95,7 @@ export function createApp(): Express {
   app.use('/api', installReportsRouter);
   app.use('/api', telemetryRouter);
   app.use('/api', marketRouter);
+  app.use('/api', modelsRouter);
 
   // Unknown /api routes → JSON 404.
   app.use('/api', (_req, res) => res.status(404).json({ ok: false, error: 'Not found' }));

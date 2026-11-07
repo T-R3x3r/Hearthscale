@@ -224,17 +224,27 @@ pub fn host() -> (&'static str, &'static str) {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Set {
+    voice_detector: crate::silence::Detector,
     engines: Vec<EngineSpec>,
 }
 
-fn shipped() -> &'static [EngineSpec] {
-    static SHIPPED: LazyLock<Vec<EngineSpec>> = LazyLock::new(|| {
+fn release_set() -> &'static Set {
+    static SET: LazyLock<Set> = LazyLock::new(|| {
         serde_json::from_str::<Set>(include_str!("../../engine-set.json"))
             .expect("engine set is valid")
-            .engines
     });
-    &SHIPPED
+    &SET
+}
+
+fn shipped() -> &'static [EngineSpec] {
+    &release_set().engines
+}
+
+/// The voice detector's pinned file, which belongs to the runtimes.
+pub fn voice_detector() -> &'static crate::silence::Detector {
+    &release_set().voice_detector
 }
 
 /// The release's first row of a family: what a discovered build shares

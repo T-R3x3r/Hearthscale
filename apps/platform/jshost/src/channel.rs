@@ -1486,6 +1486,11 @@ impl Hosts {
                 needs(manifest, Uses::Models)?;
                 listed(deps.models.servers())
             }
+            "models.recommended" => {
+                needs(manifest, Uses::Models)?;
+                let kind = kind_of(&params)?;
+                listed(deps.models.recommended_cards(kind.as_str()))
+            }
             "models.discover" => {
                 discovers(manifest, call)?;
                 let server = str_of(&params, "server")?;

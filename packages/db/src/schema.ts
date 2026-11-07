@@ -1,6 +1,7 @@
 import type {
   ApiEvent,
   InstallReport,
+  OfferedModel,
   ReportAnswers,
   ReportDevice,
   ReportJobs,
@@ -429,6 +430,107 @@ export const installReport = hs.table(
     index('install_report_received_idx').on(table.receivedAt),
   ],
 );
+
+// ---------- Recommended models ----------
+
+/** What the refresh job reads to make a row's files: the repository of its
+ *  weights, the quantizations on offer, every one its files' names tell where
+ *  none are named, the projector, the part its weights fill, and the companions
+ *  that lie in other repositories. */
+export interface ModelRecipe {
+  repo: string;
+  quants?: string[];
+  projector?: string;
+  part?: string;
+  companions?: { part: string; repo: string; path: string }[];
+}
+
+/** One quantization of a model with its exact files. */
+export type ModelVariant = Pick<OfferedModel, 'quantization' | 'files' | 'source'>;
+
+/** A model's words and settings, the same for each of its quantizations. */
+export type ModelBase = Omit<OfferedModel, 'quantization' | 'files' | 'source' | 'license'>;
+
+/** How the ranking weighs a computer. */
+export interface ModelRanking {
+  /** The speed a text model must reach at least, in estimated tokens a second. */
+  floorTokensPerSecond: number;
+  /** The billions of parameters each kind of memory works through a second. */
+  rates: { graphics: number; system: number; shared: number };
+  /** The ids of the small text model, in the order the first install tries them. */
+  small: string[];
+  /** The fewest bits a quantization may have. */
+  leastBits: number;
+  /** The graphics memory a row the job makes needs for each billion of the
+   *  parameters a token uses, in MiB; an admin changes the row's own floor. */
+  graphicsMibPerBillion: number;
+  /** The share of a graphics device a job's model may fill, leaving the rest to
+   *  the work it does. */
+  jobShare: number;
+  /** The most rows an answer holds of one kind. */
+  limit: number;
+}
+
+/** What the last refresh did, for the dashboard. */
+export interface ModelRefreshRecord {
+  at: string;
+  /** The models canirun.ai listed. */
+  read: number;
+  /** The rows whose files were read from Hugging Face. */
+  resolved: number;
+  /** Models of canirun.ai the job could make no row of, with its words why. */
+  unresolved: { id: string; words: string }[];
+  /** Why the refresh read nothing from canirun.ai. */
+  failure?: string;
+}
+
+/**
+ * One model a Server may be offered. `origin` tells a row the refresh job made
+ * from canirun.ai from a row a person or the first data added. `recipe` is what
+ * the job reads again; a row with none keeps its files. `pin`, `hidden` and
+ * `graphicsFloorMib` are an admin's: no refresh touches them.
+ */
+export const modelOffer = hs.table(
+  'model_offer',
+  {
+    id: text('id').primaryKey(),
+    kind: text('kind').notNull(),
+    origin: text('origin').notNull().$type<'canirun' | 'data'>(),
+    canirunId: text('canirun_id').unique(),
+    recipe: jsonb('recipe').$type<ModelRecipe>(),
+    base: jsonb('base').notNull().$type<ModelBase>(),
+    /** Best first. */
+    variants: jsonb('variants').notNull().$type<ModelVariant[]>(),
+    /** canirun.ai's quality score, from Artificial Analysis. */
+    quality: doublePrecision('quality'),
+    /** The month of the release, as `YYYY-MM`. */
+    released: text('released'),
+    /** The model's parameters, and those a token uses, in billions. */
+    params: doublePrecision('params'),
+    activeParams: doublePrecision('active_params'),
+    licenseName: text('license_name'),
+    licenseCommercial: boolean('license_commercial').notNull().default(true),
+    /** Lower ranks first, above any row with none. */
+    pin: integer('pin'),
+    hidden: boolean('hidden').notNull().default(false),
+    /** The graphics memory a computer must have to be offered the row. */
+    graphicsFloorMib: integer('graphics_floor_mib'),
+    /** Why the last refresh could not read the row's files. */
+    problem: text('problem'),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check('model_offer_origin_valid', sql`${table.origin} in ('canirun', 'data')`),
+    index('model_offer_kind_idx').on(table.kind),
+  ],
+);
+
+/** The ranking's settings under `ranking`, and the last refresh under `refresh`. */
+export const modelSetting = hs.table('model_setting', {
+  key: text('key').primaryKey(),
+  value: jsonb('value').notNull().$type<ModelRanking | ModelRefreshRecord>(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
 
 // ---------- Usage events ----------
 

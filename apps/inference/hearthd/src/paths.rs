@@ -2,9 +2,7 @@
 //! gives the product family: `%LOCALAPPDATA%\Hearthscale` on Windows,
 //! `~/Library/Application Support/Hearthscale` on macOS and
 //! `$XDG_DATA_HOME/hearthscale`, or `~/.local/share/hearthscale`, on Linux.
-//! Each program of the family owns exactly one subfolder of it. The bundle
-//! root — the catalogue the release ships — sits beside the running
-//! executable and is never written.
+//! Each program of the family owns exactly one subfolder of it.
 
 use std::path::PathBuf;
 use std::sync::RwLock;
@@ -155,34 +153,9 @@ fn exe_dir() -> PathBuf {
         .unwrap_or_default()
 }
 
-/// The daemon's own directory, which carries the release's catalogue: the
-/// Cargo profile directory in a checkout, and
-/// `resources/inference` in an installed tree — inside
-/// `Hearthscale.app/Contents/Resources` on macOS and inside the AppImage's
-/// mount on Linux. Two packaged programs are the exception. A macOS
-/// application bundle runs from `Contents/MacOS`, and everything the bundle
-/// carries beside it sits in `Contents/Resources`. The Server's AppImage runs
-/// from `usr/bin`, and Tauri's bundler puts its resources in
-/// `usr/lib/<product name>`.
-pub fn bundle_root() -> PathBuf {
-    let dir = exe_dir();
-    #[cfg(target_os = "macos")]
-    if dir.file_name().is_some_and(|name| name == "MacOS")
-        && dir
-            .parent()
-            .and_then(|up| up.file_name())
-            .is_some_and(|name| name == "Contents")
-    {
-        return dir.with_file_name("Resources");
-    }
-    #[cfg(target_os = "linux")]
-    if dir.file_name().is_some_and(|name| name == "bin") {
-        let lib = dir.with_file_name("lib").join("Hearthscale Server");
-        if lib.join("catalog.json").is_file() {
-            return lib;
-        }
-    }
-    dir
+/// The setup page's files, which the headless Server carries beside itself.
+pub fn setup_dir() -> PathBuf {
+    exe_dir().join("setup")
 }
 
 /// Whether this program is the copy the Hearthscale app carries, in the
@@ -194,11 +167,6 @@ pub fn in_client() -> bool {
             .parent()
             .and_then(|up| up.file_name())
             .is_some_and(|name| name.eq_ignore_ascii_case("resources"))
-}
-
-/// The release's curated model set, read from the bundle and never fetched.
-pub fn catalog_file() -> PathBuf {
-    bundle_root().join("catalog.json")
 }
 
 pub fn secret_key_file() -> PathBuf {

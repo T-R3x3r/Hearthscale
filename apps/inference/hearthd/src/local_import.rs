@@ -323,6 +323,8 @@ pub fn prepare(request: Request) -> Result<(ModelRecord, Sources)> {
         spec: None,
         triggers: Vec::new(),
         added_at: 0,
+        license: None,
+        newer_bytes: None,
     };
     let sources = Sources { assets };
     sources.validate(&model)?;

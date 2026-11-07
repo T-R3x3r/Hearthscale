@@ -347,9 +347,15 @@ pub struct CatalogModel {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub instance: Option<ModelInstance>,
     pub curated: bool,
-    /// A Hub download outside the curated set that no plan names: nothing
-    /// installed through a plan still counts on it.
+    /// A download from a Hub search that no plan names: nothing installed
+    /// through a plan still counts on it.
     pub unused: bool,
+    /// The licence the recommendation states.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub license: Option<ModelLicense>,
+    /// The bytes of the newer files the recommendation names for this model.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub newer_bytes: Option<u64>,
     /// Why this computer cannot hold the model and still leave half of its
     /// system memory to everything else, in words, weighed from its total
     /// memory and the model's files, never from what is free at the moment.
@@ -400,18 +406,51 @@ pub struct MemoryPlan {
     pub words: String,
 }
 
+/// A model's licence: its name, and whether it is open for commercial use.
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+pub struct ModelLicense {
+    pub name: String,
+    pub commercial: bool,
+}
+
+/// One model the first install offers: the role it fills there, and whether
+/// the offer ticks it.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct FirstInstall {
+    pub role: String,
+    pub id: String,
+    pub ticked: bool,
+}
+
+/// What Hearthscale's api recommends for this computer, by its rows' ids.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Recommendations {
+    /// Whether this Server holds an answer.
+    pub answered: bool,
+    /// It is asking now.
+    pub asking: bool,
+    /// Why the last question got no answer, in words.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+    /// For each kind, what runs on this computer, best first.
+    pub ranked: std::collections::BTreeMap<String, Vec<String>>,
+    pub first_install: Vec<FirstInstall>,
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelCatalog {
     pub catalog_version: String,
-    /// The model the catalogue recommends for this computer for each role,
-    /// by role; a first run downloads them.
+    /// The model the first install takes on this computer for each role.
     pub recommended: std::collections::BTreeMap<String, String>,
     /// The Server still installs a runtime the recommendation and its
     /// models wait on; it settles once every one is in or has failed.
     pub runtimes_installing: bool,
     pub vision_model: Option<String>,
     pub models: Vec<CatalogModel>,
+    #[serde(default)]
+    pub recommendations: Recommendations,
 }
 
 /// The frames on `GET /control/events`.

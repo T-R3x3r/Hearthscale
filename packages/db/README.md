@@ -22,6 +22,7 @@ migrations — without it `drizzle-kit` would offer to drop their tables.
 | `model_performance`                                     | api         | one row per model of a performance report; no report id, address or time                                                                                           |
 | `report_nonce`                                          | api         | the nonces of reports taken, to store a repeat once; deleted after 30 days                                                                                         |
 | `install_report`                                        | api         | one row per report a person sent from a failed installation, whole, with its time; no sender or address; not deleted on its own                                    |
+| `model_offer`, `model_setting`                          | api         | the models a Server may be offered and how they rank; an admin's pin, hide and graphics floor survive every refresh                                                |
 | `usage_id`                                              | api         | one random id per account that its usage events carry; deleted with the account                                                                                    |
 | `telemetry_outbox`                                      | api         | the api's own usage events until PostHog takes them; deleted after 30 days or with the account                                                                     |
 

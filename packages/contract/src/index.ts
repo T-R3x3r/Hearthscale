@@ -52,4 +52,5 @@ export * from './compaction.ts';
 export * from './schemas.ts';
 export * from './reports.ts';
 export * from './install-reports.ts';
+export * from './recommend.ts';
 export * from './telemetry.ts';

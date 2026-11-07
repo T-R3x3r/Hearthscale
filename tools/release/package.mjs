@@ -1,8 +1,7 @@
 // The Windows package, from the step list the release job runs, in the one
 // order that works: the design system, the app UI kit and the shell's
-// webview before the programs that embed them, the Server bundle's
-// catalogue before the shell's build, which refuses a resource that is
-// missing, the platform's, the client's native helper's and the Server's
+// webview before the programs that embed them,
+// the platform's, the client's native helper's and the Server's
 // Rust programs before the staging that copies them out of their Cargo
 // target directories, the site's build
 // of the documentation the client carries, and electron-builder last, over
@@ -30,7 +29,6 @@ run('node', ['tools/release/shell.mjs', join(output, 'shell-runtime')]);
 run('cargo', ['build', '--release'], join(repo, 'apps', 'helper'));
 run('pnpm', ['--filter', '@hearthscale/desktop', 'build']);
 run('pnpm', ['--filter', '@hearthscale/landing', 'build']);
-run('node', ['scripts/stage.mjs', '--release'], join(repo, 'apps', 'inference'));
 run(
   'cargo',
   ['build', '--release', '-p', 'hearthd', '-p', 'hearthscale-server'],

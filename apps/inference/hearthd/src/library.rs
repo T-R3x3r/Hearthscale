@@ -1,10 +1,9 @@
 //! Model records and directory-bound assets live in `<models>/<publisher>/<model>/`.
 //! Standalone shared weights live in `<models>/.shared`, addressed by checksum.
-//! The release's `catalog.json` in the bundle root names the
-//! curated set; a curated row whose files have not landed is a row all the
-//! same, so a surface can offer the download.
+//! The rows of the answer Hearthscale's api gave for this computer are the
+//! offers; an offer whose files have not landed is a row all the same, so a
+//! surface can offer the download.
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use anyhow::{bail, Context, Result};
@@ -100,6 +99,13 @@ pub struct ModelRecord {
     pub triggers: Vec<String>,
     #[serde(default)]
     pub added_at: u64,
+    /// The licence the recommendation states.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license: Option<crate::contract::ModelLicense>,
+    /// The bytes of the newer files the recommendation names for a model on
+    /// disk.
+    #[serde(skip)]
+    pub newer_bytes: Option<u64>,
 }
 
 /// Identities of the approved selection and its verified output, committed with the record.
@@ -154,35 +160,6 @@ pub fn committed(model: &ModelRecord) -> bool {
                 && validate(&installed).is_ok()
                 && present(&installed)
         })
-}
-
-/// The models recommended for one kind of computer: one whose largest
-/// graphics device, or on a Mac whose shared memory, holds at least
-/// `device_mib`, by the role each serves.
-#[derive(Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Recommendation {
-    pub device_mib: u64,
-    pub models: BTreeMap<String, String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Catalog {
-    pub catalog_version: String,
-    /// The models recommended for each kind of computer, the kind with the
-    /// most memory first: a computer takes the first its memory meets, and
-    /// its first run downloads them.
-    pub recommended: Vec<Recommendation>,
-    pub models: Vec<ModelRecord>,
-    pub voice_detector: crate::silence::Detector,
-}
-
-pub fn catalog() -> Result<Catalog> {
-    let path = paths::catalog_file();
-    let text = std::fs::read_to_string(&path)
-        .with_context(|| format!("reading the catalogue at {}", path.display()))?;
-    serde_json::from_str(&text).with_context(|| format!("parsing {}", path.display()))
 }
 
 pub fn dir(id: &str) -> PathBuf {
@@ -366,15 +343,15 @@ pub fn gguf_info(record: &ModelRecord) -> Result<crate::gguf::GgufInfo> {
     crate::gguf::inspect_files(&paths)
 }
 
-/// The name a model goes by wherever the person sees it: a curated model's
-/// own name; any other model's name, a Hub download's repository name or
+/// The name a model goes by wherever the person sees it: an offer's own
+/// name; any other model's name, a Hub download's repository name or
 /// an imported file's model name, without a trailing segment that names
 /// its file format, words split on dashes and underscores. Where another
 /// model of the library goes by the same name, its quantization goes
 /// beside it, and where one of those has the same quantization too, its
 /// publisher: the repository's owner, or "Local files" for an imported
 /// file, numbered from the second one added where that is the same as
-/// well. `curated` holds the ids the release's catalogue names.
+/// well. `curated` holds the ids of the offers.
 pub fn label(record: &ModelRecord, library: &[ModelRecord], curated: &[String]) -> String {
     let named = |model: &ModelRecord| {
         if curated.contains(&model.id) {
@@ -718,19 +695,27 @@ pub fn scan() -> Vec<ModelRecord> {
     out
 }
 
-/// The library as the daemon sees it: the catalogue's rows, each replaced
-/// by its `model.json` where one is on disk, then every record on disk the
-/// catalogue does not name. A curated row whose files are present but
-/// which has no record yet gets one written.
-pub fn load(catalog: &Catalog) -> Vec<ModelRecord> {
+/// The library as the daemon sees it: the offers in their order, each replaced
+/// by its `model.json` where one is on disk, then every record on disk no
+/// offer names. An offer whose files are present but which has no record yet
+/// gets one written. A record an offer names newer files for states their
+/// bytes.
+pub fn load(offers: &[ModelRecord]) -> Vec<ModelRecord> {
     if crate::models_folder::available().is_err() {
-        return catalog.models.clone();
+        return offers.to_vec();
     }
     let on_disk = scan();
     let mut rows: Vec<ModelRecord> = Vec::new();
-    for curated in &catalog.models {
+    for curated in offers {
         match on_disk.iter().find(|r| r.id == curated.id) {
-            Some(record) => rows.push(record.clone()),
+            Some(record) => {
+                let mut record = record.clone();
+                record.license = curated.license.clone();
+                if !committed(curated) && curated.source.kind == record.source.kind {
+                    record.newer_bytes = Some(curated.files.iter().map(|f| f.size_bytes).sum());
+                }
+                rows.push(record);
+            }
             None if present(curated) => match write_record(curated.clone()) {
                 Ok(record) => rows.push(record),
                 Err(e) => {

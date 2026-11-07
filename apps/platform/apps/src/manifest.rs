@@ -12,11 +12,10 @@ use std::sync::LazyLock;
 
 use contract::app::{
     AgentDefinition, BluetoothFilter, DeviceFilter, HidFilter, Lifetime, MANIFEST_API, Manifest,
-    McpServerDeclaration, OnboardingDownload, PERSON_KEYS, Placement, SerialFilter,
+    McpServerDeclaration, PERSON_KEYS, Placement, SerialFilter,
     SettingDeclaration, SettingsItem, StringSetting, SurfaceDeclaration, SystemEvent,
     ToolVisibility, TriggerDeclaration, UsbFilter, Uses, ViewPermission,
 };
-use contract::models::DiscoverTask;
 use fancy_regex::Regex;
 use serde_json::{Map, Value};
 use url::Url;
@@ -335,29 +334,7 @@ fn cross_checks(m: &Manifest) -> Vec<String> {
     problems.extend(account_checks(m));
     problems.extend(permission_checks(m));
     problems.extend(trigger_checks(m));
-    problems.extend(onboarding_checks(m));
     problems
-}
-
-/// A problem for each introduction card that asks for the best model of a
-/// kind no Discover search lists.
-fn onboarding_checks(m: &Manifest) -> Vec<String> {
-    m.onboarding
-        .iter()
-        .flat_map(|onboarding| &onboarding.cards)
-        .filter_map(|card| match &card.download {
-            Some(OnboardingDownload::Best(wanted))
-                if DiscoverTask::of_kind(wanted.best.as_str()).is_none() =>
-            {
-                Some(format!(
-                    "the onboarding card \"{}\" asks for the best {} model, which no search lists",
-                    card.title,
-                    wanted.best.as_str()
-                ))
-            }
-            _ => None,
-        })
-        .collect()
 }
 
 /// The problems of the permissions: one named twice, a filter that names

@@ -9,7 +9,7 @@ RUN userdel --remove ubuntu \
  && useradd --uid 1000 --user-group --create-home --home-dir /home/hearthscale hearthscale \
  && install -d -o hearthscale -g hearthscale /data
 
-COPY hearthd catalog.json /opt/hearthscale/
+COPY hearthd /opt/hearthscale/
 COPY setup /opt/hearthscale/setup
 
 # NVIDIA's toolkit mounts its Vulkan driver only with `graphics`.

@@ -419,6 +419,7 @@ function buildContext(params) {
     servers: () => rpc('models.servers', {}),
     discover: (server, search) => rpc('models.discover', { ...search, server }),
     repository: (server, repo) => rpc('models.repository', { server, repo }),
+    recommended: (kind) => rpc('models.recommended', { kind }),
     install: (target) => rpc('models.install', { target }),
     on: (event, fn) =>
       event === 'chosen'

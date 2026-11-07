@@ -319,7 +319,7 @@ fn build(state: &AppState, start: u64, end: u64) -> Option<Report> {
 /// source, else only as `custom`, because a file's own name can be
 /// personal.
 pub(crate) fn identity(state: &AppState, record: &ModelRecord) -> String {
-    if state.curated.contains(&record.id) {
+    if state.recommended.ids().contains(&record.id) {
         return format!("catalogue:{}", record.id);
     }
     let files: Vec<&str> = record

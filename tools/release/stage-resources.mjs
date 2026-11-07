@@ -11,7 +11,6 @@
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { stageCatalog } from './catalog.mjs';
 
 const EXE = process.platform === 'win32' ? '.exe' : '';
 const repo = fileURLToPath(new URL('../../', import.meta.url));
@@ -111,5 +110,4 @@ const inference = join(resources, 'inference');
 mkdirSync(inference, { recursive: true });
 copyFileSync(join(releaseOf('inference'), `hearthd${EXE}`), join(inference, `hearthd${EXE}`));
 stageServer(releaseOf('inference'), inference);
-stageCatalog(inference);
 console.log(`resources: ${resources}`);

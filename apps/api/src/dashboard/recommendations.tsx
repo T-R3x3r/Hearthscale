@@ -1,0 +1,222 @@
+import { asc } from 'drizzle-orm';
+import { modelOffer } from '@hearthscale/db';
+import {
+  Bento,
+  BentoTile,
+  Button,
+  DashboardActions,
+  DashboardSaid,
+  Figures,
+  type DashboardAction,
+} from '@hearthscale/ui/server';
+import { getDb } from '../db/client.js';
+import { readRanking, readRefresh } from '../models/store.js';
+import type { Said } from './marketplace.js';
+import { count, Table, type Page } from './parts.js';
+import { Unread } from './read.js';
+
+/** The memory of a row or a file, in GB, as a person reads it. */
+const gigabytes = (mib: number): string => `${(mib / 1024).toFixed(0)} GB`;
+
+const sizeOf = (bytes: number): string => `${(bytes / 1e9).toFixed(1)} GB`;
+
+/** What an admin may change on a row. */
+function actionsOf(row: { id: string; pin: number | null; hidden: boolean; origin: string }) {
+  const at = (verb: string) => `/recommended-models/${encodeURIComponent(row.id)}/${verb}`;
+  const actions: DashboardAction[] = [
+    row.pin === null
+      ? { label: 'Pin first', action: at('pin') }
+      : { label: 'Unpin', action: at('unpin') },
+    row.hidden ? { label: 'Show', action: at('show') } : { label: 'Hide', action: at('hide') },
+    { label: 'Licence', action: at('licence') },
+  ];
+  if (row.origin === 'data') actions.push({ label: 'Delete', action: at('delete') });
+  return actions;
+}
+
+/**
+ * The models a Server may be offered, kind by kind in the order the ranking
+ * reads them, and what an admin changes there: a pin, a row hidden, a floor of
+ * graphics memory, a licence, the speed floor and a row added by hand.
+ */
+export async function recommendedModels(said?: Said): Promise<Page> {
+  const db = getDb();
+  if (!db) throw new Unread(503, 'The api has no database, so it has no models to show.');
+  const [rows, ranking, refresh] = await Promise.all([
+    db.select().from(modelOffer).orderBy(asc(modelOffer.kind), asc(modelOffer.id)),
+    readRanking(),
+    readRefresh(),
+  ]);
+  const kinds = [...new Set(rows.map((row) => row.kind))];
+  const ordered = (kind: string) =>
+    rows
+      .filter((row) => row.kind === kind)
+      .sort(
+        (a, b) =>
+          (a.pin ?? Infinity) - (b.pin ?? Infinity) ||
+          (b.quality ?? -1) - (a.quality ?? -1) ||
+          (b.released ?? '').localeCompare(a.released ?? ''),
+      );
+  return {
+    title: 'Recommended models',
+    body: (
+      <>
+        {said && <DashboardSaid ok={said.ok}>{said.words}</DashboardSaid>}
+        {refresh?.failure && <DashboardSaid ok={false}>{refresh.failure}</DashboardSaid>}
+        <Bento>
+          <Figures
+            figures={[
+              { label: 'Models', value: count(rows.length) },
+              { label: 'Hidden', value: count(rows.filter((row) => row.hidden).length) },
+              { label: 'Listed by canirun.ai', value: count(refresh?.read ?? 0) },
+              { label: 'Files read', value: count(refresh?.resolved ?? 0) },
+              {
+                label: 'Last refresh',
+                value: refresh ? refresh.at.slice(0, 16).replace('T', ' ') : 'None',
+              },
+            ]}
+          />
+          <BentoTile title="Ranking">
+            <div className="hs-dashboard-actions">
+              <form method="post" action="/recommended-models/refresh">
+                <Button type="submit">Refresh now</Button>
+              </form>
+              <form method="post" action="/recommended-models/floor">
+                <label>
+                  Speed floor, tokens a second{' '}
+                  <input
+                    className="hs-input"
+                    data-variant="number"
+                    name="floor"
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    defaultValue={ranking.floorTokensPerSecond}
+                  />
+                </label>{' '}
+                <Button type="submit">Set</Button>
+              </form>
+            </div>
+          </BentoTile>
+          {kinds.map((kind) => (
+            <Table
+              key={kind}
+              title={kind}
+              label={`The ${kind} models in the order the ranking reads them`}
+              columns={[
+                { label: 'Model' },
+                { label: 'Files' },
+                { label: 'Quality', numeric: true },
+                { label: 'Released' },
+                { label: 'Licence' },
+                { label: 'Least graphics memory' },
+                { label: 'State' },
+                { label: 'Actions' },
+              ]}
+              rows={ordered(kind).map((row) => ({
+                key: row.id,
+                cells: [
+                  <span className="hs-dashboard-listing" id={`model-${row.id}`}>
+                    <span className="hs-dashboard-listing-name">
+                      {row.base.name}
+                      <small>
+                        {row.id}
+                        {row.recipe ? `, from ${row.recipe.repo}` : ''}
+                      </small>
+                    </span>
+                  </span>,
+                  row.variants.length > 0
+                    ? row.variants
+                        .map(
+                          (variant) =>
+                            `${variant.quantization} ${sizeOf(
+                              variant.files.reduce((sum, file) => sum + file.sizeBytes, 0),
+                            )}`,
+                        )
+                        .join(', ')
+                    : 'None read yet',
+                  row.quality ?? 'None',
+                  row.released ?? 'None',
+                  row.licenseName
+                    ? `${row.licenseName}${row.licenseCommercial ? '' : ', limits commercial use'}`
+                    : 'None',
+                  <form
+                    method="post"
+                    action={`/recommended-models/${encodeURIComponent(row.id)}/graphics`}
+                  >
+                    <input
+                      className="hs-input"
+                      data-variant="number"
+                      name="mib"
+                      type="number"
+                      min="0"
+                      step="1024"
+                      aria-label={`The graphics memory ${row.base.name} needs, in MiB`}
+                      defaultValue={row.graphicsFloorMib ?? ''}
+                      title={
+                        row.graphicsFloorMib === null
+                          ? 'No floor'
+                          : gigabytes(row.graphicsFloorMib)
+                      }
+                    />{' '}
+                    <Button type="submit">Set</Button>
+                  </form>,
+                  [
+                    row.pin !== null ? `Pinned ${row.pin}` : '',
+                    row.hidden ? 'Hidden' : '',
+                    row.problem ?? '',
+                  ]
+                    .filter(Boolean)
+                    .join(', ') || 'Listed',
+                  <DashboardActions actions={actionsOf(row)} />,
+                ],
+              }))}
+              empty="No model"
+            />
+          ))}
+          <BentoTile title="Add a model">
+            <form method="post" action="/recommended-models/add" className="hs-dashboard-actions">
+              <label>
+                Kind <input className="hs-input" data-variant="text" name="kind" required defaultValue="chat" />
+              </label>
+              <label>
+                Name <input className="hs-input" data-variant="text" name="name" required />
+              </label>
+              <label>
+                Hugging Face repository <input className="hs-input" data-variant="text" name="repo" required placeholder="owner/name" />
+              </label>
+              <label>
+                Quantizations <input className="hs-input" data-variant="text" name="quants" placeholder="Q4_K_M, Q5_K_M" />
+              </label>
+              <label>
+                Projector file <input className="hs-input" data-variant="text" name="projector" />
+              </label>
+              <label>
+                Billions of parameters <input className="hs-input" data-variant="number" name="params" type="number" min="0" step="0.1" />
+              </label>
+              <label>
+                Licence <input className="hs-input" data-variant="text" name="licence" />
+              </label>
+              <label>
+                <input name="limited" type="checkbox" /> Limits commercial use
+              </label>
+              <Button type="submit">Add</Button>
+            </form>
+          </BentoTile>
+          {(refresh?.unresolved.length ?? 0) > 0 && (
+            <Table
+              title="Not offered from canirun.ai"
+              label="The models of canirun.ai the refresh made no row of, with why"
+              columns={[{ label: 'Model' }, { label: 'Why' }]}
+              rows={refresh!.unresolved.map((entry) => ({
+                key: entry.id,
+                cells: [entry.id, entry.words],
+              }))}
+              empty="None"
+            />
+          )}
+        </Bento>
+      </>
+    ),
+  };
+}

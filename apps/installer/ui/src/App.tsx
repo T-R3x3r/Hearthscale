@@ -67,6 +67,10 @@ interface Model {
   identity: ComponentProps<typeof ModelAvatar>['identity'];
   bytes: number;
   present: boolean;
+  /** Whether the offer ticks it. */
+  ticked: boolean;
+  /** The name of a licence that limits commercial use. */
+  limitingLicense: string | null;
 }
 /** What the survey found and what the set-up offers to download. */
 interface Offer {
@@ -74,6 +78,8 @@ interface Offer {
   memoryMib: number;
   pack: Pack | null;
   models: Model[];
+  /** Why the Server has no recommended models to offer, in words. */
+  modelsProblem: string | null;
   /** The folder the Server keeps its models in, and the bytes free on its
    *  drive. */
   modelsFolder: string;
@@ -224,6 +230,7 @@ function PickRow({
   mark,
   label,
   detail,
+  tip,
   onToggle,
 }: {
   checked: boolean;
@@ -231,6 +238,7 @@ function PickRow({
   mark?: ReactNode;
   label: string;
   detail: string;
+  tip?: string;
   onToggle?: () => void;
 }) {
   return (
@@ -238,6 +246,7 @@ function PickRow({
       className={`hs-glassbtn hs-inktext hs-installer-pick${fixed ? '' : ' hs-hovink'}`}
       data-ticked={checked ? 'true' : 'false'}
       data-fixed={fixed ? 'true' : undefined}
+      title={tip}
       onClick={fixed ? undefined : onToggle}
     >
       <span className="hs-installer-tick">
@@ -432,7 +441,7 @@ export function App() {
       selectionLocked.current = false;
       setAccepted(null);
       setOffer(step.offer);
-      setChosen(new Set(step.offer.models.filter((m) => !m.present).map((m) => m.id)));
+      setChosen(new Set(step.offer.models.filter((m) => !m.present && m.ticked).map((m) => m.id)));
       setPlace({ path: step.offer.modelsFolder, free: step.offer.modelsFree });
       setPlaceProblem(null);
       setMoveAsked(false);
@@ -621,6 +630,7 @@ export function App() {
           title: 'Your setup',
           text:
             placeProblem ??
+            offer?.modelsProblem ??
             `${product.name} picks the best models for your computer. Skip them if another device runs ${product.name} Server for you. Add any model later in the Server settings.`,
           body: offer ? (
             <div className="hs-installer-offer">
@@ -658,7 +668,16 @@ export function App() {
                     fixed={m.present || checking || accepted !== null || step.stage !== 'offering'}
                     mark={<ModelAvatar identity={m.identity} size={16} />}
                     label={m.name}
-                    detail={m.present ? 'on this computer' : gigabytes(m.bytes)}
+                    detail={
+                      m.present
+                        ? 'on this computer'
+                        : m.limitingLicense
+                          ? `${m.limitingLicense}, ${gigabytes(m.bytes)}`
+                          : gigabytes(m.bytes)
+                    }
+                    {...(m.limitingLicense && {
+                      tip: `${m.limitingLicense} limits commercial use`,
+                    })}
                     onToggle={() => toggle(m.id)}
                   />
                 ))}

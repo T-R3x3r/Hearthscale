@@ -77,6 +77,7 @@ import type {
   ModelContextState,
   ModelInstalled,
   ModelKind,
+  ModelCard,
   ModelList,
   ModelServer,
   ModelSettings,
@@ -441,6 +442,8 @@ export interface Client {
     }): Promise<ModelList>;
     /** This device's library as its Server holds it, every row in every state. */
     device(): Promise<ModelCatalog>;
+    /** The cards Hearthscale recommends of a kind, best first, in every state. */
+    recommended(kind: ModelKind): Promise<ModelCard[]>;
     /** This device's Server's usage data: its Share usage data switch, its
      *  id, its events not sent yet and the last ones sent, the weekly
      *  report it sends next and every one it sent. */
@@ -1022,6 +1025,7 @@ export function connect(
       setDeviceSettings: (model, settings) =>
         call('PUT', `/models/device/${model}/settings`, settings),
       installs: () => call('GET', '/models/installs'),
+      recommended: (kind) => call('GET', `/models/recommended/${encodeURIComponent(kind)}`),
       servers: () => call('GET', '/models/servers'),
       managed: () => call('GET', '/models/servers/managed'),
       discover: (server, search) =>

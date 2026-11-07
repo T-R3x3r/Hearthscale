@@ -121,17 +121,37 @@ pub struct CatalogModel {
     pub fits: Vec<String>,
     #[serde(default)]
     pub triggers: Vec<String>,
+    #[serde(default)]
+    pub license: Option<ModelLicense>,
+}
+
+/// A model's licence, as a Server's recommendation states it.
+#[derive(Debug, Clone, Deserialize)]
+pub struct ModelLicense {
+    pub name: String,
+    pub commercial: bool,
+}
+
+/// What Hearthscale's api recommends for a Server's computer, as far as the
+/// platform reads it: for each kind, the rows that run there, best first. A
+/// Server older than these states none.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(default)]
+pub struct Recommendations {
+    pub ranked: HashMap<String, Vec<String>>,
 }
 
 /// `GET /control/models`, as far as the platform reads it: the rows, the
-/// row the engine names as its image describer, and the model the Server
-/// recommends for its computer for each role.
+/// row the engine names as its image describer, the model the Server
+/// recommends for its computer for each role, and each kind's order.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelCatalog {
     pub models: Vec<CatalogModel>,
     pub vision_model: Option<String>,
     pub recommended: HashMap<String, String>,
+    #[serde(default)]
+    pub recommendations: Recommendations,
 }
 
 /// A `model/residency` frame of the Server's event stream.
@@ -250,6 +270,11 @@ pub fn cards_of(provider: &str, location: ModelLocation, catalog: &ModelCatalog)
                     .collect()
             }),
             triggers: (!row.triggers.is_empty()).then(|| row.triggers.clone()),
+            limiting_license: row
+                .license
+                .as_ref()
+                .filter(|license| !license.commercial)
+                .map(|license| license.name.clone()),
         });
     }
     cards
@@ -261,6 +286,25 @@ pub fn recommended(provider: &str, catalog: &ModelCatalog) -> HashMap<String, St
         .recommended
         .iter()
         .map(|(role, model)| (role.clone(), format!("{provider}/{model}")))
+        .collect()
+}
+
+/// The cards a Server recommends for its computer for each kind, best first.
+/// A Server older than the api's answer names at most one, its pick of the kind.
+pub fn ranked(provider: &str, catalog: &ModelCatalog) -> HashMap<String, Vec<String>> {
+    let card = |model: &String| format!("{provider}/{model}");
+    if catalog.recommendations.ranked.is_empty() {
+        return catalog
+            .recommended
+            .iter()
+            .map(|(role, model)| (role.clone(), vec![card(model)]))
+            .collect();
+    }
+    catalog
+        .recommendations
+        .ranked
+        .iter()
+        .map(|(kind, models)| (kind.clone(), models.iter().map(card).collect()))
         .collect()
 }
 
