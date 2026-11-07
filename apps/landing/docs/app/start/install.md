@@ -26,7 +26,7 @@ The [releases page](https://github.com/T-R3x3r/hearthscale-releases/releases/lat
 
 ### Install on Windows on Arm {#windows-on-arm}
 
-Hearthscale for Windows on Arm is an early build. Models run on the processor. Image, music and video are off, because those runtimes have no build for Arm.
+Hearthscale for Windows on Arm is in beta. Models run on the processor. Image, music and video are off, because those runtimes have no build for Arm.
 
 Download `Hearthscale-Setup-arm64.exe` and follow the same steps as on Windows.
 

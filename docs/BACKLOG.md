@@ -16,7 +16,7 @@ repository.
   for the best model for this person, and manual install stays. Where the api
   does not answer, the Server says so and offers its search. The privacy policy
   names the request. An installed model then takes a new revision the same way.
-- **Windows on Arm past the early build.** Image, music, video, separation,
+- **Windows on Arm past the beta.** Image, music, video, separation,
   upscaling and diarization are off, for stable-diffusion.cpp, audio.cpp and
   NeMo-Speech.cpp publish no processor build for it. Models run on the processor,
   for nobody has tried its graphics cards, and no standalone Server or headless

@@ -146,11 +146,11 @@ export const DOWNLOAD: Partial<Record<Os, string>> = {
   Linux: `${FEED}/Hearthscale-x86_64.deb`,
 };
 
-/** One build in a download's menu; `early` says what an early build lacks. */
+/** One build in a download's menu; `beta` says what a beta build lacks. */
 interface DownloadChoice {
   label: string;
   href: string;
-  early?: string;
+  beta?: string;
 }
 
 /** One row of a list of downloads; a row with no address has no build yet.
@@ -175,7 +175,7 @@ const APP_ROWS: DownloadRow[] = [
       {
         label: 'Windows ARM64',
         href: `${FEED}/Hearthscale-Setup-arm64.exe`,
-        early: 'An early build. Image, music and video are off.',
+        beta: 'Image, music and video are off in this build.',
       },
     ],
   },
@@ -1316,9 +1316,9 @@ function Stack({ name, rows }: { name: string; rows: DownloadRow[] }) {
                   >
                     <DownloadGlyph size={15} />
                     {choice.label}
-                    {choice.early && (
-                      <small className="site-stack-note" title={choice.early}>
-                        Early
+                    {choice.beta && (
+                      <small className="site-stack-note" title={choice.beta}>
+                        Beta
                       </small>
                     )}
                   </a>
