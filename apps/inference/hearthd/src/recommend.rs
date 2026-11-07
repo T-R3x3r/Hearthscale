@@ -21,8 +21,10 @@ use crate::state::SharedState;
 const HOLDS: Duration = Duration::from_secs(24 * 60 * 60);
 /// How long the Server waits after a question that got no answer.
 const AFTER_FAILURE: Duration = Duration::from_secs(5 * 60);
-/// How often the Server checks whether it should ask.
-const LOOK: Duration = Duration::from_secs(5);
+/// How often the Server checks whether it should ask, with no answer yet and
+/// with one.
+const LOOK_WITHOUT: Duration = Duration::from_secs(5);
+const LOOK_WITH: Duration = Duration::from_secs(60);
 const ANSWER: Duration = Duration::from_secs(20);
 
 const NO_ANSWER: &str =
@@ -169,26 +171,30 @@ impl Recommender {
     }
 }
 
-/// The computer as the Server measures it now.
+/// The computer as the Server measures it now. A Mac's one memory serves the
+/// processor and the graphics device alike. An integrated graphics device counts
+/// for nothing elsewhere: it gives a model no more speed than the processor.
 fn computer_of(state: &SharedState) -> Computer {
-    let (devices, mut runtimes, graphics_mib) = {
+    let (devices, mut runtimes) = {
         let engines = state.engines.lock().unwrap();
         let runtimes: Vec<String> = engines.rows.iter().map(|r| r.spec.engine.clone()).collect();
-        (
-            engines.devices.clone(),
-            runtimes,
-            crate::engines::usable_device_mib(&engines.devices),
-        )
+        (engines.devices.clone(), runtimes)
     };
     runtimes.sort();
     runtimes.dedup();
     let snapshot = crate::memory::probe::snapshot(&devices);
-    let shared_memory = cfg!(target_os = "macos")
-        || snapshot
+    let shared_memory = cfg!(target_os = "macos");
+    let graphics_mib = if shared_memory {
+        snapshot.system.total_mib
+    } else {
+        snapshot
             .devices
             .iter()
-            .max_by_key(|device| device.total_mib)
-            .is_some_and(|device| device.unified);
+            .filter(|device| !device.unified)
+            .map(|device| device.total_mib)
+            .max()
+            .unwrap_or(0)
+    };
     Computer {
         system_mib: snapshot.system.total_mib,
         graphics_mib,
@@ -274,6 +280,7 @@ pub async fn watch(state: SharedState) {
             // `ask` logs its own failure, and the next look tries again.
             let _ = ask(&state).await;
         }
-        tokio::time::sleep(LOOK).await;
+        let answered = state.recommended.kept.read().unwrap().is_some();
+        tokio::time::sleep(if answered { LOOK_WITH } else { LOOK_WITHOUT }).await;
     }
 }

@@ -10,10 +10,10 @@
  *   the release before the engine set's build through the Runtime page's
  *   install, so the update tests have two builds of one family.
  * - `cache.json`: the model of each kind, the two whisper.cpp builds, the
- *   release sources, and the engine set and catalogue it was filled for.
+ *   release sources, and the engine set and stand-in answer it was filled for.
  *
  * It reads GitHub and Hugging Face and downloads about 10.5 GB on its first
- * run; a later run downloads only what the engine set, the catalogue or
+ * run; a later run downloads only what the engine set, the stand-in answer or
  * the models below moved. No other Server may run on this computer
  * meanwhile.
  *
@@ -160,6 +160,7 @@ async function defaults(server: Server): Promise<RuntimeRow[]> {
     () => 'the first start to install the default runtimes',
     HOUR,
   );
+  await server.post('/local/models/recommendations', {});
   const runtimes = await server.runtimes();
   // A family lists its defaults in the order it prefers them; this computer
   // runs the first.

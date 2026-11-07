@@ -41,6 +41,10 @@ has none: install `gnome-keyring`, then run the tests as a user other than
 root inside `dbus-run-session`, after
 `printf <password> | gnome-keyring-daemon --unlock --components=secrets`.
 
+The Server suite's Servers ask a stand-in of the api on loopback
+(`lib/models-api.ts`), which answers with `fixtures/models-answer.json`, so the
+list of models needs no network.
+
 Quit the Hearthscale Server before a run: the tests expect nothing on
 `127.0.0.1:7283`, and every test fails at the start of its daemon while
 that port is in use.

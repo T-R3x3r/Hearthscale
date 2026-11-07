@@ -229,9 +229,9 @@ fn my_models(frame: &mut Frame, area: Rect, app: &mut App) {
     }
     let rows: Vec<Vec<Vec<Span>>> = app.models().iter().map(|m| models::cells(m)).collect();
     let empty = if app.every_model {
-        "The catalogue lists no model."
+        "Hearthscale recommends no model for this computer yet."
     } else {
-        "No models on this computer. Explore finds one on the Hugging Face Hub, and a lists the curated ones."
+        "No models on this computer. Explore finds one on the Hugging Face Hub, and a lists the recommended ones."
     };
     listing(frame, list, app, &models::HEADINGS, rows, empty);
 }
