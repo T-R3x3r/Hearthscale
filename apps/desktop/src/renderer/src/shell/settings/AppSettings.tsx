@@ -26,7 +26,6 @@ import {
   SettingsTextArea,
   ShellConfirm,
   ToggleRow,
-  TrashGlyph,
   useFloatingTips,
 } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
@@ -397,7 +396,6 @@ function ToolButton({
         <SettingsButton
           label={title}
           disabled={busy}
-          {...(confirm && { danger: true, icon: <TrashGlyph size={13} /> })}
           onClick={confirm ? () => setAsking(true) : run}
         />
         {tip}
@@ -407,6 +405,7 @@ function ToolButton({
           title={confirm.title}
           body={confirm.body}
           action={title}
+          tone="primary"
           onConfirm={() => {
             setAsking(false);
             run();

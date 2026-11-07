@@ -9,7 +9,7 @@ export interface ShellConfirmProps {
   /** The action's label, in the imperative: "Regenerate", "Delete 3 sessions". */
   action: string;
   /** The action's look: `danger` where the action destroys something,
-   *  `primary` where it installs or buys. */
+   *  `primary` for any other action. */
   tone?: 'danger' | 'primary';
   /** The mark before the action's label. A `danger` action without one
    *  carries the delete mark. */
