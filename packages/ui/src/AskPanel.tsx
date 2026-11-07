@@ -311,7 +311,7 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
     case 'root':
       return facts.purpose ? (
         <>
-          {appName} wants a {facts.shape ?? 'folder'} for this: {facts.purpose}
+          The {facts.shape ?? 'folder'} is for this: {facts.purpose}
         </>
       ) : (
         <>
@@ -320,22 +320,18 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
         </>
       );
     case 'account':
-      return (
-        <>
-          {appName} uses it for this: {sentence(facts.purpose ?? '')}
-        </>
-      );
+      return <>The account is for this: {sentence(facts.purpose ?? '')}</>;
     case 'net.host':
       return facts.certificate ? (
         <>
           No authority your system trusts signed the certificate of{' '}
-          <Data>{facts.hosts?.[0] ?? ''}</Data>, which {appName} reaches for this:{' '}
+          <Data>{facts.hosts?.[0] ?? ''}</Data>. The connection is for this:{' '}
           {sentence(facts.purpose ?? '')} Allow only if the server shows this fingerprint:{' '}
           <Data>{fingerprint(facts.certificate)}</Data>
         </>
       ) : (
         <>
-          {appName} wants to reach <Data>{facts.hosts?.[0] ?? ''}</Data> for this:{' '}
+          The connection to <Data>{facts.hosts?.[0] ?? ''}</Data> is for this:{' '}
           {sentence(facts.purpose ?? '')}
         </>
       );
@@ -343,25 +339,25 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
       if (!installable(facts)) return null;
       return facts.server ? (
         <>
-          {appName} wants {facts.model} on {facts.server}, where it takes{' '}
-          {sizeWords(facts.sizeBytes)}. It installs once the person there approves it.
+          {facts.model} installs on {facts.server} once the person there approves it. It takes{' '}
+          {sizeWords(facts.sizeBytes)} there.
         </>
       ) : (
         <>
-          {appName} wants {facts.model} on this device, where it takes {sizeWords(facts.sizeBytes)}.
+          {facts.model} takes {sizeWords(facts.sizeBytes)} on this device.
         </>
       );
     case 'terminal':
       return (
         <>
-          {appName} wants to use your own shell, outside the sandbox, in{' '}
-          <Data>{facts.path ?? ''}</Data>. It runs with your access.
+          Your own shell opens outside the sandbox, in <Data>{facts.path ?? ''}</Data>, and runs
+          with your access.
         </>
       );
     case 'sandbox.violation':
       return facts.running ? (
         <>
-          {appName}’s command wants to reach{' '}
+          {appName}’s command needs to reach{' '}
           {(facts.hosts ?? []).map((what) => (
             <Data key={what}>{what}</Data>
           ))}
@@ -438,11 +434,11 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
       ) : null;
   }
   if (facts.label) return <>The button said: {facts.label}</>;
-  if (facts.command !== undefined) return <>{appName} wants to run this command.</>;
+  if (facts.command !== undefined) return <>The command runs once you allow it.</>;
   if (facts.path) {
     return (
       <>
-        {appName} wants to use <Data>{facts.path}</Data>.
+        The request is for <Data>{facts.path}</Data>.
       </>
     );
   }
@@ -458,12 +454,12 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
   }
   return facts.via?.length ? (
     <>
-      {appName} asked {facts.via.join(' and ')}, which wants to use {tool}
+      This comes from {appName} through {facts.via.join(' and ')}, and uses {tool}
       {from}.{facts.plain && ` ${facts.plain}`}
     </>
   ) : (
     <>
-      {appName} wants to use {tool}
+      This uses {tool}
       {from}.
     </>
   );
