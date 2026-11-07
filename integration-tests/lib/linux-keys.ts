@@ -154,8 +154,9 @@ export async function openLinuxWindow(): Promise<LinuxWindow> {
       );
     },
     close: async () => {
-      child.stdin!.end();
-      await new Promise((done) => child.once('exit', done));
+      const gone = new Promise((done) => child.once('exit', done));
+      child.kill();
+      await gone;
     },
   };
 }

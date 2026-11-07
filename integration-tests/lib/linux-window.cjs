@@ -30,6 +30,5 @@ app.whenReady().then(async () => {
     const value = await acts[act](args);
     process.stdout.write(`hs-window ${JSON.stringify({ id, value: value ?? null })}\n`);
   });
-  process.stdin.on('end', () => app.exit(0));
   process.stdout.write('hs-window {"ready":true}\n');
 });

@@ -529,8 +529,8 @@ test('a key alone reaches the backend on Linux, and a second key cancels', onLin
   from = heard(daemon, 'typer', 'talk').length;
   await keys.down(CODE.RIGHT_CONTROL);
   await pause(100);
-  await keys.down(CODE.Q);
-  await keys.up(CODE.Q);
+  await keys.down(CODE.A);
+  await keys.up(CODE.A);
   await keys.up(CODE.RIGHT_CONTROL);
   assert.deepEqual(
     (await heardAfter(daemon, 'typer', 'talk', from, 2)).map((fire) => fire.data),
