@@ -242,10 +242,12 @@ jobs:
         run: |
           printf '\nsupportedArchitectures:\n  os: [current]\n  cpu: [x64, arm64]\n' >> pnpm-workspace.yaml
 
-      - run: pnpm install --frozen-lockfile
-
+      # This precedes the install, because pnpm installs again before any command
+      # that finds a package file newer than the last install.
       - name: One version across the toolchains
         run: node tools/release/stamp-version.mjs
+
+      - run: pnpm install --frozen-lockfile
 
       - run: pnpm --filter @hearthscale/ui build
 
