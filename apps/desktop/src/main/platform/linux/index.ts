@@ -33,10 +33,17 @@ let desktop: Desktop | null = null;
 
 let inputAccess: InputAccess | null = null;
 
+/** The AppImage this process runs from, whose mount holds this program; a start from
+ *  another AppImage's terminal inherits that one's name. */
+function ownAppImage(): string | undefined {
+  const mount = process.env.APPDIR;
+  return mount && process.execPath.startsWith(mount) ? process.env.APPIMAGE : undefined;
+}
+
 /** Starts the program with these arguments. An AppImage's files go when its first
  *  process ends, so a new start goes through the image itself. */
 function startProgram(args: string[]): void {
-  spawn(process.env.APPIMAGE ?? process.execPath, args, {
+  spawn(ownAppImage() ?? process.execPath, args, {
     detached: true,
     stdio: 'inherit',
   }).unref();
@@ -61,7 +68,8 @@ async function osRelease(): Promise<Record<string, string>> {
 }
 
 /** Linux implementation. The start at sign-in is an XDG autostart entry
- *  whose command carries `LOGIN_ARG`; other programs are X11's. */
+ *  whose command carries `LOGIN_ARG`; other programs are reached by X11, or on Wayland
+ *  by the helper's keys and both selections. */
 export const platform: Platform = {
   os: 'linux',
   productRoot() {
@@ -143,7 +151,7 @@ export const platform: Platform = {
     }
     // An AppImage runs from a mount that changes with each start, so the
     // entry names the image itself.
-    const program = execArgument(process.env.APPIMAGE ?? process.execPath);
+    const program = execArgument(ownAppImage() ?? process.execPath);
     await mkdir(dirname(file), { recursive: true });
     await writeFile(
       file,

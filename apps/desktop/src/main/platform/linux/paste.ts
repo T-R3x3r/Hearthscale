@@ -16,6 +16,16 @@ export interface Selections {
   primary: string;
 }
 
+let last: Promise<unknown> = Promise.resolve();
+
+/** Runs one action after the one before it. A second paste that came within the first
+ *  one's wait would read the first text as what the clipboard held. */
+export function inTurn<T>(action: () => Promise<T>): Promise<T> {
+  const mine = last.then(action);
+  last = mine.catch(() => {});
+  return mine;
+}
+
 /** The selections as this client sees them through X11. */
 export function selectionsThroughX11(): Promise<Selections> {
   return Promise.resolve({
@@ -34,7 +44,7 @@ const READ_MS = 1000;
 export async function pasteWithKeys(
   text: string,
   press: (combination: Combination) => Promise<void>,
-  read: () => Promise<Selections>,
+  read: () => Promise<Selections | null>,
 ): Promise<void> {
   const held = await read();
   clipboard.writeText(text);
@@ -43,8 +53,8 @@ export async function pasteWithKeys(
     await press({ modifiers: ['shift'], key: 'insert' });
     await new Promise((done) => setTimeout(done, READ_MS));
   } finally {
-    const now = await read();
-    if (now.text === text) {
+    const now = held && (await read());
+    if (held && now?.text === text) {
       clipboard.clear();
       clipboard.write({
         ...(held.text && { text: held.text }),
@@ -53,6 +63,6 @@ export async function pasteWithKeys(
         ...(!held.image.isEmpty() && { image: held.image }),
       });
     }
-    if (now.primary === text) clipboard.writeText(held.primary, 'selection');
+    if (held && now?.primary === text) clipboard.writeText(held.primary, 'selection');
   }
 }

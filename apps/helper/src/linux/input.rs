@@ -3,6 +3,7 @@
 //! so a character is reached by its place on a US layout. The client types and
 //! pastes through the clipboard itself and uses this for the keys.
 
+use std::ffi::CString;
 use std::sync::Mutex;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -194,6 +195,13 @@ fn send(device: &mut VirtualDevice, key: KeyCode, down: bool) -> Result<(), Stri
     Ok(())
 }
 
+/// Whether this session has the seat. The access goes when another session takes it, and
+/// a device already open would send its keys there.
+fn has_seat() -> bool {
+    let path = CString::new("/dev/uinput").expect("the path holds no zero byte");
+    unsafe { libc::access(path.as_ptr(), libc::W_OK) == 0 }
+}
+
 /// Makes the virtual keyboard ahead of its first key, where this user may.
 pub fn stand_by() {
     thread::spawn(|| {
@@ -213,7 +221,7 @@ pub fn stop_repeat() {
         let mut device = DEVICE
             .lock()
             .expect("the virtual keyboard is never poisoned");
-        if let Some(device) = device.as_mut() {
+        if let Some(device) = device.as_mut().filter(|_| has_seat()) {
             // Without the tap a program goes on repeating, and the hotkey still holds.
             let _ = send(device, NEUTRAL, true).and_then(|()| send(device, NEUTRAL, false));
         }
@@ -221,6 +229,9 @@ pub fn stop_repeat() {
 }
 
 fn pressed(modifiers: &[String], word: &str) -> Result<(), String> {
+    if !has_seat() {
+        return Err("Another session has the keyboard, so no key was sent.".to_owned());
+    }
     let (key, shift) = key_of(word)?;
     let mut held = modifiers
         .iter()

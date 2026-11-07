@@ -18,7 +18,7 @@ const RULE = [
   'SUBSYSTEM=="misc", KERNEL=="uinput", OPTIONS+="static_node=uinput", TAG+="uaccess"',
 ].join('\\n');
 
-const INSTALL = `printf '%b\\n' '${RULE}' > ${RULE_FILE}; modprobe uinput; udevadm control --reload; udevadm trigger --subsystem-match=input --action=change; udevadm trigger --subsystem-match=misc --sysname-match=uinput --action=change`;
+const INSTALL = `printf '%b\\n' '${RULE}' > ${RULE_FILE} || exit 1; modprobe uinput; udevadm control --reload; udevadm trigger --subsystem-match=input --action=change; udevadm trigger --subsystem-match=misc --sysname-match=uinput --action=change`;
 
 /** The command `pkexec` runs. Its prompt shows the first 38 and the last 37
  *  characters of the command line, so what a person reads is the no-op at each end. */
@@ -59,13 +59,16 @@ const canReadKeyboards = () => keyboards().some((file) => can(file, constants.R_
 
 const canSendKeys = () => can('/dev/uinput', constants.W_OK);
 
-/** Whether the person gave the permission. While another session has the seat the
- *  rule stands and the access is away for the moment, so nobody needs asking. */
-const granted = () => existsSync(RULE_FILE) || (canReadKeyboards() && canSendKeys());
+const hasAccess = () => canReadKeyboards() && canSendKeys();
+
+const SIGN_OUT = 'The permission is set, and takes effect after you sign out and in again.';
 
 /** Why a press cannot reach this computer, where the person refused. */
 export class InputAccess {
   private asking: Promise<string | null> | null = null;
+  /** The access was here since this process started: its going is another session
+   *  taking the seat, and it comes back with the seat. */
+  private hadAccess = false;
 
   constructor(
     /** The mark of a person who refused, kept across starts. */
@@ -74,7 +77,9 @@ export class InputAccess {
 
   /** Why the person gave no permission; null where nothing stands in the way. */
   reason(): string | null {
-    return existsSync(this.refusedMark) && !granted() ? NO_ACCESS : null;
+    return existsSync(this.refusedMark) && !existsSync(RULE_FILE) && !hasAccess()
+      ? NO_ACCESS
+      : null;
   }
 
   /** Lets the next need ask the person again. */
@@ -85,7 +90,11 @@ export class InputAccess {
   /** Why the access is not there, after asking the person once where it is the
    *  first need; null once it is. */
   ensure(): Promise<string | null> {
-    if (granted()) return Promise.resolve(null);
+    if (hasAccess()) {
+      this.hadAccess = true;
+      return Promise.resolve(null);
+    }
+    if (existsSync(RULE_FILE)) return Promise.resolve(this.hadAccess ? null : SIGN_OUT);
     if (keyboards().length === 0) {
       return Promise.resolve('This computer has no keyboard that Hearthscale can read.');
     }
@@ -110,9 +119,12 @@ export class InputAccess {
     }
     const since = Date.now();
     while (Date.now() - since < REACH_MS) {
-      if (canReadKeyboards() && canSendKeys()) return null;
+      if (hasAccess()) {
+        this.hadAccess = true;
+        return null;
+      }
       await new Promise((done) => setTimeout(done, 100));
     }
-    return `The permission is set, and takes effect after you sign out and in again.`;
+    return SIGN_OUT;
   }
 }

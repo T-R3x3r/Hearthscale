@@ -18,6 +18,7 @@ use std::ffi::CString;
 use std::fs;
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::OnceLock;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
@@ -165,18 +166,16 @@ fn is_keyboard(device: &Device) -> bool {
     }) && device.name() != Some(OWN_DEVICE)
 }
 
-/// The modifiers each keyboard holds now, and whether any is held: what the
-/// virtual keyboard's keys would come together with.
+/// Whether a keyboard holds a modifier now, which the virtual keyboard's keys would come
+/// together with.
 pub fn modifiers_held() -> bool {
     event_files().iter().any(|path| {
         readable(path)
             && Device::open(path).is_ok_and(|device| {
                 is_keyboard(&device)
-                    && device.get_key_state().is_ok_and(|state| {
-                        state
-                            .iter()
-                            .any(|key| modifier_of(key) != 0 && device.name() != Some(OWN_DEVICE))
-                    })
+                    && device
+                        .get_key_state()
+                        .is_ok_and(|state| state.iter().any(|key| modifier_of(key) != 0))
             })
     })
 }
@@ -455,6 +454,7 @@ impl Keys {
                     .iter()
                     .all(|part| down.contains_key(&part.code()))
                 && single.with.is_none_or(|with| with == modifiers)
+                && !locked()
             {
                 single.down = true;
                 fire(&single.watch, json!({ "phase": "pressed" }));
@@ -483,6 +483,7 @@ impl Keys {
                 && lands
                 && combination.modifiers == modifiers
                 && down.contains_key(&combination.key.code())
+                && !locked()
             {
                 combination.down = true;
                 fire(&combination.watch, json!({ "phase": "pressed" }));
@@ -490,6 +491,23 @@ impl Keys {
             }
         }
     }
+}
+
+/// Whether the session is locked, whose keys are the lock screen's and no hotkey's.
+fn locked() -> bool {
+    Command::new("busctl")
+        .args([
+            "--system",
+            "get-property",
+            "org.freedesktop.login1",
+            "/org/freedesktop/login1/session/auto",
+            "org.freedesktop.login1.Session",
+            "LockedHint",
+        ])
+        .stdin(Stdio::null())
+        .stderr(Stdio::null())
+        .output()
+        .is_ok_and(|output| String::from_utf8_lossy(&output.stdout).trim() == "b true")
 }
 
 /// Whether a program repeats this key while it is held.

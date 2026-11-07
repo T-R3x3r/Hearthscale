@@ -1,10 +1,9 @@
 #!/usr/bin/python3
 """A keyboard and mouse of the kernel's uinput, for a test on Linux.
 
-Lines on stdin: `new <name>` makes a device with that name and answers its name,
-`down <name> <code>` and `up <name> <code>` press and let go of a key or a button
-on it, `repeat <name> <code>` sends an auto-repeat, and `gone <name>` removes it.
-Each line is answered `ok`.
+Lines on stdin: `new <name>` makes a device with that name, `down <name> <code>` and
+`up <name> <code>` press and let go of a key or a button on it, `repeat <name> <code>`
+sends an auto-repeat, and `gone <name>` removes it. Each line is answered `ok`.
 """
 import fcntl
 import os

@@ -8,7 +8,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Mutex, Once};
 use std::time::Duration;
 
 use contract::names::PLATFORM_SERVICE;
@@ -73,6 +73,8 @@ impl KeychainStore {
     }
 
     fn entry(&self, account: &str) -> Result<Entry> {
+        static KWALLET: Once = Once::new();
+        KWALLET.call_once(start_kwallet_service);
         Entry::new(&self.service, account)
     }
 
@@ -283,7 +285,6 @@ fn start_kwallet_service() {
 /// with no Secret Service refuses to start and says so, because there is
 /// no plaintext token file.
 pub fn check_keychain(store: &KeychainStore) -> std::result::Result<(), String> {
-    start_kwallet_service();
     store.get("probe").map(|_| ()).map_err(|e| {
         format!(
             "the OS keychain does not answer ({e}); Hearthscale keeps its tokens there and nowhere else"

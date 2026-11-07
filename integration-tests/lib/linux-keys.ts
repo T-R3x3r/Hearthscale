@@ -16,16 +16,13 @@ const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'uinput-keys.py');
 
 /** The codes of the keys the tests press, as `linux/input-event-codes.h` names them. */
 export const CODE = {
-  ESCAPE: 1,
   A: 30,
   Q: 16,
   V: 47,
   LEFT_CONTROL: 29,
   LEFT_SHIFT: 42,
   LEFT_ALT: 56,
-  SPACE: 57,
   RIGHT_CONTROL: 97,
-  RIGHT_ALT: 100,
   F20: 190,
   F24: 194,
   MOUSE_SIDE: 0x113,
@@ -95,7 +92,7 @@ export async function openLinuxKeys(): Promise<LinuxKeys> {
   return keys;
 }
 
-/** A window of another program, as `linux-window.cjs` opens it. */
+/** A window of another program, as `linux-window.mjs` opens it. */
 export interface LinuxWindow {
   /** What the box holds now. */
   text(): Promise<string>;
@@ -115,7 +112,7 @@ export async function openLinuxWindow(): Promise<LinuxWindow> {
   delete env.ELECTRON_RUN_AS_NODE;
   const child = spawn(
     requireFrom('apps/desktop')('electron') as unknown as string,
-    [join(dirname(fileURLToPath(import.meta.url)), 'linux-window.cjs')],
+    [join(dirname(fileURLToPath(import.meta.url)), 'linux-window.mjs')],
     { stdio: ['pipe', 'pipe', 'ignore'], env },
   );
   const answers = new Map<number, (value: unknown) => void>();

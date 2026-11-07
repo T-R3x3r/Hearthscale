@@ -92,6 +92,7 @@ fn start() -> Result<(), String> {
                 continue;
             }
             let Some(program) = front_program(&x, root, active, pid) else {
+                last = None;
                 continue;
             };
             if last.as_deref() != Some(program.as_str()) {

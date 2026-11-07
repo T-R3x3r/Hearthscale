@@ -131,6 +131,7 @@ fn answer(line: &str) -> Value {
             system::input::press(id, modifiers, key, front);
             Value::Null
         }
+        #[cfg(target_os = "linux")]
         Ok(Request::Selections { id }) => {
             system::selections::read(id);
             Value::Null

@@ -395,7 +395,7 @@ export class ComputerSensors {
         try {
           for (const combination of combinations) {
             pressing.signal.throwIfAborted();
-            if (this.desktop.frontId() !== front) {
+            if (this.desktop.frontId() !== front || this.ownInFront()) {
               throw new Error('The window in front changed, so the keys stopped.');
             }
             await this.desktop.press(combination, front);

@@ -8,6 +8,7 @@ use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::thread;
+use std::time::Duration;
 
 use serde_json::{Value, json};
 
@@ -23,6 +24,10 @@ impl Drop for Running {
         let _ = self.child.wait();
     }
 }
+
+/// How long a listener whose sound server went waits before it asks again, as through
+/// an update of the sound server.
+const AGAIN: Duration = Duration::from_secs(2);
 
 static WATCHES: Mutex<Vec<String>> = Mutex::new(Vec::new());
 static RUNNING: Mutex<Option<Running>> = Mutex::new(None);
@@ -65,6 +70,7 @@ fn start() -> Result<Child, String> {
         .spawn()
         .map_err(|_| "Hearing the microphone in use needs the program pactl.".to_owned())?;
     let stdout = child.stdout.take().expect("stdout was piped");
+    let own = child.id();
     let mut was = in_use();
     thread::spawn(move || {
         for line in BufReader::new(stdout).lines() {
@@ -81,8 +87,18 @@ fn start() -> Result<Child, String> {
                 }
             }
         }
+        thread::sleep(AGAIN);
+        let mut running = RUNNING.lock().expect("the listener is never poisoned");
+        if running.as_ref().is_some_and(|one| one.child.id() == own) {
+            *running = start().ok().map(|child| Running { child });
+        }
     });
     Ok(child)
+}
+
+/// Ends the listener, which would otherwise outlive the helper.
+pub fn stop() {
+    *RUNNING.lock().expect("the listener is never poisoned") = None;
 }
 
 fn listed(what: &str) -> Vec<Value> {

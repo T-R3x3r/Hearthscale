@@ -93,6 +93,7 @@ pub enum Request {
     },
     /// Reads what the selections of a Wayland desktop hold, where the compositor lets
     /// a program with no focus read them.
+    #[cfg(target_os = "linux")]
     Selections {
         id: u64,
     },

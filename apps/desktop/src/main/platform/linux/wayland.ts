@@ -9,10 +9,13 @@ import { BrowserWindow, nativeImage } from 'electron';
 import type { Helper } from '../../helper.ts';
 import { AROUND_UNBUILT, type Combination, type Desktop } from '../platform.ts';
 import type { InputAccess } from './input-access.ts';
-import { pasteWithKeys, selectionsThroughX11, type Selections } from './paste.ts';
+import { inTurn, pasteWithKeys, selectionsThroughX11, type Selections } from './paste.ts';
 
 /** How long a program that holds a selection has to give it. */
 const SELECTIONS_MS = 1000;
+
+/** Only an X11 window can take a selection with no focus. */
+const NO_XWAYLAND = 'This desktop has no XWayland, which typing into other programs needs.';
 
 export function waylandDesktop(helper: Helper, access: InputAccess): Desktop {
   const press = async ({ modifiers, key }: Combination) => {
@@ -20,11 +23,12 @@ export function waylandDesktop(helper: Helper, access: InputAccess): Desktop {
     if (why) throw new Error(why);
     await helper.press(modifiers, key, 0);
   };
-  const selections = async (): Promise<Selections> => {
+  const selections = async (): Promise<Selections | null> => {
     const read = await Promise.race([
       helper.selections(),
-      new Promise<null>((done) => setTimeout(() => done(null), SELECTIONS_MS)),
+      new Promise<'late'>((done) => setTimeout(() => done('late'), SELECTIONS_MS)),
     ]);
+    if (read === 'late') return null;
     if (read === null) return selectionsThroughX11();
     const { text, html, rtf, png } = read.clipboard;
     return {
@@ -37,12 +41,12 @@ export function waylandDesktop(helper: Helper, access: InputAccess): Desktop {
       primary: read.primary ?? '',
     };
   };
-  const paste = (text: string) => pasteWithKeys(text, press, selections);
+  const paste = (text: string) => inTurn(() => pasteWithKeys(text, press, selections));
   return {
     frontReason: 'Wayland does not name the program in front.',
     selectionReason: null,
     get typingReason() {
-      return access.reason();
+      return process.env.DISPLAY ? access.reason() : NO_XWAYLAND;
     },
     aroundReason: AROUND_UNBUILT,
     front: () => ({}),
@@ -53,7 +57,7 @@ export function waylandDesktop(helper: Helper, access: InputAccess): Desktop {
       signal.throwIfAborted();
       return paste(text);
     },
-    press,
+    press: (combination) => inTurn(() => press(combination)),
     around: () => Promise.resolve(null),
     paste,
     windowProcess: () => null,

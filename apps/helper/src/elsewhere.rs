@@ -91,14 +91,6 @@ pub mod input {
     }
 }
 
-/// The selections, which only a Wayland desktop keeps from a program.
-#[cfg(not(target_os = "linux"))]
-pub mod selections {
-    pub fn read(id: u64) {
-        crate::protocol::send(serde_json::json!({ "id": id, "selections": null }));
-    }
-}
-
 /// The text around the cursor, which is not read here.
 pub mod around {
     pub fn around(id: u64) {

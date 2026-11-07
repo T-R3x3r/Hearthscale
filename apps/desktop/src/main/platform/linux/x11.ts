@@ -20,7 +20,7 @@ import {
   type Desktop,
   type KeyName,
 } from '../platform.ts';
-import { pasteWithKeys, selectionsThroughX11 } from './paste.ts';
+import { inTurn, pasteWithKeys, selectionsThroughX11 } from './paste.ts';
 
 /** How long an action waits for the person's modifiers to come up. */
 const KEYS_UP_MS = 2000;
@@ -478,7 +478,19 @@ export function x11Desktop(): Desktop {
         await keys.release();
       }
     },
-    press,
-    paste: (text) => pasteWithKeys(text, press, selectionsThroughX11),
+    press: (combination) => inTurn(() => press(combination)),
+    paste: (text, front) =>
+      inTurn(() =>
+        pasteWithKeys(
+          text,
+          (combination) => {
+            if (frontId() !== front) {
+              throw new Error('The window in front changed, so nothing was pasted.');
+            }
+            return press(combination);
+          },
+          selectionsThroughX11,
+        ),
+      ),
   };
 }

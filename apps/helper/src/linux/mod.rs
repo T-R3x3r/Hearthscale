@@ -36,8 +36,10 @@ fn is_own(path: &str) -> bool {
         })
 }
 
-/// Nothing here holds anything of the person's.
-pub fn finish() {}
+/// Ends what would outlive the helper. Nothing here holds anything of the person's.
+pub fn finish() {
+    in_use::stop();
+}
 
 /// Hears the watches in place of the last ones; answers the refused.
 pub fn watch(watches: Vec<Watch>) -> BTreeMap<String, String> {
