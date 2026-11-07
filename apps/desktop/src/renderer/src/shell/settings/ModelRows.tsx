@@ -55,7 +55,7 @@ export function ModelRow({
     <InfoRow
       id={`model-${entry.kind}`}
       title={title}
-      {...(reason && { help: reason })}
+      {...(reason && { sub: reason })}
       value={
         <SettingControls>
           {action}

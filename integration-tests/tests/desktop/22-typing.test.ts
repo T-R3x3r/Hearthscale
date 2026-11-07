@@ -215,7 +215,7 @@ test('text and keys reach the program in front', onWindows, async () => {
   await until(
     'the clipboard to come back',
     async () => (await box.clipboard()).text === 'the person’s copy',
-    5_000,
+    12_000,
   );
 });
 

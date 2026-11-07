@@ -304,7 +304,7 @@ test('a paste reaches the window and the clipboard comes back whole', onWindows,
   await until(
     'the clipboard to come back',
     async () => (await box.clipboard()).text === 'what the person copied',
-    5_000,
+    12_000,
   );
   assert.deepEqual(await box.clipboard(), {
     text: 'what the person copied',
@@ -322,7 +322,7 @@ test('a paste waits while a program that listens to the clipboard holds it', onW
   await until(
     'the clipboard to come back',
     async () => (await box.clipboard()).text === 'what the person copied',
-    5_000,
+    12_000,
   );
 });
 
@@ -350,7 +350,7 @@ test('a window that never reads the clipboard gets its clipboard back in the end
     await until(
       'the clipboard to come back',
       async () => (await box.clipboard()).text === 'still here',
-      15_000,
+      12_000,
     );
   } finally {
     await box.readOnly(false);
@@ -371,7 +371,7 @@ test('actions asked behind a paste before its keys go leave the paste whole, in 
     until(
       'the clipboard to come back',
       async () => (await box.clipboard()).text === 'what the person copied',
-      5_000,
+      12_000,
     );
   await box.front();
   await box.clear();

@@ -153,10 +153,11 @@ watches on again.
 - **Paste**: after Handy's `paste_tx` (MIT, `LICENSE-Handy`). The text is a
   delayed-render promise on a thread with a message loop, so `WM_RENDERFORMAT`
   tells when the program reads it. What the clipboard held comes back after 200
-  ms of quiet, 1 s after the keys when another program read the text first, at
-  the latest 8 s after the keys, and only while the clipboard's sequence number
-  is still this paste's. An action that waits does not cut this short: a program
-  that read later would get the old clipboard. A program that takes the clipboard
+  ms of quiet, at the latest 8 s after the keys, and only while the clipboard's
+  sequence number is still this paste's. A program that listens to the clipboard
+  may read first, and the read of the program pasted into then goes unseen, so the
+  text stays the 8 s. An action asked meanwhile gets its turn 1 s after the keys. A
+  program that takes the clipboard
   before the keys go calls them off, and the paste answers an error. The text
   carries the formats that keep it out of the clipboard's history and its cloud
   copy.

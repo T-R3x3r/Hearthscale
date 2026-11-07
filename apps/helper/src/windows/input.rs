@@ -5,7 +5,7 @@
 //! modifiers to come up, or the program reads Ctrl plus the text.
 
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -39,6 +39,8 @@ pub const OWN_KEY: usize = 0x4853_4b59;
 
 /// The helper is ending, so the actions that wait do not run.
 static ENDING: AtomicBool = AtomicBool::new(false);
+/// The actions asked that have not begun.
+static WAITING: AtomicUsize = AtomicUsize::new(0);
 /// Counts the stops of typing: a typing that began before one ends.
 static STOPS: AtomicU64 = AtomicU64::new(0);
 
@@ -80,6 +82,7 @@ fn actions() -> &'static Sender<Action> {
         let (actions, waiting) = mpsc::channel::<Action>();
         thread::spawn(move || {
             for action in waiting {
+                WAITING.fetch_sub(1, Ordering::SeqCst);
                 if !ENDING.load(Ordering::SeqCst) {
                     action();
                 }
@@ -91,9 +94,15 @@ fn actions() -> &'static Sender<Action> {
 
 /// Runs an action after those asked before it.
 pub fn in_turn(action: impl FnOnce() + Send + 'static) {
+    WAITING.fetch_add(1, Ordering::SeqCst);
     actions()
         .send(Box::new(action))
         .expect("the thread of the actions holds the receiver");
+}
+
+/// Whether an action waits for the one that runs.
+pub fn others_wait() -> bool {
+    WAITING.load(Ordering::SeqCst) > 0
 }
 
 /// Drops the actions that wait, and waits for the one that runs.

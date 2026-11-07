@@ -53,14 +53,19 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
-use super::input::{chord, in_turn, ready};
+use super::input::{chord, in_turn, others_wait, ready};
 use super::wide_z;
 use crate::protocol::answered;
 
 /// How long after the last read the text stays: some programs read twice.
 const QUIET: Duration = Duration::from_millis(200);
-/// The longest the text stays on the clipboard after the keys with no read.
+/// The longest the text stays on the clipboard after the keys with no read. A
+/// program that listens to the clipboard may read first, and the system then keeps
+/// what was rendered, so the read of the program pasted into goes unseen.
 const LONGEST: Duration = Duration::from_secs(8);
+/// How long after the keys an action asked meanwhile gets its turn, where no read
+/// was seen.
+const GIVE_WAY: Duration = Duration::from_secs(1);
 /// How long the text stays when the keys could not be sent.
 const UNSENT: Duration = Duration::from_millis(500);
 /// How long the answer waits for the first read.
@@ -71,9 +76,6 @@ const FREE: Duration = Duration::from_millis(60);
 /// The longest the keys wait for that.
 const FREE_BY: Duration = Duration::from_secs(1);
 const FREE_LOOK: Duration = Duration::from_millis(2);
-/// How long the text stays after the keys when another program read it first:
-/// the system keeps what was rendered, so the program's own read goes unseen.
-const UNSEEN: Duration = Duration::from_secs(1);
 /// How long a busy clipboard is tried, and at what pause.
 const OPEN_TRIES: u32 = 40;
 const OPEN_PAUSE: Duration = Duration::from_millis(25);
@@ -127,8 +129,6 @@ struct Paste {
     /// When a tick first saw the keys out.
     sent: Cell<Option<Instant>>,
     last_read: Cell<Option<Instant>>,
-    /// Another program read the text before the keys went out.
-    read_early: Cell<bool>,
     /// Another program took the clipboard.
     lost: Cell<bool>,
     answered: Cell<bool>,
@@ -174,11 +174,12 @@ impl Paste {
         let Some(sent) = self.sent.get() else {
             return false;
         };
+        let waited = now.duration_since(sent);
         self.last_read
             .get()
             .is_some_and(|read| now.duration_since(read) >= QUIET)
-            || (self.read_early.get() && now.duration_since(sent) >= UNSEEN)
-            || now.duration_since(sent) >= LONGEST
+            || waited >= LONGEST
+            || (waited >= GIVE_WAY && others_wait())
     }
 
     fn tick(&self, window: HWND) {
@@ -401,8 +402,6 @@ unsafe extern "system" fn messages(
         (WM_RENDERFORMAT, Some(paste)) => {
             if matches!(*keys_of(&paste.keys), Keys::Out) {
                 paste.last_read.set(Some(Instant::now()));
-            } else {
-                paste.read_early.set(true);
             }
             if wparam.0 as u32 == u32::from(CF_UNICODETEXT.0) {
                 unsafe { paste.render() };
@@ -466,7 +465,6 @@ fn run(id: u64, text: String, front: i64) -> Result<(), String> {
         keys: Arc::new(Mutex::new(Keys::Waiting)),
         sent: Cell::new(None),
         last_read: Cell::new(None),
-        read_early: Cell::new(false),
         lost: Cell::new(false),
         answered: Cell::new(false),
         back_tries: Cell::new(0),
