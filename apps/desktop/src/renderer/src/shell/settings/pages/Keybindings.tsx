@@ -30,13 +30,7 @@ import {
   useKeybindingOverrides,
 } from '../../keybindings.ts';
 import { keysShown } from '../../triggers.ts';
-import { HotkeyRow } from '../HotkeyRow.tsx';
-
-/** A hotkey's name as a row's title: `push_to_talk` reads `Push to talk`. */
-const hotkeyTitle = (name: string) => {
-  const words = name.replace(/[-_]+/g, ' ');
-  return words.charAt(0).toUpperCase() + words.slice(1);
-};
+import { HotkeyRow, hotkeyTitle } from '../HotkeyRow.tsx';
 
 export function KeybindingsPage() {
   const overrides = useKeybindingOverrides();
@@ -154,11 +148,7 @@ export function KeybindingsPage() {
             {hotkeys
               .filter((state) => state.app === a.id)
               .map((state) => (
-                <HotkeyRow
-                  key={state.trigger.name}
-                  state={state}
-                  title={hotkeyTitle(state.trigger.name)}
-                />
+                <HotkeyRow key={state.trigger.name} state={state} />
               ))}
           </SettingsCard>
         </Fragment>

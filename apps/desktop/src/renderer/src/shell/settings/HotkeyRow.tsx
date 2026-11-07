@@ -12,7 +12,13 @@ import { problemWords } from '../words.ts';
 
 type TriggerStates = ReturnType<typeof useShell>['triggers']['states'];
 
-export function HotkeyRow({ state, title }: { state: TriggerStates[number]; title: string }) {
+/** A hotkey's name as a row's title: `push_to_talk` reads `Push to talk`. */
+export const hotkeyTitle = (name: string) => {
+  const words = name.replace(/[-_]+/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
+
+export function HotkeyRow({ state }: { state: TriggerStates[number] }) {
   const { platform, triggers } = useShell();
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
@@ -35,7 +41,7 @@ export function HotkeyRow({ state, title }: { state: TriggerStates[number]; titl
   return (
     <>
       <InfoRow
-        title={title}
+        title={hotkeyTitle(trigger.name)}
         {...(reason && { help: reason })}
         value={
           <KeyRecorder

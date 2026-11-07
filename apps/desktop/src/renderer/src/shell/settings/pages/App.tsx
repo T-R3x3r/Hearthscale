@@ -938,9 +938,7 @@ function TriggersSection({ app }: { app: AppRecord }) {
           const missing = triggers.unregistered[`${app.id}/${trigger.name}`];
           const notActive = <StatusWord tone="warn">Not active</StatusWord>;
           if (trigger.kind === 'hotkey') {
-            return (
-              <HotkeyRow key={trigger.name} state={state} title={`Keys for ${trigger.name}`} />
-            );
+            return <HotkeyRow key={trigger.name} state={state} />;
           }
           if (trigger.kind === 'tray') {
             return <InfoRow key={trigger.name} title={trigger.title} value="In the tray" />;
