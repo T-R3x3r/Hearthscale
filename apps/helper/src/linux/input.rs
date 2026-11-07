@@ -13,6 +13,8 @@ use evdev::{AttributeSet, EventType, InputEvent, KeyCode};
 
 use crate::protocol::answered;
 
+pub use crate::elsewhere::input::{type_stop, type_text};
+
 /// The name of the virtual keyboard, whose keys no hotkey hears.
 pub const OWN_DEVICE: &str = "Hearthscale keys";
 
@@ -269,10 +271,3 @@ fn pressed(modifiers: &[String], word: &str) -> Result<(), String> {
 pub fn press(id: u64, modifiers: Vec<String>, key: String, _front: i64) {
     thread::spawn(move || answered(id, pressed(&modifiers, &key)));
 }
-
-/// The client types through the clipboard here.
-pub fn type_text(id: u64, _text: String, _front: i64) {
-    answered(id, Err("The helper types nothing on Linux.".to_owned()));
-}
-
-pub fn type_stop() {}

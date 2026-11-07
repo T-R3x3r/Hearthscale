@@ -76,7 +76,6 @@ pub fn input_devices() -> Result<Vec<(String, String)>, String> {
 
 /// Keys sent to the program in front, which the client sends itself where
 /// the system lets it.
-#[cfg(not(target_os = "linux"))]
 pub mod input {
     use crate::protocol::answered;
 
@@ -86,6 +85,7 @@ pub mod input {
 
     pub fn type_stop() {}
 
+    #[cfg(not(target_os = "linux"))]
     pub fn press(id: u64, _modifiers: Vec<String>, _key: String, _front: i64) {
         answered(id, Err(super::no_keys()));
     }
