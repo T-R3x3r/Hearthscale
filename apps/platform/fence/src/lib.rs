@@ -81,6 +81,11 @@ const PROBE_BYTES: usize = 8_000;
 /// The words a report without an enforced fence says about each level.
 const UNFENCED: &str = "Without it, Supervised asks before every shell command, Auto sends each one to the review, and Full access runs it";
 
+/// The words for a bubblewrap the system refused a user namespace, which
+/// Ubuntu 23.10 and later do to a program no AppArmor profile names. The
+/// Debian package installs its profile; an AppImage cannot.
+const NO_PROFILE: &str = " On Ubuntu 23.10 or later, an AppImage needs an AppArmor profile: see Install on Linux in the documentation.";
+
 /// The words a program prints when the file system refused it.
 const DENIED: &str =
     "(?:Permission denied|Operation not permitted|Read-only file system|Access is denied)";
@@ -535,13 +540,18 @@ impl Fence {
                 )
             } else {
                 format!(
-                    "Not enforced: keychain {}, platform port {}{}. {UNFENCED}.",
+                    "Not enforced: keychain {}, platform port {}{}.{} {UNFENCED}.",
                     words(keychain),
                     words(port),
                     if port == FenceTry::Untested {
                         format!(" ({})", inside.2)
                     } else {
                         String::new()
+                    },
+                    if inside.2.contains("RTM_NEWADDR") || inside.2.contains("uid map") {
+                        NO_PROFILE
+                    } else {
+                        ""
                     }
                 )
             },
