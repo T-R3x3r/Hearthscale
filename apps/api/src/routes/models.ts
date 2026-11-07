@@ -26,7 +26,7 @@ const ask = z.object({
   kinds: z.array(z.string().max(64)).max(64).optional(),
 });
 
-modelsRouter.post('/models/recommend', readLimit(30), async (req, res) => {
+modelsRouter.post('/models/recommend', readLimit(300), async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   if (!getDb()) return res.status(503).json({ ok: false, error: 'No model data here' });
   const parsed = ask.safeParse(req.body);
