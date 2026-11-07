@@ -133,11 +133,7 @@ async fn git_reading(args: &[&str], cwd: &Path, fence: &Fence) -> Result<Outcome
             Wrap {
                 cwd: cwd.to_path_buf(),
                 policy: RunPolicy {
-                    folders: Folders {
-                        read,
-                        write,
-                        ..Folders::default()
-                    },
+                    folders: Folders { read, write },
                     hosts: Vec::new(),
                     every_host: None,
                 },

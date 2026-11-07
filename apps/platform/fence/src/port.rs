@@ -37,8 +37,8 @@ impl Sandbox for Fence {
         Fence::approved_in(self, scope)
     }
 
-    fn approve(&self, scope: &str, paths: &[String], hosts: &[String]) {
-        Fence::approve(self, scope, paths, hosts);
+    fn approve(&self, scope: &str, paths: &[String], hosts: &[String]) -> Vec<String> {
+        Fence::approve(self, scope, paths, hosts)
     }
 
     async fn wrap(&self, command: &str, wrap: Wrap) -> Result<Wrapped, String> {

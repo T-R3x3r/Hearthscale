@@ -17,8 +17,6 @@ pub struct Folders {
     pub write: Vec<PathBuf>,
     /// Folders it reads beyond the ones it writes.
     pub read: Vec<PathBuf>,
-    /// Paths that do not exist yet, each of which it may make.
-    pub create: Vec<PathBuf>,
 }
 
 /// Whether a command reaches every address, asked at each connection, so
@@ -47,7 +45,6 @@ pub struct RunPolicy {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Approved {
     pub write: Vec<PathBuf>,
-    pub create: Vec<PathBuf>,
     pub hosts: Vec<String>,
 }
 
@@ -73,6 +70,19 @@ pub struct Wrap {
     /// refused at once.
     pub ask_host: Option<AskHost>,
     pub env: Vec<(String, String)>,
+}
+
+/// The words that tell an agent which new paths an allowed violation made,
+/// so that it does not make them again; empty when it made none.
+pub fn made_words(made: &[String]) -> String {
+    match made {
+        [] => String::new(),
+        [one] => format!(" {one} exists now, made empty: do not make it again."),
+        many => format!(
+            " {} exist now, made empty: do not make them again.",
+            many.join(", ")
+        ),
+    }
 }
 
 /// The bash a command runs in outside the fence, and the whole environment
@@ -105,8 +115,9 @@ pub trait Sandbox: Send + Sync {
     fn app_data_dir(&self) -> PathBuf;
     /// What a scope, such as `session:<id>`, was allowed so far.
     fn approved_in(&self, scope: &str) -> Approved;
-    /// Allows a scope's later commands the paths and hosts one was kept from.
-    fn approve(&self, scope: &str, paths: &[String], hosts: &[String]);
+    /// Allows a scope's later commands the paths and hosts one was kept
+    /// from; answers the new paths it made for them, empty.
+    fn approve(&self, scope: &str, paths: &[String], hosts: &[String]) -> Vec<String>;
     /// The argv and environment that run a command inside the fence.
     async fn wrap(&self, command: &str, wrap: Wrap) -> Result<Wrapped, String>;
     /// The bash a command runs in outside the fence, with its environment.

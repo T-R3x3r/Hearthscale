@@ -11,8 +11,8 @@
 //! What a violation card, the Auto review or the level allowed widens the
 //! policies of the later processes of the same scope, a conversation's
 //! tree or an app outside any conversation. A path that did not exist is
-//! allowed as that one new path: the process may make it and nothing else
-//! beside it.
+//! made, empty, when it is allowed, and is given as that one path, with
+//! nothing else beside it.
 //!
 //! The probe proves the fence once per boot: a fenced run tries to read
 //! the platform keychain and to reach the daemon's port, and the fence is
@@ -616,26 +616,48 @@ impl Fence {
 
     /// An allowed violation widens what the later processes of one scope
     /// may write and reach, by the paths and hosts it named; a host named
-    /// so also opens its private address.
-    pub fn approve(&self, scope: &str, paths: &[String], hosts: &[String]) {
+    /// so also opens its private address. A sandbox gives only what exists,
+    /// so each new path whose folder exists is made here, empty, as a folder
+    /// where it ends in a separator; answers the paths it made.
+    pub fn approve(&self, scope: &str, paths: &[String], hosts: &[String]) -> Vec<String> {
+        let made = paths
+            .iter()
+            .filter(|path| {
+                let at = Path::new(path.as_str());
+                if at.exists() {
+                    false
+                } else if path.ends_with(std::path::MAIN_SEPARATOR) {
+                    std::fs::create_dir(at).is_ok()
+                } else {
+                    std::fs::OpenOptions::new()
+                        .write(true)
+                        .create_new(true)
+                        .open(at)
+                        .is_ok()
+                }
+            })
+            .cloned()
+            .collect();
         let mut approved = locked(&self.approved);
         let held = approved.entry(scope.to_string()).or_default();
         held.0.extend(paths.iter().cloned());
         held.1.extend(hosts.iter().cloned());
+        made
     }
 
     /// What violations allowed for one scope, as the next process gets it:
-    /// a path that exists is written, and one that does not yet may be
-    /// made.
+    /// each of its paths that exists, to write.
     pub fn approved_in(&self, scope: &str) -> Approved {
         let approved = locked(&self.approved);
         let Some((paths, hosts)) = approved.get(scope) else {
             return Approved::default();
         };
-        let (write, create) = paths.iter().map(PathBuf::from).partition(|p| p.exists());
         Approved {
-            write,
-            create,
+            write: paths
+                .iter()
+                .map(PathBuf::from)
+                .filter(|p| p.exists())
+                .collect(),
             hosts: hosts.iter().cloned().collect(),
         }
     }

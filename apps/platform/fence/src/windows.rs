@@ -14,7 +14,7 @@ use indexmap::IndexMap;
 
 use crate::contained::Job;
 use crate::proxy::{FenceProxy, ProxyPass};
-use crate::reach::{make_new, reach};
+use crate::reach::reach;
 use crate::runs::{RunOutcome, find_bash, shell_path, shell_root};
 use crate::{Floor, RunPolicy, Wrapped, text};
 
@@ -142,8 +142,7 @@ impl Sandbox {
         std::fs::write(own.join(".curlrc"), "ssl-revoke-best-effort\n")
             .map_err(|e| format!("{}: {e}", own.display()))?;
 
-        let mut reach = reach(&self.floor, policy);
-        make_new(&mut reach);
+        let reach = reach(&self.floor, policy);
         let shell = shell_root()?;
         let path = std::env::var("PATH").unwrap_or_default();
         let mut read = reach.read;

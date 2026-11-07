@@ -23,7 +23,7 @@ use ports::async_trait;
 use ports::contract::authority::PermissionLevel;
 use ports::contract::session::{Content, DecisionBy, MountMode, SessionRoot};
 use ports::policy::{Kept, Policy};
-use ports::sandbox::{EveryHost, Folders, RunPolicy, Sandbox, Wrap};
+use ports::sandbox::{EveryHost, Folders, RunPolicy, Sandbox, Wrap, made_words};
 use serde_json::{Value, json};
 use toolkit::addresses::address_words;
 
@@ -173,7 +173,6 @@ fn command_policy(
         folders: Folders {
             write,
             read: roots.iter().map(|r| r.path.clone().into()).collect(),
-            create: allowed.create,
         },
         hosts: allowed.hosts,
         every_host: Some(every_host),
@@ -260,12 +259,12 @@ async fn reply(
                     decided_by,
                     lasting,
                 } => {
-                    harness.ports.sandbox.approve(
+                    let made = harness.ports.sandbox.approve(
                         &format!("session:{}", run.authority_session),
                         &kept.paths,
                         &kept.hosts,
                     );
-                    match decided_by {
+                    let allowed = match decided_by {
                         DecisionBy::Review => {
                             format!(
                                 "The review allowed this for the rest of the conversation: {again}"
@@ -281,7 +280,8 @@ async fn reply(
                         _ => format!(
                             "The person allowed this for the rest of the conversation: {again}"
                         ),
-                    }
+                    };
+                    format!("{allowed}{}", made_words(&made))
                 }
             };
             text = toolkit::js::trim(&format!(

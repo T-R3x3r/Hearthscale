@@ -23,6 +23,7 @@ use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, Shared};
 use ports::CancellationToken;
 use ports::policy::Kept;
+use ports::sandbox::made_words;
 use serde_json::{Value, json};
 
 use crate::channel::AppCard;
@@ -205,11 +206,7 @@ impl Hosts {
         let levels = deps.levels.clone();
         let level_app = start.level_app.clone();
         let policy = RunPolicy {
-            folders: Folders {
-                write,
-                read,
-                create: approved.create,
-            },
+            folders: Folders { write, read },
             hosts,
             every_host: Some(Arc::new(move || {
                 matches!(
@@ -279,10 +276,12 @@ impl Hosts {
             let verdict = self.kept(running, call, &start, kept).await;
             let words = match &verdict {
                 Ok(by) => {
-                    deps.fence
-                        .approve(&start.scope, &violations.paths, &violations.hosts);
+                    let made =
+                        deps.fence
+                            .approve(&start.scope, &violations.paths, &violations.hosts);
                     format!(
-                        "{by} allowed this for the later programs: run it again if it still needs it."
+                        "{by} allowed this for the later programs: run it again if it still needs it.{}",
+                        made_words(&made)
                     )
                 }
                 Err(reason) => reason.clone(),

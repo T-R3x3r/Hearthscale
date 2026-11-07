@@ -49,7 +49,7 @@ use crate::contained::{self, Job};
 use crate::posix;
 pub use crate::posix::temp_name;
 use crate::proxy::{FenceProxy, ProxyPass};
-use crate::reach::{make_new, reach};
+use crate::reach::reach;
 use crate::runs::{RunOutcome, find_bash, shell_quote};
 use crate::{Floor, RunPolicy, Wrapped, dirname, text};
 
@@ -165,8 +165,7 @@ impl Sandbox {
         env: &[(String, String)],
     ) -> Result<Wrapped, String> {
         let handover = self.handover.get().ok_or("the sandbox is not open")?;
-        let mut reach = reach(&self.floor, policy);
-        make_new(&mut reach);
+        let reach = reach(&self.floor, policy);
         let program = std::env::current_exe().map_err(|e| e.to_string())?;
         let ports = pass.ports();
         let call = Call {
