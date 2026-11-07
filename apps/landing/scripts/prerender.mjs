@@ -532,7 +532,8 @@ function escape(text) {
 /** The page as Markdown: a front matter of its title, description,
  *  address and date, then its headings, questions, paragraphs, list items,
  *  commands and standalone links, in order. A link inside a paragraph keeps
- *  its address; a link drawn as a button is a line of its own. */
+ *  its address, code and bold keep their marks, and a link drawn as a button
+ *  is a line of its own. */
 function markdown(html, { title, description, path, date }) {
   const absolute = (href) => (href.startsWith('/') ? ORIGIN + href : href);
   const text = (fragment) =>
@@ -542,6 +543,8 @@ function markdown(html, { title, description, path, date }) {
         /<a\b[^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/gs,
         (_, href, inner) => `[${inner.replace(/<[^>]+>/g, '').trim()}](${absolute(href)})`,
       )
+      .replace(/<code\b[^>]*>(.*?)<\/code>/gs, '`$1`')
+      .replace(/<strong\b[^>]*>(.*?)<\/strong>/gs, '**$1**')
       .replace(/<[^>]+>/g, '')
       .replace(/&amp;/g, '&')
       .replace(/&lt;/g, '<')
@@ -564,7 +567,11 @@ function markdown(html, { title, description, path, date }) {
     if (tag === 'a' && !/class="[^"]*(?:hs-button|site-glass-link)/.test(attributes)) continue;
     if (tag === 'a' && /href="#"/.test(attributes)) continue;
     const body =
-      tag === 'a' ? text(match[0]) : tag === 'pre' ? `\`\`\`\n${text(inner)}\n\`\`\`` : text(inner);
+      tag === 'a'
+        ? text(match[0])
+        : tag === 'pre'
+          ? `\`\`\`\n${text(inner.replace(/<\/?code\b[^>]*>/g, ''))}\n\`\`\``
+          : text(inner);
     if (!body) continue;
     if (inList && tag !== 'li') lines.push('');
     inList = tag === 'li';
