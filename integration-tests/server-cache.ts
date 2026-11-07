@@ -48,8 +48,8 @@ import type { CatalogModel, HealthStatus } from '../packages/contract/src/index.
  *  and the catalogue's Stable Audio 3 Small. The edit model is the
  *  smallest that follows reference pictures: FLUX.2 klein 4B in 4 bits,
  *  with Qwen3 4B as its text encoder and the FLUX.2 VAE, about 5.3 GB. The
- *  video model is the smallest the Server runs: Wan 2.1 T2V 1.3B in 2 bits,
- *  with UMT5 in 3 bits and the Wan 2.1 VAE, about 3.7 GB. The short
+ *  video model is the smallest the Server runs: Wan 2.1 T2V 1.3B in 3 bits,
+ *  with UMT5 in 3 bits and the Wan 2.1 VAE, about 3.8 GB. The short
  *  transcription model is Whisper tiny.en for sherpa-onnx, in 8 bits. */
 const MODELS: {
   kind: ModelKind;
@@ -104,8 +104,8 @@ const MODELS: {
   {
     kind: 'video',
     hf: {
-      repo: 'calcuis/wan-1.3b-gguf',
-      file: 'wan2.1_t2v_1.3b-q2_k.gguf',
+      repo: 'samuelchristlie/Wan2.1-T2V-1.3B-GGUF',
+      file: 'Wan2.1-T2V-1.3B-Q3_K_S.gguf',
       companions: [
         { role: 't5xxl', repo: 'city96/umt5-xxl-encoder-gguf', file: 'umt5-xxl-encoder-Q3_K_S.gguf' },
         {

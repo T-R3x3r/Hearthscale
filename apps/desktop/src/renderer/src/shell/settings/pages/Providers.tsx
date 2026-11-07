@@ -73,6 +73,7 @@ const ROLE_HELP: Partial<Record<ModelKind, string>> = {
   chat: 'What every app runs on unless its own settings name another model.',
   utility: 'What folds a long conversation, names it and reviews commands.',
   image: 'What draws a picture an app or an agent asks for.',
+  video: 'What makes a video an app or an agent asks for.',
   speech: 'What reads text aloud.',
   transcription: 'What writes down speech.',
   music: 'What composes from a description.',

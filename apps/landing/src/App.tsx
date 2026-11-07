@@ -495,7 +495,7 @@ function Hero({ scheme, os }: { scheme: Scheme; os: Os | null }) {
         >
           The local AI platform, built for everyone, not just developers.
           <br />
-          Text, voice, image and music models. Free, private, no setup needed.
+          Text, voice, image, video and music models. Free, private, no setup needed.
         </p>
         <div className="site-reveal-item" style={{ '--delay': '0.2s' } as React.CSSProperties}>
           <GetButton os={os}>

@@ -18,7 +18,7 @@ const ORIGIN = 'https://hearthscale.com';
 
 /** What Hearthscale is, in the words of the front page's description. */
 const ABOUT =
-  'The local AI platform, built for everyone, not just developers. Text, voice, image and music models. Free, private, no setup needed.';
+  'The local AI platform, built for everyone, not just developers. Text, voice, image, video and music models. Free, private, no setup needed.';
 
 /** An FAQ as schema.org reads it. */
 function faqPage(questions: Question[]) {

@@ -1,5 +1,5 @@
 /**
- * A video job on the cache's smallest video model, Wan 2.1 T2V 1.3B in 2
+ * A video job on the cache's smallest video model, Wan 2.1 T2V 1.3B in 3
  * bits, at the smallest clip its family makes. The model's family sets its
  * schema: sides of a multiple of 16, lengths of 4n+1 frames, no picture to
  * start from, and the size, frames, frame rate, steps and guidance its
@@ -8,7 +8,8 @@
  * moves its progress, draws an animated preview and measures what it held;
  * the seed draws the same clip again. A length or size the family does not
  * make is refused in words, from a request and from saved settings. The
- * videos route takes the same job, and the platform runs one for an app.
+ * videos route takes the same job, and an app's backend asks for one by the
+ * kind through the platform.
  * Where the memory free now cannot hold a job, the broker's refusal in words
  * is the outcome checked.
  */
@@ -24,8 +25,8 @@ import {
   type Server,
 } from '../../lib/server.ts';
 import { startDaemon, type Daemon } from '../../lib/daemon.ts';
-import { chatApp } from '../../lib/fixtures.ts';
-import type { ModelCard, RenderState } from '../../../packages/contract/src/index.ts';
+import { linkApp, writeApp } from '../../lib/fixtures.ts';
+import type { Job, ModelCard, RenderState } from '../../../packages/contract/src/index.ts';
 
 type Completed = Extract<RenderState, { state: 'completed' }>;
 type Schema = {
@@ -79,6 +80,15 @@ function webm(bytes: Buffer) {
     vp8: text.includes('V_VP8'),
     sound: text.includes('A_PCM'),
   };
+}
+
+/** A WebM file's bytes without the date its muxer stamps: the DateUTC
+ *  element, an ID of 0x4461 and a length of 8. */
+function withoutDate(bytes: Buffer): Buffer {
+  const copy = Buffer.from(bytes);
+  const at = copy.indexOf(Buffer.from([0x44, 0x61, 0x88]));
+  if (at >= 0) copy.fill(0, at + 3, at + 11);
+  return copy;
 }
 
 describe('the model’s family sets what a job takes', () => {
@@ -223,7 +233,7 @@ describe('a clip', () => {
   test('a seed draws the same clip again, and another seed another clip', async (t) => {
     const read = async (seed: number) => {
       const made = await clip(t, { seed });
-      return made && (await server.take(made.id, 0)).bytes;
+      return made && withoutDate((await server.take(made.id, 0)).bytes);
     };
     const first = await read(11);
     const again = await read(11);
@@ -274,20 +284,72 @@ describe('a clip', () => {
   });
 });
 
-describe('the platform’s jobs', () => {
+/** An app's backend, as an app is written: it asks which lengths the model
+ *  of its kind makes, picks the shortest and asks for a clip by the kind. */
+const MAKER = `'use strict';
+let ctx;
+module.exports = {
+  activate(context) {
+    ctx = context;
+  },
+  tools: {
+    make: async (input) => {
+      const { cards } = await ctx.models.list({ kind: 'video' });
+      const lengths = cards[0].jobs.video.input.properties.frames.enum;
+      let job = await ctx.jobs.submit({
+        kind: 'video',
+        input: { prompt: input.prompt, ...input.size, frames: lengths[0] },
+      });
+      while (job.status === 'queued' || job.status === 'running') {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        job = await ctx.jobs.get(job.id);
+      }
+      return job;
+    },
+  },
+};
+`;
+
+describe('an app', () => {
   let daemon: Daemon;
 
   before(async () => {
     daemon = await startDaemon({ server: true });
-    await chatApp(daemon, 'clips');
+    await linkApp(
+      daemon,
+      await writeApp(
+        daemon,
+        {
+          id: 'clips',
+          name: 'Clips',
+          version: '1.0.0',
+          description: 'A backend that makes clips.',
+          environment: { kind: 'process' },
+          uses: ['models', 'jobs'],
+          models: { video: { required: false } },
+          tools: [
+            {
+              name: 'make',
+              title: 'make',
+              description: 'Makes a clip.',
+              input: { type: 'object', properties: {} },
+              mutating: false,
+              outbound: false,
+            },
+          ],
+          capabilities: { tools: ['make'] },
+        },
+        { 'backend.js': MAKER },
+      ),
+    );
   });
 
   after(async () => {
     await daemon?.stop();
   });
 
-  test('an app asks for a clip by the kind, and the clip comes back as an asset it can read', async (t) => {
-    const card = await until(
+  test('asks for a clip by the kind from its backend, and reads the clip as an asset', async (t) => {
+    await until(
       async () =>
         (await daemon.client.models.cards({ app: 'clips', kind: 'video' })).cards.find(
           (row: ModelCard) => row.provider === 'hearthd' && row.state === 'ready',
@@ -295,23 +357,12 @@ describe('the platform’s jobs', () => {
       () => 'a ready video card',
       120_000,
     );
-    assert.ok(card.jobs?.video, 'the card lists the job its model runs');
-    const session = await daemon.client.sessions.create({ app: 'clips' });
-    const asked = await daemon.client.jobs.submit({
-      kind: 'video',
-      input: { prompt: PROMPT, ...SMALL },
-      model: card.id,
-      app: 'clips',
-      session: session.id,
+    const { width, height, frameRate, steps, seed } = SMALL;
+    const answer = await daemon.client.capabilities.call('clips', 'clips_make', {
+      prompt: PROMPT,
+      size: { width, height, frameRate, steps, seed },
     });
-    const done = await until(
-      async () => {
-        const job = await daemon.client.jobs.get(asked.id);
-        return job.status === 'queued' || job.status === 'running' ? undefined : job;
-      },
-      () => `job ${asked.id} to end`,
-      600_000,
-    );
+    const done = answer.structured as unknown as Job;
     if (done.status === 'failed' && MEMORY_WORDS.test(done.error ?? '')) {
       t.diagnostic(`refused for this computer's memory: ${done.error}`);
       return;
@@ -319,8 +370,8 @@ describe('the platform’s jobs', () => {
     assert.equal(done.status, 'completed', JSON.stringify(done));
     const output = done.outputs![0]!;
     assert.deepEqual([output.name, output.mediaType], ['video.webm', 'video/webm']);
-    assert.deepEqual((done.data as { frames: number; sound: boolean }).frames, SMALL.frames);
-    const bytes = await daemon.raw('GET', `/assets/${output.asset}`);
-    assert.equal(bytes.status, 200);
+    assert.equal((done.data as { frames: number }).frames, SMALL.frames);
+    const clip = await daemon.raw('GET', `/assets/${output.asset}`);
+    assert.equal(clip.status, 200);
   });
 });

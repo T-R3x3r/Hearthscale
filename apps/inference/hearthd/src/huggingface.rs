@@ -3746,11 +3746,11 @@ fn component_source(sources: &mut Sources, repo: &str, revision: &str, role: &st
         (repo.to_owned(), entry.path.clone()),
         (revision.to_owned(), entry.clone()),
     );
-    offer(
-        &mut sources.options,
-        role,
-        CompanionOption::new(repo, entry),
-    );
+    // A model's own repository knows its companions best, ahead of its
+    // family's other repositories.
+    let list = sources.options.entry(role.to_owned()).or_default();
+    list.retain(|known| known.repo != repo || known.path != entry.path);
+    list.insert(0, CompanionOption::new(repo, entry));
 }
 
 fn known_component(sources: &Sources, role: &str, file: &ModelFile) -> bool {
@@ -4100,7 +4100,12 @@ async fn companion_sources(
 /// verifiable file, the largest no larger than the candidate's own
 /// weights, since a companion larger than the model it serves is rarely
 /// worth its memory, else that repository's smallest.
-fn ordered(options: &[CompanionOption], quantization: &str, size: u64) -> Vec<CompanionOption> {
+fn ordered(
+    options: &[CompanionOption],
+    role: &str,
+    quantization: &str,
+    size: u64,
+) -> Vec<CompanionOption> {
     let usable = || {
         options
             .iter()
@@ -4123,6 +4128,12 @@ fn ordered(options: &[CompanionOption], quantization: &str, size: u64) -> Vec<Co
         .or_else(|| {
             let (_, first) = usable().next()?;
             let same = || usable().filter(|(_, option)| option.repo == first.repo);
+            // An encoder's releases differ in precision, and the largest that
+            // fits beside the model reads best. A VAE's differ in what they
+            // are for, each named by the words it adds to the plain one.
+            if !matches!(role, "llm" | "llm_vision" | "t5xxl" | "clip_l" | "clip_g") {
+                return same().min_by_key(|(_, option)| name_of(&option.path).len());
+            }
             same()
                 .filter(|(_, option)| option.size_bytes <= size)
                 .max_by_key(|(_, option)| option.size_bytes)
@@ -4151,6 +4162,7 @@ async fn nominate(
             .get(role)
             .map(Vec::as_slice)
             .unwrap_or_default(),
+        role,
         quantization,
         size,
     );
@@ -4187,7 +4199,7 @@ async fn nominate(
             break;
         }
         options.remove(0);
-        options = ordered(&options, quantization, size);
+        options = ordered(&options, role, quantization, size);
     }
     Ok(options)
 }
@@ -4276,7 +4288,7 @@ pub async fn candidates(
                 Vec::new(),
                 None,
                 None,
-                Some(error.to_string()),
+                Some(error.root_cause().to_string()),
             ),
         };
         let role = if adapter.is_some() {
