@@ -164,7 +164,7 @@ describe('the model’s family sets what a job takes', () => {
     }
   });
 
-  test('a video setting on another kind of model, and a frame rate out of range, are refused', async () => {
+  test('a saved frame rate out of range is refused in words', async () => {
     const answer = await server.raw('PUT', settingsPath(), { video: { frameRate: 500 } });
     assert.equal(answer.status, 400, answer.text);
     assert.match(errorOf(answer).message, /Frame rate must be between 1 and 60/);
