@@ -22,7 +22,7 @@ hearthd models search whisper --task transcription
 hearthd models install Qwen/Qwen3-0.6B-GGUF
 ```
 
-Pick the file with the arrow keys. `hearthd` then shows the runtime the model needs, the download and the free space, and asks before it starts. When the runtime build the file needs is not on this computer, the install fetches it too.
+Pick the file with the arrow keys. `hearthd` then shows the runtime the model needs, the download and the free space, and asks before it starts. When the runtime build the file needs is not on this device, the install fetches it too.
 
 :::figure{caption="The install question for a Hugging Face repository."}
 ![hearthd models install: the chosen Q8_0 file, the runtime llama.cpp, a 610 MB download, and Install it? (y/N).](/docs/images/cli-models-install.png)
@@ -41,7 +41,7 @@ Already have a GGUF file? `hearthd models import model.gguf` copies it into the 
 ## Load and unload
 
 ```sh
-hearthd models list       # what this computer holds
+hearthd models list       # what this device holds
 hearthd models load       # pick a model to load
 hearthd models unload     # pick a model to unload
 ```

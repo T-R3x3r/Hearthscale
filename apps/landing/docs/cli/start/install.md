@@ -3,7 +3,7 @@ title: Install hearthd
 description: Install Hearthscale Server and the hearthd command on Linux or Windows.
 ---
 
-One command installs Hearthscale Server and `hearthd` for your user account. It needs no root or administrator rights, and runs on 64-bit x86 (x64) computers. Run it again at any time to update.
+One command installs Hearthscale Server and `hearthd` for your user account. It needs no root or administrator rights, and runs on 64-bit x86 (x64) devices. Run it again at any time to update.
 
 The Hearthscale app for Windows also puts `hearthd` on your user `PATH`, beside `hearthscale`: it runs the Server the app carries.
 
@@ -39,7 +39,7 @@ The command checks the download against the release's published checksum before 
 
 ### Open the dashboard
 
-Type `hearthd`. With no Server running yet, the dashboard starts one. The first start downloads the runtimes this computer needs.
+Type `hearthd`. With no Server running yet, the dashboard starts one. The first start downloads the runtimes this device needs.
 :::
 :::step
 
@@ -55,7 +55,7 @@ The Server stops when you quit the dashboard. To start it each time you sign in,
 :::
 ::::
 
-:::figure{caption="hearthd status on a computer with an NVIDIA graphics card."}
+:::figure{caption="hearthd status on a device with an NVIDIA graphics card."}
 ![hearthd status: the Hearthscale mark, then the endpoint, the machine, the device, four running runtimes, the models, the account and the connected computers.](/docs/images/cli-status.png)
 :::
 

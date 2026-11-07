@@ -3,10 +3,10 @@ title: Runtime
 description: See and change the runtime builds that run your models.
 ---
 
-A runtime is the program that runs a model, such as llama.cpp. Each has builds for different hardware, and one build per runtime is active. The Server installs what your computer needs when it first starts.
+A runtime is the program that runs a model, such as llama.cpp. Each has builds for different hardware, and one build per runtime is active. The Server installs what your device needs when it first starts.
 
 ```sh
-hearthd runtime list          # the builds this computer holds
+hearthd runtime list          # the builds this device holds
 hearthd runtime list --all    # every build published for it
 hearthd runtime install       # pick a build to use in place of the one in use
 hearthd runtime remove        # pick a build to remove

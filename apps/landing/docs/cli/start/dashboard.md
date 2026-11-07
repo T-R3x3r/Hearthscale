@@ -11,16 +11,16 @@ Type `hearthd` with no command to open the dashboard. It shows the Server on one
 
 ## Pages
 
-| Page             | What it shows                                                                                                  |
-| ---------------- | -------------------------------------------------------------------------------------------------------------- |
-| **Overview**     | The machine, its runtimes, the models in memory, your account, and the computers connected.                    |
-| **Explore**      | What trends on the Hugging Face Hub, your searches, and whether a Hugging Face token is saved.                 |
-| **My models**    | The models on this computer, and requests from other computers.                                                |
-| **Runtime**      | The runtime builds this computer holds, and the newer build of each.                                           |
-| **API & access** | The local API address, this computer's endpoint id, the computers that reach the Server, and the Server's log. |
-| **Account**      | Whether this computer is linked to your Hearthscale account.                                                   |
+| Page             | What it shows                                                                                              |
+| ---------------- | ---------------------------------------------------------------------------------------------------------- |
+| **Overview**     | The machine, its runtimes, the models in memory, your account, and the devices connected.                  |
+| **Explore**      | What trends on the Hugging Face Hub, your searches, and whether a Hugging Face token is saved.             |
+| **My models**    | The models on this device, and requests from other devices.                                                |
+| **Runtime**      | The runtime builds this device holds, and the newer build of each.                                         |
+| **API & access** | The local API address, this device's endpoint id, the devices that reach the Server, and the Server's log. |
+| **Account**      | Whether this device is linked to your Hearthscale account.                                                 |
 
-A number beside **My models** or **API & access** counts the requests or the computers that wait for your answer.
+A number beside **My models** or **API & access** counts the requests or the devices that wait for your answer.
 
 ## Keys
 
@@ -42,8 +42,8 @@ Each page also has keys of its own, which the foot of the screen names:
 | **Overview**  | **x** stops the Server.                                                                    |
 | **Explore**   | **s** searches, **t** saves a Hugging Face token, **f** forgets it.                        |
 | **My models** | **a** lists the recommended models you have not installed, **r** reviews waiting requests. |
-| **Runtime**   | **c** checks for updates, **a** lists every build published for this computer.             |
-| **Account**   | **l** links this computer to your account, **u** unlinks it.                               |
+| **Runtime**   | **c** checks for updates, **a** lists every build published for this device.               |
+| **Account**   | **l** links this device to your account, **u** unlinks it.                                 |
 
 Installing or deleting a model, removing a runtime build, stopping the Server and unlinking ask first: press **y** to go ahead, or any other key to stop.
 
