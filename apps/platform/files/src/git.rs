@@ -12,12 +12,14 @@
 //!
 //! A repository's own config can name programs that `git` runs as it reads
 //! the index or the contents of files: an fsmonitor hook, a clean filter,
-//! a textconv, a diff driver. A command inside the fence can write that
-//! config, so where the fence is enforced, `diff` and `show` run inside it
-//! with a read of the repository alone, and what they start writes nothing
-//! outside the fence. Finding the repository and its branches reads no index
-//! and no file, and runs no such program.
+//! an LFS extension, a textconv, a diff driver, a signature check, a fetch of
+//! a missing object, and those of its submodules. A command inside the fence
+//! can write that config, so every read that reads the index or the contents
+//! of files turns each of them off, and where the fence is enforced runs
+//! inside it with a read of the repository alone. Finding the repository and
+//! its branches reads no index and no file, and runs no such program.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -43,6 +45,18 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 const TOO_LARGE: &str = "This file is too large to show whole.";
 
+/// Keeps `git` from fetching an object a partial clone lacks.
+const NO_LAZY_FETCH: &str = "GIT_NO_LAZY_FETCH";
+
+/// What keeps `diff` from starting a program for a file: a text conversion,
+/// an external diff, or the status of a submodule, which reads it with the
+/// submodule's own config.
+const NO_DIFF_PROGRAMS: [&str; 3] = [
+    "--no-textconv",
+    "--no-ext-diff",
+    "--ignore-submodules=dirty",
+];
+
 struct Outcome {
     stdout: String,
     stderr: String,
@@ -67,6 +81,7 @@ async fn git(args: &[&str], cwd: &Path) -> Result<Outcome, String> {
     missing(cwd)?;
     let child = command_in(fence::runs::git_program()?, cwd)
         .args(args)
+        .env(NO_LAZY_FETCH, "1")
         .spawn()
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
@@ -102,16 +117,49 @@ async fn repository_of(cwd: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(folders)
 }
 
-/// One `git` run in `cwd` that reads the index or the contents of files:
-/// inside the fence where it is enforced, given the repository alone and no
-/// host. A repository names its own git folders, so one outside it can name any
-/// folder, and each is read at most. A Windows container refuses a read-only
-/// folder as a current directory, and `git` enters its work tree, so there the
-/// top is given to write: `GIT_OPTIONAL_LOCKS` keeps `git` from writing, and a
-/// setting of the repository's that runs a program reaches nothing else.
+/// The settings that keep `git` from starting a program the repository's own
+/// config names, ahead of a read's arguments: no fsmonitor, and no filter
+/// driver the repository defines. `git-lfs` runs the LFS extensions a
+/// repository defines, so with one of those the `lfs` filter is off too.
+async fn programs_off(cwd: &Path) -> Result<Vec<String>, String> {
+    let listed = git(&["config", "--list", "--show-scope", "--name-only"], cwd).await?;
+    let mut drivers: BTreeSet<String> = BTreeSet::new();
+    for line in answered(listed, "read this repository\u{2019}s settings")?.lines() {
+        let Some(("local" | "worktree", name)) = line.split_once('\t') else {
+            continue;
+        };
+        if name.starts_with("lfs.extension.") {
+            drivers.insert("filter.lfs".into());
+        } else if name.starts_with("filter.")
+            && let Some((driver, _)) = name.rsplit_once('.')
+        {
+            drivers.insert(driver.into());
+        }
+    }
+    let settings = std::iter::once("core.fsmonitor=false".to_string()).chain(
+        drivers.iter().flat_map(|driver| {
+            ["clean=", "smudge=", "process=", "required=false"].map(|key| format!("{driver}.{key}"))
+        }),
+    );
+    Ok(settings.flat_map(|s| ["-c".to_string(), s]).collect())
+}
+
+/// One `git` run in `cwd` that reads the index or the contents of files, with
+/// every program the repository's config names turned off: inside the fence
+/// where it is enforced, given the repository alone and no host. A repository
+/// names its own git folders, so one outside it can name any folder, and each
+/// is read at most. A Windows container refuses a read-only folder as a current
+/// directory, and `git` enters its work tree, so there the top is given to
+/// write, and `GIT_OPTIONAL_LOCKS` keeps `git` from writing.
 async fn git_reading(args: &[&str], cwd: &Path, fence: &Fence) -> Result<Outcome, String> {
+    let off = programs_off(cwd).await?;
+    let args: Vec<&str> = off
+        .iter()
+        .map(String::as_str)
+        .chain(args.iter().copied())
+        .collect();
     if !fence.enforced() {
-        return git(args, cwd).await;
+        return git(&args, cwd).await;
     }
     missing(cwd)?;
     let mut repository = repository_of(cwd).await?.into_iter();
@@ -138,7 +186,10 @@ async fn git_reading(args: &[&str], cwd: &Path, fence: &Fence) -> Result<Outcome
                     every_host: None,
                 },
                 ask_host: None,
-                env: vec![("GIT_OPTIONAL_LOCKS".into(), "0".into())],
+                env: vec![
+                    ("GIT_OPTIONAL_LOCKS".into(), "0".into()),
+                    (NO_LAZY_FETCH.into(), "1".into()),
+                ],
             },
         )
         .await?;
@@ -371,6 +422,7 @@ pub async fn log_of(root: &Path, base: &str, fence: &Fence) -> Result<VcsLog, St
         &[
             "--no-pager",
             "log",
+            "--no-show-signature",
             "--format=%H%x1f%s%x1f%an%x1f%aI%x1e",
             &count,
             &range,
@@ -445,6 +497,7 @@ pub async fn diff_of(
         let scoped = scoped.clone();
         async move {
             let mut args = vec!["--no-pager", command, "--name-only", "-z"];
+            args.extend(NO_DIFF_PROGRAMS);
             args.extend(scoped);
             args.push("--");
             args.extend(pathspecs.iter().map(String::as_str));
@@ -455,7 +508,8 @@ pub async fn diff_of(
             Ok::<usize, String>(names.split('\0').filter(|n| !n.is_empty()).count())
         }
     };
-    let mut args = vec!["--no-pager", command, "--no-color", "--no-ext-diff"];
+    let mut args = vec!["--no-pager", command, "--no-color"];
+    args.extend(NO_DIFF_PROGRAMS);
     args.extend(scoped.iter().copied());
     args.push("--");
     args.extend(literal.iter().map(String::as_str));
@@ -524,9 +578,13 @@ pub async fn file_of(
         _ => "HEAD",
     };
     let named = format!("{at}:{path}");
-    let outcome = git_reading(&["--no-pager", "show", &named], root, fence)
-        .await
-        .map_err(FileFailure::Words)?;
+    let outcome = git_reading(
+        &["--no-pager", "show", "--no-textconv", &named],
+        root,
+        fence,
+    )
+    .await
+    .map_err(FileFailure::Words)?;
     if outcome.truncated {
         return Err(FileFailure::Words(TOO_LARGE.into()));
     }
