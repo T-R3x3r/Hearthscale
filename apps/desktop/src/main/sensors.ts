@@ -9,11 +9,12 @@
  * which can open them; for the last two the page names its choice here
  * first, and the session's display media handler gives the page that
  * choice alone. A picture, a part of sound or a change the platform no
- * longer takes ends what sent it, and typing stops at the stop of all
- * sensors, at the platform's cancel of its request and once another
- * window is in front. No capture and no key reaches a window of
+ * longer takes ends what sent it, and typing and pressed keys stop at the
+ * stop of all sensors, at the platform's cancel of its request and once
+ * another window is in front. No capture and no key reaches a window of
  * Hearthscale's own, where the person answers the apps' requests: text
- * reaches a field there with no key event, so it presses nothing.
+ * reaches a field there with no key event, so it presses nothing, and the
+ * text around the cursor there is read only in a view of the app that asks.
  */
 import { randomUUID } from 'node:crypto';
 import { hostname } from 'node:os';
@@ -47,6 +48,7 @@ import { deviceOf, intervalOf, JPEG_QUALITY, sourceOf } from '../shared/capture.
 import { loudness, PART, RATE, voiced } from '../shared/sound.ts';
 import type { Helper } from './helper.ts';
 import type { Overlays } from './overlays.ts';
+import { viewAppOf } from './view-network.ts';
 import type { ViewWindows } from './view-windows.ts';
 import {
   KEY_NAMES,
@@ -63,9 +65,11 @@ const WATCH_MS = 500;
 const SYSTEM_WATCH_MS = 1000;
 /** The most characters of a selection or the clipboard a reading carries. */
 const TEXT_MOST = 32_768;
+/** A text as one line, for a field where a line break runs the line, as in a
+ *  terminal, and where no other control character acts. */
+const oneLine = (text: string) => text.replace(/\s*[\r\n]+\s*|\t/g, ' ').replace(/\p{Cc}/gu, '');
 /** How the field with the focus in a frame takes text: \`lines\`, \`line\` for
- *  one line alone, as in a terminal, where a line break runs the line, or null
- *  outside a field. */
+ *  one line alone, as in a terminal, or null outside a field. */
 const FOCUS_TAKES = `(() => {
   const focus = document.activeElement;
   if (!focus) return null;
@@ -81,7 +85,8 @@ const FOCUS_TAKES = `(() => {
 const FOCUS_AROUND = `(() => {
   const most = 1024;
   const focus = document.activeElement;
-  if (!focus || focus.type === 'password' || focus.closest('.xterm')) return null;
+  if (!focus || focus.closest('.xterm')) return null;
+  if (focus.type === 'password') return { before: '', selected: '', after: '', password: true };
   if (focus.tagName === 'TEXTAREA' || focus.tagName === 'INPUT') {
     const { value, selectionStart: start, selectionEnd: end } = focus;
     if (start === null) return null;
@@ -189,8 +194,8 @@ export class ComputerSensors {
   /** The captures of a program's sound, each with the count of its
    *  parts. */
   private readonly programs = new Map<string, { seq: number }>();
-  /** The typing that runs, by the platform's request. */
-  private readonly typing = new Map<string, AbortController>();
+  /** The typing and the keys that run, by the platform's request. */
+  private readonly acting = new Map<string, AbortController>();
   private watching: ReturnType<typeof setInterval> | null = null;
   private systemWatching: ReturnType<typeof setInterval> | null = null;
   /** The controllers' changes on their way to the platform, in order, and
@@ -257,6 +262,13 @@ export class ComputerSensors {
           sensor: 'desktop.context',
           available: true,
           ...(unread.length > 0 && { reason: unread.join(' ') }),
+        },
+        // A view of the app that asks is read everywhere; the reason names
+        // what is not.
+        {
+          sensor: 'desktop.around',
+          available: true,
+          ...(desktop.aroundReason !== null && { reason: desktop.aroundReason }),
         },
         ability('desktop.actions', desktop.typingReason),
         ability('desktop.overlay', reason('overlay')),
@@ -332,11 +344,11 @@ export class ComputerSensors {
           return null;
         }
         const typing = new AbortController();
-        this.typing.set(request.id, typing);
+        this.acting.set(request.id, typing);
         try {
           await this.desktop.type(text, front, typing.signal);
         } finally {
-          this.typing.delete(request.id);
+          this.acting.delete(request.id);
         }
         return null;
       }
@@ -352,16 +364,16 @@ export class ComputerSensors {
         if (window === null) throw new Error('No window is in front to type into.');
         return `${PROCESS}:${window}`;
       }
-      case 'around':
-        if (this.ownInFront()) {
-          const focused = webContents.getFocusedWebContents();
-          return (await focused?.focusedFrame?.executeJavaScript(FOCUS_AROUND)) ?? null;
-        }
-        return this.desktop.around();
+      case 'around': {
+        if (!this.ownInFront()) return this.desktop.around();
+        const frame = webContents.getFocusedWebContents()?.focusedFrame;
+        if (!frame || viewAppOf(frame.url) !== request.app) return null;
+        return (await frame.executeJavaScript(FOCUS_AROUND)) ?? null;
+      }
       case 'cancel':
-        this.typing
+        this.acting
           .get(String(args.request))
-          ?.abort(new Error('The platform stopped waiting for the typing.'));
+          ?.abort(new Error('The platform stopped waiting for the action.'));
         return null;
       case 'copy':
         clipboard.writeText(textOf(args));
@@ -378,11 +390,18 @@ export class ComputerSensors {
           throw new Error('A Hearthscale window is in front, and no app presses keys in it.');
         }
         const front = this.target(args);
-        for (const combination of combinations) {
-          if (this.desktop.frontId() !== front) {
-            throw new Error('The window in front changed, so the keys stopped.');
+        const pressing = new AbortController();
+        this.acting.set(request.id, pressing);
+        try {
+          for (const combination of combinations) {
+            pressing.signal.throwIfAborted();
+            if (this.desktop.frontId() !== front) {
+              throw new Error('The window in front changed, so the keys stopped.');
+            }
+            await this.desktop.press(combination, front);
           }
-          await this.desktop.press(combination, front);
+        } finally {
+          this.acting.delete(request.id);
         }
         return null;
       }
@@ -395,8 +414,8 @@ export class ComputerSensors {
     for (const run of this.frames.values()) run.stop = true;
     for (const capture of this.programs.keys()) void this.helper.stopSound(capture);
     this.programs.clear();
-    for (const typing of this.typing.values()) {
-      typing.abort(new Error('The person stopped all sensors and actions.'));
+    for (const running of this.acting.values()) {
+      running.abort(new Error('The person stopped all sensors and actions.'));
     }
     this.unwatch();
     this.unwatchSystem();
@@ -421,7 +440,7 @@ export class ComputerSensors {
     if (!focused || !takes) {
       throw new Error('No text field has the focus in Hearthscale.');
     }
-    focused.insertText(takes === 'line' ? text.replace(/\s*\r?\n\s*/g, ' ') : text);
+    focused.insertText(takes === 'line' ? oneLine(text) : text);
   }
 
   /** The window an action goes to: the window in front; an action held to
@@ -803,5 +822,4 @@ export class ComputerSensors {
       this.sendingChange = false;
     }
   }
-
 }

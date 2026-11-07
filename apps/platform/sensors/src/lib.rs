@@ -44,6 +44,9 @@ const ACT_SHOWN: Duration = Duration::from_secs(3);
 /// each key, and twice for a character no key carries, so these are typed
 /// well within [`ANSWER`].
 const TYPED_MOST: usize = 2_000;
+/// The most combinations one request presses. Each stays down at most 100 ms,
+/// so these are pressed well within [`ANSWER`].
+const PRESSED_MOST: usize = 200;
 /// The most views one app shows over other programs at once.
 const OVERLAYS_MOST: usize = 8;
 
@@ -76,6 +79,10 @@ struct Use {
     kind: Kind,
     /// The window that serves it.
     attachment: String,
+    /// A view over other programs with nothing on screen: it holds its place
+    /// among its app's views and keeps the backend up, and neither shows among
+    /// the uses nor counts in the log.
+    empty: bool,
 }
 
 type Answer = Result<Value, String>;
@@ -229,6 +236,7 @@ impl Sensors {
             active: held
                 .uses
                 .iter()
+                .filter(|u| !u.empty)
                 .map(|u| SensorUse {
                     id: u.id.clone(),
                     app: u.app.clone(),
@@ -349,6 +357,7 @@ impl Sensors {
                 since: now_iso(),
                 kind,
                 attachment: attachment.into(),
+                empty: kind == Kind::Shown,
             });
         }
         self.changed();
@@ -633,6 +642,18 @@ impl Sensors {
             Sensor::System => SensorOp::SystemRead,
             _ => return Err(format!("{} is not read", sensor.as_str())),
         };
+        self.read_by(app, sensor, op).await
+    }
+
+    /// The text around the cursor of the focused field, where the program
+    /// tells it.
+    pub async fn around(&self, app: &str) -> Result<Value, String> {
+        self.read_by(app, Sensor::Around, SensorOp::Around).await
+    }
+
+    /// One reading of a sensor through a request of the window, shown among
+    /// the uses and kept in the log.
+    async fn read_by(&self, app: &str, sensor: Sensor, op: SensorOp) -> Result<Value, String> {
         let attachment = self.served(app, sensor, true)?;
         let id = self.begin(app, sensor, Kind::Act, &attachment)?;
         let read = self.ask(&attachment, app, op, Map::new()).await;
@@ -736,15 +757,6 @@ impl Sensors {
         Ok(Map::from_iter([("front".to_string(), front)]))
     }
 
-    /// The text around the cursor of the focused field, for an app about to
-    /// write there, where the program tells it.
-    pub async fn around(&self, app: &str) -> Result<Value, String> {
-        let (sensor, ability) = acted_on(SensorOp::Around);
-        let attachment = self.served(app, sensor, ability)?;
-        self.ask(&attachment, app, SensorOp::Around, Map::new())
-            .await
-    }
-
     /// Types, pastes, copies or presses keys in the program in front, or
     /// shows or hides a note over other programs, for an app.
     pub async fn act(
@@ -793,6 +805,18 @@ impl Sensors {
         if op == SensorOp::Type && count > TYPED_MOST {
             let words = format!(
                 "{count} characters take too long to type; type at most {TYPED_MOST} at once, or paste them"
+            );
+            self.log
+                .record(app, sensor, SensorAct::Refused, Some(words.clone()));
+            return Err(words);
+        }
+        let pressed = args
+            .get("keys")
+            .and_then(Value::as_array)
+            .map_or(0, Vec::len);
+        if pressed > PRESSED_MOST {
+            let words = format!(
+                "{pressed} combinations take too long to press; press at most {PRESSED_MOST} at once"
             );
             self.log
                 .record(app, sensor, SensorAct::Refused, Some(words.clone()));
@@ -866,11 +890,7 @@ impl Sensors {
             .ask(&attachment, app, SensorOp::OverlayView, args)
             .await
         {
-            Ok(_) if self.runs(&id) => {
-                self.log
-                    .record(app, Sensor::Overlay, SensorAct::Started, Some(detail));
-                Ok(id)
-            }
+            Ok(_) if self.runs(&id) => Ok(id),
             // The close that took the view while it showed may have reached
             // the window before the view, so it is sent again.
             Ok(_) => {
@@ -911,13 +931,47 @@ impl Sensors {
         let _ = self
             .ask(&closed.attachment, app, SensorOp::OverlayClose, args)
             .await;
-        self.log.record(
-            app,
-            Sensor::Overlay,
-            SensorAct::Stopped,
-            Some("closed by its app".into()),
-        );
+        if !closed.empty {
+            self.log.record(
+                app,
+                Sensor::Overlay,
+                SensorAct::Stopped,
+                Some("closed by its app".into()),
+            );
+        }
         self.release([app.to_string()]);
+        true
+    }
+
+    /// A view over other programs came to show, or went empty, on the window
+    /// that holds it: the use starts or ends with that. Answers whether the
+    /// window holds the view.
+    fn overlay_shown(&self, attachment: &str, overlay: &str, shown: bool) -> bool {
+        let moved =
+            {
+                let mut held = self.held();
+                let Some(view) = held.uses.iter_mut().find(|u| {
+                    u.id == overlay && u.attachment == attachment && u.kind == Kind::Shown
+                }) else {
+                    return false;
+                };
+                let moved = view.empty == shown;
+                view.empty = !shown;
+                if moved && shown {
+                    view.since = now_iso();
+                }
+                moved.then(|| view.app.clone())
+            };
+        if let Some(app) = moved {
+            let (act, detail) = if shown {
+                (SensorAct::Started, "showed its view")
+            } else {
+                (SensorAct::Stopped, "its view has nothing to show")
+            };
+            self.log
+                .record(&app, Sensor::Overlay, act, Some(detail.into()));
+            self.changed();
+        }
         true
     }
 
@@ -929,12 +983,14 @@ impl Sensors {
         let Some(closed) = taken.into_iter().next() else {
             return false;
         };
-        self.log.record(
-            &closed.app,
-            Sensor::Overlay,
-            SensorAct::Stopped,
-            Some(reason.into()),
-        );
+        if !closed.empty {
+            self.log.record(
+                &closed.app,
+                Sensor::Overlay,
+                SensorAct::Stopped,
+                Some(reason.into()),
+            );
+        }
         self.tell(
             &closed.app,
             "overlay.closed",
@@ -974,12 +1030,14 @@ impl Sensors {
     /// recording is dropped.
     fn wind_down(&self, ended: Vec<Use>, reason: &str, tell: bool, windows: bool) {
         for one in &ended {
-            self.log.record(
-                &one.app,
-                one.sensor,
-                SensorAct::Stopped,
-                Some(reason.into()),
-            );
+            if !one.empty {
+                self.log.record(
+                    &one.app,
+                    one.sensor,
+                    SensorAct::Stopped,
+                    Some(reason.into()),
+                );
+            }
             match (tell, one.kind) {
                 (false, _) => self.discard(&one.id),
                 (true, Kind::Capture) => self.ended_later(&one.app, &one.id, reason),

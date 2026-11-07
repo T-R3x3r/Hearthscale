@@ -1067,10 +1067,16 @@ test('removing an installed app deletes its folder, drops its grants, detaches i
   assert.equal(installed.status, 403);
   assert.equal(installed.message, 'survivor is installed; remove the app first');
 
+  await daemon.client.models.setAppLanguages('doomed', ['de']);
   const leftoverMark = await authorityMark(daemon);
   const cleared = await daemon.collectEvents(async () => {
     await daemon.client.apps.removeLeftover('doomed');
   });
+  assert.deepEqual(
+    await daemon.client.models.appLanguages('doomed'),
+    { languages: [] },
+    'the languages go with the leftover',
+  );
   assert.deepEqual(appChanges(cleared, 'doomed'), [
     { type: 'app.changed', id: 'doomed', state: 'error', available: false, reason: 'removed' },
   ]);

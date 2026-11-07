@@ -34,6 +34,10 @@ pub enum Sensor {
     Camera,
     #[serde(rename = "desktop.context")]
     Context,
+    /// The text around the cursor of the focused field in the program in
+    /// front.
+    #[serde(rename = "desktop.around")]
+    Around,
     #[serde(rename = "desktop.actions")]
     Actions,
     #[serde(rename = "desktop.overlay")]
@@ -355,6 +359,15 @@ pub struct OverlayView {
 #[serde(deny_unknown_fields)]
 pub struct OverlayClosed {
     pub reason: String,
+}
+
+/// A view over other programs that came to show or went empty on the window
+/// that holds it, `POST /sensors/overlays/<id>/shown`: it is a use only while
+/// it shows.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OverlayShown {
+    pub shown: bool,
 }
 
 /// A point on the screen, in the screen's own pixels.

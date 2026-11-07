@@ -118,7 +118,9 @@ ctx.triggers.on('cancel', () => stopWhatRuns());
 await ctx.triggers.hotkeys.arm('cancel', false);
 ```
 
-The keys go free when your backend stops.
+The keys go free when your backend stops. A hotkey that is not armed holds no keys,
+so another app may declare the same ones. While another hotkey holds them, arming
+holds nothing, and `hotkeys.list()` names that app in `takenBy`.
 
 #### Show the keys of a hotkey {#hotkey-keys}
 

@@ -1279,6 +1279,7 @@ export type Uses =
       | 'desktop.actions'
     )
   | 'net.ask'
+  | 'desktop.around'
   | 'desktop.overlay'
   | 'input.controller'
   | 'system.state';
@@ -1440,7 +1441,9 @@ export type SettingDeclaration =
       /**
        * The tool that lists the values to pick from, for a list only the
        * computer knows, such as its microphones. It is called with `{}` and
-       * answers `{ options: [{ value, label }] }`.
+       * answers `{ options: [{ value, label }] }`. The page calls it with no
+       * press, so it is one the app declares, its views may call, and that
+       * neither changes anything nor reaches out.
        */
       optionsFrom?: string;
       /**
@@ -2027,6 +2030,7 @@ export type Sensor =
     )
   | 'capture.program-sound'
   | 'capture.window'
+  | 'desktop.around'
   | 'input.controller'
   | 'system.state';
 /**
@@ -5789,6 +5793,14 @@ export interface OverlayView {
  */
 export interface OverlayClosed {
   reason: string;
+}
+/**
+ * A view over other programs that came to show or went empty on the window
+ * that holds it, `POST /sensors/overlays/<id>/shown`: it is a use only while
+ * it shows.
+ */
+export interface OverlayShown {
+  shown: boolean;
 }
 /**
  * `POST /apps/{id}/devices/pick`: the devices a window offers the person

@@ -350,9 +350,11 @@ function buildContext(params) {
       on: (event, fn) =>
         onEvent(event === 'change' ? 'desktop.change' : 'desktop.ended', (d) => fn(d)),
     }),
+    ...gated(using('desktop.around'), {
+      around: () => rpc('desktop.around'),
+    }),
     ...gated(using('desktop.actions'), {
       front: () => rpc('desktop.front'),
-      around: () => rpc('desktop.around'),
       type: (text, options) => rpc('desktop.type', { text, ...options }),
       paste: (text, options) => rpc('desktop.paste', { text, ...options }),
       keys: (keys) => rpc('desktop.keys', { keys }),

@@ -159,7 +159,9 @@ takes that size: keep `autoResize` on for its height, and send your own size
 with `app.sendSizeChanged({ width, height })` for a width other than the 360
 points it starts at. A view filling a rectangle takes the rectangle's size. A
 view that reports an empty size hides until it reports another, and one that
-reports no size within 10 seconds closes.
+reports no size within 10 seconds closes. A view counts as in use only while it
+shows: one that shows nothing puts no dot on the tray icon, and stays out of the
+user's **Settings → Sensors**.
 
 The view is framed and held to its policy as in a tab: the same hosts, the
 same permissions and the same bridge. It has no slots, modal or web page,
@@ -167,8 +169,8 @@ keeps no state (`hearthscale/ui/set-widget-state` is refused), and opens no
 device: every `device.*` permission is refused there. It draws its own box on a clear window, in the user's theme. It closes
 when your backend calls `close`, when it calls `app.requestTeardown()`, when
 the user stops all sensors and actions, when your backend stops, and when the
-Hearthscale window loads again or attaches to the platform again. A shown
-view keeps the backend up. `on('closed')` hears every close your backend did
+Hearthscale window loads again or attaches to the platform again. An open
+view keeps the backend up, also while it shows nothing. `on('closed')` hears every close your backend did
 not ask for, with the reason.
 
 The view hides while Hearthscale shows the user a request, a sheet that asks

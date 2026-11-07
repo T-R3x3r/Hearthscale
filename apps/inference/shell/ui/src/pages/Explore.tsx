@@ -626,7 +626,7 @@ export function ExplorePage({
             if (live) setSearching(false);
           });
       },
-      text ? 500 : 0,
+      text || spokenNow.length > 0 ? 500 : 0,
     );
     return () => {
       live = false;

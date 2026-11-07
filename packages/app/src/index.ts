@@ -592,10 +592,21 @@ export interface AppContext {
     ): () => void;
   };
   /** Other programs on the person's computer: what they show, with
-   *  `desktop.context`, and typing into the one in front, with
-   *  `desktop.actions`. */
+   *  `desktop.context`, the text around the cursor, with `desktop.around`,
+   *  and typing into the one in front, with `desktop.actions`. */
   desktop: {
     context(): Promise<DesktopContext>;
+    /** With `desktop.around`: the text around the cursor of the focused field
+     *  in the program in front, up to 1024 characters each way. A password
+     *  field gives no text and answers `password: true`. Null where the
+     *  program does not tell it, or a Hearthscale window has the focus
+     *  anywhere but in a view of this app. */
+    around(): Promise<{
+      before: string;
+      selected: string;
+      after: string;
+      password?: true;
+    } | null>;
     /** Calls `on('change')` with each change from now on, and keeps the
      *  backend up. */
     watch(): Promise<void>;
@@ -605,16 +616,12 @@ export interface AppContext {
     /** The window in front now, to name to `type` or `paste`, which then
      *  refuse once another window is in front. */
     front(): Promise<string>;
-    /** The text around the cursor of the focused field in the program in
-     *  front, up to 1024 characters each way, or null where the field is a
-     *  password or the program does not tell it. */
-    around(): Promise<{ before: string; selected: string; after: string } | null>;
     /** Types the text into the focused field of the program in front. */
     type(text: string, options?: { front?: string }): Promise<void>;
     /** Pastes the text there through the clipboard, which it restores. */
     paste(text: string, options?: { front?: string }): Promise<void>;
-    /** Presses each combination in turn, such as `ctrl+a` or `enter`: a
-     *  key with `ctrl`, `shift`, `alt` or `meta` before it. */
+    /** Presses each combination in turn, at most 200, such as `ctrl+a` or
+     *  `enter`: a key with `ctrl`, `shift`, `alt` or `meta` before it. */
     keys(keys: string[]): Promise<void>;
   };
   /** With `input.controller`: the person's game controllers, read also
@@ -827,8 +834,9 @@ export interface AppContext {
      *  any other is corrected to. `aliases` names, for a term, what the model
      *  may write for it. With `pauses: false`, a pause ends no segment, and
      *  one segment runs until `end`. `translate` writes English on a model
-     *  that translates, and any other writes what it hears. `filterSilence`
-     *  leaves out the sound that holds no voice. */
+     *  that translates, or not, over the setting the person saved on the
+     *  model; any other model writes what it hears. `filterSilence` leaves
+     *  out the sound that holds no voice. */
     listen(options?: {
       language?: string;
       model?: string;

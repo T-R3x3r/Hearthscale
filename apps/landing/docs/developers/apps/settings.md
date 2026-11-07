@@ -68,10 +68,15 @@ tools: {
 },
 ```
 
-The tool is called with `{}` and answers `{ options: [{ value, label }] }`. It
-must be callable by views, and `visibility: ["app"]` is usual. The settings page
-asks again each time the pointer or the focus reaches the picker, so a device
-connected a moment ago is there. A saved value the list no longer holds shows as
+The tool is called with `{}` and answers `{ options: [{ value, label }] }`. The
+settings page calls it when the page opens, and again each time the pointer or
+the focus reaches the picker, so a device connected a moment ago is there. No
+press starts these calls. Declare the tool in `tools` with `mutating: false` and
+`outbound: false`, and let views call it: `visibility: ["app"]` is usual. A
+manifest that names any other tool is refused. Inside the tool, a request that
+needs a press, such as an install or an account, is refused.
+
+A saved value the list no longer holds shows as
 **Not available**. Check the value when you use it, and refuse in words:
 the platform does not know the list. A device keeps its `id` only while the
 user's window runs, so save its name, and find its `id` when you start a capture.

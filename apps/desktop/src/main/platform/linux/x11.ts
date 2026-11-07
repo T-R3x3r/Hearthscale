@@ -14,7 +14,13 @@ import { readFileSync, readlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import type * as Koffi from 'koffi';
 import { pasteThroughClipboard } from '../clipboard-paste.ts';
-import { unreachableDesktop, type Combination, type Desktop, type KeyName } from '../platform.ts';
+import {
+  AROUND_UNBUILT,
+  unreachableDesktop,
+  type Combination,
+  type Desktop,
+  type KeyName,
+} from '../platform.ts';
 
 /** The pause after each key, so the program in front reads a change of
  *  the keyboard mapping before the key that needs it. */
@@ -411,6 +417,7 @@ export function x11Desktop(): Desktop {
     frontReason: null,
     selectionReason: null,
     typingReason: null,
+    aroundReason: AROUND_UNBUILT,
     front() {
       const window = frontWindow(x);
       const named = window === null ? null : client(x, window);

@@ -1,10 +1,11 @@
 //! The calls a window makes of the apps' tools outside any conversation:
 //! a call by name with an app as the caller, and the calls the shell makes
 //! of an app's own tools for the app's screens, a quick action of its rail
-//! button, a button of its settings and the search behind the composer's
-//! `@` list. Each is on the dispatcher's one path with its consent; the
-//! shell's calls are the person's act and name a tool by the manifest's
-//! own field.
+//! button, a button of its settings, the list of a setting's picker and the
+//! search behind the composer's `@` list. Each is on the dispatcher's one
+//! path with its consent; the shell's calls name a tool by the manifest's
+//! own field, and each but the list, which no press starts, is the person's
+//! act.
 
 use std::sync::Arc;
 
@@ -74,6 +75,18 @@ fn mention_item(value: &Value) -> Option<MentionItem> {
         name: name.to_string(),
         title: text("title").ok()?,
         mime_type: text("mimeType").ok()?,
+    })
+}
+
+/// A settled call as the window reads it, or its refusal in its own words.
+fn answer_of(settled: Settled) -> Result<AppCallResult, Refusal> {
+    if settled.is_error {
+        return Err(Refusal::new(ErrorCode::Refused, settled.words()));
+    }
+    Ok(AppCallResult {
+        content: settled.content,
+        structured: settled.structured,
+        view: settled.view,
     })
 }
 
@@ -161,24 +174,15 @@ impl AppCalls {
             .catalogue
             .manifest(app)
             .and_then(|m| screen_fact(&m, tool, self.mcp.bundles(app, tool)));
-        let settled = self.call(app, tool, input, label, given).await?;
-        if settled.is_error {
-            return Err(Refusal::new(ErrorCode::Refused, settled.words()));
-        }
-        Ok(AppCallResult {
-            content: settled.content,
-            structured: settled.structured,
-            view: settled.view,
-        })
+        answer_of(self.call(app, tool, input, label, given).await?)
     }
 
-    /// What an app's settings call a tool for, with `{}`: a button, or the
-    /// list a setting's picker takes its values from.
+    /// The button of an app's settings that calls a tool, with `{}`.
     pub async fn settings_tool(&self, app: &str, tool: &str) -> Result<AppCallResult, Refusal> {
         let manifest = self.catalogue.manifest(app);
-        let named = manifest.as_ref().and_then(|m| {
-            let settings = m.settings.as_ref()?;
-            let button = settings
+        let button = manifest.as_ref().and_then(|m| {
+            m.settings
+                .as_ref()?
                 .layout
                 .iter()
                 .flatten()
@@ -192,23 +196,9 @@ impl AppCalls {
                         ..
                     } if action.tool == tool => Some(action.title.clone()),
                     _ => None,
-                });
-            button.or_else(|| {
-                settings
-                    .schema
-                    .properties
-                    .values()
-                    .find_map(|setting| match setting {
-                        contract::app::SettingDeclaration::String(string)
-                            if string.options_from.as_deref() == Some(tool) =>
-                        {
-                            Some(string.title.clone())
-                        }
-                        _ => None,
-                    })
-            })
+                })
         });
-        let (Some(_), Some(title)) = (&manifest, named) else {
+        let (Some(_), Some(title)) = (&manifest, button) else {
             let name = manifest.map_or_else(|| app.to_string(), |m| m.name);
             return Err(Refusal::new(
                 ErrorCode::NotFound,
@@ -216,6 +206,53 @@ impl AppCalls {
             ));
         };
         self.answer(app, tool, Map::new(), &title).await
+    }
+
+    /// The values a setting's picker offers, from the tool the manifest
+    /// names, with `{}`. The page asks when it opens and when the pointer
+    /// reaches the picker, so the call carries no press, no activation and
+    /// no consent fact, and the manifest check keeps the tool from changing
+    /// anything or reaching out.
+    pub async fn setting_options(
+        &self,
+        app: &str,
+        setting: &str,
+    ) -> Result<AppCallResult, Refusal> {
+        if let Some(refused) = self.catalogue.runnable(app) {
+            return Err(Refusal::new(ErrorCode::Refused, refused));
+        }
+        let manifest = self
+            .catalogue
+            .manifest(app)
+            .ok_or_else(|| Refusal::new(ErrorCode::NotFound, format!("no app \"{app}\"")))?;
+        let tool = manifest
+            .settings
+            .as_ref()
+            .and_then(|settings| settings.schema.properties.get(setting))
+            .and_then(|declared| match declared {
+                contract::app::SettingDeclaration::String(string) => string.options_from.as_ref(),
+                _ => None,
+            })
+            .and_then(|tool| {
+                self.catalogue
+                    .own_tools(app)
+                    .into_iter()
+                    .find(|own| own.definition.name == *tool)
+            })
+            .ok_or_else(|| {
+                Refusal::new(
+                    ErrorCode::NotFound,
+                    format!("{} has no list for the setting {setting}", manifest.name),
+                )
+            })?;
+        let invocation = self
+            .harness
+            .root(app, Origin::Surface, CancellationToken::new());
+        answer_of(
+            self.harness
+                .call_remote(&invocation, tool, Map::new())
+                .await,
+        )
     }
 
     /// The quick action at a place on the app's rail surface, with the

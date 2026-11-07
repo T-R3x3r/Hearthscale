@@ -1238,6 +1238,11 @@
           "const": "net.ask"
         },
         {
+          "description": "The text around the cursor of the focused field in the program in\nfront.",
+          "type": "string",
+          "const": "desktop.around"
+        },
+        {
           "description": "Notes, and the app's views placed in `overlay`, over the person's\nother programs.",
           "type": "string",
           "const": "desktop.overlay"
@@ -1762,7 +1767,7 @@
               "minLength": 1
             },
             "optionsFrom": {
-              "description": "The tool that lists the values to pick from, for a list only the\ncomputer knows, such as its microphones. It is called with `{}` and\nanswers `{ options: [{ value, label }] }`.",
+              "description": "The tool that lists the values to pick from, for a list only the\ncomputer knows, such as its microphones. It is called with `{}` and\nanswers `{ options: [{ value, label }] }`. The page calls it with no\npress, so it is one the app declares, its views may call, and that\nneither changes anything nor reaches out.",
               "type": "string",
               "pattern": "^[a-zA-Z0-9_.-]{1,128}$"
             },

@@ -2359,8 +2359,8 @@ impl Registry {
         true
     }
 
-    /// Clears every card an app chose and every model waiting to become its
-    /// own, with what it left behind.
+    /// Clears every card an app chose, every model waiting to become its own
+    /// and the languages the person speaks to it, with what it left behind.
     pub fn forget_app(&self, app: &str) -> Result<(), Error> {
         let kinds: Vec<String> = self
             .lock()
@@ -2373,7 +2373,8 @@ impl Registry {
             self.set_app_card(app, &kind, None)?;
         }
         let mut inner = self.lock();
-        if inner.file.adopting.iter().any(|held| held.app == app) {
+        let spoke = inner.file.languages.shift_remove(app).is_some();
+        if spoke || inner.file.adopting.iter().any(|held| held.app == app) {
             inner.file.adopting.retain(|held| held.app != app);
             self.write(&inner)?;
         }

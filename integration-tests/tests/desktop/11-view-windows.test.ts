@@ -11,7 +11,10 @@
  * manifest declares but no family of devices, so a device request from it
  * raises no card. A view that reports no size never shows and closes
  * after ten seconds, and one that asks to close is closed; the backend
- * hears why, and hears nothing of the closes it asked for itself.
+ * hears why, and hears nothing of the closes it asked for itself. A view
+ * that reports an empty size stays open and hidden past those ten seconds,
+ * and once it reports a size it shows at the pointer of that moment. A view is
+ * a use only while it shows.
  *
  * Every window is transparent, as the view draws nothing, and all but one
  * let presses through; the one that takes them stands at the middle of the
@@ -86,6 +89,7 @@ module.exports = {
 const BADGE = `import { App, PostMessageTransport } from '@modelcontextprotocol/ext-apps';
 
 const app = new App({ name: 'Badge', version: '1.0.0' }, {}, { autoResize: false });
+window.report = (size) => app.sendSizeChanged(size);
 app.ontoolinput = ({ arguments: input }) => {
   if (input?.size) void app.sendSizeChanged(input.size);
   if (input?.teardown) void app.requestTeardown();
@@ -154,9 +158,15 @@ after(async () => {
   await daemon?.stop();
 });
 
+/** The views a case opened and did not close. */
+const opened = new Set<string>();
+
 /** A case that failed with views open leaves none to the next. */
 afterEach(async () => {
-  for (const overlay of await shownUses()) await close(overlay);
+  if (!desktop.exited()) {
+    for (const overlay of opened) if (await windowOf(overlay)) await close(overlay);
+  }
+  opened.clear();
 });
 
 // ---- Helpers ---------------------------------------------------------------
@@ -178,10 +188,12 @@ async function show(
   const shown = await call('view', { anchor, clickThrough, input });
   assert.equal(shown.error, undefined, `the view shows: ${shown.error}`);
   assert.equal(typeof shown.ok, 'string');
+  opened.add(shown.ok as string);
   return shown.ok as string;
 }
 
 async function close(overlay: string): Promise<void> {
+  opened.delete(overlay);
   assert.deepEqual(await call('close', { overlay }), { ok: true });
   await until(desktop.page, `the window of ${overlay} to close`, async () =>
     (await windowOf(overlay)) === null ? true : null,
@@ -293,6 +305,23 @@ async function shownUses(): Promise<string[]> {
     .map((u) => u.id);
 }
 
+/** Waits until the platform counts these views as shown, and no others. */
+async function usesAre(overlays: string[]): Promise<void> {
+  const wanted = [...overlays].sort().join();
+  await until(desktop.page, `the views in use to be [${wanted}]`, async () =>
+    (await shownUses()).sort().join() === wanted ? true : null,
+  );
+}
+
+/** Has a view report a size. */
+async function report(overlay: string, size: { width: number; height: number }): Promise<void> {
+  const frame = await viewFrame(await overlayPage(overlay), 'lantern');
+  await frame.evaluate(
+    (reported) => (window as unknown as { report(size: unknown): unknown }).report(reported),
+    size,
+  );
+}
+
 /** The page of a view's window, as Playwright reaches it. */
 async function overlayPage(overlay: string): Promise<Page> {
   return until(desktop.page, `the page of ${overlay}`, async () => {
@@ -316,7 +345,7 @@ test('a view fills the rectangle its app names, on top, without the focus, and l
   assert.equal(facts.focused, false);
   assert.equal(facts.onTop, true, 'the window is on top of every other');
   assert.equal(passesPresses(facts.handle), true, 'presses pass through it');
-  assert.deepEqual(await shownUses(), [overlay]);
+  await usesAre([overlay]);
 
   const heardBefore = heardCloses().length;
   await close(overlay);
@@ -398,7 +427,7 @@ test('an app shows at most eight views at once, and one more once one closes', a
     overlays.push(await show({ at: 'rect', ...rect }, { size: { width: 48, height: 48 } }));
     await shown(overlays.at(-1)!, true);
   }
-  assert.deepEqual((await shownUses()).sort(), [...overlays].sort());
+  await usesAre(overlays);
 
   assert.deepEqual(
     await call('view', {
@@ -533,6 +562,77 @@ test('a view that reports no size never shows and closes after ten seconds, and 
   assert.deepEqual(closed, { overlay, reason: 'the view reported no size within 10 seconds' });
   assert.equal(await windowOf(overlay), null, 'the window is gone');
   assert.deepEqual(await shownUses(), []);
+});
+
+test(
+  'a view that reports an empty size waits past ten seconds, and shows at the pointer of the moment it reports a size',
+  { skip: process.platform !== 'win32' && 'the test moves the pointer through user32' },
+  async () => {
+    const koffi = requireFrom('apps/desktop')('koffi') as {
+      load(library: string): { func(signature: string): (...args: unknown[]) => unknown };
+    };
+    const setPointer = koffi.load('user32.dll').func('bool __stdcall SetCursorPos(int x, int y)');
+    setPointer(area.x + 40, area.y + 40);
+
+    const overlay = await show({ at: 'pointer' }, { size: { width: 0, height: 0 } });
+    await until(desktop.page, 'the window of the view', () => windowOf(overlay));
+    await new Promise((r) => setTimeout(r, 11_000));
+    const waiting = await windowOf(overlay);
+    assert.ok(waiting, 'an empty size clears the wait for a size');
+    assert.equal(waiting.visible, false, 'an empty view does not show');
+    assert.equal(
+      heardCloses().find((c) => c.overlay === overlay),
+      undefined,
+    );
+
+    setPointer(area.x + area.width - 320, area.y + area.height - 240);
+    const moved = await desktop.app.evaluate(({ screen }) => screen.getCursorScreenPoint());
+    await report(overlay, { width: 160, height: 80 });
+    const { bounds } = await shown(overlay, true);
+    for (const side of ['x', 'y'] as const) {
+      assert.ok(
+        bounds[side] >= moved[side] && bounds[side] <= moved[side] + 64,
+        `the window lies beside the pointer at ${JSON.stringify(moved)}: ${JSON.stringify(bounds)}`,
+      );
+    }
+    await close(overlay);
+  },
+);
+
+test('a view is a use only while it shows: from its first size to an empty one, and again from its next', async () => {
+  const size = { width: 120, height: 60 };
+  const empty = { width: 0, height: 0 };
+  const overlay = await show(
+    { at: 'rect', x: area.x + 64, y: area.y + 64, ...size },
+    { size: empty },
+  );
+  await until(desktop.page, 'the window of the view', () => windowOf(overlay));
+  await new Promise((r) => setTimeout(r, 1_000));
+  assert.deepEqual(await shownUses(), [], 'a view that shows nothing is no use');
+
+  await report(overlay, size);
+  await shown(overlay, true);
+  await usesAre([overlay]);
+
+  await report(overlay, empty);
+  await shown(overlay, false);
+  await usesAre([]);
+  assert.ok(
+    (await daemon.client.sensors.log()).some(
+      (entry) =>
+        entry.app === 'lantern' &&
+        entry.sensor === 'desktop.overlay' &&
+        entry.act === 'stopped' &&
+        entry.detail === 'its view has nothing to show',
+    ),
+    'the log tells where the use ended',
+  );
+
+  await report(overlay, size);
+  await shown(overlay, true);
+  await usesAre([overlay]);
+  await close(overlay);
+  await usesAre([]);
 });
 
 test('a view that asks to close is closed, and its backend hears it', async () => {

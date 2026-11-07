@@ -103,6 +103,10 @@ pub fn routes(apps: Arc<Apps>) -> Router {
         .route("/apps/{id}/revoke", post(revoke))
         .route("/apps/{id}/settings", get(settings).patch(set_settings))
         .route("/apps/{id}/settings/tools/{tool}", post(settings_tool))
+        .route(
+            "/apps/{id}/settings/options/{setting}",
+            get(setting_options),
+        )
         .route("/apps/{id}/quick-actions/{index}", post(quick_action))
         .route("/apps/{id}/devices/pick", post(pick_device))
         .route("/apps/{id}/models/install", post(install_model))
@@ -600,6 +604,13 @@ async fn settings_tool(
     Path((id, tool)): Path<(String, String)>,
 ) -> Response {
     answer(apps.calls.settings_tool(&id, &tool).await)
+}
+
+async fn setting_options(
+    State(apps): State<Shared>,
+    Path((id, setting)): Path<(String, String)>,
+) -> Response {
+    answer(apps.calls.setting_options(&id, &setting).await)
 }
 
 async fn quick_action(

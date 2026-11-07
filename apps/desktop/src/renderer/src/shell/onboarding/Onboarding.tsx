@@ -11,11 +11,11 @@
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppsPicture, HeatmapPicture, ServerPicture } from '@hearthscale/ui/shaders';
 import {
+  discoverTask,
   manifestKind,
   type AccountState,
   type AppRecord,
   type CatalogModel,
-  type DiscoverTask,
   type HubFile,
   type ModelKind,
   type HubListing,
@@ -221,13 +221,11 @@ async function readHub(file: HubFile): Promise<HubRead> {
 /** The file the data of Hugging Face recommends for the person's first
  *  language, or else for the first model that hears it. */
 async function bestFile(kind: ModelKind): Promise<HubFile | null> {
+  const task = discoverTask(kind);
+  if (!task) return null;
   const language = navigator.language.split('-')[0]!.toLowerCase();
   const server = await localServer();
-  const rows = await client.models.discover(server, {
-    task: kind as DiscoverTask,
-    sort: 'downloads',
-    language,
-  });
+  const rows = await client.models.discover(server, { task, sort: 'downloads', language });
   const picks = speechPicks(
     rows.map((row) => ({ key: row.repo, facts: row.speech })),
     [language],

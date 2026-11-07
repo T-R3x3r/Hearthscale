@@ -86,6 +86,7 @@ import type {
   NewProvider,
   OpenedFile,
   OverlayClosed,
+  OverlayShown,
   PairedInstall,
   AppLanguages,
   PermissionLevel,
@@ -371,6 +372,9 @@ export interface Client {
     chunk(capture: string, chunk: CaptureChunk): Promise<void>;
     /** A view over other programs this window showed closed, and why. */
     overlayClosed(overlay: string, closed: OverlayClosed): Promise<void>;
+    /** A view over other programs this window holds came to show or went
+     *  empty. */
+    overlayShown(overlay: string, shown: OverlayShown): Promise<void>;
     context(context: DesktopContext): Promise<void>;
     controllers(change: ControllerChange): Promise<void>;
     system(state: SystemState): Promise<void>;
@@ -594,6 +598,9 @@ export interface Client {
     setSettings(id: string, set: SettingValues): Promise<SettingValues>;
     /** Runs the tool a button of the app's settings names. */
     settingsTool(id: string, tool: string): Promise<AppCallResult>;
+    /** Asks the app's tool for the values a setting's picker offers, with no
+     *  press. */
+    settingOptions(id: string, setting: string): Promise<AppCallResult>;
     /** Runs the quick action at this place on the app's rail surface. */
     quickAction(id: string, index: number): Promise<AppCallResult>;
     /** The person's pick of a device for a request of the app's view, on
@@ -935,6 +942,7 @@ export function connect(
       chunk: (capture, chunk) => act('POST', `/sensors/captures/${capture}`, chunk),
       overlayClosed: (overlay, closed) =>
         act('POST', `/sensors/overlays/${overlay}/closed`, closed),
+      overlayShown: (overlay, shown) => act('POST', `/sensors/overlays/${overlay}/shown`, shown),
       context: (context) => act('POST', '/sensors/context', context),
       controllers: (change) => act('POST', '/sensors/controllers', change),
       system: (state) => act('POST', '/sensors/system', state),
@@ -1124,6 +1132,8 @@ export function connect(
         call('PATCH', `/apps/${id}/settings`, { set } satisfies SettingsPatch),
       settingsTool: (id, tool) =>
         call('POST', `/apps/${id}/settings/tools/${encodeURIComponent(tool)}`),
+      settingOptions: (id, setting) =>
+        call('GET', `/apps/${id}/settings/options/${encodeURIComponent(setting)}`),
       quickAction: (id, index) => call('POST', `/apps/${id}/quick-actions/${index}`),
       pickDevice: (id, pick) => call('POST', `/apps/${id}/devices/pick`, pick),
       installModel: (id, target) => call('POST', `/apps/${id}/models/install`, { target }),

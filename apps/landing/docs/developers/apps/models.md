@@ -549,10 +549,13 @@ a term, what the model may write for it:
 [names and terms to expect](/docs/server/api/media#transcription-words).
 
 `translate: true` writes English from another language on a model that
-translates. Any other model writes what it hears, so read `speech.translates` on
-its card to tell the user. `filterSilence: true` leaves out the sound that holds
+translates, and `false` writes what it hears. With neither, the setting the user
+saved on the model holds. Any other model writes what it hears, so read
+`speech.translates` on its card to tell the user. `filterSilence: true` leaves out the sound that holds
 no voice, on any model. The times of a segment then count only the sound that
-was kept.
+was kept. The voice detector needs a transcribe.cpp build on the Server and
+starts in the background, so a stream that opens before it runs keeps all its
+sound.
 
 ## List the models for a conversation {#models-for-a-conversation}
 

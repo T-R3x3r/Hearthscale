@@ -167,9 +167,10 @@ the difference.
   `PATCH /apps/:id/settings`, event `settings.changed`) and gives them to
   views as the host context key `hearthscale/settings` and to the backend
   as `ctx.settings` (`settings.get` and the `settings.changed` event on the
-  channel). A settings button is `POST /apps/:id/settings/tools/:tool`, a
-  quick action `POST /apps/:id/quick-actions/:index`; both answer
-  `AppCallResult`.
+  channel). A settings button is `POST /apps/:id/settings/tools/:tool`, the
+  list of a setting's picker `GET /apps/:id/settings/options/:setting`, which
+  carries no press, and a quick action
+  `POST /apps/:id/quick-actions/:index`; each answers `AppCallResult`.
 - `mentions.tool` answers the composer's `@` list (`MentionSearch` in,
   `MentionResult` out, `GET /mentions?q=`); a picked item rides the
   message as a `mention` part, which the model reads fenced with its app

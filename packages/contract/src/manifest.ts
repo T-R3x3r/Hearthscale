@@ -26,6 +26,7 @@ import type {
 } from './platform.ts';
 import { PLATFORM_NAMES } from './names.ts';
 import { schemaError, schemaProblem } from './schemas.ts';
+import { discoverTask } from './session.ts';
 
 /** Whether two types are the same type. */
 type Same<A, B> =
@@ -188,6 +189,7 @@ const USES = [
   'capture.window',
   'capture.camera',
   'desktop.context',
+  'desktop.around',
   'desktop.actions',
   'desktop.overlay',
   'input.controller',
@@ -1125,7 +1127,21 @@ function crossChecks(m: Manifest): string[] {
   problems.push(...networkChecks(m), ...mcpChecks(m), ...permissionChecks(m));
   problems.push(...accountChecks(m));
   problems.push(...triggerChecks(m));
+  problems.push(...onboardingChecks(m));
   return problems;
+}
+
+/** A problem for each introduction card that asks for the best model of a
+ *  kind no Discover search lists. */
+function onboardingChecks(m: Manifest): string[] {
+  return (m.onboarding?.cards ?? []).flatMap((card) => {
+    const wanted = card.download;
+    return typeof wanted === 'object' && 'best' in wanted && discoverTask(wanted.best) === null
+      ? [
+          `the onboarding card "${card.title}" asks for the best ${wanted.best} model, which no search lists`,
+        ]
+      : [];
+  });
 }
 
 /** The problems of the permissions: one named twice, a filter that names
@@ -1278,6 +1294,21 @@ function toolNamed(m: Manifest, own: Set<string>, where: string, name: string): 
   return [`${where} names "${name}", which is not declared`];
 }
 
+/** A problem when `name` is not a tool a setting's picker may list its values
+ *  from: it runs with no press, so it is one the app declares, its screens may
+ *  call, and that neither changes anything nor reaches out. */
+function listToolProblem(m: Manifest, setting: string, name: string): string | null {
+  const place = `setting "${setting}" names "${name}"`;
+  const tool = m.tools?.find((t) => t.name === name);
+  if (!tool) return `${place}, which is not declared`;
+  if (tool.mutating || tool.outbound) {
+    return `${place}, which changes something or reaches out: a list runs with no press`;
+  }
+  return tool.visibility && !tool.visibility.includes('app')
+    ? `${place}, which the app's screens may not call`
+    : null;
+}
+
 /** A problem for each value a list holds more than once. */
 function twice(list: readonly string[] | undefined, where: string): string[] {
   const seen = new Set<string>();
@@ -1400,7 +1431,8 @@ function settingsChecks(m: Manifest, own: Set<string>): string[] {
   for (const [name, setting] of Object.entries(schema.properties)) {
     if (setting.type !== 'string' || setting.optionsFrom === undefined) continue;
     if (setting.enum) problems.push(`setting "${name}" names both "enum" and "optionsFrom"`);
-    problems.push(...toolNamed(m, own, `setting "${name}"`, setting.optionsFrom));
+    const wrong = listToolProblem(m, name, setting.optionsFrom);
+    if (wrong) problems.push(wrong);
   }
   if (!layout) return problems;
   const placed = new Map<string, number>();
@@ -1408,11 +1440,21 @@ function settingsChecks(m: Manifest, own: Set<string>): string[] {
     for (const item of group.items) {
       if (item.kind === 'tool') {
         problems.push(...toolNamed(m, own, `settings group "${group.title}"`, item.tool));
-      } else if (item.when && !names.includes(item.when.property)) {
+        continue;
+      }
+      if (item.action) {
+        problems.push(...toolNamed(m, own, `settings group "${group.title}"`, item.action.tool));
+        const setting = schema.properties[item.property];
+        if (setting?.type === 'array' || (setting?.type === 'string' && setting.multiline)) {
+          problems.push(`the setting "${item.property}" fills its row and takes no "action"`);
+        }
+      }
+      if (item.when && !names.includes(item.when.property)) {
         problems.push(
           `settings group "${group.title}" shows "${item.property}" by "${item.when.property}", which is not a setting`,
         );
-      } else if (!names.includes(item.property)) {
+      }
+      if (!names.includes(item.property)) {
         problems.push(
           `settings group "${group.title}" names "${item.property}", which is not a setting`,
         );

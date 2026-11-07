@@ -4,17 +4,22 @@
  * again when the pointer reaches the picker, so a value that arrived a moment ago
  * is there, and a saved value the list no longer holds stays in view. A picked
  * value reaches the backend. The list here is the backend's own, which a test
- * changes, so no device is needed. A manifest that names no such tool, or both
- * ways of listing values, is refused. A setting's layout may name a button, which
- * sits beside its control in its row and runs a tool; a list or a field of several
- * lines fills its row and is refused one. A button that states a question asks it
- * first, and runs its tool only on a yes.
+ * changes, so no device is needed. The list carries no press: the page asks with
+ * none, so what needs a press is refused inside its tool, and a button's route
+ * does not reach it. An older answer does not replace a newer one. A manifest that
+ * names no such tool, one that changes something or reaches out, one its screens
+ * may not call, or both ways of listing values, is refused. A setting's layout may
+ * name a button, which sits beside its control in its row and runs a tool; a list
+ * or a field of several lines fills its row and is refused one. The platform and
+ * the Marketplace's parser refuse each of these in the same words. A button that
+ * states a question asks it first, and runs its tool only on a yes.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startDaemon, type Daemon } from '../../lib/daemon.ts';
-import { linkApp, writeApp } from '../../lib/fixtures.ts';
+import { MANIFEST_API, linkApp, writeApp } from '../../lib/fixtures.ts';
 import { launchDesktop, openSettings, until, visible, type Desktop } from '../../lib/desktop.ts';
+import { parseManifest } from '../../../packages/contract/src/index.ts';
 
 const BACKEND = `'use strict';
 let ctx;
@@ -23,17 +28,30 @@ let options = [
   { value: 'one', label: 'First device' },
 ];
 let failing = null;
+let slowNext = 0;
 let wiped = 0;
 module.exports = {
   activate(context) { ctx = context; },
   tools: {
-    devices() {
+    async devices() {
       if (failing) throw new Error(failing);
-      return { options };
+      const answer = options;
+      const wait = slowNext;
+      slowNext = 0;
+      if (wait) await new Promise((done) => setTimeout(done, wait));
+      return { options: answer };
+    },
+    async probe() {
+      const label = await ctx.models.discover('hearthd', { task: 'text' }).then(
+        () => 'it ran',
+        (e) => e.message,
+      );
+      return { options: [{ value: '', label }] };
     },
     change(input) {
       options = input.options ?? options;
       failing = input.failing ?? null;
+      slowNext = input.slowNext ?? 0;
       return { changed: true };
     },
     picked: async () => ({ device: (await ctx.settings.get()).device }),
@@ -64,11 +82,13 @@ const manifest = {
   version: '1.0.0',
   description: 'Lists what only the computer knows.',
   environment: { kind: 'process' },
+  uses: ['models'],
   settings: {
     schema: {
       type: 'object',
       properties: {
         device: { type: 'string', title: 'Device', optionsFrom: 'devices', default: '' },
+        reach: { type: 'string', title: 'Reach', optionsFrom: 'probe', default: '' },
         names: {
           type: 'array',
           title: 'Names',
@@ -98,6 +118,7 @@ const manifest = {
             property: 'device',
             action: { tool: 'try_device', title: 'Try it' },
           },
+          { kind: 'property', property: 'reach' },
           { kind: 'property', property: 'loud', action: { tool: 'try_loud', title: 'Try this' } },
           {
             kind: 'property',
@@ -117,6 +138,7 @@ const manifest = {
   },
   tools: [
     { ...tool('devices'), visibility: ['app'] },
+    { ...tool('probe'), visibility: ['app'] },
     { ...tool('try_device'), visibility: ['app'] },
     { ...tool('try_loud'), visibility: ['app'] },
     { ...tool('wipe'), visibility: ['app'], mutating: true },
@@ -162,6 +184,32 @@ async function shows(words: string): Promise<void> {
   );
 }
 
+/** What the platform and the Marketplace's parser each answer of a manifest. */
+async function refusals(
+  id: string,
+  fields: Record<string, unknown>,
+): Promise<{ platform: string; parser: string }> {
+  const changed = { ...manifest, id, ...fields };
+  const dir = await writeApp(daemon, changed, { 'backend.js': BACKEND });
+  const platform = await daemon.client.apps.dev(dir).then(
+    () => 'linked',
+    (e: Error) => e.message,
+  );
+  try {
+    parseManifest({ api: MANIFEST_API, ...changed });
+    return { platform, parser: 'parsed' };
+  } catch (e) {
+    return { platform, parser: (e as Error).message };
+  }
+}
+
+/** Asserts that both refuse a manifest in these words. */
+async function refused(id: string, fields: Record<string, unknown>, words: RegExp): Promise<void> {
+  const { platform, parser } = await refusals(id, fields);
+  assert.match(platform, words, 'the platform');
+  assert.match(parser, words, 'the parser');
+}
+
 test('the page lists what the tool answers, and a pick reaches the backend', async () => {
   const page = desktop.page;
   await visible(page, picker(), 'the picker');
@@ -204,10 +252,38 @@ test('a list the tool cannot give leaves the value, and says why', async () => {
   await reach();
   const tip = page.locator('.hs-floating-tip');
   await until(page, 'the reason in a tip', async () =>
-    (await tip.count()) > 0 && (await tip.innerText()).includes('The window that lists them closed.')
+    (await tip.count()) > 0 &&
+    (await tip.innerText()).includes('The window that lists them closed.')
       ? true
       : null,
   );
+  await call('change', { options: [{ value: '', label: 'System default' }] });
+});
+
+test('the list carries no press, and the route of a button does not reach its tool', async () => {
+  const answer = await daemon.client.apps.settingOptions('lister', 'reach');
+  const { options } = answer.structured as unknown as { options: { label: string }[] };
+  assert.match(options[0]!.label, /only inside a call a person's press started/);
+  await assert.rejects(
+    daemon.client.apps.settingsTool('lister', 'devices'),
+    /has no settings button for devices/,
+  );
+  await assert.rejects(
+    daemon.client.apps.settingOptions('lister', 'names'),
+    /has no list for the setting names/,
+  );
+});
+
+test('an older answer of the list does not replace a newer one', async () => {
+  await daemon.client.apps.setSettings('lister', { device: '' });
+  await call('change', { options: [{ value: '', label: 'Older' }], slowNext: 2_000 });
+  await reach();
+  await new Promise((done) => setTimeout(done, 200));
+  await call('change', { options: [{ value: '', label: 'Newer' }] });
+  await reach();
+  await shows('Newer');
+  await new Promise((done) => setTimeout(done, 2_500));
+  assert.equal((await picker().innerText()).trim(), 'Newer');
   await call('change', { options: [{ value: '', label: 'System default' }] });
 });
 
@@ -220,8 +296,7 @@ test('a list setting adds an entry as a chip, and a press takes it away', async 
   await field.fill('Sarah');
   await field.press('Enter');
   await until(page, 'the backend to hold both', async () =>
-    JSON.stringify((await call('held')).names) ===
-    JSON.stringify(['Parakeet = para keet', 'Sarah'])
+    JSON.stringify((await call('held')).names) === JSON.stringify(['Parakeet = para keet', 'Sarah'])
       ? true
       : null,
   );
@@ -297,76 +372,72 @@ test('a button that states a question asks it first, and runs its tool only on a
 });
 
 test('a button on a setting that fills its row, or that names no tool, is refused', async () => {
-  const refusal = async (id: string, property: string, tool: string) => {
+  const withAction = (property: string, tool: string) => {
     const { settings } = manifest;
-    const dir = await writeApp(
-      daemon,
-      {
-        ...manifest,
-        id,
-        settings: {
-          ...settings,
-          layout: [
-            {
-              title: 'Choices',
-              items: Object.keys(settings.schema.properties).map((name) => ({
-                kind: 'property',
-                property: name,
-                ...(name === property && { action: { tool, title: 'Try' } }),
-              })),
-            },
-          ],
-        },
+    return {
+      settings: {
+        ...settings,
+        layout: [
+          {
+            title: 'Choices',
+            items: Object.keys(settings.schema.properties).map((name) => ({
+              kind: 'property',
+              property: name,
+              ...(name === property && { action: { tool, title: 'Try' } }),
+            })),
+          },
+        ],
       },
-      { 'backend.js': BACKEND },
-    );
-    return daemon.client.apps.dev(dir).then(
-      () => 'linked',
-      (e: Error) => e.message,
-    );
+    };
   };
-  assert.match(
-    await refusal('lister-list', 'names', 'try_device'),
+  await refused(
+    'lister-list',
+    withAction('names', 'try_device'),
     /the setting "names" fills its row and takes no "action"/,
   );
-  assert.match(
-    await refusal('lister-lines', 'own', 'try_device'),
+  await refused(
+    'lister-lines',
+    withAction('own', 'try_device'),
     /the setting "own" fills its row and takes no "action"/,
   );
-  assert.match(
-    await refusal('lister-none', 'tone', 'nope'),
+  await refused(
+    'lister-none',
+    withAction('tone', 'nope'),
     /settings group "Choices" names "nope", which is not declared/,
   );
 });
 
-test('a manifest that names no such tool, or both ways of listing values, is refused', async () => {
-  const refusal = async (id: string, device: Record<string, unknown>) => {
-    const dir = await writeApp(
-      daemon,
-      {
-        ...manifest,
-        id,
-        settings: { schema: { type: 'object', properties: { device } } },
-      },
-      { 'backend.js': BACKEND },
-    );
-    return daemon.client.apps.dev(dir).then(
-      () => 'linked',
-      (e: Error) => e.message,
-    );
-  };
-  assert.match(
-    await refusal('absent', { type: 'string', title: 'Device', optionsFrom: 'nope', default: '' }),
-    /setting "device" names "nope", which is not declared/,
-  );
-  assert.match(
-    await refusal('both', {
-      type: 'string',
-      title: 'Device',
-      enum: ['a'],
-      optionsFrom: 'devices',
-      default: 'a',
-    }),
+test('a manifest that names no such tool, one that acts, one its screens may not call, or both ways of listing values, is refused', async () => {
+  const listing = (device: Record<string, unknown>) => ({
+    settings: { schema: { type: 'object', properties: { device } } },
+  });
+  const from = (optionsFrom: string) =>
+    listing({ type: 'string', title: 'Device', optionsFrom, default: '' });
+  await refused('absent', from('nope'), /setting "device" names "nope", which is not declared/);
+  await refused(
+    'both',
+    listing({ type: 'string', title: 'Device', enum: ['a'], optionsFrom: 'devices', default: 'a' }),
     /setting "device" names both "enum" and "optionsFrom"/,
+  );
+  await refused(
+    'acts',
+    from('wipe'),
+    /setting "device" names "wipe", which changes something or reaches out: a list runs with no press/,
+  );
+  await refused(
+    'reaches',
+    {
+      ...from('fetches'),
+      tools: [...manifest.tools, { ...tool('fetches'), outbound: true, visibility: ['app'] }],
+    },
+    /setting "device" names "fetches", which changes something or reaches out/,
+  );
+  await refused(
+    'pressed',
+    {
+      ...from('person_only'),
+      tools: [...manifest.tools, { ...tool('person_only'), visibility: ['person'] }],
+    },
+    /setting "device" names "person_only", which the app's screens may not call/,
   );
 });

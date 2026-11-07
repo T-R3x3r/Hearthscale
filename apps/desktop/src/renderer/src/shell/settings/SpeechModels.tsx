@@ -3,8 +3,9 @@
  * model in a picker that shows what the data of Hugging Face states of each for
  * those languages and suggests others from a Server's search, a test of the model
  * in use, and on this computer its hardware and its unload time. Nothing here names
- * a model. The search runs when a menu opens, and only the suggested repositories
- * are read, for Hugging Face limits how often a computer may ask.
+ * a model. The search runs when a menu first opens, waits a moment after a change of
+ * language, and runs again when a menu opens after it failed; only the suggested
+ * repositories are read, for Hugging Face limits how often a computer may ask.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
@@ -59,6 +60,11 @@ const NEVER_SECONDS = 10 * 365 * 24 * 3600;
 /** The most models the menu suggests. */
 const MOST_SUGGESTED = 3;
 const MENU_WIDTH = 440;
+/** How long the search waits after a change of language, for the next pick. */
+const LANGUAGE_WAIT_MS = 500;
+/** What follows a repository's name in the id of a model its Server made of one
+ *  file: a dash and the start of the file's digest. */
+const FILE_MARK = /^-[0-9a-f]{12}$/;
 
 /** The languages of this computer, as short codes. */
 const ownLanguages = () => [
@@ -74,7 +80,9 @@ function holds(card: ModelCard, repo: string): boolean {
   const id = modelOf(card).toLowerCase();
   const name = repo.toLowerCase();
   return (
-    id === name || id.startsWith(`${name}-`) || card.identity?.repository?.toLowerCase() === name
+    id === name ||
+    (id.startsWith(name) && FILE_MARK.test(id.slice(name.length))) ||
+    card.identity?.repository?.toLowerCase() === name
   );
 }
 
@@ -285,7 +293,13 @@ export function SpeechRows({
 }) {
   const own = useMemo(ownLanguages, []);
   const [stored, setStored] = useState<string[]>([]);
-  const [wanted, setWanted] = useState(false);
+  /** Each press that opened a menu: the first starts the search, and a later one
+   *  runs again what failed. */
+  const [opens, setOpens] = useState(0);
+  const wanted = opens > 0;
+  /** The Server and the languages of the search that runs or answered; null
+   *  before the first and after one that failed. */
+  const searched = useRef<string | null>(null);
   const [known, setKnown] = useState<ModelServer[]>([]);
   const [found, setFound] = useState<HubRepository[] | null>(null);
   const [spoken, setSpoken] = useState<string[]>([]);
@@ -315,25 +329,31 @@ export function SpeechRows({
 
   useEffect(() => {
     if (!wanted || !serverId) return;
-    let gone = false;
-    void client.models
-      .discover(serverId, { task: KIND, sort: 'downloads', language: languageKey })
-      .then(
-        (rows) => {
-          if (gone) return;
-          setFound(rows);
-          setSpoken((known) => [
-            ...new Set([...known, ...rows.flatMap((row) => row.speech?.languages ?? [])]),
-          ]);
-        },
-        (e: unknown) => {
-          if (!gone) setNotice(problemWords(e));
-        },
-      );
-    return () => {
-      gone = true;
-    };
-  }, [wanted, serverId, languageKey]);
+    const search = `${serverId}\n${languageKey}`;
+    if (searched.current === search) return;
+    const wait = searched.current === null ? 0 : LANGUAGE_WAIT_MS;
+    const timer = setTimeout(() => {
+      searched.current = search;
+      setNotice(null);
+      void client.models
+        .discover(serverId, { task: KIND, sort: 'downloads', language: languageKey })
+        .then(
+          (rows) => {
+            if (searched.current !== search) return;
+            setFound(rows);
+            setSpoken((known) => [
+              ...new Set([...known, ...rows.flatMap((row) => row.speech?.languages ?? [])]),
+            ]);
+          },
+          (e: unknown) => {
+            if (searched.current !== search) return;
+            searched.current = null;
+            setNotice(problemWords(e));
+          },
+        );
+    }, wait);
+    return () => clearTimeout(timer);
+  }, [opens, serverId, languageKey, wanted]);
 
   const cards = entry.cards;
   /** Another repository's file of the same weights holds the scores a model's own
@@ -383,10 +403,10 @@ export function SpeechRows({
       read.current.add(repo);
       void client.models.repository(serverId, repo).then(
         (listing) => setListings((held) => ({ ...held, [repo]: listing })),
-        () => {},
+        () => read.current.delete(repo),
       );
     }
-  }, [serverId, suggestedKey]);
+  }, [serverId, suggestedKey, opens]);
 
   const take = (row: HubRepository, file: string, place: string) => {
     setNotice(null);
@@ -420,7 +440,7 @@ export function SpeechRows({
       .setAppLanguages(app.id, picked)
       .catch((e: unknown) => setNotice(problemWords(e)));
   };
-  const load = useCallback(() => setWanted(true), []);
+  const load = useCallback(() => setOpens((count) => count + 1), []);
   const current = entry.current.card;
   const paired = pairedServers(models.providers);
   const shown: ModelPickerKind = {
@@ -491,5 +511,7 @@ export function SpeechRows({
 
 /** The hardware rows of the app's speech model, where it runs on this computer. */
 export function SpeechHardware({ card }: { card: ModelCard | null }) {
-  return card?.location === 'local' ? <ModelHardware model={modelOf(card)} /> : null;
+  if (card?.location !== 'local') return null;
+  const model = modelOf(card);
+  return <ModelHardware key={model} model={model} />;
 }

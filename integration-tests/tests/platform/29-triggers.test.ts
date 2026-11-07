@@ -572,6 +572,28 @@ test('a hotkey declared unarmed holds its keys only while the backend arms it, a
   );
 });
 
+test('a hotkey that is not armed holds no keys, so two apps may name the same ones', async () => {
+  const cancel = { name: 'cancel', kind: 'hotkey', keys: 'Escape', armed: false };
+  await triggerApp('armone', 'Arm one', [cancel]);
+  await triggerApp('armtwo', 'Arm two', [cancel]);
+  const taken = async () => [
+    (await stateOf('armone', 'cancel'))?.takenBy,
+    (await stateOf('armtwo', 'cancel'))?.takenBy,
+  ];
+  assert.deepEqual(await taken(), [undefined, undefined], 'neither holds them unarmed');
+  assert.equal((await stateOf('armtwo', 'cancel'))?.keys, 'Escape', 'each still names its keys');
+
+  await steps('armtwo', [{ op: 'arm', name: 'cancel', on: true }]);
+  assert.deepEqual(await taken(), [undefined, undefined], 'the second holds them once armed');
+  await steps('armone', [{ op: 'arm', name: 'cancel', on: true }]);
+  assert.deepEqual(await taken(), ['armtwo', undefined], 'a holder keeps them from the other');
+  await steps('armtwo', [{ op: 'arm', name: 'cancel', on: false }]);
+  assert.deepEqual(await taken(), [undefined, undefined], 'they pass on when the holder lets go');
+
+  await daemon.client.apps.disable('armone');
+  await daemon.client.apps.disable('armtwo');
+});
+
 // ---- Programs ------------------------------------------------------------------
 
 /** Runs a copy of Node for about two and a half seconds, with no window. */

@@ -38,7 +38,8 @@ pub struct ListenOptions {
     pub aliases: Option<BTreeMap<String, Vec<String>>>,
     /// With `false`, one segment runs until the stream ends.
     pub pauses: Option<bool>,
-    /// English from another language, on a model that translates.
+    /// English from another language, on a model that translates, or not,
+    /// over the setting the person saved on the model; absent, that setting.
     pub translate: Option<bool>,
     /// Leaves out the sound that holds no voice.
     pub filter_silence: Option<bool>,
@@ -229,9 +230,11 @@ impl Models {
             "model": model,
             "language": options.language,
             "pauses": options.pauses.unwrap_or(true),
-            "translate": options.translate.unwrap_or(false),
             "filterSilence": options.filter_silence.unwrap_or(false),
         });
+        if let Some(translate) = options.translate {
+            body["translate"] = json!(translate);
+        }
         if let Some(words) = options.words {
             body["words"] = json!(words);
         }

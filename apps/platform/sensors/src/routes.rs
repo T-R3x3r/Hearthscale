@@ -16,7 +16,7 @@ use axum::routing::{get, post, put};
 use axum::{Extension, Json, Router};
 use contract::sensors::{
     CaptureChunk, ComputerReport, ControllerChange, DesktopContext, MediaKeyPress, OverlayClosed,
-    Sensor, SensorAnswer, SystemState,
+    OverlayShown, Sensor, SensorAnswer, SystemState,
 };
 use contract::surface::ErrorCode;
 use serde::de::DeserializeOwned;
@@ -163,6 +163,24 @@ async fn overlay_closed(
     }
 }
 
+async fn overlay_shown(
+    State(sensors): State<Arc<Sensors>>,
+    Extension(caller): Extension<Caller>,
+    Path(id): Path<String>,
+    body: Bytes,
+) -> Response {
+    if let Some(refusal) = view_refusal(&caller) {
+        return refusal;
+    }
+    match parsed::<OverlayShown>(&body) {
+        Ok(told) => Json(json!({
+            "taken": sensors.overlay_shown(&caller.attachment.id, &id, told.shown)
+        }))
+        .into_response(),
+        Err(words) => refused(ErrorCode::Invalid, words),
+    }
+}
+
 /// A change of a watched sensor, or another of its events, from the
 /// window that serves it.
 fn change<T: DeserializeOwned + serde::Serialize>(
@@ -231,6 +249,7 @@ pub fn routes(sensors: Arc<Sensors>) -> Router {
             post(chunk).layer(DefaultBodyLimit::max(CHUNK_BYTES)),
         )
         .route("/sensors/overlays/{id}/closed", post(overlay_closed))
+        .route("/sensors/overlays/{id}/shown", post(overlay_shown))
         .route("/sensors/context", post(context))
         .route("/sensors/controllers", post(controllers))
         .route("/sensors/system", post(system))

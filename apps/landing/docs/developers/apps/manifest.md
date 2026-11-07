@@ -184,6 +184,7 @@ Undeclared namespaces are unavailable to backends and views.
 | `capture.window`        | `ctx.capture`: pictures of one window of another program, and the list of windows.                                                                                     |                                                       |
 | `capture.camera`        | `ctx.capture`: pictures of the camera.                                                                                                                                 |                                                       |
 | `desktop.context`       | `ctx.desktop`: what other programs show.                                                                                                                               |                                                       |
+| `desktop.around`        | `ctx.desktop.around`: the text around the cursor in the program in front.                                                                                              |                                                       |
 | `desktop.actions`       | `ctx.desktop`: typing into other programs.                                                                                                                             |                                                       |
 | `desktop.overlay`       | `ctx.overlay`: notes, and views placed in `overlay`, over other programs.                                                                                              |                                                       |
 | `input.controller`      | `ctx.controllers`: the user's game controllers, also while other programs have the focus, and their rumble.                                                            |                                                       |
@@ -270,7 +271,8 @@ Server's reason.
 ```
 
 To offer the speech model that the data of Hugging Face recommends for the user's
-language, name the kind alone. The card finds the model when it opens.
+language, name the kind alone. The card finds the model when it opens. A manifest
+that names a kind no search lists, such as `upscale`, is refused.
 
 ```json title="app.json"
 "download": { "best": "transcription" }

@@ -268,11 +268,20 @@ impl Triggers {
                 })
             })
         });
-        let in_force: BTreeMap<String, String> = declared
+        let armed = self.armed.lock().unwrap_or_else(|e| e.into_inner()).clone();
+        let holding: BTreeMap<String, String> = declared
             .iter()
             .filter_map(|(app, _, t)| match t {
-                TriggerDeclaration::Hotkey { name, keys, .. } => {
+                TriggerDeclaration::Hotkey {
+                    name,
+                    keys,
+                    armed: declared,
+                    ..
+                } => {
                     let key = key_of(app, name);
+                    if *declared == Some(false) && !armed.contains(&key) {
+                        return None;
+                    }
                     let keys = kept.keys.get(&key).or(keys.as_ref())?.clone();
                     Some((key, keys))
                 }
@@ -280,7 +289,7 @@ impl Triggers {
             })
             .collect();
         kept.hotkeys.retain(|keys, holder| {
-            in_force
+            holding
                 .get(holder)
                 .is_some_and(|held| combination(held) == *keys)
         });
@@ -301,16 +310,11 @@ impl Triggers {
                         ..
                     }
                 )
-                .then(|| {
-                    self.armed
-                        .lock()
-                        .unwrap_or_else(|e| e.into_inner())
-                        .contains(&key)
-                }),
+                .then(|| armed.contains(&key)),
             };
             match &trigger {
-                TriggerDeclaration::Hotkey { .. } => {
-                    if let Some(keys) = in_force.get(&key) {
+                TriggerDeclaration::Hotkey { keys, .. } => {
+                    if let Some(keys) = holding.get(&key) {
                         let holder = kept
                             .hotkeys
                             .entry(combination(keys))
@@ -319,8 +323,8 @@ impl Triggers {
                             let (holder_app, _) = holder.split_once('/').unwrap_or((holder, ""));
                             state.taken_by = Some(holder_app.to_string());
                         }
-                        state.keys = Some(keys.clone());
                     }
+                    state.keys = kept.keys.get(&key).or(keys.as_ref()).cloned();
                 }
                 TriggerDeclaration::Inbound { .. } => {
                     let secret = kept.secrets.entry(key).or_insert_with(|| random_hex(24));

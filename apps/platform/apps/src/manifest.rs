@@ -11,10 +11,11 @@ use std::path::Path;
 
 use contract::app::{
     AgentDefinition, BluetoothFilter, DeviceFilter, HidFilter, Lifetime, MANIFEST_API, Manifest,
-    McpServerDeclaration, Placement, SerialFilter, SettingDeclaration, SettingsItem, StringSetting,
-    SurfaceDeclaration, SystemEvent, ToolVisibility, TriggerDeclaration, UsbFilter, Uses,
-    ViewPermission,
+    McpServerDeclaration, OnboardingDownload, Placement, SerialFilter, SettingDeclaration,
+    SettingsItem, StringSetting, SurfaceDeclaration, SystemEvent, ToolVisibility,
+    TriggerDeclaration, UsbFilter, Uses, ViewPermission,
 };
+use contract::models::DiscoverTask;
 use serde_json::{Map, Value};
 use url::Url;
 
@@ -332,7 +333,29 @@ fn cross_checks(m: &Manifest) -> Vec<String> {
     problems.extend(account_checks(m));
     problems.extend(permission_checks(m));
     problems.extend(trigger_checks(m));
+    problems.extend(onboarding_checks(m));
     problems
+}
+
+/// A problem for each introduction card that asks for the best model of a
+/// kind no Discover search lists.
+fn onboarding_checks(m: &Manifest) -> Vec<String> {
+    m.onboarding
+        .iter()
+        .flat_map(|onboarding| &onboarding.cards)
+        .filter_map(|card| match &card.download {
+            Some(OnboardingDownload::Best(wanted))
+                if DiscoverTask::of_kind(wanted.best.as_str()).is_none() =>
+            {
+                Some(format!(
+                    "the onboarding card \"{}\" asks for the best {} model, which no search lists",
+                    card.title,
+                    wanted.best.as_str()
+                ))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
 /// The problems of the permissions: one named twice, a filter that names
@@ -521,6 +544,25 @@ fn tool_named(m: &Manifest, own: &HashSet<&str>, place: &str, name: &str) -> Vec
         return Vec::new();
     }
     vec![format!("{place} names \"{name}\", which is not declared")]
+}
+
+/// A problem when `name` is not a tool a setting's picker may list its values
+/// from: it runs with no press, so it is one the app declares, its screens may
+/// call, and that neither changes anything nor reaches out.
+fn list_tool_problem(m: &Manifest, setting: &str, name: &str) -> Option<String> {
+    let place = format!("setting \"{setting}\" names \"{name}\"");
+    let Some(tool) = m.tools.iter().flatten().find(|t| t.name == name) else {
+        return Some(format!("{place}, which is not declared"));
+    };
+    if tool.mutating || tool.outbound {
+        return Some(format!(
+            "{place}, which changes something or reaches out: a list runs with no press"
+        ));
+    }
+    tool.visibility
+        .as_ref()
+        .is_some_and(|v| !v.contains(&ToolVisibility::App))
+        .then(|| format!("{place}, which the app's screens may not call"))
 }
 
 /// A problem for each value a list holds more than once.
@@ -727,7 +769,7 @@ fn settings_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
                 "setting \"{name}\" names both \"enum\" and \"optionsFrom\""
             ));
         }
-        problems.extend(tool_named(m, own, &format!("setting \"{name}\""), tool));
+        problems.extend(list_tool_problem(m, name, tool));
     }
     let Some(layout) = &settings.layout else {
         return problems;

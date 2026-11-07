@@ -39,11 +39,16 @@ export function useTriggers({ platform }: { platform: PlatformState }): Triggers
   useEffect(() => {
     if (!instance) return;
     let current = true;
+    // Reads overlap and may answer out of order: an older list must not put
+    // back the keys of a hotkey that let them go since.
+    let lastRead = 0;
     const read = async () => {
+      lastRead += 1;
+      const asked = lastRead;
       const states = await client.triggers.list();
-      if (!current) return;
+      if (!current || asked !== lastRead) return;
       const unregistered = await window.hearthscale.triggers.set(states);
-      if (!current) return;
+      if (!current || asked !== lastRead) return;
       setHeld({ states, unregistered: byName(unregistered) });
     };
     const again = () => void read().catch(() => {});

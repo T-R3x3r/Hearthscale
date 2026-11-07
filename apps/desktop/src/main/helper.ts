@@ -38,11 +38,13 @@ import type {
 /** The protocol this client speaks. */
 const PROTOCOL = 7;
 
-/** The text around the cursor of a field. */
+/** The text around the cursor of a field; a password field gives none of it,
+ *  and says so. */
 export interface TextAround {
   before: string;
   selected: string;
   after: string;
+  password?: true;
 }
 
 /** How long a started helper has to name its protocol. */

@@ -16,6 +16,9 @@ export interface Desktop {
   readonly selectionReason: string | null;
   /** Why no other program can be typed into here; null where it can. */
   readonly typingReason: string | null;
+  /** Why the text around the cursor in another program cannot be read here;
+   *  null where it can. */
+  readonly aroundReason: string | null;
   /** The program in front and the title of its window, as far as known. */
   front(): { program?: string; window?: string };
   /** The window in front, by a name no other window has while it lives;
@@ -49,6 +52,11 @@ export function regionTag(locale: string, firstDay?: string, hourCycle?: string)
   return keys.length > 0 ? `${locale}-u-${keys.join('-')}` : locale;
 }
 
+/** Why the text around the cursor in another program is not read on a system
+ *  with no reader of it. */
+export const AROUND_UNBUILT =
+  'Reading the text around the cursor in other programs is not built for this system yet.';
+
 /** A desktop whose other programs cannot be reached, each part refused
  *  with its reason. */
 export function unreachableDesktop(reasons: {
@@ -60,6 +68,7 @@ export function unreachableDesktop(reasons: {
     frontReason: reasons.front,
     selectionReason: reasons.selection,
     typingReason: reasons.typing,
+    aroundReason: AROUND_UNBUILT,
     front: () => ({}),
     frontId: () => null,
     frontProcess: () => null,

@@ -667,7 +667,9 @@ pub struct StringSetting {
     pub pattern: Option<String>,
     /// The tool that lists the values to pick from, for a list only the
     /// computer knows, such as its microphones. It is called with `{}` and
-    /// answers `{ options: [{ value, label }] }`.
+    /// answers `{ options: [{ value, label }] }`. The page calls it with no
+    /// press, so it is one the app declares, its views may call, and that
+    /// neither changes anything nor reaches out.
     #[schemars(regex(pattern = HOST_TOOL))]
     pub options_from: Option<String>,
     /// The field takes several lines.
@@ -1731,6 +1733,10 @@ pub enum Uses {
     CaptureCamera,
     #[serde(rename = "desktop.context")]
     DesktopContext,
+    /// The text around the cursor of the focused field in the program in
+    /// front.
+    #[serde(rename = "desktop.around")]
+    DesktopAround,
     #[serde(rename = "desktop.actions")]
     DesktopActions,
     /// Notes, and the app's views placed in `overlay`, over the person's
@@ -1788,6 +1794,7 @@ impl Uses {
             Uses::CaptureWindow => "capture.window",
             Uses::CaptureCamera => "capture.camera",
             Uses::DesktopContext => "desktop.context",
+            Uses::DesktopAround => "desktop.around",
             Uses::DesktopActions => "desktop.actions",
             Uses::DesktopOverlay => "desktop.overlay",
             Uses::InputController => "input.controller",
@@ -1805,6 +1812,7 @@ impl Uses {
             Sensor::Window => Uses::CaptureWindow,
             Sensor::Camera => Uses::CaptureCamera,
             Sensor::Context => Uses::DesktopContext,
+            Sensor::Around => Uses::DesktopAround,
             Sensor::Actions => Uses::DesktopActions,
             Sensor::Overlay => Uses::DesktopOverlay,
             Sensor::Controller => Uses::InputController,

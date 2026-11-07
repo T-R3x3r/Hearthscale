@@ -105,12 +105,7 @@ export function AppSettings({ app, declared }: { app: AppRecord; declared: Decla
                 )
               ) : (
                 <SettingsActions key={item.tool}>
-                  <ToolButton
-                    app={id}
-                    tool={item.tool}
-                    title={item.title}
-                    confirm={item.confirm}
-                  />
+                  <ToolButton app={id} tool={item.tool} title={item.title} confirm={item.confirm} />
                 </SettingsActions>
               ),
             )}
@@ -123,34 +118,41 @@ export function AppSettings({ app, declared }: { app: AppRecord; declared: Decla
 }
 
 /** The picker of a setting whose values the app's tool lists. A saved value
- *  the list no longer holds, such as a device taken away, stays in view. */
+ *  the list no longer holds, such as a device taken away, stays in view. The
+ *  answer of the last read alone counts, for the reads overlap. */
 function AskedSelect({
   app,
-  tool,
+  setting,
   title,
   value,
   onSet,
 }: {
   app: string;
-  tool: string;
+  setting: string;
   title: string;
   value: string;
   onSet: (value: string) => void;
 }) {
   const [options, setOptions] = useState<{ value: string; label: string }[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const lastRead = useRef(0);
   const read = useCallback(() => {
-    void client.apps.settingsTool(app, tool).then(
+    lastRead.current += 1;
+    const asked = lastRead.current;
+    void client.apps.settingOptions(app, setting).then(
       (answer) => {
+        if (asked !== lastRead.current) return;
         const listed = (
           answer.structured as { options?: { value: string; label: string }[] } | undefined
         )?.options;
         setOptions(listed ?? []);
         setProblem(listed ? null : `${title} lists nothing.`);
       },
-      (e) => setProblem(problemWords(e)),
+      (e) => {
+        if (asked === lastRead.current) setProblem(problemWords(e));
+      },
     );
-  }, [app, tool, title]);
+  }, [app, setting, title]);
   useEffect(read, [read]);
   const tips = useFloatingTips();
   const why = tips('why', problem ?? undefined);
@@ -231,7 +233,7 @@ function Setting({
     schema.type === 'string' && schema.optionsFrom ? (
       <AskedSelect
         app={app}
-        tool={schema.optionsFrom}
+        setting={name}
         title={schema.title}
         value={String(value)}
         onSet={(option) => void onSet(option)}

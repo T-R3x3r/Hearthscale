@@ -17,7 +17,8 @@ line:
 | `capture.window`        | `ctx.capture.start('window', options)`        | Sees the windows of your other programs                                                                        |
 | `capture.camera`        | `ctx.capture.start('camera', options)`        | Uses your camera                                                                                               |
 | `desktop.context`       | `ctx.desktop.context`, `watch`, `unwatch`     | Reads which program you are using, the text you select and your clipboard                                      |
-| `desktop.actions`       | `ctx.desktop.type`, `paste`, `keys`           | Types into your other programs                                                                                 |
+| `desktop.around`        | `ctx.desktop.around`                          | Reads the text around the cursor in your programs                                                              |
+| `desktop.actions`       | `ctx.desktop.type`, `paste`, `keys`           | Types into your programs                                                                                       |
 | `desktop.overlay`       | `ctx.overlay.show`, `hide`, `view`, `close`   | Shows notes and panels over your other programs                                                                |
 | `input.controller`      | `ctx.controllers.list`, `on`, `rumble`        | Reads your game controllers, even while you use other programs, and makes them rumble                          |
 | `system.state`          | `ctx.system.state`, `on`                      | Reads when you are away, and your computer’s lock, power, network, displays, light or dark mode and media keys |
@@ -207,6 +208,23 @@ the backend running until `unwatch`. A watch that ends without `unwatch`, when
 the user stops all sensors or the window closes, sends `ended` with the
 reason.
 
+## Read the text around the cursor {#around}
+
+To know what your words go between, read the focused field of the program in
+front:
+
+```javascript
+const around = await ctx.desktop.around();
+// { before, selected, after }, up to 1024 characters each way, or null
+```
+
+A password field gives no text: `before`, `selected` and `after` are empty, and
+`password` is `true`. Do not keep what the user types there. The answer is `null`
+where the program does not tell the text, and in a Hearthscale window unless the
+focus is in a view of your app. The read waits at most 400 ms. A browser answers
+only a moment after the first request, so ask once when the user starts, and
+again when you need the text. Each read shows in the user's **Settings → Sensors**.
+
 ## Type into other programs {#actions}
 
 ```javascript
@@ -220,13 +238,15 @@ program in front, in any script and on any keyboard layout. A line break
 presses Enter, so in a terminal it runs the line. `paste` puts the text on the
 clipboard, presses the paste keys, and puts back what the clipboard held; on
 Windows, that waits until the program has read the text, and a copy the user
-makes meanwhile stays. `keys` presses each combination in turn: a key, with `ctrl`, `shift`, `alt` or `meta` before it,
+makes meanwhile stays. If another program takes the clipboard before the paste
+keys go, nothing is pasted and the request is refused with the reason. `keys` presses each combination in turn: a key, with `ctrl`, `shift`, `alt` or `meta` before it,
 such as `ctrl+shift+t`. A key is one character or `enter`, `tab`, `escape`,
 `backspace`, `delete`, `insert`, `space`, `up`, `down`, `left`, `right`,
 `home`, `end`, `pageup`, `pagedown` or `f1` to `f12`.
 
-`type` takes at most 2000 characters; `paste` a longer text. Typing stops
-when the user stops all sensors and actions. An action inside a tool body
+`type` takes at most 2000 characters; `paste` a longer text. `keys` takes at most
+200 combinations. Typing and keys stop when the user stops all sensors and
+actions. An action inside a tool body
 needs the tool to be declared `mutating`. `type`, `paste` and `keys` work on
 Windows and on Linux with X11; elsewhere the request is refused with the reason.
 Each stops once another window comes to the front. On Windows, a program that
@@ -241,17 +261,6 @@ const front = await ctx.desktop.front();
 const answer = await writeAnswer();
 await ctx.desktop.type(answer, { front });
 ```
-
-To know what the words go between, read the text around the cursor:
-
-```javascript
-const around = await ctx.desktop.around();
-// { before, selected, after }, up to 1024 characters each way, or null
-```
-
-The answer is `null` for a password field, and where the program does not tell
-it. The read waits at most 400 ms. A browser answers only a moment after the first
-request, so ask once when the user starts, and again when you need the text.
 
 A Hearthscale window takes `type` and `paste` only in a text field, as inserted
 text with no key press: a line break sends nothing, no button is pressed, and

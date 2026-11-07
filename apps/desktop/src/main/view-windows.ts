@@ -14,7 +14,9 @@
  * its view has reported a size, since a page shown before its view loaded
  * stays hidden to its frames, which then never lay out; a view that
  * reports none within `SIZE_WAIT_MS` closes, and one that reports an
- * empty size hides until it reports another.
+ * empty size hides until it reports another, which shows it at the pointer
+ * and on the screen of that moment. An overlay is a use of the platform's from
+ * its first size to an empty one, and again from its next size.
  *
  * While the cover holds, every overlay hides and every popover closes, so
  * none lies over a request or a sheet that asks the person. Every window
@@ -68,7 +70,7 @@ export interface PlacedPopover {
 
 interface Held {
   placement: ViewPlacement;
-  /** The pointer, and the screen it was on, as the view showed. */
+  /** The pointer, and the screen it was on, as the view last came to show. */
   pointer: Point;
   display: Display;
   window: BrowserWindow | null;
@@ -79,6 +81,9 @@ interface Held {
   empty: boolean;
   /** The close of a window whose view reports no size in time. */
   waiting: ReturnType<typeof setTimeout> | null;
+  /** What the platform was told last of whether the view shows, on its way in
+   *  order. */
+  told: Promise<unknown>;
 }
 
 /** A place of a window of a size at an edge or a corner of a work area,
@@ -190,6 +195,7 @@ export class ViewWindows {
       size: null,
       empty: false,
       waiting: null,
+      told: Promise.resolve(),
     });
   }
 
@@ -263,16 +269,32 @@ export class ViewWindows {
       width: sideOf(width) ?? held.size?.width ?? START_WIDTH,
       height: sideOf(height) ?? held.size?.height ?? LEAST,
     };
+    const wasEmpty = held.empty;
+    const wasShown = held.size !== null && !wasEmpty;
     held.size = next;
     held.empty = next.width === 0 || next.height === 0;
+    if (held.waiting) clearTimeout(held.waiting);
+    held.waiting = null;
+    if (wasShown === held.empty) this.tellShown(id, held, !held.empty);
     if (held.empty) {
       window.hide();
       return;
     }
-    if (held.waiting) clearTimeout(held.waiting);
-    held.waiting = null;
+    if (wasEmpty) {
+      held.pointer = screen.getCursorScreenPoint();
+      held.display = screen.getDisplayNearestPoint(held.pointer);
+    }
     window.setBounds(this.boundsOf(held, window.webContents.getZoomFactor()));
     if (!covered() && !window.isVisible()) this.show(held);
+  }
+
+  /** Tells the platform that an overlay came to show or went empty: it is a
+   *  use only while it shows. */
+  private tellShown(id: string, held: Held, shown: boolean): void {
+    if (held.placement.kind !== 'overlay') return;
+    held.told = held.told
+      .then(() => this.options.client()?.sensors.overlayShown(id, { shown }))
+      .catch(() => {});
   }
 
   private show(held: Held): void {

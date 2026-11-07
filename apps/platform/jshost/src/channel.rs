@@ -1249,7 +1249,7 @@ impl Hosts {
                 Ok(Value::Null)
             }
             "desktop.around" => {
-                needs(manifest, Uses::DesktopActions)?;
+                needs(manifest, Uses::DesktopAround)?;
                 deps.sensors
                     .around(app)
                     .await

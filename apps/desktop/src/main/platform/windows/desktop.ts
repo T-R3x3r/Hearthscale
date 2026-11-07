@@ -33,6 +33,7 @@ export function windowsDesktop(helper: Helper): Desktop {
     frontReason: null,
     selectionReason: 'Reading the selected text is not built for Windows yet.',
     typingReason: null,
+    aroundReason: null,
     front() {
       const window = frontWindow();
       if (window === null) return {};

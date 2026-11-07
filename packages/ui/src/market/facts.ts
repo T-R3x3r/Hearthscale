@@ -51,6 +51,7 @@ const USES_WORDS: Record<Uses, string> = {
   'capture.window': 'Sees the windows of your other programs',
   'capture.camera': 'Uses your camera',
   'desktop.context': 'Reads which program you are using, the text you select and your clipboard',
+  'desktop.around': 'Reads the text around the cursor in your programs',
   'desktop.actions': 'Types into your programs',
   'desktop.overlay': 'Shows notes and panels over your other programs',
   'input.controller':
