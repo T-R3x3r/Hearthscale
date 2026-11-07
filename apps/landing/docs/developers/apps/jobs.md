@@ -33,7 +33,7 @@ A request has these fields:
 
 | Field   | Value                                                                                                                                                                 |
 | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kind`  | Required. The kind word, such as `image`, `video`, `music`, `speech`, `transcription`, `separation`, `upscale`, `diarization` or `embedding`.                                  |
+| `kind`  | Required. The kind word, such as `image`, `video`, `music`, `speech`, `transcription`, `separation`, `upscale`, `diarization` or `embedding`.                         |
 | `input` | Required. The input the model takes for the kind, an object. See [what a model takes](#inputs).                                                                       |
 | `model` | A model the user can run now, by its card id, such as one [`ctx.models.list`](/docs/developers/apps/models#list) answers. Absent, the model set for the kind runs it. |
 | `save`  | `{ root, path }`: a folder of one of your app's writable mounts the outputs are written to. Absent, the outputs are assets.                                           |
@@ -240,7 +240,7 @@ const job = await ctx.jobs.submit({
 - `frameRate` sets how many frames the clip shows each second. It is absent on a model that makes one rate.
 - `image` is a picture to start from, and `endImage` a picture to end on. A field is absent on a model that does not read it. `endImage` needs `image`.
 - `data.sound` says whether the clip holds sound. It holds sound where the model makes it, such as LTX-2 and MiniMax-H3. Your prompt describes the sound too.
-- `data.seed` draws the same clip again with the same input.
+- `data.seed` draws the same clip again with the same input, while the job's plan draws its frames the same way: whole or in tiles.
 
 A job's `progress` covers its sampling, and its `phase` is then `Sampling`. Then it decodes the frames: `fraction` stays at 1 and `phase` is `Decoding`. The preview is an animated picture of the clip so far. Show the clip in a `<video>` element, from its [asset's address](/docs/developers/views/context#asset-bytes).
 

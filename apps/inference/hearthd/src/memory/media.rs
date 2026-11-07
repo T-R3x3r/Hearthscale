@@ -540,10 +540,10 @@ pub fn memory(
             } else {
                 format!("{} of system memory", amount(system_mib))
             };
-            let tiles = if planned.tiled && request.tiled.is_none() {
-                " It draws the picture in tiles, as memory allows now."
-            } else {
-                ""
+            let tiles = match request.kind {
+                _ if !planned.tiled || request.tiled.is_some() => "",
+                Kind::Video => " It draws the frames in tiles, as memory allows now.",
+                _ => " It draws the picture in tiles, as memory allows now.",
             };
             let commits = match planned
                 .need
