@@ -10,6 +10,10 @@ repository.
 
 - **Recommendations from the Servers' reports.** The ranking reads admin data
   and canirun.ai. It does not read the performance reports the Servers send.
+- **Usual parts of the other families.** The api's data names no usual file for
+  SeFi-Image and Qwen-Image-Layered, or for the VAE of Stable Diffusion 3 and
+  PixArt, whose upstream docs name a gated file or one VAE per release. A person
+  names a repository for these, and an admin can add the files.
 - **Windows on Arm past the beta.** Image, music, video, separation,
   upscaling and diarization are off, for stable-diffusion.cpp, audio.cpp and
   NeMo-Speech.cpp publish no processor build for it. Models run on the processor,

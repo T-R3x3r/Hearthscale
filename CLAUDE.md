@@ -349,7 +349,7 @@ platform, the Server, the api, the site and the npm packages.
 1. **Write the notes.** Every release has an entry in the site's changelog,
    `apps/landing/changelog/<x.y.z>.md`, with `date` in the front matter. A big
    release adds a `headline`, and opens with a card for each big feature: `###
-Name`, a few sentences, a picture where one exists, no list. Below that, list
+   Name`, a few sentences, a picture where one exists, no list. Below that, list
    everything else a person or a developer would notice, one line per change, with
    any new npm package or app version by name. The page folds a long list, so
    nothing needs leaving out. The readers are technical: name the command, the
