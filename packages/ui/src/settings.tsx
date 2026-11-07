@@ -22,7 +22,15 @@ import {
   SearchGlyph,
 } from './shell-icons.js';
 import { pressOnKey } from './press.js';
-import { anchorFrom, MenuSurface, MItem, useFloatingTips, type MenuAnchor } from './ShellMenu.js';
+import {
+  anchorFrom,
+  MenuSurface,
+  MItem,
+  spaces,
+  useFloatingTips,
+  type MenuAnchor,
+  type SpaceLength,
+} from './ShellMenu.js';
 import { Toggle } from './Toggle.js';
 
 /** A settings navigation group label. @category Settings */
@@ -211,7 +219,7 @@ export function SettingsSelect<T extends string>({
   value,
   options,
   onPick,
-  minWidth = 180,
+  minWidth = spaces(45),
   menuHeight,
   menuWidth,
   placeholder,
@@ -224,11 +232,12 @@ export function SettingsSelect<T extends string>({
    *  be picked is readable where the pick is made. */
   options: { value: T; label: string; sub?: string; trailing?: ReactNode; disabled?: boolean }[];
   onPick: (value: T) => void;
-  minWidth?: number;
+  /** The menu's least width. */
+  minWidth?: SpaceLength;
   /** Caps the menu of a long list, which then scrolls. */
-  menuHeight?: number;
+  menuHeight?: SpaceLength;
   /** Caps the menu of rows whose sub lines carry prose, which then wraps. */
-  menuWidth?: number;
+  menuWidth?: SpaceLength;
   placeholder?: string;
   disabled?: boolean;
   label?: string;

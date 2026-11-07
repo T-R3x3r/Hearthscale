@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { MenuSurface, MItem, type MenuAnchor } from './ShellMenu.js';
+import { MenuSurface, MItem, spaces, type MenuAnchor } from './ShellMenu.js';
 
 /** A time of day as `HH:MM` on the 24-hour clock, with no day and no zone. */
 export type PlainTime = string;
@@ -70,7 +70,13 @@ export function TimePicker({
         {value ? words(value) : placeholder}
       </button>
       {anchor && (
-        <MenuSurface anchor={anchor} fit keyboard maxHeight={280} onDismiss={() => setAnchor(null)}>
+        <MenuSurface
+          anchor={anchor}
+          fit
+          keyboard
+          maxHeight={spaces(70)}
+          onDismiss={() => setAnchor(null)}
+        >
           {times.map((time) => (
             <MItem
               key={time}

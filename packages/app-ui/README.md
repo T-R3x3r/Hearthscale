@@ -43,19 +43,19 @@ A label names its action. Where a reason is needed, give it in a tooltip
 
 ## The parts
 
-| Kind           | Parts                                                                                      |
-| -------------- | ------------------------------------------------------------------------------------------ |
-| Actions        | `Button`, `IconButton`                                                                     |
-| Surfaces       | `Card`, `SettingsCard`, `SettingsSection`, `EmptyState`, `Notice`                          |
-| Scrolling      | `OverlayScroll`                                                                            |
-| Rows           | `ListRow`, `InfoRow`, `LinkRow`, `FactRow`, `ToggleRow`                                    |
-| Fields         | `TextField`, `TextInput`, `Toggle`, `SegmentedControl`, `SettingsSearch`, `SettingsSelect` |
-| Tabs           | `SettingsTabs`                                                                             |
-| Status         | `Chip`, `StatusWord`                                                                       |
-| Text           | `PageTitle`, `Label`, `Mono`                                                               |
-| Menus and tips | `MenuSurface`, `MItem`, `MSub`, `MDivider`, `MSection`, `anchorFrom`, `useFloatingTips`    |
-| Dialogs        | `ShellConfirm`                                                                             |
-| Icons          | `Icon`                                                                                     |
+| Kind           | Parts                                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------------- |
+| Actions        | `Button`, `IconButton`                                                                            |
+| Surfaces       | `Card`, `SettingsCard`, `SettingsSection`, `EmptyState`, `Notice`                                 |
+| Scrolling      | `OverlayScroll`                                                                                   |
+| Rows           | `ListRow`, `InfoRow`, `LinkRow`, `FactRow`, `ToggleRow`                                           |
+| Fields         | `TextField`, `TextInput`, `Toggle`, `SegmentedControl`, `SettingsSearch`, `SettingsSelect`        |
+| Tabs           | `SettingsTabs`                                                                                    |
+| Status         | `Chip`, `StatusWord`                                                                              |
+| Text           | `PageTitle`, `Label`, `Mono`                                                                      |
+| Menus and tips | `MenuSurface`, `MItem`, `MSub`, `MDivider`, `MSection`, `anchorFrom`, `spaces`, `useFloatingTips` |
+| Dialogs        | `ShellConfirm`                                                                                    |
+| Icons          | `Icon`                                                                                            |
 
 Each part draws the same `hs-*` classes as the same part in Hearthscale, so a
 theme reaches it as it reaches the shell.

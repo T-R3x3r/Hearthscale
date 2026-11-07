@@ -310,7 +310,9 @@ export {
   useFloatingTips,
   anchorFrom,
   popupRoot,
+  spaces,
   type MenuAnchor,
+  type SpaceLength,
 } from './ShellMenu.js';
 export * from './UnknownPart.js';
 

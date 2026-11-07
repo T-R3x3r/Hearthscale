@@ -12,7 +12,7 @@ import type { HarnessView } from '@hearthscale/contract';
 import { Button } from '../Button.js';
 import { Meter } from '../Meter.js';
 import { ChevronRightGlyph } from '../shell-icons.js';
-import { MenuSurface, useFloatingTips, type MenuAnchor } from '../ShellMenu.js';
+import { MenuSurface, spaces, useFloatingTips, type MenuAnchor } from '../ShellMenu.js';
 import { TextInput } from '../TextInput.js';
 import { percentWords } from './tool-words.js';
 
@@ -111,8 +111,8 @@ export const ContextRing = forwardRef<ContextRingHandle, ContextRingProps>(funct
           dir="up"
           align="right"
           keyboard
-          minWidth={300}
-          maxWidth={340}
+          minWidth={spaces(75)}
+          maxWidth={spaces(85)}
           onDismiss={() => setAnchor(null)}
         >
           <div className="hs-ring-panel">

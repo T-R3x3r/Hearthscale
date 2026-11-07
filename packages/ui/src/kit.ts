@@ -44,8 +44,10 @@ export {
   MDivider,
   MSection,
   anchorFrom,
+  spaces,
   useFloatingTips,
   type MenuAnchor,
+  type SpaceLength,
 } from './ShellMenu.js';
 export { Modal, type ModalProps } from './Modal.js';
 export { MultiSelect, type MultiSelectProps } from './MultiSelect.js';

@@ -30,6 +30,7 @@ import {
   TextInput,
   ToggleRow,
   TrashGlyph,
+  spaces,
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
@@ -475,7 +476,7 @@ export function ConnectorsPage({
                 { value: 'folder', label: 'A folder on this device' },
               ]}
               onPick={(kind) => setDraft({ ...EMPTY, kind })}
-              minWidth={220}
+              minWidth={spaces(55)}
             />
           }
         />

@@ -27,6 +27,7 @@ import {
   SplitGlyph,
   SwapGlyph,
   Toggle,
+  spaces,
   type Direction,
   type MenuAnchor,
 } from '@hearthscale/ui';
@@ -126,7 +127,7 @@ export function TileMenu() {
     return keys ? { chip: keys } : {};
   };
   return (
-    <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={220}>
+    <MenuSurface anchor={menu} onDismiss={closeMenus} minWidth={spaces(55)}>
       <MItem
         icon={<PlusGlyph size={14} />}
         label="New tab"
@@ -221,7 +222,7 @@ export function RailMenu() {
     );
   };
   return (
-    <MenuSurface anchor={menu} dir="right" onDismiss={closeMenus} minWidth={200}>
+    <MenuSurface anchor={menu} dir="right" onDismiss={closeMenus} minWidth={spaces(50)}>
       {actions.map((action, i) => (
         <MItem
           key={`${i}:${action.title}`}
@@ -274,7 +275,7 @@ function OpenWithPlaces({ anchor, target }: { anchor: MenuAnchor; target: string
   };
   const alwaysLabel = `Always use this app for ${kind} files`;
   return (
-    <MenuSurface anchor={anchor} onDismiss={closeMenus} minWidth={200}>
+    <MenuSurface anchor={anchor} onDismiss={closeMenus} minWidth={spaces(50)}>
       {openersOf(platform.apps, kind).map((app) => (
         <MItem
           key={app.id}

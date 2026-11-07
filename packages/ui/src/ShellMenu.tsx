@@ -42,6 +42,13 @@ export function anchorFrom(key: string, e: ReactMouseEvent<HTMLElement>): MenuAn
   };
 }
 
+/** A count of the theme's `--space` unit, the length a menu's sizes take so
+ *  that they follow the theme. @category Overlays */
+export type SpaceLength = `calc(var(--space) * ${number})`;
+
+/** `n` units of the theme's `--space`. @category Overlays */
+export const spaces = (n: number): SpaceLength => `calc(var(--space) * ${n})`;
+
 /** The heavy-frost popup surface a context menu or picker sits on. It is
  *  drawn into the popup root, so no scroll container clips it and no glass
  *  surface it opens from keeps it from frosting what lies behind.
@@ -50,7 +57,7 @@ export function MenuSurface({
   anchor,
   align = 'auto',
   dir = 'down',
-  minWidth = 180,
+  minWidth = spaces(45),
   maxWidth,
   maxHeight,
   fit = false,
@@ -61,16 +68,17 @@ export function MenuSurface({
   anchor: MenuAnchor;
   align?: 'auto' | 'left' | 'right';
   dir?: 'down' | 'up' | 'right';
-  minWidth?: number;
+  /** The least width; the menu is never narrower than its anchor. */
+  minWidth?: SpaceLength;
   /** The menu takes its anchor's width and corners exactly, as a picker
    *  that opens beneath its own field does. */
   fit?: boolean;
   keyboard?: boolean;
   /** Caps a menu whose rows carry prose, which would otherwise stretch to
    *  the width of the longest sentence. */
-  maxWidth?: number;
+  maxWidth?: SpaceLength;
   /** Caps a long list, which then scrolls, opened on its selected row. */
-  maxHeight?: number;
+  maxHeight?: SpaceLength;
   onDismiss: () => void;
   children: ReactNode;
 }) {
@@ -164,12 +172,19 @@ export function MenuSurface({
             padding: 8,
             apply({ availableWidth, availableHeight, elements, rects }) {
               const surface = elements.floating.firstElementChild as HTMLElement;
-              const wanted = fit
-                ? rects.reference.width
-                : Math.max(minWidth, rects.reference.width);
-              surface.style.minWidth = `${Math.max(0, Math.min(wanted, availableWidth))}px`;
-              surface.style.maxWidth = `${Math.max(0, Math.min(fit ? wanted : Math.max(wanted, maxWidth ?? Infinity), availableWidth))}px`;
-              surface.style.maxHeight = `${Math.max(0, Math.min(maxHeight ?? Infinity, availableHeight))}px`;
+              const room = `${Math.max(0, availableWidth)}px`;
+              const tall = `${Math.max(0, availableHeight)}px`;
+              const own = `${rects.reference.width}px`;
+              const wanted = fit ? own : `max(${minWidth}, ${own})`;
+              const most = fit
+                ? wanted
+                : maxWidth === undefined
+                  ? null
+                  : `max(${wanted}, ${maxWidth})`;
+              surface.style.minWidth = `min(${wanted}, ${room})`;
+              surface.style.maxWidth = most ? `min(${most}, ${room})` : room;
+              surface.style.maxHeight =
+                maxHeight === undefined ? tall : `min(${maxHeight}, ${tall})`;
               if (fit) surface.style.borderRadius = getComputedStyle(anchor.element).borderRadius;
             },
           }),
@@ -246,7 +261,10 @@ export function MenuSurface({
       <div
         className="hs-menu hs-menu-surface"
         role={keyboard ? 'menu' : undefined}
-        style={{ minWidth: `min(${minWidth}px, calc(100vw - var(--space) * 4))`, maxWidth }}
+        style={{
+          minWidth: `min(${minWidth}, calc(100vw - var(--space) * 4))`,
+          ...(maxWidth !== undefined && { maxWidth }),
+        }}
       >
         <PopupNest.Provider value={grace.nest}>
           <OpenSubmenu.Provider value={submenu}>{children}</OpenSubmenu.Provider>
@@ -327,12 +345,13 @@ export function MItem({
 export function MSub({
   icon,
   label,
-  minWidth = 220,
+  minWidth = spaces(55),
   children,
 }: {
   icon?: ReactNode;
   label: string;
-  minWidth?: number;
+  /** The flyout's least width. */
+  minWidth?: SpaceLength;
   children: ReactNode;
 }) {
   const id = useId();

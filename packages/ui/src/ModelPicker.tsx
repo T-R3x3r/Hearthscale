@@ -29,7 +29,14 @@ import { OverlayScroll } from './OverlayScroll.js';
 import { percentWords } from './chat/tool-words.js';
 import { CheckGlyph, ChevronDownGlyph, DownloadGlyph, LaptopGlyph } from './shell-icons.js';
 import { SettingsSearch } from './settings.js';
-import { MDivider, MItem, MenuSurface, useFloatingTips, type MenuAnchor } from './ShellMenu.js';
+import {
+  MDivider,
+  MItem,
+  MenuSurface,
+  spaces,
+  useFloatingTips,
+  type MenuAnchor,
+} from './ShellMenu.js';
 
 export interface ModelPickerKind {
   kind: ModelKind;
@@ -100,8 +107,8 @@ export interface ModelSuggestion {
 /** Longer lists open with a search field above them. */
 const SEARCH_ABOVE = 12;
 
-const PICKER_WIDTH = 320;
-const SUGGESTING_WIDTH = 440;
+const PICKER_WIDTH = spaces(80);
+const SUGGESTING_WIDTH = spaces(110);
 
 /** The picker's order: the models a press picks first, then those a
  *  press downloads or that cannot run. */

@@ -13,6 +13,7 @@ import {
   TrashGlyph,
   percentWords,
   sizeWords,
+  spaces,
 } from '@hearthscale/ui';
 import { runtimeName } from '@hearthscale/contract';
 import { del, get, patch, post } from '../daemon.ts';
@@ -206,7 +207,7 @@ export function RuntimePage({
                   <SettingsSelect
                     label={`${name} runtime build`}
                     disabled={pending !== null}
-                    menuHeight={300}
+                    menuHeight={spaces(75)}
                     value={chosen}
                     placeholder="Choose a build"
                     options={available.map((engine) => ({

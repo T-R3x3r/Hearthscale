@@ -102,21 +102,21 @@ esbuild bundles the view without type-checking it. Install TypeScript and the Re
 }
 ```
 
-| Kind           | Components                                                                                             |
-| -------------- | ------------------------------------------------------------------------------------------------------ |
-| Actions        | `Button`, `IconButton`                                                                                 |
-| Surfaces       | `Card`, `SettingsCard`, `SettingsSection`, `EmptyState`, `Notice`                                      |
-| Scrolling      | `OverlayScroll`, `VirtualList`                                                                         |
-| Rows           | `ListRow`, `InfoRow`, `LinkRow`, `FactRow`, `ToggleRow`                                                |
-| Fields         | `TextField`, `TextInput`, `Toggle`, `SegmentedControl`, `SettingsSearch`, `SettingsSelect`             |
-| Pickers        | `DatePicker`, `DateGrid`, `TimePicker`, `SwatchPicker`, `Slider`                                       |
-| Tabs           | `SettingsTabs`                                                                                         |
-| Status         | `Chip`, `StatusWord`, `Meter`, `Kbd`, `PersonMark`                                                     |
-| Text           | `PageTitle`, `Label`, `Mono`                                                                           |
-| Menus and tips | `MenuSurface`, `MItem`, `MSub`, `MDivider`, `MSection`, `MultiSelect`, `anchorFrom`, `useFloatingTips` |
-| Overlays       | `Modal`, `Popover`, `Toast`, `Lightbox`, `ShellConfirm`                                                |
-| Pictures       | `PictureCompare`                                                                                       |
-| Icons          | `Icon`                                                                                                 |
+| Kind           | Components                                                                                                       |
+| -------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Actions        | `Button`, `IconButton`                                                                                           |
+| Surfaces       | `Card`, `SettingsCard`, `SettingsSection`, `EmptyState`, `Notice`                                                |
+| Scrolling      | `OverlayScroll`, `VirtualList`                                                                                   |
+| Rows           | `ListRow`, `InfoRow`, `LinkRow`, `FactRow`, `ToggleRow`                                                          |
+| Fields         | `TextField`, `TextInput`, `Toggle`, `SegmentedControl`, `SettingsSearch`, `SettingsSelect`                       |
+| Pickers        | `DatePicker`, `DateGrid`, `TimePicker`, `SwatchPicker`, `Slider`                                                 |
+| Tabs           | `SettingsTabs`                                                                                                   |
+| Status         | `Chip`, `StatusWord`, `Meter`, `Kbd`, `PersonMark`                                                               |
+| Text           | `PageTitle`, `Label`, `Mono`                                                                                     |
+| Menus and tips | `MenuSurface`, `MItem`, `MSub`, `MDivider`, `MSection`, `MultiSelect`, `anchorFrom`, `spaces`, `useFloatingTips` |
+| Overlays       | `Modal`, `Popover`, `Toast`, `Lightbox`, `ShellConfirm`                                                          |
+| Pictures       | `PictureCompare`                                                                                                 |
+| Icons          | `Icon`                                                                                                           |
 
 Each component uses the same `hs-*` classes as its Hearthscale counterpart, so the same theme rules apply. `<Icon name="mail-line" size={16} />` draws the same icon as the class. Its `name` is typed: your editor completes every icon name, `side-wide` and `side-narrow` included, and refuses one that does not exist.
 
@@ -132,6 +132,8 @@ A `MenuSurface` without `keyboard` closes when the pointer leaves its safe area.
 - A row opens its submenu only when no other row in that menu has one open.
 
 A `MenuSurface` with `keyboard` takes keyboard focus. Use the arrow keys, Home and End to move between rows. It closes on Escape or Tab, when the window loses focus, or when the user clicks outside both the menu and its trigger.
+
+A menu's sizes are counts of the theme's spacing unit, so they follow the theme. Give `minWidth`, `maxWidth` and `maxHeight`, and the `minWidth`, `menuWidth` and `menuHeight` of a `SettingsSelect`, as `spaces(n)`. `spaces(80)` is 320 pixels in the default theme.
 
 ## Show dates and times {#dates}
 

@@ -10,7 +10,7 @@ import { CATEGORIES, CATEGORY_NAMES, type Category, type MarketEntry } from '@he
 import { ChevronDownGlyph } from '../shell-icons.js';
 import { Chip } from '../Chip.js';
 import { SettingsSearch } from '../settings.js';
-import { MenuSurface, MItem, anchorFrom, type MenuAnchor } from '../ShellMenu.js';
+import { MenuSurface, MItem, anchorFrom, spaces, type MenuAnchor } from '../ShellMenu.js';
 import { MarketMark } from './MarketMark.js';
 import { MarketFeature } from './MarketFeature.js';
 
@@ -245,7 +245,12 @@ export function MarketControls({
         </MenuSurface>
       )}
       {menu?.key === 'category' && (
-        <MenuSurface anchor={menu} align="right" maxHeight={420} onDismiss={() => setMenu(null)}>
+        <MenuSurface
+          anchor={menu}
+          align="right"
+          maxHeight={spaces(105)}
+          onDismiss={() => setMenu(null)}
+        >
           <MItem
             label="All categories"
             checked={filters.category === null}
@@ -286,7 +291,7 @@ export function MarketControls({
         <MenuSurface
           anchor={{ key: 'search', element: field.current }}
           align="left"
-          minWidth={field.current.offsetWidth}
+          minWidth={spaces(0)}
           onDismiss={() => setOffering(false)}
         >
           {found.length === 0 ? (

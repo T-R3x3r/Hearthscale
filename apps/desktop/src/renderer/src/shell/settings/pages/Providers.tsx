@@ -34,6 +34,7 @@ import {
   sizeWords,
   useFloatingTips,
   whereWords,
+  spaces,
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { usePlatformEvent } from '../../../events.ts';
@@ -423,7 +424,7 @@ export function ProvidersPage() {
                   { value: ANOTHER, label: 'Another service' },
                 ]}
                 onPick={pickService}
-                minWidth={220}
+                minWidth={spaces(55)}
               />
             }
           />
@@ -880,8 +881,8 @@ export function ProvidersPage() {
                         });
                       })
                     }
-                    minWidth={240}
-                    menuWidth={360}
+                    minWidth={spaces(60)}
+                    menuWidth={spaces(90)}
                   />
                 }
               />

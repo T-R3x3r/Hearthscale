@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { OverlayScroll } from './OverlayScroll.js';
 import { SettingsSearch } from './settings.js';
 import { ChevronDownGlyph } from './shell-icons.js';
-import { anchorFrom, MenuSurface, MItem, type MenuAnchor } from './ShellMenu.js';
+import { anchorFrom, MenuSurface, MItem, spaces, type MenuAnchor } from './ShellMenu.js';
 
 /** The most values named in the button before it counts them. */
 const NAMED_MOST = 2;
 
 /** The menu's width beside a long list of names. */
-const MENU_WIDTH = 250;
+const MENU_WIDTH = spaces(62.5);
 
 export interface MultiSelectProps {
   /** What the choice is of, as a person reads it: `Languages`. */

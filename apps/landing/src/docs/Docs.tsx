@@ -29,6 +29,7 @@ import {
   SideWideGlyph,
   SunGlyph,
   anchorFrom,
+  spaces,
   type MenuAnchor,
 } from '@hearthscale/ui';
 import { markdownTwin } from '@hearthscale/ui/docs';
@@ -700,7 +701,12 @@ function SearchDialog({ go, onClose }: { go: (href: string) => void; onClose: ()
             <ChevronDownGlyph size={12} />
           </button>
           {menu && (
-            <MenuSurface anchor={menu} align="left" onDismiss={() => setMenu(null)} minWidth={300}>
+            <MenuSurface
+              anchor={menu}
+              align="left"
+              onDismiss={() => setMenu(null)}
+              minWidth={spaces(75)}
+            >
               <MItem
                 label="All"
                 checked={scope === null}
@@ -763,7 +769,12 @@ function Actions({ page }: { page: DocsPage }) {
         <ChevronDownGlyph size={13} />
       </button>
       {menu && (
-        <MenuSurface anchor={menu} align="left" onDismiss={() => setMenu(null)} minWidth={220}>
+        <MenuSurface
+          anchor={menu}
+          align="left"
+          onDismiss={() => setMenu(null)}
+          minWidth={spaces(55)}
+        >
           <MItem
             icon={<DocsIcon name="file-text-line" size={14} />}
             label="View as Markdown"

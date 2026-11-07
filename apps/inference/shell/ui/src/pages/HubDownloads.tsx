@@ -20,6 +20,7 @@ import {
   SettingsCard,
   sizeWords,
   useFloatingTips,
+  spaces,
 } from '@hearthscale/ui';
 import { get, post } from '../daemon.ts';
 import type { HubRelations } from '../hub-discovery.ts';
@@ -162,7 +163,7 @@ function CompanionPicker({
           label={label}
           disabled={disabled}
           value={chosen ? optionKey(chosen) : ''}
-          menuHeight={280}
+          menuHeight={spaces(70)}
           note={limit && 'Limits commercial use'}
           options={[
             ...(optional ? [{ value: '', label: 'None' }] : []),
@@ -204,7 +205,7 @@ function CompanionPicker({
         label={label}
         disabled={disabled || !repo || busy}
         value={chosen?.path ?? ''}
-        menuHeight={280}
+        menuHeight={spaces(70)}
         options={[
           {
             value: '',
@@ -396,7 +397,7 @@ export function HubDownloads({
             label="Download source"
             value={source ?? ''}
             disabled={downloading || sources.length < 2}
-            menuHeight={320}
+            menuHeight={spaces(80)}
             options={[
               ...(source === null
                 ? [{ value: '', label: 'Finding download sources…', disabled: true }]
@@ -473,7 +474,7 @@ export function HubDownloads({
               label="Download variant"
               disabled={downloading}
               value={variant}
-              menuHeight={320}
+              menuHeight={spaces(80)}
               options={downloadListing!.candidates.map((candidate) => ({
                 value: candidate.path,
                 label: [
@@ -560,7 +561,7 @@ export function HubDownloads({
                 label="Vision projector"
                 disabled={downloading}
                 value={projector}
-                menuHeight={280}
+                menuHeight={spaces(70)}
                 options={[
                   { value: '', label: 'Choose a vision projector…' },
                   ...selected.projectorOptions.map((option) => ({

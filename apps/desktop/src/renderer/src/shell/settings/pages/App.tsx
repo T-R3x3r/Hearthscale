@@ -57,6 +57,7 @@ import {
   reviewLines,
   serviceOf,
   sizeWords,
+  spaces,
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { PlatformEvents, usePlatformEvent } from '../../../events.ts';
@@ -1126,7 +1127,7 @@ function ConnectorSection({
                 sub: tools(c),
               }))}
               onPick={(connector) => void act(() => attach(connector, true))}
-              minWidth={220}
+              minWidth={spaces(55)}
             />
           ) : undefined
         }

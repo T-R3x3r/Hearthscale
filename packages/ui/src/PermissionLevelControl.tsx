@@ -25,7 +25,7 @@ import {
   LevelManualGlyph,
   LevelSkipGlyph,
 } from './shell-icons.js';
-import { MenuSurface, MItem, popupRoot, type MenuAnchor } from './ShellMenu.js';
+import { MenuSurface, MItem, popupRoot, spaces, type MenuAnchor } from './ShellMenu.js';
 import { ShellConfirm } from './ShellConfirm.js';
 
 /** The marks take the surrounding ink, so a level is never a colour; only
@@ -146,8 +146,8 @@ function LevelMenu({
       anchor={anchor}
       align={dir === 'down' ? 'right' : 'left'}
       dir={dir}
-      minWidth={330}
-      maxWidth={330}
+      minWidth={spaces(82.5)}
+      maxWidth={spaces(82.5)}
       onDismiss={onDismiss}
     >
       <LevelRows checked={inForce} autoUnavailable={autoUnavailable} onPick={onPick} />
@@ -196,8 +196,8 @@ export function PermissionLevelControl(props: PermissionLevelControlProps) {
           anchor={menu.anchor}
           align={dir === 'down' ? 'right' : 'left'}
           dir={dir}
-          minWidth={330}
-          maxWidth={330}
+          minWidth={spaces(82.5)}
+          maxWidth={spaces(82.5)}
           onDismiss={() => setMenu(null)}
         >
           {props.scope === 'app' && (

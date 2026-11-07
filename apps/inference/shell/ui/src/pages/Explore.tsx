@@ -36,6 +36,7 @@ import {
   orderLanguages,
   ownLanguages,
   sizeWords,
+  spaces,
 } from '@hearthscale/ui';
 import type {
   CatalogModel,
@@ -821,7 +822,7 @@ export function ExplorePage({
                       : SORTS
                   }
                   onPick={setSort}
-                  minWidth={170}
+                  minWidth={spaces(42.5)}
                 />
               )}
             </div>

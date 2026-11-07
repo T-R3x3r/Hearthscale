@@ -8,6 +8,7 @@ import {
   SettingsSelect,
   ToggleRow,
   percentWords,
+  spaces,
 } from '@hearthscale/ui';
 import { browserApps } from '../../../../../shared/browser.ts';
 import { SYSTEM_APP } from '../../../../../shared/system-app.ts';
@@ -332,7 +333,7 @@ export function GeneralPage({
                   { value: 'beta', label: 'Beta' },
                 ]}
                 onPick={updates.setChannel}
-                minWidth={120}
+                minWidth={spaces(30)}
               />
             }
           />
