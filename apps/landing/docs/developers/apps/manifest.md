@@ -273,10 +273,11 @@ Server's reason.
 "download": { "kind": "image", "repo": "<owner>/<name>", "file": "<file>.gguf" }
 ```
 
-To offer the model you [recommend](/docs/developers/apps/models#recommend) for the
-user's language, or else the first model for that language, name the kind alone. The
-card finds the model when it opens. A manifest that names a kind no search lists, such
-as `upscale`, is refused.
+To offer the best model for the user's computer, name the kind alone. If your manifest
+names a [`recommend`](/docs/developers/apps/models#recommend) tool for the kind, the
+card takes the first model it returns. Otherwise it takes the first model
+[Hearthscale recommends](/docs/developers/apps/models#recommended), and where there is
+none, the first model a search finds. The card finds the model when it opens.
 
 ```json title="app.json"
 "download": { "best": "transcription" }

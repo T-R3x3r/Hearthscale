@@ -145,12 +145,11 @@ export async function recommendedModels(said?: Said): Promise<Page> {
                     action={`/recommended-models/${encodeURIComponent(row.id)}/graphics`}
                   >
                     <input
-                      className="hs-input"
-                      data-variant="number"
+                      className="hs-input hs-dashboard-short"
+                      data-variant="text"
                       name="mib"
-                      type="number"
-                      min="0"
-                      step="1024"
+                      inputMode="numeric"
+                      size={6}
                       aria-label={`The graphics memory ${row.base.name} needs, in MiB`}
                       defaultValue={row.graphicsFloorMib ?? ''}
                       title={

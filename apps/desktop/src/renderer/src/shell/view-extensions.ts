@@ -20,6 +20,7 @@ import {
   type DiscoverTask,
   type HubSort,
   type InstallTarget,
+  type ModelKind,
   type OpenedFile,
   type PlatformEvent,
   type Priority,
@@ -443,6 +444,8 @@ export function viewExtensions(
         }
         case 'hearthscale/models/servers':
           return { servers: await own.models.servers() };
+        case 'hearthscale/models/recommended':
+          return { cards: await own.models.recommended(text(params, 'kind') as ModelKind) };
         case 'hearthscale/models/discover': {
           const search = params.search;
           if (search !== undefined && typeof search !== 'string') {

@@ -84,8 +84,8 @@ Selection uses the first configured choice:
 6. The first other suitable catalogue model that leaves half of its
    computer's memory free.
 
-Hearthscale ships a list of recommended models for each kind of computer;
-the Server reads the computer's memory and recommends from that list.
+The Server asks Hearthscale which models run on its computer, from the computer's
+memory and the Server's runtimes, and keeps the last answer.
 Explicit choices are never replaced; unavailable models return an explanation.
 A model installed for your app, from its
 [introduction card](/docs/developers/apps/manifest#onboarding) or with
@@ -262,6 +262,21 @@ which a view shows as it is. Each card has these fields:
 | `processorSeconds` | The same on the processor, or `null`.                                                                                                        |
 | `translates`       | Whether it translates into English, or `null` where neither the card nor the file states it.                                                 |
 | `detects`          | Whether it detects the language, or `null`.                                                                                                  |
+
+## Offer the recommended models {#recommended}
+
+```javascript
+const [best] = await ctx.models.recommended('image');
+if (best?.state === 'absent') await ctx.models.install(best.id);
+```
+
+`ctx.models.recommended(kind)` answers the models Hearthscale recommends of a kind
+for each Server's computer, best first and in every state, this computer's Server
+first. The answer is empty where a Server has no answer from Hearthscale. A
+Server older than this call answers at most its one pick of the kind.
+
+A model's `limitingLicense` names a licence that limits commercial use. Show it where
+you offer the model.
 
 ## Choose a Server {#servers}
 
