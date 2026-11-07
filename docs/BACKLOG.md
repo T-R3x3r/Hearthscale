@@ -29,6 +29,11 @@ repository.
   versions off a computer with the old `srt-win.exe`. `tools/release/old-sandbox.mjs`
   and `removeOldSandbox` go once no one runs such a version.
 
+- **An AppImage with no profile on Ubuntu.** electron-builder's launcher adds
+  `--no-sandbox` where `unshare -Ur` fails, on Ubuntu 24.04 and 26.04, so the
+  client's windows run with no sandbox. On Ubuntu 24.04 commands and apps then run
+  with no fence too. Nothing in the client says so or names `hearthscale.apparmor`.
+
 - **Commands with no fence.** Where no fence is enforced (Windows before 11
   24H2 with the August 2026 update, Linux without bubblewrap or Landlock), a command
   runs with the person's own access, and Auto refuses what a Supervised card

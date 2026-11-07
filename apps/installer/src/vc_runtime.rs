@@ -152,6 +152,10 @@ pub fn missing() -> Option<String> {
     for name in LIBRARIES {
         match state(&folder.join(name)) {
             found if found == machine => {}
+            // This one holds x64's exception handling, which an Arm program does
+            // not use, so the redistributable leaves it x64 on an Arm computer.
+            LibraryState::X64
+                if machine == LibraryState::Arm64 && *name == "vcruntime140_1.dll" => {}
             LibraryState::Missing => return Some(format!("{name} is missing from System32")),
             found => {
                 return Some(format!(
