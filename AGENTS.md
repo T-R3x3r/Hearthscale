@@ -375,5 +375,9 @@ description, reads as Apple would write it: neutral, professional, concise.
   speak", not "the app lets you dictate". An app is never the one who acts.
 - No "its" for Hearthscale, the Server or an app: "Quit Hearthscale from the
   tray icon", not "from its tray icon".
+- A model is never the one who acts, and neither is Hearthscale: no "it fits",
+  "this model runs", "picks the best model for your hardware". Write "This model
+  is recommended for your language."
+- Whole, plain sentences in proper English. They may be short, never clipped.
 - No personified lines, filler, hype or AI slop. Read an untouched page first
   and match it.
