@@ -76,10 +76,8 @@ pub struct ProcessEnd {
 /// How a command runs.
 pub struct Spec {
     pub argv: Vec<String>,
-    /// The whole environment of a fenced command; none runs it with the
-    /// daemon's own and `extra` added.
-    pub env: Option<Vec<(OsString, OsString)>>,
-    pub extra: Vec<(String, String)>,
+    /// The whole environment of the command.
+    pub env: Vec<(OsString, OsString)>,
     pub command: String,
     /// Ends the command after this long.
     pub timeout: Option<Duration>,
@@ -451,17 +449,11 @@ impl Harness {
         command
             .args(args)
             .current_dir(&run.cwd)
+            .env_clear()
+            .envs(spec.env.iter().map(|(k, v)| (k, v)))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        match &spec.env {
-            Some(env) => {
-                command.env_clear().envs(env.iter().map(|(k, v)| (k, v)));
-            }
-            None => {
-                command.envs(spec.extra.iter().map(|(k, v)| (k, v)));
-            }
-        }
         #[cfg(windows)]
         command.creation_flags(0x0800_0000);
         #[cfg(unix)]
@@ -904,11 +896,13 @@ impl Harness {
         if group.is_empty() || !group.chars().all(|c| c.is_ascii_digit()) {
             return;
         }
-        let Ok(bash) = self.ports.sandbox.bash() else {
+        let Ok(shell) = self.ports.sandbox.unfenced() else {
             return;
         };
-        let mut kill = Command::new(bash);
+        let mut kill = Command::new(shell.bash);
         kill.args(["-c", &format!("kill -9 -- -{group}")])
+            .env_clear()
+            .envs(shell.env)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());

@@ -9,6 +9,7 @@ use std::process::Stdio;
 use std::time::Duration;
 
 use ports::CancellationToken;
+use ports::sandbox::Shell;
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 
@@ -22,7 +23,7 @@ const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 /// The folder of the shell's native programs, `git` among them, which Git for
 /// Windows names after the architecture it builds them for.
 #[cfg(windows)]
-pub(crate) const SHELL_NATIVE: &str = if cfg!(target_arch = "aarch64") {
+const SHELL_NATIVE: &str = if cfg!(target_arch = "aarch64") {
     "clangarm64"
 } else {
     "ucrt64"
@@ -32,7 +33,7 @@ pub(crate) const SHELL_NATIVE: &str = if cfg!(target_arch = "aarch64") {
 /// ships, which every person has, and elsewhere the computer's.
 pub fn git_program() -> Result<PathBuf, String> {
     #[cfg(windows)]
-    return Ok(shell_root()?.join(SHELL_NATIVE).join("bin").join("git.exe"));
+    return shipped(shell_root()?.join(SHELL_NATIVE).join("bin").join("git.exe"));
     #[cfg(not(windows))]
     Ok(PathBuf::from("git"))
 }
@@ -45,24 +46,58 @@ pub(crate) fn shell_root() -> Result<PathBuf, String> {
     Ok(crate::dirname(&exe).join("shell"))
 }
 
-/// The bash every command runs through.
+/// A program of the shell that ships, or why it is missing.
 #[cfg(windows)]
-pub fn find_bash() -> Result<PathBuf, String> {
-    let bash = shell_root()?.join("usr").join("bin").join("bash.exe");
-    if bash.is_file() {
-        Ok(bash)
+fn shipped(program: PathBuf) -> Result<PathBuf, String> {
+    if program.is_file() {
+        Ok(program)
     } else {
         Err(format!(
             "the shell that ships with Hearthscale is missing: {}",
-            bash.display()
+            program.display()
         ))
     }
+}
+
+/// The bash every command runs through.
+#[cfg(windows)]
+pub fn find_bash() -> Result<PathBuf, String> {
+    shipped(shell_root()?.join("usr").join("bin").join("bash.exe"))
 }
 
 /// The bash every command runs through.
 #[cfg(not(windows))]
 pub fn find_bash() -> Result<PathBuf, String> {
     Ok(PathBuf::from("/bin/bash"))
+}
+
+/// The shell's native programs and its `usr/bin`, before the folders of a
+/// path: the shell's bash finds its own programs only through the path.
+#[cfg(windows)]
+pub(crate) fn shell_path(shell: &Path, path: &str) -> String {
+    format!(
+        "{};{};{path}",
+        crate::text(&shell.join(SHELL_NATIVE).join("bin")),
+        crate::text(&shell.join("usr").join("bin"))
+    )
+}
+
+/// The bash a command runs in outside the fence, with the daemon's own
+/// environment, where on Windows the shell's programs come first on the path.
+pub fn unfenced() -> Result<Shell, String> {
+    let bash = find_bash()?;
+    #[cfg(windows)]
+    let env = {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let path = shell_path(&shell_root()?, &path.to_string_lossy());
+        std::env::vars_os()
+            .filter(|(key, _)| !key.eq_ignore_ascii_case("PATH"))
+            .chain([("PATH".into(), path.into())])
+            .collect()
+    };
+    #[cfg(not(windows))]
+    let env = std::env::vars_os().collect();
+    Ok(Shell { bash, env })
 }
 
 /// POSIX single-quoting, for an argv joined into one bash command.

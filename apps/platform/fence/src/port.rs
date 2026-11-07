@@ -5,9 +5,9 @@
 use std::path::PathBuf;
 
 use ports::async_trait;
-use ports::sandbox::{Approved, FencedRun, Sandbox, Violations, Wrap, Wrapped};
+use ports::sandbox::{Approved, FencedRun, Sandbox, Shell, Violations, Wrap, Wrapped};
 
-use crate::runs::{find_bash, kill_tree};
+use crate::runs::{kill_tree, unfenced};
 use crate::{Fence, Fenced};
 
 struct Run(Fenced);
@@ -50,8 +50,8 @@ impl Sandbox for Fence {
         })
     }
 
-    fn bash(&self) -> Result<PathBuf, String> {
-        find_bash()
+    fn unfenced(&self) -> Result<Shell, String> {
+        unfenced()
     }
 
     fn kill_tree(&self, pid: u32) {

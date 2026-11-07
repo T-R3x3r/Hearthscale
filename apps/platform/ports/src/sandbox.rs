@@ -75,6 +75,13 @@ pub struct Wrap {
     pub env: Vec<(String, String)>,
 }
 
+/// The bash a command runs in outside the fence, and the whole environment
+/// it starts with there.
+pub struct Shell {
+    pub bash: PathBuf,
+    pub env: Vec<(OsString, OsString)>,
+}
+
 /// A command wrapped by the fence: what to start, and the run it belongs to.
 pub struct Wrapped {
     pub argv: Vec<String>,
@@ -102,8 +109,8 @@ pub trait Sandbox: Send + Sync {
     fn approve(&self, scope: &str, paths: &[String], hosts: &[String]);
     /// The argv and environment that run a command inside the fence.
     async fn wrap(&self, command: &str, wrap: Wrap) -> Result<Wrapped, String>;
-    /// The bash a command runs in.
-    fn bash(&self) -> Result<PathBuf, String>;
+    /// The bash a command runs in outside the fence, with its environment.
+    fn unfenced(&self) -> Result<Shell, String>;
     /// Ends a process with every process under it.
     fn kill_tree(&self, pid: u32);
     /// When a process started, as the operating system reports it; none

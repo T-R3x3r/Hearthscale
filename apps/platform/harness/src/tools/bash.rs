@@ -354,17 +354,16 @@ impl Body for Bash {
                 } else {
                     String::new()
                 };
+                let shell = sandbox.unfenced()?;
+                let mut env = shell.env;
+                env.extend(SHELL_ENV.iter().map(|(k, v)| ((*k).into(), (*v).into())));
                 Spec {
                     argv: vec![
-                        sandbox.bash()?.to_string_lossy().into_owned(),
+                        shell.bash.to_string_lossy().into_owned(),
                         "-c".into(),
                         format!("{group}{command}"),
                     ],
-                    env: None,
-                    extra: SHELL_ENV
-                        .iter()
-                        .map(|(k, v)| (k.to_string(), v.to_string()))
-                        .collect(),
+                    env,
                     command: command.clone(),
                     timeout,
                     fenced: None,
@@ -396,8 +395,7 @@ impl Body for Bash {
                     .await?;
                 Spec {
                     argv: wrapped.argv,
-                    env: Some(wrapped.env),
-                    extra: Vec::new(),
+                    env: wrapped.env,
                     command: command.clone(),
                     timeout,
                     fenced: Some(wrapped.run),

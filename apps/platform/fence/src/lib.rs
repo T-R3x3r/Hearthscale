@@ -67,7 +67,7 @@ pub use crate::linux::{INSIDE, inside};
 #[cfg(target_os = "macos")]
 use crate::macos as sandbox;
 use crate::proxy::{FenceProxy, ProxyPass};
-use crate::runs::{RunOutcome, Watch, find_bash, run, shell_quote};
+use crate::runs::{RunOutcome, Watch, run, shell_quote, unfenced};
 #[cfg(windows)]
 use crate::windows as sandbox;
 use ports::CancellationToken;
@@ -450,14 +450,13 @@ impl Fence {
     /// wall ended, or a read the keychain did not answer, proves nothing
     /// either, and the probe says it did not finish.
     async fn prove(&self, name: &str) -> SandboxReport {
-        let bash = match find_bash() {
-            Ok(bash) => text(&bash),
+        let shell = match unfenced() {
+            Ok(shell) => shell,
             Err(why) => return not_enforced(&why),
         };
-        let env = std::env::vars_os().collect::<Vec<_>>();
         let outside = |command: String| {
-            let argv = [bash.clone(), "-c".into(), command];
-            let env = &env;
+            let argv = [text(&shell.bash), "-c".into(), command];
+            let env = &shell.env;
             async move {
                 run(
                     &argv,
