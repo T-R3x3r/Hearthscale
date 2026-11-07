@@ -370,6 +370,11 @@ row where it is ready, else on the chat choice. A row whose files changed states
 `update: true` takes them. `HEARTHSCALE_MODELS_API` names another address for the
 question alone, which the tests use.
 
+`/local/host` states `computer`, the computer as the question states it, and
+each catalogue row states `projectorBytes`. The window's fit mark weighs them by
+`modelFit` of `@hearthscale/contract`, the rule the api ranks by, so a
+recommended row and the same files found by a search get the same mark.
+
 Each catalogue row of a present language model states `cramped`
 (`memory::cramped_words`) where the device cannot hold the model's files
 and still leave half of its system memory to the person's programs, the

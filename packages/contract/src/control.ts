@@ -160,6 +160,8 @@ export interface CatalogModel {
   format: string;
   quantization: string;
   sizeBytes: number;
+  /** The projector's among `sizeBytes`, 0 where the model has none. */
+  projectorBytes: number;
   /** The raw parameter count the file states, or null. */
   params: number | null;
   /** What the weights support, never a budget. */

@@ -193,10 +193,10 @@ logs.
 `POST /api/models/recommend` answers a Server with the models that suit the Server's
 device, from `model_offer` and `model_setting`. The question needs no account,
 and nothing of it is stored. `models/rank.ts` offers a row at the variant the graphics
-card holds whole: a text model at the speed floor and with `workingShare` of its
-files free beside them for its context, a job's model within `jobShare` of the
-card. A row the card holds no variant of whole is offered as the same device
-with no graphics card would be: at the processor's rate, within half of system
+card holds whole by `modelFit` of `@hearthscale/contract`, the rule the Server's
+window shows beside every model, and a text model only at the speed floor. A row
+the card holds no variant of whole is offered as the same device with no graphics
+card would be: at the processor's rate, within half of system
 memory, a text model at its best variant there and any other at its smallest, and
 only where its admin floor of graphics memory asks for none. A graphics card so
 never takes away a row. It then orders by an admin's pin, the quality score and the release.

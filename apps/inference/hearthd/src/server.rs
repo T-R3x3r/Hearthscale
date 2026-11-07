@@ -1766,6 +1766,9 @@ pub struct Host {
     pub engines: Vec<crate::contract::EngineState>,
     pub devices: Vec<crate::engines::Device>,
     pub memory_mib: u64,
+    /// The computer as the recommendations' question states it, which every
+    /// model's fit is weighed against.
+    pub computer: crate::recommend::Computer,
     pub models_dir: std::path::PathBuf,
     pub platform_discovery_file: std::path::PathBuf,
 }
@@ -1793,6 +1796,7 @@ async fn host(State(state): State<SharedState>) -> Response {
         engines,
         devices,
         memory_mib: snapshot.system.total_mib,
+        computer: crate::recommend::computer_of(&state),
         models_dir: crate::paths::models_dir(),
         platform_discovery_file: crate::paths::platform_discovery_file(),
     })

@@ -501,7 +501,9 @@ they leave, and a Server's weekly performance reports.
 `ModelFit`, `ModelExecution` and `ServerLog` provide shared memory estimates,
 live inference progress and bounded diagnostic views. Unknown progress does
 not acquire a percentage. The semantic `--info` color marks partial GPU fit.
-`ModelFit`'s `icon` variant shares the badge's calculation and colors, with
+`ModelFit` shows `modelFit` of `@hearthscale/contract` for a model's files and
+role on the computer the Server states. Its `icon` variant shares the badge's
+calculation and colors, with
 accessible text and a hover tip. `SettingsSelect` options accept a noninteractive
 `trailing` node at the right of the row for these estimates. Descriptive
 tooltips wrap, including unbroken device names.

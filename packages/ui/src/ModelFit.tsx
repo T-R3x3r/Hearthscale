@@ -1,4 +1,4 @@
-import type { MemoryPlan } from '@hearthscale/contract';
+import { modelFit, type FitComputer, type MemoryPlan } from '@hearthscale/contract';
 import { ServerGlyph } from './shell-icons.js';
 import { useFloatingTips } from './ShellMenu.js';
 
@@ -27,47 +27,46 @@ export function ModelMemory({ plan, short = false }: { plan: MemoryPlan; short?:
   );
 }
 
-/** A download-size estimate with its hardware assumptions. @category Models */
+/** Where a model fits on a computer, by the memory rule the api ranks
+ *  recommended models by, with the figures it weighs as its tip.
+ *  @category Models */
 export function ModelFit({
   bytes,
-  memoryMib,
-  devices,
+  projectorBytes,
+  role,
+  computer,
   acceleratorRequired = false,
   variant = 'badge',
   note,
 }: {
   bytes: number;
-  memoryMib: number;
-  devices: { name: string; totalMib: number }[];
+  projectorBytes: number;
+  role: string;
+  computer: FitComputer;
   acceleratorRequired?: boolean;
   variant?: 'badge' | 'icon';
   note?: string;
 }) {
   const tips = useFloatingTips();
-  const gpu = devices.reduce<(typeof devices)[number] | undefined>(
-    (best, device) => (!best || device.totalMib > best.totalMib ? device : best),
-    undefined,
-  );
-  const weights = bytes / 1024 ** 2;
-  const overhead = Math.max(1536, weights * 0.15);
-  const gpuBudget = Math.max(0, (gpu?.totalMib ?? 0) - 512);
-  const ramBudget = Math.max(0, memoryMib - 1024);
-  const full = weights + overhead <= gpuBudget;
-  const partial = !!gpu && weights + overhead <= ramBudget && gpuBudget >= 2048;
-  const cpu = !gpu && !acceleratorRequired && weights + overhead <= ramBudget;
-  const known = bytes > 0 && memoryMib > 0;
-  const kind = !known || cpu ? 'unknown' : full ? 'full' : partial ? 'partial' : 'unlikely';
-  const label = !known
-    ? 'Memory estimate unavailable'
-    : full
-      ? 'Full GPU offload possible'
-      : partial
-        ? 'Partial GPU offload possible'
-        : cpu
-          ? 'CPU execution possible'
-          : 'Likely too large for this device';
+  const fit = modelFit(computer, { bytes, projectorBytes }, role);
+  const known = bytes > 0 && computer.systemMib > 0;
+  const fits = acceleratorRequired && fit.kind === 'processor' ? 'none' : fit.kind;
+  const kind = known
+    ? { whole: 'full', part: 'partial', processor: 'unknown', none: 'unlikely' }[fits]
+    : 'unknown';
+  const label = known
+    ? {
+        whole: 'Full GPU offload possible',
+        part: 'Partial GPU offload possible',
+        processor: 'CPU execution possible',
+        none: 'Likely too large for this device',
+      }[fits]
+    : 'Memory estimate unavailable';
   const size = (mib: number) => `${(mib / 1024).toFixed(1)} GB`;
-  const description = `${size(weights)} of model assets, including companion weights; ${size(overhead)} estimated working memory. ${gpu ? `${gpu.name}: ${size(gpu.totalMib)} VRAM (${size(gpuBudget)} budget).` : 'No GPU reported by the selected runtime.'} System RAM: ${size(memoryMib)} (${size(ramBudget)} budget). ${note ? `${note} ` : ''}Estimates reserve memory for the display and OS. Context length, image resolution, runtime, shared memory and other running models can change the result. Partial offload requires CPU offloading to be enabled.`;
+  const memory = computer.sharedMemory
+    ? `Shared memory: ${size(computer.systemMib)} (${size(fit.systemMib)} budget).`
+    : `${computer.graphicsMib ? `Graphics card: ${size(computer.graphicsMib)} (${size(fit.graphicsMib)} budget).` : 'No graphics card reported.'} System memory: ${size(computer.systemMib)} (${size(fit.systemMib)} budget).`;
+  const description = `${size(fit.filesMib)} of model assets, including companion weights; ${size(fit.workingMib)} estimated working memory. ${memory} ${note ? `${note} ` : ''}Estimates reserve memory for the display and OS. Context length, image resolution, runtime and other running models can change the result. Partial offload requires CPU offloading to be enabled.`;
   const { hover, tip } = tips('fit', label, variant === 'badge' ? { sub: description } : undefined);
   return (
     <span

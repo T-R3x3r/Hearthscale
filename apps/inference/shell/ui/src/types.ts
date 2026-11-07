@@ -7,6 +7,7 @@ import {
   isDraftRole,
   runtimeName,
   type CatalogModel,
+  type FitComputer,
   type MemoryPlan,
   type ModelIdentity,
   type RenderKind,
@@ -27,6 +28,8 @@ export interface Host {
   devices: { id: string; name: string; totalMib: number; freeMib: number }[];
   /** The machine's physical memory. */
   memoryMib: number;
+  /** The computer as the recommendations' question states it. */
+  computer: FitComputer;
   /** Where the library sits: `<model id>` under it is a model's folder. */
   modelsDir: string;
   /** The platform daemon's discovery file, which names its own port. */

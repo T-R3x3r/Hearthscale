@@ -327,6 +327,8 @@ pub struct CatalogModel {
     pub format: String,
     pub quantization: String,
     pub size_bytes: u64,
+    /// The projector's among `size_bytes`, 0 where the model has none.
+    pub projector_bytes: u64,
     pub params: Option<u64>,
     pub max_context_length: Option<u32>,
     pub context_tokens: Option<u32>,

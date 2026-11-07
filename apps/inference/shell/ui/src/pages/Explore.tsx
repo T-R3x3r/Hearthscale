@@ -15,6 +15,7 @@ import {
   ModelDetails,
   ModelCapabilities,
   ModelBrowserRow,
+  ModelFit,
   ModelHeader,
   ModelStat,
   TextField,
@@ -130,11 +131,13 @@ function kindsOf(task: HubTask | 'speech-packs'): string[] {
 }
 
 function RecommendedDetail({
+  host,
   model,
   installed,
   onChanged,
   onDownloadFailure,
 }: {
+  host: Host;
   model: CatalogModel;
   installed: boolean;
   onChanged: () => void;
@@ -175,6 +178,13 @@ function RecommendedDetail({
                     : 'Download'}
             </SettingsButton>
           </div>
+          <ModelFit
+            bytes={model.sizeBytes}
+            projectorBytes={model.projectorBytes}
+            role={model.role}
+            computer={host.computer}
+            acceleratorRequired={model.engine === 'diffusers'}
+          />
           {!installed && model.reason && (
             <p className="hs-model-error" role="alert">
               {model.reason}
@@ -896,6 +906,7 @@ export function ExplorePage({
         detail={
           pickedRanked ? (
             <RecommendedDetail
+              host={host}
               key={pickedRanked.id}
               model={pickedRanked}
               installed={installedIds.includes(pickedRanked.id)}

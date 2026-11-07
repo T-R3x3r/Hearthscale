@@ -1745,6 +1745,12 @@ impl AppState {
                     format: m.format.clone(),
                     quantization: m.quantization.clone(),
                     size_bytes: m.files.iter().map(|f| f.size_bytes).sum(),
+                    projector_bytes: m
+                        .files
+                        .iter()
+                        .filter(|f| f.part == "projector")
+                        .map(|f| f.size_bytes)
+                        .sum(),
                     params: m.params,
                     max_context_length: m.max_context_length,
                     context_tokens,

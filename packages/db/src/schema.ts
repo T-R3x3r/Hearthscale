@@ -465,12 +465,6 @@ export interface ModelRanking {
   /** The graphics memory a row the job makes needs for each billion of the
    *  parameters a token uses, in MiB; an admin changes the row's own floor. */
   graphicsMibPerBillion: number;
-  /** The share of a graphics device a job's model may fill, leaving the rest to
-   *  the work it does. */
-  jobShare: number;
-  /** What a text model's context and buffers take beside its files on a graphics
-   *  device that holds it whole, as a share of the files. */
-  workingShare: number;
   /** The most rows an answer holds of one kind. */
   limit: number;
 }

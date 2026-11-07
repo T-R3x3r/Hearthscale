@@ -90,10 +90,83 @@ export interface ModelsRecommendAnswer {
   /** Changes whenever the data behind the answer changes. */
   version: string;
   /** For each kind, the models that suit this computer, best first: those its
-   *  graphics device holds whole, and only where it holds none of the kind, those
-   *  that fit at all with system memory beside it. */
+   *  graphics device holds whole by `modelFit`, and those the same computer
+   *  with no graphics device would be offered. */
   kinds: Record<string, OfferedModel[]>;
   firstInstall: FirstInstallModel[];
   /** Every family's usual parts, the first of a family's role the first choice. */
   usualParts: UsualPart[];
+}
+
+/** One computer's memory, as its Server measures it. */
+export type FitComputer = Pick<ModelsRecommendAsk, 'systemMib' | 'graphicsMib' | 'sharedMemory'>;
+
+/** A model's files: all of them, and the projector's among them. */
+export interface FitFiles {
+  bytes: number;
+  projectorBytes: number;
+}
+
+/** The files of a model as `modelFit` weighs them. */
+export const fitFiles = (files: { part: string; sizeBytes: number }[]): FitFiles => ({
+  bytes: files.reduce((sum, file) => sum + file.sizeBytes, 0),
+  projectorBytes: files
+    .filter((file) => file.part === 'projector')
+    .reduce((sum, file) => sum + file.sizeBytes, 0),
+});
+
+/** Whole on the graphics device, in part on it and the rest in system
+ *  memory, in system memory on a computer with no graphics device, or
+ *  nowhere. */
+export type ModelFitKind = 'whole' | 'part' | 'processor' | 'none';
+
+export interface ModelFitting {
+  kind: ModelFitKind;
+  /** The files as they weigh once loaded, in MiB. */
+  filesMib: number;
+  /** What the work keeps beside the files on the graphics device, in MiB. */
+  workingMib: number;
+  /** What models may take of the graphics device, in MiB. */
+  graphicsMib: number;
+  /** What models may take of system memory, in MiB. */
+  systemMib: number;
+}
+
+const GRAPHICS_RESERVE_MIB = 512;
+const CONTEXT_SHARE = 0.15;
+const CONTEXT_LEAST_MIB = 1536;
+const JOB_SHARE = 0.75;
+
+/**
+ * Where a model fits on one computer, by the Server's memory rule: the api
+ * ranks recommended models by it, and the Server's window shows it beside
+ * every model it offers. A projector weighs a third more once loaded than
+ * its file. A graphics device, less the 512 MiB the Server leaves to other
+ * programs, holds a model whole with room for its work: a text model's
+ * context takes 15% of its files and at least 1.5 GiB, and a job's model
+ * fills at most three quarters of the device. What the device does not hold
+ * takes at most half of system memory. A memory the processor shares counts
+ * as system memory alone.
+ */
+export function modelFit(computer: FitComputer, files: FitFiles, role: string): ModelFitting {
+  const filesMib = Math.floor((files.bytes + files.projectorBytes / 3) / 1024 ** 2);
+  const graphicsMib = computer.sharedMemory
+    ? 0
+    : Math.max(0, computer.graphicsMib - GRAPHICS_RESERVE_MIB);
+  const systemMib = computer.systemMib / 2;
+  const workingMib =
+    role === 'chat' || role === 'utility'
+      ? Math.max(CONTEXT_LEAST_MIB, filesMib * CONTEXT_SHARE)
+      : graphicsMib * (1 - JOB_SHARE);
+  const whole = computer.sharedMemory
+    ? filesMib <= systemMib
+    : graphicsMib > 0 && filesMib + workingMib <= graphicsMib;
+  const kind: ModelFitKind = whole
+    ? 'whole'
+    : filesMib - graphicsMib > systemMib
+      ? 'none'
+      : graphicsMib > 0
+        ? 'part'
+        : 'processor';
+  return { kind, filesMib, workingMib, graphicsMib, systemMib };
 }

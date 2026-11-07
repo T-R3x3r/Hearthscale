@@ -1,8 +1,10 @@
-import type {
-  FirstInstallModel,
-  ModelsRecommendAnswer,
-  ModelsRecommendAsk,
-  OfferedModel,
+import {
+  fitFiles,
+  modelFit,
+  type FirstInstallModel,
+  type ModelsRecommendAnswer,
+  type ModelsRecommendAsk,
+  type OfferedModel,
 } from '@hearthscale/contract';
 import type { ModelBase, ModelRanking, ModelVariant } from '@hearthscale/db';
 
@@ -23,31 +25,8 @@ export interface RankedRow {
   graphicsFloorMib: number | null;
 }
 
-/** The graphics memory the Server leaves to other programs, in MiB. */
-const GRAPHICS_RESERVE_MIB = 512;
-const MIB = 1024 * 1024;
-
-const mibOf = (bytes: number): number => Math.floor(bytes / MIB);
-
-/** What models may take of a graphics device, by the Server's memory rule: a
- *  shared memory counts only as system memory. */
-const graphicsRoom = (ask: ModelsRecommendAsk): number =>
-  ask.sharedMemory ? 0 : Math.max(0, ask.graphicsMib - GRAPHICS_RESERVE_MIB);
-
-/** The memory a variant takes, in MiB, as the Server weighs it: every file, a
- *  projector taking a third more once loaded than its file. */
-function memoryMib(variant: ModelVariant): number {
-  const bytes = variant.files.reduce(
-    (sum, file) => sum + (file.part === 'projector' ? (file.sizeBytes * 4) / 3 : file.sizeBytes),
-    0,
-  );
-  return mibOf(bytes);
-}
-
-/** The Server's rule of a model it calls roomy: what the graphics device
- *  leaves of it takes at most half of the computer's memory. */
-const fits = (ask: ModelsRecommendAsk, mib: number): boolean =>
-  Math.max(0, mib - graphicsRoom(ask)) <= ask.systemMib / 2;
+const fitOf = (row: RankedRow, variant: ModelVariant, ask: ModelsRecommendAsk) =>
+  modelFit(ask, fitFiles(variant.files), row.base.role);
 
 const isText = (role: string): boolean => role === 'chat' || role === 'utility';
 
@@ -62,16 +41,13 @@ export function tokensPerSecond(
   const params = row.activeParams ?? row.params;
   if (!params) return null;
   if (ask.sharedMemory) return ranking.rates.shared / params;
-  const onGraphics = Math.min(1, graphicsRoom(ask) / Math.max(1, memoryMib(variant)));
+  const fit = fitOf(row, variant, ask);
+  const onGraphics = Math.min(1, fit.graphicsMib / Math.max(1, fit.filesMib));
   const seconds =
     (params * onGraphics) / ranking.rates.graphics +
     (params * (1 - onGraphics)) / ranking.rates.system;
   return 1 / seconds;
 }
-
-/** What a job's model may take of the computer's fastest memory, in MiB. */
-const jobRoom = (ask: ModelsRecommendAsk, ranking: ModelRanking): number =>
-  ask.sharedMemory ? ask.systemMib / 2 : graphicsRoom(ask) * ranking.jobShare;
 
 /** Whether a variant reaches the floor's speed: only a text model has a speed. */
 function fastEnough(
@@ -85,22 +61,16 @@ function fastEnough(
   return speed === null || speed >= ranking.floorTokensPerSecond;
 }
 
-/** The best variant of a row the computer's fastest memory holds whole: on a
- *  graphics device, a text model with room for its context beside its files and a
- *  job's model within the job's share; on a memory the processor shares, what the
- *  Server's memory rule lets fit. */
+/** The best variant of a row the computer's fastest memory holds whole. */
 function wholeVariant(
   row: RankedRow,
   ask: ModelsRecommendAsk,
   ranking: ModelRanking,
 ): ModelVariant | undefined {
-  const text = isText(row.base.role);
-  const holds = (variant: ModelVariant) =>
-    ask.sharedMemory
-      ? fits(ask, memoryMib(variant))
-      : memoryMib(variant) * (text ? 1 + ranking.workingShare : 1) <=
-        (text ? graphicsRoom(ask) : jobRoom(ask, ranking));
-  return row.variants.find((variant) => holds(variant) && fastEnough(row, variant, ask, ranking));
+  return row.variants.find(
+    (variant) =>
+      fitOf(row, variant, ask).kind === 'whole' && fastEnough(row, variant, ask, ranking),
+  );
 }
 
 /** The variant of a row the same computer with no graphics device would be
@@ -114,7 +84,8 @@ function processorVariant(
 ): ModelVariant | undefined {
   const alone = { ...ask, graphicsMib: 0, sharedMemory: false };
   const fitting = row.variants.filter(
-    (variant) => fits(alone, memoryMib(variant)) && fastEnough(row, variant, alone, ranking),
+    (variant) =>
+      fitOf(row, variant, alone).kind === 'processor' && fastEnough(row, variant, alone, ranking),
   );
   return isText(row.base.role) ? fitting[0] : fitting[fitting.length - 1];
 }
@@ -187,7 +158,7 @@ export function recommend(
     firstInstall.push({ role: 'utility', id: (small?.row.id ?? big?.id)!, ticked: true });
   }
   const image = running.find(
-    ({ row, variant }) => row.kind === 'image' && memoryMib(variant) <= jobRoom(ask, ranking),
+    ({ row, variant }) => row.kind === 'image' && fitOf(row, variant, ask).kind === 'whole',
   );
   if (image) firstInstall.push({ role: 'image', id: image.row.id, ticked: false });
   return { version, kinds, firstInstall };

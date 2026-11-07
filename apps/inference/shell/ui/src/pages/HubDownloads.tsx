@@ -260,19 +260,22 @@ function fitAssets(
   candidate: HubCandidate,
   projector: string,
   companions: Record<string, CompanionOption>,
-): { bytes: number; note?: string } {
+): { bytes: number; projectorBytes: number; note?: string } {
   const chosenBytes = [...candidate.requires, ...candidate.offers].reduce(
     (sum, need) => sum + (companions[need.role]?.sizeBytes ?? 0),
     0,
   );
-  if (candidate.projectorOptions.length === 0) return { bytes: candidate.sizeBytes + chosenBytes };
+  const withProjector = (projectorBytes: number) => ({
+    bytes: candidate.sizeBytes + chosenBytes + projectorBytes,
+    projectorBytes,
+  });
+  if (candidate.projectorOptions.length === 0) return withProjector(0);
   const available = candidate.projectorOptions.filter((option) => option.verifiable);
   const chosen = available.find((option) => option.path === projector);
-  if (chosen) return { bytes: candidate.sizeBytes + chosenBytes + chosen.sizeBytes };
-  if (available.length === 0) return { bytes: 0 };
+  if (chosen) return withProjector(chosen.sizeBytes);
+  if (available.length === 0) return { bytes: 0, projectorBytes: 0 };
   return {
-    bytes:
-      candidate.sizeBytes + chosenBytes + Math.max(...available.map((option) => option.sizeBytes)),
+    ...withProjector(Math.max(...available.map((option) => option.sizeBytes))),
     note: 'Includes the largest available vision projector until you choose one.',
   };
 }
@@ -485,8 +488,8 @@ export function HubDownloads({
                 trailing: !isAuxiliaryRole(candidate.role) && (
                   <ModelFit
                     {...fitAssets(candidate, projector, companions)}
-                    memoryMib={host.memoryMib}
-                    devices={host.devices}
+                    role={candidate.role}
+                    computer={host.computer}
                     acceleratorRequired={candidate.engine === 'diffusers'}
                     variant="icon"
                   />
@@ -567,8 +570,9 @@ export function HubDownloads({
                     trailing: (
                       <ModelFit
                         bytes={selected.sizeBytes + option.sizeBytes}
-                        memoryMib={host.memoryMib}
-                        devices={host.devices}
+                        projectorBytes={option.sizeBytes}
+                        role={selected.role}
+                        computer={host.computer}
                         acceleratorRequired={selected.engine === 'diffusers'}
                         variant="icon"
                       />
@@ -617,8 +621,8 @@ export function HubDownloads({
           {!isAuxiliaryRole(selected.role) && (
             <ModelFit
               {...fitAssets(selected, projector, companions)}
-              memoryMib={host.memoryMib}
-              devices={host.devices}
+              role={selected.role}
+              computer={host.computer}
               acceleratorRequired={selected.engine === 'diffusers'}
             />
           )}

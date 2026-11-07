@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { InfoRow, Modal, ModelFit, SettingsButton, SettingsCard, sizeWords } from '@hearthscale/ui';
 import { post } from './daemon.ts';
-import type { InstallPlan } from '@hearthscale/contract';
+import { fitFiles, type InstallPlan } from '@hearthscale/contract';
 import { buildLabel, hostLabel, roleLabel, type Host } from './types.ts';
 
 const fileName = (path: string) => path.split('/').at(-1) ?? path;
@@ -93,9 +93,9 @@ export function InstallReview({
             }
             value={
               <ModelFit
-                bytes={modelBytes}
-                memoryMib={host.memoryMib}
-                devices={host.devices}
+                {...fitFiles(plan.model.files)}
+                role={plan.model.role}
+                computer={host.computer}
                 acceleratorRequired={plan.runtime.engine === 'diffusers'}
               />
             }

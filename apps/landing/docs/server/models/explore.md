@@ -22,15 +22,15 @@ Under **Download options**:
 1. Keep **Original repository**, or choose a converted version under **Download source**.
 2. Choose a file. Quantization stores model weights at lower precision. A smaller quantization needs less memory and disk space, with some loss of quality.
 3. Read the mark below the file. Hover over it to see the sizes used in the estimate.
-   - Green **Full GPU offload possible**: the whole file fits on your graphics card.
+   - Green **Full GPU offload possible**: your graphics card holds the whole model and room for its work.
    - Blue **Partial GPU offload possible**: part of the model runs on the graphics card and the rest in system memory.
    - Red **Likely too large for this device**: the file is likely too large for this device.
-   - **CPU execution possible**, on a device with no graphics card: system memory is large enough for the file.
+   - **CPU execution possible**, on a device with no graphics card: half of system memory is large enough for the model.
 4. Choose **Download**.
 
 Instead of a mark, a LoRA adapter shows **Compatible with** and the downloaded models it works with, or **No installed model**.
 
-The mark estimates memory use from the model files, including companion weights, and an allowance for working memory. Once the model is downloaded, [My models](/docs/server/models/library) shows how much memory the Server plans for its load.
+The mark estimates memory use from the model files, including companion weights, and an allowance for working memory. **Recommended** uses the same estimate. Once the model is downloaded, [My models](/docs/server/models/library) shows how much memory the Server plans for its load.
 
 Files the model needs, such as its vision projector, download with it. If the repository offers several projectors, choose one in the projector menu first. Follow the download in [My models](/docs/server/models/library#downloads).
 

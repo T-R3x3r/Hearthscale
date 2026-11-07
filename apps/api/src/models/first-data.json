@@ -9,8 +9,6 @@
     "small": ["qwen/qwen3.5-4b"],
     "leastBits": 2,
     "graphicsMibPerBillion": 555,
-    "jobShare": 0.75,
-    "workingShare": 0.15,
     "limit": 6
   },
   "rows": [

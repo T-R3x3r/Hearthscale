@@ -108,6 +108,12 @@ the change.
   envelope, the batch, the answer, the numbers and the state are mirrored
   by hand in `apps/inference/hearthd`, as the reports are. A change to an
   event changes every side that sends it in the same commit.
+- **Recommendations** (`src/recommend.ts`): the question and the answer of
+  `POST /api/models/recommend`, mirrored by hand in
+  `apps/inference/hearthd/src/recommend.rs`, and `modelFit`, the memory rule
+  the api ranks recommended models by and the Server's window shows beside
+  every model. One function serves both, so a recommended model and the same
+  files found by a search get the same mark.
 - **Install reports** (`src/install-reports.ts`): the report of a failed
   installation that the Windows installer sends to
   `POST /api/install-reports` when the person presses Send report, which
