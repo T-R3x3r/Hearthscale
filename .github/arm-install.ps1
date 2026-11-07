@@ -2,6 +2,13 @@
 # presses Install, then Skip at the models, and reads what it installed. Windows PowerShell, for its automation assemblies.
 $ErrorActionPreference = 'Continue'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+foreach ($name in 'msvcp140.dll','msvcp140_1.dll','msvcp140_2.dll','msvcp140_atomic_wait.dll','msvcp140_codecvt_ids.dll','vcruntime140.dll','vcruntime140_1.dll','vcomp140.dll','concrt140.dll') {
+  $path = Join-Path $env:SystemRoot "System32\$name"
+  if (-not (Test-Path $path)) { "$name missing"; continue }
+  $bytes = [IO.File]::ReadAllBytes($path)
+  $pe = [BitConverter]::ToInt32($bytes, 0x3c)
+  "{0}: 0x{1:x}" -f $name, [BitConverter]::ToUInt16($bytes, $pe + 4)
+}
 $feed = Start-Process -FilePath node -ArgumentList 'source/tools/release/mock-update-server.mjs', 'arm' -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP/feed.log" -RedirectStandardError "$env:RUNNER_TEMP/feed.err"
 Start-Sleep -Seconds 2
 $env:HEARTHSCALE_MOCK_UPDATES = '1'
