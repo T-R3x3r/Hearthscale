@@ -31,7 +31,7 @@ Pick the file with the arrow keys. `hearthd` then shows the runtime the model ne
 - `--file Q4_K_M` names the file, by its quantization or its path, and skips the pick.
 - `--projector` names the vision projector, where the repository offers several.
 - `--yes` installs without asking.
-- A curated model installs by its id, such as `hearthscale/qwen3-4b`. `hearthd models list --all` lists them.
+- A model Hearthscale recommends for this computer installs by its id, which `hearthd models list --all` shows.
 - A gated repository needs a [Hugging Face token](/docs/cli/use/account#token).
 
 `hearthd` shows the download's progress. Press **Ctrl+C** to stop watching: the download carries on, and `hearthd models list` shows it.

@@ -41,7 +41,7 @@ Each page also has keys of its own, which the foot of the screen names:
 | ------------- | -------------------------------------------------------------------------------------- |
 | **Overview**  | **x** stops the Server.                                                                |
 | **Explore**   | **s** searches, **t** saves a Hugging Face token, **f** forgets it.                    |
-| **My models** | **a** lists the curated models you have not installed, **r** reviews waiting requests. |
+| **My models** | **a** lists the recommended models you have not installed, **r** reviews waiting requests. |
 | **Runtime**   | **c** checks for updates, **a** lists every build published for this computer.         |
 | **Account**   | **l** links this computer to your account, **u** unlinks it.                           |
 

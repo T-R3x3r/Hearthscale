@@ -320,7 +320,7 @@ impl App {
                     label: if self.every_model {
                         "Installed only"
                     } else {
-                        "Show curated"
+                        "Show recommended"
                     },
                     step: Step::View(|app| app.every_model = !app.every_model),
                 });
