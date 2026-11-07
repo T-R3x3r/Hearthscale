@@ -49,7 +49,7 @@ import { get, getText, post } from '../daemon.ts';
 import { host as windowHost, type RecommendedModel } from '../host.ts';
 import { useHubRelations, type HubRelations } from '../hub-discovery.ts';
 import { HubDownloads } from './HubDownloads.tsx';
-import { formatLabel, stateLabel, tokens, type Host } from '../types.ts';
+import { formatLabel, kindsOffWords, stateLabel, tokens, type Host } from '../types.ts';
 
 interface ModelPack {
   id: string;
@@ -516,6 +516,7 @@ export function ExplorePage({
   models,
   plans,
   host,
+  kindsOff,
   installedIds,
   pendingIds,
   onChanged,
@@ -528,6 +529,8 @@ export function ExplorePage({
   models: CatalogModel[];
   plans: InstallPlan[];
   host: Host;
+  /** The kinds of model no runtime has a build for on this computer. */
+  kindsOff: string[];
   installedIds: string[];
   pendingIds: string[];
   onChanged: () => void;
@@ -660,6 +663,11 @@ export function ExplorePage({
             {failure && (
               <span role="alert" className="hs-model-browser-error">
                 {failure}
+              </span>
+            )}
+            {kindsOff.includes(task) && (
+              <span role="status" className="hs-model-browser-error">
+                {kindsOffWords([task])}
               </span>
             )}
             <div className="hs-model-browser-toolbar">

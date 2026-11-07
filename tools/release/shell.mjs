@@ -6,9 +6,13 @@
 // shell gets the flag, and one that cannot take it, with no relocations of its
 // own, is rebuilt or left out.
 //
+// `CARGO_BUILD_TARGET` chooses the portable build. The one for Windows on Arm
+// holds native `git` and the same x64 `usr/bin`, which Windows runs emulated, so
+// both take the one runtime.
+//
 //   bash tools/release/shell/build-runtime.sh <out>    in MSYS2, once
 //   node tools/release/shell.mjs <out>
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
   copyFileSync,
@@ -26,16 +30,27 @@ import { fileURLToPath } from 'node:url';
 
 const VERSION = '2.56.0.4';
 const TAG = 'v2.56.0.windows.4';
-const SHA256 = 'b1f3e52216e2ed6882d1bebfd4d3fdf319bec40d2edbbf9fd26ec4fd3fce7ed1';
+const TARGET = process.env.CARGO_BUILD_TARGET ?? '';
+const PORTABLE =
+  TARGET === 'aarch64-pc-windows-msvc'
+    ? {
+        asset: `PortableGit-${VERSION}-arm64.7z.exe`,
+        sha256: '044110f9d951858452ddb5e4b5415ea0f2b5b2598e794d6fec77fe28b9aa8cc0',
+      }
+    : {
+        asset: `PortableGit-${VERSION}-64-bit.7z.exe`,
+        sha256: 'b1f3e52216e2ed6882d1bebfd4d3fdf319bec40d2edbbf9fd26ec4fd3fce7ed1',
+      };
 
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const runtime = resolve(process.argv[2] ?? join(repo, 'build-output', 'shell-runtime'));
 const release = join(
   process.env.CARGO_TARGET_DIR ?? join(repo, 'apps', 'platform', 'target'),
+  TARGET,
   'release',
 );
 const work = join(release, 'shell-work');
-const archive = join(release, `PortableGit-${VERSION}.7z.exe`);
+const archive = join(release, PORTABLE.asset);
 const shell = join(release, 'shell');
 
 /** What a command has no use for: the launchers, the documentation, the
@@ -48,6 +63,7 @@ const UNUSED = [
   'post-install.bat',
   'etc/post-install',
   'ucrt64/share/doc',
+  'clangarm64/share/doc',
   'usr/share/doc',
   'usr/share/man',
   'usr/share/info',
@@ -64,7 +80,7 @@ const GAWK = /^(awk|gawk|gawk-[\d.]+)\.exe$/;
 async function fetchArchive() {
   if (existsSync(archive)) return;
   mkdirSync(release, { recursive: true });
-  const url = `https://github.com/git-for-windows/git/releases/download/${TAG}/PortableGit-${VERSION}-64-bit.7z.exe`;
+  const url = `https://github.com/git-for-windows/git/releases/download/${TAG}/${PORTABLE.asset}`;
   const answer = await fetch(url);
   if (!answer.ok) throw new Error(`${url} answered ${answer.status}`);
   writeFileSync(archive, Buffer.from(await answer.arrayBuffer()));
@@ -72,7 +88,7 @@ async function fetchArchive() {
 
 function checkArchive() {
   const digest = createHash('sha256').update(readFileSync(archive)).digest('hex');
-  if (digest !== SHA256) {
+  if (digest !== PORTABLE.sha256) {
     rmSync(archive);
     throw new Error(`the portable build's digest is ${digest}, not the one pinned`);
   }
@@ -110,7 +126,10 @@ function* programs(folder) {
 await fetchArchive();
 checkArchive();
 rmSync(work, { recursive: true, force: true });
-execFileSync(archive, ['-y', `-o${work}`], { stdio: 'ignore' });
+// 7-Zip's status 1 is a warning: the Arm archive carries data after its end,
+// and every file in it still unpacks.
+const { status } = spawnSync(archive, ['-y', `-o${work}`], { stdio: 'ignore' });
+if (status !== 0 && status !== 1) throw new Error(`${archive} ended with ${status}`);
 for (const path of UNUSED) rmSync(join(work, path), { recursive: true, force: true });
 copyFileSync(join(runtime, 'msys-2.0.dll'), join(work, 'usr', 'bin', 'msys-2.0.dll'));
 for (const [path, name] of programs(work)) {

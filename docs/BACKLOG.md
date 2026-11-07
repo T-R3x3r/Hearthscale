@@ -16,13 +16,12 @@ repository.
   for the best model for this person, and manual install stays. Where the api
   does not answer, the Server says so and offers its search. The privacy policy
   names the request. An installed model then takes a new revision the same way.
-- **A Debian package.** A `.deb` of the client that installs its AppArmor
-  profile and needs `bubblewrap`. Ubuntu 24.04 refuses every sandbox without
-  the profile.
-- **Windows on Arm.** No leg of `release.yml` builds the client, `hearthp` and
-  `hearthd` for it. An early build follows MXC, with Image and Music off:
-  stable-diffusion.cpp and audio.cpp publish no build for it, and nobody can
-  try its graphics cards yet.
+- **Windows on Arm past the early build.** Image, music, video, separation,
+  upscaling and diarization are off, for stable-diffusion.cpp, audio.cpp and
+  NeMo-Speech.cpp publish no processor build for it. Models run on the processor,
+  for nobody has tried its graphics cards, and no standalone Server or headless
+  archive exists for it. Nobody has run it on a person's Arm computer, only on
+  GitHub's runner.
 
 ## Safety
 

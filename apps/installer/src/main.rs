@@ -52,7 +52,11 @@ pub struct Card {
 #[cfg(not(feature = "server"))]
 mod product {
     #[cfg(not(feature = "preview"))]
-    pub const MANIFEST: &str = "latest.yml";
+    pub const MANIFEST: &str = if cfg!(target_arch = "aarch64") {
+        "latest-arm64.yml"
+    } else {
+        "latest.yml"
+    };
     pub const NAME: &str = "Hearthscale";
     /// The folder under `%LOCALAPPDATA%` the window offers first: where
     /// electron-builder's package installs per user when nothing names

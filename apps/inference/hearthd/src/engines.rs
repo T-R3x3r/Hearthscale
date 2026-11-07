@@ -237,6 +237,22 @@ fn shipped() -> &'static [EngineSpec] {
     &SHIPPED
 }
 
+/// The roles the release's runtimes fill on some system and none of the rows
+/// of this host fills: the kinds of model this computer cannot run.
+pub fn kinds_off(rows: &[EngineRow]) -> BTreeSet<String> {
+    let here: BTreeSet<&String> = rows
+        .iter()
+        .filter(|row| ensure_host(&row.spec).is_ok())
+        .flat_map(|row| &row.spec.roles)
+        .collect();
+    shipped()
+        .iter()
+        .flat_map(|spec| &spec.roles)
+        .filter(|role| !here.contains(role))
+        .cloned()
+        .collect()
+}
+
 /// The release's first row of a family: what a discovered build shares
 /// with it — the shape, the formats, the roles and the upstream repository.
 pub fn family_template(engine: &str) -> Option<EngineSpec> {

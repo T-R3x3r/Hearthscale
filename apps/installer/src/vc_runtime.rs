@@ -32,7 +32,11 @@ use crate::setup::{again, never, Fail};
 
 /// The architecture of the programs the package installs, which is this
 /// program's own: the redistributable and its registry key follow it.
-const ARCH: &str = "x64";
+pub const ARCH: &str = if cfg!(target_arch = "aarch64") {
+    "arm64"
+} else {
+    "x64"
+};
 
 /// The runtime's libraries, which llama.cpp, stable-diffusion.cpp and
 /// whisper.cpp link.
@@ -78,7 +82,7 @@ impl serde::Serialize for LibraryState {
 }
 
 /// The machine Windows runs on, whose type every library of the runtime
-/// carries: on an Arm computer this program runs emulated, and the x64
+/// carries: on an Arm computer the x64 program runs emulated, and the x64
 /// redistributable puts Arm64X libraries, whose header names Arm64, in
 /// System32.
 pub fn native() -> LibraryState {

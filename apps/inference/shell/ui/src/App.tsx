@@ -544,6 +544,7 @@ export function App() {
                 host={host}
                 models={models}
                 plans={plans}
+                kindsOff={engines.kindsOff ?? []}
                 installedIds={installedIds}
                 pendingIds={pendingIds}
                 onChanged={() => void refresh()}

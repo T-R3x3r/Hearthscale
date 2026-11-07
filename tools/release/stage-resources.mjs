@@ -17,9 +17,13 @@ const EXE = process.platform === 'win32' ? '.exe' : '';
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const resources = join(repo, 'apps', 'desktop', 'resources');
 
-/** The release folder of one Cargo workspace. */
+/** The release folder of one Cargo workspace, for the target the build names. */
 function releaseOf(workspace) {
-  return join(process.env.CARGO_TARGET_DIR ?? join(repo, 'apps', workspace, 'target'), 'release');
+  return join(
+    process.env.CARGO_TARGET_DIR ?? join(repo, 'apps', workspace, 'target'),
+    process.env.CARGO_BUILD_TARGET ?? '',
+    'release',
+  );
 }
 
 /** The Server program, under the name this platform's install layout gives

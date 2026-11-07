@@ -9,9 +9,11 @@ import { fileURLToPath } from 'node:url';
 
 const COMMIT = '2b45fbe8';
 
+const TARGET = process.env.CARGO_BUILD_TARGET ?? '';
 const repo = fileURLToPath(new URL('../../', import.meta.url));
 const release = join(
   process.env.CARGO_TARGET_DIR ?? join(repo, 'apps', 'platform', 'target'),
+  TARGET,
   'release',
 );
 const work = join(release, 'old-sandbox');
@@ -29,5 +31,5 @@ execFileSync('cargo', ['build', '--release'], {
   stdio: 'inherit',
   env: { ...process.env, CARGO_TARGET_DIR: join(crate, 'target') },
 });
-copyFileSync(join(crate, 'target', 'release', 'srt-win.exe'), join(release, 'srt-win.exe'));
+copyFileSync(join(crate, 'target', TARGET, 'release', 'srt-win.exe'), join(release, 'srt-win.exe'));
 console.log(`old sandbox helper: ${join(release, 'srt-win.exe')}`);

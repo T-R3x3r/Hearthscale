@@ -15,7 +15,7 @@ use indexmap::IndexMap;
 use crate::contained::Job;
 use crate::proxy::{FenceProxy, ProxyPass};
 use crate::reach::{make_new, reach};
-use crate::runs::{RunOutcome, find_bash, shell_root};
+use crate::runs::{RunOutcome, SHELL_NATIVE, find_bash, shell_root};
 use crate::{Floor, RunPolicy, Wrapped, text};
 
 /// The name of the fence's temp folder, inside the user's own temp.
@@ -160,7 +160,7 @@ impl Sandbox {
                 "PATH",
                 format!(
                     "{};{};{path}",
-                    text(&shell.join("ucrt64").join("bin")),
+                    text(&shell.join(SHELL_NATIVE).join("bin")),
                     text(&shell.join("usr").join("bin"))
                 ),
             ),

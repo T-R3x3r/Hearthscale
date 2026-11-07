@@ -19,11 +19,20 @@ const CAPTURE_BYTES: usize = 400_000;
 #[cfg(windows)]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
+/// The folder of the shell's native programs, `git` among them, which Git for
+/// Windows names after the architecture it builds them for.
+#[cfg(windows)]
+pub(crate) const SHELL_NATIVE: &str = if cfg!(target_arch = "aarch64") {
+    "clangarm64"
+} else {
+    "ucrt64"
+};
+
 /// The `git` this program runs itself: on Windows the one in the shell that
 /// ships, which every person has, and elsewhere the computer's.
 pub fn git_program() -> Result<PathBuf, String> {
     #[cfg(windows)]
-    return Ok(shell_root()?.join("ucrt64").join("bin").join("git.exe"));
+    return Ok(shell_root()?.join(SHELL_NATIVE).join("bin").join("git.exe"));
     #[cfg(not(windows))]
     Ok(PathBuf::from("git"))
 }

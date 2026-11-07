@@ -1659,8 +1659,9 @@ async fn host(State(state): State<SharedState>) -> Response {
 }
 
 /// Every build this computer can run, the one each family uses, where
-/// each family's builds come from, each family's newer build, and each
-/// family's switch to another build under way.
+/// each family's builds come from, each family's newer build, each
+/// family's switch to another build under way, and the kinds of model no
+/// runtime has a build for here.
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Runtimes {
     pub engines: Vec<EngineListing>,
@@ -1669,6 +1670,8 @@ pub struct Runtimes {
     pub forks: std::collections::BTreeMap<String, std::collections::BTreeSet<String>>,
     pub updates: std::collections::BTreeMap<String, crate::updates::RuntimeUpdate>,
     pub switches: std::collections::BTreeMap<String, SwitchListing>,
+    #[serde(rename = "kindsOff", default)]
+    pub kinds_off: std::collections::BTreeSet<String>,
 }
 
 /// A family's switch to another build under way: the build it puts in
@@ -1743,6 +1746,7 @@ async fn local_engines(State(state): State<SharedState>) -> Response {
         })
         .collect();
     Json(Runtimes {
+        kinds_off: crate::engines::kinds_off(&engines.rows),
         engines: rows,
         selected: engines.selected.clone(),
         upstream: crate::engines::Engines::upstreams(),

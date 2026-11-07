@@ -6,7 +6,9 @@
 #
 # It needs the GitHub CLI signed in with admin rights on the repository, and
 # the toolchains a release builds with: rustup, Git for Windows and the
-# Visual Studio C++ build tools. A short root keeps the build paths under
+# Visual Studio C++ build tools with their ARM64 tools and Clang
+# (Microsoft.VisualStudio.Component.VC.Tools.ARM64 and
+# Microsoft.VisualStudio.Component.VC.Llvm.Clang). A short root keeps the build paths under
 # the Windows path limit. The runner stops when its Runner.Listener process
 # ends; `config.cmd remove` in the root unregisters it.
 param(

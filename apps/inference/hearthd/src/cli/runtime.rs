@@ -259,6 +259,17 @@ async fn list(all: bool, json: bool) -> Result<()> {
             ))
         );
     }
+    if !runtimes.kinds_off.is_empty() {
+        let kinds: Vec<&str> = runtimes.kinds_off.iter().map(String::as_str).collect();
+        println!();
+        println!(
+            "{}",
+            out::warn(&format!(
+                "No runtime has a build for this system yet, so these are off: {}",
+                kinds.join(", ")
+            ))
+        );
+    }
     Ok(())
 }
 

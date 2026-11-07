@@ -51,7 +51,7 @@ pub struct Daemon {
 
 /// The architecture of the engine rows the installed Server runs, as the
 /// engine set spells it: the Server's own, which is this program's.
-const ARCH: &str = "x64";
+const ARCH: &str = crate::vc_runtime::ARCH;
 
 /// The longest the set-up waits for a Server to open its port: a Server
 /// whose data root holds runtimes surveys each one before it does.

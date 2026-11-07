@@ -21,6 +21,7 @@ import {
   accelerationName,
   buildLabel,
   formatLabel,
+  kindsOffWords,
   roleLabel,
   type DaemonSettings,
   type EngineRow,
@@ -82,6 +83,9 @@ export function RuntimePage({
         Each runtime runs the tasks and model formats listed on its card. Choose an acceleration
         method and a build for this computer.
       </p>
+      {engines.kindsOff && engines.kindsOff.length > 0 && (
+        <p className="hs-model-settings-note">{kindsOffWords(engines.kindsOff)}</p>
+      )}
       {failure && (
         <p className="hs-model-error" role="alert">
           {failure}

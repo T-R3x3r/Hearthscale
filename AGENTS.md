@@ -18,10 +18,11 @@ it is dispatched by hand or a release calls it — a push to `main` deploys
 nothing — and
 `.github/workflows/release.yml` builds and publishes a release when a
 `v*.*.*` tag is pushed, or when it is dispatched by hand with a version and
-the share of installs its update reaches first. Its Windows leg runs on a
-self-hosted runner, which `tools/release/runner.ps1` installs, and waits
+the share of installs its update reaches first. Its Windows legs, x64 and Arm,
+run on a self-hosted runner, which `tools/release/runner.ps1` installs, and wait
 while that runner is offline. **Neither workflow runs tests.** Nothing is
-checked automatically; run the commands below yourself.
+checked automatically but the Arm build's fence, on GitHub's Arm runner, which
+stops a release; run the commands below yourself.
 
 ## Code principles
 
