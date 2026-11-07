@@ -10,6 +10,7 @@
  */
 import { useEffect, useState } from 'react';
 import { PERSON_KEYS_PATTERN, type PlatformEvent, type TriggerState } from '@hearthscale/contract';
+import { hotkeyWords } from '@hearthscale/ui';
 import { client } from '../platform.ts';
 import type { PlatformState } from './platform.ts';
 
@@ -104,20 +105,8 @@ function keyAlone(code: string): string | null {
   return PERSON_KEYS_PATTERN.test(word) ? word : null;
 }
 
-/** The keys of a hotkey as the person reads them, in the words of the shell's
- *  shortcuts: each of two words apart. */
-export function keysShown(keys: string): string {
-  return keys
-    .split('+')
-    .map((word) => {
-      const own = word.replace(/^(CommandOrControl|CmdOrCtrl)$/, MAC ? 'Command' : 'Control');
-      const apart = own
-        .replace(/^([A-Z][a-z]+)([A-Z][a-z]+)$/, '$1 $2')
-        .replace(/^Mouse/, 'Mouse ');
-      return MAC ? apart : apart.replace(/Control$/, 'Ctrl').replace(/Super$/, 'Win');
-    })
-    .join('+');
-}
+/** The keys of a hotkey as the person reads them on this system. */
+export const keysShown = (keys: string): string => hotkeyWords(keys, MAC);
 
 /** Modifiers of one side in one order, so that either order of the press names
  *  the same keys. */

@@ -359,6 +359,11 @@ test('a hotkey whose keys another app holds stays off and names the holder', asy
   const row = keysRow(page, 'capture');
   await visible(page, row, 'the row of the capture hotkey');
   assert.equal(await shownKeys(row), SHOWN);
+  await visible(
+    page,
+    page.getByText(`Starts when you press ${SHOWN} in any program`),
+    'the keys in the words of the page, in the Access list',
+  );
   assert.equal((await row.locator('.hs-status').innerText()).trim(), 'Not active');
   assert.equal(await helpOf(page, row), 'Test dictation holds these keys.');
   assert.equal(

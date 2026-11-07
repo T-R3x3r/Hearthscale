@@ -334,7 +334,7 @@ export { Carousel } from './Carousel.js';
 export { MarketOpenInClient } from './market/MarketOpenInClient.js';
 export { MarketRate } from './market/MarketRate.js';
 export { KIND_SEGMENTS, browsePath, entryAt, entryHref, filtersAt } from './market/address.js';
-export { factLines, reviewLines } from './market/facts.js';
+export { factLines, hotkeyWords, reviewLines } from './market/facts.js';
 
 export { SignInMethod } from './SignInMethod.js';
 export { SidebarAction } from './SidebarAction.js';

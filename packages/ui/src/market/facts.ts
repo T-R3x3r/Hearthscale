@@ -177,6 +177,21 @@ interface Titles {
  * `nameOf` names a package the manifest recommends, by its id, as the
  * caller knows it.
  */
+/** The keys of a hotkey as a person reads them, in the words of the shell's
+ *  shortcuts: each of two words apart. @category Settings */
+export function hotkeyWords(keys: string, mac = false): string {
+  return keys
+    .split('+')
+    .map((word) => {
+      const own = word.replace(/^(CommandOrControl|CmdOrCtrl)$/, mac ? 'Command' : 'Control');
+      const apart = own
+        .replace(/^([A-Z][a-z]+)([A-Z][a-z]+)$/, '$1 $2')
+        .replace(/^Mouse/, 'Mouse ');
+      return mac ? apart : apart.replace(/Control$/, 'Ctrl').replace(/Super$/, 'Win');
+    })
+    .join('+');
+}
+
 export function factLines(
   of: Manifest | MarketPackageEntry,
   nameOf: (id: string) => string,
@@ -349,7 +364,7 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
   const triggers = values('trigger');
   for (const fact of values('hotkey', triggers)) {
     const [keys = '', hold] = fact.split(':');
-    const pressed = keys === '-' ? 'keys you choose' : keys;
+    const pressed = keys === '-' ? 'keys you choose' : hotkeyWords(keys);
     lines.push(
       hold === 'hold'
         ? `Starts when you hold ${pressed} in any program, and knows when you let go`

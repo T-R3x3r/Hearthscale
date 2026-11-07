@@ -7,7 +7,7 @@ A trigger starts the app's backend when it is not running and calls the
 handler the backend registered for it, with the data of the trigger's kind.
 A package that declares triggers needs a `backend.js`: packing and the
 Marketplace refuse one without it. The enable card lists every trigger, such
-as **Starts when you press CommandOrControl+Shift+Space in any program**.
+as **Starts when you press Ctrl+Shift+Space in any program**.
 
 ```json title="app.json"
 "triggers": [
