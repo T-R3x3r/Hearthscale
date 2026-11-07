@@ -210,10 +210,10 @@ impl Daemon {
 
     /// Posts and answers the body; a refusal is the Server's own sentence.
     pub fn post(&self, path: &str, body: Value) -> Result<Value, Fail> {
-        let timeout = if path == "/local/models/folder/check" {
-            90
-        } else {
-            10
+        let timeout = match path {
+            "/local/models/folder/check" => 90,
+            "/local/models/recommendations" => 30,
+            _ => 10,
         };
         let response = ureq::post(&url(path))
             .set("Authorization", &format!("Bearer {}", self.token))
@@ -545,7 +545,8 @@ pub struct ModelIdentity {
     pub repository: Option<String>,
 }
 
-/// One recommended model, and whether it is on disk already.
+/// One recommended model, whether it is on disk already, whether the offer
+/// ticks it, and the name of a licence that limits commercial use.
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Model {
@@ -554,6 +555,8 @@ pub struct Model {
     pub identity: ModelIdentity,
     pub bytes: u64,
     pub present: bool,
+    pub ticked: bool,
+    pub limiting_license: Option<String>,
 }
 
 /// What the survey found and what the set-up offers to download.
@@ -565,6 +568,8 @@ pub struct Offer {
     pub memory_mib: u64,
     pub pack: Option<Pack>,
     pub models: Vec<Model>,
+    /// Why the Server has no recommended models to offer, in words.
+    pub models_problem: Option<String>,
     /// The folder the Server keeps its models in, and the space free on
     /// its drive, in bytes.
     pub models_folder: String,
@@ -666,19 +671,21 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
         })
     });
 
+    // The computer is known now that the text engine runs, so the Server asks
+    // for its models for what it just measured.
+    d.post("/local/models/recommendations", json!({}))?;
     let catalog = d.get("/control/models")?;
     let all = catalog["models"].as_array().cloned().unwrap_or_default();
-    let mut recommended: Vec<&Value> = catalog["recommended"]
-        .as_object()
-        .into_iter()
-        .flat_map(|by_role| by_role.values())
-        .collect();
-    recommended.sort_by_key(|id| id.as_str().unwrap_or(""));
-    recommended.dedup();
-    let models = recommended
-        .into_iter()
-        .filter_map(|id| all.iter().find(|m| m["id"] == *id))
-        .map(|m| {
+    let offers = catalog["recommendations"]["firstInstall"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    let mut seen = std::collections::BTreeSet::new();
+    let models = offers
+        .iter()
+        .filter(|offer| seen.insert(text(&offer["id"])))
+        .filter_map(|offer| Some((offer, all.iter().find(|m| m["id"] == offer["id"])?)))
+        .map(|(offer, m)| {
             Ok(Model {
                 id: text(&m["id"]),
                 name: text(&m["name"]),
@@ -689,9 +696,16 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
                 })?,
                 bytes: m["sizeBytes"].as_u64().unwrap_or(0),
                 present: present(&m["state"]),
+                ticked: offer["ticked"] == true,
+                limiting_license: (m["license"]["commercial"] == false)
+                    .then(|| text(&m["license"]["name"])),
             })
         })
         .collect::<Result<Vec<_>, Fail>>()?;
+    let models_problem = catalog["recommendations"]["problem"]
+        .as_str()
+        .filter(|_| models.is_empty())
+        .map(str::to_owned);
 
     let models_folder = models_folder(d.get("/local/models/folder")?)?.path;
     let models_free = crate::report::free_bytes(Path::new(&models_folder)).map_err(|e| {
@@ -705,6 +719,7 @@ pub fn survey(d: &Daemon) -> Result<Offer, Fail> {
         memory_mib,
         pack,
         models,
+        models_problem,
         models_folder,
         models_free,
     })

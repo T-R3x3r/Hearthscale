@@ -3,6 +3,7 @@
  * OpenAI shape cannot express. Served by the Server (`hearthd`) beside the
  * generation routes.
  */
+import type { FirstInstallModel, OfferedLicense } from './recommend.ts';
 
 /** The handshake. Version mismatch is answered, never silently dropped. */
 export interface HelloRequest {
@@ -207,6 +208,10 @@ export interface CatalogModel {
   fits?: string[];
   /** For an adapter, the prompt words that bring out what it learned. */
   triggers?: string[];
+  /** The licence the recommendation states. */
+  license?: OfferedLicense;
+  /** The bytes of the newer files the recommendation names for this model. */
+  newerBytes?: number;
 }
 
 /** A job kind a model runs: the JSON Schema (draft-07) of its input, every
@@ -280,10 +285,22 @@ export interface DownloadProgressBytes {
  *  `contextTokens`, the least context the request will need, as a chat
  *  request's `context_tokens` does. It answers 202 at once with no body,
  *  and the load shows in `model/residency` frames. */
+/** What Hearthscale's api recommends for this computer, by its rows' ids. */
+export interface ModelRecommendations {
+  /** Whether this Server holds an answer. */
+  answered: boolean;
+  /** It is asking now. */
+  asking: boolean;
+  /** Why the last question got no answer, in words. */
+  problem?: string;
+  /** For each kind, what runs on this computer, best first. */
+  ranked: Record<string, string[]>;
+  firstInstall: FirstInstallModel[];
+}
+
 export interface ModelCatalog {
   catalogVersion: string;
-  /** The model the catalogue recommends for this computer for each role,
-   *  by role; a first run downloads them. */
+  /** The model the first install takes on this computer for each role. */
   recommended: Record<string, string>;
   /** The Server still installs a runtime the recommendation and its
    *  models wait on; it settles once every one is in or has failed. */
@@ -292,6 +309,8 @@ export interface ModelCatalog {
    *  chat model, or null. */
   visionModel: string | null;
   models: CatalogModel[];
+  /** Absent on a Server older than the recommendations of the api. */
+  recommendations?: ModelRecommendations;
 }
 
 /** Every code an error body of the Server states. */

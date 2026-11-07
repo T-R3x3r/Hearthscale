@@ -41,7 +41,7 @@ use crate::adapters::{
 use crate::hearthd::{
     EngineLink, IROH_ALPN, KNOCK_ALPN, LOOPBACK_PORT, LinkError, LinkEvents, MDNS_SERVICE,
     ModelCatalog, PreparedPlan, Residency, ServerAccount, cards_of, cramped, endpoint_id_of, hello,
-    plans, recommended, role_kind, vision_rows,
+    plans, ranked, recommended, role_kind, vision_rows,
 };
 use crate::openai::{
     Call, Endpoint, Hold, Key, ModelError, Progress, data_url, refusal_of, send, stream_chat,
@@ -481,6 +481,9 @@ struct State {
     /// The card a Server recommends for its computer for each role, by
     /// role.
     recommended: HashMap<String, String>,
+    /// The cards a Server recommends for its computer for each kind, best
+    /// first.
+    ranked: HashMap<String, Vec<String>>,
     /// The cards a Server says its computer cannot hold with room to spare,
     /// which a pick nothing recommends passes over, with its words why.
     cramped: HashMap<String, String>,
@@ -1218,11 +1221,18 @@ impl Inner {
     }
 
     /// The utility role over the chat choice of the same context: the
-    /// utility model the person set, used alone, else that chat card, under
-    /// the source of a card no one chose for the role.
+    /// utility model the person set, used alone, else the one a Server
+    /// recommends for its computer where it is ready, else that chat card,
+    /// under the source of a card no one chose for the role.
     fn utility(&self, chat: Choice) -> Choice {
         match self.utility_role() {
-            None => chat.map(|(card, _)| (card, ModelSource::Recommended)),
+            None => {
+                let mut offered = self.offered(Some(CHAT));
+                match self.servers_pick(&offered, UTILITY) {
+                    Some(at) => Ok((offered.swap_remove(at), ModelSource::Recommended)),
+                    None => chat.map(|(card, _)| (card, ModelSource::Recommended)),
+                }
+            }
             Some(Ok(card)) => Ok((card, ModelSource::Role)),
             Some(Err((_, words))) => Err(words),
         }
@@ -1556,6 +1566,7 @@ impl Registry {
             vision_model: None,
             vision_rows: Vec::new(),
             recommended: HashMap::new(),
+            ranked: HashMap::new(),
             cramped: HashMap::new(),
             downloading: HashMap::new(),
             manages: None,
@@ -1732,6 +1743,28 @@ impl Registry {
             ),
             app_effective,
         }
+    }
+
+    /// The cards Hearthscale recommends of a kind, best first, in every state,
+    /// this computer's own Server first.
+    pub fn recommended_cards(&self, kind: &str) -> Vec<ModelCard> {
+        let inner = self.lock();
+        let local = inner.states.get(LOCAL_ENGINE_ID);
+        let others = inner
+            .states
+            .iter()
+            .filter(|(id, _)| id.as_str() != LOCAL_ENGINE_ID)
+            .map(|(_, state)| state);
+        local
+            .into_iter()
+            .chain(others)
+            .filter(|state| state.status == ProviderStatus::Ready)
+            .flat_map(|state| {
+                state.ranked.get(kind).into_iter().flatten().filter_map(|id| {
+                    state.cards.iter().find(|card| card.id == *id).cloned()
+                })
+            })
+            .collect()
     }
 
     /// The cards of a kind, a task and a state an app may run a request on
@@ -3807,6 +3840,7 @@ impl LinkEvents for Sink {
             s.cards = cards_of(&s.record.id, s.record.location(), catalog);
             s.listed_at = now();
             s.recommended = recommended(&s.record.id, catalog);
+            s.ranked = ranked(&s.record.id, catalog);
             s.cramped = cramped(&s.record.id, catalog);
             s.vision_model = catalog.vision_model.clone();
             s.vision_rows = vision_rows(catalog);

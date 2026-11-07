@@ -279,6 +279,11 @@ impl Models {
         self.registry.server_unlink().await
     }
 
+    /// The cards Hearthscale recommends of a kind, best first, in every state.
+    pub fn recommended_cards(&self, kind: &str) -> Vec<ModelCard> {
+        self.registry.recommended_cards(kind)
+    }
+
     /// Every Hearthscale Server this computer names, with whether it serves
     /// now: its own first, then each paired one.
     pub fn servers(&self) -> Vec<ModelServer> {

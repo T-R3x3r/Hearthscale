@@ -9554,6 +9554,13 @@ a.hs-docs-card:hover {
   min-width: 0;
   text-align: left;
 }
+.hs-model-offer-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--gap-row);
+  margin-top: var(--gap-stack);
+}
+
 .hs-model-download-facts {
   color: var(--mut);
   font-size: var(--fs-sm);

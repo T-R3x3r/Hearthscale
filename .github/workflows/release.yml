@@ -228,21 +228,11 @@ jobs:
       # cargo build rather than following it.
       - run: pnpm --filter @hearthscale/inference-ui build
 
-      # The bundler copies its resources from a path relative to the shell
-      # crate, so `catalog.json` is staged inside the checkout as well as
-      # beside the daemon in the target directory. The shell's build script
-      # refuses a resource path that does not exist, so the staging precedes
-      # the cargo build.
-      - name: Stage the Server bundle's resources
-        working-directory: apps/inference
-        run: node scripts/stage.mjs --release
-
       - name: The inference daemon and the Server
         working-directory: apps/inference
         run: cargo build --release -p hearthd -p hearthscale-server
 
-      # The headless Server is the daemon, the catalogue it reads beside
-      # itself and its setup page: what `install-hearthd.sh` and
+      # The headless Server is the daemon and its setup page: what `install-hearthd.sh` and
       # `install-hearthd.ps1` unpack onto a machine with no screen, and what
       # the container image is built from.
       - name: The headless Server archive
@@ -252,7 +242,6 @@ jobs:
           stage="$RUNNER_TEMP/hearthd-archive"
           rm -rf "$stage"
           mkdir -p "$stage"
-          cp apps/inference/catalog.json "$stage/"
           cp -r apps/landing/dist-setup "$stage/setup"
           case "$RUNNER_OS" in
             Windows)
@@ -320,7 +309,7 @@ jobs:
               ;;
           esac
           for entry in icon.ico icon.png THIRD-PARTY-NOTICES.md themes fonts docs/manifest.json \
-                       inference/catalog.json app.asar.unpacked/node_modules/@napi-rs/keyring \
+                       app.asar.unpacked/node_modules/@napi-rs/keyring \
                        hearthp/ui/ui.css hearthp/ui/mcp-apps.js \
                        hearthp/node_modules/@modelcontextprotocol/sdk hearthp/node_modules/zod \
                        "${own[@]}"; do

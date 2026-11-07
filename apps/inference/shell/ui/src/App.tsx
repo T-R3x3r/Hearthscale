@@ -30,6 +30,7 @@ import type {
   HubTask,
   InstallPlan,
   ModelCatalog,
+  ModelRecommendations,
   ModelsFolder,
 } from '@hearthscale/contract';
 import { ContractMismatch, get, post, reconnect, subscribe } from './daemon.ts';
@@ -84,6 +85,7 @@ const PAGES = GROUPS.flatMap((g) => g.pages);
 export function App() {
   const [host, setHost] = useState<Host | null>(null);
   const [models, setModels] = useState<CatalogModel[]>([]);
+  const [recommendations, setRecommendations] = useState<ModelRecommendations>();
   const [installedIds, setInstalledIds] = useState<string[]>([]);
   const [pendingIds, setPendingIds] = useState<string[]>([]);
   const [importIds, setImportIds] = useState<string[]>([]);
@@ -285,6 +287,7 @@ export function App() {
       setPlans(p.plans);
       setHost(h);
       setModels(m.models);
+      setRecommendations(m.recommendations);
       setInstalledIds(i.ids);
       setPendingIds(i.pendingIds);
       setImportIds(i.importIds);
@@ -391,6 +394,7 @@ export function App() {
         return (
           <ModelsPage
             models={models}
+            recommendations={recommendations}
             plans={plans}
             updates={engines.updates}
             installedIds={installedIds}
@@ -541,6 +545,7 @@ export function App() {
                 task={explore.task}
                 languages={explore.languages}
                 recommended={explore.recommended}
+                recommendations={recommendations}
                 host={host}
                 models={models}
                 plans={plans}

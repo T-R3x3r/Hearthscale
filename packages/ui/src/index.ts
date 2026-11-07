@@ -277,6 +277,12 @@ export {
   ModelMediaOutput,
   ModelRuntimeRow,
 } from './ModelSettings.js';
+export {
+  ModelOffer,
+  modelOfferOpen,
+  modelOfferRows,
+  type ModelOfferRow,
+} from './ModelOffer.js';
 export { UiIcon, type UiIconName } from './ui-icons.js';
 export { BrandMark, BRAND_NAMES, brandOfModel, brandOfHost, type Brand } from './brand-marks.js';
 export { ChatIcon, setChatIconSet } from './chat-icons.js';

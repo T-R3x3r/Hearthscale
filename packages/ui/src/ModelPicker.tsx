@@ -279,7 +279,12 @@ function Picker({
                 ? [provider?.remote && `On ${provider.remote.name}`, entry.describe(card)]
                     .filter(Boolean)
                     .join(', ')
-                : whereWords(card, provider, downloads[card.id])
+                : [
+                    whereWords(card, provider, downloads[card.id]),
+                    card.limitingLicense && `${card.limitingLicense} limits commercial use`,
+                  ]
+                    .filter(Boolean)
+                    .join(', ')
           }
         />
         {card.memory && <ModelMemory plan={card.memory} short />}

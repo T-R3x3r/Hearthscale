@@ -78,6 +78,7 @@ pub fn routes(models: Shared) -> Router {
         )
         .route("/apps/{app}/{kind}", put(set_app_card))
         .route("/cards", get(cards))
+        .route("/recommended/{kind}", get(recommended))
         .route("/pull", post(pull))
         .route("/installs", get(installs))
         .route("/servers", get(servers))
@@ -426,6 +427,11 @@ async fn installs(State(models): State<Shared>) -> Response {
 }
 
 /// Every Hearthscale Server this computer names, with whether it serves.
+/// The cards Hearthscale recommends of a kind, best first.
+async fn recommended(State(models): State<Shared>, Path(kind): Path<String>) -> Response {
+    Json(models.recommended_cards(&kind)).into_response()
+}
+
 async fn servers(State(models): State<Shared>) -> Response {
     Json(models.servers()).into_response()
 }

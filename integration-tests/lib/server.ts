@@ -35,6 +35,7 @@ import { join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
 import { assertBuilt, endTree, removeTree, repo } from './repo.ts';
 import { CLOSED_URL, keyring } from './daemon.ts';
+import { ANSWER_FILE, fixedAnswer, sharedModelsApi, type StandInRow } from './models-api.ts';
 import {
   INFERENCE_FOLDER,
   INFERENCE_TOKEN_ACCOUNT,
@@ -76,16 +77,15 @@ const program = () => {
 
 const digest = (path: string) => createHash('sha256').update(readFileSync(path)).digest('hex');
 
-/** The checkout's engine set and catalogue, as the Server's build reads them. */
+/** The checkout's engine set, as the Server's build reads it. */
 export const ENGINE_SET = join(inference, 'engine-set.json');
-export const CATALOGUE = join(inference, 'catalog.json');
-export const catalogue = (): {
-  catalogVersion: string;
-  voiceDetector: { file: string };
-  models: { id: string; source: { type: string; repo: string } }[];
-} => JSON.parse(readFileSync(CATALOGUE, 'utf8'));
-export const engineSet = (): { engines: EngineRecord[] } =>
+export const engineSet = (): { voiceDetector: { file: string }; engines: EngineRecord[] } =>
   JSON.parse(readFileSync(ENGINE_SET, 'utf8'));
+/** The rows of the stand-in answer the suites' Servers ask. */
+export const catalogue = (): { catalogVersion: string; models: StandInRow[] } => {
+  const answer = fixedAnswer();
+  return { catalogVersion: answer.version, models: Object.values(answer.kinds).flat() };
+};
 
 /** The models the cache holds, by the work each is there for: one of each
  *  job kind, `edit`, an image model that reads reference pictures,
@@ -112,7 +112,7 @@ export type ModelKind = (typeof MODEL_KINDS)[number];
 /** What `npm run server-cache` filled the cache with. */
 export interface Cache {
   made: string;
-  /** The digests of the engine set and the catalogue it was filled for. */
+  /** The digests of the engine set and the stand-in answer it was filled for. */
   engineSet: string;
   catalog: string;
   /** The model id of each kind. */
@@ -130,7 +130,7 @@ export function writeCache(cache: Cache): Promise<void> {
 }
 
 export const engineSetDigest = () => digest(ENGINE_SET);
-export const catalogueDigest = () => digest(CATALOGUE);
+export const catalogueDigest = () => digest(ANSWER_FILE);
 
 /** The cache, refused in words where it was never filled, was filled for
  *  another engine set or catalogue, or holds no model of a kind. */
@@ -503,8 +503,6 @@ async function placeProgram(): Promise<string> {
       );
     }
   }
-  const catalog = join(BIN, 'catalog.json');
-  if (!existsSync(catalog) || !(await same(CATALOGUE, catalog))) await copyFile(CATALOGUE, catalog);
   return exe;
 }
 
@@ -555,6 +553,7 @@ export class Server {
         ...process.env,
         LOCALAPPDATA: this.root,
         HEARTHSCALE_API: CLOSED_URL,
+        HEARTHSCALE_MODELS_API: (await sharedModelsApi()).url,
         ...this.env,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -580,6 +579,7 @@ export class Server {
         }).catch(() => null);
         if (answer?.ok) {
           this.token = token;
+          await this.answered(child, end);
           return;
         }
       }
@@ -588,6 +588,23 @@ export class Server {
         throw new Error(`hearthd did not answer its health in 180 s:\n${this.printed()}`);
       }
       await sleep(250);
+    }
+  }
+
+  /** Waits for the Server's first question about models to end, once its
+   *  runtimes settled: a test reads the rows of its answer. A Server still
+   *  installing its runtimes asks later, and a test that starts one reads that
+   *  for itself. */
+  private async answered(child: ChildProcess, end: number): Promise<void> {
+    while (child.exitCode === null && Date.now() < end) {
+      const document = (await (
+        await fetch(`${BASE}/control/models`, {
+          headers: { authorization: `Bearer ${this.token}` },
+        })
+      ).json()) as ModelCatalog;
+      const { answered, problem } = document.recommendations ?? {};
+      if (answered || problem || document.runtimesInstalling) return;
+      await sleep(100);
     }
   }
 

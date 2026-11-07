@@ -7,6 +7,8 @@ import { config } from './config.js';
 import { runMigrations } from './db/client.js';
 import { startCodeMail } from './auth/code-mail.js';
 import { startWatch } from './market/registry.js';
+import { startModelRefresh } from './models/refresh.js';
+import { seedModels } from './models/store.js';
 import { startReportSweep } from './routes/reports.js';
 import { startTelemetryOutbox } from './telemetry/outbox.js';
 
@@ -30,6 +32,8 @@ startWatch();
 const stopCodeMail = startCodeMail();
 const stopReportSweep = startReportSweep();
 const stopTelemetryOutbox = startTelemetryOutbox();
+await seedModels().catch((err: unknown) => console.error('[models] first data:', err));
+const stopModelRefresh = startModelRefresh();
 const app = createApp();
 const server = app.listen(config.port, '0.0.0.0', () => {
   console.log(`[api] listening on ${config.port} (${config.nodeEnv})`);
@@ -40,6 +44,7 @@ const shutdown = (sig: string): void => {
   stopCodeMail();
   stopReportSweep();
   stopTelemetryOutbox();
+  stopModelRefresh();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(1), 10_000).unref(); // hard-exit if close hangs
 };

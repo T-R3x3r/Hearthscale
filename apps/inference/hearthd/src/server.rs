@@ -178,6 +178,10 @@ pub fn manage_router(state: SharedState) -> Router {
             "/local/models/{publisher}/{model}/pin",
             post(local_models_pin),
         )
+        .route(
+            "/local/models/recommendations",
+            post(local_models_recommendations),
+        )
         .route("/local/discover", get(local_discover))
         .route("/local/model-packs", get(local_model_packs))
         .route("/local/model-packs/pull", post(local_model_pack_pull))
@@ -790,6 +794,9 @@ async fn local_models_unload(
 struct PullRequest {
     catalogue: Option<String>,
     hf: Option<HuggingFaceRef>,
+    /// The newer files the recommendation names, over the record on disk.
+    #[serde(default)]
+    update: bool,
 }
 
 #[derive(serde::Deserialize)]
@@ -858,10 +865,33 @@ async fn local_models_pull(
     peer: Option<axum::Extension<Peer>>,
     Json(req): Json<PullRequest>,
 ) -> Response {
+    if req.update {
+        let offer = req
+            .catalogue
+            .as_deref()
+            .and_then(|id| state.recommended.offer(id));
+        return match offer {
+            Some(model) => start_model_pull(&state, model).await,
+            None => error(
+                StatusCode::NOT_FOUND,
+                fail(
+                    "model_unknown",
+                    "no recommendation names newer files for this model",
+                ),
+            ),
+        };
+    }
     match requested_model(&state, reach_of(&peer), req.catalogue, req.hf).await {
         Ok(model) => start_model_pull(&state, model).await,
         Err(refused) => refused,
     }
+}
+
+/// Asks Hearthscale's api again now, and answers what this Server holds after.
+async fn local_models_recommendations(State(state): State<SharedState>) -> Response {
+    // The document states a failed question in words.
+    let _ = crate::recommend::ask(&state).await;
+    Json(state.recommended.document()).into_response()
 }
 
 async fn local_model_packs(State(state): State<SharedState>) -> Response {
@@ -1648,7 +1678,7 @@ async fn host(State(state): State<SharedState>) -> Response {
         endpoint_id: state.endpoint_id.to_string(),
         started_at: state.started_at,
         version: env!("CARGO_PKG_VERSION").to_owned(),
-        catalog_version: state.catalog_version.clone(),
+        catalog_version: state.recommended.version(),
         engines,
         devices,
         memory_mib: snapshot.system.total_mib,

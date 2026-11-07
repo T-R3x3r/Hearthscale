@@ -2,7 +2,7 @@
 //! detector runs as a child of its own on `transcribe.cpp`'s library, on the
 //! processor, and scores each 32 ms of a stream. A gate keeps what the scores
 //! call speech, with a short stretch before it and after it, so no word loses its
-//! start or its end. The catalogue names the detector's file. A stream never
+//! start or its end. The engine set names the detector's file. A stream never
 //! waits for the detector: where it does not run yet, the stream keeps all its
 //! sound, and the file and the child come in the background for the streams after
 //! it. A computer with no build of the runtime has no detector, and no stream
@@ -100,8 +100,7 @@ async fn prepared(state: &SharedState) -> Result<Helper> {
         .lock()
         .unwrap()
         .selected_binary(crate::transcribe_host::ENGINE)?;
-    let detector = crate::library::catalog()?.voice_detector;
-    let file = file_of(state, &detector).await?;
+    let file = file_of(state, crate::engines::voice_detector()).await?;
     crate::resident::start_helper(&state.loopback, &binary, &file).await
 }
 

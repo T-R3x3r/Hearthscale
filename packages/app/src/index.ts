@@ -779,6 +779,11 @@ export interface AppContext {
      *  each with its abilities and the input of each job kind it runs, and
      *  this app's choice of the kind, or of each kind. */
     list(options?: { kind?: ModelKind; task?: string; state?: CardState }): Promise<ModelList>;
+    /** The cards Hearthscale recommends of a kind for each Server's computer,
+     *  best first and in every state, this computer's own Server first. A card
+     *  a Server does not hold yet goes to `install` by its id. Empty where a
+     *  Server has no answer. */
+    recommended(kind: ModelKind): Promise<ModelCard[]>;
     /** The Hearthscale Servers this app may install on: this computer's
      *  first, then each paired one, with whether each serves now. */
     servers(): Promise<ModelServer[]>;
