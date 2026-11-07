@@ -129,8 +129,15 @@ const fn sees(family: Family) -> Family {
     }
 }
 
-/// A family that makes video.
+/// A family that makes video, starting from a frame size and a length its
+/// clip takes.
 const fn makes(clip: Clip, family: Family) -> Family {
+    assert!(
+        family.width.is_multiple_of(clip.side_step)
+            && family.height.is_multiple_of(clip.side_step)
+            && (clip.frames - clip.fewest_frames).is_multiple_of(clip.frame_step),
+        "a video family starts from a frame size and a length its clip takes"
+    );
     Family {
         clip: Some(clip),
         ..family
@@ -251,20 +258,14 @@ const LTX_2: Family = makes(
     family(
         "LTX-2",
         &["vae", "audio_vae", "llm", "embeddings_connectors"],
-        (1280, 720),
+        (768, 512),
         20,
         1.0,
     ),
 );
 const LTX_2_5: Family = makes(
     LTX_CLIP,
-    family(
-        "LTX-2.5",
-        &["vae", "audio_vae", "llm"],
-        (1280, 720),
-        20,
-        1.0,
-    ),
+    family("LTX-2.5", &["vae", "audio_vae", "llm"], (768, 512), 20, 1.0),
 );
 const MINIMAX_H3: Family = makes(
     Clip {
