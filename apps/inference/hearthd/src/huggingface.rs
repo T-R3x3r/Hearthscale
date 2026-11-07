@@ -1012,6 +1012,9 @@ pub struct CompanionOption {
     pub installed: Option<InstalledCompanion>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub contains_vision: Option<bool>,
+    /// The licence the recommendations state for a usual part of a family.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license: Option<crate::contract::ModelLicense>,
 }
 
 impl CompanionOption {
@@ -1023,6 +1026,7 @@ impl CompanionOption {
             verifiable: verifiable(entry),
             installed: None,
             contains_vision: None,
+            license: None,
         }
     }
 }
@@ -4010,6 +4014,7 @@ async fn prefer_installed(
                         }),
                         contains_vision: (role == "llm")
                             .then_some(contains_vision(&header, sources.configs.get(role))),
+                        license: None,
                     },
                 );
             }
@@ -4582,6 +4587,13 @@ pub async fn candidates(
                     )
                     .await?,
                 );
+                // A file the Server found or holds may be one the api names too.
+                for option in &mut need.options {
+                    option.license = usual
+                        .iter()
+                        .find(|part| part.repo == option.repo && part.path == option.path)
+                        .and_then(|part| part.license.clone());
+                }
                 need.gated = if need.options.iter().any(|option| option.verifiable) {
                     None
                 } else {

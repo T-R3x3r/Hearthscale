@@ -11,7 +11,7 @@ The first menu filters the results by task: **All models**, **Language & vision*
 ![Explore with Qwen3 0.6B selected, showing Download options with one GGUF file and Full GPU offload possible.](/docs/images/server-explore.jpg)
 :::
 
-**Recommended** is the first sort. It lists the models recommended for this device, the first recommendation at the top, with the files of each model. Type a search, or choose another sort, to search Hugging Face.
+**Recommended** is the first sort. It lists the models recommended for this device, the first recommendation at the top, with the files of each model. A model too large for this device is not recommended. Type a search, or choose another sort, to search all of Hugging Face, where a model of any size appears.
 
 With **Transcription**, a second menu sets the languages a model must support. **Get more models** in an app opens this page with your languages set, and **Recommended** lists the models recommended for that app first. A speech model's row shows what the Hugging Face card states: a [grade](/docs/app/use/apps#speech-models) for the errors on a public test set, how long 30 seconds of speech took on a reference computer, and the number of languages. With languages set, a model with no such data shows **Not measured**. Select a model to see the errors under **Accuracy and speed**.
 

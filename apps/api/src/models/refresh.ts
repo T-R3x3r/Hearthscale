@@ -10,6 +10,7 @@ import {
 } from '@hearthscale/db';
 import { config } from '../config.js';
 import { getDb } from '../db/client.js';
+import { openForCommercialUse } from './license.js';
 import { makerOf, type HubCard } from './maker.js';
 import { forgetLoaded, readRanking, seedModels } from './store.js';
 
@@ -209,10 +210,6 @@ async function ggufRepository(model: CanirunSummary): Promise<string | null> {
 const isTextModel = (useCase: string[]): boolean =>
   !useCase.some((use) => use === 'image' || use === 'video') &&
   useCase.some((use) => ['chat', 'code', 'reasoning', 'rag', 'multilingual'].includes(use));
-
-/** Whether a licence's name says it is not open for commercial use. */
-const openForCommercialUse = (license: string | null): boolean =>
-  !/non-commercial|\bNC\b|\bMRL\b|research/i.test(license ?? '');
 
 const billions = (params: string | null): number | null => {
   const found = /([\d.]+)\s*([BMT])/i.exec(params ?? '');

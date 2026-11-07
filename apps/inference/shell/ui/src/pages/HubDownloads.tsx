@@ -19,6 +19,7 @@ import {
   SettingsSelect,
   SettingsCard,
   sizeWords,
+  useFloatingTips,
 } from '@hearthscale/ui';
 import { get, post } from '../daemon.ts';
 import type { HubRelations } from '../hub-discovery.ts';
@@ -32,18 +33,23 @@ const optionKey = (option: CompanionOption) =>
     : `${option.repo}\n${option.path}`;
 const fileName = (path: string) => path.split('/').at(-1) ?? path;
 
-/** A menu entry for a downloadable file: its size, or why it cannot be
- *  taken. */
+/** The words of a licence that is not open for commercial use. */
+const limitWords = (license: CompanionOption['license']) =>
+  license && !license.commercial ? `${license.name} limits commercial use` : undefined;
+
+/** A menu entry for a downloadable file: its size and a licence that limits it,
+ *  or why it cannot be taken. */
 function fileEntry(file: {
   sizeBytes: number;
   verifiable: boolean;
   installed?: CompanionOption['installed'];
+  license?: CompanionOption['license'];
 }) {
   return {
     sub: file.verifiable
-      ? file.installed
-        ? 'Installed'
-        : sizeWords(file.sizeBytes)
+      ? [file.installed ? 'Installed' : sizeWords(file.sizeBytes), limitWords(file.license)]
+          .filter(Boolean)
+          .join(', ')
       : 'No verifiable download is published',
     disabled: !file.verifiable,
   };
@@ -125,6 +131,8 @@ function CompanionPicker({
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const repo = repoOf(repoText);
+  const limit = limitWords(chosen?.license);
+  const { hover, tip } = useFloatingTips()(role, limit);
   useEffect(() => {
     setFiles([]);
     setFailure(null);
@@ -148,13 +156,14 @@ function CompanionPicker({
   }, [repo, role]);
   if (!other) {
     return (
-      <div className="hs-model-download-controls">
+      <div className="hs-model-download-controls" {...hover}>
         <span className="hs-model-companion-label">{label}</span>
         <SettingsSelect
           label={label}
           disabled={disabled}
           value={chosen ? optionKey(chosen) : ''}
           menuHeight={280}
+          note={limit && 'Limits commercial use'}
           options={[
             ...(optional ? [{ value: '', label: 'None' }] : []),
             ...options.map((option) => ({
@@ -173,6 +182,7 @@ function CompanionPicker({
             onPick(options.find((entry) => optionKey(entry) === value));
           }}
         />
+        {tip}
       </div>
     );
   }

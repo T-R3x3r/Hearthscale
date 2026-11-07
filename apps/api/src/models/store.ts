@@ -88,6 +88,8 @@ export async function loadModels(): Promise<LoadedModels> {
         revision: modelPart.revision,
         sizeBytes: modelPart.sizeBytes,
         sha256: modelPart.sha256,
+        licenseName: modelPart.licenseName,
+        licenseCommercial: modelPart.licenseCommercial,
       })
       .from(modelPart)
       .orderBy(asc(modelPart.family), asc(modelPart.role), asc(modelPart.rank), asc(modelPart.id)),
@@ -109,11 +111,15 @@ export async function loadModels(): Promise<LoadedModels> {
       graphicsFloorMib: row.graphicsFloorMib,
     }))
     .sort((a, b) => a.id.localeCompare(b.id));
+  const usualParts: UsualPart[] = parts.map(({ licenseName, licenseCommercial, ...part }) => ({
+    ...part,
+    ...(licenseName && { license: { name: licenseName, commercial: licenseCommercial } }),
+  }));
   const version = createHash('sha256')
-    .update(JSON.stringify([shaped, ranking, parts]))
+    .update(JSON.stringify([shaped, ranking, usualParts]))
     .digest('hex')
     .slice(0, 16);
-  const data = { rows: shaped, ranking, usualParts: parts, version };
+  const data = { rows: shaped, ranking, usualParts, version };
   loaded = { at: Date.now(), data };
   return data;
 }

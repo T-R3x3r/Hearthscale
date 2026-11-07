@@ -217,6 +217,7 @@ export function SettingsSelect<T extends string>({
   placeholder,
   disabled,
   label,
+  note,
 }: {
   value: T;
   /** `disabled` keeps an entry visible and inert, so the reason it cannot
@@ -231,6 +232,8 @@ export function SettingsSelect<T extends string>({
   placeholder?: string;
   disabled?: boolean;
   label?: string;
+  /** Quiet words at the button's end, which give way before the row grows. */
+  note?: string | undefined;
 }) {
   const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
   const current = options.find((o) => o.value === value);
@@ -250,6 +253,7 @@ export function SettingsSelect<T extends string>({
         }}
       >
         <span className="hs-select-label">{current?.label ?? (value || placeholder)}</span>
+        {note && <span className="hs-select-note">{note}</span>}
         <ChevronDownGlyph size={11} />
       </button>
       {anchor && (

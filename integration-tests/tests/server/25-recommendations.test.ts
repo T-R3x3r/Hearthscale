@@ -305,14 +305,23 @@ describe('the setup page', () => {
 describe('the usual parts of a model family', () => {
   const REPO = 'samuelchristlie/Wan2.1-T2V-1.3B-GGUF';
   const FILE = 'Wan2.1-T2V-1.3B-Q3_K_S.gguf';
-  const usual = (
+  /** The first data's parts as the api answers them. */
+  const usual: StandInAnswer['usualParts'] = (
     JSON.parse(
       readFileSync(
         new URL('../../../apps/api/src/models/first-data.json', import.meta.url),
         'utf8',
       ),
-    ) as { parts: StandInAnswer['usualParts'] }
-  ).parts;
+    ) as {
+      parts: (StandInAnswer['usualParts'][number] & {
+        licenseName: string | null;
+        licenseCommercial: boolean;
+      })[];
+    }
+  ).parts.map(({ licenseName, licenseCommercial, ...part }) => ({
+    ...part,
+    ...(licenseName && { license: { name: licenseName, commercial: licenseCommercial } }),
+  }));
   let api: ModelsApi;
   let server: Server;
 
@@ -352,6 +361,10 @@ describe('the usual parts of a model family', () => {
     assert.deepEqual(t5.map((option) => option.path).sort(), named.map((part) => part.path).sort());
     assert.equal(t5[0]?.path, 'umt5-xxl-encoder-Q3_K_S.gguf');
     assert.ok(t5.every((option) => option.verifiable));
+    assert.ok(
+      t5.every((option) => option.license?.name === 'Apache 2.0' && option.license.commercial),
+      JSON.stringify(t5.map((option) => option.license)),
+    );
     const vae = await options('vae');
     assert.deepEqual(
       vae.slice(0, found.length).map((option) => option.path),
@@ -391,6 +404,17 @@ describe('the usual parts of a model family', () => {
       ],
     );
     assert.equal((await server.raw('DELETE', `/local/plans/${plan.digest}`)).status, 204);
+  });
+
+  test('a part whose licence limits commercial use states it, in a repository that names no task', async () => {
+    const listing = await server.get<HubListing>('/control/discover/Bedovyy/Anima-GGUF');
+    const candidate = listing.candidates.find((entry) => entry.role === 'image')!;
+    assert.ok(candidate, 'a GGUF in a repository with no task is read by its layout');
+    const vae = candidate.requires.find((need) => need.role === 'vae')!.options;
+    const named = usual.find((part) => part.family === 'Anima' && part.role === 'vae')!;
+    const option = vae.find((entry) => entry.repo === named.repo && entry.path === named.path);
+    assert.equal(named.license?.commercial, false);
+    assert.deepEqual(option?.license, named.license);
   });
 
   test('a later question that gets no answer leaves them in place', async () => {

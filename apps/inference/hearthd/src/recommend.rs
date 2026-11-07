@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
-use crate::contract::{ControlEvent, FirstInstall, Recommendations};
+use crate::contract::{ControlEvent, FirstInstall, ModelLicense, Recommendations};
 use crate::library::ModelRecord;
 use crate::state::SharedState;
 
@@ -52,6 +52,8 @@ pub struct UsualPart {
     pub revision: String,
     pub size_bytes: u64,
     pub sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub license: Option<ModelLicense>,
 }
 
 /// The answer on the wire: a row this Server cannot read leaves the others.

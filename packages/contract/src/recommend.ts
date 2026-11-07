@@ -1,6 +1,6 @@
 /**
  * What a Server asks Hearthscale's api about models and what it answers:
- * the models that run on one computer, best first for each kind, with the
+ * the models that suit one computer, best first for each kind, with the
  * exact files of each. The Server keeps the last answer on disk.
  */
 import type { ModelIdentity } from './control.ts';
@@ -82,12 +82,16 @@ export interface UsualPart {
   revision: string;
   sizeBytes: number;
   sha256: string;
+  /** The licence the file's repository states. */
+  license?: OfferedLicense;
 }
 
 export interface ModelsRecommendAnswer {
   /** Changes whenever the data behind the answer changes. */
   version: string;
-  /** For each kind, the models that run on this computer, best first. */
+  /** For each kind, the models that suit this computer, best first: those its
+   *  graphics device holds whole, and only where it holds none of the kind, those
+   *  that fit at all with system memory beside it. */
   kinds: Record<string, OfferedModel[]>;
   firstInstall: FirstInstallModel[];
   /** Every family's usual parts, the first of a family's role the first choice. */

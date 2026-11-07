@@ -254,7 +254,8 @@ function Picker({
     const ask = waiting ? null : server;
     const download =
       onDownload && (downloadable(card, provider) || ask !== null) ? onDownload : undefined;
-    const { hover, tip } = tips(card.id, card.reason);
+    const limit = card.limitingLicense && `${card.limitingLicense} limits commercial use`;
+    const { hover, tip } = tips(card.id, [card.reason, limit].filter(Boolean).join('. '));
     return (
       <button
         key={card.id}
@@ -279,12 +280,7 @@ function Picker({
                 ? [provider?.remote && `On ${provider.remote.name}`, entry.describe(card)]
                     .filter(Boolean)
                     .join(', ')
-                : [
-                    whereWords(card, provider, downloads[card.id]),
-                    card.limitingLicense && `${card.limitingLicense} limits commercial use`,
-                  ]
-                    .filter(Boolean)
-                    .join(', ')
+                : [whereWords(card, provider, downloads[card.id]), limit].filter(Boolean).join(', ')
           }
         />
         {card.memory && <ModelMemory plan={card.memory} short />}

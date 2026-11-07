@@ -190,10 +190,15 @@ logs.
 
 ## Recommended models
 
-`POST /api/models/recommend` answers a Server with the models that run on its
+`POST /api/models/recommend` answers a Server with the models that suit its
 computer, from `model_offer` and `model_setting`. The question needs no account,
-and nothing of it is stored. `models/rank.ts` applies the Server's memory rule and
-the speed floor, then orders by an admin's pin, the quality score and the release.
+and nothing of it is stored. `models/rank.ts` keeps, for each kind, the rows with a
+variant the graphics device holds whole: a text model at the speed floor and with
+`workingShare` of its files free beside them for its context, a job's model within
+`jobShare` of the device. Only
+where it holds none of the kind, as with no device, shared memory or a very small
+one, the kind takes the rows the Server's memory rule lets fit. It then orders by an
+admin's pin, the quality score and the release.
 `models/refresh.ts` runs at start and once a day: it reads `canirun.ai`, finds each
 text model's GGUF on Hugging Face and reads the files of every row with a recipe.
 `models/first-data.json` fills the empty tables once. The dashboard's Recommended
@@ -203,7 +208,11 @@ refresh. canirun.ai limits how fast it is read, so a run of refreshes soon answe
 
 The same answer holds `usualParts`, from `model_part`: for each model family and
 companion role, the files that family usually loads, ranked, each pinned to a
-revision and a sha256. No refresh touches them. A gated repository is refused when
+revision and a sha256, with the licence the repository states. `models/license.ts`
+reads that licence's name and judges it, for the refresh job and for a part alike;
+where a licence's text limits commercial use and its name does not say so, the data
+marks it, and the dashboard's Licence button turns the mark over. No refresh touches
+the parts. A gated repository is refused when
 a part is added, because a person with no token could not download the file. The
 first data comes from stable-diffusion.cpp's docs, and `family` is the Server's own
 name of the family (`hearthd/src/diffusion_families.rs`).

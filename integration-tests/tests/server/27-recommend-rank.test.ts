@@ -1,8 +1,9 @@
 /**
  * The ranking of the api's recommendations, on the first data with the files the
- * recipes read: which models each computer is offered at first install, and what
- * an admin's pin, hidden row and floors change. It needs neither a Server nor a
- * database.
+ * recipes read: which models each computer is offered at first install, that a
+ * graphics card is offered only the rows it holds whole unless it holds none of a
+ * kind, and what an admin's pin, hidden row and floors change. It needs neither a
+ * Server nor a database.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -116,6 +117,84 @@ test('no graphics card with 16 GB of memory takes Qwen 3.5 9B and offers no imag
     'chat: qwen/qwen3.5-9b',
     'utility: qwen/qwen3.5-4b',
   ]);
+});
+
+/** A text row of the refresh job's kind, with its variants best first. */
+const auto = (id: string, params: number, activeParams: number, ...sizes: number[]): RankedRow => ({
+  id,
+  kind: 'chat',
+  base: { ...rows().find((row) => row.id === 'qwen/qwen3.5-9b')!.base, id, name: id },
+  variants: sizes.map((gb, at) => variant(`Q${8 - at}_0`, gb)),
+  quality: 50,
+  released: '2026-10',
+  params,
+  activeParams,
+  licenseName: null,
+  licenseCommercial: true,
+  pin: null,
+  hidden: false,
+  graphicsFloorMib: null,
+});
+
+test('a graphics card is offered only the rows it holds whole, each at the variant it holds', () => {
+  const given = [
+    ...rows(),
+    auto('someone/big-moe', 35, 3, 25.8),
+    auto('someone/twelve', 12, 12, 13.8),
+    auto('someone/twelve-small', 12, 12, 13.8, 8.1),
+    auto('someone/brimming', 12, 12, 10.0, 7.0),
+  ];
+  const ten = recommend(given, first.ranking, computer(32678, 10240), 'v');
+  const ids = ten.kinds.chat!.map((model) => model.id);
+  assert.ok(!ids.includes('someone/big-moe'), ids.join(', '));
+  assert.ok(!ids.includes('someone/twelve'), ids.join(', '));
+  assert.equal(ten.kinds.chat!.find((m) => m.id === 'someone/twelve-small')?.quantization, 'Q7_0');
+  assert.equal(
+    ten.kinds.chat!.find((m) => m.id === 'someone/brimming')?.quantization,
+    'Q7_0',
+    'a file that fills the card leaves no room for its context',
+  );
+  assert.equal(
+    recommend(given, first.ranking, computer(32768, 8192), 'v').kinds.chat![0]!.id,
+    'qwen/qwen3.5-9b',
+  );
+  const none = recommend(given, first.ranking, computer(65536, 0), 'v');
+  assert.ok(
+    none.kinds.chat!.some((model) => model.id === 'someone/big-moe'),
+    'with no graphics card, a model that fits beside the system memory is offered',
+  );
+});
+
+test('a kind the card holds none of takes the rows that fit beside system memory', () => {
+  const answer = recommend(rows(), first.ranking, computer(16384, 4096), 'v');
+  assert.ok(answer.kinds.image?.length, 'image models that fit are still offered');
+  assert.equal(answer.kinds.chat![0]!.id, 'qwen/qwen3.5-4b');
+  assert.deepEqual(firstInstall(rows(), computer(16384, 4096)), [
+    'chat: qwen/qwen3.5-4b',
+    'utility: qwen/qwen3.5-4b',
+  ]);
+});
+
+test('a very small card takes the small model it holds, and one it cannot hold at all is no card', () => {
+  const two = recommend(rows(), first.ranking, computer(16384, 2048), 'v');
+  assert.deepEqual(
+    two.kinds.chat!.map((model) => model.id),
+    ['qwen/qwen3.5-2b'],
+  );
+  assert.deepEqual(firstInstall(rows(), computer(16384, 2048)), [
+    'chat: qwen/qwen3.5-2b',
+    'utility: qwen/qwen3.5-2b',
+  ]);
+  assert.deepEqual(firstInstall(rows(), computer(16384, 1024)), [
+    'chat: qwen/qwen3.5-9b',
+    'utility: qwen/qwen3.5-4b',
+  ]);
+});
+
+test('a shared memory counts as system memory, half of it for a model', () => {
+  const answer = recommend(rows(), first.ranking, computer(32768, 32768, true), 'v');
+  assert.equal(answer.kinds.chat![0]!.id, 'conwayresearch/underdog-saluki-27b-1.0');
+  assert.equal(answer.kinds.image![0]!.quantization, 'Q8_0');
 });
 
 test('a small computer where big and small are one model is offered that one for both', () => {

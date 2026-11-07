@@ -38,6 +38,7 @@ export interface StandInAnswer {
     revision: string;
     sizeBytes: number;
     sha256: string;
+    license?: { name: string; commercial: boolean };
   }[];
 }
 

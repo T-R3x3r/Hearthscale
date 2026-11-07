@@ -612,6 +612,8 @@ export interface CompanionOption {
     sizeBytes: number;
   };
   containsVision?: boolean;
+  /** The licence the recommendations state for a usual part of a family. */
+  license?: OfferedLicense;
 }
 
 /** A companion role of a candidate and the files that fill it. */

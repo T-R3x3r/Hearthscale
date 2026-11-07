@@ -4,6 +4,7 @@ import { modelOffer, modelPart } from '@hearthscale/db';
 import { config } from '../config.js';
 import { getDb } from '../db/client.js';
 import type { Change } from '../market/admin.js';
+import { licenseNameOf, openForCommercialUse } from './license.js';
 import { hub, readRowFiles, refreshModels } from './refresh.js';
 import { forgetLoaded, readRanking, writeRanking } from './store.js';
 
@@ -107,8 +108,9 @@ export async function refreshNow(): Promise<Change> {
 const PLAIN_FILE_MOST = 16 << 20;
 
 /** Adds a usual part behind the others of its family's role, pinned to the
- *  repository's revision today. A gated repository is refused: a person with no
- *  token could not download the file. */
+ *  repository's revision today, with the licence its card states unless the form
+ *  names one. A gated repository is refused: a person with no token could not
+ *  download the file. */
 export async function addPart(form: Record<string, unknown>): Promise<Change> {
   const words = (name: string) => (typeof form[name] === 'string' ? form[name].trim() : '');
   const [family, role, repo, path] = [words('family'), words('role'), words('repo'), words('file')];
@@ -133,6 +135,8 @@ export async function addPart(form: Record<string, unknown>): Promise<Change> {
     }
   }
   if (!sha256) return { ok: false, words: `${path} has no checksum the api can read.` };
+  const licenseName = words('licence') || licenseNameOf(read.cardData);
+  const licenseCommercial = form.limited === undefined && openForCommercialUse(licenseName);
   const db = getDb()!;
   const [last] = await db
     .select({ rank: max(modelPart.rank) })
@@ -149,10 +153,19 @@ export async function addPart(form: Record<string, unknown>): Promise<Change> {
       revision: read.sha,
       sizeBytes: file.size ?? 0,
       sha256,
+      licenseName,
+      licenseCommercial,
     })
     .onConflictDoUpdate({
       target: [modelPart.family, modelPart.role, modelPart.repo, modelPart.path],
-      set: { revision: read.sha, sizeBytes: file.size ?? 0, sha256, updatedAt: new Date() },
+      set: {
+        revision: read.sha,
+        sizeBytes: file.size ?? 0,
+        sha256,
+        licenseName,
+        licenseCommercial,
+        updatedAt: new Date(),
+      },
     });
   forgetLoaded();
   return { ok: true, words: `${path} is a usual part of ${family}.` };
@@ -188,6 +201,23 @@ export async function raisePart(id: string): Promise<Change> {
   await db.update(modelPart).set({ rank: part.rank }).where(eq(modelPart.id, above.id));
   forgetLoaded();
   return { ok: true, words: `${part.path} ranks above ${above.path}.` };
+}
+
+/** Turns over whether a usual part's licence limits commercial use. */
+export async function flipPartLicense(id: string): Promise<Change> {
+  const part = await partOf(id);
+  if (!part) return { ok: false, words: `There is no part ${id}.` };
+  await getDb()!
+    .update(modelPart)
+    .set({ licenseCommercial: !part.licenseCommercial, updatedAt: new Date() })
+    .where(eq(modelPart.id, part.id));
+  forgetLoaded();
+  return {
+    ok: true,
+    words: part.licenseCommercial
+      ? `${part.path} is marked as limiting commercial use.`
+      : `${part.path} is marked as open for commercial use.`,
+  };
 }
 
 export async function deletePart(id: string): Promise<Change> {

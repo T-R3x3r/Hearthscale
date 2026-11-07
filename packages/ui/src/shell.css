@@ -131,6 +131,17 @@
   text-overflow: ellipsis;
 }
 
+.hs-select-note {
+  flex: none;
+  max-width: 50%;
+  margin-inline-start: auto;
+  overflow: hidden;
+  color: var(--mut);
+  font-size: var(--fs-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .hs-select > :is(svg, .hs-icon),
 .hs-settings-search > :is(svg, .hs-icon) {
   flex: none;

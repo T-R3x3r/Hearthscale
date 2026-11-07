@@ -11,6 +11,8 @@ import type { ModelIdentity } from '@hearthscale/contract';
 export interface HubCard {
   base_model?: string | string[];
   base_model_relation?: string;
+  license?: string | string[];
+  license_name?: string;
 }
 
 const validRepo = (repo: string): boolean =>

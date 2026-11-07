@@ -468,6 +468,9 @@ export interface ModelRanking {
   /** The share of a graphics device a job's model may fill, leaving the rest to
    *  the work it does. */
   jobShare: number;
+  /** What a text model's context and buffers take beside its files on a graphics
+   *  device that holds it whole, as a share of the files. */
+  workingShare: number;
   /** The most rows an answer holds of one kind. */
   limit: number;
 }
@@ -544,6 +547,8 @@ export const modelPart = hs.table(
     revision: text('revision').notNull(),
     sizeBytes: bigint('size_bytes', { mode: 'number' }).notNull(),
     sha256: text('sha256').notNull(),
+    licenseName: text('license_name'),
+    licenseCommercial: boolean('license_commercial').notNull().default(true),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [

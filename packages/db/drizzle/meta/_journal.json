@@ -211,6 +211,13 @@
       "when": 1794074422970,
       "tag": "0029_model_part",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1794084753869,
+      "tag": "0030_model_part_license",
+      "breakpoints": true
     }
   ]
 }

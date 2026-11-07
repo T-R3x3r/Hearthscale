@@ -251,6 +251,7 @@ export async function recommendedModels(said?: Said): Promise<Page> {
               { label: 'File' },
               { label: 'Size', numeric: true },
               { label: 'Revision' },
+              { label: 'Licence' },
               { label: 'Actions' },
             ]}
             rows={parts.map((part) => ({
@@ -266,9 +267,13 @@ export async function recommendedModels(said?: Said): Promise<Page> {
                 </span>,
                 sizeOf(part.sizeBytes),
                 part.revision.slice(0, 8),
+                part.licenseName
+                  ? `${part.licenseName}${part.licenseCommercial ? '' : ', limits commercial use'}`
+                  : 'None stated',
                 <DashboardActions
                   actions={[
                     { label: 'Up', action: `/recommended-models/parts/${part.id}/up` },
+                    { label: 'Licence', action: `/recommended-models/parts/${part.id}/licence` },
                     { label: 'Delete', action: `/recommended-models/parts/${part.id}/delete` },
                   ]}
                 />,
@@ -300,6 +305,13 @@ export async function recommendedModels(said?: Said): Promise<Page> {
               </label>
               <label>
                 File <input className="hs-input" data-variant="text" name="file" required />
+              </label>
+              <label>
+                Licence, where the repository states another{' '}
+                <input className="hs-input" data-variant="text" name="licence" />
+              </label>
+              <label>
+                <input name="limited" type="checkbox" /> Limits commercial use
               </label>
               <Button type="submit">Add</Button>
             </form>

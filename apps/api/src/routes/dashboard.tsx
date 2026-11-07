@@ -41,6 +41,7 @@ import {
   deletePart,
   deleteRow,
   flipLicense,
+  flipPartLicense,
   hide,
   pinFirst,
   raisePart,
@@ -400,6 +401,9 @@ dashboardRouter.post('/recommended-models/parts/add', form, (req, res) =>
 );
 dashboardRouter.post('/recommended-models/parts/:id/up', (req, res) =>
   modelChange(req, res, () => raisePart(String(req.params.id))),
+);
+dashboardRouter.post('/recommended-models/parts/:id/licence', (req, res) =>
+  modelChange(req, res, () => flipPartLicense(String(req.params.id))),
 );
 dashboardRouter.post('/recommended-models/parts/:id/delete', (req, res) =>
   modelChange(req, res, () => deletePart(String(req.params.id))),

@@ -6,7 +6,7 @@ import { loadModels } from '../models/store.js';
 import { readLimit } from '../throttle.js';
 
 /**
- * The models that run on one computer, for its Server. The route is public and
+ * The models that suit one computer, for its Server. The route is public and
  * needs no account. The question holds only the computer's memory and the
  * Server's runtimes, the caller's address feeds the throttle, and nothing of it
  * is stored.
