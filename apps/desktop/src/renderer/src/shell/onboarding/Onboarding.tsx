@@ -400,11 +400,16 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
   };
   const problem = pullProblem ?? libraryProblem;
 
+  /** What a card's download names: for `best`, the model found for its
+   *  kind, undefined while the search runs and null where none was found. */
+  const wantOf = (at: number, asked: OnboardingDownload) =>
+    typeof asked === 'object' && 'best' in asked ? bests[at] : asked;
+
   /** The row of a card's download: the library's row of the model, or, for
    *  a Hugging Face file the library does not list yet, the row its
    *  repositories' listings make. */
   const downloadRow = (at: number, asked: OnboardingDownload) => {
-    const want = typeof asked === 'object' && 'best' in asked ? bests[at] : asked;
+    const want = wantOf(at, asked);
     if (!want) {
       return (
         <InfoRow title={want === null ? 'No model was found.' : 'Finding a model…'} value={null} />
@@ -509,12 +514,15 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
       onDone={() => {
         // A card's model this computer already holds is the app's as much
         // as one its press downloads: the same install answers its card
-        // and makes it the app's model where the app has none.
+        // and makes it the app's model where the app has none. A Hugging
+        // Face file shows as held only after its press, which installs it.
         intro.cards.forEach((card, at) => {
-          const model = library?.models.find((m) => m.id === card.download);
+          const want = card.download && wantOf(at, card.download);
+          if (typeof want !== 'string') return;
+          const model = library?.models.find((m) => m.id === want);
           if (model && HELD.has(model.state) && !(at in installs)) {
             client.apps.installModel(id, cardOf(model)).catch((e: unknown) => {
-              console.error(`${id}: ${card.download} did not become its model: ${engineWords(e)}`);
+              console.error(`${id}: ${want} did not become its model: ${engineWords(e)}`);
             });
           }
         });
