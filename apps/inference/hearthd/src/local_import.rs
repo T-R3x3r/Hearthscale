@@ -324,6 +324,7 @@ pub fn prepare(request: Request) -> Result<(ModelRecord, Sources)> {
         triggers: Vec::new(),
         added_at: 0,
         license: None,
+        identity: None,
         newer_bytes: None,
     };
     let sources = Sources { assets };

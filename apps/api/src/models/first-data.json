@@ -439,6 +439,10 @@
             "sep"
           ],
           "request": []
+        },
+        "identity": {
+          "publisher": "facebook",
+          "repository": "facebook/demucs"
         }
       },
       "variants": [
@@ -481,6 +485,10 @@
             "sep"
           ],
           "request": []
+        },
+        "identity": {
+          "publisher": "facebook",
+          "repository": "facebook/demucs"
         }
       },
       "variants": [
@@ -749,6 +757,10 @@
               "description": "ACE semantic code text to bypass planner generation."
             }
           ]
+        },
+        "identity": {
+          "publisher": "ACE-Step",
+          "repository": "ACE-Step/Ace-Step1.5"
         }
       },
       "variants": [
@@ -898,6 +910,10 @@
               "description": "Comma-separated inpaint region ends in seconds."
             }
           ]
+        },
+        "identity": {
+          "publisher": "stabilityai",
+          "repository": "stabilityai/stable-audio-3-medium"
         }
       },
       "variants": [
@@ -1047,6 +1063,10 @@
               "description": "Comma-separated inpaint region ends in seconds."
             }
           ]
+        },
+        "identity": {
+          "publisher": "stabilityai",
+          "repository": "stabilityai/stable-audio-3-small-music"
         }
       },
       "variants": [
@@ -1196,6 +1216,10 @@
               "description": "Comma-separated inpaint region ends in seconds."
             }
           ]
+        },
+        "identity": {
+          "publisher": "stabilityai",
+          "repository": "stabilityai/stable-audio-3-small-sfx"
         }
       },
       "variants": [
@@ -1325,6 +1349,10 @@
               "default": 1234
             }
           ]
+        },
+        "identity": {
+          "publisher": "HeartMuLa",
+          "repository": "HeartMuLa/HeartMuLa-oss-3B"
         }
       },
       "variants": [
@@ -1416,6 +1444,10 @@
               "default": 0
             }
           ]
+        },
+        "identity": {
+          "publisher": "MiniMaxAI",
+          "repository": "MiniMaxAI/MiniMax-Music3"
         }
       },
       "variants": [
@@ -1615,7 +1647,8 @@
       "variants": [],
       "licenseName": "Apache 2.0",
       "licenseCommercial": true,
-      "pin": 1
+      "pin": 1,
+      "graphicsFloorMib": 6000
     }
   ]
 }

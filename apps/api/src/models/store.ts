@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto';
 import { eq } from 'drizzle-orm';
-import { modelOffer, modelSetting, type ModelRanking, type ModelRefreshRecord } from '@hearthscale/db';
+import {
+  modelOffer,
+  modelSetting,
+  type ModelRanking,
+  type ModelRefreshRecord,
+} from '@hearthscale/db';
 import { getDb } from '../db/client.js';
 import firstData from './first-data.json' with { type: 'json' };
 import type { RankedRow } from './rank.js';

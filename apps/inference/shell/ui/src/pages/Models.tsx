@@ -123,6 +123,9 @@ export function ModelsPage({
     }
   };
 
+  const quiet = !plans.some((plan) => plan.state === 'awaiting_approval') && unseen.length === 0;
+  const offering = library.length === 0 && offer.length > 0;
+
   return (
     <>
       <PlanInbox plans={plans} onChanged={onChanged} />
@@ -134,8 +137,21 @@ export function ModelsPage({
           </button>
         </Notice>
       )}
+      {offering && (
+        <>
+          <SettingsSection first={quiet}>Recommended for this computer</SettingsSection>
+          <ModelOffer
+            rows={offer}
+            onDownload={(ids) =>
+              void run(ids[0]!, () =>
+                Promise.all(ids.map((id) => post('/local/models/pull', { catalogue: id }))),
+              )
+            }
+          />
+        </>
+      )}
       <SettingsSection
-        first={!plans.some((plan) => plan.state === 'awaiting_approval') && unseen.length === 0}
+        first={quiet && !offering}
         action={
           windowHost().remote === null && (
             <SettingsButton onClick={() => setImporting(true)}>Import model</SettingsButton>
@@ -164,16 +180,6 @@ export function ModelsPage({
             ]}
           />
         </div>
-      )}
-      {library.length === 0 && offer.length > 0 && (
-        <ModelOffer
-          rows={offer}
-          onDownload={(ids) =>
-            void run(ids[0]!, () =>
-              Promise.all(ids.map((id) => post('/local/models/pull', { catalogue: id }))),
-            )
-          }
-        />
       )}
       <SettingsCard>
         {visible.length === 0 && (

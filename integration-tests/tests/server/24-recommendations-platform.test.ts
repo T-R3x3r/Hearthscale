@@ -57,11 +57,14 @@ before(async () => {
       },
       {
         'backend.js': `'use strict';
+let app;
 module.exports = {
-  activate() {},
+  activate(ctx) {
+    app = ctx;
+  },
   tools: {
-    async best(_input, ctx) {
-      return { cards: (await ctx.models.recommended('separation')).map((card) => card.id) };
+    async best() {
+      return { cards: (await app.models.recommended('separation')).map((card) => card.id) };
     },
   },
 };

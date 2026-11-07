@@ -28,10 +28,12 @@ import {
   ChatIcon,
   CheckGlyph,
   InfoRow,
+  ListRow,
   ownLanguages,
   LockClosedGlyph,
   Mark,
   MarketGlyph,
+  ModelAvatar,
   NetworkGlyph,
   PersonGlyph,
   PlugGlyph,
@@ -162,14 +164,15 @@ function ModelRow({
     fraction ??
     (model.progress?.totalBytes ? model.progress.receivedBytes / model.progress.totalBytes : 0);
   return (
-    <InfoRow
+    <ListRow
+      mark={<ModelAvatar identity={model.identity} server={model.provider} size={24} />}
       title={model.label}
       sub={`${model.role}, ${sizeWords(model.sizeBytes)}${
         model.license && !model.license.commercial
           ? `, ${model.license.name} limits commercial use`
           : ''
       }${model.reason ? `. ${model.reason}` : ''}`}
-      value={
+      actions={
         held ? (
           'On this computer'
         ) : running ? (
@@ -197,6 +200,8 @@ async function localServer(): Promise<string> {
 /** The listings of the repositories a Hugging Face file names, by
  *  repository, and the Server's words why one of them did not read. */
 interface HubRead {
+  /** The Server that read them, whose pictures the row shows. */
+  server: string | null;
   listings: Record<string, HubListing>;
   problem: string | null;
 }
@@ -211,14 +216,14 @@ async function readHub(file: HubFile): Promise<HubRead> {
     const answers = await Promise.allSettled(
       repos.map((repo) => client.models.repository(server, repo)),
     );
-    const read: HubRead = { listings: {}, problem: null };
+    const read: HubRead = { server, listings: {}, problem: null };
     answers.forEach((answer, at) => {
       if (answer.status === 'fulfilled') read.listings[repos[at]!] = answer.value;
       else read.problem ??= engineWords(answer.reason);
     });
     return read;
   } catch (e) {
-    return { listings: {}, problem: engineWords(e) };
+    return { server: null, listings: {}, problem: engineWords(e) };
   }
 }
 
@@ -229,9 +234,7 @@ async function readHub(file: HubFile): Promise<HubRead> {
 async function bestModel(app: AppRecord, kind: ModelKind): Promise<HubFile | string | null> {
   const server = await localServer();
   if (!app.manifest.models?.[kind]?.recommend) {
-    const local = (await client.models.recommended(kind)).find(
-      (card) => card.provider === server,
-    );
+    const local = (await client.models.recommended(kind)).find((card) => card.provider === server);
     if (local) return local.id.slice(local.provider.length + 1);
   }
   const task = discoverTask(kind);
@@ -403,12 +406,7 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
   const downloadRow = (at: number, asked: OnboardingDownload) => {
     const want = typeof asked === 'object' && 'best' in asked ? bests[at] : asked;
     if (!want) {
-      return (
-        <InfoRow
-          title={want === null ? 'No model found' : 'Finding a model'}
-          value={null}
-        />
-      );
+      return <InfoRow title={want === null ? 'No model found' : 'Finding a model'} value={null} />;
     }
     if (typeof want === 'string') {
       const model = library?.models.find((m) => m.id === want) ?? null;
@@ -437,12 +435,25 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
         />
       );
     }
-    const { title, sub } = hubRow(hubReads[at] ?? { listings: {}, problem: null }, want);
+    const read = hubReads[at] ?? { server: null, listings: {}, problem: null };
+    const { title, sub } = hubRow(read, want);
     return (
-      <InfoRow
+      <ListRow
+        mark={
+          <ModelAvatar
+            identity={
+              read.listings[want.repo]?.model.identity ?? {
+                publisher: want.repo.split('/')[0]!,
+                repository: want.repo,
+              }
+            }
+            {...(read.server && { server: read.server })}
+            size={24}
+          />
+        }
         title={title}
         sub={sub}
-        value={
+        actions={
           at in installs ? (
             `Downloading, ${percentWords(0)}`
           ) : (
@@ -824,9 +835,7 @@ export function ClientOnboarding({
           )}
           {library && !installing && rows.length === 0 && (
             <InfoRow
-              title={
-                library.recommendations?.problem ?? "This computer's engine offers no model."
-              }
+              title={library.recommendations?.problem ?? "This computer's engine offers no model."}
               value={null}
             />
           )}

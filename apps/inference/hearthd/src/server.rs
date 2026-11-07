@@ -431,7 +431,12 @@ async fn publisher_picture(
     State(state): State<SharedState>,
     axum::extract::Path(owner): axum::extract::Path<String>,
 ) -> Response {
-    if !crate::model_identity::valid_name(&owner) {
+    picture_of(&state, &owner).await
+}
+
+/// A publisher's picture as an answer, for every listener that serves one.
+pub(crate) async fn picture_of(state: &SharedState, owner: &str) -> Response {
+    if !crate::model_identity::valid_name(owner) {
         return error(
             StatusCode::BAD_REQUEST,
             fail(
@@ -440,7 +445,7 @@ async fn publisher_picture(
             ),
         );
     }
-    match crate::publisher_pictures::picture(&state.http, &owner).await {
+    match crate::publisher_pictures::picture(&state.http, owner).await {
         Some(picture) => (
             [
                 (axum::http::header::CONTENT_TYPE, picture.media_type),

@@ -333,6 +333,7 @@ pub fn record(found: &Found) -> Result<ModelRecord> {
         triggers: Vec::new(),
         added_at: 0,
         license: None,
+        identity: None,
         newer_bytes: None,
     })
 }

@@ -525,6 +525,8 @@ export interface InstallPlan {
   /** The name the person sees the model under, as the library labelled
    *  it when the plan was prepared. */
   label: string;
+  /** Whose artwork the model wears. */
+  identity?: ModelIdentity;
   cost: { fetchBytes: number; storeBytes: number; reusedBytes: number; freeBytes: number };
   state: PlanState;
   reason?: string;

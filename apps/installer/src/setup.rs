@@ -208,6 +208,24 @@ impl Daemon {
         serde_json::from_str(&text).map_err(|e| again(format!("{path} answered badly. {e}")))
     }
 
+    /// A publisher's picture as an address the window can show; none where
+    /// the Server knows none.
+    pub fn picture(&self, owner: &str) -> Option<String> {
+        use base64::Engine;
+        use std::io::Read;
+        let path = format!("/v1/publishers/{owner}/picture");
+        let response = ureq::get(&url(&path))
+            .set("Authorization", &format!("Bearer {}", self.token))
+            .timeout(Duration::from_secs(20))
+            .call()
+            .ok()?;
+        let kind = response.content_type().to_owned();
+        let mut bytes = Vec::new();
+        response.into_reader().read_to_end(&mut bytes).ok()?;
+        let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
+        Some(format!("data:{kind};base64,{encoded}"))
+    }
+
     /// Posts and answers the body; a refusal is the Server's own sentence.
     pub fn post(&self, path: &str, body: Value) -> Result<Value, Fail> {
         let timeout = match path {

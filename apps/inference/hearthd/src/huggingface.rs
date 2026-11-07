@@ -599,6 +599,7 @@ pub async fn record(
         },
         added_at: 0,
         license: None,
+        identity: None,
         newer_bytes: None,
     })
 }
@@ -1331,6 +1332,7 @@ async fn audiocpp_record(
         triggers: Vec::new(),
         added_at: 0,
         license: None,
+        identity: None,
         newer_bytes: None,
     })
 }

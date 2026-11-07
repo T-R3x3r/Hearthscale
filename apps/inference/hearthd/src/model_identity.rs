@@ -93,7 +93,9 @@ fn own(repo: &str) -> ModelIdentity {
 }
 
 pub fn for_model(model: &crate::library::ModelRecord) -> ModelIdentity {
-    if model.source.kind == "huggingface" {
+    if let Some(identity) = &model.identity {
+        identity.clone()
+    } else if model.source.kind == "huggingface" {
         hub(&model.source.repo)
     } else {
         ModelIdentity {

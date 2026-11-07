@@ -285,6 +285,7 @@ export function SettingsSelect<T extends string>({
 /** A labelled row with a toggle at its end. @category Settings */
 export function ToggleRow({
   id,
+  mark,
   title,
   sub,
   help,
@@ -293,6 +294,8 @@ export function ToggleRow({
   onFlip,
 }: {
   id?: string;
+  /** What stands at the start of the row, such as a model's logo. */
+  mark?: ReactNode;
   title: string;
   /** Only where the label cannot carry the meaning on its own. */
   sub?: string;
@@ -307,6 +310,7 @@ export function ToggleRow({
   const open = id ? docs(id) : undefined;
   return (
     <div className="hs-setrow hs-toggle-row" data-row={id}>
+      {mark && <span className="hs-row-mark">{mark}</span>}
       <span className="hs-setting-label">
         <span className="hs-setting-label-line">
           <span className="hs-setting-title">{title}</span>

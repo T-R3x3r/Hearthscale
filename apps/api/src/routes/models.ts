@@ -13,7 +13,10 @@ import { readLimit } from '../throttle.js';
  */
 export const modelsRouter: Router = Router();
 
-const memory = z.int().min(0).max(1 << 30);
+const memory = z
+  .int()
+  .min(0)
+  .max(1 << 30);
 
 const ask = z.object({
   systemMib: memory,
