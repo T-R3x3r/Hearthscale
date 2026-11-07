@@ -683,7 +683,9 @@ export function ExplorePage({
     }
     if (showRanked) {
       setFound([]);
-      setPick((current) => (current?.startsWith('rank:') ? current : null));
+      setPick((current) =>
+        current?.startsWith('rank:') ? current : ranked[0] ? `rank:${ranked[0].id}` : null,
+      );
       return;
     }
     const repo = repoOf(text);

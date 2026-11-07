@@ -1,0 +1,200 @@
+/**
+ * The ranking of the api's recommendations, on the first data with the files the
+ * recipes read: which models each computer is offered at first install, and what
+ * an admin's pin, hidden row and floors change. It needs neither a Server nor a
+ * database.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { recommend, type RankedRow } from '../../../apps/api/src/models/rank.ts';
+
+const first = JSON.parse(
+  readFileSync(
+    fileURLToPath(new URL('../../../apps/api/src/models/first-data.json', import.meta.url)),
+    'utf8',
+  ),
+) as { ranking: Parameters<typeof recommend>[1]; rows: (Partial<RankedRow> & { id: string })[] };
+
+const GB = 1e9;
+const file = (path: string, part: string, gb: number) => ({
+  path,
+  part,
+  sizeBytes: gb * GB,
+  sha256: 'a'.repeat(64),
+});
+const source = { type: 'huggingface' as const, repo: 'someone/some', revision: 'b'.repeat(40) };
+const variant = (quantization: string, weights: number, projector = 0, part = 'weights') => ({
+  quantization,
+  source,
+  files: [
+    file('weights.gguf', part, weights),
+    ...(projector ? [file('mmproj.gguf', 'projector', projector)] : []),
+  ],
+});
+
+/** The files the recipes of the first data read on Hugging Face. */
+const FILES: Record<string, RankedRow['variants']> = {
+  'qwen/qwen3.8-27b': [variant('Q4_1', 17.54, 0.92), variant('Q4_0', 16.06, 0.92)],
+  'conwayresearch/underdog-saluki-27b-1.0': [variant('IQ2-mix', 7.9, 0.93)],
+  'qwen/qwen3.5-9b': [variant('Q4_K_M', 5.68, 0.92)],
+  'qwen/qwen3.5-4b': [variant('Q4_K_M', 2.74)],
+  'leejet/z-image-turbo': [
+    variant('Q8_0', 9.4, 0, 'diffusion_model'),
+    variant('Q4_K', 6.7, 0, 'diffusion_model'),
+    variant('Q2_K', 5.4, 0, 'diffusion_model'),
+  ],
+  'leejet/flux.2-klein-4b': [
+    variant('Q8_0', 7.1, 0, 'diffusion_model'),
+    variant('Q4_0', 5.3, 0, 'diffusion_model'),
+  ],
+};
+
+const rows = (): RankedRow[] =>
+  first.rows.map((row) => ({
+    quality: null,
+    released: null,
+    params: null,
+    activeParams: null,
+    licenseName: null,
+    licenseCommercial: true,
+    pin: null,
+    hidden: false,
+    graphicsFloorMib: null,
+    ...row,
+    id: row.id,
+    kind: row.kind!,
+    base: row.base!,
+    variants: FILES[row.id] ?? row.variants!,
+  }));
+
+const RUNTIMES = ['llama.cpp', 'stable-diffusion.cpp', 'audio.cpp', 'nemo-speech'];
+const computer = (systemMib: number, graphicsMib: number, sharedMemory = false) => ({
+  systemMib,
+  graphicsMib,
+  sharedMemory,
+  runtimes: RUNTIMES,
+});
+const firstInstall = (given: RankedRow[], ask: ReturnType<typeof computer>) =>
+  recommend(given, first.ranking, ask, 'v').firstInstall.map(
+    ({ role, id, ticked }) => `${role}: ${id}${ticked ? '' : ' (not ticked)'}`,
+  );
+
+test('24 GB of graphics memory takes Qwen 3.8 27B at its best Q4', () => {
+  const answer = recommend(rows(), first.ranking, computer(65536, 24564), 'v');
+  assert.equal(answer.kinds.chat![0]!.id, 'qwen/qwen3.8-27b');
+  assert.equal(answer.kinds.chat![0]!.quantization, 'Q4_1');
+  assert.deepEqual(firstInstall(rows(), computer(65536, 24564)), [
+    'chat: qwen/qwen3.8-27b',
+    'utility: qwen/qwen3.5-4b',
+    'image: leejet/z-image-turbo (not ticked)',
+  ]);
+});
+
+test('16 GB of graphics memory takes Underdog Saluki, with its licence', () => {
+  const answer = recommend(rows(), first.ranking, computer(32768, 16376), 'v');
+  assert.equal(answer.kinds.chat![0]!.id, 'conwayresearch/underdog-saluki-27b-1.0');
+  assert.deepEqual(answer.kinds.chat![0]!.license, { name: 'CC BY-NC 4.0', commercial: false });
+  assert.equal(answer.firstInstall[1]!.id, 'qwen/qwen3.5-4b');
+});
+
+test('10 GB of graphics memory takes Qwen 3.5 9B, and an image model that leaves room', () => {
+  const answer = recommend(rows(), first.ranking, computer(32678, 10240), 'v');
+  assert.deepEqual(firstInstall(rows(), computer(32678, 10240)), [
+    'chat: qwen/qwen3.5-9b',
+    'utility: qwen/qwen3.5-4b',
+    'image: leejet/z-image-turbo (not ticked)',
+  ]);
+  assert.equal(answer.kinds.image![0]!.quantization, 'Q4_K');
+});
+
+test('no graphics card with 16 GB of memory takes Qwen 3.5 9B and offers no image model', () => {
+  assert.deepEqual(firstInstall(rows(), computer(16384, 0)), [
+    'chat: qwen/qwen3.5-9b',
+    'utility: qwen/qwen3.5-4b',
+  ]);
+});
+
+test('a small computer where big and small are one model is offered that one for both', () => {
+  const answer = recommend(rows(), first.ranking, computer(8192, 0), 'v');
+  assert.equal(answer.kinds.chat![0]!.id, 'qwen/qwen3.5-4b');
+  assert.deepEqual(new Set(answer.firstInstall.map((offer) => offer.id)).size, 1);
+});
+
+test('a computer with too little memory for any model is offered none', () => {
+  const answer = recommend(rows(), first.ranking, computer(2048, 0), 'v');
+  assert.deepEqual(answer.firstInstall, []);
+  assert.equal(answer.kinds.chat, undefined);
+});
+
+test('a runtime the Server does not have takes its models out', () => {
+  const answer = recommend(
+    rows(),
+    first.ranking,
+    { ...computer(32678, 10240), runtimes: ['llama.cpp'] },
+    'v',
+  );
+  assert.equal(answer.kinds.image, undefined);
+  assert.equal(answer.kinds.music, undefined);
+  assert.ok(answer.kinds.chat);
+});
+
+test('a question that names kinds is answered with those kinds', () => {
+  const answer = recommend(
+    rows(),
+    first.ranking,
+    { ...computer(32678, 10240), kinds: ['upscale'] },
+    'v',
+  );
+  assert.deepEqual(Object.keys(answer.kinds), ['upscale']);
+});
+
+test('a pin ranks first where the row runs, and a floor of graphics memory keeps it out', () => {
+  const given = rows().map((row) =>
+    row.id === 'qwen/qwen3.5-4b' ? { ...row, pin: 0 } : row,
+  );
+  assert.equal(
+    recommend(given, first.ranking, computer(32678, 10240), 'v').kinds.chat![0]!.id,
+    'qwen/qwen3.5-4b',
+  );
+  const floored = given.map((row) =>
+    row.id === 'qwen/qwen3.5-4b' ? { ...row, graphicsFloorMib: 20000 } : row,
+  );
+  assert.equal(
+    recommend(floored, first.ranking, computer(32678, 10240), 'v').kinds.chat![0]!.id,
+    'qwen/qwen3.5-9b',
+  );
+});
+
+test('a hidden row is not offered', () => {
+  const given = rows().map((row) => (row.id === 'qwen/qwen3.5-9b' ? { ...row, hidden: true } : row));
+  assert.equal(
+    recommend(given, first.ranking, computer(32678, 10240), 'v').kinds.chat![0]!.id,
+    'qwen/qwen3.5-4b',
+  );
+});
+
+test('with no pin the quality score ranks, then the newest', () => {
+  const free = rows()
+    .filter((row) => row.kind === 'chat')
+    .map((row) => ({ ...row, pin: null, graphicsFloorMib: null }));
+  const scored = free.map((row) =>
+    row.id === 'qwen/qwen3.5-9b'
+      ? { ...row, quality: 40 }
+      : row.id === 'qwen/qwen3.5-4b'
+        ? { ...row, quality: 40, released: '2026-10' }
+        : row,
+  );
+  const answer = recommend(scored, first.ranking, computer(65536, 24564), 'v');
+  assert.deepEqual(
+    answer.kinds.chat!.slice(0, 2).map((model) => model.id),
+    ['qwen/qwen3.5-4b', 'qwen/qwen3.5-9b'],
+  );
+});
+
+test('the speed floor drops the quantizations a computer runs too slowly', () => {
+  const slow = { ...first.ranking, floorTokensPerSecond: 10 };
+  const answer = recommend(rows(), slow, computer(16384, 0), 'v');
+  assert.equal(answer.kinds.chat![0]!.id, 'qwen/qwen3.5-4b');
+});

@@ -37,7 +37,7 @@ pub const TASKS: [(&str, &str); 10] = [
 pub enum Command {
     /// What this computer holds.
     List {
-        /// Include the curated models that are not installed.
+        /// Include the recommended models that are not installed.
         #[arg(long)]
         all: bool,
         #[arg(long)]
@@ -57,9 +57,9 @@ pub enum Command {
         #[arg(long)]
         json: bool,
     },
-    /// Install a curated model by id, or a Hugging Face repository.
+    /// Install a recommended model by id, or a Hugging Face repository.
     Install {
-        /// A curated id, or `owner/repository` on the Hub.
+        /// A recommended id, or `owner/repository` on the Hub.
         model: String,
         /// Which file of the repository: its quantization or its path.
         #[arg(long)]
@@ -363,7 +363,7 @@ async fn install(
         .find(|row| row.id == model && row.curated)
     {
         Some(_) if file.is_some() || projector.is_some() => bail!(
-            "{model} is a curated model; --file and --projector choose among a Hub repository's files."
+            "{model} is a recommended model; --file and --projector choose among a Hub repository's files."
         ),
         Some(row) => curated_install(row, yes).await,
         None => hub_install(model, file, projector, yes).await,
@@ -417,7 +417,7 @@ fn print_lines(lines: &[Vec<Span>]) {
 /// The files of a Hub repository this computer's runtimes can run.
 pub async fn runnable(repo: &str) -> Result<Vec<Candidate>> {
     if !well_formed(repo) {
-        bail!("Name the model as `owner/repository`, or a curated id from `hearthd models list --all`.");
+        bail!("Name the model as `owner/repository`, or a recommended id from `hearthd models list --all`.");
     }
     let listing: Listing = get(&format!("/local/discover/{repo}")).await?;
     let runnable: Vec<Candidate> = listing

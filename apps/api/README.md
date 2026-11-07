@@ -187,3 +187,16 @@ session, 403 for an Origin that is not the site's).
 Verify through the real `/account` UI and a real mailbox. Never print codes,
 encrypted links, queue payloads, session cookies or provider credentials in
 logs.
+
+## Recommended models
+
+`POST /api/models/recommend` answers a Server with the models that run on its
+computer, from `model_offer` and `model_setting`. The question needs no account,
+and nothing of it is stored. `models/rank.ts` applies the Server's memory rule and
+the speed floor, then orders by an admin's pin, the quality score and the release.
+`models/refresh.ts` runs at start and once a day: it reads `canirun.ai`, finds each
+text model's GGUF on Hugging Face and reads the files of every row with a recipe.
+`models/first-data.json` fills the empty tables once. The dashboard's Recommended
+models page changes the data. A pin, a hidden row, a floor and a licence survive a
+refresh. canirun.ai limits how fast it is read, so a run of refreshes soon answers
+429; a refresh that reads nothing from it leaves its rows as they are.

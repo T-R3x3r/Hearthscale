@@ -212,9 +212,10 @@ apps/
                device directory and link approval, the Marketplace's
                registry, scan, verified builds and catalogue, the enterprise
                and feedback inboxes, the usage events, the Servers'
-               performance reports and the usage dashboard at the
-               `admin.` host, and the site from `FRONTEND_DIST` with
-               the store's pages rendered live.
+               performance reports, the models recommended for each
+               computer and the usage dashboard at the `admin.` host, and
+               the site from `FRONTEND_DIST` with the store's pages
+               rendered live.
   landing/     hearthscale.com with its cookieless analytics, the account
                and device-link approval pages, the changelog under
                `landing/changelog/`, the blog under `landing/blog/` and the

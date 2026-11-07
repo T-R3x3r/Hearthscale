@@ -4,10 +4,12 @@
  * runtimes alone, keeps the answer on disk and lists its rows as offers. With no
  * answer and no earlier one it offers nothing and says so in words. A row it
  * cannot read leaves the others, and a model on disk with newer files in the
- * answer states their size.
+ * answer states their size. The setup page offers the first install's models to a
+ * Server that holds none.
  */
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fixedAnswer, ModelsApi, type StandInAnswer } from '../../lib/models-api.ts';
 import { readJson, startServer, type Cache, type Server } from '../../lib/server.ts';
@@ -165,5 +167,78 @@ describe('with an answer', () => {
       update: true,
     });
     assert.equal(answered.status, 404);
+  });
+});
+
+describe('the setup page', () => {
+  let api: ModelsApi;
+  let server: Server;
+  let empty: Server;
+
+  const freePort = async (): Promise<number> => {
+    const probe = createServer();
+    await new Promise<void>((done) => probe.listen(0, '127.0.0.1', done));
+    const { port } = probe.address() as { port: number };
+    await new Promise((done) => probe.close(done));
+    return port;
+  };
+  const page = (s: Server, path: string, body?: unknown) =>
+    fetch(`http://${s.setup!}${path}`, {
+      method: body === undefined ? 'GET' : 'POST',
+      ...(body !== undefined && {
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      }),
+    });
+
+  before(async () => {
+    api = await new ModelsApi().start();
+  });
+
+  after(async () => {
+    await api?.close();
+  });
+
+  test('it states the offer and refuses a model outside it', async () => {
+    const port = await freePort();
+    ({ server: empty } = await startServer({
+      models: [],
+      stage: (s) => {
+        s.setup = `127.0.0.1:${port}`;
+        s.env = { HEARTHSCALE_MODELS_API: api.url };
+      },
+    }));
+    try {
+      const state = (await (await page(empty, '/setup/state')).json()) as {
+        catalog: { models: { id: string; state: string }[]; recommendations: { answered: boolean } };
+      };
+      assert.equal(state.catalog.recommendations.answered, true);
+      assert.deepEqual(
+        state.catalog.models.map((model) => model.id).sort(),
+        api.answer!.firstInstall.map((offer) => offer.id).sort(),
+      );
+      const outside = await page(empty, '/setup/models', { ids: ['audio-cpp/htdemucs'] });
+      assert.equal(outside.status, 404);
+    } finally {
+      await empty.stop();
+    }
+  });
+
+  test('it takes no choice on a Server that holds a model', async () => {
+    const port = await freePort();
+    ({ server } = await startServer({
+      models: ['chat'],
+      stage: (s) => {
+        s.setup = `127.0.0.1:${port}`;
+        s.env = { HEARTHSCALE_MODELS_API: api.url };
+      },
+    }));
+    try {
+      const refused = await page(server, '/setup/models', { ids: ['hearthscale/qwen3-4b'] });
+      assert.equal(refused.status, 409);
+      assert.match(await refused.text(), /has models already/);
+    } finally {
+      await server.stop();
+    }
   });
 });
