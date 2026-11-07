@@ -31,6 +31,8 @@ modelsRouter.post('/models/recommend', readLimit(30), async (req, res) => {
   if (!getDb()) return res.status(503).json({ ok: false, error: 'No model data here' });
   const parsed = ask.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ ok: false, error: 'Malformed question' });
-  const { rows, ranking, usualParts, version } = await loadModels();
+  const data = await loadModels();
+  if (!data) return res.status(503).json({ ok: false, error: 'The model data is not read yet' });
+  const { rows, ranking, usualParts, version } = data;
   return res.json({ ...recommend(rows, ranking, parsed.data, version), usualParts });
 });

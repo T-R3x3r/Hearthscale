@@ -200,9 +200,13 @@ card would be: at the processor's rate, within half of system
 memory, a text model at its best variant there and any other at its smallest, and
 only where its admin floor of graphics memory asks for none. A graphics card so
 never takes away a row. It then orders by an admin's pin, the quality score and the release.
-`models/refresh.ts` runs at start and once a day: it reads `canirun.ai`, finds each
-text model's GGUF on Hugging Face and reads the files of every row with a recipe.
-`models/first-data.json` fills the empty tables once. The dashboard's Recommended
+`models/refresh.ts` runs once the migration succeeds and once a day. It puts in each
+piece of `models/first-data.json` the database never took in: a row by its id, a
+part by its file and the ranking by its key, recorded under `seeded`, so a piece an
+admin deleted stays out. It reads the files of the rows a person or the first data
+added, then reads `canirun.ai`, finds each text model's GGUF on Hugging Face and
+reads the files of those rows. The route answers 503 until a refresh has read the
+first rows' files, and a Server asks again 5 minutes after a failure. The dashboard's Recommended
 models page changes the data. A pin, a hidden row, a floor and a licence survive a
 refresh. canirun.ai limits how fast it is read, so a run of refreshes soon answers
 429; a refresh that reads nothing from it leaves its rows as they are.

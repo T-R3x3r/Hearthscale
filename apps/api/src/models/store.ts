@@ -105,8 +105,11 @@ export async function seedModels(): Promise<void> {
   forgetLoaded();
 }
 
-export async function loadModels(): Promise<LoadedModels> {
+/** The data of an answer, once a refresh has read the files of the first data;
+ *  null before. */
+export async function loadModels(): Promise<LoadedModels | null> {
   if (loaded && Date.now() - loaded.at < HOLD_MS) return loaded.data;
+  if (!(await readRefresh())) return null;
   const db = getDb()!;
   const [rows, ranking, parts] = await Promise.all([
     db.select().from(modelOffer),

@@ -385,26 +385,7 @@ export async function readRowFiles(id: string): Promise<void> {
   forgetLoaded();
 }
 
-/** One refresh of the whole data, its record left for the dashboard, after
- *  the first data the database lacks. A source that does not answer leaves the
- *  rows as they are. */
-export async function refreshModels(): Promise<ModelRefreshRecord> {
-  await seedModels();
-  const ranking = await readRanking();
-  const record: ModelRefreshRecord = {
-    at: new Date().toISOString(),
-    read: 0,
-    resolved: 0,
-    unresolved: [],
-  };
-  try {
-    await readCanirun(record, ranking);
-  } catch (error) {
-    record.failure = error instanceof Error ? error.message : String(error);
-  }
-  const rows = await getDb()!.select().from(modelOffer);
-  record.resolved = await readFiles(rows, ranking);
-  await readMakers(rows);
+async function keepRecord(record: ModelRefreshRecord): Promise<void> {
   await getDb()!
     .insert(modelSetting)
     .values({ key: 'refresh', value: record })
@@ -413,6 +394,39 @@ export async function refreshModels(): Promise<ModelRefreshRecord> {
       set: { value: record, updatedAt: new Date() },
     });
   forgetLoaded();
+}
+
+/** One refresh of the whole data, after the first data the database lacks: the
+ *  files of the rows a person or the first data added, then canirun.ai's rows
+ *  and their files. Its record is kept once the first rows' files are read and
+ *  again at its end. A source that does not answer leaves the rows as they are. */
+export async function refreshModels(): Promise<ModelRefreshRecord> {
+  await seedModels();
+  const ranking = await readRanking();
+  const db = getDb()!;
+  const record: ModelRefreshRecord = {
+    at: new Date().toISOString(),
+    read: 0,
+    resolved: 0,
+    unresolved: [],
+  };
+  record.resolved = await readFiles(
+    await db.select().from(modelOffer).where(eq(modelOffer.origin, 'data')),
+    ranking,
+  );
+  await keepRecord(record);
+  try {
+    await readCanirun(record, ranking);
+  } catch (error) {
+    record.failure = error instanceof Error ? error.message : String(error);
+  }
+  const rows = await db.select().from(modelOffer);
+  record.resolved += await readFiles(
+    rows.filter((row) => row.origin !== 'data'),
+    ranking,
+  );
+  await readMakers(rows);
+  await keepRecord(record);
   return record;
 }
 
