@@ -113,7 +113,7 @@ export function kindsOffWords(kinds: string[]): string {
 
 /** A family's switch to another build under way: an install from Build or
  *  an update, cancellable until the switch itself begins. */
-export interface RuntimeSwitch {
+interface RuntimeSwitch {
   /** The build it puts in place, as `<name>@<build>`. */
   to: string;
   update: boolean;
