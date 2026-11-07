@@ -86,7 +86,7 @@ repository.
   microphone in use and, on X11, the program in front; connected devices, game
   controllers, media keys, the sound of one program and a camera in use wait there.
 - **Text on Linux.** A paste brings back text, HTML, RTF and an image, so copied files
-  are lost, and the text enters a clipboard manager's history. In a GTK program,
+  are lost, and the text enters a clipboard manager's history. On Wayland, in a GTK program,
   selected text stays beside the new text, for taking PRIMARY clears the selection and
   terminals read PRIMARY. On KDE an app's `desktop.context` reads a blank clipboard and
   selection. The helper holding both selections itself, with every format, closes the
