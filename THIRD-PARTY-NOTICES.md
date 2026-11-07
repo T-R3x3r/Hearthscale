@@ -105,6 +105,12 @@ installer.
 | rusqlite, with SQLite built in                                                                                                                                                                                                                                                                                    | MIT; SQLite public domain                           |
 | V8, inside `hearthscale-jshost` through deno_core's `v8` crate                                                                                                                                                                                                                                                    | BSD-3-Clause; the `v8` crate MIT                    |
 
+## Data in the cloud service
+
+The cloud service reads each model's name, size, quality score and release from
+[canirun.ai](https://canirun.ai) (`github.com/midudev/canirun.ai`, MIT as its
+README states), whose scores come from Artificial Analysis. No code of it is used.
+
 ## Fonts and icons
 
 | Component                    | Licence                             |

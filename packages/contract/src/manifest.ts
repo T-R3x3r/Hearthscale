@@ -26,7 +26,6 @@ import type {
 } from './platform.ts';
 import { PLATFORM_NAMES } from './names.ts';
 import { schemaError, schemaProblem } from './schemas.ts';
-import { discoverTask } from './session.ts';
 
 /** Whether two types are the same type. */
 type Same<A, B> =
@@ -1143,21 +1142,7 @@ function crossChecks(m: Manifest): string[] {
   problems.push(...networkChecks(m), ...mcpChecks(m), ...permissionChecks(m));
   problems.push(...accountChecks(m));
   problems.push(...triggerChecks(m));
-  problems.push(...onboardingChecks(m));
   return problems;
-}
-
-/** A problem for each introduction card that asks for the best model of a
- *  kind no Discover search lists. */
-function onboardingChecks(m: Manifest): string[] {
-  return (m.onboarding?.cards ?? []).flatMap((card) => {
-    const wanted = card.download;
-    return typeof wanted === 'object' && 'best' in wanted && discoverTask(wanted.best) === null
-      ? [
-          `the onboarding card "${card.title}" asks for the best ${wanted.best} model, which no search lists`,
-        ]
-      : [];
-  });
 }
 
 /** The problems of the permissions: one named twice, a filter that names

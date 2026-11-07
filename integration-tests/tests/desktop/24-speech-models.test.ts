@@ -416,7 +416,7 @@ test('the hardware of a model shows only once that model’s settings answered',
   await visible(page, hardware, 'the hardware of the other model');
 });
 
-test('an introduction card finds the best model of a kind through its task, and a kind no task lists is refused', async () => {
+test('an introduction card finds the best model of a kind through its task, and a manifest may name any kind', async () => {
   const page = desktop.page;
   const introduced = (id: string, best: string) => ({
     id,
@@ -429,11 +429,7 @@ test('an introduction card finds the best model of a kind through its task, and 
       cards: [{ title: 'Download a model.', text: 'It fits you.', download: { best } }],
     },
   });
-  const words =
-    /the onboarding card "Download a model\." asks for the best upscale model, which no search lists/;
-  const nobody = introduced('nobody', 'upscale');
-  await assert.rejects(daemon.client.apps.dev(await writeApp(daemon, nobody)), words);
-  assert.throws(() => parseManifest({ api: MANIFEST_API, ...nobody }), words);
+  parseManifest({ api: MANIFEST_API, ...introduced('anybody', 'upscale') });
 
   await linkApp(daemon, await writeApp(daemon, introduced('talker', 'chat')));
   const card = page.locator('.hs-walk-card[role="dialog"]');

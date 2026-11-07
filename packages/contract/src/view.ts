@@ -54,6 +54,7 @@ import type {
   ModelContextState,
   ModelDownload,
   ModelInstalled,
+  ModelCard,
   ModelKind,
   ModelList,
   ModelServer,
@@ -914,6 +915,13 @@ export interface ViewExtensionMethods {
     params: Empty;
     result: { servers: ModelServer[] };
   };
+  /** The cards Hearthscale recommends of a kind, best first and in every
+   *  state, this computer's own Server first. */
+  'hearthscale/models/recommended': {
+    uses: 'models';
+    params: { kind: ModelKind };
+    result: { cards: ModelCard[] };
+  };
   /** A search of a Server's Discover: the public Hugging Face
    *  repositories of `task` that `search` matches, as that Server answers
    *  it. Needs a click, as it reads Hugging Face. */
@@ -1060,6 +1068,7 @@ export const VIEW_EXTENSION_METHODS: {
   'hearthscale/models/cancel': 'models',
   'hearthscale/models/list': 'models',
   'hearthscale/models/servers': 'models',
+  'hearthscale/models/recommended': 'models',
   'hearthscale/models/discover': 'models',
   'hearthscale/models/repository': 'models',
   'hearthscale/models/install': 'models',

@@ -9,7 +9,11 @@ description: Load, unload, configure and delete the models on this computer, and
 ![Qwen3 4B in My models, running, with its gear, delete and Unload buttons showing.](/docs/images/server-model-row.jpg)
 :::
 
-Names come from the catalogue, repository or imported file. Duplicate names add the quantization, then publisher, then a number as needed. The desktop, Server and tray use these names; the [API](/docs/server/api) uses model IDs.
+With no model on this computer, the page offers the models Hearthscale recommends for it. Choose the ones you want, then **Download**. If the Server could not read them, the page says so, and you can find a model in [Explore](/docs/server/models/explore).
+
+**Update** appears on a recommended model when newer files are available. It downloads them and removes the old ones.
+
+Names come from the repository or imported file. Duplicate names add the quantization, then publisher, then a number as needed. The desktop, Server and tray use these names; the [API](/docs/server/api) uses model IDs.
 
 ## Model memory usage {#memory}
 

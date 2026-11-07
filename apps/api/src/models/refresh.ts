@@ -21,8 +21,9 @@ import { forgetLoaded, readRanking } from './store.js';
  */
 
 const DAY_MS = 86_400_000;
-/** The requests a refresh runs at once, well inside Hugging Face's limit. */
-const AT_ONCE = 4;
+/** The requests a refresh runs at once: few, since Hugging Face and canirun.ai
+ *  both limit how fast a caller reads. */
+const AT_ONCE = 2;
 
 interface CanirunSummary {
   id: string;
@@ -147,7 +148,9 @@ function variantsOf(
     variant.files.reduce((sum, file) => sum + file.sizeBytes, 0);
   return variants
     .filter(({ quantization, files }) => {
-      const weights = files.filter((file) => file.part === 'weights' || file.part === 'shard');
+      const weights = files.filter(
+        (file) => file.part === (recipe.part ?? 'weights') || file.part === 'shard',
+      );
       const least = ((params ?? 0) * 1e9 * bitsOf(quantization)) / 8 / 2;
       return weights.reduce((sum, file) => sum + file.sizeBytes, 0) >= least;
     })
@@ -292,10 +295,14 @@ async function readCanirun(record: ModelRefreshRecord, ranking: ModelRanking): P
   });
 }
 
-/** Reads again the files of every row that has a recipe. */
-async function readFiles(record: ModelRefreshRecord, ranking: ModelRanking): Promise<void> {
+/** Reads again the files of the rows that have a recipe, and answers how many
+ *  it read. */
+async function readFiles(
+  rows: (typeof modelOffer.$inferSelect)[],
+  ranking: ModelRanking,
+): Promise<number> {
   const db = getDb()!;
-  const rows = await db.select().from(modelOffer);
+  let read = 0;
   await each(
     rows.filter((row) => row.recipe !== null),
     async (row) => {
@@ -322,7 +329,7 @@ async function readFiles(record: ModelRefreshRecord, ranking: ModelRanking): Pro
             }),
           })
           .where(eq(modelOffer.id, row.id));
-        record.resolved += 1;
+        read += 1;
       } catch (error) {
         await db
           .update(modelOffer)
@@ -331,6 +338,15 @@ async function readFiles(record: ModelRefreshRecord, ranking: ModelRanking): Pro
       }
     },
   );
+  return read;
+}
+
+/** Reads the files of one row a person just added. */
+export async function readRowFiles(id: string): Promise<void> {
+  const db = getDb()!;
+  const rows = await db.select().from(modelOffer).where(eq(modelOffer.id, id));
+  await readFiles(rows, await readRanking());
+  forgetLoaded();
 }
 
 /** One refresh of the whole data, its record left for the dashboard. A source
@@ -348,7 +364,7 @@ export async function refreshModels(): Promise<ModelRefreshRecord> {
   } catch (error) {
     record.failure = error instanceof Error ? error.message : String(error);
   }
-  await readFiles(record, ranking);
+  record.resolved = await readFiles(await getDb()!.select().from(modelOffer), ranking);
   await getDb()!
     .insert(modelSetting)
     .values({ key: 'refresh', value: record })
