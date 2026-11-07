@@ -201,7 +201,7 @@ impl Models {
         let endpoint = self
             .registry
             .endpoint_of(&card.provider)
-            .ok_or_else(|| format!("no provider \"{}\" answers on this computer", card.provider))?;
+            .ok_or_else(|| format!("no provider \"{}\" answers on this device", card.provider))?;
         let model = crate::registry::model_of(&card);
         transcribe(&endpoint, model, wav, cancel)
             .await
@@ -221,7 +221,7 @@ impl Models {
         let endpoint = self
             .registry
             .endpoint_of(&card.provider)
-            .ok_or_else(|| format!("no provider \"{}\" answers on this computer", card.provider))?;
+            .ok_or_else(|| format!("no provider \"{}\" answers on this device", card.provider))?;
         if !endpoint.hearthd {
             return Ok(None);
         }

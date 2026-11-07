@@ -674,7 +674,7 @@ test('a folder that is no repository, a missing folder and the deny-read set', a
     daemon.client.vcs.repo(missing, 'files'),
     400,
     'invalid',
-    `${missing} is not a folder on this computer.`,
+    `${missing} is not a folder on this device.`,
   );
   const cards = (await daemon.client.asks.list()).length;
   await refused(

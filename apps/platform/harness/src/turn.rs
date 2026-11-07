@@ -1751,7 +1751,7 @@ impl Harness {
             let least = window_for(prompt, LEAST_ROOM_TOKENS);
             if least > card.context_tokens {
                 return Err(format!(
-                    "{} reads at most {} tokens at once, and {} needs about {} for its instructions, its tools and the conversation. Pick a model with a larger context window.",
+                    "{} has a context window of {} tokens, and {} needs about {} for the instructions, the tools and the conversation. Pick a model with a larger context window.",
                     card.label,
                     grouped(card.context_tokens),
                     agent.agent.name,

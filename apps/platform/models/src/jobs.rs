@@ -511,7 +511,7 @@ impl Jobs {
         let endpoint = self
             .registry
             .endpoint_of(&card.provider)
-            .ok_or_else(|| format!("no provider \"{}\" answers on this computer", card.provider))?;
+            .ok_or_else(|| format!("no provider \"{}\" answers on this device", card.provider))?;
         self.update(&job.id, |job| {
             job.status = JobStatus::Running;
             true

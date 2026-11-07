@@ -289,7 +289,7 @@ impl Sensors {
             return Err(STOPPED.into());
         }
         let Some((attachment, report)) = held.computers.last() else {
-            return Err("no Hearthscale window is open on a computer to serve it".into());
+            return Err("no Hearthscale window is open on a device to serve it".into());
         };
         if !ability {
             return Ok(attachment.clone());
@@ -936,7 +936,7 @@ impl Sensors {
                 app,
                 Sensor::Overlay,
                 SensorAct::Stopped,
-                Some("closed by its app".into()),
+                Some("closed by the app".into()),
             );
         }
         self.release([app.to_string()]);
@@ -1003,7 +1003,7 @@ impl Sensors {
     /// Ends what an app's backend holds as it stops, and hides its notes.
     pub fn end_app(&self, app: &str) {
         let ended = self.take(|u| u.app == app && u.kind != Kind::Act);
-        self.wind_down(ended, "its app stopped", false, true);
+        self.wind_down(ended, "the app stopped", false, true);
         let windows: Vec<String> = {
             let mut held = self.held();
             let (noted, kept) = held.notes.drain(..).partition(|(a, _)| a == app);

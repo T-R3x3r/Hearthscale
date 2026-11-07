@@ -310,7 +310,7 @@ test('a completion, a job and a stream run on the card they name, and a card of 
       'ollama/embed-a:latest',
       'ollama/embed-a:latest cannot run: it answers as embedding, not chat',
     ],
-    ['nope/x', 'nope/x cannot run: no provider on this computer serves it'],
+    ['nope/x', 'nope/x cannot run: no provider on this device serves it'],
   ]) {
     const refused = await complete({ messages: user('Misfit.'), model });
     assert.deepEqual(refused.last, { done: true, stop: 'error', error: words }, model);
@@ -334,7 +334,7 @@ test('a completion, a job and a stream run on the card they name, and a card of 
     { error: 'local-fake/model-a cannot run: it answers as chat, not transcription' },
   );
   assert.deepEqual(await call<Outcome>('asker', 'listen', { options: { model: 'nope/x' } }), {
-    error: 'nope/x cannot run: no provider on this computer serves it',
+    error: 'nope/x cannot run: no provider on this device serves it',
   });
   const unnamed = await call<Outcome>('asker', 'listen', { options: {} });
   assert.match(unnamed.error ?? '', /^No transcription model is set/);
@@ -342,7 +342,7 @@ test('a completion, a job and a stream run on the card they name, and a card of 
 
 test('a request whose provider does not answer reads words that name the provider, and the log keeps the cause', async () => {
   // Nothing listens on the Server's port in this suite.
-  const server = 'This computer’s Hearthscale Server does not answer. Start it, then try again.';
+  const server = 'This device’s Hearthscale Server does not answer. Start it, then try again.';
   assert.deepEqual(
     await call<Outcome>('asker', 'submit', {
       request: { kind: 'embedding', input: { texts: ['x'] }, model: 'hearthd/embedder' },
@@ -406,7 +406,7 @@ test('a model publisher’s picture answers before any token, from the model’s
       503,
       {
         error: 'unavailable',
-        message: 'This computer’s Hearthscale Server does not answer. Start it, then try again.',
+        message: 'This device’s Hearthscale Server does not answer. Start it, then try again.',
       },
     ],
     'this computer’s Server does not run in this suite',

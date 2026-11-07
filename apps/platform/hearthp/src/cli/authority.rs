@@ -55,7 +55,7 @@ fn words(entry: &AuthorityEntry) -> String {
             peer: Some(peer),
             ..
         } => {
-            format!("{at} {by} registered from the paired computer {peer} (commands {commands})")
+            format!("{at} {by} registered from the paired device {peer} (commands {commands})")
         }
         AuthorityAct::SurfaceDetached { id, reason } => {
             format!("{at} attachment {id} ended: {}", word(reason))
@@ -174,7 +174,7 @@ fn words(entry: &AuthorityEntry) -> String {
             server,
             accepted,
         } => format!(
-            "{at} {by} gave {app} the tools of its server {server}: {}",
+            "{at} {by} gave {app} the tools of the server {server}: {}",
             accepted.join(", ")
         ),
         AuthorityAct::ConnectorLogin { connector, issuer } => {

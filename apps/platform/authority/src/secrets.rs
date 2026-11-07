@@ -287,7 +287,7 @@ fn start_kwallet_service() {
 pub fn check_keychain(store: &KeychainStore) -> std::result::Result<(), String> {
     store.get("probe").map(|_| ()).map_err(|e| {
         format!(
-            "the OS keychain does not answer ({e}); Hearthscale keeps its tokens there and nowhere else"
+            "the OS keychain does not answer ({e}); Hearthscale tokens are kept there and nowhere else"
         )
     })
 }

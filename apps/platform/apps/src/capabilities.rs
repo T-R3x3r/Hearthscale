@@ -388,7 +388,7 @@ impl Capabilities {
             _ => "",
         };
         format!(
-            "The event {event} of {}{state}: {}{data} An app hears it by declaring the trigger {} in its manifest.",
+            "The event {event} of {}{state}: {}{data} An app receives it by declaring the trigger {} in the app manifest.",
             entry.source_name,
             sentence_of(&entry.description),
             js::stringify(&json!({

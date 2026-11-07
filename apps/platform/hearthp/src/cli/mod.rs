@@ -66,7 +66,7 @@ use toolkit::paths::resolve;
 use crate::paths::{platform_data_root, shared_root};
 use attach::Target;
 
-pub const USAGE: &str = "usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | cards [<card> <option>|no] | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | app login <app> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox [status] | fsck | backup <file> | restore [--replace] <file> | pair [endpoint id] | unpair <computer>>, or --on <computer> <command>";
+pub const USAGE: &str = "usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | cards [<card> <option>|no] | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | app login <app> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox [status] | fsck | backup <file> | restore [--replace] <file> | pair [endpoint id] | unpair <device>>, or --on <device> <command>";
 
 #[derive(Parser)]
 #[command(
@@ -240,7 +240,7 @@ pub fn run(mut argv: Vec<String>) -> ExitCode {
             .is_some_and(|word| DRIVEN.contains(&word.as_str()))
     {
         return failed(format!(
-            "--on runs one of {} on a paired computer",
+            "--on runs one of {} on a paired device",
             DRIVEN.join(", ")
         ));
     }

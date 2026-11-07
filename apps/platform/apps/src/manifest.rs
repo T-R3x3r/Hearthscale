@@ -12,9 +12,9 @@ use std::sync::LazyLock;
 
 use contract::app::{
     AgentDefinition, BluetoothFilter, DeviceFilter, HidFilter, Lifetime, MANIFEST_API, Manifest,
-    McpServerDeclaration, PERSON_KEYS, Placement, SerialFilter,
-    SettingDeclaration, SettingsItem, StringSetting, SurfaceDeclaration, SystemEvent,
-    ToolVisibility, TriggerDeclaration, UsbFilter, Uses, ViewPermission,
+    McpServerDeclaration, PERSON_KEYS, Placement, SerialFilter, SettingDeclaration, SettingsItem,
+    StringSetting, SurfaceDeclaration, SystemEvent, ToolVisibility, TriggerDeclaration, UsbFilter,
+    Uses, ViewPermission,
 };
 use fancy_regex::Regex;
 use serde_json::{Map, Value};
@@ -908,7 +908,7 @@ fn mcp_checks(m: &Manifest) -> Vec<String> {
             McpServerDeclaration::Remote(remote) => {
                 if !reachable_url(&remote.url) {
                     problems.push(format!(
-                        "\"mcp\" names {}, which is not an https: address, nor an http: address on this computer",
+                        "\"mcp\" names {}, which is not an https: address, nor an http: address on this device",
                         remote.url
                     ));
                 }
@@ -936,7 +936,7 @@ fn mcp_checks(m: &Manifest) -> Vec<String> {
                     {
                         if !reachable_url(endpoint) {
                             problems.push(format!(
-                                "\"mcp\" entry {} names the endpoint {endpoint}, which is not an https: address, nor an http: address on this computer",
+                                "\"mcp\" entry {} names the endpoint {endpoint}, which is not an https: address, nor an http: address on this device",
                                 remote.url
                             ));
                         }
@@ -1053,7 +1053,7 @@ fn account_checks(m: &Manifest) -> Vec<String> {
                 {
                     if !reachable_url(endpoint) {
                         problems.push(format!(
-                            "{at} names {endpoint}, which is not an https: address, nor an http: address on this computer"
+                            "{at} names {endpoint}, which is not an https: address, nor an http: address on this device"
                         ));
                     }
                 }

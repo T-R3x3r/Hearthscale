@@ -67,7 +67,7 @@ async fn cancel(State(account): State<Shared>) -> Response {
 async fn unlink(State(account): State<Shared>) -> Response {
     match account.unlink().await {
         Ok(()) => Json(json!({ "unlinked": true })).into_response(),
-        Err(UnlinkError::NotLinked) => refused(ErrorCode::NotFound, "this computer is not linked"),
+        Err(UnlinkError::NotLinked) => refused(ErrorCode::NotFound, "this device is not linked"),
         Err(UnlinkError::RevokeFailed(detail)) => refused(
             ErrorCode::Unavailable,
             format!("the account service refused the unlink: {detail}"),
@@ -82,7 +82,7 @@ async fn directory(State(account): State<Shared>) -> Response {
     match account.directory().await {
         Ok(listing) => Json(listing).into_response(),
         Err(DirectoryError::Revoked) => {
-            refused(ErrorCode::Unauthorized, "this computer is not linked")
+            refused(ErrorCode::Unauthorized, "this device is not linked")
         }
         Err(DirectoryError::Unreachable) => {
             refused(ErrorCode::Unavailable, "the account service did not answer")

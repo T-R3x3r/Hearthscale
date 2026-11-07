@@ -44,7 +44,7 @@ export function readingWords(processed: number, total: number): string {
 export function bypassWarning(app: string): { title: string; body: string } {
   return {
     title: `Bypass all permissions for ${app}?`,
-    body: `${app}'s agent runs every command, and its backend every program, with no sandbox and no checks. They can read, change and delete any of your files, your browser profiles and saved passwords, and Hearthscale's own settings and permissions. A web page, a file or a message the agent reads can tell it to do harm, and nothing stops it. Use this only with an app and a model you trust.`,
+    body: `${app}'s agent runs every command, and ${app}'s backend every program, with no sandbox and no checks. They can read, change and delete any of your files, your browser profiles and saved passwords, and Hearthscale's own settings and permissions. A web page, a file or a message the agent reads can tell it to do harm, and nothing stops it. Use this only with an app and a model you trust.`,
   };
 }
 

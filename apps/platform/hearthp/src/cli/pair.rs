@@ -40,7 +40,7 @@ pub async fn list(data_root: PathBuf) -> Outcome {
     .await?;
     if let Some(id) = &state.endpoint_id {
         println!(
-            "this computer: {}; another computer pairs with it by `hearthscale pair {id}`",
+            "this device: {}; another device pairs with it by `hearthscale pair {id}`",
             short_id(id)
         );
     }
@@ -79,18 +79,16 @@ pub async fn pair(data_root: PathBuf, word: String) -> Outcome {
     }
     let me = key(&platform_secrets(&data_root))?.public().to_string();
     if endpoint_id == me {
-        return Err(
-            "that is this computer's own endpoint id; run pair with another computer's".into(),
-        );
+        return Err("that is this device's own endpoint id; run pair with another device's".into());
     }
     let reached = reach_computer(
         &data_root,
         &endpoint_id,
-        &format!("the computer {}", short_id(&endpoint_id)),
+        &format!("the device {}", short_id(&endpoint_id)),
     )
     .await?;
     println!(
-        "confirm the pairing in Hearthscale on that computer; its card shows this computer as {}",
+        "confirm the pairing in Hearthscale on that device; its card shows this device as {}",
         short_id(&me)
     );
     let asked = async {
@@ -152,9 +150,9 @@ pub async fn unpair(data_root: PathBuf, word: String) -> Outcome {
         driven.forget(&computer.endpoint_id)?;
         let name = printable(&computer.name);
         match told {
-            Err(why) if !unpaired_there => println!(
-                "unpaired {name} here; it was not told and still lists this computer: {why}"
-            ),
+            Err(why) if !unpaired_there => {
+                println!("unpaired {name} here; it was not told and still lists this device: {why}")
+            }
             _ => println!("unpaired {name}"),
         }
         return Ok(ExitCode::SUCCESS);

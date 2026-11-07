@@ -33,7 +33,7 @@ const local = new FakeProvider(['model-a']);
 
 /** What a request and the list of Servers read while this computer's
  *  Server does not answer. */
-const AWAY = 'This computer’s Hearthscale Server does not answer. Start it, then try again.';
+const AWAY = 'This device’s Hearthscale Server does not answer. Start it, then try again.';
 const DISCOVER_PRESS =
   "capability.denied: a Server's Discover is read only inside a call a person's press started";
 const INSTALL_PRESS =

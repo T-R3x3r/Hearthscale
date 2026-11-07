@@ -74,7 +74,7 @@ pub fn read_inference_token(inference_root: &Path) -> Result<String, String> {
     }
     match KeychainStore::new(INFERENCE_TOKEN_SERVICE.into()).get(INFERENCE_TOKEN_ACCOUNT) {
         Ok(Some(token)) if !token.is_empty() => Ok(token),
-        Ok(_) => Err("the inference engine has minted no token on this computer".into()),
+        Ok(_) => Err("the inference engine has minted no token on this device".into()),
         Err(e) => Err(e.to_string()),
     }
 }
@@ -362,7 +362,7 @@ pub async fn hello(endpoint: &Endpoint) -> Result<String, LinkError> {
     let outdated = crate::openai::truthy(answer.get("outdated"));
     if outdated || major(version) != major(CONTRACT_VERSION) {
         return Err(LinkError::Refused(format!(
-            "The Server speaks contract {version} and this computer speaks {CONTRACT_VERSION}. Update the older of the two."
+            "The Server uses contract {version} and this device uses {CONTRACT_VERSION}. Update the older of the two."
         )));
     }
     answer

@@ -358,7 +358,7 @@ test('a search of the catalogue finds an offered event with the trigger that hea
     text,
   );
   assert.ok(
-    text.includes(` An app hears it by declaring the trigger ${trigger} in its manifest.`),
+    text.includes(` An app receives it by declaring the trigger ${trigger} in the app manifest.`),
     text,
   );
 
@@ -957,7 +957,7 @@ test('a hand-off is refused in words: from a window, of what the giver does not 
     view.client.opens.check({ app: 'taker', file: join(daemon.scratch, 'loose.txt') }),
     403,
     'refused',
-    'this file is outside the folders and files the person gave Giver and its data folder',
+    'this file is outside the folders and files the person gave Giver and the data folder of Giver',
   );
   await refused(
     view.client.opens.check({ app: 'taker', file: join(shared, 'sub') }),

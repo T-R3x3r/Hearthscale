@@ -38,7 +38,7 @@ pub const PAIRED_URL: &str = "http://localhost";
 
 /// The switch on Settings > Permissions that lets paired computers control
 /// a computer.
-pub const SWITCH: &str = "Let paired computers control this computer";
+pub const SWITCH: &str = "Let paired devices control this device";
 
 /// The daemon a client command reaches: the one running on a data root
 /// of this computer, or the one of a computer it drives, by a word that
@@ -202,7 +202,7 @@ async fn attach_to(data_root: &Path, word: &str) -> Result<Attached, String> {
     let name = printable(&computer.name);
     let reached = reach_computer(data_root, &computer.endpoint_id, &name).await?;
     let pair_again = format!(
-        "{name} does not take this computer's commands: it unpaired this computer. Pair with it again: hearthscale pair {}",
+        "{name} does not take this device's commands: it unpaired this device. Pair with it again: hearthscale pair {}",
         computer.endpoint_id
     );
     // A computer that unpaired this one refuses it as unauthorized, and is

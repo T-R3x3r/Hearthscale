@@ -57,10 +57,7 @@ fn missing(cwd: &Path) -> Result<(), String> {
     if cwd.exists() {
         Ok(())
     } else {
-        Err(format!(
-            "{} is not a folder on this computer.",
-            cwd.display()
-        ))
+        Err(format!("{} is not a folder on this device.", cwd.display()))
     }
 }
 
@@ -73,8 +70,7 @@ async fn git(args: &[&str], cwd: &Path) -> Result<Outcome, String> {
         .spawn()
         .map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
-                "git is not on this computer\u{2019}s PATH. Install git to read a repository."
-                    .into()
+                "git is not on this device\u{2019}s PATH. Install git to read a repository.".into()
             } else {
                 e.to_string()
             }

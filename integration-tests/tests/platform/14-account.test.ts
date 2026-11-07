@@ -109,12 +109,12 @@ describe('with the account service out of reach', () => {
 
   test('cancel, unlink and the directory say this computer is not linked', async () => {
     await refused(daemon.client.account.cancelLink(), 404, 'not-found', 'no link is in flight');
-    await refused(daemon.client.account.unlink(), 404, 'not-found', 'this computer is not linked');
+    await refused(daemon.client.account.unlink(), 404, 'not-found', 'this device is not linked');
     await refused(
       daemon.client.account.directory(),
       401,
       'unauthorized',
-      'this computer is not linked',
+      'this device is not linked',
     );
     assert.equal(
       (await daemon.client.hello()).api,
@@ -258,7 +258,7 @@ describe('linking against the account service', () => {
       service.to('GET', '/api/directory/devices').at(-1)!.headers.authorization,
       `Bearer ${service.deviceToken}`,
     );
-    await refused(daemon.client.account.link(), 409, 'busy', 'this computer is already linked');
+    await refused(daemon.client.account.link(), 409, 'busy', 'this device is already linked');
     service.directoryStatus = 500;
     try {
       await refused(
@@ -309,7 +309,7 @@ describe('linking against the account service', () => {
       unlinked.map((e) => e.type === 'account.unlinked' && [e.by, e.api]),
       [[{ kind: 'core' }, service.url]],
     );
-    await refused(daemon.client.account.unlink(), 404, 'not-found', 'this computer is not linked');
+    await refused(daemon.client.account.unlink(), 404, 'not-found', 'this device is not linked');
   });
 
   test('a device revoked from another computer reads as unlinked at its next directory read', async () => {
@@ -324,7 +324,7 @@ describe('linking against the account service', () => {
       daemon.client.account.directory(),
       401,
       'unauthorized',
-      'this computer is not linked',
+      'this device is not linked',
     );
     assert.equal(deviceRecord(daemon), null, 'a revoked token is forgotten');
     assert.equal((await daemon.client.account.state()).linked, false);

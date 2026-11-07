@@ -1094,7 +1094,7 @@ pub fn state_words(state: ConnectorState) -> &'static str {
         ConnectorState::NeedsAuth => "needs a sign-in",
         ConnectorState::NeedsClientRegistration => "needs a registered client",
         ConnectorState::Failed => "failed",
-        ConnectorState::Unavailable => "cannot run on this computer",
+        ConnectorState::Unavailable => "cannot run on this device",
     }
 }
 

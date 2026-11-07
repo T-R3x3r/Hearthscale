@@ -20,7 +20,7 @@ pub fn named(computers: &[PairedComputer], word: &str) -> Result<Option<PairedCo
         (None, _) => Ok(None),
         (Some(one), None) => Ok(Some(one.clone())),
         (Some(_), Some(_)) => Err(format!(
-            "{word} is not unique: it names more than one paired computer"
+            "{word} is not unique: it names more than one paired device"
         )),
     }
 }
@@ -28,7 +28,7 @@ pub fn named(computers: &[PairedComputer], word: &str) -> Result<Option<PairedCo
 /// The one computer a word names among `computers`, or the reason in
 /// words.
 pub fn one_named(computers: &[PairedComputer], word: &str) -> Result<PairedComputer, String> {
-    named(computers, word)?.ok_or_else(|| format!("no paired computer is called {word}"))
+    named(computers, word)?.ok_or_else(|| format!("no paired device is called {word}"))
 }
 
 pub struct Computers {

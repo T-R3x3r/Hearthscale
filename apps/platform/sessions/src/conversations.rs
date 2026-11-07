@@ -869,7 +869,7 @@ async fn events(
                     Error::refused(
                         ErrorCode::Unavailable,
                         format!(
-                            "The failed reply could not be ended: this conversation could not be saved ({e}). Press Stop again once Hearthscale can save to its data folder."
+                            "The failed reply could not be ended: this conversation could not be saved ({e}). Press Stop again once Hearthscale can save to the data folder."
                         ),
                     )
                 })?;

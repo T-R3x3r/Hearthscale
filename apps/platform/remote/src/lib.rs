@@ -197,7 +197,7 @@ impl Remote {
                 self.key
                     .as_ref()
                     .err()
-                    .map(|why| format!("this computer has no endpoint id: {why}"))
+                    .map(|why| format!("this device has no endpoint id: {why}"))
             }),
             paired: self.paired.all(),
         }
@@ -321,7 +321,7 @@ impl Remote {
         if let Some(last) = asked.as_ref() {
             if last.open {
                 return Err(
-                    "a pairing card is open on that computer already; ask again once it is answered"
+                    "a pairing card is open on that device already; ask again once it is answered"
                         .into(),
                 );
             }
@@ -329,7 +329,7 @@ impl Remote {
             if since < ASK_EVERY {
                 let wait = (ASK_EVERY - since).as_secs().max(1);
                 return Err(format!(
-                    "that computer takes one pairing request every {} seconds; ask again in {wait} seconds",
+                    "that device takes one pairing request every {} seconds; ask again in {wait} seconds",
                     ASK_EVERY.as_secs()
                 ));
             }

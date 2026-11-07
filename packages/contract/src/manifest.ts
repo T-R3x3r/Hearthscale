@@ -1520,7 +1520,7 @@ function mcpChecks(m: Manifest): string[] {
     if ('url' in server) {
       if (!reachableUrl(server.url)) {
         problems.push(
-          `"mcp" names ${server.url}, which is not an https: address, nor an http: address on this computer`,
+          `"mcp" names ${server.url}, which is not an https: address, nor an http: address on this device`,
         );
       }
       const oauth = server.oauth;
@@ -1538,7 +1538,7 @@ function mcpChecks(m: Manifest): string[] {
           if (endpoint === undefined) continue;
           if (!reachableUrl(endpoint)) {
             problems.push(
-              `"mcp" entry ${server.url} names the endpoint ${endpoint}, which is not an https: address, nor an http: address on this computer`,
+              `"mcp" entry ${server.url} names the endpoint ${endpoint}, which is not an https: address, nor an http: address on this device`,
             );
           }
         }
@@ -1615,7 +1615,7 @@ function accountChecks(m: Manifest): string[] {
       ]) {
         if (endpoint !== undefined && !reachableUrl(endpoint)) {
           problems.push(
-            `${at} names ${endpoint}, which is not an https: address, nor an http: address on this computer`,
+            `${at} names ${endpoint}, which is not an https: address, nor an http: address on this device`,
           );
         }
       }

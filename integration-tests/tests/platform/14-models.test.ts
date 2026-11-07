@@ -42,7 +42,7 @@ import type {
  *  on, then the one the "pictures" app needs. */
 const KINDS = ['chat', 'embedding', 'image'] as const;
 const NOTHING = (kind: string) =>
-  `No ${kind} model is set, and the Server on this computer is not running. Start it in Settings, Providers.`;
+  `No ${kind} model is set, and the Server on this device is not running. Start it in Settings, Providers.`;
 const ROLE_KINDS = [...KINDS, 'utility'] as const;
 /** The input every embedding card takes. */
 const EMBEDDING_INPUT = {
@@ -445,7 +445,7 @@ describe('providers', () => {
       [{ ...base, label: 'HearthD' }, '"HearthD" does not name a provider'],
       [
         { ...base, label: 'Local Fake' },
-        'a provider called "local-fake" is already on this computer',
+        'a provider called "local-fake" is already on this device',
       ],
       [{ kind: 'hearthd', label: 'Other computer' }, 'a paired Server states its endpoint id'],
     ];
@@ -464,13 +464,13 @@ describe('providers', () => {
       daemon.client.providers.update('nope', { label: 'x' }),
       400,
       'invalid',
-      'no provider "nope" on this computer',
+      'no provider "nope" on this device',
     );
     await refused(
       daemon.client.providers.remove('nope'),
       400,
       'invalid',
-      'no provider "nope" on this computer',
+      'no provider "nope" on this device',
     );
     await refused(daemon.client.providers.check('nope'), 404, 'not-found', 'no provider "nope"');
     assert.equal(await readFile(join(daemon.dataRoot, 'providers.json'), 'utf8'), before);
@@ -644,7 +644,7 @@ describe('providers', () => {
     assert.deepEqual(models.effective.chat, {
       card: null,
       reason:
-        'The chat model, mover/alpha-1, is not available: no provider on this computer serves it. Pick another one in Settings.',
+        'The chat model, mover/alpha-1, is not available: no provider on this device serves it. Pick another one in Settings.',
     });
     await clearChoices(daemon);
     await daemon.client.providers.remove('mover');
@@ -722,7 +722,7 @@ describe('providers', () => {
       daemon.client.providers.remove('doomed'),
       400,
       'invalid',
-      'no provider "doomed" on this computer',
+      'no provider "doomed" on this device',
     );
     await clearChoices(daemon);
   });
@@ -1145,7 +1145,7 @@ describe('completions', () => {
         { messages: user('x'), model: 'nope/x' },
         503,
         'unavailable',
-        'nope/x cannot run: no provider on this computer serves it',
+        'nope/x cannot run: no provider on this device serves it',
       ],
       [
         { messages: user('x'), model: 'ollama/embed-a:latest' },
@@ -1530,7 +1530,7 @@ describe('jobs', () => {
         { kind: 'embedding', input: { texts: ['x'] }, app: 'job-app', model: 'nope/x' },
         503,
         'unavailable',
-        'nope/x cannot run: no provider on this computer serves it',
+        'nope/x cannot run: no provider on this device serves it',
       ],
       [
         { kind: 'image', input: { prompt: 'a hearth' }, app: 'job-app' },

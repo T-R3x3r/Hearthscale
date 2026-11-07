@@ -179,7 +179,7 @@ async fn landing(host: &str) -> String {
     let name = address_words(host);
     let place = |address: IpAddr| {
         if on_this_computer(address) {
-            Some("on this computer")
+            Some("on this device")
         } else if is_private_address(address) {
             Some("on the local network")
         } else {

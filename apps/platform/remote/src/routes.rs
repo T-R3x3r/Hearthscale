@@ -51,7 +51,7 @@ pub(crate) fn pairing(remote: Shared, connection: Connection) -> Router {
 /// The words a computer that is not paired is refused with; they name no
 /// computer.
 pub(crate) const NOT_PAIRED: &str =
-    "that computer does not list this computer among its paired computers";
+    "that device does not list this device among its paired devices";
 
 async fn not_paired() -> Response {
     refused(ErrorCode::Unauthorized, NOT_PAIRED)
@@ -77,7 +77,7 @@ async fn unpair(State(remote): State<Shared>, Path(endpoint): Path<String>) -> R
         Ok(true) => StatusCode::NO_CONTENT.into_response(),
         Ok(false) => refused(
             ErrorCode::NotFound,
-            format!("no computer {endpoint} is paired"),
+            format!("no device {endpoint} is paired"),
         ),
         Err(why) => fault(why),
     }
@@ -117,7 +117,7 @@ async fn pair(
             return refused(
                 ErrorCode::Invalid,
                 format!(
-                    "name is the computer's name: at most {NAME_MAX} characters, none of them a control or format character"
+                    "name is the device's name: at most {NAME_MAX} characters, none of them a control or format character"
                 ),
             );
         }
@@ -158,7 +158,7 @@ async fn pair(
     if !resolution.allow {
         return refused(
             ErrorCode::Refused,
-            "the pairing was not confirmed on that computer",
+            "the pairing was not confirmed on that device",
         );
     }
     let computer = PairedComputer {

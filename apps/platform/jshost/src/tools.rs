@@ -120,7 +120,7 @@ impl Tools for AppTools {
         match &tool.address {
             RemoteAddress::Backend { app, .. } => self.hosts.instance_of(app).await.map(Some),
             RemoteAddress::AppServer { .. } | RemoteAddress::Connector { .. } => Err(format!(
-                "{} serves its tools over MCP, which this platform does not reach",
+                "{} serves tools over MCP, which this platform does not reach",
                 tool.source_name
             )),
         }
@@ -134,7 +134,7 @@ impl Tools for AppTools {
     ) -> Result<RemoteAnswer, RemoteFailure> {
         let RemoteAddress::Backend { app, tool: name } = &tool.address else {
             return Err(failed(format!(
-                "{} serves its tools over MCP, which this platform does not reach",
+                "{} serves tools over MCP, which this platform does not reach",
                 tool.source_name
             )));
         };

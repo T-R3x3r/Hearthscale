@@ -203,7 +203,7 @@ fn relayed(res: Answer) -> Response {
 fn unanswered() -> Response {
     refused(
         ErrorCode::Unavailable,
-        "the Server on this computer does not answer",
+        "the Server on this device does not answer",
     )
 }
 

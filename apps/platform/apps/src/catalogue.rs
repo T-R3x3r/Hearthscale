@@ -212,7 +212,7 @@ fn path_words(path: &Path) -> String {
 fn state_words(state: AppState) -> &'static str {
     match state {
         AppState::Found => "not enabled yet",
-        AppState::NeedsReview => "waiting for a review of its new permissions",
+        AppState::NeedsReview => "waiting for a review of new permissions",
         AppState::Enabled => "enabled",
         AppState::Disabled => "switched off",
         AppState::Quarantined => "quarantined after crashing",
@@ -563,7 +563,7 @@ impl Catalogue {
             let facts = consent_facts(&held.manifest, &folder_files(&held.dir)?)?;
             if shown != Some(facts.as_slice()) {
                 return Err(format!(
-                    "{} changed since its card was shown. Check what it would allow, and enable it again.",
+                    "{} changed since the card was shown. Check what it would allow, and enable it again.",
                     held.manifest.name
                 ));
             }

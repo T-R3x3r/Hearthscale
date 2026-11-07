@@ -292,7 +292,7 @@ impl Hands {
                 refused(
                     ErrorCode::Refused,
                     format!(
-                        "this file is outside the folders and files the person gave {} and its data folder",
+                        "this file is outside the folders and files the person gave {0} and the data folder of {0}",
                         self.name_of(from)
                     ),
                 )

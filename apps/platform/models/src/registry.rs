@@ -234,7 +234,7 @@ const ACCOUNT_DEADLINE: Duration = Duration::from_secs(20);
 
 const MANAGE_PROBE: Duration = Duration::from_secs(5);
 
-const LOCAL_SERVER: &str = "This computer\u{2019}s Server";
+const LOCAL_SERVER: &str = "This device\u{2019}s Server";
 
 /// Hands one event to the event stream.
 pub type Emit = Arc<dyn Fn(ModelEvent) + Send + Sync>;
@@ -271,11 +271,10 @@ pub fn publisher_named(owner: &str) -> bool {
 /// computer's name, any other provider by its label.
 fn away_words(record: &Record) -> String {
     if record.id == LOCAL_ENGINE_ID {
-        "This computer\u{2019}s Hearthscale Server does not answer. Start it, then try again."
-            .into()
+        "This device\u{2019}s Hearthscale Server does not answer. Start it, then try again.".into()
     } else if let Some(remote) = &record.remote {
         format!(
-            "{} does not answer. It may be off, or not on a network this computer can reach.",
+            "{} does not answer. It may be off, or not on a network this device can reach.",
             remote.name
         )
     } else {
@@ -605,11 +604,11 @@ impl State {
         };
         self.message = Some(if refused {
             format!(
-                "{name} has not approved this computer. Approve it on that computer, then check again."
+                "{name} has not approved this device. Approve it on that device, then check again."
             )
         } else {
             format!(
-                "{name} did not answer. It may be off, or not on a network this computer can reach."
+                "{name} did not answer. It may be off, or not on a network this device can reach."
             )
         });
         self.checked_at = now();
@@ -955,7 +954,7 @@ impl Inner {
                 Some(p) if p.status == ProviderStatus::Stopped && p.message.is_some() => {
                     p.message.clone().unwrap_or_default()
                 }
-                _ => "no provider on this computer serves it".into(),
+                _ => "no provider on this device serves it".into(),
             });
         };
         if state.status != ProviderStatus::Ready {
@@ -1138,7 +1137,7 @@ impl Inner {
         let local = self.states.get(LOCAL_ENGINE_ID);
         if local.is_some_and(|state| state.status != ProviderStatus::Ready) {
             return format!(
-                "{subject}, and the Server on this computer is not running. Start it in Settings, Providers."
+                "{subject}, and the Server on this device is not running. Start it in Settings, Providers."
             );
         }
         let cramped = self
@@ -1157,7 +1156,7 @@ impl Inner {
             .any(|c| c.state == CardState::Absent && c.provider == LOCAL_ENGINE_ID)
         {
             return format!(
-                "{subject}, and none is on this computer yet. Download one from the model picker, or add a provider in Settings, Providers."
+                "{subject}, and none is on this device yet. Download one from the model picker, or add a provider in Settings, Providers."
             );
         }
         let paired = met.iter().find(|c| {
@@ -1550,7 +1549,7 @@ impl Registry {
             .remote
             .as_ref()
             .filter(|_| !record.account)
-            .map(|r| format!("Waiting for {} to approve this computer.", r.name));
+            .map(|r| format!("Waiting for {} to approve this device.", r.name));
         let state = State {
             serial: self.serials.fetch_add(1, Ordering::Relaxed),
             endpoint,
@@ -1837,7 +1836,7 @@ impl Registry {
     /// library read speak to.
     pub fn local(&self) -> Result<Endpoint, String> {
         self.endpoint_of(LOCAL_ENGINE_ID)
-            .ok_or_else(|| "this computer has no inference engine record".into())
+            .ok_or_else(|| "this device has no inference engine record".into())
     }
 
     /// The card a request of a kind runs on for an app: the usable card of
@@ -2475,9 +2474,7 @@ impl Registry {
         {
             let mut inner = self.lock();
             if inner.states.contains_key(&id) {
-                return Err(
-                    format!("a provider called \"{id}\" is already on this computer").into(),
-                );
+                return Err(format!("a provider called \"{id}\" is already on this device").into());
             }
             let mut stored = Map::new();
             stored.insert("id".into(), json!(id));
@@ -2541,7 +2538,7 @@ impl Registry {
             .states
             .get(&id)
             .map(State::wire)
-            .ok_or_else(|| Error::Refused(format!("no provider \"{id}\" on this computer")))
+            .ok_or_else(|| Error::Refused(format!("no provider \"{id}\" on this device")))
     }
 
     /// Edits a record the person created, or writes an override on one the
@@ -2552,7 +2549,7 @@ impl Registry {
         {
             let mut inner = self.lock();
             let Some(state) = inner.states.get(id) else {
-                return Err(format!("no provider \"{id}\" on this computer").into());
+                return Err(format!("no provider \"{id}\" on this device").into());
             };
             if let Some(refusal) = shape(patch) {
                 return Err(refusal.into());
@@ -2615,7 +2612,7 @@ impl Registry {
             .states
             .get(id)
             .map(State::wire)
-            .ok_or_else(|| Error::Refused(format!("no provider \"{id}\" on this computer")))
+            .ok_or_else(|| Error::Refused(format!("no provider \"{id}\" on this device")))
     }
 
     /// Removes a record the person created and the key that went with it.
@@ -2625,7 +2622,7 @@ impl Registry {
         {
             let inner = self.lock();
             let Some(state) = inner.states.get(id) else {
-                return Err(format!("no provider \"{id}\" on this computer").into());
+                return Err(format!("no provider \"{id}\" on this device").into());
             };
             if state.record.derived {
                 return Err(format!(
@@ -2636,7 +2633,7 @@ impl Registry {
             }
             if state.record.account {
                 return Err(format!(
-                    "{} is a Server on your account, so it leaves this computer only when it leaves the account",
+                    "{} is a Server on your account, so it leaves this device only when it leaves the account",
                     state.record.label
                 )
                 .into());
@@ -2816,9 +2813,9 @@ impl Registry {
             let state = inner
                 .states
                 .get(id)
-                .ok_or_else(|| format!("no provider \"{id}\" on this computer"))?;
+                .ok_or_else(|| format!("no provider \"{id}\" on this device"))?;
             state.record.remote.clone().ok_or_else(|| {
-                format!("{} is not a Server on another computer", state.record.label)
+                format!("{} is not a Server on another device", state.record.label)
             })?
         };
         let connection = self
@@ -2828,7 +2825,7 @@ impl Registry {
             .await
             .map_err(|_| {
                 format!(
-                    "{} did not answer. It may be off, or not on a network this computer can reach.",
+                    "{} did not answer. It may be off, or not on a network this device can reach.",
                     remote.name
                 )
             })?;
@@ -2913,7 +2910,7 @@ impl Registry {
         });
         let Some((endpoint, hold)) = held else {
             return Err(Failed::Words(format!(
-                "no provider \"{provider}\" answers on this computer"
+                "no provider \"{provider}\" answers on this device"
             )));
         };
         let request = self.for_runtime(request).map_err(Failed::Words)?;
@@ -3016,9 +3013,7 @@ impl Registry {
                 .map(|endpoint| (endpoint, s.hold.clone()))
         });
         let Some((endpoint, hold)) = held else {
-            return Err(format!(
-                "no provider \"{provider}\" answers on this computer"
-            ));
+            return Err(format!("no provider \"{provider}\" answers on this device"));
         };
         let request = json!({
             "model": model,
@@ -3119,7 +3114,7 @@ impl Registry {
                     .assets
                     .get(&asset)
                     .map_err(|e| e.to_string())?
-                    .ok_or_else(|| format!("the image {asset} is not on this computer"))?;
+                    .ok_or_else(|| format!("the image {asset} is not on this device"))?;
                 let bytes =
                     std::fs::read(self.options.assets.path(&asset)).map_err(|e| e.to_string())?;
                 *part = json!({ "type": "image", "url": data_url(&bytes, &held.media_type) });
@@ -3314,7 +3309,7 @@ impl Registry {
     pub(crate) fn remote_server(&self, id: &str) -> Result<Endpoint, String> {
         match self.server(id)? {
             (_, _, true) => {
-                Err("this computer\u{2019}s own Server is managed in its own window".into())
+                Err("this device\u{2019}s own Server is managed in the Server window".into())
             }
             (endpoint, _, false) => Ok(endpoint),
         }

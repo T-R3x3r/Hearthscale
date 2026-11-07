@@ -54,7 +54,7 @@ pub async fn account(target: Target, verb: Option<String>) -> Outcome {
             }
             Some("link") => {
                 let started: Linking = client.call(Method::POST, "/account/link", None).await?;
-                println!("approve this computer at {}", started.linking);
+                println!("approve this device at {}", started.linking);
                 println!(
                     "waiting for the approval; press Ctrl-C to keep waiting in the background"
                 );

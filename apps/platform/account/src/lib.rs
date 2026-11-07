@@ -118,12 +118,12 @@ pub enum LinkError {
 impl LinkError {
     pub fn words(&self) -> String {
         match self {
-            LinkError::AlreadyLinked => "this computer is already linked".into(),
+            LinkError::AlreadyLinked => "this device is already linked".into(),
             LinkError::LinkedElsewhere(api) => {
-                format!("this computer is linked to the account service at {api}; unlink it first")
+                format!("this device is linked to the account service at {api}; unlink it first")
             }
             LinkError::NoKeychain => {
-                "this computer has no keychain to keep the account token in".into()
+                "this device has no keychain to keep the account token in".into()
             }
             LinkError::StartFailed(detail) => {
                 format!("the account service did not answer: {detail}")
@@ -863,7 +863,7 @@ impl Account {
             match done {
                 Ok(()) => self.observe(&file, &mut last, now.after(step)),
                 Err(e) => self.warn(&format!(
-                    "this computer and its Server were not kept on one account: {e}"
+                    "this device and the Server on it were not kept on one account: {e}"
                 )),
             }
         }
@@ -956,7 +956,7 @@ impl Account {
             && let Err(e) = self.models.server_end_companion().await
         {
             self.warn(&format!(
-                "the Server's link that waited for this computer's approval did not end: {e}"
+                "the Server's link that waited for this device's approval did not end: {e}"
             ));
         }
         approved
@@ -984,7 +984,7 @@ impl Account {
     async fn approve_device(&self, link_id: &str, server_id: &str) -> Result<(), String> {
         let record = self
             .record()?
-            .ok_or_else(|| "this computer is not linked".to_string())?;
+            .ok_or_else(|| "this device is not linked".to_string())?;
         let signed = self
             .key()?
             .sign(format!("hearthscale-approve:{link_id}:{server_id}").as_bytes());

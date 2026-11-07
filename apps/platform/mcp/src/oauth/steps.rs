@@ -774,7 +774,7 @@ impl KeptGrants {
             Err(words) => words,
         };
         let forgot = if kept.is_some() {
-            "The keychain kept the sign-in on this computer"
+            "The keychain kept the sign-in on this device"
         } else {
             "Hearthscale forgot the sign-in"
         };

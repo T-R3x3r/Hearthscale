@@ -34,7 +34,7 @@ const fflate = requireFrom('apps/desktop')('fflate') as {
 };
 
 const USAGE =
-  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | cards [<card> <option>|no] | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | app login <app> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox [status] | fsck | backup <file> | restore [--replace] <file> | pair [endpoint id] | unpair <computer>>, or --on <computer> <command>';
+  'usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | cards [<card> <option>|no] | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | app login <app> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox [status] | fsck | backup <file> | restore [--replace] <file> | pair [endpoint id] | unpair <device>>, or --on <device> <command>';
 
 let daemon: Daemon;
 let model: ScriptedModel;
@@ -384,7 +384,7 @@ test('level shows and sets the permission levels', async () => {
   const warning = await cli(['level', 'clapp', 'bypass']);
   assert.deepEqual(warning, {
     code: 1,
-    stdout: `Bypass all permissions for ${record.manifest.name}?\n\n${record.manifest.name}'s agent runs every command, and its backend every program, with no sandbox and no checks. They can read, change and delete any of your files, your browser profiles and saved passwords, and Hearthscale's own settings and permissions. A web page, a file or a message the agent reads can tell it to do harm, and nothing stops it. Use this only with an app and a model you trust.\n\nRun it again with --confirm to set it.\n`,
+    stdout: `Bypass all permissions for ${record.manifest.name}?\n\n${record.manifest.name}'s agent runs every command, and ${record.manifest.name}'s backend every program, with no sandbox and no checks. They can read, change and delete any of your files, your browser profiles and saved passwords, and Hearthscale's own settings and permissions. A web page, a file or a message the agent reads can tell it to do harm, and nothing stops it. Use this only with an app and a model you trust.\n\nRun it again with --confirm to set it.\n`,
     stderr: '',
   });
   assert.equal(
@@ -436,7 +436,7 @@ test('account shows the link and fails in words against an account service that 
   assert.deepEqual(await cli(['account', 'unlink']), {
     code: 1,
     stdout: '',
-    stderr: 'this computer is not linked\n',
+    stderr: 'this device is not linked\n',
   });
   const seq = lastSeq();
   assert.deepEqual(await cli(['account', 'bogus']), {

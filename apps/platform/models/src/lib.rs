@@ -503,7 +503,7 @@ impl Models {
         let endpoint = self
             .registry
             .endpoint_of(&card.provider)
-            .ok_or_else(|| format!("no provider \"{}\" answers on this computer", card.provider))?;
+            .ok_or_else(|| format!("no provider \"{}\" answers on this device", card.provider))?;
         Ok(endpoint.hearthd.then_some((card, endpoint)))
     }
 

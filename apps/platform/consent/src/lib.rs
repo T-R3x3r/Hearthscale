@@ -130,7 +130,7 @@ async fn answer(
     if pairing && (caller.attachment.peer.is_some() || !caller.attachment.commands) {
         return refused(
             ErrorCode::Refused,
-            "a pairing is confirmed in a Hearthscale window on this computer",
+            "a pairing is confirmed in a Hearthscale window on this device",
         );
     }
     match consent.asks.answer(&id, answer, caller.principal) {
