@@ -58,7 +58,7 @@ deploy:
 For `docker run`, add `--gpus all`. Language models then run on the graphics card with CUDA.
 :::
 :::tab{title="AMD and Intel"}
-Give the container the graphics devices and the group that can use them. To find the group's number, run `getent group render | cut -d: -f3` on the host.
+Give the container the graphics card, `/dev/dri`, and the group that can use it. To find the group's number, run `getent group render | cut -d: -f3` on the host.
 
 ```yaml
 devices:

@@ -86,8 +86,8 @@ Each event also carries the app's version, your operating system and its version
 The Server sends:
 
 - when it is installed, started and updated, with the versions
-- at each start, its processor model and thread count, its memory in whole gigabytes, and each graphics device with its memory and driver version
-- each model download and load when it ends: the model, its format, quantization and size, the runtime build, the context and memory it took and how much of it ran on graphics devices, how long it took, and whether it succeeded, with the kind of error when it failed
+- at each start, the processor model and thread count, the memory in whole gigabytes, and each graphics card with its memory and driver version
+- each model download and load when it ends: the model, its format, quantization and size, the runtime build, the context and memory it took and how much of it ran on graphics cards, how long it took, and whether it succeeded, with the kind of error when it failed
 - every hour, for each model: the number of requests and tokens, the median reading and writing speeds, and whether the requests came from this device or another one
 - when a runtime fails, with its build and the kind of error
 
@@ -105,7 +105,7 @@ While sharing is on, the Server also sends one performance report to hearthscale
 
 Each report contains:
 
-- Your graphics devices, with their memory, driver version and whether they share memory with the processor.
+- Your graphics cards, with their memory, driver version and whether they share memory with the processor.
 - Your processor's model, architecture and thread count.
 - Your memory in whole gigabytes.
 - Your operating system and its version.
