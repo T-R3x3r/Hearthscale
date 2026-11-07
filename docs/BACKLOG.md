@@ -85,6 +85,12 @@ repository.
   view's HID and USB devices work on Windows only. Linux has hotkeys, the keys, the
   microphone in use and, on X11, the program in front; connected devices, game
   controllers, media keys, the sound of one program and a camera in use wait there.
+- **Text on Linux.** A paste brings back text, HTML, RTF and an image, so copied files
+  are lost, and the text enters a clipboard manager's history. In a GTK program,
+  selected text stays beside the new text, for taking PRIMARY clears the selection and
+  terminals read PRIMARY. On KDE an app's `desktop.context` reads a blank clipboard and
+  selection. The helper holding both selections itself, with every format, closes the
+  first; the second needs to know a terminal from another program on Wayland.
 - **Remote surfaces.** Only the command line drives a paired computer
   (`hearthscale --on`, `hearthscale cards`). A second desktop, a phone or a
   chat channel cannot.

@@ -178,7 +178,7 @@ fn make_device() -> Result<VirtualDevice, String> {
     let device = VirtualDevice::builder()
         .and_then(|builder| builder.name(OWN_DEVICE).with_keys(&keys))
         .and_then(|builder| builder.build())
-        .map_err(|e| format!("Keys cannot be sent on this computer: {e}"))?;
+        .map_err(|e| format!("Keys cannot be sent on this device: {e}"))?;
     thread::sleep(NEW_DEVICE);
     Ok(device)
 }
@@ -190,7 +190,7 @@ fn send(device: &mut VirtualDevice, key: KeyCode, down: bool) -> Result<(), Stri
             key.code(),
             i32::from(down),
         )])
-        .map_err(|e| format!("The key did not go out: {e}"))?;
+        .map_err(|e| format!("The key was not sent: {e}"))?;
     thread::sleep(KEY_PAUSE);
     Ok(())
 }

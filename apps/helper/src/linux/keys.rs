@@ -225,6 +225,9 @@ fn run(orders: Receiver<Order>, wake: OwnedFd) {
             .collect();
         keys.read(&ready);
         if !keys.down.is_empty() {
+            // The state may already show what the events that wait have yet to tell.
+            let every: Vec<usize> = (0..keys.open.len()).collect();
+            keys.read(&every);
             keys.tick();
         }
     }

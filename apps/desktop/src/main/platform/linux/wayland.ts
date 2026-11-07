@@ -15,7 +15,7 @@ import { inTurn, pasteWithKeys, selectionsThroughX11, type Selections } from './
 const SELECTIONS_MS = 1000;
 
 /** Only an X11 window can take a selection with no focus. */
-const NO_XWAYLAND = 'This desktop has no XWayland, which typing into other programs needs.';
+const NO_XWAYLAND = 'Typing into other programs needs XWayland, which this desktop does not have.';
 
 export function waylandDesktop(helper: Helper, access: InputAccess): Desktop {
   const press = async ({ modifiers, key }: Combination) => {

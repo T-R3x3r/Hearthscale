@@ -211,7 +211,8 @@ gives the person at the seat the keyboards, the mice and `uinput`, and goes in w
   counts, and one pulled out lets go of its keys. A device whose access went, as when
   another session takes the seat, is closed at once, and opened again when the access
   comes back. While a key counts as down its state is read ten times a second, which
-  lets go of a key whose key-up a suspend took.
+  lets go of a key whose key-up a suspend took. A hotkey starts nothing while logind
+  says the session is locked.
 - **A reader takes nothing from the program in front.** The program hears each key
   of a hotkey once. A tap of `KEY_PROG3` on the virtual keyboard ends the key's
   auto-repeat there, for a program repeats the key pressed last, or a held
@@ -219,9 +220,10 @@ gives the person at the seat the keyboards, the mice and `uinput`, and goes in w
   too, so the docs name no key that types.
 - **Keys**: a virtual keyboard made with `uinput`, named `Hearthscale keys`, whose
   keys no hotkey hears. A key goes by its place on the keyboard, so `press` reaches a
-  character by its place on a US layout. The client types and pastes through the
-  clipboard itself, for a key's place says nothing of the character it types, and
-  `type` and `paste` answer an error here.
+  character by its place on a US layout. It sends nothing while another session has
+  the seat. The client types and pastes through the clipboard itself, for a key's
+  place says nothing of the character it types, and `type` and `paste` answer an error
+  here.
 - **Selections**: `selections` reads them through the data control protocol of
   wlroots or of `ext`, which a program with no window may use, and answers null where
   the compositor has neither, as GNOME. KWin shows an XWayland program the clipboard
@@ -231,7 +233,8 @@ gives the person at the seat the keyboards, the mice and `uinput`, and goes in w
   file name of `_NET_WM_PID`, once per change of program. Wayland names no window, so
   the watch is refused in words, as is every start and end of a program.
 - **Microphone in use**: `pactl subscribe`, which PulseAudio and PipeWire both serve,
-  and the list of recording streams on each change. A monitor source, which records
+  and the list of recording streams on each change. It starts again when the sound
+  server restarts. A monitor source, which records
   what the computer plays, and Hearthscale's own programs do not count. A camera is
   refused in words.
 

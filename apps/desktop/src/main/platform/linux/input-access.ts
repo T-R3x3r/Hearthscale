@@ -22,14 +22,14 @@ const INSTALL = `printf '%b\\n' '${RULE}' > ${RULE_FILE} || exit 1; modprobe uin
 
 /** The command `pkexec` runs. Its prompt shows the first 38 and the last 37
  *  characters of the command line, so what a person reads is the no-op at each end. */
-const ASKED = `: Let Hearthscale read keys; ${INSTALL}; : so Hearthscale can also send keys`;
+const ASKED = `: Hold keys in Hearthscale; ${INSTALL}; : and send keys to any other program`;
 
 /** How long the access takes to reach this session once the rule is in. */
 const REACH_MS = 5000;
 
 const BY_HAND = `In a terminal, run: sudo sh -c "${INSTALL.replaceAll('"', '\\"')}"`;
 
-export const NO_ACCESS = `Hearthscale needs your permission to read the keyboard and to send keys. ${BY_HAND}`;
+export const NO_ACCESS = `Your permission is needed to read the keyboard and send keys. ${BY_HAND}`;
 
 const can = (file: string, mode: number) => {
   try {
@@ -96,7 +96,7 @@ export class InputAccess {
     }
     if (existsSync(RULE_FILE)) return Promise.resolve(this.hadAccess ? null : SIGN_OUT);
     if (keyboards().length === 0) {
-      return Promise.resolve('This computer has no keyboard that Hearthscale can read.');
+      return Promise.resolve('No keyboard can be read on this device.');
     }
     if (existsSync(this.refusedMark)) return Promise.resolve(NO_ACCESS);
     this.asking ??= this.ask().finally(() => {
