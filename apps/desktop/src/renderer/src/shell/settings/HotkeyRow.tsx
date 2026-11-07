@@ -3,7 +3,7 @@
  * keys were refused, so the answer shows beside the press wherever the page is
  * scrolled to.
  */
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { InfoRow, KeyRecorder, SettingsNote, StatusWord } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
 import { useShell } from '../context.ts';
@@ -22,6 +22,7 @@ export function HotkeyRow({ state }: { state: TriggerStates[number] }) {
   const { platform, triggers } = useShell();
   const [busy, setBusy] = useState(false);
   const [refused, setRefused] = useState<string | null>(null);
+  const took = useRef(false);
   const { app, trigger, takenBy, keys } = state;
   const setKeys = (next: string | null) => {
     setBusy(true);
@@ -49,12 +50,16 @@ export function HotkeyRow({ state }: { state: TriggerStates[number] }) {
             read={acceleratorOf}
             readPointer={mouseButtonOf}
             together={keysTogether}
-            onRecord={setKeys}
-            onStart={() => {
-              setRefused(null);
-              void window.hearthscale.triggers.suspend(true);
+            onRecord={(combo) => {
+              took.current = true;
+              setKeys(combo);
             }}
-            onEnd={() => void window.hearthscale.triggers.suspend(false)}
+            onStart={() => {
+              took.current = false;
+              setRefused(null);
+              void window.hearthscale.triggers.suspend(true, false);
+            }}
+            onEnd={() => void window.hearthscale.triggers.suspend(false, took.current)}
             {...(keys !== declared && { onReset: () => setKeys(null) })}
             {...(reason && { status: <StatusWord tone="warn">Not active</StatusWord> })}
             disabled={busy}

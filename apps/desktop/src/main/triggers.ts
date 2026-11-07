@@ -100,10 +100,10 @@ export class Triggers {
 
   /** Lets go of every hotkey while the person records keys, so a press
    *  of keys a hotkey holds reaches the window; registers them again
-   *  after. */
-  async suspend(on: boolean): Promise<void> {
+   *  after, once `recorded` says whether keys were recorded. */
+  async suspend(on: boolean, recorded: boolean): Promise<void> {
     this.suspended = on;
-    if (!on) this.recorded = true;
+    if (recorded) this.recorded = true;
     await this.register();
   }
 

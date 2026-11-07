@@ -1380,7 +1380,9 @@ async function start(): Promise<void> {
     },
   );
   answer('hs:triggers:set', (_event, states: TriggerState[]) => triggers.set(states));
-  answer('hs:triggers:suspend', (_event, on: unknown) => triggers.suspend(on === true));
+  answer('hs:triggers:suspend', (_event, on: unknown, recorded: unknown) =>
+    triggers.suspend(on === true, recorded === true),
+  );
   halts.push(() => triggers.stop());
   // Linux gives no tray bounds, which Electron answers as an empty
   // rectangle.

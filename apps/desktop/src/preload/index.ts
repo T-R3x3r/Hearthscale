@@ -159,8 +159,10 @@ const bridge = {
     onUnregistered: (fn: (unregistered: Unregistered[]) => void): (() => void) =>
       subscribe('hs:triggers:unregistered', fn),
     /** Lets go of every hotkey while the person records keys, so the
-     *  keys reach the page, and registers them again after. */
-    suspend: (on: boolean): Promise<void> => ipcRenderer.invoke('hs:triggers:suspend', on),
+     *  keys reach the page, and registers them again after, with whether
+     *  keys were recorded. */
+    suspend: (on: boolean, recorded: boolean): Promise<void> =>
+      ipcRenderer.invoke('hs:triggers:suspend', on, recorded),
   },
   /** The look the window wears, which the apps' notes over other programs
    *  wear too. */
