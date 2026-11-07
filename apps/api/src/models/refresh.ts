@@ -379,9 +379,11 @@ export async function readRowFiles(id: string): Promise<void> {
   forgetLoaded();
 }
 
-/** One refresh of the whole data, its record left for the dashboard. A source
- *  that does not answer leaves the rows as they are. */
+/** One refresh of the whole data, its record left for the dashboard, after
+ *  the first data the database lacks. A source that does not answer leaves the
+ *  rows as they are. */
 export async function refreshModels(): Promise<ModelRefreshRecord> {
+  await seedModels();
   const ranking = await readRanking();
   const record: ModelRefreshRecord = {
     at: new Date().toISOString(),
@@ -408,16 +410,13 @@ export async function refreshModels(): Promise<ModelRefreshRecord> {
   return record;
 }
 
-/** The first data while the tables are empty, then the refresh, at start and
- *  once a day after it. */
+/** The refresh, once the database holds the schema and once a day after it. */
 export function startModelRefresh(): () => void {
   if (!getDb()) return () => undefined;
   const run = () =>
-    void seedModels()
-      .then(refreshModels)
-      .catch((error: unknown) =>
-        console.error('[models] refresh:', error instanceof Error ? error.message : error),
-      );
+    void refreshModels().catch((error: unknown) =>
+      console.error('[models] refresh:', error instanceof Error ? error.message : error),
+    );
   run();
   const timer = setInterval(run, DAY_MS);
   timer.unref();

@@ -16,12 +16,19 @@ const MIGRATE_RETRY_MS = 30_000;
 
 // Auth and product routes need the shared schema, but a database outage must
 // not stop the process: the health check answers 503 until the migration
-// lands, so a deployment that cannot migrate is not taken into service.
+// lands, so a deployment that cannot migrate is not taken into service. The
+// model refresh, which puts in the first data, starts once the schema is there.
+let stopModelRefresh = (): void => undefined;
 const migrate = (): Promise<void> =>
-  runMigrations().catch((err: unknown) => {
-    console.error('[api] database migration failed; product routes are unavailable:', err);
-    setTimeout(() => void migrate(), MIGRATE_RETRY_MS).unref();
-  });
+  runMigrations().then(
+    () => {
+      stopModelRefresh = startModelRefresh();
+    },
+    (err: unknown) => {
+      console.error('[api] database migration failed; product routes are unavailable:', err);
+      setTimeout(() => void migrate(), MIGRATE_RETRY_MS).unref();
+    },
+  );
 await migrate();
 
 // The registry's five-minute read of every listed repository's releases and
@@ -31,7 +38,6 @@ startWatch();
 const stopCodeMail = startCodeMail();
 const stopReportSweep = startReportSweep();
 const stopTelemetryOutbox = startTelemetryOutbox();
-const stopModelRefresh = startModelRefresh();
 const app = createApp();
 const server = app.listen(config.port, '0.0.0.0', () => {
   console.log(`[api] listening on ${config.port} (${config.nodeEnv})`);

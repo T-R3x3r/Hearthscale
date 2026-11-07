@@ -482,6 +482,14 @@ export interface ModelRefreshRecord {
   failure?: string;
 }
 
+/** The keys of the first data the database took in: each row's id, each usual
+ *  part's family, role, repository and file, and whether the ranking. */
+export interface ModelSeeded {
+  rows: string[];
+  parts: string[];
+  ranking: boolean;
+}
+
 /**
  * One model a Server may be offered. `origin` tells a row the refresh job made
  * from canirun.ai from a row a person or the first data added. `recipe` is what
@@ -550,10 +558,11 @@ export const modelPart = hs.table(
   ],
 );
 
-/** The ranking's settings under `ranking`, and the last refresh under `refresh`. */
+/** The ranking's settings under `ranking`, the last refresh under `refresh` and
+ *  the first data the database took in under `seeded`. */
 export const modelSetting = hs.table('model_setting', {
   key: text('key').primaryKey(),
-  value: jsonb('value').notNull().$type<ModelRanking | ModelRefreshRecord>(),
+  value: jsonb('value').notNull().$type<ModelRanking | ModelRefreshRecord | ModelSeeded>(),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 

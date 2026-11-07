@@ -26,6 +26,7 @@ export {
   type ModelRanking,
   type ModelRecipe,
   type ModelRefreshRecord,
+  type ModelSeeded,
   type ModelVariant,
   type ScanFinding,
   type UserRole,

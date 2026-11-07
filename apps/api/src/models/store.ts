@@ -7,6 +7,7 @@ import {
   modelSetting,
   type ModelRanking,
   type ModelRefreshRecord,
+  type ModelSeeded,
 } from '@hearthscale/db';
 import { getDb } from '../db/client.js';
 import firstData from './first-data.json' with { type: 'json' };
@@ -14,8 +15,8 @@ import type { RankedRow } from './rank.js';
 
 /**
  * The data behind the recommendations, held in memory for a minute so a burst
- * of questions reads the database once. The first data fills the tables once,
- * while they are empty.
+ * of questions reads the database once. Each piece of the first data goes in
+ * once, by its own key.
  */
 
 const HOLD_MS = 60_000;
@@ -61,16 +62,45 @@ export async function writeRanking(ranking: ModelRanking): Promise<void> {
   forgetLoaded();
 }
 
-/** Fills empty tables from the first data. */
+const partKey = (part: { family: string; role: string; repo: string; path: string }): string =>
+  JSON.stringify([part.family, part.role, part.repo, part.path]);
+
+/** Puts in each piece of the first data the database never took in: each row
+ *  by its id, each usual part by its file and the ranking by its key. A piece
+ *  an admin deleted is not put in again. */
 export async function seedModels(): Promise<void> {
-  const db = getDb();
-  if (!db) return;
-  const [heldPart] = await db.select({ id: modelPart.id }).from(modelPart).limit(1);
-  if (!heldPart) await db.insert(modelPart).values(firstData.parts);
-  const [held] = await db.select({ id: modelOffer.id }).from(modelOffer).limit(1);
-  if (held) return;
-  await db.insert(modelOffer).values(firstData.rows as (typeof modelOffer.$inferInsert)[]);
-  await writeRanking(firstData.ranking);
+  await getDb()!.transaction(async (tx) => {
+    const [held] = await tx
+      .select({ value: modelSetting.value })
+      .from(modelSetting)
+      .where(eq(modelSetting.key, 'seeded'));
+    const seeded = (held?.value ?? { rows: [], parts: [], ranking: false }) as ModelSeeded;
+    const rows = firstData.rows.filter((row) => !seeded.rows.includes(row.id));
+    const parts = firstData.parts.filter((part) => !seeded.parts.includes(partKey(part)));
+    if (rows.length > 0) {
+      await tx
+        .insert(modelOffer)
+        .values(rows as (typeof modelOffer.$inferInsert)[])
+        .onConflictDoNothing();
+    }
+    if (parts.length > 0) await tx.insert(modelPart).values(parts).onConflictDoNothing();
+    if (!seeded.ranking) {
+      await tx
+        .insert(modelSetting)
+        .values({ key: 'ranking', value: firstData.ranking })
+        .onConflictDoNothing();
+    }
+    const value: ModelSeeded = {
+      rows: [...seeded.rows, ...rows.map((row) => row.id)],
+      parts: [...seeded.parts, ...parts.map(partKey)],
+      ranking: true,
+    };
+    await tx
+      .insert(modelSetting)
+      .values({ key: 'seeded', value })
+      .onConflictDoUpdate({ target: modelSetting.key, set: { value, updatedAt: new Date() } });
+  });
+  forgetLoaded();
 }
 
 export async function loadModels(): Promise<LoadedModels> {
