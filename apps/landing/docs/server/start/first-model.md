@@ -30,7 +30,7 @@ Hover over the model, choose the gear, then **Try model**. Type a prompt and cho
 :::
 ::::
 
-:::figure{caption="A model open in Explore, with a file that fits this computer's graphics card."}
+:::figure{caption="A model open in Explore, with a file small enough for the graphics card of this device."}
 ![Explore with Qwen3 0.6B selected, its Q8_0 file of 610 MB, a Download button and Full GPU offload possible.](/docs/images/server-explore.jpg)
 :::
 
@@ -38,6 +38,6 @@ If the Server refuses the load, the model's row shows why and what to do. See [L
 
 ## Use the model
 
-In the desktop app, choose the model in a conversation's model picker. For another application on this computer, see [Connect an app](/docs/server/api).
+In the desktop app, choose the model in a conversation's model picker. For another application on this device, see [Connect an app](/docs/server/api).
 
 Next: [find and download more models](/docs/server/models/explore).

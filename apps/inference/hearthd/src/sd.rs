@@ -148,7 +148,7 @@ pub fn input(
                         ),
                         (
                             "weight".to_owned(),
-                            json!({ "type": "number", "minimum": -crate::loras::MOST_WEIGHT, "maximum": crate::loras::MOST_WEIGHT, "default": 1, "description": "How strongly the adapter applies: 1 as it learned, 0 not at all, below 0 against it." }),
+                            json!({ "type": "number", "minimum": -crate::loras::MOST_WEIGHT, "maximum": crate::loras::MOST_WEIGHT, "default": 1, "description": "How strongly the adapter applies: 1 at full strength, 0 not at all, below 0 in reverse." }),
                         ),
                     ]
                     .into_iter()

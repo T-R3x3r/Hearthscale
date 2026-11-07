@@ -3,9 +3,9 @@ title: Runtimes and builds
 description: The programs that run your models, and how to install, switch and update them.
 ---
 
-A runtime is the program that runs a model. The first time it starts, Server installs a build of each runtime that this computer can run. Open **Runtime** to see and change them.
+A runtime is the program that runs a model. The first time it starts, Server installs a build of each runtime that this device can run. Open **Runtime** to see and change them.
 
-On Windows and Linux x64, Server first installs the Vulkan build of a runtime that has one. If that build cannot run on this computer, for example because it has no Vulkan driver, Server removes it and installs the runtime's CPU build. The chat runtime starts as soon as its own build is installed, so chat does not wait for the other downloads.
+On Windows and Linux x64, Server first installs the Vulkan build of a runtime that has one. If that build cannot run on this device, for example because it has no Vulkan driver, Server removes it and installs the runtime's CPU build. The chat runtime starts as soon as its own build is installed, so chat does not wait for the other downloads.
 
 :::figure{caption="Runtime. Each card is one runtime, with the tasks and file formats it runs and the build in use."}
 ![The Runtime page with llama.cpp and stable-diffusion.cpp cards, each Active, with Acceleration, Build and Forks.](/docs/images/server-runtime.jpg)
@@ -40,7 +40,7 @@ If Server cannot read the record of installed runtimes, each runtime uses the bu
 
 The build in use reads every model of its runtime before the model loads. A model it cannot read shows **unavailable** in [My models](/docs/server/models/library#build). The reason names an installed build that can read it, if there is one.
 
-A runtime card shows **Unused** if it has an installed build, no model or installation plan uses it, and it isn't a default runtime for this computer. The label shows how much disk space the build uses, so you can decide whether to remove it.
+A runtime card shows **Unused** if it has an installed build, no model or installation plan uses it, and it isn't a default runtime for this device. The label shows how much disk space the build uses, so you can decide whether to remove it.
 
 The Diffusers runtime also installs its own copy of Python and CUDA packages, which total several gigabytes. This leaves your system's Python unchanged.
 
@@ -58,14 +58,14 @@ When a newer build is available:
 
 You see each new version once, whatever acceleration you use. The notices go away when you open **Runtime**.
 
-To check a runtime yourself, choose **Check for updates** on its card. The NeMo-Speech.cpp and Diffusers cards have no **Check for updates**: their new builds come with Server updates. If GitHub limits the reads from your computer, the card says when to try again.
+To check a runtime yourself, choose **Check for updates** on its card. The NeMo-Speech.cpp and Diffusers cards have no **Check for updates**: their new builds come with Server updates. If GitHub limits the reads from your device, the card says when to try again.
 
 ### Install an update {#install}
 
 Choose **Install** with the version on the card. The Server then does these steps:
 
 1. It downloads the build and checks the download against its published checksum.
-2. It checks that the build runs on this computer and accepts every option the Server puts on the runtime's command line, and that it accepts the settings of your models. A new llama.cpp build must also read each of your models that the build in use reads.
+2. It checks that the build runs on this device and accepts every option the Server puts on the runtime's command line, and that it accepts the settings of your models. A new llama.cpp build must also read each of your models that the build in use reads.
 3. It waits until the runtime has no request or job, then switches to the new build. A model that was loaded on the old build loads again on the new build at its next request.
 4. It removes the old build, unless an installation request that waits or installs names it.
 
@@ -73,8 +73,8 @@ If a step fails, the build in use stays in use, and the card says why. A build t
 
 To stop an update before it switches, choose **Cancel update**. The build in use stays, and a build that the update downloaded is removed.
 
-## This computer {#computer}
+## This device {#computer}
 
-**This computer**, at the bottom of **Runtime**, shows the computer's memory and each graphics card that the language runtime sees, with how much of each is available. Choose **Refresh** to read them again.
+**This device**, at the bottom of **Runtime**, shows the device's memory and each graphics card that the language runtime sees, with how much of each is available. Choose **Refresh** to read them again.
 
 Next: [add a fork](/docs/server/runtime/forks) or [set model defaults](/docs/server/runtime/defaults).

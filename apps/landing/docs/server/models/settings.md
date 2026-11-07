@@ -12,7 +12,7 @@ Hover over a model in **My models** and choose the gear. The tabs depend on the 
 | **Prompt**     | The system prompt, reasoning and chat template, or an image's negative prompt.    |
 | **Audio**      | Language, speaker and speed, for speech and transcription models.                 |
 | **Music**      | Maximum duration, diffusion steps, guidance, seed and memory mode, for music.     |
-| **Try model**  | A quick test on this computer.                                                    |
+| **Try model**  | A quick test on this device.                                                      |
 | **Info**       | The model's files, format, size, runtime and build, and its context while loaded. |
 
 :::figure{caption="The Load tab. An empty field uses the model's or the runtime's default."}
@@ -58,13 +58,13 @@ The models fail to load if the runtime doesn't support the pairing.
 
 A LoRA adapter changes how a model answers or draws without a second copy of its weights. Import a language model's adapter GGUF as you would a model, or download an adapter from Explore under **LoRA adapters**.
 
-For a language model, open its **Load** tab. Under **LoRA adapters**, each downloaded adapter made for the model's architecture has a weight field. Enter a weight from -2 to 2 to load the model with that adapter. At 1 the adapter applies as it learned, at 0 not at all, and below 0 against it. Leave the field empty to load without it. You can load a model with several adapters. A changed weight applies the next time the model loads. You can't delete an adapter while a model's settings use it.
+For a language model, open its **Load** tab. Under **LoRA adapters**, each downloaded adapter made for the model's architecture has a weight field. Enter a weight from -2 to 2 to load the model with that adapter. At 1 the adapter applies at full strength, at 0 not at all, and below 0 in reverse. Leave the field empty to load without it. You can load a model with several adapters. A changed weight applies the next time the model loads. You can't delete an adapter while a model's settings use it.
 
 An image model gets its adapters from each job, not from its settings. See [LoRA adapters in an image job](/docs/server/api/media#loras).
 
 ## Generation and prompt settings {#generation}
 
-**Generation** sets temperature, answer length, seed, stop sequences and sampling. A value that an app sends with its request overrides the saved one.
+**Generation** sets temperature, answer length, seed, stop sequences and sampling. A value sent with a request overrides the saved one.
 
 - **Structured output** limits answers to a JSON object or a JSON schema. **Grammar** limits them to a runtime grammar. Use one of the two.
 - **Token probabilities** adds token probabilities to API responses, and **Logit bias** makes chosen tokens more or less likely.
@@ -76,7 +76,7 @@ For image and video models, **Generation** sets size, steps, guidance, seed, sam
 
 For a transcription model, set a language, or leave the field empty to detect it. A whisper.cpp model, and a transcribe.cpp model that supports translation, can also translate into English. English-only Whisper files, named `.en`, support neither setting, and a NeMo-Speech.cpp model does not translate. For a speech model, set a speaker number and a speed.
 
-A NeMo-Speech.cpp or transcribe.cpp transcription model also has these settings. For a model on this computer, they also appear under **Models** on the [app's page](/docs/app/use/apps#speech-models):
+A NeMo-Speech.cpp or transcribe.cpp transcription model also has these settings. For a model on this device, they also appear under **Models** on the [app's page](/docs/app/use/apps#speech-models):
 
 - **Hardware**: **Automatic** uses the graphics card. If the model fails there, while loading or during a recording, it moves to the processor and transcribes the recording again. **Processor** and a named graphics card report the error instead.
 - **Unload the model**: how long the model stays loaded while idle. This replaces **Unload idle models after** for this model.

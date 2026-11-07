@@ -1,6 +1,6 @@
 ---
 title: Find and download models
-description: Search Hugging Face in Explore and download a file that fits your computer.
+description: Search Hugging Face in Explore and download a file your device can run.
 ---
 
 **Explore** lists trending models from Hugging Face. Search by name, or paste a repository as `owner/name` or as its Hugging Face link to open it.
@@ -13,7 +13,7 @@ The first menu filters the results by task: **All models**, **Language & vision*
 
 **Recommended** is the first sort. It lists the models recommended for this device, the first recommendation at the top, with the files of each model. A model too large for this device is not recommended. Type a search, or choose another sort, to search all of Hugging Face, where a model of any size appears.
 
-With **Transcription**, a second menu sets the languages a model must support. **Get more models** in an app opens this page with your languages set, and **Recommended** lists the models recommended for that app first. A speech model's row shows what the Hugging Face card states: a [grade](/docs/app/use/apps#speech-models) for the errors on a public test set, how long 30 seconds of speech took on a reference computer, and the number of languages. With languages set, a model with no such data shows **Not measured**. Select a model to see the errors under **Accuracy and speed**.
+With **Transcription**, a second menu sets the languages a model must support. **Get more models** in an app opens this page with your languages set, and **Recommended** lists the models recommended for that app first. A speech model's row shows what the Hugging Face card states: a [grade](/docs/app/use/apps#speech-models) for the errors on a public test set, how long 30 seconds of speech took on a reference device, and the number of languages. With languages set, a model with no such data shows **Not measured**. Select a model to see the errors under **Accuracy and speed**.
 
 ## Choose a download {#download}
 
@@ -24,11 +24,11 @@ Under **Download options**:
 3. Read the mark below the file. Hover over it to see the sizes used in the estimate.
    - Green **Full GPU offload possible**: the whole file fits on your graphics card.
    - Blue **Partial GPU offload possible**: part of the model runs on the graphics card and the rest in system memory.
-   - Red **Likely does not fit**: the file likely does not fit this computer.
-   - **CPU execution possible**, on a computer with no graphics card: the file fits in system memory.
+   - Red **Likely too large for this device**: the file is likely too large for this device.
+   - **CPU execution possible**, on a device with no graphics card: system memory is large enough for the file.
 4. Choose **Download**.
 
-Instead of a mark, a LoRA adapter shows **Fits** and the downloaded models it works with, or **No installed model**.
+Instead of a mark, a LoRA adapter shows **Compatible with** and the downloaded models it works with, or **No installed model**.
 
 The mark estimates memory use from the model files, including companion weights, and an allowance for working memory. Once the model is downloaded, [My models](/docs/server/models/library) shows how much memory the Server plans for its load.
 
@@ -38,13 +38,13 @@ Files the model needs, such as its vision projector, download with it. If the re
 
 ## When a runtime is missing {#runtime}
 
-If this computer has no runtime build for the model, the button is **Install runtime and download**. It opens a review of the runtime build, the files, the download size and the free space. A model can also need a build that is installed but not in use. The review then says that every model of that runtime will run on this build. The runtime and model downloads start only after you choose **Install and download**.
+If this device has no runtime build for the model, the button is **Install runtime and download**. It opens a review of the runtime build, the files, the download size and the free space. A model can also need a build that is installed but not in use. The review then says that every model of that runtime will run on this build. The runtime and model downloads start only after you choose **Install and download**.
 
 ## Download from a gated repository {#token}
 
 Some repositories are open only to Hugging Face accounts with access. Choose **Hugging Face access token** below the results, enter your token and choose **Save token**. Server keeps the token in the system keychain on Windows, and on Linux in a file that only your user can read. It never shows the token again.
 
-The token goes only with the searches of this window and of `hearthd`. An app that searches through the Server, on this computer or another one, finds public repositories only. An install of a gated model that an app asks for still uses your token.
+The token goes only with the searches of this window and of `hearthd`. An app that searches through the Server, on this device or another one, finds public repositories only. An install of a gated model that an app asks for still uses your token.
 
 ## If no download is offered
 

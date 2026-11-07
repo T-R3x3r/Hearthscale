@@ -46,7 +46,7 @@ Pictures for a model that reads them go in the request as base64 `image_url` par
 
 A `"batch"` request waits until no request without it runs on the model, and batch requests run one at a time on each model. A request without it starts at once, also while a batch request runs. Use it for work your application does on its own, so a person's request never waits for it.
 
-With `context_tokens`, the Server loads the model with at least that much context, with part of it in system memory if graphics memory is short. If the computer cannot hold that context, the Server refuses the request with a message that says why. A model already loaded with less context is loaded again once it is idle.
+With `context_tokens`, the Server loads the model with at least that much context, with part of it in system memory if graphics memory is short. If the device cannot hold that context, the Server refuses the request with a message that says why. A model already loaded with less context is loaded again once it is idle.
 
 To get a JSON object, send `"response_format": {"type": "json_object"}`. For a fixed shape, send `{"type": "json_schema", "json_schema": {"name": "answer", "schema": {...}}}`.
 

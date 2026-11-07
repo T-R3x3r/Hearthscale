@@ -1,9 +1,9 @@
 ---
 title: Install Hearthscale Server
-description: Open Server from the desktop app, install it as a standalone app, or run it on a computer with no screen.
+description: Open Server from the desktop app, install it as a standalone app, or run it on a device with no screen.
 ---
 
-Install Server on the computer that runs the models. It needs free disk space for the downloads and enough memory for the models you choose. The first time it starts, it downloads a build of each runtime this computer can run, so it needs a network connection the first time.
+Install Server on the device that runs the models. It needs free disk space for the downloads and enough memory for the models you choose. The first time it starts, it downloads a build of each runtime this device can run, so it needs a network connection the first time.
 
 ::::tabs
 :::tab{title="With the desktop app"}
@@ -41,7 +41,7 @@ One command installs the Server and `hearthd`, the terminal command. See [Instal
 | Standalone Server | You choose **Quit Hearthscale Server** in the tray. |
 | `hearthd`         | See [Run the Server](/docs/cli/use/serve).          |
 
-A computer that sleeps cannot answer requests.
+A device that sleeps cannot answer requests.
 
 ## Update the Server {#update}
 
@@ -53,7 +53,7 @@ A computer that sleeps cannot answer requests.
 | Docker            | Pull the newer image and start the container again. See [Run in Docker](/docs/cli/start/docker#update).                                                      |
 
 :::callout{type="info" title="No account needed"}
-Apps on this computer use the Server without a Hearthscale account. With an account, your other computers can use the Server without any setup. Without one, [add it by its endpoint id](/docs/server/sharing#elsewhere) and allow each computer.
+Apps on this device use the Server without a Hearthscale account. With an account, your other devices can use the Server without any setup. Without one, [add it by its endpoint id](/docs/server/sharing#elsewhere) and allow each device.
 :::
 
 Next: [run your first model](/docs/server/start/first-model).

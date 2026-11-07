@@ -197,14 +197,14 @@ const job = await ctx.jobs.submit({
 });
 ```
 
-`adapter` is the card id of an adapter that fits the model. Name each
-adapter once. An adapter's card lists the models it fits in `fits`. Its
-`triggers` are the words that bring out what it learned, as its repository
+`adapter` is the card id of an adapter compatible with the model. Name each
+adapter once. An adapter's card lists the models it is compatible with in `fits`. Its
+`triggers` are the words a prompt needs for the adapter to take effect, as its repository
 gives them. Add them to your prompt.
 
 `weight` goes from -2 to 2, and is 1 if you leave it out. At 1, the adapter
-draws as it learned. At 0, it does nothing. Below 0, it works against what
-it learned. A prompt that contains `<lora:` is refused.
+applies at full strength. At 0, it has no effect. Below 0, it applies in
+reverse. A prompt that contains `<lora:` is refused.
 
 To let the user find more adapters, open the Server's Explore page from a
 view when the user clicks. Call

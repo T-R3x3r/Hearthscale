@@ -5,12 +5,12 @@ description: Set when models unload, how many stay loaded, and how much memory m
 
 **Model defaults**, below the runtime cards in **Runtime**, apply to every model. Choose **Save defaults** to apply a change. A change to **Models loaded at once** or **Minimum automatic context** restarts the language runtime and unloads every language model. The Server therefore refuses that change while a language model answers a request. Memory limits apply to subsequent loads and jobs. The idle timeout applies to models already loaded. Changing **Run media and language models** requires all media jobs to finish first.
 
-If you leave a memory setting empty, the Server sizes it for your computer.
+If you leave a memory setting empty, the Server sizes it for your device.
 
 | Setting                              | What it does                                                                                                                                                                                    |
 | ------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Unload idle models after**         | Unloads a model that is not kept loaded after this long without a request. Choose 1, 5, 10 or 30 minutes, or 1 hour. The default is 10 minutes.                                                 |
-| **Minimum automatic context**        | The minimum context length per request when the runtime fits a model into memory, and the minimum the Server uses when memory is short.                                                         |
+| **Minimum automatic context**        | The minimum context length per request when memory is fitted automatically, and the minimum the Server uses when memory is short.                                                               |
 | **Models loaded at once**            | Empty: as many as fit in memory. At the limit you set, an idle model that isn't kept loaded unloads to make room.                                                                               |
 | **Use all memory**                   | Keeps no memory free, and loads a model even when other programs use the memory. The three memory settings below then do nothing. See [what it changes](/docs/server/models/memory#all-memory). |
 | **Graphics memory kept free (MiB)**  | Keeps this much of each graphics card free for your other programs. Empty keeps 512 MiB.                                                                                                        |

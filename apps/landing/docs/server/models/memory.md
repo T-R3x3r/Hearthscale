@@ -49,7 +49,7 @@ in system memory, wait for busy models or shorten the context. It never goes
 below a request's minimum context; automatic reductions also respect
 **Minimum automatic context**.
 
-If the model cannot fit, the refusal names the limit that stops it and what
+If the model is too large, the refusal names the limit that stops it and what
 to change: the system memory free, where closing other programs helps, or
 Windows' commit limit, where a larger page file helps too. Free space on the
 page file's disk, or set a larger size for it in Windows' settings. Check the estimate before loading in
@@ -69,7 +69,7 @@ fits once they finish. On the graphics card, a load still takes what is free
 and puts the rest in system memory.
 
 The system now decides what fits. It moves other programs to the page file,
-so the computer can get slow. A model larger than the computer's memory stays
+so the device can get slow. A model larger than the device's memory stays
 refused.
 
 ## Graphics and system memory {#split}

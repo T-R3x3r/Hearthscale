@@ -252,8 +252,8 @@ which a view shows as it is. Each card has these fields:
 | `reason`                       | Why it cannot run, or why its last download failed, where its provider says.                                                        |
 | `progress`                     | `{ receivedBytes, totalBytes }` while it downloads, where its Server reports it.                                                    |
 | `memory`                       | What loading it or a job of it takes now, where a Hearthscale Server plans it; `ready` is the check the load or job meets.          |
-| `fits`                         | For an adapter, the card ids of the models it fits, where its Server states them.                                                   |
-| `triggers`                     | For an adapter, the words to put in a prompt to bring out what it learned, where its Server states them.                            |
+| `fits`                         | For an adapter, the card ids of the models it is compatible with, where its Server states them.                                     |
+| `triggers`                     | For an adapter, the words to put in a prompt for the adapter to take effect, where its Server states them.                          |
 
 ### Speech facts {#speech-facts}
 
@@ -362,7 +362,7 @@ out draft weights and the picture describer the Server keeps for itself:
 | `requires`                                 | The companion files the repository does not hold, such as a VAE or a text encoder, each `{ role, label, options }`. `options` lists files that fill it. |
 | `offers`                                   | The companion files the model loads where the install names one, in the same form, such as an encoder's vision projector.                               |
 | `components`                               | The companion files the repository holds beside the weights.                                                                                            |
-| `fits`                                     | For an adapter, the card ids of the installed models it fits.                                                                                           |
+| `fits`                                     | For an adapter, the card ids of the installed models it is compatible with.                                                                             |
 
 An image file's `requires` follows its model family, which the Server reads
 from the file's header: `vae` and `llm` for FLUX.2, Qwen-Image and Z-Image;

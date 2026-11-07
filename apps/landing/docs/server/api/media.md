@@ -19,7 +19,7 @@ The response is a `jobId`, not the clip. Follow it as a [job](#jobs), and read t
 
 Send a multipart form with `model` and `file` to `POST /v1/audio/transcriptions`. The file must be mono, 16-bit PCM WAV, up to 25 MiB. You can add `language`. The response contains the transcript in `text`.
 
-A NeMo-Speech.cpp or transcribe.cpp model runs in its own engine process, which the Server starts when a request first needs the model and stops after the keep-alive time without use. The first request waits for the start, which takes under a second. The first time a computer runs the model on its graphics card, the first answer takes about 15 seconds longer while the engine prepares the card.
+A NeMo-Speech.cpp or transcribe.cpp model runs in its own engine process, which the Server starts when a request first needs the model and stops after the keep-alive time without use. The first request waits for the start, which takes under a second. The first time a device runs the model on its graphics card, the first answer takes about 15 seconds longer while the engine prepares the card.
 
 ### Names and terms to expect {#transcription-words}
 
@@ -80,7 +80,7 @@ Download a Diffusers music model in Explore and install the Diffusers runtime in
 `duration` is an upper limit, from 1 to 300 seconds. Keep the request open until it completes. The response is stereo WAV audio. Put each lyrics section tag, such as `[verse]`, on its own line, with its lyrics on the lines after it.
 
 :::callout{type="info" title="What Diffusers music needs"}
-An NVIDIA graphics card with bfloat16 support. Server runs the model in a separate worker. It doesn't run code from the model's repository on your computer.
+An NVIDIA graphics card with bfloat16 support. Server runs the model in a separate worker. It doesn't run code from the model's repository on your device.
 :::
 
 `/v1/audio/speech` makes music with a Diffusers model. An audio.cpp music model, such as Stable Audio 3 or ACE-Step, runs only as a [`music` job](#jobs).
@@ -106,18 +106,18 @@ A field the schema marks `"format": "asset"`, such as `image`, `mask` or `audio`
 
 When the selected stable-diffusion.cpp build has `--lora-model-dir`, an image job takes `loras`, a list of `{ "adapter": "<id>", "weight": 1 }`.
 
-- `adapter` is the id of a downloaded LoRA adapter that fits the model. It is a field of `"format": "model"`. Name each adapter once.
-- `weight` is from -2 to 2, and 1 if you leave it out. At 1 the adapter applies as it learned, at 0 not at all, and below 0 against it.
+- `adapter` is the id of a downloaded LoRA adapter compatible with the model. It is a field of `"format": "model"`. Name each adapter once.
+- `weight` is from -2 to 2, and 1 if you leave it out. At 1 the adapter applies at full strength, at 0 not at all, and below 0 in reverse.
 
 The job's memory plan counts each adapter's file.
 
-In `GET /control/models`, a downloaded adapter's `fits` lists the downloaded models it fits. Its `triggers` holds the words that its repository's card says a prompt needs to bring out what it learned. The Server refuses a prompt or negative prompt that contains `<lora:`. Name adapters in `loras` instead. `POST /v1/images/generations` takes no adapters.
+In `GET /control/models`, a downloaded adapter's `fits` lists the downloaded models it is compatible with. Its `triggers` holds the words that the card of its repository says a prompt needs for the adapter to take effect. The Server refuses a prompt or negative prompt that contains `<lora:`. Name adapters in `loras` instead. `POST /v1/images/generations` takes no adapters.
 
 ### Send a file {#uploads}
 
 Send each file a job reads to `POST /control/uploads` before the job. Put the file's bytes in the body, its media type in `Content-Type` and its size in `Content-Length`. The response is `{ "upload": "<id>", "bytes": <size> }`. A file can be any size. The Server checks its free disk against `Content-Length` before it keeps any of the file, and refuses a file it has no room for with 507 `disk_full`. An upload that sends nothing for 60 seconds is refused.
 
-An upload is yours alone: a job that another computer sends cannot name it. The job that names an upload takes it, and the Server deletes the file when the job ends, so send the file again for another job. A job request the Server refuses deletes the uploads it named, once its input fits the model. To delete an upload no job has taken, send `DELETE /control/uploads/{id}`. The Server also deletes such an upload an hour after it arrives, and deletes every upload when it starts.
+An upload is yours alone: a job that another device sends cannot name it. The job that names an upload takes it, and the Server deletes the file when the job ends, so send the file again for another job. A job request the Server refuses deletes the uploads it named, once its input fits the model. To delete an upload no job has taken, send `DELETE /control/uploads/{id}`. The Server also deletes such an upload an hour after it arrives, and deletes every upload when it starts.
 
 A picture in a job's input is a PNG or a JPEG of at most 8192 pixels on each side. The job's outputs stay on the Server's disk until you read them.
 
@@ -183,7 +183,7 @@ A sherpa-onnx transcription of more than an hour moves its `progress` after each
 
 A separation job that names a stem its model doesn't write fails, and its `error` names the stems the model writes. HTDemucs writes `bass`, `drums`, `other` and `vocals`.
 
-These routes show and cancel only the jobs of the computer that started them: another computer that uses this Server sees only its own. When you remove a computer's access, its jobs are cancelled.
+These routes show and cancel only the jobs of the device that started them: another device that uses this Server sees only its own. When you remove a device's access, its jobs are cancelled.
 
 ## Memory for media jobs {#memory}
 

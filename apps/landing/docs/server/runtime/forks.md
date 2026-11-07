@@ -20,6 +20,6 @@ The fork's builds appear in **Build**, marked with the repository they come from
 :::
 ::::
 
-That build then runs every model that uses the runtime. Server reads a fork's releases the same way as the runtime's own releases. If no release of the fork has a build for this computer, named the way the runtime names its builds, Server refuses the repository. The Diffusers runtime does not support forks.
+That build then runs every model that uses the runtime. Server reads a fork's releases the same way as the runtime's own releases. If no release of the fork has a build for this device, named the way the runtime names its builds, Server refuses the repository. The Diffusers runtime does not support forks.
 
 To remove a fork, choose the delete button beside it. This removes all of the fork's builds. If one of them is in use, the runtime stops.

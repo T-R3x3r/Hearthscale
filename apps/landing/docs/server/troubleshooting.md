@@ -29,7 +29,7 @@ If the memory cannot hold the model, the Server refuses the load before it start
 - "Close other programs to free …": other programs hold the memory the model needs. Close some of them, or choose a smaller model.
 - "Windows' commit limit, RAM and page file together, leaves …": Windows cannot commit what the model needs. Close other programs, or give Windows a larger page file: free space on the page file's disk, or set a larger size in Windows' settings.
 - "more than the … limit in Model defaults allows": a limit you set in [Model defaults](/docs/server/runtime/defaults) stops the load. Raise the limit, or choose a smaller model.
-- "more than this computer can give models": the model is too large for this computer. Choose a smaller file of the same model, or a smaller model.
+- "more than this device can give models": the model is too large for this device. Choose a smaller file of the same model, or a smaller model.
 - "Models kept loaded hold the memory it needs": let one of them unload in **Loaded**, then try again.
 
 A shorter **Context length** in the model's settings also needs less memory. If a load fails after it started, check that the runtime's card in **Runtime** shows **Active** and no error, and read the reason on the model's row.
@@ -42,9 +42,9 @@ The free memory, or the limits in Model defaults, did not allow the context you 
 :::
 
 :::accordion{title="A media job is refused"}
-The Server plans each media job before it starts. If the job does not fit, the Server refuses it with the same kind of message as a refused load. If a job needs more memory while it runs than the computer can give it, the Server stops it. Close other programs, ask for a smaller picture or a shorter piece, or choose a smaller model. See [media jobs beside chat models](/docs/server/models/memory#media).
+The Server plans each media job before it starts. If there is not enough memory for the job, the Server refuses it with the same kind of message as a refused load. If a job needs more memory while it runs than the device can give it, the job is stopped. Close other programs, ask for a smaller picture or a shorter piece, or choose a smaller model. See [media jobs beside chat models](/docs/server/models/memory#media).
 
-Before a job starts, the files it reads go to the Server's disk. If the disk has no room for a file, the Server refuses it and the message says how much room is left. Free up space on the Server's computer, or send a smaller file.
+Before a job starts, the files it reads go to the Server's disk. If the disk has no room for a file, the Server refuses it and the message says how much room is left. Free up space on the Server's device, or send a smaller file.
 :::
 
 :::accordion{title="A model keeps unloading"}
@@ -58,11 +58,11 @@ A model that answers a request cannot unload. Finish or cancel the request in it
 ## Connection problems {#connections}
 
 :::accordion{title="An application cannot connect"}
-Use the address and the token from **API & access**. The desktop app's token does not work here. The address works only on this computer.
+Use the address and the token from **API & access**. The desktop app's token does not work here. The address works only on this device.
 :::
 
-:::accordion{title="Another computer cannot connect"}
-Check that the Server is running and that both computers are online. For a computer on the Server's account, check that both are signed in to the same account. It needs nothing more. Any other computer must be allowed. Open **API & access**, find it under **Waiting requests** or **Refused requests**, and choose **Allow**. See [Share models between computers](/docs/server/sharing).
+:::accordion{title="Another device cannot connect"}
+Check that the Server is running and that both devices are online. For a device on the Server's account, check that both are signed in to the same account. It needs nothing more. Any other device must be allowed. Open **API & access**, find it under **Waiting requests** or **Refused requests**, and choose **Allow**. See [Share models between devices](/docs/server/sharing).
 :::
 
 :::accordion{title="The window waits for the Server"}
@@ -72,7 +72,7 @@ If the window shows "The dashboard and server are incompatible.", update both to
 :::
 
 :::accordion{title="Hearthscale says the Server is older"}
-The **Server** button at the bottom of Hearthscale's rail shows a dot, and the button's name says that the Server is older than Hearthscale. Another Server runs on this computer at an older version, such as a standalone Server or with `hearthd`. Update it, then start it again.
+The **Server** button at the bottom of Hearthscale's rail shows a dot, and the button's name says that the Server is older than Hearthscale. Another Server runs on this device at an older version, such as a standalone Server or with `hearthd`. Update it, then start it again.
 :::
 
 ## Data folder and logs {#data}
@@ -86,4 +86,4 @@ In this folder, `models` holds the downloads, unless you [moved your models](/do
 
 ## Report a problem {#report}
 
-Include the Hearthscale version, your operating system, the runtime and its build, the model id and file, and the exact message. Say whether the request came from this computer or another one, and whether a smaller model works. Check log excerpts for private content before you share them.
+Include the Hearthscale version, your operating system, the runtime and its build, the model id and file, and the exact message. Say whether the request came from this device or another one, and whether a smaller model works. Check log excerpts for private content before you share them.

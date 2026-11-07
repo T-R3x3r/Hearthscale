@@ -1,9 +1,9 @@
 ---
 title: My models
-description: Load, unload, configure and delete the models on this computer, and see how much memory each uses.
+description: Load, unload, configure and delete the models on this device, and see how much memory each uses.
 ---
 
-**My models** lists downloaded models with their task, file type, size and capabilities. A LoRA adapter's row also shows **Fits** and the models it fits. Search by name or filter by type.
+**My models** lists downloaded models with their task, file type, size and capabilities. A LoRA adapter's row also shows **Compatible with** and the models it is compatible with. Search by name or filter by type.
 
 :::figure{caption="Hover over a model to show its settings and delete buttons."}
 ![Qwen3 4B in My models, running, with its gear, delete and Unload buttons showing.](/docs/images/server-model-row.jpg)
@@ -65,8 +65,8 @@ Runtimes, settings and logs stay in the Server's [data folder](/docs/server/trou
 
 ## Describe images for text models {#pictures}
 
-Under **Image understanding → Describe images for text models**, choose an **Image description model**. It describes pictures for models without vision. **Automatic** uses the first suitable downloaded vision model on this computer.
+Under **Image understanding → Describe images for text models**, choose an **Image description model**. It describes pictures for models without vision. **Automatic** uses the first suitable downloaded vision model on this device.
 
-## Requests from other computers
+## Requests from other devices
 
 Model installation requests appear at the top of **My models**. See [Install requests](/docs/server/sharing/requests).

@@ -1,9 +1,9 @@
 ---
-title: Manage from another computer
-description: Open the window of a Server on another computer, and choose which computers can manage it.
+title: Manage from another device
+description: Open the window of a Server on another device, and choose which devices can manage it.
 ---
 
-Hearthscale can manage a Server that runs on another computer, such as a home server without a screen. You open the Server window right in Hearthscale, and it works just like the Server window on that computer.
+Hearthscale can manage a Server that runs on another device, such as a home server without a screen. You open the Server window right in Hearthscale, and it works just like the Server window on that device.
 
 ## Open the Server window {#open}
 
@@ -23,27 +23,27 @@ To restart the Server, for example when a runtime stops responding, choose **Res
 
 ## Who can manage a Server {#who}
 
-- Hearthscale on any computer signed in to the Server's account.
-- A computer you allowed, once you turn on **Can manage** for it on the Server's **API & access** page.
+- Hearthscale on any device signed in to the Server's account.
+- A device you allowed, once you turn on **Can manage** for it on the Server's **API & access** page.
 
-The computer you allow on the [setup page](/docs/cli/start/docker#setup) can manage the Server right away. Computers you allow later can use the models, but can't manage the Server until you turn on **Can manage**.
+The device you allow on the [setup page](/docs/cli/start/docker#setup) can manage the Server right away. Devices you allow later can use the models, but can't manage the Server until you turn on **Can manage**.
 
-To stop a computer from managing the Server, turn **Can manage** off under it on the **API & access** page. This works for computers on your account too. The Server leaves that computer's system menu within a minute, and the computer can still use the models.
+To stop a device from managing the Server, turn **Can manage** off under it on the **API & access** page. This works for devices on your account too. The Server leaves that device's system menu within a minute, and the device can still use the models.
 
-Only the Server's own computer can turn **Can manage** back on. In the Server window on another computer, the switch stays off. On a computer without a screen, use [`hearthd access manage`](/docs/cli/use/access#manage).
+Only the Server's own device can turn **Can manage** back on. In the Server window on another device, the switch stays off. On a device without a screen, use [`hearthd access manage`](/docs/cli/use/access#manage).
 
 ### A Server in Docker {#docker}
 
 A Server in Docker, or any Server you run with `hearthd run --setup`, has nobody at it, so it works a little differently:
 
-- Hearthscale on the Server's account can always manage it. To stop one of those computers, sign it out.
-- Any computer that manages the Server can turn **Can manage** on or off for a computer you allowed.
-- The Server always keeps one computer that can manage it. You can't turn the last one off or revoke it.
-- If no computer can manage the Server, for example after you remove it from your account, the [setup page](/docs/cli/start/docker#setup) opens again.
+- Hearthscale on the Server's account can always manage it. To stop one of those devices, sign it out.
+- Any device that manages the Server can turn **Can manage** on or off for a device you allowed.
+- The Server always keeps one device that can manage it. You can't turn the last one off or revoke it.
+- If no device can manage the Server, for example after you remove it from your account, the [setup page](/docs/cli/start/docker#setup) opens again.
 
-## What only the Server's computer can do {#local}
+## What only the Server's device can do {#local}
 
-Some things act on the Server's own computer, so the Server window on another computer leaves them out:
+Some things act on the Server's own device, so the Server window on another device leaves them out:
 
 - starting and stopping the Server
 - updating a [standalone Server](/docs/server/start/install#update)

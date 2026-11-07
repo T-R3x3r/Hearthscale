@@ -5,7 +5,7 @@ description: Use Server's models from another application through an OpenAI-comp
 
 Server provides an OpenAI-compatible Chat Completions API. You can use your local models in applications that support this API and let you set a custom base URL. Open **API & access** to copy the address and the token.
 
-:::figure{caption="API & access: the local address and token, the computers connected, and this device's endpoint id."}
+:::figure{caption="API & access: the local address and token, the devices connected, and this device's endpoint id."}
 ![The API & access page with the address http://127.0.0.1:7283/v1, Copy address, Copy token, the connected Hearthscale app and the endpoint id.](/docs/images/server-access.jpg)
 :::
 
@@ -17,7 +17,7 @@ Server provides an OpenAI-compatible Chat Completions API. You can use your loca
 | API key      | The token from **Copy token**            |
 | Model        | A model id, as `GET /v1/models` lists it |
 
-The address works only on this computer. To use the models from another computer, see [Other computers](/docs/server/sharing).
+The address works only on this device. To use the models from another device, see [Other devices](/docs/server/sharing).
 
 A model's id is not the name the Server window shows. `GET /v1/models` lists the ids of downloaded models, excluding draft weights and incomplete downloads.
 

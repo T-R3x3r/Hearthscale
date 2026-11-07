@@ -3,14 +3,14 @@ title: Logs
 description: View Server events and choose what to include in logs.
 ---
 
-The **Logs** section of **API & access** shows events from the current Server session, including requests from this computer and other computers.
+The **Logs** section of **API & access** shows events from the current Server session, including requests from this device and other devices.
 
 | Control                            | What it does                                                       |
 | ---------------------------------- | ------------------------------------------------------------------ |
 | **Server logs**                    | The live log. Filter it by event text, model or request id.        |
 | **Follow latest events**           | Keeps the newest event in view. Turn it off to read back.          |
 | **Clear view**                     | Clears the live view. The log files stay.                          |
-| **Open logs folder**               | Opens the log files on this computer.                              |
+| **Open logs folder**               | Opens the log files on this device.                                |
 | **Redact request content in logs** | On by default. Hides prompts, lyrics and request content.          |
 | **Verbose logs**                   | Adds debug detail. Runtime output appears only with redaction off. |
 
