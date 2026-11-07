@@ -586,8 +586,8 @@ export function viewExtensions(
           if (!(await ownFolder(view.app, found.real))) {
             throw new Error(
               found.dir
-                ? 'This folder is outside the folders the person gave this app and its own.'
-                : 'This file is outside the folders and files the person gave this app and its own.',
+                ? 'This folder is outside the app’s own folders and the folders the person gave the app.'
+                : 'This file is outside the app’s own folders and the folders and files the person gave the app.',
             );
           }
           if (found.dir) {

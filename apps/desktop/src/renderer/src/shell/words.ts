@@ -48,7 +48,7 @@ export function runningWords(environment: AppEnvironment | null): string {
 
 const OFFLINE_WORDS = 'Hearthscale could not reach the internet. Check the connection.';
 const ACCOUNT_OFFLINE_WORDS =
-  'Hearthscale could not reach its account service. Check the connection, or try again later.';
+  'The Hearthscale account service could not be reached. Check the connection, or try again later.';
 const ENGINE_WAITING_WORDS = 'This device’s engine has not answered yet.';
 
 /** Whether a failure says a host could not be reached. The platform's own

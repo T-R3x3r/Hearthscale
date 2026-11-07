@@ -219,11 +219,11 @@ function Readers({ apps }: { apps: AppRecord[] }) {
 /** What an absent app still holds, in words. */
 function heldWords(row: AppLeftover, pages: Set<string>): string[] {
   return [
-    ...(row.appData ? ['its data folder'] : []),
-    ...(pages.has(row.id) ? ['what its pages keep'] : []),
+    ...(row.appData ? ['the data folder'] : []),
+    ...(pages.has(row.id) ? ['what the pages keep'] : []),
     ...(row.grants > 0 ? [plural(row.grants, 'permission')] : []),
     ...(row.secrets > 0 ? [plural(row.secrets, 'secret or sign-in', 'secrets or sign-ins')] : []),
-    ...(row.level ? ['its own permission level'] : []),
+    ...(row.level ? ['a separate permission level'] : []),
     ...(row.consent ? ['the record of what you approved'] : []),
   ];
 }

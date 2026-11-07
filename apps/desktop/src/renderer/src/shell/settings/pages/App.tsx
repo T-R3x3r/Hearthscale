@@ -84,9 +84,9 @@ function apartWords(environment: AppEnvironment): string {
     return 'Needs a virtual machine, which Hearthscale does not provide';
   const { enforces } = environment;
   const open = [
-    !enforces.files && 'it can reach your files',
-    !enforces.network && 'its backend runs outside the fence',
-    !enforces.children && 'the programs it starts run unconfined',
+    !enforces.files && 'the app can reach your files',
+    !enforces.network && 'the app’s backend runs outside the fence',
+    !enforces.children && 'programs started by the app run unconfined',
   ].filter((words) => words !== false);
   if (open.length === 0) return 'Runs apart from your files and other apps';
   return `Not fully kept apart on this device: ${listed(open)}.${enforces.reason ? ` ${enforces.reason}` : ''}`;
@@ -952,7 +952,7 @@ function TriggersSection({ app }: { app: AppRecord }) {
                 key={trigger.name}
                 title={`Event "${trigger.event}" of ${nameOf(trigger.app)}`}
                 {...(!hears && {
-                  help: `${nameOf(trigger.app)} is not installed and switched on, so its event does not come.`,
+                  help: `${nameOf(trigger.app)} is not installed and switched on, so this event does not arrive.`,
                 })}
                 value={hears ? 'Active' : notActive}
               />

@@ -12,7 +12,8 @@ import { client } from '../../platform.ts';
 import { levelChanged } from '../telemetry.ts';
 import { problemWords } from '../words.ts';
 
-const HELP = 'How much runs without asking. This covers every app; an app can set its own.';
+const HELP =
+  'How much runs without asking. It applies to every app, unless you set a different level in the app’s settings.';
 
 export function LevelRow({
   app,

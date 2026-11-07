@@ -729,7 +729,7 @@ export function ClientOnboarding({
 
   add('security', {
     title: 'Privacy and security.',
-    text: 'Hearthscale is built with privacy & security at its core.',
+    text: 'Hearthscale is built for privacy and security.',
     rowLayout: 'open',
     rows: [
       {

@@ -70,7 +70,7 @@ function stateWords(row: CatalogModel): string {
 
 /** What the roles with words of their own are for. */
 const ROLE_HELP: Partial<Record<ModelKind, string>> = {
-  chat: 'What every app runs on unless its own settings name another model.',
+  chat: 'Used in every app unless the app’s settings name another model.',
   utility: 'What folds a long conversation, names it and reviews commands.',
   image: 'What draws a picture an app or an agent asks for.',
   video: 'What makes a video an app or an agent asks for.',
@@ -607,7 +607,7 @@ export function ProvidersPage() {
             <InfoRow
               id="add-computer-id"
               title="Endpoint id"
-              help="The id a Server's window shows on its API & access page, under This device."
+              help="The id on the API & access page of the Server window, under This device."
               value={
                 <TextInput
                   aria-label="Endpoint id"

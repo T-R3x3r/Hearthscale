@@ -499,7 +499,7 @@ export class ComputerSensors {
     if (!source) throw new Error('No window has this id now; devices lists the windows.');
     if (this.otherWindow(source.id) === null) {
       throw new Error(
-        'This window is Hearthscale’s own, or its program cannot be told, and it is not captured.',
+        'This window belongs to Hearthscale, or the program that owns it cannot be identified, so it is not captured.',
       );
     }
     this.display = { video: source };

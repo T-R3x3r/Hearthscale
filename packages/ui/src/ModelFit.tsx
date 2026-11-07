@@ -65,7 +65,7 @@ export function ModelFit({
         ? 'Partial GPU offload possible'
         : cpu
           ? 'CPU execution possible'
-          : 'Likely does not fit';
+          : 'Likely too large for this device';
   const size = (mib: number) => `${(mib / 1024).toFixed(1)} GB`;
   const description = `${size(weights)} of model assets, including companion weights; ${size(overhead)} estimated working memory. ${gpu ? `${gpu.name}: ${size(gpu.totalMib)} VRAM (${size(gpuBudget)} budget).` : 'No GPU reported by the selected runtime.'} System RAM: ${size(memoryMib)} (${size(ramBudget)} budget). ${note ? `${note} ` : ''}Estimates reserve memory for the display and OS. Context length, image resolution, runtime, shared memory and other running models can change the result. Partial offload requires CPU offloading to be enabled.`;
   const { hover, tip } = tips('fit', label, variant === 'badge' ? { sub: description } : undefined);
