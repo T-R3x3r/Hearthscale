@@ -128,9 +128,8 @@ suppression and gain control stay off. How much echo it takes out depends
 on the system and its sound devices.
 
 `system-sound` captures what the computer plays, such as the other side of a
-call. On Windows it is the loopback of the default output, its one device
-`default`. On Linux it reads the monitor device of PulseAudio or PipeWire,
-one device per output. macOS refuses it with the reason.
+call. On Windows and Linux it is the loopback of the default output, its one
+device `default`. macOS refuses it with the reason.
 
 `program-sound` captures the sound of one program and the programs it
 starts, such as a call program, and nothing else the computer plays. Its
