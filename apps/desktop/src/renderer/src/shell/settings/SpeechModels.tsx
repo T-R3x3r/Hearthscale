@@ -32,12 +32,8 @@ import { client } from '../../platform.ts';
 import { usePlatformEvent } from '../../events.ts';
 import { dictate } from '../dictation.ts';
 import { problemWords } from '../words.ts';
-import {
-  ModelRow,
-  type ModelRowProps,
-  recommendedBy,
-  type RecommendedModel,
-} from './ModelRows.tsx';
+import type { RecommendedModel } from '../../../../shared/recommended-model.ts';
+import { ModelRow, type ModelRowProps, recommendedBy } from './ModelRows.tsx';
 
 const KIND = 'transcription';
 const MOST_SUGGESTED = 3;

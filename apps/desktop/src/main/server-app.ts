@@ -18,6 +18,7 @@ import {
   type DiscoverTask,
   type HealthStatus,
 } from '@hearthscale/contract';
+import type { RecommendedModel } from '../shared/recommended-model.ts';
 import { inferenceDataRoot } from './data-root.ts';
 import { readInferenceToken } from './inference-token.ts';
 import { platform } from './platform/index.ts';
@@ -76,12 +77,6 @@ export type ServerAppState =
   | { kind: 'older'; version: string }
   | { kind: 'conflict'; reason: string }
   | { kind: 'stopped'; exit: ServerExit | null };
-
-/** A model an app recommends, with the word that shows beside it. */
-export interface RecommendedModel {
-  repo: string;
-  word: string;
-}
 
 /** Where the Server window opens: one model's settings, the Runtime page,
  *  or the Explore page at one Discover task, for languages where it names them,
