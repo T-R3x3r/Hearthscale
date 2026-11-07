@@ -411,7 +411,7 @@ function entryMarkdown(
     out.push('## Access and requirements', '');
     out.push(
       ...(lines.length === 0
-        ? ['This package uses only its own folder.']
+        ? ['This package needs no access outside the package folder.']
         : lines.map((line) => `- ${line}`)),
       '',
     );

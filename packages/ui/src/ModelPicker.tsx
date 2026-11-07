@@ -125,7 +125,7 @@ export function whereWords(
   if (card.state === 'unavailable') return card.reason ?? provider?.message ?? 'Unavailable';
   if (provider?.remote) return `On ${provider.remote.name}`;
   if (card.location === 'local')
-    return provider?.kind === 'hearthd' ? 'This computer' : `This computer, ${provider?.label}`;
+    return provider?.kind === 'hearthd' ? 'This device' : `This device, ${provider?.label}`;
   if (card.location === 'lan') return `On the network, ${provider?.label}`;
   return `In the cloud, ${provider?.label}`;
 }
@@ -236,7 +236,7 @@ function Picker({
           one.places.map((place) => (
             <MItem
               key={place.id}
-              label={place.here ? 'This computer' : `Ask ${place.name}`}
+              label={place.here ? 'This device' : `Ask ${place.name}`}
               onClick={() => {
                 onClose();
                 one.onTake(place.id);

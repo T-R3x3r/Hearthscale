@@ -348,8 +348,7 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
         </>
       ) : (
         <>
-          {appName} wants {facts.model} on this computer, where it takes{' '}
-          {sizeWords(facts.sizeBytes)}.
+          {appName} wants {facts.model} on this device, where it takes {sizeWords(facts.sizeBytes)}.
         </>
       );
     case 'terminal':
@@ -405,7 +404,7 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
           ) : (
             <>Your browser opens {serviceOf(facts.authorizationEndpoint)}.</>
           )}{' '}
-          {appName} gets its own access there
+          {appName} gets separate access there
           {facts.scopes?.length ? (
             <>
               , for{' '}
@@ -423,8 +422,8 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
     case 'app.dev':
       return (
         <>
-          A folder links as an app in development: <Data>{facts.path ?? ''}</Data>. Its code runs on
-          this computer.
+          A folder links as an app in development: <Data>{facts.path ?? ''}</Data>. The code runs on
+          this device.
         </>
       );
     case 'device':
@@ -433,8 +432,8 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
       return facts.computer && facts.endpointId ? (
         <>
           {facts.computer} asks to drive Hearthscale here with your full authority, as a window here
-          does. Its endpoint id is <Data>{shortKey(facts.endpointId)}</Data>; that computer shows
-          its own in Settings, under Permissions.
+          does. Its endpoint id is <Data>{shortKey(facts.endpointId)}</Data>; that device shows its
+          own in Settings, under Permissions.
         </>
       ) : null;
   }

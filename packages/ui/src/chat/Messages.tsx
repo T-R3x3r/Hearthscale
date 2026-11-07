@@ -120,7 +120,7 @@ function gapWords(reason: DescriptionFailure | undefined): string {
     case 'over_budget':
       return 'Not read: it did not fit the model’s window';
     case 'vision_model_absent':
-      return 'Not read: this computer has no picture model';
+      return 'Not read: this device has no picture model';
     default:
       return 'Not read: the picture model failed';
   }

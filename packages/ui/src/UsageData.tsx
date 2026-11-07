@@ -127,7 +127,7 @@ function ReportWords({ report }: { report: PerformanceReport }) {
     <>
       <SettingsCard>
         <FactRow
-          label="Computer"
+          label="System"
           value={[system.osVersion ?? SYSTEMS[system.os] ?? system.os, system.arch].join(', ')}
         />
         <FactRow

@@ -119,8 +119,8 @@ export const CompactionRow = memo(function CompactionRow({
   const model = source.modelLabel?.(fold.model) ?? 'the model';
   const where =
     fold.location === 'local'
-      ? `Written on this computer by ${model}.`
-      : `Written by ${model}; the earlier messages left this computer for ${fold.provider}.`;
+      ? `Written on this device by ${model}.`
+      : `Written by ${model}. The earlier messages were sent to ${fold.provider}.`;
   return (
     <div className="hs-compaction">
       <button
@@ -149,7 +149,7 @@ export const CompactionRow = memo(function CompactionRow({
 export const TailMarkRow = memo(function TailMarkRow() {
   return (
     <div className="hs-tail-mark">
-      <ThreadMark>The model reads word for word from here</ThreadMark>
+      <ThreadMark>From here on, messages are sent to the model in full</ThreadMark>
     </div>
   );
 });

@@ -163,7 +163,9 @@ export function MarketDetail({
         <section className="hs-market-part">
           <h2>Access and requirements</h2>
           {asks.length === 0 ? (
-            <p className="hs-market-note">This package uses only its own folder.</p>
+            <p className="hs-market-note">
+              This package needs no access outside the package folder.
+            </p>
           ) : (
             <ul className="hs-market-asks">
               {asks.map((line) => (
@@ -366,7 +368,7 @@ interface StripFact {
 }
 
 const SCANNED =
-  'Hearthscale checked this release automatically: the files in the package, the code it imports, and the servers it connects to. The package matches its listing and contains no hidden code. The check does not assess what the code does.';
+  'This release was checked automatically: the files in the package, the code it imports, and the servers it connects to. The package matches the listing and contains no hidden code. The check does not assess what the code does.';
 const VERIFIED =
   'GitHub built this release from its source code and produced identical files, so the package contains only the code the publisher committed. This is a higher level of assurance than the automatic check alone.';
 

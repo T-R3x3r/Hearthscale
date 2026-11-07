@@ -102,10 +102,10 @@ async function places(): Promise<string[]> {
     .locator('.hs-picker > .hs-mitem, .hs-picker .hs-overlay-scroll-content .hs-mitem')
     .allInnerTexts();
   const fromMenu = items.map((text) => text.trim());
-  if (fromMenu.length > 0) return fromMenu.filter((text) => /^(This computer|Ask )/.test(text));
+  if (fromMenu.length > 0) return fromMenu.filter((text) => /^(This device|Ask )/.test(text));
   return (await page.getByRole('menuitem').allInnerTexts())
     .map((text) => text.trim())
-    .filter((text) => /^(This computer|Ask )/.test(text));
+    .filter((text) => /^(This device|Ask )/.test(text));
 }
 
 async function waitForPlan(
@@ -162,7 +162,7 @@ test('with a second Server, Download lists both', async () => {
   await until(desktop.page, 'both places', async () =>
     (await places()).length === 2 ? true : null,
   );
-  assert.deepEqual(await places(), ['This computer', `Ask ${PAIRED}`]);
+  assert.deepEqual(await places(), ['This device', `Ask ${PAIRED}`]);
   await desktop.page.keyboard.press('Escape');
 });
 
@@ -219,7 +219,7 @@ test('this computer, from the list, starts at once', async () => {
   const page = desktop.page;
   const row = await firstSuggestion();
   await row.click();
-  await page.getByRole('menuitem', { name: 'This computer' }).click();
+  await page.getByRole('menuitem', { name: 'This device' }).click();
   const plan = await waitForPlan(
     (p) => p.state === 'installing' || p.state === 'ready',
     'the plan on this computer',
@@ -241,7 +241,7 @@ test('a Server that does not answer is not offered', async () => {
   const row = await firstSuggestion();
   await row.click();
   await until(page, 'the places', async () => ((await places()).length > 0 ? true : null));
-  assert.deepEqual(await places(), ['This computer', `Ask ${PAIRED}`]);
+  assert.deepEqual(await places(), ['This device', `Ask ${PAIRED}`]);
   await page.keyboard.press('Escape');
   await daemon.client.providers.remove(offline.id);
   await daemon.client.providers.remove(pairedId);

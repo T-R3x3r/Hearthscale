@@ -175,7 +175,7 @@ const ENDINGS: Partial<Record<Extract<Entry, { type: 'agent.message' }>['stop'],
 
 /** The words of a reply that reached its length limit before any answer. */
 const UNANSWERED =
-  'The model used its whole reply to think and wrote no answer. Ask again, or ask for a shorter answer.';
+  'The whole reply was used for thinking, and no answer was written. Ask again, or ask for a shorter answer.';
 
 /** The prompt's text, its text parts one per line. */
 export function promptText(entry: UserMessage): string {

@@ -451,7 +451,9 @@ export function InstallConfirm({
 function Access({ entry, entries }: { entry: MarketPackageEntry; entries: MarketEntry[] }) {
   const lines = factLines(entry, (id) => entries.find((e) => e.id === id)?.name ?? id);
   return lines.length === 0 ? (
-    <span>Once installed, {entry.name} is enabled. It uses only its own folder.</span>
+    <span>
+      Once installed, {entry.name} is enabled. It needs no access outside the package folder.
+    </span>
   ) : (
     <>
       <span>Once installed, {entry.name} is enabled and may do this:</span>

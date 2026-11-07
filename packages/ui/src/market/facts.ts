@@ -19,33 +19,33 @@ import {
  */
 
 const ENVIRONMENT_WORDS: Record<EnvironmentKind, string> = {
-  process: 'Runs its own program on this computer',
-  vm: 'Runs its own program in a virtual machine',
+  process: 'Runs a separate program on this device',
+  vm: 'Runs a separate program in a virtual machine',
 };
 
 const USES_WORDS: Record<Uses, string> = {
-  sessions: 'Reads and continues its own conversations',
+  sessions: 'Reads and continues conversations started in this app',
   'sessions.create': 'Starts conversations in your other apps',
-  secrets: 'Keeps secrets in your computer’s secure storage',
+  secrets: 'Keeps secrets in your device’s secure storage',
   notifications: 'Sends you notifications',
   readers: 'Helps your other apps read more types of files',
   roots: 'Asks you for files and folders to work with',
   'net.ask': 'Asks to connect to servers you name, like one at home',
-  exec: 'Runs programs in its sandbox',
+  exec: 'Runs programs in a sandbox',
   catalogue: 'Finds and uses tools from your other apps',
   surface: 'Browses the web as you',
-  store: 'Saves its data on this computer',
-  db: 'Saves its data on this computer',
-  events: 'Sends updates to its pages and conversations',
+  store: 'Saves data on this device',
+  db: 'Saves data on this device',
+  events: 'Sends updates to the pages and conversations of this app',
   models: 'Uses your models, and may ask you to install more',
   jobs: 'Makes pictures, sound and more with your models',
-  terminals: 'Opens terminals in folders you shared with it',
+  terminals: 'Opens terminals in folders you shared with this app',
   'files.open': 'Opens files in your other apps',
-  'surfaces.open': 'Opens your other apps beside it, and hands them files',
-  peers: 'Connects to copies of itself on other computers, in rooms you create or join',
-  index: 'Makes its documents searchable on this computer, with your models',
+  'surfaces.open': 'Opens your other apps alongside this one, and hands them files',
+  peers: 'Connects to the same app on other devices, in rooms you create or join',
+  index: 'Makes documents searchable on this device, with your models',
   'capture.microphone': 'Uses your microphone',
-  'capture.system-sound': 'Listens to the sound your computer plays',
+  'capture.system-sound': 'Listens to the sound your device plays',
   'capture.program-sound': 'Listens to the sound your other programs play',
   'capture.screen': 'Sees your screen',
   'capture.window': 'Sees the windows of your other programs',
@@ -57,7 +57,7 @@ const USES_WORDS: Record<Uses, string> = {
   'input.controller':
     'Reads your game controllers, even while you use other programs, and makes them rumble',
   'system.state':
-    'Reads when you are away, and your computer’s lock, power, network, displays, light or dark mode and media keys',
+    'Reads when you are away, and your device’s lock, power, network, displays, light or dark mode and media keys',
 };
 
 const PERMISSION_WORDS: Record<Extract<ViewPermission, string>, string> = {
@@ -118,7 +118,7 @@ function deviceLine(fact: string): string | null {
 
 const ROOT_WORDS: Record<AgentRoot, string> = {
   home: 'Reads your home folder',
-  workspace: 'Reads and writes files in its workspace folder',
+  workspace: 'Reads and writes files in a workspace folder',
   memory: 'Remembers things between conversations',
 };
 
@@ -128,15 +128,15 @@ const CORE_TOOL_WORDS: Record<CoreToolName, string> = {
   edit: 'Edits files',
   find: 'Finds files by name',
   grep: 'Searches inside files',
-  bash: 'Runs commands in its sandbox',
-  exec: 'Runs code that uses its tools',
-  exec_wait: 'Waits for or stops programs it started',
-  bash_wait: 'Reads and answers commands it runs in the background',
+  bash: 'Runs commands in a sandbox',
+  exec: 'Runs code that calls tools',
+  exec_wait: 'Waits for or stops programs started in the sandbox',
+  bash_wait: 'Reads and answers commands that run in the background',
   generate: 'Makes pictures, sound and more with your models',
   spawn_agent: 'Starts helper conversations',
-  message_agent: 'Messages its helpers',
-  wait_agents: 'Waits for its helpers',
-  stop_agent: 'Stops its helpers',
+  message_agent: 'Messages helper conversations',
+  wait_agents: 'Waits for helper conversations',
+  stop_agent: 'Stops helper conversations',
   ask: 'Asks you questions',
   tool_search: 'Finds tools from your other apps and connectors',
   tool_call: 'Uses tools from your other apps and connectors',
@@ -150,14 +150,14 @@ const PROGRAM_EVENT_WORDS: Record<ProgramEvent, string> = {
 };
 
 const SYSTEM_EVENT_WORDS: Record<SystemEvent, string> = {
-  idle: 'you leave the computer idle',
-  active: 'you come back to the computer',
-  lock: 'you lock the computer',
-  unlock: 'you unlock the computer',
-  sleep: 'the computer goes to sleep',
-  wake: 'the computer wakes',
-  power: 'the computer moves between mains and battery power',
-  network: 'the computer goes online or offline',
+  idle: 'you leave the device idle',
+  active: 'you come back to the device',
+  lock: 'you lock the device',
+  unlock: 'you unlock the device',
+  sleep: 'the device goes to sleep',
+  wake: 'the device wakes',
+  power: 'the device moves between mains and battery power',
+  network: 'the device goes online or offline',
 };
 
 /** The titles of what the facts name by id; a listing names no kind of
@@ -236,7 +236,7 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
     );
   }
   for (const port of values('listen')) {
-    lines.push(`Accepts connections from other programs on this computer, on port ${port}`);
+    lines.push(`Accepts connections from other programs on this device, on port ${port}`);
   }
   for (const url of values('mcp')) lines.push(`Sends requests to the tools at ${url}`);
   for (const url of values('mcp-sign-in')) lines.push(`Signs you in at ${url}`);
@@ -292,7 +292,7 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
   const providerName = (id: string) =>
     titles.providers?.[id] ?? (PLATFORM_NAMES.accountProviders as Record<string, string>)[id] ?? id;
   for (const id of values('account')) {
-    lines.push(`Uses the ${providerName(id)} accounts you connect to it`);
+    lines.push(`Uses the ${providerName(id)} accounts you connect to this app`);
   }
   for (const id of values('provider')) lines.push(`Lets you add ${providerName(id)} accounts`);
   /** A fact of a kind of account the package adds: its id, and what it names. */
@@ -328,18 +328,18 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
       .map((t) => t.title);
     if (group.length === 0) continue;
     const acts = mutating
-      ? `Makes changes${outbound ? ' and sends data off this computer' : ''}`
-      : 'Sends data off this computer';
-    lines.push(`${acts} with its ${noun('tool', group)} ${quoted(group)}`);
+      ? `Makes changes${outbound ? ' and sends data off this device' : ''}`
+      : 'Sends data off this device';
+    lines.push(`${acts} with the ${noun('tool', group)} ${quoted(group)}`);
   }
 
   const offered = values('capability');
   const offeredTools = values('tool', offered).map((name) => titles.tools[name] ?? name);
   if (offeredTools.length > 3) {
-    lines.push(`Lets your other apps use ${offeredTools.length} of its tools`);
+    lines.push(`Lets your other apps use ${offeredTools.length} tools`);
   } else if (offeredTools.length > 0) {
     lines.push(
-      `Lets your other apps use its ${noun('tool', offeredTools)} ${quoted(offeredTools)}`,
+      `Lets your other apps use the ${noun('tool', offeredTools)} ${quoted(offeredTools)}`,
     );
   }
   if (offered.some((f) => f === 'skills' || f.startsWith('skills:'))) {
@@ -347,20 +347,20 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
   }
   const offeredEvents = values('event', offered);
   if (offeredEvents.length > 3) {
-    lines.push(`Tells your other apps about ${offeredEvents.length} of its events`);
+    lines.push(`Lets your other apps follow ${offeredEvents.length} events`);
   } else if (offeredEvents.length > 0) {
     lines.push(
-      `Tells your other apps about its ${noun('event', offeredEvents)} ${quoted(offeredEvents)}`,
+      `Lets your other apps follow the ${noun('event', offeredEvents)} ${quoted(offeredEvents)}`,
     );
   }
 
   for (const id of values('recommends')) {
-    lines.push(`Works with ${nameOf(id)}, which you can install with it`);
+    lines.push(`Works with ${nameOf(id)}, which you can install at the same time`);
   }
   const formats = values('format');
   if (formats.length > 0) lines.push(`Reads ${listed(formats)} files`);
   const asks = values('ask').map((kind) => titles.asks[kind] ?? kind);
-  if (asks.length > 0) lines.push(`Asks you with its own ${noun('card', asks)} ${quoted(asks)}`);
+  if (asks.length > 0) lines.push(`Asks you with the ${noun('card', asks)} ${quoted(asks)}`);
   const triggers = values('trigger');
   for (const fact of values('hotkey', triggers)) {
     const [keys = '', ...flags] = fact.split(':');
@@ -375,9 +375,10 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
   }
   for (const title of values('tray', triggers)) lines.push(`Adds ${quoted([title])} to the tray`);
   if (triggers.includes('inbound'))
-    lines.push('Accepts requests from other programs on this computer');
-  if (triggers.includes('time')) lines.push('Starts on a schedule it sets');
-  if (triggers.includes('folder')) lines.push('Starts when files change in folders it can access');
+    lines.push('Accepts requests from other programs on this device');
+  if (triggers.includes('time')) lines.push('Starts on a schedule');
+  if (triggers.includes('folder'))
+    lines.push('Starts when files change in folders this app can access');
   for (const devices of values('device-in-use', triggers)) {
     lines.push(
       `Starts when another program starts or stops using your ${either(devices.split(','))}`,
@@ -417,7 +418,7 @@ function drawnLines(manifest: Manifest): string[] {
   const pages = [...new Set((manifest.surfaces ?? []).map((s) => s.title))];
   if (pages.length === 0) return [];
   return [
-    `Shows its own ${noun('page', pages)} ${quoted(pages)}, which ${pages.length === 1 ? 'runs' : 'run'} its code and can look like part of Hearthscale`,
+    `Shows the ${noun('page', pages)} ${quoted(pages)}, which ${pages.length === 1 ? 'runs' : 'run'} code from this app and can look like part of Hearthscale`,
   ];
 }
 
