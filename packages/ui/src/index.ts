@@ -350,7 +350,6 @@ export {
   languageName,
   orderLanguages,
   ownLanguages,
-  pickWord,
   speechWords,
 } from './SpeechModels.js';
 export { usePlaceHistory } from './placeHistory.js';

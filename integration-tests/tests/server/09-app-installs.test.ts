@@ -71,7 +71,6 @@ const REPOSITORY_FIELDS = [
   'identity',
   'likes',
   'params',
-  'picks',
   'pipeline',
   'reasoning',
   'repo',

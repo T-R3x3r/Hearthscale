@@ -1189,6 +1189,11 @@ pub struct ModelNeed {
     /// test on the app's page opens.
     #[schemars(length(min = 1))]
     pub input: Option<String>,
+    /// The tool that says which of a search's models the app recommends: it takes
+    /// `{ languages, models }` and answers `{ recommended: [{ repo, word }] }`, the
+    /// one it recommends most first. It runs with no press.
+    #[schemars(length(min = 1))]
+    pub recommend: Option<String>,
     /// The Hugging Face tasks the kind's card states, every one of them.
     #[schemars(length(min = 1), inner(regex(pattern = TASK_WORD)))]
     pub tasks: Option<Vec<String>>,
@@ -1869,8 +1874,8 @@ pub enum OnboardingDownload {
     Best(BestModel),
 }
 
-/// The model of a kind that the data of Hugging Face recommends for the
-/// languages of the person, found when the card opens.
+/// The model of a kind that the app recommends for the person's first language,
+/// or else the first that hears it, found when the card opens.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct BestModel {

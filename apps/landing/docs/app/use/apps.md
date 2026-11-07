@@ -34,9 +34,9 @@ download or explains what provider it needs. Developers can also
 An app that hears speech has **Languages** and **Speech model** rows under
 **Models** on its page. Choose the languages you speak, then press the speech model.
 The menu shows the models that hear all of them, with their accuracy in each language
-and how long 30 seconds of speech took on a reference computer. **Recommended**,
-**Fastest** and **Most accurate** come from that data, and the menu suggests models
-you do not have yet. With more than one Server, **Download** asks which one takes the
+and how long 30 seconds of speech took on a reference computer. The menu shows the
+models the app recommends first and suggests models you do not have yet. With more
+than one Server, **Download** asks which one takes the
 model.
 
 **Get more models** opens your Server at [Explore](/docs/server/models/explore), at

@@ -8,7 +8,8 @@
  * languages in a row search once. The hardware of a model shows only once that
  * model's settings answered. An introduction card finds the best model of a kind
  * through the task that lists the kind, and a manifest that names a kind no task
- * lists is refused.
+ * lists is refused. The tool an app names for a kind says what the app recommends:
+ * the menu shows its words in its order, and an app with no such tool has no words.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -162,11 +163,67 @@ const engine: RequestListener = (req, res) => {
   }
 };
 
+/** What the app that recommends answers, and each search its tool was given. */
+const RECOMMENDS_BACKEND = `
+const asked = [];
+export default {
+  tools: {
+    recommend_models(input) {
+      asked.push(input);
+      return {
+        recommended: input.languages.includes('en')
+          ? [
+              { repo: 'pub/whisper', word: 'Sounds best' },
+              { repo: 'pub/whisper-turbo', word: 'Second choice' },
+            ]
+          : [],
+      };
+    },
+    recommend_asked: () => ({ asked }),
+  },
+};
+`;
+
 let daemon: Daemon;
 let desktop: Desktop;
 
 before(async () => {
   daemon = await startDaemon();
+  await linkApp(
+    daemon,
+    await writeApp(
+      daemon,
+      {
+        id: 'chooser',
+        name: 'Chooser',
+        version: '1.0.0',
+        description: 'An app that recommends its speech models.',
+        environment: { kind: 'process' },
+        models: { transcription: { required: false, recommend: 'recommend_models' } },
+        tools: [
+          {
+            name: 'recommend_models',
+            title: 'Recommend models',
+            description: 'Says which of the models the app recommends.',
+            input: { type: 'object', additionalProperties: true },
+            mutating: false,
+            outbound: false,
+            visibility: ['app'],
+          },
+          {
+            name: 'recommend_asked',
+            title: 'What was asked',
+            description: 'The searches the recommendation was given.',
+            input: { type: 'object', properties: {} },
+            mutating: false,
+            outbound: false,
+          },
+        ],
+        capabilities: { tools: ['recommend_asked'] },
+      },
+      { 'backend.js': RECOMMENDS_BACKEND },
+    ),
+  );
   await linkApp(
     daemon,
     await writeApp(daemon, {
@@ -185,6 +242,7 @@ before(async () => {
   );
   await daemon.client.models.setAppCard('speaker', 'transcription', `hearthd/${TURBO}`);
   await daemon.client.models.setAppLanguages('speaker', ['en']);
+  await daemon.client.models.setAppLanguages('chooser', ['en']);
 });
 
 after(async () => {
@@ -223,6 +281,32 @@ test('a repository whose name starts a card’s is suggested, and the card keeps
   assert.match(own, /4\.0% errors/);
   assert.doesNotMatch(own, /30\.0% errors/);
   assert.ok(!listings.includes('pub/whisper-turbo'), 'the repository of a card is not read');
+  await closeMenu();
+});
+
+test('the menu shows what the app recommends, in its order and in its words', async () => {
+  const page = desktop.page;
+  await openSettings(page, 'General');
+  await openSettings(page, 'Chooser');
+  await openMenu();
+  const best = pickerRow('Whisper file');
+  await visible(page, best, 'the model the app recommends most');
+  await until(page, 'the word of the app', async () =>
+    /Sounds best/.test(await best.innerText()) ? true : null,
+  );
+  const asked = (await daemon.client.capabilities.call('chooser', 'chooser_recommend_asked', {}))
+    .structured as unknown as { asked: { languages: string[]; models: { repo: string }[] }[] };
+  const search = asked.asked.at(-1)!;
+  assert.deepEqual(search.languages, ['en']);
+  assert.deepEqual(
+    search.models.map(({ repo }) => repo),
+    ['pub/whisper', 'pub/whisper-turbo'],
+  );
+  await closeMenu();
+  await openPage();
+  await openMenu();
+  await visible(page, pickerRow('Whisper file'), 'the suggestion of an app with no such tool');
+  assert.doesNotMatch(await pickerRow('Whisper file').innerText(), /Sounds best/);
   await closeMenu();
 });
 

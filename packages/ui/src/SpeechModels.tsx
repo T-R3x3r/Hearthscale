@@ -1,4 +1,4 @@
-import type { SpeechFacts, SpeechPick } from '@hearthscale/contract';
+import type { SpeechFacts } from '@hearthscale/contract';
 
 /** The length of the recording a model's seconds are told for. */
 export const SPOKEN_SECONDS = 30;
@@ -47,13 +47,6 @@ export function errorGrade(errors: number): string {
   const [letter, ceiling] = band;
   if (errors < ceiling / GRADE_STEP ** 2) return `${letter}+`;
   return errors < ceiling / GRADE_STEP ? letter : `${letter}-`;
-}
-
-/** The word of what a speech model was picked for. @category Settings */
-export function pickWord(roles: readonly SpeechPick[]): string | undefined {
-  if (roles.includes('best')) return 'Recommended';
-  if (roles.includes('accurate')) return 'Most accurate';
-  return roles.includes('fast') ? 'Fastest' : undefined;
 }
 
 /** What a speech model's data states for these languages, in short words: the

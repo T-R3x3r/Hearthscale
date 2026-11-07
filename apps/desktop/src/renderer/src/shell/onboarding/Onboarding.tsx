@@ -49,6 +49,7 @@ import { client } from '../../platform.ts';
 import { useAppPicture } from '../appPicture.ts';
 import { record } from '../telemetry.ts';
 import { accountWords, engineWords, problemWords } from '../words.ts';
+import { recommendedBy } from '../settings/ModelRows.tsx';
 import { PlatformEvents, usePlatformEvent } from '../../events.ts';
 
 /** A card of the client's first run, as `onboarding_step` names it. */
@@ -217,18 +218,16 @@ async function readHub(file: HubFile): Promise<HubRead> {
   }
 }
 
-/** The file the data of Hugging Face recommends for the person's first
- *  language, or else for the first model that hears it. */
-async function bestFile(kind: ModelKind): Promise<HubFile | null> {
+/** The file the app recommends for the person's first language, or else of the
+ *  first model that hears it. */
+async function bestFile(app: AppRecord, kind: ModelKind): Promise<HubFile | null> {
   const task = discoverTask(kind);
   if (!task) return null;
   const server = await localServer();
-  const rows = await client.models.discover(server, {
-    task,
-    sort: 'downloads',
-    language: ownLanguages()[0]!,
-  });
-  const repo = (rows.find((row) => row.picks.includes('best')) ?? rows[0])?.repo;
+  const language = ownLanguages()[0]!;
+  const rows = await client.models.discover(server, { task, sort: 'downloads', language });
+  const recommended = await recommendedBy(app, kind, [language], rows);
+  const repo = recommended[0]?.repo ?? rows[0]?.repo;
   if (!repo) return null;
   const file = (await client.models.repository(server, repo)).fileToTake;
   return file ? { kind, repo, file } : null;
@@ -345,7 +344,7 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
       hubAsked.current.add(at);
       const file =
         'best' in want
-          ? bestFile(want.best).then(
+          ? bestFile(app, want.best).then(
               (found) => {
                 setBests((held) => ({ ...held, [at]: found }));
                 return found;

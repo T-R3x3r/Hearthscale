@@ -2490,9 +2490,8 @@ async fn discover(state: &SharedState, reach: Reach, query: DiscoverQuery) -> Re
     )
     .await
     {
-        Ok(mut found) => {
+        Ok(found) => {
             state.learn_speech(&found);
-            crate::huggingface::recommend(&mut found, &languages);
             Json(found).into_response()
         }
         Err(e) => refuse(e),

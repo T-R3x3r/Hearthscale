@@ -125,10 +125,6 @@ export interface ModelIdentity {
   repository: string | null;
 }
 
-/** What the data recommends a speech model for: the best all round, the fastest
- *  with few errors on a processor, or the one with the fewest errors. */
-export type SpeechPick = 'best' | 'fast' | 'accurate';
-
 /** What a transcription model's card and file state about it. A list is empty,
  *  and a field null, where neither says. */
 export interface SpeechFacts {
@@ -568,8 +564,6 @@ export interface HubRepository {
   reasoning: boolean;
   /** What a speech model's card states about it. */
   speech: SpeechFacts | null;
-  /** What the data recommends a speech model for in the languages of the search. */
-  picks: SpeechPick[];
 }
 
 /** A file that can fill a companion role: where it is, how big it is, and

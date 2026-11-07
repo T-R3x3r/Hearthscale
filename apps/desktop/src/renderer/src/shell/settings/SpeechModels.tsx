@@ -25,7 +25,6 @@ import {
   languageName,
   orderLanguages,
   ownLanguages,
-  pickWord,
   speechWords,
   type ModelSuggestion,
 } from '@hearthscale/ui';
@@ -33,7 +32,12 @@ import { client } from '../../platform.ts';
 import { usePlatformEvent } from '../../events.ts';
 import { dictate } from '../dictation.ts';
 import { problemWords } from '../words.ts';
-import { ModelRow, type ModelRowProps } from './ModelRows.tsx';
+import {
+  ModelRow,
+  type ModelRowProps,
+  recommendedBy,
+  type RecommendedModel,
+} from './ModelRows.tsx';
 
 const KIND = 'transcription';
 const MOST_SUGGESTED = 3;
@@ -179,6 +183,7 @@ export function SpeechRows({
   const searched = useRef<string | null>(null);
   const [known, setKnown] = useState<ModelServer[]>([]);
   const [found, setFound] = useState<HubRepository[] | null>(null);
+  const [recommended, setRecommended] = useState<RecommendedModel[]>([]);
   const [spoken, setSpoken] = useState<string[]>([]);
   const [listings, setListings] = useState<Record<string, HubListing>>({});
   const [testing, setTesting] = useState(false);
@@ -241,17 +246,39 @@ export function SpeechRows({
     return () => clearTimeout(timer);
   }, [opens, serverId, holders, languageKey, wanted]);
 
+  useEffect(() => {
+    let gone = false;
+    setRecommended([]);
+    if (found) {
+      void recommendedBy(app, KIND, languages, found).then(
+        (listed) => {
+          if (!gone) setRecommended(listed);
+        },
+        (e: unknown) => {
+          if (!gone) setNotice(problemWords(e));
+        },
+      );
+    }
+    return () => {
+      gone = true;
+    };
+  }, [found]);
+
   const hears = (card: ModelCard) => {
     const known = card.speech?.languages ?? [];
     return known.length === 0 || languages.every((code) => known.includes(code));
   };
   const strangers = (found ?? []).filter((one) => !cards.some((card) => holds(card, one.repo)));
-  const wordOf = (one: HubRepository | undefined) => pickWord(one?.picks ?? []);
-  const wordOfCard = (card: ModelCard) => wordOf(found?.find((one) => holds(card, one.repo)));
-  const rank = (word: string | undefined) => (word === 'Recommended' ? 0 : word ? 1 : 2);
+  const wordOf = (one: HubRepository | undefined) =>
+    recommended.find(({ repo }) => repo === one?.repo)?.word;
+  const rank = (one: HubRepository | undefined) => {
+    const at = recommended.findIndex(({ repo }) => repo === one?.repo);
+    return at < 0 ? recommended.length : at;
+  };
+  const rowOfCard = (card: ModelCard) => found?.find((one) => holds(card, one.repo));
   const picked = strangers.filter(wordOf);
   const suggested = [...(picked.length > 0 ? picked : strangers)]
-    .sort((a, b) => rank(wordOf(a)) - rank(wordOf(b)))
+    .sort((a, b) => rank(a) - rank(b))
     .slice(0, MOST_SUGGESTED);
   const suggestedKey = suggested.map((one) => one.repo).join('\n');
 
@@ -327,9 +354,9 @@ export function SpeechRows({
         {...row}
         entry={{
           ...row.entry,
-          cards: cards.filter(hears).sort((a, b) => rank(wordOfCard(a)) - rank(wordOfCard(b))),
+          cards: cards.filter(hears).sort((a, b) => rank(rowOfCard(a)) - rank(rowOfCard(b))),
           describe: (card) => speechWords(card.speech ?? null, languages),
-          word: wordOfCard,
+          word: (card) => wordOf(rowOfCard(card)),
           suggestions,
           onOpen: load,
         }}
@@ -341,7 +368,9 @@ export function SpeechRows({
           setTesting(false);
           row.onPick(picked);
         }}
-        onExplore={(task) => window.hearthscale.showServer({ explore: task, languages })}
+        onExplore={(task) =>
+          window.hearthscale.showServer({ explore: task, languages, recommended })
+        }
       />
       {testing && (
         <div className="hs-setrow">

@@ -5,8 +5,11 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import type {
+  AppRecord,
   DiscoverTask,
+  HubRepository,
   ModelCard,
+  ModelKind,
   ModelSettingsDocument,
   ProviderSummary,
 } from '@hearthscale/contract';
@@ -21,6 +24,30 @@ import {
 } from '@hearthscale/ui';
 import { client } from '../../platform.ts';
 import { problemWords } from '../words.ts';
+
+/** A model an app recommends, with the word that shows beside it. */
+export interface RecommendedModel {
+  repo: string;
+  word: string;
+}
+
+/** What an app recommends among a search's models, the one it recommends most
+ *  first; nothing where its manifest names no tool for the kind, or where the app
+ *  runs no code. */
+export async function recommendedBy(
+  app: AppRecord,
+  kind: ModelKind,
+  languages: string[],
+  rows: HubRepository[],
+): Promise<RecommendedModel[]> {
+  const stopped = app.state !== 'enabled' || !app.available;
+  if (stopped || !app.manifest.models?.[kind]?.recommend) return [];
+  const answer = await client.apps.recommendedModels(app.id, kind, {
+    languages,
+    models: rows.map(({ repo, speech }) => ({ repo, speech })),
+  });
+  return (answer.structured as { recommended?: RecommendedModel[] } | undefined)?.recommended ?? [];
+}
 
 export interface ModelRowProps {
   entry: ModelPickerKind;

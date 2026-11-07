@@ -77,16 +77,39 @@ export type ServerAppState =
   | { kind: 'conflict'; reason: string }
   | { kind: 'stopped'; exit: ServerExit | null };
 
+/** A model an app recommends, with the word that shows beside it. */
+export interface RecommendedModel {
+  repo: string;
+  word: string;
+}
+
 /** Where the Server window opens: one model's settings, the Runtime page,
- *  or the Explore page at one Discover task, for languages where it names them. */
+ *  or the Explore page at one Discover task, for languages where it names them,
+ *  with what the app that asked recommends for them. */
 export type ServerTarget =
-  { model: string } | { page: 'runtime' } | { explore: DiscoverTask; languages?: string[] };
+  | { model: string }
+  | { page: 'runtime' }
+  | { explore: DiscoverTask; languages?: string[]; recommended?: RecommendedModel[] };
 
 /** The languages of a target, each a short code a flag may carry. */
 function languagesOf(target: object): string[] {
   const named = 'languages' in target ? target.languages : undefined;
   return Array.isArray(named)
     ? named.filter((code): code is string => typeof code === 'string' && /^[a-z]{2,3}$/.test(code))
+    : [];
+}
+
+/** The models a target recommends, as far as they read as models. */
+function recommendedOf(target: object): RecommendedModel[] {
+  const named = 'recommended' in target ? target.recommended : undefined;
+  return Array.isArray(named)
+    ? named.filter(
+        (one): one is RecommendedModel =>
+          typeof one === 'object' &&
+          one !== null &&
+          typeof one.repo === 'string' &&
+          typeof one.word === 'string',
+      )
     : [];
 }
 
@@ -98,7 +121,9 @@ export function serverTarget(target: unknown): ServerTarget | undefined {
   if ('page' in target && target.page === 'runtime') return { page: 'runtime' };
   if ('explore' in target && typeof target.explore === 'string') {
     const task = discoverTask(target.explore);
-    if (task === target.explore) return { explore: task, languages: languagesOf(target) };
+    if (task === target.explore) {
+      return { explore: task, languages: languagesOf(target), recommended: recommendedOf(target) };
+    }
   }
   return undefined;
 }
@@ -234,6 +259,9 @@ export class ServerApp {
       ...(target && 'explore' in target ? ['--explore', target.explore] : []),
       ...(target && 'explore' in target && target.languages?.length
         ? ['--languages', target.languages.join(',')]
+        : []),
+      ...(target && 'explore' in target && target.recommended?.length
+        ? ['--recommended', JSON.stringify(target.recommended)]
         : []),
     ];
     if (this.child || this.state.kind === 'attached' || this.state.kind === 'older') {

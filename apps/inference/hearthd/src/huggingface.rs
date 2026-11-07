@@ -686,92 +686,6 @@ fn speech_of(card: &serde_json::Value) -> crate::contract::SpeechFacts {
     facts
 }
 
-/// The wait that counts for nothing, in seconds, and how much each second past
-/// it weighs against a percent of errors.
-const FREE_WAIT: f64 = 3.0;
-const WAIT_WEIGHT: f64 = 0.5;
-/// The longest wait of a recommended model, a fast one on a processor and an
-/// accurate one, in seconds.
-const BEST_WAIT: f64 = 5.0;
-const FAST_WAIT: f64 = 4.0;
-const ACCURATE_WAIT: f64 = 10.0;
-/// The errors above which a model is no use for a language, in percent.
-const USABLE_ERRORS: f64 = 20.0;
-
-/// Gives each row what the data recommends it for in the languages: the best all
-/// round, the fastest with few errors on a processor, and the one with the fewest
-/// errors, by Handy's method (MIT, `LICENSE-Handy`). A row with no measurement of
-/// each language has no role.
-pub fn recommend(found: &mut [Found], languages: &[String]) {
-    struct Scored {
-        at: usize,
-        error: f64,
-        worst: f64,
-        wait: f64,
-        slow: Option<f64>,
-    }
-    if languages.is_empty() {
-        return;
-    }
-    let scored: Vec<Scored> = found
-        .iter()
-        .enumerate()
-        .filter_map(|(at, row)| {
-            let facts = row.speech.as_ref()?;
-            let errors = languages
-                .iter()
-                .map(|language| facts.errors.get(language).copied())
-                .collect::<Option<Vec<f64>>>()?;
-            Some(Scored {
-                at,
-                error: (errors.iter().map(|one| one.ln()).sum::<f64>() / errors.len() as f64).exp(),
-                worst: errors.iter().copied().fold(f64::MIN, f64::max),
-                wait: facts.seconds?,
-                slow: facts.processor_seconds,
-            })
-        })
-        .collect();
-    let usable: Vec<&Scored> = scored
-        .iter()
-        .filter(|one| one.worst < USABLE_ERRORS)
-        .collect();
-    let pool = if usable.is_empty() {
-        scored.iter().collect()
-    } else {
-        usable
-    };
-    let among = |within: f64| -> Vec<&Scored> {
-        let held: Vec<&Scored> = pool
-            .iter()
-            .copied()
-            .filter(|one| one.wait <= within)
-            .collect();
-        if held.is_empty() {
-            pool.clone()
-        } else {
-            held
-        }
-    };
-    let score = |one: &Scored| one.error + WAIT_WEIGHT * (one.wait - FREE_WAIT).max(0.0);
-    let best = among(BEST_WAIT)
-        .into_iter()
-        .min_by(|a, b| score(a).total_cmp(&score(b)));
-    let fast = pool
-        .iter()
-        .copied()
-        .filter(|one| one.slow.is_some_and(|slow| slow <= FAST_WAIT))
-        .min_by(|a, b| a.error.total_cmp(&b.error))
-        .or(best);
-    let accurate = among(ACCURATE_WAIT)
-        .into_iter()
-        .min_by(|a, b| a.error.total_cmp(&b.error));
-    for (one, role) in [(best, "best"), (fast, "fast"), (accurate, "accurate")] {
-        if let Some(one) = one {
-            found[one.at].picks.push(role.to_owned());
-        }
-    }
-}
-
 /// The file of a repository a press takes: the size its scores measure, where it
 /// has one, and the first whose bytes publish a checksum.
 fn file_to_take(candidates: &[Candidate]) -> Option<String> {
@@ -2215,10 +2129,6 @@ pub struct Found {
     pub tools: bool,
     pub reasoning: bool,
     pub speech: Option<crate::contract::SpeechFacts>,
-    /// What the data recommends a speech model for in the languages of a search:
-    /// `best`, `fast` and `accurate`.
-    #[serde(default)]
-    pub picks: Vec<String>,
 }
 
 #[derive(Clone, Deserialize)]
@@ -2457,7 +2367,6 @@ async fn describe(http: &reqwest::Client, reach: Reach, r: SearchRow) -> Found {
     Found {
         identity,
         speech,
-        picks: Vec::new(),
         formats: [
             "gguf",
             "ggml",

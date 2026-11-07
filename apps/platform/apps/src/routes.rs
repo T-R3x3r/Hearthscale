@@ -104,6 +104,10 @@ pub fn routes(apps: Arc<Apps>) -> Router {
         .route("/apps/{id}/settings", get(settings).patch(set_settings))
         .route("/apps/{id}/settings/tools/{tool}", post(settings_tool))
         .route(
+            "/apps/{id}/models/{kind}/recommended",
+            post(recommended_models),
+        )
+        .route(
             "/apps/{id}/settings/options/{setting}",
             get(setting_options),
         )
@@ -611,6 +615,14 @@ async fn setting_options(
     Path((id, setting)): Path<(String, String)>,
 ) -> Response {
     answer(apps.calls.setting_options(&id, &setting).await)
+}
+
+async fn recommended_models(
+    State(apps): State<Shared>,
+    Path((id, kind)): Path<(String, String)>,
+    Json(input): Json<serde_json::Map<String, serde_json::Value>>,
+) -> Response {
+    answer(apps.calls.recommended_models(&id, &kind, input).await)
 }
 
 async fn quick_action(

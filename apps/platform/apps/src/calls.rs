@@ -255,6 +255,47 @@ impl AppCalls {
         )
     }
 
+    /// What an app recommends among a search's models, from the tool its manifest
+    /// names for the kind. It runs as a setting's list does, with no press and no
+    /// consent fact, and the manifest check keeps the tool from changing anything or
+    /// reaching out.
+    pub async fn recommended_models(
+        &self,
+        app: &str,
+        kind: &str,
+        input: Map<String, Value>,
+    ) -> Result<AppCallResult, Refusal> {
+        if let Some(refused) = self.catalogue.runnable(app) {
+            return Err(Refusal::new(ErrorCode::Refused, refused));
+        }
+        let manifest = self
+            .catalogue
+            .manifest(app)
+            .ok_or_else(|| Refusal::new(ErrorCode::NotFound, format!("no app \"{app}\"")))?;
+        let tool = manifest
+            .models
+            .iter()
+            .flatten()
+            .find(|(named, _)| named.as_str() == kind)
+            .and_then(|(_, need)| need.recommend.as_ref())
+            .and_then(|tool| {
+                self.catalogue
+                    .own_tools(app)
+                    .into_iter()
+                    .find(|own| own.definition.name == *tool)
+            })
+            .ok_or_else(|| {
+                Refusal::new(
+                    ErrorCode::NotFound,
+                    format!("{} recommends no {kind} model", manifest.name),
+                )
+            })?;
+        let invocation = self
+            .harness
+            .root(app, Origin::Surface, CancellationToken::new());
+        answer_of(self.harness.call_remote(&invocation, tool, input).await)
+    }
+
     /// The quick action at a place on the app's rail surface, with the
     /// arguments the manifest gives it.
     pub async fn quick_action(&self, app: &str, index: &str) -> Result<AppCallResult, Refusal> {

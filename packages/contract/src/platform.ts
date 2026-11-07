@@ -2979,6 +2979,12 @@ export interface ModelNeed {
    */
   input?: string;
   /**
+   * The tool that says which of a search's models the app recommends: it takes
+   * `{ languages, models }` and answers `{ recommended: [{ repo, word }] }`, the
+   * one it recommends most first. It runs with no press.
+   */
+  recommend?: string;
+  /**
    * The Hugging Face tasks the kind's card states, every one of them.
    *
    * @minItems 1
@@ -3169,8 +3175,8 @@ export interface InstalledCompanionSource {
   revision: string;
 }
 /**
- * The model of a kind that the data of Hugging Face recommends for the
- * languages of the person, found when the card opens.
+ * The model of a kind that the app recommends for the person's first language,
+ * or else the first that hears it, found when the card opens.
  */
 export interface BestModel {
   best: ModelKind;

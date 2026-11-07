@@ -507,6 +507,11 @@
           "type": "string",
           "minLength": 1
         },
+        "recommend": {
+          "description": "The tool that says which of a search's models the app recommends: it takes\n`{ languages, models }` and answers `{ recommended: [{ repo, word }] }`, the\none it recommends most first. It runs with no press.",
+          "type": "string",
+          "minLength": 1
+        },
         "tasks": {
           "description": "The Hugging Face tasks the kind's card states, every one of them.",
           "type": "array",
@@ -1452,7 +1457,7 @@
       ]
     },
     "BestModel": {
-      "description": "The model of a kind that the data of Hugging Face recommends for the\nlanguages of the person, found when the card opens.",
+      "description": "The model of a kind that the app recommends for the person's first language,\nor else the first that hears it, found when the card opens.",
       "type": "object",
       "properties": {
         "best": {

@@ -554,8 +554,8 @@ fn tool_named(m: &Manifest, own: &HashSet<&str>, place: &str, name: &str) -> Vec
 /// A problem when `name` is not a tool a setting's picker may list its values
 /// from: it runs with no press, so it is one the app declares, its screens may
 /// call, and that neither changes anything nor reaches out.
-fn list_tool_problem(m: &Manifest, setting: &str, name: &str) -> Option<String> {
-    let place = format!("setting \"{setting}\" names \"{name}\"");
+fn list_tool_problem(m: &Manifest, who: &str, name: &str) -> Option<String> {
+    let place = format!("{who} names \"{name}\"");
     let Some(tool) = m.tools.iter().flatten().find(|t| t.name == name) else {
         return Some(format!("{place}, which is not declared"));
     };
@@ -731,6 +731,10 @@ fn surface_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
 fn settings_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
     let mut problems = Vec::new();
     for (kind, need) in m.models.iter().flatten() {
+        if let Some(tool) = &need.recommend {
+            let who = format!("the {} model", kind.as_str());
+            problems.extend(list_tool_problem(m, &who, tool));
+        }
         let Some(input) = &need.input else { continue };
         let named = m
             .settings
@@ -787,7 +791,7 @@ fn settings_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
                 "setting \"{name}\" names both \"enum\" and \"optionsFrom\""
             ));
         }
-        problems.extend(list_tool_problem(m, name, tool));
+        problems.extend(list_tool_problem(m, &format!("setting \"{name}\""), tool));
     }
     let Some(layout) = &settings.layout else {
         return problems;

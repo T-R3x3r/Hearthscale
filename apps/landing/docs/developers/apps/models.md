@@ -299,7 +299,7 @@ catalogue lists. `discover(server, { task, search?, sort?, language? })`
 searches Hugging Face through that Server, as the Explore page of the Server
 window does. It answers at most 30 repositories of the task, 60 for
 `transcription`, each with its publisher, tasks, formats, downloads, likes, and
-whether it is gated, [`speech`](#speech-facts) for a speech model, and `picks`, what the data recommends it for in `language`: `best`, `fast` or `accurate`. `search` is
+whether it is gated, and [`speech`](#speech-facts) for a speech model. `search` is
 the text to look for; leave it out for the whole list. `sort` is `trending`,
 `downloads`, `likes` or `updated`; without it, trending repositories come first.
 `language` is the short codes a model must hear, with commas between them, such
@@ -362,6 +362,40 @@ started, and in a view only on a click. They read it with no token, so
 your app finds public repositories only, never the user's private ones. A
 repository with `gated: true` installs only once the user accepted its
 terms on Hugging Face and stored their token in the Server's window.
+
+## Recommend models {#recommend}
+
+Name a tool on a kind to say which models you recommend:
+
+```json title="app.json"
+"models": {
+  "transcription": { "required": true, "recommend": "recommend_models" }
+}
+```
+
+The tool receives `{ languages, models }`: the languages the user chose and the
+models of the search, each with its `repo` and [`speech`](#speech-facts). It answers
+`{ recommended: [{ repo, word }] }`, the model you recommend most first. `word` shows
+beside the model.
+
+```javascript
+tools: {
+  recommend_models: ({ languages, models }) => ({
+    recommended: fewestErrors(models, languages).map(({ repo }, at) => ({
+      repo,
+      word: at === 0 ? 'Recommended' : 'Also good',
+    })),
+  }),
+}
+```
+
+The model menu shows these models first. Get more models opens Explore with them on
+top, and a [`{ "best": kind }`](/docs/developers/apps/manifest#onboarding) card
+offers the first.
+
+The tool runs with no press, so it must not change anything or reach out: declare it
+with `mutating` and `outbound` false. `"visibility": ["app"]` keeps it from the
+models of a conversation.
 
 ## Ask the user to install a model {#install}
 

@@ -10,7 +10,8 @@
  * names no such tool, one that changes something or reaches out, one its screens
  * may not call, or both ways of listing values, is refused. A setting's layout may
  * name a button, which sits beside its control in its row and runs a tool; a list
- * or a field of several lines fills its row and is refused one. The platform and
+ * or a field of several lines fills its row and is refused one. The tool that
+ * recommends a kind's models passes the same checks as a setting's list. The platform and
  * the Marketplace's parser refuse each of these in the same words. A button that
  * states a question asks it first, and runs its tool only on a yes.
  */
@@ -439,5 +440,29 @@ test('a manifest that names no such tool, one that acts, one its screens may not
       tools: [...manifest.tools, { ...tool('person_only'), visibility: ['person'] }],
     },
     /setting "device" names "person_only", which the app's screens may not call/,
+  );
+});
+
+test('a tool that recommends models and acts, or that no screen may call, is refused', async () => {
+  const need = (recommend: string) => ({
+    models: { transcription: { required: false, recommend } },
+  });
+  await refused(
+    'names-no-tool',
+    need('nope'),
+    /the transcription model names "nope", which is not declared/,
+  );
+  await refused(
+    'recommends-and-acts',
+    need('wipe'),
+    /the transcription model names "wipe", which changes something or reaches out/,
+  );
+  await refused(
+    'recommends-unseen',
+    {
+      ...need('person_only'),
+      tools: [...manifest.tools, { ...tool('person_only'), visibility: ['person'] }],
+    },
+    /the transcription model names "person_only", which the app's screens may not call/,
   );
 });

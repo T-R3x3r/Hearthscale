@@ -676,8 +676,6 @@ pub struct HubRepository {
     pub tools: bool,
     pub reasoning: bool,
     pub speech: Option<SpeechFacts>,
-    #[serde(default)]
-    pub picks: Vec<String>,
 }
 
 /// A file that can fill a companion role: the inference contract's

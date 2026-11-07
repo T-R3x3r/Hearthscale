@@ -8,7 +8,6 @@ import {
   MultiSelect,
   SPOKEN_SECONDS,
   errorGrade,
-  pickWord,
   speechWords,
   useFloatingTips,
   ModelBrowser,
@@ -47,7 +46,7 @@ import type {
   SpeechFacts,
 } from '@hearthscale/contract';
 import { get, getText, post } from '../daemon.ts';
-import { host as windowHost } from '../host.ts';
+import { host as windowHost, type RecommendedModel } from '../host.ts';
 import { useHubRelations, type HubRelations } from '../hub-discovery.ts';
 import { HubDownloads } from './HubDownloads.tsx';
 import { formatLabel, stateLabel, tokens, type Host } from '../types.ts';
@@ -70,11 +69,18 @@ const SORTS: { value: HubSort; label: string }[] = [
   { value: 'updated', label: 'Recently updated' },
 ];
 
-function recommendedFirst(rows: HubRepository[], languages: string[]): HubRepository[] {
+/** The rows with what the app recommends first, then those measured in the
+ *  languages. */
+function recommendedFirst(
+  rows: HubRepository[],
+  recommended: RecommendedModel[],
+  languages: string[],
+): HubRepository[] {
   const rank = (row: HubRepository) => {
-    if (row.picks.includes('best')) return 0;
-    if (row.picks.length > 0) return 1;
-    return languages.some((code) => row.speech?.errors[code] !== undefined) ? 2 : 3;
+    const at = recommended.findIndex(({ repo }) => repo === row.repo);
+    if (at >= 0) return at;
+    const measured = languages.some((code) => row.speech?.errors[code] !== undefined);
+    return recommended.length + (measured ? 0 : 1);
   };
   return [...rows].sort((a, b) => rank(a) - rank(b));
 }
@@ -506,6 +512,7 @@ function PackDetail({
 export function ExplorePage({
   task: openedAt,
   languages: spokenAt,
+  recommended: recommendedAt,
   models,
   plans,
   host,
@@ -517,6 +524,7 @@ export function ExplorePage({
   /** The task the page opens at. */
   task: HubTask;
   languages: string[];
+  recommended: RecommendedModel[];
   models: CatalogModel[];
   plans: InstallPlan[];
   host: Host;
@@ -526,7 +534,7 @@ export function ExplorePage({
   onDownloadFailure: (message: string) => void;
 }) {
   const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<Sorting>(spokenAt.length > 0 ? 'recommended' : 'trending');
+  const [sort, setSort] = useState<Sorting>(recommendedAt.length > 0 ? 'recommended' : 'trending');
   const [spoken, setSpoken] = useState(spokenAt);
   const [spokenKnown, setSpokenKnown] = useState<string[]>([]);
   const [found, setFound] = useState<HubRepository[]>([]);
@@ -539,7 +547,10 @@ export function ExplorePage({
   const [tokenRevision, setTokenRevision] = useState(0);
   const [task, setTask] = useState<HubTask | 'speech-packs'>(openedAt);
   const spokenNow = task === 'transcription' ? spoken : [];
-  const sorting: Sorting = sort === 'recommended' && spokenNow.length === 0 ? 'trending' : sort;
+  // What the app recommends holds for the languages it was asked about.
+  const recommended =
+    task === 'transcription' && spokenKey === spokenAt.join(',') ? recommendedAt : [];
+  const sorting: Sorting = sort === 'recommended' && recommended.length === 0 ? 'trending' : sort;
   const [showToken, setShowToken] = useState(false);
   const [savingToken, setSavingToken] = useState(false);
   const [packs, setPacks] = useState<ModelPack[]>([]);
@@ -597,7 +608,8 @@ export function ExplorePage({
         )
           .then((found) => {
             if (!live) return;
-            const rows = sorting === 'recommended' ? recommendedFirst(found, spokenNow) : found;
+            const rows =
+              sorting === 'recommended' ? recommendedFirst(found, recommended, spokenNow) : found;
             setFound(rows);
             setSpokenKnown((known) => [
               ...new Set([...known, ...rows.flatMap((row) => row.speech?.languages ?? [])]),
@@ -689,7 +701,7 @@ export function ExplorePage({
                   label="Sort models"
                   value={sorting}
                   options={
-                    spokenNow.length > 0
+                    recommended.length > 0
                       ? [{ value: 'recommended' as const, label: 'Recommended' }, ...SORTS]
                       : SORTS
                   }
@@ -748,7 +760,7 @@ export function ExplorePage({
                 selected={pick === f.repo}
                 onPick={() => setPick(f.repo)}
                 languages={spokenNow}
-                word={pickWord(f.picks)}
+                word={recommended.find(({ repo }) => repo === f.repo)?.word}
               />
             ))}
             {windowHost().remote === null && (

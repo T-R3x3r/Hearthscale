@@ -45,16 +45,24 @@ enum Shown {
     Explore {
         task: String,
         languages: Vec<String>,
+        recommended: Vec<Recommended>,
     },
     Requests,
+}
+
+/// A model the app that opened Explore recommends, with the word beside it.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+struct Recommended {
+    repo: String,
+    word: String,
 }
 
 /// What the window was last asked to show, until the dashboard takes it.
 struct ShownTarget(Mutex<Option<Shown>>);
 
 /// What a launch's arguments ask the window to show: the model after
-/// `--model`, the task after `--explore` with the languages after `--languages`,
-/// or the Runtime page with `--runtime`.
+/// `--model`, the task after `--explore` with the languages after `--languages` and
+/// the models after `--recommended`, or the Runtime page with `--runtime`.
 fn shown_arg(args: &[String]) -> Option<Shown> {
     let after = |flag: &str| {
         let at = args.iter().position(|a| a == flag)?;
@@ -67,6 +75,9 @@ fn shown_arg(args: &[String]) -> Option<Shown> {
                 task,
                 languages: after("--languages")
                     .map(|codes| codes.split(',').map(str::to_owned).collect())
+                    .unwrap_or_default(),
+                recommended: after("--recommended")
+                    .and_then(|models| serde_json::from_str(&models).ok())
                     .unwrap_or_default(),
             })
         })

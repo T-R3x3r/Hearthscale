@@ -861,6 +861,10 @@ const manifestSchema = exactly<Manifest>()(
           /** The setting that holds the device this kind of model hears, which
            *  its test on the app's page opens. */
           input: z.string().min(1).exactOptional(),
+          /** The tool that says which of a search's models the app recommends: it
+           *  takes `{ languages, models }` and answers `{ recommended: [{ repo,
+           *  word }] }`, the one it recommends most first. It runs with no press. */
+          recommend: z.string().min(1).exactOptional(),
           /** The Hugging Face tasks the kind's card states, every one of
            *  them. */
           tasks: z.array(z.string().regex(TASK_WORD_PATTERN)).min(1).exactOptional(),
@@ -1306,8 +1310,8 @@ function toolNamed(m: Manifest, own: Set<string>, where: string, name: string): 
 /** A problem when `name` is not a tool a setting's picker may list its values
  *  from: it runs with no press, so it is one the app declares, its screens may
  *  call, and that neither changes anything nor reaches out. */
-function listToolProblem(m: Manifest, setting: string, name: string): string | null {
-  const place = `setting "${setting}" names "${name}"`;
+function listToolProblem(m: Manifest, who: string, name: string): string | null {
+  const place = `${who} names "${name}"`;
   const tool = m.tools?.find((t) => t.name === name);
   if (!tool) return `${place}, which is not declared`;
   if (tool.mutating || tool.outbound) {
@@ -1424,6 +1428,10 @@ export function networkCovers(network: string[], host: string, port: number): bo
 function settingsChecks(m: Manifest, own: Set<string>): string[] {
   const problems: string[] = [];
   for (const [kind, need] of Object.entries(m.models ?? {})) {
+    if (need.recommend !== undefined) {
+      const wrong = listToolProblem(m, `the ${kind} model`, need.recommend);
+      if (wrong) problems.push(wrong);
+    }
     if (need.input !== undefined && !(m.settings && need.input in m.settings.schema.properties)) {
       problems.push(`the ${kind} model names the input "${need.input}", which is not a setting`);
     }
@@ -1445,7 +1453,7 @@ function settingsChecks(m: Manifest, own: Set<string>): string[] {
   for (const [name, setting] of Object.entries(schema.properties)) {
     if (setting.type !== 'string' || setting.optionsFrom === undefined) continue;
     if (setting.enum) problems.push(`setting "${name}" names both "enum" and "optionsFrom"`);
-    const wrong = listToolProblem(m, name, setting.optionsFrom);
+    const wrong = listToolProblem(m, `setting "${name}"`, setting.optionsFrom);
     if (wrong) problems.push(wrong);
   }
   if (!layout) return problems;

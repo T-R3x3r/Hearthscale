@@ -597,6 +597,13 @@ export interface Client {
     /** Asks the app's tool for the values a setting's picker offers, with no
      *  press. */
     settingOptions(id: string, setting: string): Promise<AppCallResult>;
+    /** Asks the app's tool which of a search's models it recommends for a kind,
+     *  with no press. */
+    recommendedModels(
+      id: string,
+      kind: string,
+      search: { languages: string[]; models: { repo: string; speech: unknown }[] },
+    ): Promise<AppCallResult>;
     /** Runs the quick action at this place on the app's rail surface. */
     quickAction(id: string, index: number): Promise<AppCallResult>;
     /** The person's pick of a device for a request of the app's view, on
@@ -1128,6 +1135,8 @@ export function connect(
         call('POST', `/apps/${id}/settings/tools/${encodeURIComponent(tool)}`),
       settingOptions: (id, setting) =>
         call('GET', `/apps/${id}/settings/options/${encodeURIComponent(setting)}`),
+      recommendedModels: (id, kind, search) =>
+        call('POST', `/apps/${id}/models/${encodeURIComponent(kind)}/recommended`, search),
       quickAction: (id, index) => call('POST', `/apps/${id}/quick-actions/${index}`),
       pickDevice: (id, pick) => call('POST', `/apps/${id}/devices/pick`, pick),
       installModel: (id, target) => call('POST', `/apps/${id}/models/install`, { target }),

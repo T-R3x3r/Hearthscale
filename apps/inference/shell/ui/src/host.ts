@@ -9,11 +9,17 @@ export interface ServerState {
   automatic: boolean;
 }
 
+/** A model the app that opened Explore recommends, with the word beside it. */
+export interface RecommendedModel {
+  repo: string;
+  word: string;
+}
+
 export type Shown =
   | { model: string }
   | 'runtime'
   | 'requests'
-  | { explore: { task: HubTask; languages: string[] } };
+  | { explore: { task: HubTask; languages: string[]; recommended: RecommendedModel[] } };
 
 /** The colourway a scheme wears: its folder, and that scheme's sheet where
  *  the person's themes folder holds the folder. */
