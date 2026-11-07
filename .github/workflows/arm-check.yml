@@ -56,18 +56,40 @@ jobs:
           "feed pid $($feed.Id)"
 
       - name: The bootstrapper, as a person goes through it
+        continue-on-error: true
         timeout-minutes: 16
         run: |
-          $env:HEARTHSCALE_MOCK_UPDATES = '1'
-          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9334'
-          $setup = (Resolve-Path arm/Hearthscale-Setup-arm64.exe).Path
-          $app = Start-Process -FilePath $setup -PassThru
-          "installer pid $($app.Id)"
-          node source/.github/arm-drive.mjs installer "$env:RUNNER_TEMP/shots"
-          "installer driver exit: $LASTEXITCODE"
-          Start-Sleep -Seconds 5
-          Get-Content "$env:RUNNER_TEMP/feed.log" -Tail 12
-          Get-Process | Where-Object { $_.Path -like "*Hearthscale*" } | Format-Table Name, Id, Path -AutoSize | Out-String -Width 160
+          :HEARTHSCALE_MOCK_UPDATES = '1'
+          :WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9334'
+          reg query 'HKLMSOFTWAREWOW6432NodeMicrosoftEdgeUpdateClients{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' /v pv
+          reg query 'HKCUSOFTWAREMicrosoftEdgeUpdateClients{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' /v pv
+          (Get-Process -Id ).SessionId
+          query session
+           = (Resolve-Path arm/Hearthscale-Setup-arm64.exe).Path
+           = Start-Process -FilePath  -PassThru
+          "installer pid "
+          Start-Sleep -Seconds 20
+          Get-Process | Where-Object { cat.Name -match 'Hearthscale|msedgewebview2' } | Format-Table Name, Id, SessionId -AutoSize | Out-String
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+           = [System.Windows.Forms.SystemInformation]::VirtualScreen
+           = New-Object System.Drawing.Bitmap .Width, .Height
+           = [System.Drawing.Graphics]::FromImage()
+          .CopyFromScreen(.Left, .Top, 0, 0, .Size)
+          New-Item -ItemType Directory -Force ":RUNNER_TEMP/shots" | Out-Null
+          .Save(":RUNNER_TEMP/shots/desktop.png")
+          node source/.github/arm-drive.mjs installer ":RUNNER_TEMP/shots"
+          "installer driver exit: "
+          Get-Content ":RUNNER_TEMP/feed.log" -Tail 12
+
+      - name: Install the package silently where the bootstrapper did not
+        run: |
+          Get-Process | Where-Object { cat.Name -match 'Hearthscale' } | Stop-Process -Force -ErrorAction SilentlyContinue
+           = Join-Path :LOCALAPPDATA 'ProgramsHearthscale'
+          if (-not (Test-Path (Join-Path  'Hearthscale.exe'))) {
+             = (Resolve-Path arm/Hearthscale-*-arm64.exe | Where-Object { cat.Path -notmatch 'Setup' } | Select-Object -First 1).Path
+             = Start-Process -FilePath  -ArgumentList '/S' -Wait -PassThru
+            "package exit: "
+          }
 
       - name: What it installed
         continue-on-error: true

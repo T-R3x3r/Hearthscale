@@ -64,7 +64,7 @@ const press = (label) => `(() => {
 })()`;
 
 if (what === 'installer') {
-  const window = await open(9334, 120);
+  const window = await open(9334, 60);
   console.log('installer page', window.page.url);
   let last = '';
   let pressed = 0;
