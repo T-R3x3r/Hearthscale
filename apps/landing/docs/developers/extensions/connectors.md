@@ -18,7 +18,7 @@ scratch-echo/
   "id": "scratch-echo",
   "name": "Scratch echo",
   "version": "1.0.0",
-  "api": 6,
+  "api": 7,
   "description": "An echo tool.",
   "environment": { "kind": "process" },
   "mcp": [{ "entry": "server.mjs" }]
@@ -75,7 +75,7 @@ Hearthscale copies the package, stores each secret in the keychain and starts th
   "id": "issues",
   "name": "Issues",
   "version": "1.0.0",
-  "api": 6,
+  "api": 7,
   "description": "Search and file issues.",
   "mcp": [{ "url": "https://mcp.example.com/mcp" }]
 }

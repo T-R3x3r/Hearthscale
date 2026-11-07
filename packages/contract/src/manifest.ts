@@ -39,7 +39,7 @@ export function exactly<T>() {
 }
 
 /** The major of the app manifest format. */
-export const MANIFEST_API = 6;
+export const MANIFEST_API = 7;
 
 /** An app id, a connector id: lowercase kebab-case, never an underscore,
  *  because the model-visible tool name `<id>_<tool>` splits at the first

@@ -98,9 +98,9 @@ composers, cards and the user's terminal in [slots](/docs/developers/views/slots
 ## App API versions {#api-versions}
 
 ```json
-"api": 6
+"api": 7
 ```
 
-This release uses API **6**. Development, packaging and installation reject
+This release uses API **7**. Development, packaging and installation reject
 other majors. Older apps must be rebuilt; apps targeting a newer major need
 a newer Hearthscale. Installed incompatible apps show **Not usable** with a reason.

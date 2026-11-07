@@ -2827,7 +2827,7 @@ export interface Manifest {
    * Semver, shown and never interpreted.
    */
   version: string;
-  api: 6;
+  api: 7;
   description: string;
   icon?: Schemed;
   license?: string;

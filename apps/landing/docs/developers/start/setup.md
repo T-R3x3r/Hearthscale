@@ -87,6 +87,6 @@ utility: recommended (Qwen 3.5 4B)
 engine hearthd 0.2.3: llama.cpp b12024 running, …; log C:\Users\you\AppData\Local\Hearthscale\inference\logs\hearthd.log
 ```
 
-`api 3` is the version of the session API, which Hearthscale and the `hearthscale` command use. Apps use version `6` of the app API. The `commands true` attachment is the Hearthscale window.
+`api 3` is the version of the session API, which Hearthscale and the `hearthscale` command use. Apps use version `7` of the app API. The `commands true` attachment is the Hearthscale window.
 
 If you see `no daemon is running`, start the daemon with the same `HEARTHSCALE_DATA_ROOT` as your shell. Continue with [Build your first app](/docs/developers/start/first-app).

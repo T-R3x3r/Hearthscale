@@ -14,7 +14,7 @@ Keep `backend.js` from the [first app](/docs/developers/start/first-app) in a fo
   "id": "greeting-tools",
   "name": "Greeting tools",
   "version": "0.1.0",
-  "api": 6,
+  "api": 7,
   "description": "Greeting tools for other apps.",
   "environment": { "kind": "process" },
   "tools": [

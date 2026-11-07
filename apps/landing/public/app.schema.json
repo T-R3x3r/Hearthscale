@@ -24,9 +24,9 @@
     },
     "api": {
       "type": "integer",
-      "errorMessage": "must be 6, the api of this Hearthscale; an app built for an earlier api has to be rebuilt, and one built for a later api needs a newer Hearthscale",
+      "errorMessage": "must be 7, the api of this Hearthscale; an app built for an earlier api has to be rebuilt, and one built for a later api needs a newer Hearthscale",
       "minimum": 0,
-      "const": 6
+      "const": 7
     },
     "description": {
       "type": "string",

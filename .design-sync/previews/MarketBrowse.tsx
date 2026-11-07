@@ -61,7 +61,7 @@ const github: MarketEntry = {
   id: 'github',
   name: 'GitHub',
   version: '1.0.0',
-  api: 6,
+  api: 7,
   description: 'Repositories, issues, pull requests and the rest of what the GitHub MCP server serves.',
   categories: ['coding'],
   payment: 'free',
