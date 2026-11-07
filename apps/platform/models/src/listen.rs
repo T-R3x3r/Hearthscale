@@ -230,8 +230,12 @@ impl Models {
             "model": model,
             "language": options.language,
             "pauses": options.pauses.unwrap_or(true),
-            "filterSilence": options.filter_silence.unwrap_or(false),
         });
+        // A Server of an earlier version refuses a key it does not know, so
+        // a stream names only what was asked of it.
+        if options.filter_silence == Some(true) {
+            body["filterSilence"] = json!(true);
+        }
         if let Some(translate) = options.translate {
             body["translate"] = json!(translate);
         }

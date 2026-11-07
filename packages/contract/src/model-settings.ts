@@ -156,6 +156,7 @@ export interface ModelSettingsDocument {
   unavailableSettings: Record<string, string>;
   unavailableValues: Record<string, Record<string, string>>;
   files: { filename: string; sizeBytes: number; part: string }[];
-  /** The graphics devices a speech model's runtime can name. */
-  hardware: { id: string; name: string }[];
+  /** The graphics devices a speech model's runtime can name. A Server of an
+   *  earlier version sends none, and then offers no choice of hardware. */
+  hardware?: { id: string; name: string }[];
 }

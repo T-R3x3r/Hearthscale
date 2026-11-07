@@ -111,7 +111,7 @@ export function ModelHardware({ card }: { card: ModelCard }) {
   useEffect(() => {
     void client.models.deviceSettings(model).then(setDocument, () => setDocument(null));
   }, [model]);
-  if (!document || document.unavailableSettings['audio.hardware']) return null;
+  if (!document?.hardware || document.unavailableSettings['audio.hardware']) return null;
   const change = (field: 'hardware' | 'unloadSeconds', value: string | number | undefined) => {
     const { [field]: _old, ...rest } = document.overrides.audio ?? {};
     setNotice(null);

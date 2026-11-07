@@ -1290,7 +1290,7 @@ export function ModelSettingsPage({
                         />
                       </>
                     )}
-                    {document && !document.unavailableSettings['audio.hardware'] && (
+                    {document?.hardware && !document.unavailableSettings['audio.hardware'] && (
                       <ModelHardwareRows
                         hardware={settings.audio?.hardware}
                         unloadSeconds={settings.audio?.unloadSeconds}

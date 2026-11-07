@@ -1,7 +1,9 @@
-// One version across three toolchains. `apps/desktop/package.json` is the
-// source of truth; the contract's package file, the four Rust manifests and
-// the two Tauri configurations are written from it, and every one of the
-// eight is read back afterwards.
+// One version for everything a release ships, across three toolchains.
+// `apps/desktop/package.json` is the source of truth; every other package
+// file, the Rust manifests and the two Tauri configurations are written from
+// it, and each one is read back afterwards. The numbers that say whether two
+// peers can talk, `MANIFEST_API` and `CONTRACT_VERSION`, are not versions of a
+// release and stay apart.
 //
 //   node tools/release/stamp-version.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -12,8 +14,20 @@ const read = (path) => readFileSync(fileURLToPath(new URL(path, repo)), 'utf8');
 const write = (path, text) => writeFileSync(fileURLToPath(new URL(path, repo)), text);
 
 const SOURCE = 'apps/desktop/package.json';
-const PACKAGES = ['packages/contract/package.json'];
+const PACKAGES = [
+  'apps/api/package.json',
+  'apps/inference/shell/ui/package.json',
+  'apps/installer/ui/package.json',
+  'apps/landing/package.json',
+  'packages/app/package.json',
+  'packages/app-ui/package.json',
+  'packages/client/package.json',
+  'packages/contract/package.json',
+  'packages/db/package.json',
+  'packages/ui/package.json',
+];
 const CARGO = [
+  'apps/helper/Cargo.toml',
   'apps/platform/Cargo.toml',
   'apps/inference/hearthd/Cargo.toml',
   'apps/inference/shell/Cargo.toml',
