@@ -19,8 +19,7 @@ use crate::sd::{Picture, RenderArgs, ENGINE, LARGEST_SIDE};
 use crate::state::SharedState;
 use crate::uploads::Asset;
 
-/// The most frames of a clip: 20 seconds at 24 frames a second, the longest
-/// a family the Server runs is made to write.
+/// The most frames of a clip: 20 seconds at 24 frames a second.
 pub const MOST_FRAMES: u32 = 481;
 
 pub const MOST_FRAME_RATE: u32 = 60;

@@ -93,6 +93,11 @@ repository.
 
 ## Blocked on something outside the repository
 
+- **stable-diffusion.cpp on Linux.** Its releases from `master-1044` on are
+  built on Ubuntu 26.04 and need glibc 2.43, so they do not load on Ubuntu 24.04,
+  on the Server image or on most Linux computers. `engine-set.json` pins Linux
+  at `master-1043-3be2378`, while Windows and macOS take the newest. The Runtime
+  page still lists the newer Linux builds.
 - **Google and Microsoft accounts.** Each needs Hearthscale's own OAuth
   client, which a person registers in Google Cloud and in Microsoft Entra.
   Gmail's scopes add a yearly security assessment.
