@@ -369,7 +369,7 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
     const letGo = hold ? ', and knows when you let go' : '';
     lines.push(
       flags.includes('armed')
-        ? `Can take ${pressed} from other programs during a task${letGo}`
+        ? `Hears ${pressed} in any program during a task${letGo}`
         : `Starts when you ${hold ? 'hold' : 'press'} ${pressed} in any program${letGo}`,
     );
   }

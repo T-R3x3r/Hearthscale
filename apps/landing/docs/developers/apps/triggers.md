@@ -124,7 +124,7 @@ await ctx.triggers.hotkeys.arm('cancel', false);
 The keys are released when your backend stops. A hotkey that is not armed holds no
 keys, so another app can declare the same ones. If another hotkey holds them, arming
 does nothing, and `hotkeys.list()` names that app in `takenBy`. The enable card lists
-such a hotkey as **Can take Esc from other programs during a task**.
+such a hotkey as **Hears Escape in any program during a task**.
 
 #### Show the keys of a hotkey {#hotkey-keys}
 
