@@ -15,6 +15,6 @@ done
 bin=$(cd "$(dirname "$self")" && pwd -P)
 
 # `bin` is `Contents/Resources/bin` inside the app bundle and
-# `resources/bin` inside the AppImage's mount; the platform's folder sits
-# beside it on both.
+# `resources/bin` inside the AppImage's mount and the Debian package's folder;
+# the platform's folder sits beside it on all of them.
 exec "$bin/../hearthp/hearthp" "$@"

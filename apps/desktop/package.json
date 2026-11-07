@@ -2,6 +2,8 @@
   "name": "@hearthscale/desktop",
   "version": "0.2.8",
   "author": "Hearthscale",
+  "description": "The local AI platform, built for everyone, not just developers.",
+  "homepage": "https://hearthscale.com",
   "private": true,
   "type": "module",
   "main": "out/main/index.js",
@@ -104,7 +106,7 @@
       "target": [
         "nsis"
       ],
-      "artifactName": "Hearthscale-${version}-x64.${ext}",
+      "artifactName": "Hearthscale-${version}-${arch}.${ext}",
       "icon": "resources/icon.ico",
       "extraFiles": [
         {
@@ -155,9 +157,20 @@
           "arch": [
             "x64"
           ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
         }
       ],
       "executableName": "hearthscale",
+      "desktop": {
+        "entry": {
+          "StartupWMClass": "hearthscale-desktop"
+        }
+      },
       "artifactName": "Hearthscale-${version}-x86_64.${ext}",
       "icon": "resources/icons",
       "category": "Development",
@@ -170,6 +183,33 @@
           "from": "bin/hearthd",
           "to": "bin/hearthd"
         }
+      ]
+    },
+    "deb": {
+      "packageName": "hearthscale",
+      "maintainer": "Hearthscale <support@hearthscale.com>",
+      "synopsis": "The local AI platform",
+      "appArmorProfile": "linux/hearthscale.apparmor",
+      "afterInstall": "linux/after-install.sh",
+      "afterRemove": "linux/after-remove.sh",
+      "depends": [
+        "bubblewrap",
+        "libasound2",
+        "libatspi2.0-0",
+        "libgomp1",
+        "libgtk-3-0",
+        "libnotify4",
+        "libnss3",
+        "libsecret-1-0",
+        "libuuid1",
+        "libvulkan1",
+        "libwebkit2gtk-4.1-0",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils"
+      ],
+      "recommends": [
+        "libayatana-appindicator3-1 | libappindicator3-1"
       ]
     },
     "nsis": {

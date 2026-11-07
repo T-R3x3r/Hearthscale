@@ -146,10 +146,32 @@ export const DOWNLOAD: Partial<Record<Os, string>> = {
   Linux: `${FEED}/Hearthscale-x86_64.AppImage`,
 };
 
-const SERVER_DOWNLOAD: Partial<Record<Os, string>> = {
-  Windows: `${FEED}/Hearthscale-Server-Setup-x64.exe`,
-  Linux: `${FEED}/Hearthscale-Server-x86_64.AppImage`,
-};
+/** One row of a list of downloads; a row with no address has no build yet. */
+interface DownloadRow {
+  os: Os;
+  label: string;
+  href?: string;
+  early?: boolean;
+}
+
+const APP_ROWS: DownloadRow[] = [
+  { os: 'Windows', label: 'Windows', href: DOWNLOAD.Windows },
+  {
+    os: 'Windows',
+    label: 'Windows on Arm',
+    href: `${FEED}/Hearthscale-Setup-arm64.exe`,
+    early: true,
+  },
+  { os: 'macOS', label: 'macOS' },
+  { os: 'Linux', label: 'Linux (.deb)', href: `${FEED}/Hearthscale-x86_64.deb` },
+  { os: 'Linux', label: 'Linux (AppImage)', href: DOWNLOAD.Linux },
+];
+
+const SERVER_ROWS: DownloadRow[] = [
+  { os: 'Windows', label: 'Windows', href: `${FEED}/Hearthscale-Server-Setup-x64.exe` },
+  { os: 'macOS', label: 'macOS' },
+  { os: 'Linux', label: 'Linux', href: `${FEED}/Hearthscale-Server-x86_64.AppImage` },
+];
 
 /** Counts a press of a link to a file of the release feed; a link to the
  *  download page is not a download. */
@@ -1229,31 +1251,35 @@ function Tile({ kind }: { kind: 'app' | 'server' }) {
   );
 }
 
-/** A download for each platform, stacked, the same width; a platform with
- *  no build is shown greyed, as coming. */
-function Stack({ name, links }: { name: string; links: Partial<Record<Os, string>> }) {
-  const platforms: Os[] = ['Windows', 'macOS', 'Linux'];
+/** A download for each build, stacked, the same width; a platform with no
+ *  build is shown greyed, as coming. */
+function Stack({ name, rows }: { name: string; rows: DownloadRow[] }) {
   return (
     <div className="site-stack">
-      {platforms.map((os) => {
-        const href = links[os];
+      {rows.map(({ os, label, href, early }) => {
         const row = (
           <>
             <span className="site-stack-mark">
               <PlatformMark brand={OS_MARK[os]} />
             </span>
-            {name} for {os}
+            {name} for {label}
           </>
         );
         return href ? (
-          <a key={os} href={href} className="site-glass-link" onClick={() => countDownload(href)}>
+          <a
+            key={label}
+            href={href}
+            className="site-glass-link"
+            onClick={() => countDownload(href)}
+          >
             {row}
+            {early && <small className="site-stack-early">Early</small>}
             <span className="site-stack-get">
               <DownloadGlyph size={15} />
             </span>
           </a>
         ) : (
-          <span key={os} className="site-glass-link site-soon">
+          <span key={label} className="site-glass-link site-soon">
             {row}
             <small>Coming soon</small>
           </span>
@@ -1283,13 +1309,15 @@ function Download() {
           Everything in one install. Free.
         </p>
         <div className="site-reveal-item" style={{ '--delay': '0.15s' } as React.CSSProperties}>
-          <Stack name="Hearthscale" links={DOWNLOAD} />
+          <Stack name="Hearthscale" rows={APP_ROWS} />
         </div>
         <p
           className="site-tier-note site-reveal-item"
           style={{ '--delay': '0.2s' } as React.CSSProperties}
         >
           Windows 10 or 11, and Linux, 64-bit. macOS is coming.
+          <br />
+          Windows on Arm is an early build: image, music and video are off.
         </p>
       </section>
       <section className="site-tier site-reveal">
@@ -1310,7 +1338,7 @@ function Download() {
           that serves AI models to Hearthscale clients.
         </p>
         <div className="site-reveal-item" style={{ '--delay': '0.15s' } as React.CSSProperties}>
-          <Stack name="Server" links={SERVER_DOWNLOAD} />
+          <Stack name="Server" rows={SERVER_ROWS} />
         </div>
         <p
           className="site-tier-note site-reveal-item"

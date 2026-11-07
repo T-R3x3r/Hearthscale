@@ -10,6 +10,8 @@ Install Server on the computer that runs the models. It needs free disk space fo
 The desktop app includes Server. To open the Server window, click the system button near the bottom of the rail and choose **Server**.
 
 If **Settings → General → Start Server automatically** is on, Hearthscale starts the Server for you. If it is off, the window opens with the Server stopped. Choose **Start Server** at the bottom left to start it.
+
+On [Windows on Arm](/docs/app/start/install#windows-on-arm), the desktop app is the only way to get Server. Models run on the processor, and image, music and video are off.
 :::
 :::tab{title="Standalone"}
 On the [download page](/download), under **Download Hearthscale Server**, choose the download for your system. On Windows, run the installer and open Server. On Linux, the download is an AppImage. Like [Hearthscale](/docs/app/start/install#install-on-linux), it needs FUSE 2. Make it executable and run it. When you close the window, Server keeps running in the system tray.

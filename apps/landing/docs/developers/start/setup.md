@@ -12,7 +12,7 @@ You build apps with the Hearthscale you already have installed. It includes the 
 - **A model**: use the [Server](/docs/server/start/install) that Hearthscale starts, or add a provider in **Settings → Providers**.
 
 :::callout{type="info" title="On Linux"}
-Hearthscale for Linux is an AppImage and doesn't add a `hearthscale` command to your `PATH`. These guides use Hearthscale for Windows.
+The Debian package adds the `hearthscale` command to your `PATH`. The AppImage doesn't. These guides use Hearthscale for Windows.
 :::
 
 ## Start the daemon for development

@@ -1187,6 +1187,11 @@ button.site-glass-link:disabled {
   opacity: 0.8;
 }
 
+.site-stack-early {
+  font-size: 12px;
+  color: var(--mut);
+}
+
 /* Every mark stands in the same box, so every label starts on one line. */
 .site-stack-mark {
   display: grid;

@@ -4,7 +4,8 @@ name: Release
 # the api, and publishes one release into the public feed repository,
 # T-R3x3r/hearthscale-releases, with the notes of the release's entry under
 # `apps/landing/changelog`. This workflow runs no tests: verification in this
-# repository is by hand.
+# repository is by hand. It reads back one fact on GitHub's Windows on Arm runner,
+# which no one here can try by hand.
 #
 # The secrets it reads, and the names the tools expect them under:
 #
@@ -15,16 +16,17 @@ name: Release
 #   DOCKERHUB_USERNAME           a Docker Hub account and its read and
 #   DOCKERHUB_TOKEN              write access token
 #
-# Two legs, Windows and Linux. The Windows leg signs nothing, so its binaries
-# carry no publisher and SmartScreen warns on them. There is no macOS leg: an
-# unsigned macOS build does not open past Gatekeeper, and the signed one is
-# not finished.
+# Three legs: Windows, Windows on Arm and Linux. The Windows legs sign nothing,
+# so their binaries carry no publisher and SmartScreen warns on them. There is
+# no macOS leg: an unsigned macOS build does not open past Gatekeeper, and the
+# signed one is not finished.
 #
-# The Windows leg runs on the self-hosted runner that
+# The Windows legs run on the self-hosted runner that
 # `tools/release/runner.ps1` installs, which keeps the Cargo target
-# directories between releases; it waits in the queue while that runner is
-# offline. The Linux leg runs on a GitHub-hosted runner and restores the
-# compiled dependencies from the Actions cache.
+# directories between releases; they wait in the queue while that runner is
+# offline. The Arm leg cross-compiles there. The Linux leg runs on a
+# GitHub-hosted runner and restores the compiled dependencies from the Actions
+# cache.
 on:
   push:
     tags: ['v*.*.*']
@@ -103,10 +105,22 @@ jobs:
         include:
           - os: [self-hosted, Windows, X64]
             target: --win
+            unpacked: win-unpacked
+            assets: assets-Windows
+          # The client, the platform and the Server for Windows on Arm, with
+          # the runtimes the engine set has for it. The standalone Server and
+          # the headless archive stay x64.
+          - os: [self-hosted, Windows, X64]
+            target: --win --arm64
+            triple: aarch64-pc-windows-msvc
+            unpacked: win-arm64-unpacked
+            assets: assets-Windows-arm64
           # 22.04 and not 24.04, so the Linux binaries carry the older glibc
           # floor and run on both.
           - os: ubuntu-22.04
             target: --linux
+            unpacked: linux-unpacked
+            assets: assets-Linux
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -136,6 +150,24 @@ jobs:
       - run: corepack enable
 
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.triple }}
+
+      # Cargo reads the target from the environment, and so do the release
+      # scripts, to find what it builds. `ring` compiles for this target with
+      # the Clang of Visual Studio's C++ build tools. 7-Zip packs an Arm program
+      # with its ARM64 filter by default, which the package's NSIS extractor
+      # does not know: it skips those files and still reports success.
+      - name: Compile for Windows on Arm
+        if: matrix.triple
+        env:
+          TRIPLE: ${{ matrix.triple }}
+        run: |
+          set -euo pipefail
+          echo "CARGO_BUILD_TARGET=$TRIPLE" >> "$GITHUB_ENV"
+          echo "ELECTRON_BUILDER_7Z_FILTER=BCJ" >> "$GITHUB_ENV"
+          studio=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)
+          echo "$studio\\VC\\Tools\\Llvm\\x64\\bin" >> "$GITHUB_PATH"
 
       # A GitHub-hosted runner starts empty. A run started by a tag reads
       # only the caches that runs on the default branch saved.
@@ -154,6 +186,15 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf \
                                   libssl-dev pkg-config
+
+      # The tools of the build run on the runner, and the client it packages
+      # loads the native modules of the leg's target. pnpm reads this at every
+      # command, and an install for another architecture named only on one
+      # command line is undone by the next.
+      - name: Native modules of both architectures
+        if: matrix.triple
+        run: |
+          printf '\nsupportedArchitectures:\n  os: [current]\n  cpu: [x64, arm64]\n' >> pnpm-workspace.yaml
 
       - run: pnpm install --frozen-lockfile
 
@@ -246,6 +287,7 @@ jobs:
       # `install-hearthd.ps1` unpack onto a machine with no screen, and what
       # the container image is built from.
       - name: The headless Server archive
+        if: ${{ !matrix.triple }}
         run: |
           set -euo pipefail
           mkdir -p upload/cli
@@ -269,10 +311,12 @@ jobs:
       # Pinned to the version the packaging was written against: the CLI
       # finds the shell crate's configuration by its own lookup rules.
       - name: The Hearthscale Server bundle
+        if: ${{ !matrix.triple }}
         working-directory: apps/inference/shell
         run: pnpm dlx @tauri-apps/cli@2.11.4 build
 
       - name: The Server updates' signatures
+        if: ${{ !matrix.triple }}
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -304,16 +348,15 @@ jobs:
       - name: The unpacked client holds the install layout
         run: |
           set -euo pipefail
+          res="build-output/${{ matrix.unpacked }}/resources"
           case "$RUNNER_OS" in
             Windows)
-              res="build-output/win-unpacked/resources"
               own=(tray.ico tray-sensing.ico inference/hearthd.exe 'inference/Hearthscale Server.exe'
                    ../bin/hearthscale.cmd ../bin/hearthd.cmd hearthp/hearthp.exe hearthp/hearthscale-jshost.exe
                    hearthp/esbuild.exe hearthp/hearthscale-fence.exe hearthp/srt-win.exe hearthp/shell/usr/bin/bash.exe helper/hearthscale-helper.exe)
               programs=()
               ;;
             Linux)
-              res="build-output/linux-unpacked/resources"
               own=(tray.png tray@2x.png tray-sensing.png tray-sensing@2x.png)
               programs=(bin/hearthscale bin/hearthd hearthp/hearthp hearthp/hearthscale-jshost hearthp/hearthscale-fence hearthp/esbuild
                         inference/hearthd inference/hearthscale-server helper/hearthscale-helper)
@@ -333,10 +376,7 @@ jobs:
       - name: Every native module is outside the archive
         run: |
           set -euo pipefail
-          case "$RUNNER_OS" in
-            Windows) res="build-output/win-unpacked/resources" ;;
-            Linux) res="build-output/linux-unpacked/resources" ;;
-          esac
+          res="build-output/${{ matrix.unpacked }}/resources"
           node -e '
             const { getRawHeader } = require("@electron/asar");
             const packed = [];
@@ -355,7 +395,7 @@ jobs:
             || { echo "::error::not one native module was unpacked"; exit 1; }
 
       - name: The two installer surfaces
-        if: runner.os == 'Windows'
+        if: runner.os == 'Windows' && !matrix.triple
         run: |
           set -euo pipefail
           pnpm --filter @hearthscale/installer-ui build
@@ -365,22 +405,46 @@ jobs:
           cargo build --release --features server
           cp target/release/hearthscale-installer.exe ../../build-output/Hearthscale-Server-Setup-x64.exe
 
-      # The bundler writes one package per format into `bundle/<format>/`,
-      # and the depth bound keeps the search out of the application trees
-      # beside them.
+      - name: The installer for Windows on Arm
+        if: matrix.triple
+        env:
+          TRIPLE: ${{ matrix.triple }}
+        run: |
+          set -euo pipefail
+          pnpm --filter @hearthscale/installer-ui build
+          cd apps/installer
+          cargo build --release
+          cp "target/$TRIPLE/release/hearthscale-installer.exe" ../../build-output/Hearthscale-Setup-arm64.exe
+
       - name: Collect this leg's assets
         run: |
           set -euo pipefail
-          mkdir -p upload/client upload/server
+          mkdir -p upload/client
           find build-output -maxdepth 1 -type f \
             \( -name 'Hearthscale-*' -o -name 'latest*.yml' \) \
             -exec cp {} upload/client/ \;
+
+      # On Windows electron-updater reads one update file for every
+      # architecture, and `latest.yml` names the x64 package.
+      - name: The Arm build's update file
+        if: matrix.triple
+        run: mv upload/client/latest.yml upload/client/latest-arm64.yml
+
+      # The bundler writes one package per format into `bundle/<format>/`,
+      # and the depth bound keeps the search out of the application trees
+      # beside them.
+      - name: Collect the Server bundle
+        if: ${{ !matrix.triple }}
+        run: |
+          set -euo pipefail
+          mkdir -p upload/server
           find apps/inference/target/release/bundle -mindepth 2 -maxdepth 2 -type f \
             \( -name '*.exe' -o -name '*.AppImage' -o -name '*.sig' \) \
             -exec cp {} upload/server/ \;
 
       # An AppImage installs nothing, so the profile that grants it a user
       # namespace is a release asset the user installs with one root command.
+      # The Debian package carries the same profile.
       - name: The AppArmor profile ships beside the AppImage
         if: runner.os == 'Linux'
         run: cp apps/desktop/linux/hearthscale.apparmor upload/client/
@@ -392,17 +456,37 @@ jobs:
       # over a gigabyte.
       - uses: actions/upload-artifact@v4
         with:
-          name: assets-${{ runner.os }}
+          name: ${{ matrix.assets }}
           path: upload
           if-no-files-found: error
           retention-days: 1
+
+  # This job is the one place the Arm build runs before a person's computer does.
+  # A build whose commands would run with no fence stops the release.
+  arm-fence:
+    needs: build
+    runs-on: windows-11-arm
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: assets-Windows-arm64
+          path: arm
+
+      - name: The fence holds on Windows on Arm
+        shell: pwsh
+        run: |
+          $package = Get-ChildItem arm/client -Filter 'Hearthscale-*-arm64.exe' | Where-Object Name -notmatch 'Setup'
+          Start-Process -FilePath $package.FullName -ArgumentList '/S' -Wait
+          $report = & "$env:LOCALAPPDATA\Programs\Hearthscale\resources\hearthp\hearthp.exe" sandbox status | Out-String
+          $report
+          if ($report -notmatch 'Enforced through') { throw 'the fence is not enforced on Windows on Arm' }
 
   # The site and the api go out once the build has passed and before the
   # release is public: a new install asks the api for its models from its first
   # start, and the changelog holds the release. A pre-release has no entry and
   # needs no new api.
   site:
-    needs: [preflight, build]
+    needs: [preflight, build, arm-fence]
     if: ${{ !contains(needs.preflight.outputs.version, '-') }}
     uses: ./.github/workflows/deploy.yml
     secrets: inherit
@@ -410,8 +494,8 @@ jobs:
   # A pre-release skips `site`, and a job after a skipped one runs only when
   # its own condition says so, here and in the two jobs that follow.
   release:
-    needs: [preflight, build, site]
-    if: ${{ !cancelled() && needs.build.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.site.result) }}
+    needs: [preflight, build, arm-fence, site]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.arm-fence.result == 'success' && contains(fromJSON('["success", "skipped"]'), needs.site.result) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/download-artifact@v4
@@ -439,13 +523,15 @@ jobs:
             printf '%s' "$matches"
           }
 
-          cp artifacts/assets-Windows/client/* artifacts/assets-Linux/client/* release/
+          cp artifacts/assets-Windows/client/* artifacts/assets-Windows-arm64/client/* artifacts/assets-Linux/client/* release/
           cp artifacts/assets-Windows/cli/* artifacts/assets-Linux/cli/* release/
 
           # A second copy under a name that carries no version, so the download
           # page links one URL for the life of the product.
           appimage=$(one release 'Hearthscale-*.AppImage')
           cp "$appimage" release/Hearthscale-x86_64.AppImage
+          deb=$(one release 'Hearthscale-*.deb')
+          cp "$deb" release/Hearthscale-x86_64.deb
 
           # Tauri's bundler names its packages its own way; these are the names
           # the download page and the server's installer read.

@@ -91,6 +91,7 @@ export const platform: Platform = {
   // keeps.
   async renewLoginEntry() {},
   startsAgainForChromium: () => false,
+  startAgain: () => app.relaunch(),
   hotkeysThroughHelper: () => false,
   heldKeysReason: () => Promise.resolve(null),
   startedAtLogin() {

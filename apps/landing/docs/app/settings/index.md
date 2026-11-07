@@ -51,7 +51,9 @@ idle for ten minutes. **Download** starts one immediately.
 Once ready, an update installs when you quit from the tray. Closing the
 window alone does not quit. You can also choose **Restart to install**;
 running replies get up to 30 seconds to finish, and scheduled tasks pause
-during the restart.
+during the restart. The Debian package installs only when you choose
+**Restart to install**, and Linux asks for your password. If you cancel,
+Hearthscale starts again on the version it has.
 
 After an unexpected exit, the update installs on the next start if that
 version is still offered. A failed check or download shows a reason, and

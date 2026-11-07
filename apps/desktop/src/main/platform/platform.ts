@@ -217,6 +217,9 @@ export interface Platform {
   /** Asks for a new start where Chromium needs a switch it reads only at its own
    *  start, and answers whether this process must end for it. */
   startsAgainForChromium(): boolean;
+  /** Starts the client again, with the arguments it runs under, for when this
+   *  process ends. */
+  startAgain(): void;
   /** Whether every hotkey goes through the helper, for the system's own
    *  shortcuts do not reach this client. */
   hotkeysThroughHelper(): boolean;

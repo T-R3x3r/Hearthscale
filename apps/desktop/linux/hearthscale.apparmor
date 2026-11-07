@@ -1,15 +1,16 @@
-# Ubuntu 23.10 and later refuse unprivileged user namespaces to an
-# unconfined program. An AppImage's chrome-sandbox cannot be SUID inside a
-# FUSE mount, so Electron opens a user namespace instead, and so does the
-# bubblewrap the command sandbox runs in. Both need this profile:
+# Ubuntu 23.10 and later refuse unprivileged user namespaces to an unconfined
+# program, and Electron's sandbox and the bubblewrap the command sandbox runs in
+# both open one. The Debian package installs this profile. An AppImage installs
+# nothing, so its owner installs the profile once:
 #
 #   sudo install -m 644 hearthscale.apparmor /etc/apparmor.d/hearthscale
 #   sudo apparmor_parser -r /etc/apparmor.d/hearthscale
 abi <abi/4.0>,
 include <tunables/global>
 
-# The AppImage is the whole program and its owner chooses where to keep it,
-# so the attachment matches the shipped name at any path.
-profile hearthscale /**/Hearthscale-*.AppImage flags=(unconfined) {
+# The attachment names the Debian package's client and the platform's programs,
+# which a command line starts on its own, and the AppImage at any path, since
+# its owner chooses where to keep it.
+profile hearthscale /{opt/Hearthscale/hearthscale,opt/Hearthscale/resources/hearthp/*,**/Hearthscale-*.AppImage} flags=(unconfined) {
   userns,
 }

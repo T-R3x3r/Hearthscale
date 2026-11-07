@@ -33,6 +33,15 @@ let desktop: Desktop | null = null;
 
 let inputAccess: InputAccess | null = null;
 
+/** Starts the program with these arguments. An AppImage's files go when its first
+ *  process ends, so a new start goes through the image itself. */
+function startProgram(args: string[]): void {
+  spawn(process.env.APPIMAGE ?? process.execPath, args, {
+    detached: true,
+    stdio: 'inherit',
+  }).unref();
+}
+
 /** The permission to read the keyboards and to send keys, whose answer a person
  *  gives once. */
 function access(): InputAccess {
@@ -157,17 +166,17 @@ export const platform: Platform = {
   },
   // On Wayland the client goes through XWayland where there is one, for only an
   // X11 window can place itself and stay above the others. Chromium has chosen its
-  // platform before this code runs. An AppImage's files go when its first process
-  // ends, so a new start goes through the image itself.
+  // platform before this code runs.
   startsAgainForChromium() {
     const chosen = process.argv.some((one) => one.startsWith('--ozone-platform='));
     if (chosen || !onWayland() || !process.env.DISPLAY) return false;
-    spawn(
-      process.env.APPIMAGE ?? process.execPath,
-      [...process.argv.slice(1), '--ozone-platform=x11'],
-      { detached: true, stdio: 'inherit' },
-    ).unref();
+    startProgram([...process.argv.slice(1), '--ozone-platform=x11']);
     return true;
+  },
+  // A process `app.relaunch` starts has no_new_privs set, so pkexec refuses it for
+  // as long as it runs.
+  startAgain() {
+    startProgram(process.argv.slice(1));
   },
   hotkeysThroughHelper: onWayland,
   heldKeysReason(again) {

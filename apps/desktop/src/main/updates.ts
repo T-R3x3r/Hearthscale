@@ -9,8 +9,10 @@
  * the automatic check is on. A finished download installs at the person's
  * quit, silently and without starting the app again, or at once through
  * the restart sheet; one a past session left behind installs at the next
- * start, before the window opens. `autoDownload` and `autoInstallOnAppQuit`
- * stay off, so every download and install is one of these.
+ * start, before the window opens. A Debian package installs only through the
+ * restart sheet, because dpkg asks for the person's password. `autoDownload`
+ * and `autoInstallOnAppQuit` stay off, so every download and install is one of
+ * these.
  */
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -20,6 +22,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { app, powerMonitor, session, type BrowserWindow } from 'electron';
 import type { UpdateInfo } from 'electron-updater';
 import { build } from '../../package.json';
+import { platform } from './platform/index.ts';
 import { writeSettings } from './setting-file.ts';
 import { answer } from './window-channels.ts';
 
@@ -79,6 +82,11 @@ const DISABLED_REASON = 'Updates run in an installed build.';
  *  by `APPIMAGE`, and an extracted tree carries none. */
 const NO_UPDATER_REASON = 'This copy cannot update itself. Run the file as it was downloaded.';
 
+/** Whether the system's package manager installs this copy, as the file the
+ *  Debian package carries says. Its install asks for a password, so it never
+ *  starts unasked at a quit or a start. */
+const INSTALL_ASKS = existsSync(join(process.resourcesPath, 'package-type'));
+
 const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
 
 /** How long the machine has been idle, in seconds, before a found version
@@ -95,6 +103,11 @@ const START_CHECK_MS = 10_000;
 /** Where `tools/release/mock-update-server.mjs` serves a release tree, so
  *  the whole flow can be driven without cutting a public release. */
 const MOCK_FEED_URL = 'http://127.0.0.1:7284';
+
+/** The update file of this build. On Windows the feed's `latest.yml` names the
+ *  x64 package, so the Arm build reads one of its own. */
+const FEED_FILE =
+  process.platform === 'win32' && process.arch === 'arm64' ? { channel: 'latest-arm64' } : {};
 
 function initial(
   currentVersion: string,
@@ -130,12 +143,12 @@ async function aim(channel: UpdateChannel): Promise<void> {
   autoUpdater.allowPrerelease = false;
   autoUpdater.allowDowngrade = false;
   if (process.env.HEARTHSCALE_MOCK_UPDATES === '1') {
-    autoUpdater.setFeedURL({ provider: 'generic', url: MOCK_FEED_URL });
+    autoUpdater.setFeedURL({ provider: 'generic', url: MOCK_FEED_URL, ...FEED_FILE });
     return;
   }
   const { owner, repo } = build.publish;
   if (channel === 'stable') {
-    autoUpdater.setFeedURL({ provider: 'github', owner, repo });
+    autoUpdater.setFeedURL({ provider: 'github', owner, repo, ...FEED_FILE });
     return;
   }
   const releases = `https://github.com/${owner}/${repo}/releases`;
@@ -151,6 +164,7 @@ async function aim(channel: UpdateChannel): Promise<void> {
     provider: 'generic',
     url: `${releases}/download/${tag}`,
     useMultipleRangeRequest: false,
+    ...FEED_FILE,
   });
 }
 
@@ -269,6 +283,10 @@ async function pending(): Promise<{ fileName: string; sha512: string } | null> {
  *  whether the installer took over, in which case the updater ends this
  *  process; a refusal is reported as an `error` while the call runs. */
 function handOver(runAfter: boolean): boolean {
+  // apt installs what a new version newly depends on in its one command, so a
+  // person answers one password prompt. The updater's default, dpkg, runs a
+  // second command with a prompt of its own when the first fails or is refused.
+  if (INSTALL_ASKS) process.env.ELECTRON_BUILDER_LINUX_PACKAGE_MANAGER = 'apt';
   let refused = false;
   const onError = () => {
     refused = true;
@@ -354,7 +372,7 @@ export class Updates {
    * check.
    */
   async installLeftBehind(): Promise<boolean> {
-    if (this.state.status === 'disabled') return false;
+    if (this.state.status === 'disabled' || INSTALL_ASKS) return false;
     const left = await pending();
     if (!left || left.fileName.split('-').includes(app.getVersion())) return false;
     const found = await Promise.race([
@@ -421,7 +439,7 @@ export class Updates {
    *  app does not start again. Answers whether the installer took over,
    *  in which case the updater ends the process. */
   installAtQuit(): boolean {
-    return this.state.downloadedVersion !== null && handOver(false);
+    return !INSTALL_ASKS && this.state.downloadedVersion !== null && handOver(false);
   }
 
   private push(next: UpdateState): void {
@@ -505,9 +523,13 @@ export class Updates {
     await host.shutdown({
       onDraining: (running) => this.push(onDrainProgress(this.state, running)),
       // The installer replaces the tree this process runs from, so it
-      // starts only once every part of the process is down.
+      // starts only once every part of the process is down. A Debian package
+      // has finished installing when the hand-over returns, and a person who
+      // refuses the install gets the app back.
       after: () => {
-        if (!handOver(true)) app.exit(0);
+        if (handOver(!INSTALL_ASKS) && !INSTALL_ASKS) return;
+        platform.startAgain();
+        app.exit(0);
       },
     });
     return this.state;

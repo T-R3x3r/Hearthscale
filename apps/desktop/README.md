@@ -29,7 +29,8 @@ its one state (`starting`, `running`, `attached`, `older`, `conflict`,
 bin/                    the installed `hearthscale` command, which runs
                         `resources/hearthp/hearthp`, and `hearthd`, which
                         runs the Server's `resources/inference/hearthd`
-linux/                  the AppArmor profile of the Linux package
+linux/                  the AppArmor profile of the Linux builds and the
+                        Debian package's install and removal scripts
 nsis/                   the Windows installer script and the macOS
                         entitlements
 scripts/after-pack.mjs  the packaging pass that signs a macOS build

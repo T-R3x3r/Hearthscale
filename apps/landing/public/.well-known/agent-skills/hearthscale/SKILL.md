@@ -15,7 +15,7 @@ Hearthscale is a free desktop app for Windows 10 and 11 and 64-bit Linux that ru
 
 ## Help someone start
 
-1. Send them to https://hearthscale.com/download. Windows has an installer; Linux has an AppImage, which needs FUSE 2 and bubblewrap. The steps for each are at `/docs/app/start/install`.
+1. Send them to https://hearthscale.com/download. Windows has an installer; Linux has a Debian package, or an AppImage, which needs FUSE 2 and bubblewrap. The steps for each are at `/docs/app/start/install`.
 2. A new Hearthscale has no apps. They install Ash, the free assistant, from the Marketplace, the last button on the rail.
 3. They choose a model in the composer's model picker. **Get more models** opens the Server's **Explore** page, which searches Hugging Face and shows whether a file fits the computer.
 

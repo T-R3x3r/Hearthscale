@@ -135,6 +135,9 @@ On Windows, the sandbox needs Windows 11 24H2 with the August 2026 update or
 later. On an older version the status says **Not enforced**, and commands run
 with your own access.
 
+On Ubuntu 24.04, the sandbox needs an AppArmor profile. The Debian package
+installs it. With the AppImage, [install it yourself](/docs/app/start/install#install-on-linux).
+
 Sandboxed commands can work in granted folders and the app's data. Each
 command reaches only the folders it started with.
 
