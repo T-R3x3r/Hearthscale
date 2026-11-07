@@ -127,9 +127,9 @@ side of a call from the speakers stays out of the microphone. Noise
 suppression and gain control stay off. How much echo it takes out depends
 on the system and its sound devices.
 
-`system-sound` captures what the computer plays, such as the other side of a
-call. On Windows and Linux it is the loopback of the default output, its one
-device `default`. macOS refuses it with the reason.
+`system-sound` captures what the device plays, such as the other side of a
+call. It is the loopback of the default output, its one device `default`. macOS
+refuses it with the reason.
 
 `program-sound` captures the sound of one program and the programs it
 starts, such as a call program, and nothing else the computer plays. Its
@@ -236,7 +236,10 @@ presses Enter, so in a terminal it runs the line.
 
 `paste` puts the text on the clipboard, presses the paste keys and restores the
 clipboard. On Windows, the clipboard is restored once the program has read the text,
-at most 8 seconds later, or 1 second later if another action is waiting. A copy the
+at most 8 seconds later, or 1 second later if another action is waiting. On Linux,
+the text goes on both the clipboard and the primary selection, and the paste keys are
+Shift+Insert, which also work in a terminal. What they held comes back 1 second later:
+text, HTML, RTF and an image, not copied files. A copy the
 user makes meanwhile stays. If another program takes the clipboard before the paste
 keys go, nothing is pasted and the request is refused with the reason.
 
@@ -249,7 +252,12 @@ such as `ctrl+shift+t`. A key is one character or `enter`, `tab`, `escape`,
 200 combinations. Typing and keys stop when the user stops all sensors and
 actions. An action inside a tool body
 needs the tool to be declared `mutating`. `type`, `paste` and `keys` work on
-Windows and on Linux with X11; elsewhere the request is refused with the reason.
+Windows and on Linux; macOS refuses them with the reason. On Linux, the first action
+asks the user for their password once, to read the keyboard and send keys. If the user
+refuses, the request is refused with the reason, which names the commands that do the
+same by hand. Wayland lets no program type into another: `type` goes through the
+clipboard as `paste` does, a line break included, and `keys` goes by each key's place
+on the keyboard, so a character key may differ on another layout.
 Each stops once another window comes to the front. On Windows, a program that
 runs as administrator takes no keys from Hearthscale, and the request is refused
 with the reason.
@@ -262,6 +270,9 @@ const front = await ctx.desktop.front();
 const answer = await writeAnswer();
 await ctx.desktop.type(answer, { front });
 ```
+
+On Wayland, no window is named: `front()` answers null, `type` and `paste` take it, and
+the text goes to the window that has the focus.
 
 A Hearthscale window takes `type` and `paste` only in a text field, as inserted
 text with no key press: a line break sends nothing, no button is pressed, and
@@ -284,9 +295,9 @@ has one note: `show` replaces the last one. The note hides after `hideAfter`
 milliseconds when that is named, when the app calls `hide`, when the user
 presses it, or when the app's backend stops. The note shows the app's name
 before its `title`, and it stays out of sight while Hearthscale shows the
-user a request, a sheet that asks them something or a system dialog. Notes
-need X11 on Linux; on Wayland the request is refused
-with the reason. To show one of your app's own views over other programs,
+user a request, a sheet that asks them something or a system dialog. On
+Wayland, notes need XWayland, which Hearthscale uses where the desktop has it; with no
+XWayland the request is refused with the reason. To show one of your app's own views over other programs,
 see [Views over other programs](/docs/developers/views/display#overlay).
 
 ## Read game controllers {#controllers}

@@ -363,12 +363,14 @@ function wordsOf(facts: string[], titles: Titles, nameOf: (id: string) => string
   if (asks.length > 0) lines.push(`Asks you with its own ${noun('card', asks)} ${quoted(asks)}`);
   const triggers = values('trigger');
   for (const fact of values('hotkey', triggers)) {
-    const [keys = '', hold] = fact.split(':');
+    const [keys = '', ...flags] = fact.split(':');
     const pressed = keys === '-' ? 'keys you choose' : hotkeyWords(keys);
+    const hold = flags.includes('hold');
+    const letGo = hold ? ', and knows when you let go' : '';
     lines.push(
-      hold === 'hold'
-        ? `Starts when you hold ${pressed} in any program, and knows when you let go`
-        : `Starts when you press ${pressed} in any program`,
+      flags.includes('armed')
+        ? `Can take ${pressed} from other programs during a task${letGo}`
+        : `Starts when you ${hold ? 'hold' : 'press'} ${pressed} in any program${letGo}`,
     );
   }
   for (const title of values('tray', triggers)) lines.push(`Adds ${quoted([title])} to the tray`);

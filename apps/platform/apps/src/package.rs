@@ -414,10 +414,13 @@ pub fn declared_facts(manifest: &Manifest) -> Vec<String> {
 fn trigger_fact(trigger: &TriggerDeclaration) -> String {
     let joined = |words: Vec<&str>| words.join(",");
     match trigger {
-        TriggerDeclaration::Hotkey { keys, hold, .. } => format!(
-            "trigger:hotkey:{}{}",
+        TriggerDeclaration::Hotkey {
+            keys, hold, armed, ..
+        } => format!(
+            "trigger:hotkey:{}{}{}",
             keys.as_deref().unwrap_or("-"),
-            if *hold == Some(true) { ":hold" } else { "" }
+            if *hold == Some(true) { ":hold" } else { "" },
+            if *armed == Some(false) { ":armed" } else { "" }
         ),
         TriggerDeclaration::Tray { title, .. } => format!("trigger:tray:{title}"),
         TriggerDeclaration::Inbound { .. } => "trigger:inbound".to_string(),

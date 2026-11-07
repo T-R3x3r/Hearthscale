@@ -2099,7 +2099,7 @@ export function declaredFacts(manifest: Manifest): string[] {
 function triggerFact(trigger: NonNullable<Manifest['triggers']>[number]): string {
   switch (trigger.kind) {
     case 'hotkey':
-      return `trigger:hotkey:${trigger.keys ?? '-'}${trigger.hold === true ? ':hold' : ''}`;
+      return `trigger:hotkey:${trigger.keys ?? '-'}${trigger.hold === true ? ':hold' : ''}${trigger.armed === false ? ':armed' : ''}`;
     case 'tray':
       return `trigger:tray:${trigger.title}`;
     case 'inbound':

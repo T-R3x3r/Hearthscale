@@ -86,7 +86,7 @@ held them first keeps them. `CommandOrControl+K` and `Control+K` are the
 same keys on Windows and Linux.
 
 The user can change the keys on your app's settings page and in **Settings →
-Keybindings**, where each hotkey shows under your app's name. On Windows, the user can also record these. In a manifest, only
+Keybindings**, where each hotkey shows under your app's name. On Windows and Linux, the user can also record these. In a manifest, only
 a hotkey with `"armed": false` can name them.
 
 - One key: a left or right modifier, such as `RightControl` or `LeftShift`, or
@@ -123,7 +123,8 @@ await ctx.triggers.hotkeys.arm('cancel', false);
 
 The keys are released when your backend stops. A hotkey that is not armed holds no
 keys, so another app can declare the same ones. If another hotkey holds them, arming
-does nothing, and `hotkeys.list()` names that app in `takenBy`.
+does nothing, and `hotkeys.list()` names that app in `takenBy`. The enable card lists
+such a hotkey as **Can take Esc from other programs during a task**.
 
 #### Show the keys of a hotkey {#hotkey-keys}
 
@@ -217,14 +218,19 @@ input, and `active` when input comes back, both of which need
 | `kind`                                                 | Windows | macOS | Linux                                    |
 | ------------------------------------------------------ | ------- | ----- | ---------------------------------------- |
 | `hotkey` without `hold`                                | Yes     | Yes   | Yes                                      |
-| `hotkey` with `hold`                                   | Yes     | No    | No                                       |
-| `hotkey` on one key, modifiers alone or a mouse button | Yes     | No    | No                                       |
+| `hotkey` with `hold`                                   | Yes     | No    | Yes                                      |
+| `hotkey` on one key, modifiers alone or a mouse button | Yes     | No    | Yes                                      |
 | `tray`                                                 | Yes     | Yes   | Yes                                      |
-| `device-in-use`                                        | Yes     | No    | No                                       |
-| `program`                                              | Yes     | No    | No                                       |
+| `device-in-use`                                        | Yes     | No    | The microphone                           |
+| `program`                                              | Yes     | No    | The program in front, on X11             |
 | `device`                                               | Yes     | No    | No                                       |
 | `system`                                               | Yes     | Yes   | Yes, but not `lock`, `unlock` or `power` |
 | `time`, `folder`, `event`, `inbound`                   | Yes     | Yes   | Yes                                      |
+
+On Linux, a hotkey needs the user's password once, to read the keyboard, and it works
+the same on X11 and Wayland. The program in front also hears the keys of a hotkey, so a
+key that types nothing, such as Right Ctrl, suits a program that reads each key. A hotkey
+starts nothing while the screen is locked.
 
 Where a trigger does not work, the app's settings page shows it as not
 active, with the reason. A `system` trigger that names an event the system
