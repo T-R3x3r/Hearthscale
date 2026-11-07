@@ -2,8 +2,8 @@
  * The built desktop client, launched and driven for one test: the
  * Electron binary the desktop package resolves, running `out/main` from
  * `apps/desktop` with the unpackaged resources tree, on a temporary home
- * of its own. `LOCALAPPDATA` names a temporary folder, so the client's
- * own files (appearance, themes, the onboarding flag, the Server startup
+ * of its own. `LOCALAPPDATA`, and `XDG_DATA_HOME` on Linux, name a temporary
+ * folder, so the client's own files (appearance, themes, the onboarding flag, the Server startup
  * preference) land there, and `--user-data-dir` moves Electron's profile
  * (local storage, partitions, the single-instance lock) beside it. The
  * platform data root is the one the test names. Nothing reads or writes
@@ -137,6 +137,7 @@ function clientEnv(localAppData: string, dataRoot: string) {
   return {
     ...env,
     LOCALAPPDATA: localAppData,
+    XDG_DATA_HOME: localAppData,
     HEARTHSCALE_MARKET_URL: `${CLOSED_URL}/api/market`,
     HEARTHSCALE_API: CLOSED_URL,
     HEARTHSCALE_DATA_ROOT: dataRoot,
@@ -150,7 +151,11 @@ export async function launchDesktop(options: LaunchOptions): Promise<Desktop> {
   const home = options.home ?? (await mkdtemp(join(tmpdir(), 'hs-desk-')));
   const localAppData = join(home, 'local');
   const profileDir = join(home, 'profile');
-  const sharedDir = join(localAppData, 'Hearthscale', 'shared');
+  const sharedDir = join(
+    localAppData,
+    process.platform === 'linux' ? 'hearthscale' : 'Hearthscale',
+    'shared',
+  );
   await mkdir(sharedDir, { recursive: true });
   await mkdir(profileDir, { recursive: true });
   if (options.seen !== false && !options.home) {
