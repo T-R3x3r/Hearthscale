@@ -85,7 +85,7 @@ Selection uses the first configured choice:
 6. The first other suitable catalogue model that leaves half of its
    computer's memory free.
 
-The Server asks Hearthscale which models run on its computer, from the computer's
+The Server asks Hearthscale which models run on the computer, from the computer's
 memory and the Server's runtimes, and keeps the last answer.
 Explicit choices are never replaced; unavailable models return an explanation.
 A model installed for your app, from its
@@ -274,7 +274,7 @@ if (best?.state === 'absent') await ctx.models.install(best.id);
 `ctx.models.recommended(kind)` answers the models Hearthscale recommends of a kind
 for each Server's computer, best first and in every state, this computer's Server
 first. The answer is empty where a Server has no answer from Hearthscale. A
-Server older than this call answers at most its one pick of the kind.
+Server older than this call answers at most one model of the kind.
 
 A model's `limitingLicense` names a licence that limits commercial use. Show it where
 you offer the model.

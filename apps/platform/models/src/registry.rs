@@ -484,6 +484,8 @@ struct State {
     /// The cards a Server recommends for its computer for each kind, best
     /// first.
     ranked: HashMap<String, Vec<String>>,
+    /// Why a Server could not read what is recommended for its computer.
+    unrecommended: Option<String>,
     /// The cards a Server says its computer cannot hold with room to spare,
     /// which a pick nothing recommends passes over, with its words why.
     cramped: HashMap<String, String>,
@@ -1126,8 +1128,8 @@ impl Inner {
     /// Why no card meets a need, in words, with what the person does about
     /// it: the Server on this computer is not running, the cards that meet
     /// it leave too little room for everything else, the one that meets it
-    /// is still downloading, none is on this computer yet, or no provider
-    /// offers one.
+    /// is still downloading, none is on this computer yet, the Server could
+    /// not read what is recommended for it, or no provider offers one.
     fn unmet(&self, need: &Need, agent: Option<&AgentDefinition>) -> String {
         let subject = match agent {
             Some(agent) => format!("{} needs {}", agent.name, need.words()),
@@ -1169,6 +1171,9 @@ impl Inner {
             return format!(
                 "{subject}, and none is on {label} yet. Press Ask {label} on one in the model picker; it installs once the person there approves."
             );
+        }
+        if let Some(words) = local.and_then(|state| state.unrecommended.as_ref()) {
+            return format!("{subject}. {words}");
         }
         format!("{subject}, and no provider offers one. Add a provider in Settings, Providers.")
     }
@@ -1567,6 +1572,7 @@ impl Registry {
             vision_rows: Vec::new(),
             recommended: HashMap::new(),
             ranked: HashMap::new(),
+            unrecommended: None,
             cramped: HashMap::new(),
             downloading: HashMap::new(),
             manages: None,
@@ -3841,6 +3847,7 @@ impl LinkEvents for Sink {
             s.listed_at = now();
             s.recommended = recommended(&s.record.id, catalog);
             s.ranked = ranked(&s.record.id, catalog);
+            s.unrecommended = catalog.recommendations.problem.clone();
             s.cramped = cramped(&s.record.id, catalog);
             s.vision_model = catalog.vision_model.clone();
             s.vision_rows = vision_rows(catalog);

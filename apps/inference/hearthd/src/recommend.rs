@@ -138,14 +138,13 @@ impl Recommender {
             answered: kept.is_some(),
             asking: self.asking.load(Ordering::Acquire),
             problem: self.problem.lock().unwrap().clone(),
-            ranked: kept.iter().fold(BTreeMap::new(), |_, kept| {
-                kept.kinds
-                    .iter()
-                    .map(|(kind, rows)| {
-                        (kind.clone(), rows.iter().map(|row| row.id.clone()).collect())
-                    })
-                    .collect()
-            }),
+            ranked: kept
+                .iter()
+                .flat_map(|kept| &kept.kinds)
+                .map(|(kind, rows)| {
+                    (kind.clone(), rows.iter().map(|row| row.id.clone()).collect())
+                })
+                .collect(),
             first_install: kept
                 .as_ref()
                 .map_or_else(Vec::new, |kept| kept.first_install.clone()),

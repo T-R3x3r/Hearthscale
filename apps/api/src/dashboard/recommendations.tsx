@@ -179,6 +179,15 @@ export async function recommendedModels(said?: Said): Promise<Page> {
                 Kind <input className="hs-input" data-variant="text" name="kind" required defaultValue="chat" />
               </label>
               <label>
+                Runtime{' '}
+                <input
+                  className="hs-input"
+                  data-variant="text"
+                  name="runtime"
+                  defaultValue="llama.cpp"
+                />
+              </label>
+              <label>
                 Name <input className="hs-input" data-variant="text" name="name" required />
               </label>
               <label>

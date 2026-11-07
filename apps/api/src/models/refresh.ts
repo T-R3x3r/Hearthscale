@@ -10,7 +10,7 @@ import {
 } from '@hearthscale/db';
 import { config } from '../config.js';
 import { getDb } from '../db/client.js';
-import { forgetLoaded, readRanking } from './store.js';
+import { forgetLoaded, readRanking, seedModels } from './store.js';
 
 /**
  * The job that fills the data: it reads canirun.ai's models and their quality
@@ -376,13 +376,16 @@ export async function refreshModels(): Promise<ModelRefreshRecord> {
   return record;
 }
 
-/** The refresh at start and once a day after it. */
+/** The first data while the tables are empty, then the refresh, at start and
+ *  once a day after it. */
 export function startModelRefresh(): () => void {
   if (!getDb()) return () => undefined;
   const run = () =>
-    void refreshModels().catch((error: unknown) =>
-      console.error('[models] refresh:', error instanceof Error ? error.message : error),
-    );
+    void seedModels()
+      .then(refreshModels)
+      .catch((error: unknown) =>
+        console.error('[models] refresh:', error instanceof Error ? error.message : error),
+      );
   run();
   const timer = setInterval(run, DAY_MS);
   timer.unref();
