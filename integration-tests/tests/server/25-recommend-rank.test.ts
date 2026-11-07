@@ -8,6 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { makerOf, parentOf } from '../../../apps/api/src/models/maker.ts';
 import { recommend, type RankedRow } from '../../../apps/api/src/models/rank.ts';
 
 const first = JSON.parse(
@@ -160,9 +161,7 @@ test('a question that names kinds is answered with those kinds', () => {
 });
 
 test('a pin ranks first where the row runs, and a floor of graphics memory keeps it out', () => {
-  const given = rows().map((row) =>
-    row.id === 'qwen/qwen3.5-4b' ? { ...row, pin: 0 } : row,
-  );
+  const given = rows().map((row) => (row.id === 'qwen/qwen3.5-4b' ? { ...row, pin: 0 } : row));
   assert.equal(
     recommend(given, first.ranking, computer(32678, 10240), 'v').kinds.chat![0]!.id,
     'qwen/qwen3.5-4b',
@@ -177,7 +176,9 @@ test('a pin ranks first where the row runs, and a floor of graphics memory keeps
 });
 
 test('a hidden row is not offered', () => {
-  const given = rows().map((row) => (row.id === 'qwen/qwen3.5-9b' ? { ...row, hidden: true } : row));
+  const given = rows().map((row) =>
+    row.id === 'qwen/qwen3.5-9b' ? { ...row, hidden: true } : row,
+  );
   assert.equal(
     recommend(given, first.ranking, computer(32678, 10240), 'v').kinds.chat![0]!.id,
     'qwen/qwen3.5-4b',
@@ -206,4 +207,38 @@ test('the speed floor drops the quantizations a computer runs too slowly', () =>
   const slow = { ...first.ranking, floorTokensPerSecond: 10 };
   const answer = recommend(rows(), slow, computer(16384, 0), 'v');
   assert.equal(answer.kinds.chat![0]!.id, 'qwen/qwen3.5-4b');
+});
+
+test('a quantizer’s copy under the model’s name wears the maker’s logo', async () => {
+  const hub: Record<string, { tags: string[]; cardData: { base_model: string } }> = {
+    'unsloth/Qwen3.8-27B-GGUF': {
+      tags: ['gguf', 'base_model:Qwen/Qwen3.8-27B', 'base_model:quantized:Qwen/Qwen3.8-27B'],
+      cardData: { base_model: 'Qwen/Qwen3.8-27B' },
+    },
+    'Qwen/Qwen3.8-27B': { tags: [], cardData: { base_model: '' } },
+  };
+  const maker = await makerOf('unsloth/Qwen3.8-27B-GGUF', async (repo) => hub[repo]!);
+  assert.deepEqual(maker, { publisher: 'Qwen', repository: 'Qwen/Qwen3.8-27B' });
+});
+
+test('a finetune or a copy under another name keeps its own publisher', () => {
+  const quantized = ['base_model:quantized:Qwen/Qwen3.8-27B'];
+  assert.equal(
+    parentOf('someone/Qwen3.8-27B-abliterated-GGUF', quantized, {
+      base_model: 'Qwen/Qwen3.8-27B',
+    }),
+    'Qwen/Qwen3.8-27B',
+    'the name holds the model’s name, as the Server’s rule reads it',
+  );
+  assert.equal(
+    parentOf('ConwayResearch/Underdog-Saluki-27B-1.0', ['base_model:finetune:Qwen/Qwen3.8-27B'], {
+      base_model: 'Qwen/Qwen3.8-27B',
+    }),
+    null,
+  );
+  assert.equal(
+    parentOf('someone/Other-Name-GGUF', quantized, { base_model: 'Qwen/Qwen3.8-27B' }),
+    null,
+  );
+  assert.equal(parentOf('someone/No-Base-GGUF', [], undefined), null);
 });

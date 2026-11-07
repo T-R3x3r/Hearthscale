@@ -113,6 +113,7 @@ describe('with an answer', () => {
     given.kinds.image![0] = {
       ...given.kinds.image![0]!,
       license: { name: 'CC BY-NC 4.0', commercial: false },
+      identity: { publisher: 'Maker', repository: 'Maker/Model' },
     };
     api.answer = given;
     ({ server, cache } = await startServer({
@@ -137,10 +138,11 @@ describe('with an answer', () => {
     assert.ok(models.some((model) => model.id === 'hearthscale/qwen3-4b'));
   });
 
-  test('a row states the licence the answer gives it', async () => {
+  test('a row states the licence and the maker the answer gives it', async () => {
     const { models } = await server.catalogue();
     const limited = models.find((model) => model.id === api.answer!.kinds.image![0]!.id)!;
     assert.deepEqual(limited.license, { name: 'CC BY-NC 4.0', commercial: false });
+    assert.deepEqual(limited.identity, { publisher: 'Maker', repository: 'Maker/Model' });
   });
 
   test('the kept file holds the answer the Server read', async () => {
@@ -261,7 +263,10 @@ describe('the setup page', () => {
     }));
     try {
       const state = (await (await page(empty, '/setup/state')).json()) as {
-        catalog: { models: { id: string; state: string }[]; recommendations: { answered: boolean } };
+        catalog: {
+          models: { id: string; state: string }[];
+          recommendations: { answered: boolean };
+        };
       };
       assert.equal(state.catalog.recommendations.answered, true);
       assert.deepEqual(

@@ -153,9 +153,7 @@ export async function recommendedModels(said?: Said): Promise<Page> {
                       aria-label={`The graphics memory ${row.base.name} needs, in MiB`}
                       defaultValue={row.graphicsFloorMib ?? ''}
                       title={
-                        row.graphicsFloorMib === null
-                          ? 'No floor'
-                          : gigabytes(row.graphicsFloorMib)
+                        row.graphicsFloorMib === null ? 'No floor' : gigabytes(row.graphicsFloorMib)
                       }
                     />{' '}
                     <Button type="submit">Set</Button>
@@ -176,7 +174,14 @@ export async function recommendedModels(said?: Said): Promise<Page> {
           <BentoTile title="Add a model">
             <form method="post" action="/recommended-models/add" className="hs-dashboard-actions">
               <label>
-                Kind <input className="hs-input" data-variant="text" name="kind" required defaultValue="chat" />
+                Kind{' '}
+                <input
+                  className="hs-input"
+                  data-variant="text"
+                  name="kind"
+                  required
+                  defaultValue="chat"
+                />
               </label>
               <label>
                 Runtime{' '}
@@ -191,16 +196,37 @@ export async function recommendedModels(said?: Said): Promise<Page> {
                 Name <input className="hs-input" data-variant="text" name="name" required />
               </label>
               <label>
-                Hugging Face repository <input className="hs-input" data-variant="text" name="repo" required placeholder="owner/name" />
+                Hugging Face repository{' '}
+                <input
+                  className="hs-input"
+                  data-variant="text"
+                  name="repo"
+                  required
+                  placeholder="owner/name"
+                />
               </label>
               <label>
-                Quantizations <input className="hs-input" data-variant="text" name="quants" placeholder="Q4_K_M, Q5_K_M" />
+                Quantizations{' '}
+                <input
+                  className="hs-input"
+                  data-variant="text"
+                  name="quants"
+                  placeholder="Q4_K_M, Q5_K_M"
+                />
               </label>
               <label>
                 Projector file <input className="hs-input" data-variant="text" name="projector" />
               </label>
               <label>
-                Billions of parameters <input className="hs-input" data-variant="number" name="params" type="number" min="0" step="0.1" />
+                Billions of parameters{' '}
+                <input
+                  className="hs-input"
+                  data-variant="number"
+                  name="params"
+                  type="number"
+                  min="0"
+                  step="0.1"
+                />
               </label>
               <label>
                 Licence <input className="hs-input" data-variant="text" name="licence" />

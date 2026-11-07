@@ -6,7 +6,14 @@
  * The product's name, the folder offered and the cards after the last
  * come from the crate too: one renderer serves both downloads.
  */
-import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
@@ -14,6 +21,7 @@ import {
   BRAND_NAMES,
   BrandMark,
   ModelAvatar,
+  PublisherPicturesContext,
   CheckedGlyph,
   CheckGlyph,
   CloseGlyph,
@@ -365,7 +373,29 @@ function Stopped({
   );
 }
 
+/** The pictures of the Server the run set up, each asked for once. A publisher
+ *  the Server knows no picture of shows its brand mark or its initial. */
+function useServerPictures() {
+  const [held, setHeld] = useState<Record<string, string | null>>({});
+  const asked = useRef(new Set<string>());
+  return useCallback(
+    (_server: string | undefined, owner: string) => {
+      const key = owner.toLowerCase();
+      if (key in held) return held[key] ?? undefined;
+      if (!asked.current.has(key)) {
+        asked.current.add(key);
+        void invoke<string | null>('publisher_picture', { owner }).then((picture) =>
+          setHeld((known) => ({ ...known, [key]: picture })),
+        );
+      }
+      return undefined;
+    },
+    [held],
+  );
+}
+
 export function App() {
+  const pictures = useServerPictures();
   const [step, setStep] = useState<Step>({ stage: 'ready' });
   const [product, setProduct] = useState<Product | null>(null);
   const [directory, setDirectory] = useState('');
@@ -790,35 +820,37 @@ export function App() {
   }
 
   return (
-    <div className="hs-shell-frame">
-      <div className="hs-frame-tint" />
-      <div className="hs-frame-glass" />
-      <div className="hs-frame-gloss" />
-      <div className="hs-frame-grain" />
+    <PublisherPicturesContext value={pictures}>
+      <div className="hs-shell-frame">
+        <div className="hs-frame-tint" />
+        <div className="hs-frame-glass" />
+        <div className="hs-frame-gloss" />
+        <div className="hs-frame-grain" />
 
-      {/* WebView2 draws no caption of its own, so the bar the page draws is
+        {/* WebView2 draws no caption of its own, so the bar the page draws is
           the only way to move or close this window, and it is the card's
           way out. */}
-      <TitleBar />
+        <TitleBar />
 
-      {cards.length > 0 && (
-        <Walkthrough
-          host="window"
-          cards={cards}
-          index={index}
-          onIndex={(next) => {
-            if (index === 0 && next === 1) begin();
-            if (index === 2 && next === 3 && step.stage === 'offering') {
-              void answer(chosen);
-              return;
-            }
-            setIndex(next);
-          }}
-          onClose={close}
-          onDone={close}
-          doneLabel="Close"
-        />
-      )}
-    </div>
+        {cards.length > 0 && (
+          <Walkthrough
+            host="window"
+            cards={cards}
+            index={index}
+            onIndex={(next) => {
+              if (index === 0 && next === 1) begin();
+              if (index === 2 && next === 3 && step.stage === 'offering') {
+                void answer(chosen);
+                return;
+              }
+              setIndex(next);
+            }}
+            onClose={close}
+            onDone={close}
+            doneLabel="Close"
+          />
+        )}
+      </div>
+    </PublisherPicturesContext>
   );
 }

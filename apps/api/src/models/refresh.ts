@@ -10,6 +10,7 @@ import {
 } from '@hearthscale/db';
 import { config } from '../config.js';
 import { getDb } from '../db/client.js';
+import { makerOf, type HubCard } from './maker.js';
 import { forgetLoaded, readRanking, seedModels } from './store.js';
 
 /**
@@ -54,6 +55,8 @@ interface HubRepository {
   sha: string;
   gated: boolean | string;
   siblings: HubFile[];
+  tags?: string[];
+  cardData?: HubCard;
 }
 
 async function json<T>(url: string): Promise<T> {
@@ -321,11 +324,16 @@ async function readFiles(
           await companionsOf(recipe),
         );
         const variants = keepingRevisions(made, row.variants);
+        const identity = row.base.identity ?? (await makerOf(recipe.repo, hub));
         await db
           .update(modelOffer)
           .set({
             variants,
-            base: { ...row.base, capabilities: { ...row.base.capabilities, vision: seeing } },
+            base: {
+              ...row.base,
+              identity,
+              capabilities: { ...row.base.capabilities, vision: seeing },
+            },
             problem: made.length > 0 ? null : 'No file of this repository can be offered',
             ...(JSON.stringify(variants) !== JSON.stringify(row.variants) && {
               updatedAt: new Date(),
@@ -342,6 +350,28 @@ async function readFiles(
     },
   );
   return read;
+}
+
+/** Names the maker of each row with no recipe, which the Hub says once. */
+async function readMakers(rows: (typeof modelOffer.$inferSelect)[]): Promise<void> {
+  const db = getDb()!;
+  await each(
+    rows.filter((row) => row.recipe === null && !row.base.identity && row.variants[0]),
+    async (row) => {
+      try {
+        const identity = await makerOf(row.variants[0]!.source.repo, hub);
+        await db
+          .update(modelOffer)
+          .set({ base: { ...row.base, identity } })
+          .where(eq(modelOffer.id, row.id));
+      } catch (error) {
+        console.error(
+          `[models] the maker of ${row.id}:`,
+          error instanceof Error ? error.message : error,
+        );
+      }
+    },
+  );
 }
 
 /** Reads the files of one row a person just added. */
@@ -367,7 +397,9 @@ export async function refreshModels(): Promise<ModelRefreshRecord> {
   } catch (error) {
     record.failure = error instanceof Error ? error.message : String(error);
   }
-  record.resolved = await readFiles(await getDb()!.select().from(modelOffer), ranking);
+  const rows = await getDb()!.select().from(modelOffer);
+  record.resolved = await readFiles(rows, ranking);
+  await readMakers(rows);
   await getDb()!
     .insert(modelSetting)
     .values({ key: 'refresh', value: record })

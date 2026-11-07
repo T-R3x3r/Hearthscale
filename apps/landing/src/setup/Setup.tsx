@@ -8,6 +8,7 @@ import {
   Mark,
   ModelOffer,
   modelOfferRows,
+  PublisherPicturesContext,
   Mono,
   SettingsButton,
   SettingsCard,
@@ -29,6 +30,10 @@ interface Shown {
   asking: Asking[];
   catalog: Pick<ModelCatalog, 'models' | 'recommendations'>;
 }
+
+/** The picture this Server keeps of a publisher. */
+const pictureOf = (_server: string | undefined, owner: string) =>
+  `/setup/publishers/${encodeURIComponent(owner)}`;
 
 async function call(path: string, body?: unknown): Promise<unknown> {
   const response = await fetch(path, {
@@ -124,11 +129,13 @@ export function Setup() {
         {!skipped && rows.length > 0 && (untouched || pulling) && (
           <div className="site-account-part">
             <p className="site-tier-lead">Models for this computer</p>
-            <ModelOffer
-              rows={rows}
-              onDownload={(ids) => void act('/setup/models', { ids })}
-              onSkip={() => setSkipped(true)}
-            />
+            <PublisherPicturesContext value={pictureOf}>
+              <ModelOffer
+                rows={rows}
+                onDownload={(ids) => void act('/setup/models', { ids })}
+                onSkip={() => setSkipped(true)}
+              />
+            </PublisherPicturesContext>
           </div>
         )}
         {rows.length === 0 && recommendations?.problem && (

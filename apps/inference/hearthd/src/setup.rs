@@ -68,6 +68,7 @@ pub async fn serve(state: SharedState, address: SocketAddr) -> Result<()> {
         .route("/setup/link", post(link))
         .route("/setup/requests/{endpoint_id}", post(answer))
         .route("/setup/models", post(models))
+        .route("/setup/publishers/{owner}", get(publisher))
         .layer(axum::middleware::from_fn(json_only))
         .with_state(page)
         .fallback_service(files)
@@ -263,6 +264,10 @@ async fn models(State(page): State<Page>, Json(chosen): Json<Chosen>) -> Respons
         }
     }
     StatusCode::NO_CONTENT.into_response()
+}
+
+async fn publisher(State(page): State<Page>, Path(owner): Path<String>) -> Response {
+    crate::server::picture_of(&page.state, &owner).await
 }
 
 async fn answer(

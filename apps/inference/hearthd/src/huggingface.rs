@@ -605,6 +605,7 @@ pub async fn record(
         added_at: 0,
         family: None,
         license: None,
+        identity: None,
         newer_bytes: None,
     })
 }
@@ -1349,6 +1350,7 @@ async fn audiocpp_record(
         added_at: 0,
         family: None,
         license: None,
+        identity: None,
         newer_bytes: None,
     })
 }

@@ -1,6 +1,13 @@
 import { useState } from 'react';
 import type { InstallPlan } from '@hearthscale/contract';
-import { InfoRow, SettingsButton, SettingsCard, SettingsSection, sizeWords } from '@hearthscale/ui';
+import {
+  ListRow,
+  ModelAvatar,
+  SettingsButton,
+  SettingsCard,
+  SettingsSection,
+  sizeWords,
+} from '@hearthscale/ui';
 import { post } from './daemon.ts';
 import { buildLabel, roleLabel } from './types.ts';
 
@@ -39,8 +46,9 @@ export function PlanInbox({ plans, onChanged }: { plans: InstallPlan[]; onChange
       <SettingsSection first>Requests from other computers</SettingsSection>
       <SettingsCard>
         {waiting.map((plan) => (
-          <InfoRow
+          <ListRow
             key={plan.digest}
+            {...(plan.identity && { mark: <ModelAvatar identity={plan.identity} size={24} /> })}
             title={`${plan.label} ${plan.model.quantization}`.trim()}
             sub={[
               ownerWords(plan),
@@ -49,7 +57,7 @@ export function PlanInbox({ plans, onChanged }: { plans: InstallPlan[]; onChange
               }${plan.select ? `, which becomes the active ${plan.runtime.engine} build` : ''}`,
               `${plan.cost.fetchBytes === 0 ? 'Nothing to download' : `${sizeWords(plan.cost.fetchBytes)} to download`}, ${sizeWords(plan.cost.storeBytes)} on disk, ${sizeWords(plan.cost.freeBytes)} free`,
             ].join('. ')}
-            value={
+            actions={
               <span className="hs-model-browser-line">
                 <SettingsButton
                   disabled={pending !== null}

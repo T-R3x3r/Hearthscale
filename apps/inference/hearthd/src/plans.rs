@@ -115,6 +115,9 @@ pub struct Plan {
     /// The name the person sees the model under, as the library labelled
     /// it when the plan was prepared.
     pub label: String,
+    /// Whose artwork the model wears, for the person who approves the plan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<crate::contract::ModelIdentity>,
     pub cost: Cost,
     #[serde(flatten)]
     pub state: PlanState,
@@ -509,6 +512,7 @@ pub fn prepare(
         0
     };
     let label = state.label(&model);
+    let identity = Some(crate::model_identity::for_model(&model));
     let now = unix_now();
     let mut plans = state.plans.lock().unwrap();
     write(
@@ -530,6 +534,7 @@ pub fn prepare(
                 free_bytes: fs4::available_space(paths::models_dir()).unwrap_or(0),
             },
             label,
+            identity,
             model,
             state: PlanState::Prepared,
             expires_at: now + PREPARED_FOR.as_secs(),

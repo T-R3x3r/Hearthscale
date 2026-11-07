@@ -325,6 +325,7 @@ pub fn prepare(request: Request) -> Result<(ModelRecord, Sources)> {
         added_at: 0,
         family: None,
         license: None,
+        identity: None,
         newer_bytes: None,
     };
     let sources = Sources { assets };

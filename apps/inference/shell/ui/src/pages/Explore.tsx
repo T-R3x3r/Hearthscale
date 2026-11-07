@@ -743,7 +743,7 @@ export function ExplorePage({
         items={[
           { label: windowHost().remote ?? 'Server' },
           { label: 'Explore', ...(pick ? { onPick: () => setPick(null) } : {}) },
-          ...(pick ? [{ label: pickedPack?.name ?? nameOf(pick) }] : []),
+          ...(pick ? [{ label: pickedRanked?.label ?? pickedPack?.name ?? nameOf(pick) }] : []),
         ]}
       />
       <ModelBrowser
@@ -822,10 +822,10 @@ export function ExplorePage({
                   : showRanked
                     ? 'Recommended for this computer'
                     : searching
-                    ? 'Searching Hugging Face…'
-                    : query.trim()
-                      ? `${found.length} repositor${found.length === 1 ? 'y' : 'ies'}`
-                      : 'Hugging Face'}
+                      ? 'Searching Hugging Face…'
+                      : query.trim()
+                        ? `${found.length} repositor${found.length === 1 ? 'y' : 'ies'}`
+                        : 'Hugging Face'}
               </span>
             </div>
             {visiblePacks.map((pack) => (

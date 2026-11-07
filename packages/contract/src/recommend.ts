@@ -3,6 +3,7 @@
  * the models that run on one computer, best first for each kind, with the
  * exact files of each. The Server keeps the last answer on disk.
  */
+import type { ModelIdentity } from './control.ts';
 
 /** One computer, as its Server measures it. */
 export interface ModelsRecommendAsk {
@@ -44,6 +45,8 @@ export interface OfferedModel {
   id: string;
   name: string;
   publisher: string;
+  /** Whose artwork the model wears: its maker, not whoever uploaded the file. */
+  identity?: ModelIdentity;
   role: string;
   engine: string;
   format: string;

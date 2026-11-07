@@ -350,6 +350,22 @@ struct Answer {
     folder: String,
 }
 
+/// A publisher's picture from the Server the set-up holds; none where it knows
+/// none or holds no Server yet.
+#[tauri::command(async)]
+fn publisher_picture(owner: String) -> Option<String> {
+    #[cfg(not(feature = "preview"))]
+    {
+        let daemon = DAEMON.lock().unwrap().clone()?;
+        daemon.picture(&owner)
+    }
+    #[cfg(feature = "preview")]
+    {
+        let _ = owner;
+        None
+    }
+}
+
 /// Where the run waits for the window's answer to the offer.
 static ANSWER: Mutex<Option<Sender<Answer>>> = Mutex::new(None);
 
@@ -563,8 +579,8 @@ fn run(app: &AppHandle, _directory: &Path) -> Result<(), Fail> {
                 id: "preview/big".to_string(),
                 name: "Big text model".to_string(),
                 identity: ModelIdentity {
-                    publisher: "Preview".into(),
-                    repository: None,
+                    publisher: "Qwen".into(),
+                    repository: Some("Qwen/Qwen3.5-9B".into()),
                 },
                 bytes: 6_600_000_000,
                 present: false,
@@ -902,7 +918,8 @@ fn main() {
             pick_models_folder,
             check_directory,
             send_report,
-            report_lines
+            report_lines,
+            publisher_picture
         ])
         .setup(|app| {
             if let Some(window) = app.get_webview_window("main") {

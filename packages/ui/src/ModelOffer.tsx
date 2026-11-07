@@ -74,13 +74,13 @@ export function ModelOffer({
           return (
             <ToggleRow
               key={model.id}
+              mark={<ModelAvatar identity={model.identity} size={24} />}
               title={model.label}
               {...(license && { help: `${license} limits commercial use` })}
               on={HELD.has(model.state) || chosen.has(model.id)}
               {...(open && !HELD.has(model.state) && { onFlip: () => flip(model.id) })}
               actions={
                 <>
-                  <ModelAvatar identity={model.identity} size={16} />
                   {license && <span>{license}</span>}
                   <span>
                     {model.state === 'downloading'

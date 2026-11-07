@@ -105,6 +105,9 @@ pub struct ModelRecord {
     /// The licence the recommendation states.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub license: Option<crate::contract::ModelLicense>,
+    /// Whose artwork the recommendation says the model wears.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<crate::contract::ModelIdentity>,
     /// The bytes of the newer files the recommendation names for a model on
     /// disk.
     #[serde(skip)]
@@ -729,6 +732,7 @@ pub fn load(offers: &[ModelRecord]) -> Vec<ModelRecord> {
             Some(record) => {
                 let mut record = record.clone();
                 record.license = curated.license.clone();
+                record.identity = curated.identity.clone();
                 if !committed(curated) && curated.source.kind == record.source.kind {
                     record.newer_bytes = Some(curated.files.iter().map(|f| f.size_bytes).sum());
                 }
