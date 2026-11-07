@@ -1170,18 +1170,18 @@ fn stopped(
     let words = match outgrew.pool {
         crate::job::Pool::Share if grant.limited => format!(
             "{name} needs more than {touched} of system memory for {about}, more than the \
-             {share} the limits in Model defaults leave it, so the Server stopped it. Raise the \
+             {share} the limits in Model defaults leave it, so the job was stopped. Raise the \
              limits, or choose a smaller model."
         ),
         crate::job::Pool::Share => format!(
             "{name} needs more than {touched} of system memory for {about}, more than the \
-             {share} this computer can give it beside the other models and jobs, so the Server \
-             stopped it. Choose a smaller model."
+             {share} this device can give it beside the other models and jobs, so the job was \
+             stopped. Choose a smaller model."
         ),
         crate::job::Pool::System => format!(
             "{name} needs more than {touched} of system memory for {about}, more than the \
-             computer had free beside what the Server keeps free for other programs and what \
-             other models and jobs may still take, so the Server stopped it. Close other \
+             device had free beside the memory kept free for other programs and what \
+             other models and jobs may still take, so the job was stopped. Close other \
              programs, or choose a smaller model."
         ),
         crate::job::Pool::Commit => {
@@ -1189,8 +1189,8 @@ fn stopped(
             format!(
                 "{name} needs Windows to commit more than {committed} for {about}, its graphics \
                  memory included, more than Windows' commit limit, RAM and page file together, \
-                 could still give beside what the Server keeps for other programs and what other \
-                 models and jobs may still take, so the Server stopped it. Close other programs, \
+                 could still give beside the memory kept for other programs and what other \
+                 models and jobs may still take, so the job was stopped. Close other programs, \
                  give Windows a larger page file by freeing space on its disk or setting a larger \
                  size, or choose a smaller model."
             )

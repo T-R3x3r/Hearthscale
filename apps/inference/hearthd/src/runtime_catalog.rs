@@ -98,7 +98,7 @@ pub fn github(response: reqwest::Response) -> Result<reqwest::Response> {
                 )
             })
             .unwrap_or_default();
-        bail!("GitHub limits reads from this computer{lifts}");
+        bail!("GitHub limits reads from this device{lifts}");
     }
     Ok(response.error_for_status()?)
 }

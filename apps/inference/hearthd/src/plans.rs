@@ -320,7 +320,7 @@ fn resolve(
         return Err(fail(
             "engine_failed",
             format!(
-                "{} is installed but not usable on this computer: {}",
+                "{} is installed but not usable on this device: {}",
                 row.spec.name,
                 row.status.reason.as_deref().unwrap_or("its survey failed")
             ),
@@ -796,7 +796,7 @@ fn runtime_progress(state: &SharedState, plan: &Plan) -> Progress {
     }
     if row.status.state != Compat::Compatible {
         return Progress::Failed(format!(
-            "{} installed but is not usable on this computer: {}",
+            "{} installed but is not usable on this device: {}",
             row.spec.name,
             row.status.reason.as_deref().unwrap_or("its survey failed")
         ));

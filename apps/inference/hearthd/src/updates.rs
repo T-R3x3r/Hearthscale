@@ -412,7 +412,7 @@ async fn verify(state: &AppState, from: &EngineSpec, to: &EngineSpec) -> Result<
             .reason
             .map(|reason| format!(" ({reason})"))
             .unwrap_or_default();
-        return Err(format!("{} cannot run on this computer{reason}.", to.build));
+        return Err(format!("{} cannot run on this device{reason}.", to.build));
     }
     state
         .settings_hold(&from.engine, &selection_name(to))

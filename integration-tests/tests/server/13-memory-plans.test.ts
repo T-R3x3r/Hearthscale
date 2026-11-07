@@ -214,7 +214,7 @@ describe('a later job of the size that ran to its end', () => {
     }
     const before = (await jobs()).length;
     const state = await server.ended(await submit());
-    if (state.state === 'failed' && !/so the Server stopped it/.test(state.error)) {
+    if (state.state === 'failed' && !/so the job was stopped/.test(state.error)) {
       // The memory free moved between the card's read and the job's start.
       assert.ok(refusedForMemory(t, state), state.error);
       return;

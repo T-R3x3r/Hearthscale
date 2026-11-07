@@ -539,7 +539,7 @@ async fn words_of(resp: reqwest::Response) -> String {
         (None, Some("approved")) => "The link is approved already.".to_owned(),
         (None, Some("linked")) => "The link is complete already.".to_owned(),
         (None, Some("refused")) => {
-            "A program approves only the link of the other program of its computer.".to_owned()
+            "A program approves only the link of the other program on the same device.".to_owned()
         }
         _ => format!("The account service answered {status}."),
     }

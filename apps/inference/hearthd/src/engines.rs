@@ -1115,7 +1115,7 @@ impl Engines {
     /// lists, is refused and not recorded.
     pub fn add_fork(&mut self, kind: &str, repo: &str, rows: Vec<EngineSpec>) -> Result<usize> {
         if rows.is_empty() {
-            bail!("No release of {repo} has the {kind} layout for this computer");
+            bail!("No release of {repo} has the {kind} layout for this device");
         }
         let previous_len = self.rows.len();
         let added = self.add_rows(rows)?;

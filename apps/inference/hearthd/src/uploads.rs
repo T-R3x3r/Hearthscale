@@ -198,7 +198,7 @@ impl Uploads {
                 return Err(fail(
                     "disk_full",
                     format!(
-                        "The upload holds {}, and the Server's disk has room for {} more. Free up space on the Server's computer, or send a smaller file.",
+                        "The upload holds {}, and the Server's disk has room for {} more. Free up space on the Server's device, or send a smaller file.",
                         amount(length),
                         amount(room)
                     ),

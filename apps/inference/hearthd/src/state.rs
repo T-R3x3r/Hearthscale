@@ -2160,7 +2160,7 @@ impl AppState {
                 if limited {
                     "the limits in Model defaults allow no more"
                 } else {
-                    "the computer has too little memory free for more"
+                    "the device has too little memory free for more"
                 }
             ));
         }
@@ -4584,7 +4584,7 @@ impl AppState {
     pub fn link(&self, path: &std::path::Path) -> Result<ModelRecord> {
         let _files = crate::models_folder::hold(self)?;
         let found = crate::elsewhere::at(path, &self.models())?.ok_or_else(|| {
-            anyhow::anyhow!("No app on this computer keeps a language model at that path")
+            anyhow::anyhow!("No app on this device keeps a language model at that path")
         })?;
         if let Some(id) = &found.linked {
             anyhow::bail!("The library runs this file already, as {id}");

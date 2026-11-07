@@ -219,8 +219,8 @@ fn my_models(frame: &mut Frame, area: Rect, app: &mut App) {
     .areas(area);
     if asked > 0 {
         let said = match asked {
-            1 => "1 request from another computer waits for you — r reviews it".to_owned(),
-            n => format!("{n} requests from other computers wait for you — r reviews them"),
+            1 => "1 request from another device waits for you — r reviews it".to_owned(),
+            n => format!("{n} requests from other devices wait for you — r reviews them"),
         };
         frame.render_widget(
             Paragraph::new(Line::styled(said, style(Tone::Warn, app.colour))),
@@ -254,7 +254,7 @@ fn runtime_page(frame: &mut Frame, area: Rect, app: &mut App) {
         app,
         &runtime::HEADINGS,
         rows,
-        "This computer carries no runtime build.",
+        "This device carries no runtime build.",
     );
     frame.render_widget(
         Paragraph::new(format!(
@@ -289,14 +289,14 @@ fn access_page(frame: &mut Frame, area: Rect, app: &mut App) {
     ])
     .areas(area);
     frame.render_widget(Paragraph::new(device), head);
-    frame.render_widget(Paragraph::new("Computers").style(dim()), computers_title);
+    frame.render_widget(Paragraph::new("Devices").style(dim()), computers_title);
     listing(
         frame,
         computers,
         app,
         &access::HEADINGS,
         rows,
-        "No computer has reached or dialled this Server.",
+        "No device has reached or dialled this Server.",
     );
     frame.render_widget(Paragraph::new("Server log").style(dim()), log_title);
     let end = app.logs.len().saturating_sub(app.scroll);
@@ -324,7 +324,7 @@ fn account_page(frame: &mut Frame, area: Rect, app: &App) {
         vec![
             Line::raw("This device is not linked."),
             Line::styled(
-                "Link it to your Hearthscale account and your other computers use its models with no approval.",
+                "Link this Server to your Hearthscale account, and your other devices can use the models with no approval.",
                 dim(),
             ),
         ]

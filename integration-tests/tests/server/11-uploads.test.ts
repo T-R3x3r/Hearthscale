@@ -154,7 +154,7 @@ describe('uploads', () => {
     assert.equal(full.code, 'disk_full');
     assert.match(
       full.message,
-      /^The upload holds \d[\d.]* [MG]B, and the Server's disk has room for \d[\d.]* [MG]B more\. Free up space on the Server's computer, or send a smaller file\.$/,
+      /^The upload holds \d[\d.]* [MG]B, and the Server's disk has room for \d[\d.]* [MG]B more\. Free up space on the Server's device, or send a smaller file\.$/,
     );
     assert.deepEqual(await server.uploadFiles(), [], 'no part of a refused upload is kept');
   });

@@ -299,7 +299,7 @@ impl App {
                     vec![cell(if self.owned {
                         "This dashboard started it, so the dashboard closes with it."
                     } else {
-                        "Apps here and on paired computers lose it until it starts again."
+                        "Apps here and on paired devices lose it until it starts again."
                     })],
                     run("Stopping the Server…", crate::cli::stop()),
                 ),
@@ -732,7 +732,7 @@ fn model_actions(model: &CatalogModel) -> Vec<Action> {
 fn review(asked: Vec<Plan>) -> Step {
     let rows = asked.iter().map(requests::cells).collect();
     Step::Ask(Modal::Pick {
-        title: "Requests from other computers".to_owned(),
+        title: "Requests from other devices".to_owned(),
         headings: &requests::HEADINGS,
         rows,
         at: 0,

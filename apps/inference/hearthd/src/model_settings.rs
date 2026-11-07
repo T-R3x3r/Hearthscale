@@ -464,7 +464,7 @@ impl ModelSettings {
             {
                 return Err(fail(
                     "invalid_config",
-                    "This runtime chooses its graphics device by itself",
+                    "This runtime chooses the graphics card by itself",
                 ));
             }
             if model.role == "speech" && self.audio.translate.is_some() {

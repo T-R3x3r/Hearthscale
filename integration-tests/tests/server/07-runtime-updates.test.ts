@@ -126,7 +126,7 @@ describe('runtime updates', () => {
       assert.match(
         words,
         new RegExp(
-          `^${literal(newer.build)} cannot run on this computer \\(.+\\)\\. ${literal(older.build)} stays in use\\.$`,
+          `^${literal(newer.build)} cannot run on this device \\(.+\\)\\. ${literal(older.build)} stays in use\\.$`,
         ),
       );
       assert.equal(runtimes.updates[FAMILY]?.installing, false);

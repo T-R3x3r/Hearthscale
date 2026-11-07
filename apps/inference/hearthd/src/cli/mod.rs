@@ -34,7 +34,7 @@ mod telemetry;
 #[command(
     name = "hearthd",
     version,
-    about = "Hearthscale Server: the inference daemon and its command line",
+    about = "Hearthscale Server: the inference daemon and command line",
     after_help = "With no command, hearthd opens the dashboard: the Server on one screen, driven with the arrow keys."
 )]
 struct Cli {
@@ -255,7 +255,7 @@ async fn serve(
         out::good("✓"),
         out::count(models, "model"),
         if fetching {
-            "the runtimes this computer needs are downloading".to_owned()
+            "the runtimes this device needs are downloading".to_owned()
         } else {
             format!("{} running", out::count(running, "runtime"))
         }
@@ -268,7 +268,7 @@ async fn serve(
         hearthd::setup::serve(daemon.state.clone(), address).await?;
         if !hearthd::link::has_manager() {
             println!(
-                "To set up this Server, open port {} of this computer in a browser, or run `hearthd account link`.",
+                "To set up this Server, open port {} of this device in a browser, or run `hearthd account link`.",
                 address.port()
             );
         }
@@ -324,7 +324,7 @@ async fn ask<T: DeserializeOwned>(method: &str, path: &str, body: Value) -> Resu
         .map_err(|error| {
             if client::refused(&error) {
                 anyhow::anyhow!(
-                    "No inference server is running on this computer. Start one with `hearthd run`."
+                    "No inference server is running on this device. Start one with `hearthd run`."
                 )
             } else {
                 error
@@ -477,8 +477,8 @@ fn summary(
     lines.push((
         "Connected",
         cell(match connected.len() {
-            0 => "no other computer".to_owned(),
-            n => out::count(n, "computer"),
+            0 => "no other device".to_owned(),
+            n => out::count(n, "device"),
         }),
     ));
     let waiting = plans
@@ -490,7 +490,7 @@ fn summary(
         lines.push((
             "Requests",
             vec![span(
-                format!("{waiting} from other computers waiting for you"),
+                format!("{waiting} from other devices waiting for you"),
                 Tone::Warn,
             )],
         ));

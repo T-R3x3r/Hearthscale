@@ -39,11 +39,11 @@ interface Knock {
   approved?: boolean;
 }
 
-const LET_MANAGE_HERE = "Only the Server's own computer can let a computer manage it.";
-const CANNOT_MANAGE = 'This computer cannot manage this Server.';
+const LET_MANAGE_HERE = "Only the Server's own device can let another device manage it.";
+const CANNOT_MANAGE = 'This device cannot manage this Server.';
 const KEPT_ACCOUNT =
   "Hearthscale on the Server's account always manages a Server that has a setup page.";
-const KEPT_ONLY = 'A Server that has a setup page keeps one computer that can manage it.';
+const KEPT_ONLY = 'A Server that has a setup page keeps one device that can manage it.';
 
 /** The endpoint id of a new key, which no computer holds. */
 const newKey = () =>

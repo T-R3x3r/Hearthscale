@@ -278,7 +278,7 @@ async fn require_manager(
     if refused {
         return error(
             StatusCode::FORBIDDEN,
-            fail("not_approved", "This computer cannot manage this Server."),
+            fail("not_approved", "This device cannot manage this Server."),
         );
     }
     next.run(req).await
@@ -324,7 +324,7 @@ fn source_here_only(
     here_only(
         peer,
         &format!(
-            "Only the Server's own computer can install a runtime from {}.",
+            "Only the Server's own device can install a runtime from {}.",
             spec.repo
         ),
     )
@@ -977,7 +977,7 @@ async fn local_models_folder_change(
 ) -> Response {
     if let Some(refused) = here_only(
         &peer,
-        "Only the Server's own computer can move its models to another folder.",
+        "Only the Server's own device can move the models to another folder.",
     ) {
         return refused;
     }
@@ -1932,7 +1932,7 @@ async fn local_engines_fork_add(
 ) -> Response {
     if let Some(refused) = here_only(
         &peer,
-        "Only the Server's own computer can add a source of runtime builds.",
+        "Only the Server's own device can add a source of runtime builds.",
     ) {
         return refused;
     }
@@ -2834,7 +2834,7 @@ async fn local_hf_token(
 ) -> Response {
     if let Some(refused) = here_only(
         &peer,
-        "Only the Server's own computer can save its Hugging Face token.",
+        "Only the Server's own device can save the Hugging Face token.",
     ) {
         return refused;
     }
@@ -3075,10 +3075,10 @@ struct Manages {
     manage: bool,
 }
 
-const LET_MANAGE_HERE: &str = "Only the Server's own computer can let a computer manage it.";
+const LET_MANAGE_HERE: &str = "Only the Server's own device can let another device manage it.";
 const KEPT_ACCOUNT: &str =
     "Hearthscale on the Server's account always manages a Server that has a setup page.";
-const KEPT_ONLY: &str = "A Server that has a setup page keeps one computer that can manage it.";
+const KEPT_ONLY: &str = "A Server that has a setup page keeps one device that can manage it.";
 
 /// Held across each check of who keeps managing and the change it allows.
 static MANAGERS: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -3199,7 +3199,7 @@ async fn local_account(
     if query.challenge.is_some() {
         if let Some(refused) = here_only(
             &peer,
-            "Only the client on the Server's own computer can ask for its proof.",
+            "Only the client on the Server's own device can ask for the proof.",
         ) {
             return refused;
         }

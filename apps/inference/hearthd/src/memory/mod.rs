@@ -247,7 +247,7 @@ impl Crowded {
             format!(
                 "{name} takes {parts}{what}, and Windows must commit about {} for it, its \
                  graphics memory included. Windows' commit limit, RAM and page file together, \
-                 leaves {free} for it now, beside the {kept} the Server keeps for other \
+                 leaves {free} for it now, beside the {kept} kept for other \
                  programs. Close other programs to free {short}, give Windows a larger page \
                  file by freeing space on its disk or setting a larger size, or choose a \
                  smaller model.",
@@ -255,8 +255,8 @@ impl Crowded {
             )
         } else {
             format!(
-                "{name} needs about {} of system memory{what}, and the computer has {free} \
-                 free for it now, beside the {kept} the Server keeps free for other programs. \
+                "{name} needs about {} of system memory{what}, and the device has {free} \
+                 free for it now, beside the {kept} kept free for other programs. \
                  Close other programs to free {short}, or choose a smaller model.",
                 amount(self.need_mib)
             )
@@ -468,13 +468,13 @@ pub fn decide(
     Decision::Refuse {
         reason: if limited {
             format!(
-                "{name} does not fit beside what other models and jobs hold, within the limits \
+                "{name} needs more memory than other models and jobs leave free, within the limits \
                  in Model defaults. Raise the limits, or choose a smaller model."
             )
         } else {
             format!(
-                "{name} does not fit beside what other models and jobs hold, in the memory this \
-                 computer gives models now. Choose a smaller model."
+                "{name} needs more memory than other models and jobs leave free in the memory this \
+                 device gives models now. Choose a smaller model."
             )
         },
     }
@@ -513,7 +513,7 @@ fn beyond_cap(
             amount(limit)
         ),
         None => format!(
-            "{needs}, more than this computer can give models from its {}. Choose a smaller \
+            "{needs}, more than this device can give models from its {}. Choose a smaller \
              model.",
             amount(total)
         ),
@@ -540,7 +540,7 @@ pub fn cramped_words(
         )
     } else {
         format!(
-            "{name} needs about {need}, more than this computer can give it while it keeps half of its memory for other programs. Choose it by name to use it anyway, or choose a smaller model."
+            "{name} needs about {need}, more than this device can give it while half of the memory stays free for other programs. Choose it by name to use it anyway, or choose a smaller model."
         )
     })
 }

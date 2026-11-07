@@ -305,7 +305,7 @@ fn target(from: &Path, asked: PathBuf) -> Result<Option<PathBuf>> {
     }
     if current.starts_with(&target) || data.starts_with(&target) {
         return Err(refusal(format!(
-            "{shown} holds the Server's data or its models. Choose a folder of its own."
+            "{shown} holds the Server's data or models. Choose a separate folder."
         )));
     }
     for (folder, name) in program_folders()? {

@@ -209,7 +209,7 @@ async fn named_or_picked(
         question,
         &fitting,
         |model| cells(model),
-        "No model on this computer fits.",
+        "No model on this device matches.",
         "Name the model, as `hearthd models list` prints it.",
     )?;
     Ok(picked.id.clone())
@@ -260,7 +260,7 @@ async fn list(all: bool, json: bool) -> Result<()> {
         .map(cells)
         .collect();
     if rows.is_empty() {
-        println!("No models on this computer. Find one with `hearthd models search <what>`.");
+        println!("No models on this device. Find one with `hearthd models search <what>`.");
         return Ok(());
     }
     out::table(&HEADINGS, &rows);
@@ -426,7 +426,7 @@ pub async fn runnable(repo: &str) -> Result<Vec<Candidate>> {
         .filter(|candidate| candidate.reason.is_none())
         .collect();
     if runnable.is_empty() {
-        bail!("No file in {repo} runs on this computer's runtimes.");
+        bail!("No file in {repo} works with the runtimes on this device.");
     }
     Ok(runnable)
 }
@@ -561,7 +561,7 @@ async fn hub_install(
                 &format!("Which file of {repo}?"),
                 &runnable,
                 file_cells,
-                &format!("No file in {repo} runs on this computer's runtimes."),
+                &format!("No file in {repo} works with the runtimes on this device."),
                 &format!("Choose one with `hearthd models install {repo} --file <quantization>`."),
             )?
         }

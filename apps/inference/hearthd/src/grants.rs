@@ -84,7 +84,7 @@ pub fn set_manages(id: &str, manages: bool, on_account: bool) -> Result<()> {
     if !granted && !on_account {
         return Err(crate::fail::fail(
             "invalid_request",
-            "only a computer on the account or one this Server allowed can manage it",
+            "only a device on the account or one this Server allowed can manage it",
         ));
     }
     let mut stopped = stopped()?;

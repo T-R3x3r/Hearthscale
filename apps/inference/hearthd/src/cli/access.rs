@@ -50,12 +50,12 @@ pub async fn run(command: Option<Command>, json: bool) -> Result<()> {
                 Some(typed) => match prefixed(&typed, Computer::allowable).await? {
                     Some(id) => id,
                     None if iroh::EndpointId::from_str(&typed).is_ok() => typed,
-                    None => bail!("No computer that dialled starts with {typed}."),
+                    None => bail!("No device that dialled starts with {typed}."),
                 },
                 None => {
                     picked(
-                        "Allow which computer?",
-                        "No computer that dialled waits to be allowed.",
+                        "Allow which device?",
+                        "No device that dialled waits to be allowed.",
                         Computer::allowable,
                     )
                     .await?
@@ -66,12 +66,12 @@ pub async fn run(command: Option<Command>, json: bool) -> Result<()> {
         Command::Refuse { endpoint } => {
             let endpoint = match endpoint {
                 Some(typed) => prefixed(&typed, Computer::waiting).await?.ok_or_else(|| {
-                    anyhow::anyhow!("No computer that waits for an answer starts with {typed}.")
+                    anyhow::anyhow!("No device that waits for an answer starts with {typed}.")
                 })?,
                 None => {
                     picked(
-                        "Refuse which computer?",
-                        "No computer is waiting for an answer.",
+                        "Refuse which device?",
+                        "No device is waiting for an answer.",
                         Computer::waiting,
                     )
                     .await?
@@ -83,11 +83,11 @@ pub async fn run(command: Option<Command>, json: bool) -> Result<()> {
             let endpoint = match endpoint {
                 Some(typed) => prefixed(&typed, |computer| computer.allowed)
                     .await?
-                    .ok_or_else(|| anyhow::anyhow!("No allowed computer starts with {typed}."))?,
+                    .ok_or_else(|| anyhow::anyhow!("No allowed device starts with {typed}."))?,
                 None => {
                     picked(
-                        "Take which computer's allowance back?",
-                        "No computer's allowance can be taken back.",
+                        "Take which device's allowance back?",
+                        "No device's allowance can be taken back.",
                         Computer::revocable,
                     )
                     .await?
@@ -109,23 +109,23 @@ pub async fn run(command: Option<Command>, json: bool) -> Result<()> {
             let endpoint = match endpoint {
                 Some(typed) => prefixed(&typed, named).await?.ok_or_else(|| {
                     anyhow::anyhow!(if off {
-                        format!("No computer that manages this Server starts with {typed}.")
+                        format!("No device that manages this Server starts with {typed}.")
                     } else {
-                        format!("No computer that does not manage this Server starts with {typed}.")
+                        format!("No device that does not manage this Server starts with {typed}.")
                     })
                 })?,
                 None if off => {
                     picked(
-                        "Which computer stops managing this Server?",
-                        "No computer you can stop manages this Server.",
+                        "Which device stops managing this Server?",
+                        "No device you can stop manages this Server.",
                         fits,
                     )
                     .await?
                 }
                 None => {
                     picked(
-                        "Which computer may manage this Server?",
-                        "Every computer you can let manage this Server manages it.",
+                        "Which device may manage this Server?",
+                        "Every device you can let manage this Server manages it.",
                         fits,
                     )
                     .await?
@@ -248,7 +248,7 @@ impl Computer {
     }
 }
 
-pub const HEADINGS: [&str; 4] = ["COMPUTER", "STATE", "DIALS", "LAST DIAL"];
+pub const HEADINGS: [&str; 4] = ["DEVICE", "STATE", "DIALS", "LAST DIAL"];
 
 /// Every computer the Server knows of, from the connections, the
 /// surfaces and the knocks.
@@ -323,7 +323,7 @@ async fn list(json: bool) -> Result<()> {
         .map(Computer::cells)
         .collect();
     if rows.is_empty() {
-        println!("No computer has reached or dialled this Server.");
+        println!("No device has reached or dialled this Server.");
         return Ok(());
     }
     out::table(&HEADINGS, &rows);
@@ -333,13 +333,10 @@ async fn list(json: bool) -> Result<()> {
 /// The one computer `fits` keeps whose id starts with what was typed.
 async fn prefixed(typed: &str, fits: fn(&Computer) -> bool) -> Result<Option<String>> {
     let fitting = fitting(fits).await?;
-    Ok(out::prefixed(
-        &fitting,
-        typed,
-        |computer| computer.id.as_str(),
-        "computers",
-    )?
-    .map(|computer| computer.id.clone()))
+    Ok(
+        out::prefixed(&fitting, typed, |computer| computer.id.as_str(), "devices")?
+            .map(|computer| computer.id.clone()),
+    )
 }
 
 /// The computer a person picks from those `fits` keeps.
@@ -350,7 +347,7 @@ async fn picked(question: &str, none: &str, fits: fn(&Computer) -> bool) -> Resu
         &fitting,
         Computer::cells,
         none,
-        "Name the computer, as `hearthd access` prints it.",
+        "Name the device, as `hearthd access` prints it.",
     )?;
     Ok(picked.id.clone())
 }

@@ -46,7 +46,7 @@ impl Package {
     pub fn how_to_update(self) -> &'static str {
         match self {
             Package::Client => "Hearthscale updates this Server.",
-            Package::Window => "Update in the Server window on the Server's computer.",
+            Package::Window => "Update in the Server window on the Server's device.",
             Package::Archive => "Run `hearthd update`.",
             Package::Container => "Pull the newer image and start the container again.",
         }

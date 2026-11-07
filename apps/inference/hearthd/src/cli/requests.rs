@@ -114,7 +114,7 @@ fn short(plan: &Plan) -> String {
 /// Who the request installs for.
 fn owner_of(plan: &Plan) -> String {
     match &plan.owner {
-        Owner::Library => "this computer".to_owned(),
+        Owner::Library => "this device".to_owned(),
         Owner::App { app, slot, .. } => format!("{app} ({slot})"),
     }
 }
@@ -153,7 +153,7 @@ async fn list(json: bool) -> Result<()> {
         return print_json(&plans.plans);
     }
     if plans.plans.is_empty() {
-        println!("No installation is waiting on this computer.");
+        println!("No installation is waiting on this device.");
         return Ok(());
     }
     let rows: Vec<Vec<Vec<Span>>> = plans.plans.iter().map(cells).collect();

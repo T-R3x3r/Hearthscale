@@ -308,7 +308,7 @@ test('a model takes the hardware the person names, and a runtime lists its devic
   assert.equal(missing.status, 200, missing.text);
   const refused = await listen({ model }, said);
   assert.ok(
-    refused.some((frame) => frame.type === 'error' && /not on this computer/.test(String(frame.message))),
+    refused.some((frame) => frame.type === 'error' && /not on this device/.test(String(frame.message))),
     `a device that is gone is told in words: ${JSON.stringify(refused)}`,
   );
   await server.raw('PUT', settingsPath(model), {});

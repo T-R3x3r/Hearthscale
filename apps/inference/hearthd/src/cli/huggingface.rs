@@ -27,7 +27,7 @@ pub async fn run(command: Option<Command>) -> Result<()> {
     match command {
         None => {
             if get::<TokenHeld>("/local/hf-token").await?.stored {
-                println!("A Hugging Face token is saved for this computer.");
+                println!("A Hugging Face token is saved for this device.");
             } else {
                 println!("No Hugging Face token is saved. `hearthd huggingface set` saves one.");
             }
@@ -49,7 +49,7 @@ pub async fn hold(token: &str) -> Result<String> {
         anyhow::bail!("No token was given.");
     }
     post::<IgnoredAny>("/local/hf-token", json!({ "token": token })).await?;
-    Ok("The token is saved for this computer.".to_owned())
+    Ok("The token is saved for this device.".to_owned())
 }
 
 pub async fn forget() -> Result<String> {

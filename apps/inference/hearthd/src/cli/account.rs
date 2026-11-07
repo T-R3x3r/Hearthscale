@@ -38,7 +38,7 @@ pub async fn run(command: Option<Command>) -> Result<()> {
 async fn show() -> Result<()> {
     let account: Account = get("/local/account").await?;
     if !account.linked {
-        println!("This computer is not linked. Link it with `hearthd account link`.");
+        println!("This device is not linked. Link it with `hearthd account link`.");
         return Ok(());
     }
     let listing: Listing = get("/local/directory").await?;
@@ -85,7 +85,7 @@ async fn show() -> Result<()> {
             };
             vec![
                 cell(if on_here {
-                    "This computer".to_owned()
+                    "This device".to_owned()
                 } else {
                     device.name
                 }),
@@ -106,7 +106,7 @@ async fn show() -> Result<()> {
         })
         .collect();
     out::table(
-        &["COMPUTER", "PROGRAM", "STATE", "MODELS", "ENDPOINT ID"],
+        &["DEVICE", "PROGRAM", "STATE", "MODELS", "ENDPOINT ID"],
         &rows,
     );
     Ok(())
@@ -121,13 +121,13 @@ pub async fn begin_link() -> Result<String> {
 
 pub async fn unlink() -> Result<String> {
     post::<IgnoredAny>("/local/unlink", Value::Null).await?;
-    Ok("This computer is unlinked.".to_owned())
+    Ok("This device is unlinked.".to_owned())
 }
 
 async fn link() -> Result<()> {
     let url = begin_link().await?;
     println!();
-    println!("  Approve this computer at {}", out::bold(&url));
+    println!("  Approve this device at {}", out::bold(&url));
     println!("  {}", out::dim("Waiting for the approval…"));
     loop {
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;

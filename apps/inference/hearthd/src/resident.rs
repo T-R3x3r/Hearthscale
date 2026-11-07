@@ -266,7 +266,7 @@ impl Residents {
             return false;
         }
         tracing::warn!(
-            "{} failed on the graphics device; it moves to the processor",
+            "{} failed on the graphics card and moves to the processor",
             model.id
         );
         self.on_processor
@@ -575,7 +575,7 @@ async fn start<'a>(state: &'a SharedState, model: &ModelRecord) -> Result<(Engin
     {
         Ok(spawned) => spawned,
         Err(e) if state.residents.fall_back(state, model, on_device, &e) => {
-            tracing::warn!("{} did not start on the graphics device: {e:#}", model.id);
+            tracing::warn!("{} did not start on the graphics card: {e:#}", model.id);
             on_device = false;
             spawn(
                 &state.loopback,
@@ -878,7 +878,7 @@ pub async fn transcribe(
                     .residents
                     .fall_back(state, model, engine.on_device, &e) =>
             {
-                tracing::warn!("{} failed on the graphics device: {e:#}", model.id);
+                tracing::warn!("{} failed on the graphics card: {e:#}", model.id);
                 drop(engine);
                 engine = state.residents.hold(state, model).await?;
                 heard(state, &engine, &sound, language, translate, hints).await?

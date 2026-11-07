@@ -1182,7 +1182,7 @@ fn serve(asked: Arguments) -> Result<()> {
                 .into_iter()
                 .find(|(id, ..)| id == named)
                 .map(|(.., device)| device)
-                .with_context(|| format!("the device {named} is not on this computer"))?;
+                .with_context(|| format!("the graphics card {named} is not on this device"))?;
         }
     }
     let path = CString::new(model.to_string_lossy().as_bytes())?;

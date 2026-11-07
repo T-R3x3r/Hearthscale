@@ -177,7 +177,7 @@ async fn named_or_picked(
         question,
         &fitting,
         |row| cells(&runtimes, row),
-        "No runtime build on this computer fits.",
+        "No runtime build on this device matches.",
         "Name the build, as `hearthd runtime list --all` prints it.",
     )?;
     Ok(name_of(picked))

@@ -292,7 +292,7 @@ async fn answer(
             StatusCode::NOT_FOUND,
             fail(
                 "invalid_request",
-                "This computer does not ask to use this Server.",
+                "This device does not ask to use this Server.",
             ),
         );
     }

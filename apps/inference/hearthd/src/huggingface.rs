@@ -1753,7 +1753,7 @@ async fn assets<'a>(
             layout_of_safetensors
         } else {
             anyhow::bail!(
-                "The Server tells a model's family from its file's header, which a .ckpt file does not have; choose its .safetensors or GGUF file"
+                "A model's family is read from the file header, which a .ckpt file does not have; choose the .safetensors or GGUF file"
             )
         };
         match header_prefix(http, reach, repo, revision, named, read).await? {
