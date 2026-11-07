@@ -90,7 +90,7 @@ export function setGraphicsFloor(id: string, mib: string): Promise<Change> {
 
 export async function setSpeedFloor(floor: string): Promise<Change> {
   const value = Number(floor);
-  if (!Number.isFinite(value) || value < 0) {
+  if (floor.trim() === '' || !Number.isFinite(value) || value < 0) {
     return { ok: false, words: 'A floor is a number of tokens a second.' };
   }
   await writeRanking({ ...(await readRanking()), floorTokensPerSecond: value });
