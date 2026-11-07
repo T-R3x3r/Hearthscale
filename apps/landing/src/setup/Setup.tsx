@@ -1,10 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import type { ModelCatalog } from '@hearthscale/contract';
 import {
   Button,
   InfoRow,
   LaptopGlyph,
   ListRow,
   Mark,
+  ModelOffer,
+  modelOfferRows,
   Mono,
   SettingsButton,
   SettingsCard,
@@ -24,6 +27,7 @@ interface Shown {
   linking: string | null;
   managed: boolean;
   asking: Asking[];
+  catalog: Pick<ModelCatalog, 'models' | 'recommendations'>;
 }
 
 async function call(path: string, body?: unknown): Promise<unknown> {
@@ -46,6 +50,7 @@ export function Setup() {
   const [shown, setShown] = useState<Shown | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [skipped, setSkipped] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -105,6 +110,10 @@ export function Setup() {
   const id = <EndpointId id={shown.endpointId} />;
 
   if (shown.managed) {
+    const { recommendations } = shown.catalog;
+    const rows = modelOfferRows(shown.catalog);
+    const untouched = rows.every(({ model }) => model.state === 'absent');
+    const pulling = rows.some(({ model }) => model.state === 'downloading');
     return (
       <Column title={`${shown.name} is set up`}>
         <p className="site-tier-lead">
@@ -112,6 +121,20 @@ export function Setup() {
             ? 'It is linked to your Hearthscale account. Manage it from Hearthscale on any of your computers.'
             : 'Manage it from Hearthscale on the computer you allowed. Allow more computers there, in API & access.'}
         </p>
+        {!skipped && rows.length > 0 && (untouched || pulling) && (
+          <div className="site-account-part">
+            <p className="site-tier-lead">Models for this computer</p>
+            <ModelOffer
+              rows={rows}
+              onDownload={(ids) => void act('/setup/models', { ids })}
+              onSkip={() => setSkipped(true)}
+            />
+          </div>
+        )}
+        {rows.length === 0 && recommendations?.problem && (
+          <p className="site-tier-lead">{recommendations.problem}</p>
+        )}
+        <Failure error={error} />
         {id}
       </Column>
     );

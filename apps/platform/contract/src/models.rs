@@ -157,6 +157,9 @@ pub struct ModelCard {
     pub fits: Option<Vec<String>>,
     /// For an adapter whose Server states them, its prompt trigger words.
     pub triggers: Option<Vec<String>>,
+    /// The name of a licence that limits commercial use, where a Server's
+    /// recommendation states one.
+    pub limiting_license: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

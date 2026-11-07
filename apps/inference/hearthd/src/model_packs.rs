@@ -155,6 +155,8 @@ pub async fn record(client: &reqwest::Client, id: &str) -> Result<ModelRecord> {
         triggers: Vec::new(),
         added_at: 0,
         family: None,
+        license: None,
+        newer_bytes: None,
     })
 }
 

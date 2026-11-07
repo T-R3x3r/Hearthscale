@@ -125,12 +125,8 @@ pub struct Surface {
 }
 
 pub struct AppState {
-    pub catalog_version: String,
-    /// The models the release's catalogue recommends for each kind of
-    /// computer.
-    pub recommended: Vec<library::Recommendation>,
-    /// The ids the release's catalogue names.
-    pub curated: Vec<String>,
+    /// What Hearthscale's api recommends for this computer.
+    pub recommended: crate::recommend::Recommender,
     pub models: std::sync::RwLock<Vec<ModelRecord>>,
     pub runtime: std::sync::Mutex<HashMap<String, Runtime>>,
     download_intents: std::sync::Mutex<HashMap<String, crate::download_intents::Intent>>,
@@ -530,7 +526,7 @@ impl AppState {
 
     #[allow(clippy::too_many_arguments)]
     pub fn new(
-        catalog: &library::Catalog,
+        recommended: crate::recommend::Recommender,
         models: Vec<ModelRecord>,
         engines: Engines,
         settings: Settings,
@@ -563,9 +559,7 @@ impl AppState {
         let events = Events::default();
         let telemetry = crate::telemetry::Telemetry::open(events.local.clone())?;
         Ok(Arc::new(AppState {
-            catalog_version: catalog.catalog_version.clone(),
-            recommended: catalog.recommended.clone(),
-            curated: catalog.models.iter().map(|m| m.id.clone()).collect(),
+            recommended,
             models: std::sync::RwLock::new(models),
             runtime: std::sync::Mutex::new(runtime),
             download_intents: std::sync::Mutex::new(download_intents),
@@ -642,35 +636,37 @@ impl AppState {
 
     /// The name a model goes by wherever the person sees it.
     pub fn label(&self, model: &ModelRecord) -> String {
-        library::label(model, &self.models.read().unwrap(), &self.curated)
+        library::label(
+            model,
+            &self.models.read().unwrap(),
+            &self.recommended.ids(),
+        )
     }
 
-    /// The models the catalogue recommends for this computer, by role, as
-    /// the survey measured its memory. A model whose engine kind this
-    /// computer has no engine for is not recommended, so an image model is
-    /// never offered where nothing can render one.
+    /// The models the first install takes on this computer, by role: what the
+    /// api's answer ticks. A model whose engine kind this computer has no
+    /// engine for is not among them.
     pub fn recommendation(&self) -> BTreeMap<String, ModelRecord> {
-        let (usable, kinds) = {
-            let engines = self.engines.lock().unwrap();
-            let kinds: Vec<String> = engines
-                .rows
-                .iter()
-                .filter(|r| r.installed)
-                .map(|r| r.spec.engine.clone())
-                .collect();
-            (crate::engines::usable_device_mib(&engines.devices), kinds)
-        };
-        let Some(recommended) = self.recommended.iter().find(|r| r.device_mib <= usable) else {
-            tracing::error!("the catalogue recommends nothing for {usable} MiB");
-            return BTreeMap::new();
-        };
-        let models = self.models.read().unwrap();
-        recommended
-            .models
+        let kinds: Vec<String> = self
+            .engines
+            .lock()
+            .unwrap()
+            .rows
             .iter()
-            .filter_map(|(role, id)| Some((role.clone(), models.iter().find(|m| m.id == *id)?)))
-            .filter(|(_, m)| kinds.contains(&m.engine))
-            .map(|(role, m)| (role, m.clone()))
+            .filter(|r| r.installed)
+            .map(|r| r.spec.engine.clone())
+            .collect();
+        let models = self.models.read().unwrap();
+        self.recommended
+            .first_install()
+            .into_iter()
+            .filter(|offer| offer.ticked)
+            .filter_map(|offer| {
+                let model = models.iter().find(|m| m.id == offer.id)?;
+                kinds
+                    .contains(&model.engine)
+                    .then(|| (offer.role, model.clone()))
+            })
             .collect()
     }
 
@@ -1591,6 +1587,7 @@ impl AppState {
         let snapshot = crate::memory::probe::snapshot(&devices);
         let limits = crate::memory::limits(&settings);
         let recommendation = self.recommendation();
+        let curated = self.recommended.ids();
         let runtime = self.runtime.lock().unwrap();
         let models = self
             .models()
@@ -1745,7 +1742,7 @@ impl AppState {
                 CatalogModel {
                     id: m.id.clone(),
                     name: m.name.clone(),
-                    label: library::label(&m, &library_models, &self.curated),
+                    label: library::label(&m, &library_models, &curated),
                     identity: crate::model_identity::for_model(&m),
                     role: m.role.clone(),
                     engine: m.engine.clone(),
@@ -1777,9 +1774,9 @@ impl AppState {
                     reason,
                     progress,
                     instance,
-                    curated: self.curated.contains(&m.id),
+                    curated: curated.contains(&m.id),
                     unused: m.source.kind == "huggingface"
-                        && !self.curated.contains(&m.id)
+                        && crate::huggingface::downloaded(&m.id)
                         && !planned.contains(&m.id),
                     cramped: (families.contains_key(&m.engine)
                         && !library::is_auxiliary(&m)
@@ -1789,7 +1786,7 @@ impl AppState {
                             &snapshot,
                             &limits,
                             library::weights_mib(&m) + library::projector_mib(&m),
-                            &library::label(&m, &library_models, &self.curated),
+                            &library::label(&m, &library_models, &curated),
                         )
                     })
                     .flatten(),
@@ -1801,11 +1798,13 @@ impl AppState {
                     ),
                     fits: fits.remove(&m.id).unwrap_or_default(),
                     triggers: m.triggers.clone(),
+                    license: m.license.clone(),
+                    newer_bytes: m.newer_bytes,
                 }
             })
             .collect();
         ModelCatalog {
-            catalog_version: self.catalog_version.clone(),
+            catalog_version: self.recommended.version(),
             recommended: recommendation
                 .into_iter()
                 .map(|(role, m)| (role, m.id))
@@ -1813,6 +1812,7 @@ impl AppState {
             runtimes_installing,
             vision_model,
             models,
+            recommendations: self.recommended.document(),
         }
     }
 
@@ -4609,12 +4609,10 @@ impl AppState {
         }
     }
 
-    /// The library rows, read again from the release's catalogue and the
-    /// records on disk.
+    /// The library rows, read again from the offers and the records on disk.
     pub(crate) fn reload_library(&self) -> Result<()> {
-        let catalog = library::catalog()?;
         let models = with_intents(
-            library::load(&catalog),
+            library::load(&self.recommended.rows()),
             &self.download_intents.lock().unwrap(),
         );
         *self.models.write().unwrap() = models;

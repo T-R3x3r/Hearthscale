@@ -1,7 +1,7 @@
 #!/bin/sh
 # The Server's command on macOS and Linux: the inference daemon the client
-# carries, which reads its catalogue beside itself. The symlink walk is
-# what lets a link on PATH still resolve the tree.
+# carries. The symlink walk is what lets a link on PATH still resolve the
+# tree.
 set -e
 
 self=$0

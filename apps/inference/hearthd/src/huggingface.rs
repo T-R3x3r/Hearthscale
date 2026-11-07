@@ -604,6 +604,8 @@ pub async fn record(
         },
         added_at: 0,
         family: None,
+        license: None,
+        newer_bytes: None,
     })
 }
 
@@ -1037,6 +1039,13 @@ fn model_name(repo_name: &str, file: &str, format: &str) -> String {
     format!("{repo_name} {stem}")
 }
 
+/// Whether a model's id is one `model_id` made: a download from a Hub search.
+pub fn downloaded(id: &str) -> bool {
+    id.rsplit_once('-').is_some_and(|(_, variant)| {
+        variant.len() == 12 && variant.bytes().all(|byte| byte.is_ascii_hexdigit())
+    })
+}
+
 fn model_id(repo: &str, file: &str, projector: Option<&str>) -> Result<String> {
     let (owner, name) = repo
         .split_once('/')
@@ -1339,6 +1348,8 @@ async fn audiocpp_record(
         triggers: Vec::new(),
         added_at: 0,
         family: None,
+        license: None,
+        newer_bytes: None,
     })
 }
 

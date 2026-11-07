@@ -32,6 +32,7 @@ struct Shown {
     linking: Option<String>,
     managed: bool,
     asking: Vec<Knock>,
+    catalog: Offered,
 }
 
 #[derive(Deserialize)]
@@ -39,11 +40,24 @@ struct Answer {
     allow: bool,
 }
 
+/// The part of the catalogue document the page's model step reads.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Offered {
+    models: Vec<crate::contract::CatalogModel>,
+    recommendations: crate::contract::Recommendations,
+}
+
+#[derive(Deserialize)]
+struct Chosen {
+    ids: Vec<String>,
+}
+
 pub async fn serve(state: SharedState, address: SocketAddr) -> Result<()> {
     let listener = tokio::net::TcpListener::bind(address)
         .await
         .with_context(|| format!("cannot serve the setup page on {address}"))?;
-    let folder = crate::paths::bundle_root().join("setup");
+    let folder = crate::paths::setup_dir();
     let files = ServeDir::new(&folder).fallback(ServeFile::new(folder.join("setup.html")));
     let page = Page {
         state,
@@ -53,6 +67,7 @@ pub async fn serve(state: SharedState, address: SocketAddr) -> Result<()> {
         .route("/setup/state", get(shown))
         .route("/setup/link", post(link))
         .route("/setup/requests/{endpoint_id}", post(answer))
+        .route("/setup/models", post(models))
         .layer(axum::middleware::from_fn(json_only))
         .with_state(page)
         .fallback_service(files)
@@ -159,8 +174,29 @@ fn waiting() -> Vec<Knock> {
         .collect()
 }
 
+/// The rows of the first install's offer, with what is on the way, so a page
+/// reads how far they have come.
+async fn offered(state: &SharedState) -> Offered {
+    let document = state.catalog_document().await;
+    let ids: Vec<String> = document
+        .recommendations
+        .first_install
+        .iter()
+        .map(|offer| offer.id.clone())
+        .collect();
+    Offered {
+        models: document
+            .models
+            .into_iter()
+            .filter(|model| ids.contains(&model.id))
+            .collect(),
+        recommendations: document.recommendations,
+    }
+}
+
 async fn shown(State(page): State<Page>) -> Response {
     let managed = crate::link::has_manager();
+    let catalog = offered(&page.state).await;
     Json(Shown {
         name: crate::link::hostname(),
         endpoint_id: page.state.key.public().to_string(),
@@ -170,6 +206,7 @@ async fn shown(State(page): State<Page>) -> Response {
             .flatten(),
         managed,
         asking: if managed { Vec::new() } else { waiting() },
+        catalog,
     })
     .into_response()
 }
@@ -184,6 +221,48 @@ async fn link(State(page): State<Page>) -> Response {
         Ok(None) => set_up(),
         Err(e) => error(StatusCode::BAD_GATEWAY, e),
     }
+}
+
+/// Starts the downloads a person chose of the offer. The page has no sign-in, so
+/// it takes only the offer's own models, and only on a Server that holds no model
+/// and is downloading none.
+async fn models(State(page): State<Page>, Json(chosen): Json<Chosen>) -> Response {
+    let _turn = page.turn.lock().await;
+    let state = &page.state;
+    let held = state.catalog_document().await.models.into_iter().any(|model| {
+        !matches!(
+            model.state,
+            crate::contract::CatalogModelState::Absent
+                | crate::contract::CatalogModelState::Unavailable
+        )
+    });
+    if held {
+        return error(
+            StatusCode::CONFLICT,
+            fail(
+                "invalid_request",
+                "This Server has models already. Manage them from Hearthscale.",
+            ),
+        );
+    }
+    let first = state.recommended.first_install();
+    for id in chosen.ids {
+        let offer = first
+            .iter()
+            .any(|offer| offer.id == id)
+            .then(|| state.model(&id))
+            .flatten();
+        let Some(model) = offer else {
+            return error(
+                StatusCode::NOT_FOUND,
+                fail("model_unknown", format!("no model named {id}")),
+            );
+        };
+        if let Err(e) = state.pull(model).await {
+            return error(StatusCode::BAD_REQUEST, e);
+        }
+    }
+    StatusCode::NO_CONTENT.into_response()
 }
 
 async fn answer(

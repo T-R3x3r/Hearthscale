@@ -44,10 +44,10 @@ pub async fn start(package: crate::server_update::Package, headless: bool) -> Re
     paths::set_models_dir(settings.models_folder.clone());
     crate::models_folder::initialize();
     let (engines, recorded) = engines::load().await?;
-    let catalog = library::catalog().context("the release's catalogue")?;
-    let models = library::load(&catalog);
+    let recommended = crate::recommend::Recommender::load();
+    let models = library::load(&recommended.rows());
     let state = state::AppState::new(
-        &catalog,
+        recommended,
         models,
         engines,
         settings,
@@ -80,6 +80,7 @@ pub async fn start(package: crate::server_update::Package, headless: bool) -> Re
     // `server_started` names the graphics devices the text engine's build
     // lists, so it waits for that build's fetch.
     state.router_start_all().await;
+    tokio::spawn(crate::recommend::watch(state.clone()));
     let st = state.clone();
     tokio::spawn(async move {
         let mut fetched = BTreeSet::new();

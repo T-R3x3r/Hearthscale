@@ -43,13 +43,14 @@ import type {
   HubSort,
   HubTask,
   InstallPlan,
+  ModelRecommendations,
   SpeechFacts,
 } from '@hearthscale/contract';
 import { get, getText, post } from '../daemon.ts';
 import { host as windowHost, type RecommendedModel } from '../host.ts';
 import { useHubRelations, type HubRelations } from '../hub-discovery.ts';
 import { HubDownloads } from './HubDownloads.tsx';
-import { formatLabel, kindsOffWords, stateLabel, tokens, type Host } from '../types.ts';
+import { formatLabel, kindsOffWords, roleLabel, stateLabel, tokens, type Host } from '../types.ts';
 
 interface ModelPack {
   id: string;
@@ -120,6 +121,83 @@ function ago(iso: string): string {
 }
 
 type Sorting = HubSort | 'recommended';
+
+/** The kinds of model the Server's answer ranks for a task of the page. */
+function kindsOf(task: HubTask | 'speech-packs'): string[] {
+  if (task === 'text') return ['chat'];
+  if (task === 'all') return ['chat', 'image', 'video', 'music', 'transcription', 'embedding'];
+  return [task];
+}
+
+function RecommendedDetail({
+  model,
+  installed,
+  onChanged,
+  onDownloadFailure,
+}: {
+  model: CatalogModel;
+  installed: boolean;
+  onChanged: () => void;
+  onDownloadFailure: (message: string) => void;
+}) {
+  const [pending, setPending] = useState(false);
+  const downloading = model.state === 'downloading';
+  return (
+    <>
+      <ModelHeader
+        tile={<ModelAvatar identity={model.identity} size={56} />}
+        name={model.label}
+        sub={roleLabel(model.role)}
+      />
+      <SettingsSection>Download</SettingsSection>
+      <SettingsCard>
+        <div className="hs-model-download">
+          <div className="hs-model-download-facts">
+            {formatLabel(model.format)}, {model.quantization}, {sizeWords(model.sizeBytes)}
+          </div>
+          <div className="hs-model-download-controls">
+            <SettingsButton
+              disabled={pending || installed || downloading}
+              onClick={() => {
+                setPending(true);
+                void post('/local/models/pull', { catalogue: model.id })
+                  .then(onChanged)
+                  .catch((error: Error) => onDownloadFailure(error.message))
+                  .finally(() => setPending(false));
+              }}
+            >
+              {pending
+                ? 'Starting…'
+                : installed
+                  ? 'Installed'
+                  : downloading
+                    ? stateLabel(model)
+                    : 'Download'}
+            </SettingsButton>
+          </div>
+          {!installed && model.reason && (
+            <p className="hs-model-error" role="alert">
+              {model.reason}
+            </p>
+          )}
+        </div>
+      </SettingsCard>
+      <SettingsSection>Details</SettingsSection>
+      <SettingsCard>
+        <InfoRow title="Runtime" value={model.engine} />
+        {model.license && (
+          <InfoRow
+            title="Licence"
+            {...(!model.license.commercial && {
+              help: `${model.license.name} limits commercial use`,
+            })}
+            value={model.license.name}
+          />
+        )}
+      </SettingsCard>
+    </>
+  );
+}
 
 function HubRow({
   f,
@@ -513,6 +591,7 @@ export function ExplorePage({
   task: openedAt,
   languages: spokenAt,
   recommended: recommendedAt,
+  recommendations,
   models,
   plans,
   host,
@@ -526,6 +605,8 @@ export function ExplorePage({
   task: HubTask;
   languages: string[];
   recommended: RecommendedModel[];
+  /** What Hearthscale's api recommends for this computer. */
+  recommendations: ModelRecommendations | undefined;
   models: CatalogModel[];
   plans: InstallPlan[];
   host: Host;
@@ -537,7 +618,7 @@ export function ExplorePage({
   onDownloadFailure: (message: string) => void;
 }) {
   const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<Sorting>(recommendedAt.length > 0 ? 'recommended' : 'trending');
+  const [sort, setSort] = useState<Sorting>('recommended');
   const [spoken, setSpoken] = useState(spokenAt);
   const [spokenKnown, setSpokenKnown] = useState<string[]>([]);
   const [found, setFound] = useState<HubRepository[]>([]);
@@ -553,7 +634,15 @@ export function ExplorePage({
   // What the app recommends holds for the languages it was asked about.
   const recommended =
     task === 'transcription' && spokenKey === spokenAt.join(',') ? recommendedAt : [];
-  const sorting: Sorting = sort === 'recommended' && recommended.length === 0 ? 'trending' : sort;
+  const ranked = kindsOf(task)
+    .flatMap((kind) => recommendations?.ranked[kind] ?? [])
+    .flatMap((id) => models.filter((model) => model.id === id));
+  const canRecommend = recommended.length > 0 || ranked.length > 0;
+  const sorting: Sorting = sort === 'recommended' && !canRecommend ? 'trending' : sort;
+  // The api's rows stand alone where no app's tool orders a search and no words
+  // are typed, and they say where a search goes when there are none.
+  const showRanked = sorting === 'recommended' && recommended.length === 0 && !query.trim();
+  const pickedRanked = showRanked ? ranked.find((model) => `rank:${model.id}` === pick) : undefined;
   const [showToken, setShowToken] = useState(false);
   const [savingToken, setSavingToken] = useState(false);
   const [packs, setPacks] = useState<ModelPack[]>([]);
@@ -590,6 +679,11 @@ export function ExplorePage({
     if (task === 'speech-packs') {
       setFound([]);
       setPick(null);
+      return;
+    }
+    if (showRanked) {
+      setFound([]);
+      setPick((current) => (current?.startsWith('rank:') ? current : null));
       return;
     }
     const repo = repoOf(text);
@@ -638,7 +732,7 @@ export function ExplorePage({
       live = false;
       clearTimeout(timer);
     };
-  }, [query, sorting, task, spokenKey]);
+  }, [query, sorting, task, spokenKey, showRanked]);
 
   return (
     <>
@@ -710,7 +804,7 @@ export function ExplorePage({
                   label="Sort models"
                   value={sorting}
                   options={
-                    recommended.length > 0
+                    canRecommend
                       ? [{ value: 'recommended' as const, label: 'Recommended' }, ...SORTS]
                       : SORTS
                   }
@@ -723,7 +817,9 @@ export function ExplorePage({
               <span className="hs-model-browser-count">
                 {task === 'speech-packs'
                   ? 'Curated speech packs'
-                  : searching
+                  : showRanked
+                    ? 'Recommended for this computer'
+                    : searching
                     ? 'Searching Hugging Face…'
                     : query.trim()
                       ? `${found.length} repositor${found.length === 1 ? 'y' : 'ies'}`
@@ -762,6 +858,19 @@ export function ExplorePage({
                 <SettingsButton label="Retry" onClick={() => setPackRetry((value) => value + 1)} />
               </div>
             )}
+            {showRanked &&
+              ranked.map((model) => (
+                <ModelBrowserRow
+                  key={model.id}
+                  selected={pick === `rank:${model.id}`}
+                  onPick={() => setPick(`rank:${model.id}`)}
+                  tile={<ModelAvatar identity={model.identity} size={40} />}
+                  name={model.label}
+                  summary={roleLabel(model.role)}
+                  facts={`${model.quantization}, ${sizeWords(model.sizeBytes)}`}
+                  status={<ModelCapabilities capabilities={model.capabilities} />}
+                />
+              ))}
             {found.map((f) => (
               <HubRow
                 key={f.repo}
@@ -783,7 +892,15 @@ export function ExplorePage({
           </>
         }
         detail={
-          pickedPack ? (
+          pickedRanked ? (
+            <RecommendedDetail
+              key={pickedRanked.id}
+              model={pickedRanked}
+              installed={installedIds.includes(pickedRanked.id)}
+              onChanged={onChanged}
+              onDownloadFailure={onDownloadFailure}
+            />
+          ) : pickedPack ? (
             <PackDetail
               key={pickedPack.id}
               pack={pickedPack}
@@ -793,7 +910,7 @@ export function ExplorePage({
               onChanged={onChanged}
               onDownloadFailure={onDownloadFailure}
             />
-          ) : pick && !pick.startsWith('pack:') ? (
+          ) : pick && !pick.startsWith('pack:') && !pick.startsWith('rank:') ? (
             <HubDetail
               host={host}
               key={`${pick}:${tokenRevision}`}

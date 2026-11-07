@@ -37,9 +37,6 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ],
-    "resources": {
-      "bundle": ""
-    },
     "windows": {
       "webviewInstallMode": {
         "type": "downloadBootstrapper",

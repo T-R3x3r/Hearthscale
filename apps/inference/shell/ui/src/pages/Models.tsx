@@ -9,6 +9,7 @@ import {
   ModelLibraryRow,
   ModelCapabilities,
   ModelMemory,
+  ModelOffer,
   Modal,
   Notice,
   SettingsCard,
@@ -16,6 +17,7 @@ import {
   SettingsSection,
   SettingsSelect,
   TrashGlyph,
+  modelOfferRows,
   percentWords,
   sizeWords,
 } from '@hearthscale/ui';
@@ -25,6 +27,7 @@ import {
   runtimeName,
   type CatalogModel,
   type InstallPlan,
+  type ModelRecommendations,
   type ModelsFolder,
 } from '@hearthscale/contract';
 import { del, patch, post } from '../daemon.ts';
@@ -42,6 +45,7 @@ import {
 
 export function ModelsPage({
   models,
+  recommendations,
   plans,
   updates,
   installedIds,
@@ -55,6 +59,8 @@ export function ModelsPage({
   onChanged,
 }: {
   models: CatalogModel[];
+  /** What Hearthscale's api recommends for this computer. */
+  recommendations: ModelRecommendations | undefined;
   plans: InstallPlan[];
   /** Each runtime family's newer build, by family. */
   updates: Record<string, RuntimeUpdate>;
@@ -75,6 +81,7 @@ export function ModelsPage({
   const [kind, setKind] = useState('all');
   const [pending, setPending] = useState<string | null>(null);
   const [refusal, setRefusal] = useState<{ id: string; message: string } | null>(null);
+  const offer = modelOfferRows({ models, recommendations });
   const unseen = Object.entries(updates)
     .filter(([, update]) => update.unseen)
     .map(([kind, update]) => `${runtimeName(kind)} ${update.build}`);
@@ -158,14 +165,26 @@ export function ModelsPage({
           />
         </div>
       )}
+      {library.length === 0 && offer.length > 0 && (
+        <ModelOffer
+          rows={offer}
+          onDownload={(ids) =>
+            void run(ids[0]!, () =>
+              Promise.all(ids.map((id) => post('/local/models/pull', { catalogue: id }))),
+            )
+          }
+        />
+      )}
       <SettingsCard>
         {visible.length === 0 && (
           <p className="hs-settings-note">
-            {library.length === 0
-              ? windowHost().remote === null
-                ? 'Your models appear here. Find one in Explore or import a local GGUF file.'
-                : 'Your models appear here. Find one in Explore.'
-              : 'No models match this search.'}
+            {library.length > 0
+              ? 'No models match this search.'
+              : recommendations?.problem && offer.length === 0
+                ? recommendations.problem
+                : windowHost().remote === null
+                  ? 'Your models appear here. Find one in Explore or import a local GGUF file.'
+                  : 'Your models appear here. Find one in Explore.'}
           </p>
         )}
         {visible.map((model) => (
@@ -249,6 +268,20 @@ export function ModelsPage({
                     Choose a build
                   </SettingsButton>
                 )}
+                {model.newerBytes !== undefined &&
+                  (model.state === 'present' || model.state === 'failed') && (
+                    <SettingsButton
+                      disabled={pending !== null}
+                      tip={`Downloads ${sizeWords(model.newerBytes)}`}
+                      onClick={() =>
+                        void run(model.id, () =>
+                          post('/local/models/pull', { catalogue: model.id, update: true }),
+                        )
+                      }
+                    >
+                      Update
+                    </SettingsButton>
+                  )}
                 {model.state === 'resident' && (
                   <SettingsButton
                     disabled={pending !== null}

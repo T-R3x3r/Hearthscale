@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Router, type Request, type Response } from 'express';
+import express, { Router, type Request, type Response } from 'express';
 import {
   BrainGlyph,
   Button,
@@ -34,6 +34,19 @@ import {
 } from '../market/admin.js';
 import type { PublishedEntry } from '../market/scan.js';
 import { models } from '../dashboard/models.js';
+import { recommendedModels } from '../dashboard/recommendations.js';
+import {
+  addRow,
+  deleteRow,
+  flipLicense,
+  hide,
+  pinFirst,
+  refreshNow,
+  setGraphicsFloor,
+  setSpeedFloor,
+  show,
+  unpin,
+} from '../models/admin.js';
 import { overview } from '../dashboard/overview.js';
 import type { Page } from '../dashboard/parts.js';
 import { Unread } from '../dashboard/read.js';
@@ -101,6 +114,18 @@ const PAGES: {
     icon: <BrainGlyph size={14} />,
     needsUsage: true,
     read: models,
+  },
+  {
+    path: '/recommended-models',
+    name: 'Recommended models',
+    icon: <BrainGlyph size={14} />,
+    needsUsage: false,
+    read: (req) =>
+      recommendedModels(
+        typeof req.query.said === 'string'
+          ? { ok: req.query.ok === 'true', words: req.query.said }
+          : undefined,
+      ),
   },
   {
     path: '/marketplace',
@@ -320,6 +345,63 @@ dashboardRouter.post('/marketplace/:id/:verb', async (req, res) => {
   const done = await change(id);
   const said = new URLSearchParams({ said: done.words, ok: String(done.ok) });
   return res.redirect(303, `/marketplace?${said}#listing-${id}`);
+});
+
+// ---- The recommended models' changes ----------------------------------------
+
+/** The changes an admin makes to one model, each by a form's post. */
+const MODEL_CHANGES: Record<string, (id: string, form: Record<string, string>) => Promise<Change>> =
+  {
+    pin: pinFirst,
+    unpin,
+    hide,
+    show,
+    licence: flipLicense,
+    delete: deleteRow,
+    graphics: (id, form) => setGraphicsFloor(id, form.mib ?? ''),
+  };
+
+/** Makes one change and returns to the page, which says what happened. A post
+ *  from another origin changes nothing. */
+function modelChange(
+  req: Request,
+  res: Response,
+  change: () => Promise<Change>,
+): Promise<unknown> | unknown {
+  if (req.get('origin') !== config.dashboardOrigin) {
+    return res
+      .status(403)
+      .send(notice('Not from this page', 'A change comes only from the dashboard itself.', LINKS));
+  }
+  return change().then((done) =>
+    res.redirect(
+      303,
+      `/recommended-models?${new URLSearchParams({ said: done.words, ok: String(done.ok) })}`,
+    ),
+  );
+}
+
+const form = express.urlencoded({ extended: false, limit: '16kb' });
+
+dashboardRouter.post('/recommended-models/refresh', (req, res) =>
+  modelChange(req, res, refreshNow),
+);
+dashboardRouter.post('/recommended-models/floor', form, (req, res) =>
+  modelChange(req, res, () => setSpeedFloor(String(req.body.floor ?? ''))),
+);
+dashboardRouter.post('/recommended-models/add', form, (req, res) =>
+  modelChange(req, res, () => addRow(req.body as Record<string, unknown>)),
+);
+dashboardRouter.post('/recommended-models/:id/:verb', form, (req, res) => {
+  const change = MODEL_CHANGES[String(req.params.verb)];
+  if (!change) {
+    return res
+      .status(404)
+      .send(notice('Not found', 'The usage dashboard has no such page.', LINKS));
+  }
+  return modelChange(req, res, () =>
+    change(String(req.params.id), (req.body ?? {}) as Record<string, string>),
+  );
 });
 
 dashboardRouter.use((_req, res) => {

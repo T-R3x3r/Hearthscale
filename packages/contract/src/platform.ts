@@ -3178,8 +3178,9 @@ export interface InstalledCompanionSource {
   revision: string;
 }
 /**
- * The model of a kind that the app recommends for the person's first language,
- * or else the first that hears it, found when the card opens.
+ * The model of a kind that the app's own tool recommends, where its manifest
+ * names one, else the first that Hearthscale recommends for this computer, else
+ * the first of a search, found when the card opens.
  */
 export interface BestModel {
   best: ModelKind;
@@ -3564,6 +3565,11 @@ export interface ModelCard {
    * For an adapter whose Server states them, its prompt trigger words.
    */
   triggers?: string[];
+  /**
+   * The name of a licence that limits commercial use, where a Server's
+   * recommendation states one.
+   */
+  limitingLicense?: string;
 }
 /**
  * The card each kind runs on and the utility card the core's own work
