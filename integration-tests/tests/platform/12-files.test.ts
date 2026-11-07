@@ -99,8 +99,7 @@ after(async () => {
 test('fs.list answers a folder’s folders and files by name, without hidden entries', async () => {
   const tree = join(daemon.scratch, 'tree');
   for (const dir of ['alpha', 'Zeta', '.dotdir']) await mkdir(join(tree, dir), { recursive: true });
-  for (const file of ['b.txt', 'A.md', 'c.TXT', '.hidden'])
-    await writeFile(join(tree, file), file);
+  for (const file of ['b.txt', 'A.md', 'c.TXT', '.hidden']) await writeFile(join(tree, file), file);
   if (process.platform === 'win32') {
     await writeFile(join(tree, 'secret.txt'), 'secret');
     execFileSync('attrib', ['+h', join(tree, 'secret.txt')]);

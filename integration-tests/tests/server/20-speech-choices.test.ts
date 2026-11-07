@@ -138,7 +138,10 @@ test('words correct the text on a model whose engine takes none, and an alias be
       said,
     );
     const text = textOf(frames);
-    assert.ok(heard(text.replace('Lighthowse', 'lighthouse').replace('Lampion', 'lamp')) >= LEAST_HEARD, text);
+    assert.ok(
+      heard(text.replace('Lighthowse', 'lighthouse').replace('Lampion', 'lamp')) >= LEAST_HEARD,
+      text,
+    );
     if (/lighthouse/i.test(text) || /lighthowse/i.test(text)) {
       assert.match(text, /lighthowse/i, `${kind} spells the word as asked: ${text}`);
     }
@@ -149,7 +152,11 @@ test('words correct the text on a model whose engine takes none, and an alias be
 });
 
 test('a recording longer than a model hears at once is heard to its end', async () => {
-  const many = joined(Array.from({ length: 10 }, () => said), rate, 1.2);
+  const many = joined(
+    Array.from({ length: 10 }, () => said),
+    rate,
+    1.2,
+  );
   const seconds = many.length / rate;
   assert.ok(seconds > 45, `the recording takes ${seconds} s`);
   const id = await server.submit({
@@ -308,7 +315,9 @@ test('a model takes the hardware the person names, and a runtime lists its devic
   assert.equal(missing.status, 200, missing.text);
   const refused = await listen({ model }, said);
   assert.ok(
-    refused.some((frame) => frame.type === 'error' && /not on this device/.test(String(frame.message))),
+    refused.some(
+      (frame) => frame.type === 'error' && /not on this device/.test(String(frame.message)),
+    ),
     `a device that is gone is told in words: ${JSON.stringify(refused)}`,
   );
   await server.raw('PUT', settingsPath(model), {});
