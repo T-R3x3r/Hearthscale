@@ -1,0 +1,32 @@
+name: Arm check
+
+# A scratch workflow of the packaging work, on the branch `packaging-arm-check` only: it reads what
+# GitHub's Windows on Arm runner offers. It deploys nothing and publishes nothing.
+on:
+  push:
+    branches: [packaging-arm-check]
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: windows-11-arm
+    timeout-minutes: 10
+    steps:
+      - name: The machine
+        shell: pwsh
+        run: |
+          $os = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+          "Windows $($os.DisplayVersion) build $($os.CurrentBuild).$($os.UBR), $env:PROCESSOR_ARCHITECTURE"
+          (Get-CimInstance Win32_Processor).Name
+          (Get-CimInstance Win32_ComputerSystem).NumberOfLogicalProcessors
+          (Get-CimInstance Win32_OperatingSystem).Caption
+          whoami
+          sc.exe query bfs
+          reg query 'HKLM\SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\arm64' /v Version
+          (Get-Command clang -ErrorAction SilentlyContinue).Source
+          cmdkey /list | Select-Object -First 6
+          git --version
+          node --version
+          rustc -V
