@@ -1,13 +1,16 @@
 /**
  * A keyboard and mouse of the kernel's uinput, for a test on Linux: to the desktop
  * and to the helper it is one more device, so its keys go where a person's go. A run
- * asks that nobody uses the keyboard meanwhile.
+ * asks that nobody uses the keyboard meanwhile. A window of another program takes
+ * what a test types.
  */
 import { spawn } from 'node:child_process';
 import { accessSync, constants, existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
+import { until } from './extensions.ts';
+import { requireFrom } from './repo.ts';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), 'uinput-keys.py');
 
@@ -90,4 +93,69 @@ export async function openLinuxKeys(): Promise<LinuxKeys> {
   };
   await keys.plug(MAIN);
   return keys;
+}
+
+/** A window of another program, as `linux-window.cjs` opens it. */
+export interface LinuxWindow {
+  /** What the box holds now. */
+  text(): Promise<string>;
+  clear(): Promise<void>;
+  /** Waits until the window has the keyboard. */
+  focused(): Promise<void>;
+  /** Puts text on the clipboard, from this program. */
+  copy(text: string): Promise<void>;
+  /** Waits until the box holds this text. */
+  holds(text: string): Promise<void>;
+  close(): Promise<void>;
+}
+
+/** Opens the window with the Electron the desktop package installs. */
+export async function openLinuxWindow(): Promise<LinuxWindow> {
+  const env = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const child = spawn(
+    requireFrom('apps/desktop')('electron') as unknown as string,
+    [join(dirname(fileURLToPath(import.meta.url)), 'linux-window.cjs')],
+    { stdio: ['pipe', 'pipe', 'ignore'], env },
+  );
+  const answers = new Map<number, (value: unknown) => void>();
+  let ready: () => void = () => {};
+  const opened = new Promise<void>((done) => (ready = done));
+  createInterface({ input: child.stdout! }).on('line', (line) => {
+    if (!line.startsWith('hs-window ')) return;
+    const said = JSON.parse(line.slice('hs-window '.length)) as {
+      ready?: boolean;
+      id?: number;
+      value?: unknown;
+    };
+    if (said.ready) ready();
+    else answers.get(said.id!)?.(said.value);
+  });
+  let next = 1;
+  const act = <T>(name: string, args: Record<string, unknown> = {}) =>
+    new Promise<T>((done) => {
+      const id = next++;
+      answers.set(id, done as (value: unknown) => void);
+      child.stdin!.write(`${JSON.stringify({ id, act: name, ...args })}\n`);
+    });
+  await opened;
+  return {
+    text: () => act<string>('text'),
+    clear: () => act<void>('clear'),
+    focused: async () => {
+      await until('the window to have the keyboard', () => act<boolean>('focused'), 10_000);
+    },
+    copy: (text) => act<void>('copy', { text }),
+    holds: async (text) => {
+      await until(
+        `the box to hold ${text}`,
+        async () => (await act<string>('text')) === text,
+        10_000,
+      );
+    },
+    close: async () => {
+      child.stdin!.end();
+      await new Promise((done) => child.once('exit', done));
+    },
+  };
 }

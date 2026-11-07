@@ -819,5 +819,15 @@ test('the program in front is heard on X11 only', onLinux, async () => {
     onWayland ? noName : 'On Linux, only a program coming to the front is heard.',
   );
   assert.equal(refused['a/front'], onWayland ? noName : undefined);
+  if (!onWayland && spawnSync('which', ['xterm']).status === 0) {
+    const from = helper.fired.length;
+    const window = spawn('xterm');
+    await until(
+      'the new window to count as in front',
+      async () => helper.fired.slice(from).some((fire) => fire.data.program === 'xterm'),
+      10_000,
+    );
+    window.kill();
+  }
   await helper.ask({ request: 'watch', watches: [] });
 });

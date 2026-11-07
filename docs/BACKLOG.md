@@ -76,9 +76,11 @@ repository.
   the program in front, the selected text and typing report as not built; on
   Windows, the selected text. Typing into a program that runs as administrator
   needs Windows code signing.
-- **The native helper on macOS and Linux.** Held hotkeys, keys alone, programs, devices
-  in use or connected, game controllers, media keys and a view's HID and USB
-  devices work on Windows only.
+- **The native helper on macOS, and the rest of it on Linux.** Held hotkeys, keys
+  alone, programs, devices in use or connected, game controllers, media keys and a
+  view's HID and USB devices work on Windows only. Linux has hotkeys, the keys, the
+  microphone in use and, on X11, the program in front; connected devices, game
+  controllers, media keys, the sound of one program and a camera in use wait there.
 - **Remote surfaces.** Only the command line drives a paired computer
   (`hearthscale --on`, `hearthscale cards`). A second desktop, a phone or a
   chat channel cannot.

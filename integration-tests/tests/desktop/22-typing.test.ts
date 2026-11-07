@@ -9,6 +9,11 @@
  * a list past the limit presses none. A scratch window of another program takes
  * the text and presses the keys, so this file sends real keys to the system:
  * nobody uses the keyboard meanwhile.
+ *
+ * On Linux, a window of another program takes the text and a device of `uinput`
+ * presses the keys: text and keys reach the window, the clipboard comes back, Wayland
+ * names no window and the text still goes in, and a key alone reaches the backend. A
+ * system with no input devices or no desktop skips these cases.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,9 +28,23 @@ import {
   openScratchWindow,
   type ScratchWindow,
 } from '../../lib/scratch-window.ts';
+import {
+  CODE,
+  noKeysReason,
+  openLinuxKeys,
+  openLinuxWindow,
+  type LinuxKeys,
+  type LinuxWindow,
+} from '../../lib/linux-keys.ts';
 
 const windows = process.platform === 'win32';
-const onWindows = { skip: !windows && 'the helper sends keys on Windows only' };
+const onWindows = { skip: !windows && 'these keys are Windows’s' };
+const onLinux = {
+  skip:
+    noKeysReason() ??
+    (!process.env.DISPLAY && !process.env.WAYLAND_DISPLAY && 'this system has no desktop'),
+};
+const onWayland = process.env.XDG_SESSION_TYPE === 'wayland';
 
 /** A backend that acts from its hotkey, as an app does when a person presses
  *  one: `plan` names the action, and the outcome stays for `outcome` to read. */
@@ -87,6 +106,8 @@ const tool = (name: string, properties: Record<string, unknown>) => ({
 let daemon: Daemon;
 let desktop: Desktop;
 let box: ScratchWindow;
+let keys: LinuxKeys;
+let other: LinuxWindow;
 
 interface Outcome {
   ok?: boolean;
@@ -147,7 +168,7 @@ async function bringClientFront(): Promise<void> {
 }
 
 before(async () => {
-  if (!windows) return;
+  if (!windows && onLinux.skip) return;
   ({ daemon } = await startWithModel());
   await railChatApp(daemon, 'writer');
   await linkApp(
@@ -191,11 +212,22 @@ before(async () => {
     async () => ((await daemon.client.sensors.get()).computers.length > 0 ? true : undefined),
     30_000,
   );
-  box = await openScratchWindow();
+  if (windows) {
+    box = await openScratchWindow();
+    return;
+  }
+  keys = await openLinuxKeys();
+  await desktop.app.evaluate(({ BrowserWindow }) => {
+    for (const window of BrowserWindow.getAllWindows()) window.hide();
+  });
+  other = await openLinuxWindow();
+  await other.focused();
 });
 
 after(async () => {
   await box?.close();
+  await other?.close();
+  await keys?.close();
   await desktop?.close();
   await daemon?.stop();
 });
@@ -438,5 +470,93 @@ test(
       (await heardAfter(daemon, 'typer', 'tap', from, 1)).map((fire) => fire.data),
       [{ phase: 'pressed' }],
     );
+  },
+);
+
+// ---- Linux -----------------------------------------------------------------
+
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+test('text and keys reach the program in front on Linux', onLinux, async () => {
+  await other.clear();
+  assert.deepEqual(await call('paste', 'Eingefügt'), { ok: true });
+  await other.holds('Eingefügt');
+  assert.deepEqual(await call('type', ' Grüße 🔥'), { ok: true });
+  await other.holds('Eingefügt Grüße 🔥');
+  assert.deepEqual(await call('keys', ['ctrl+a', 'backspace']), { ok: true });
+  await other.holds('');
+});
+
+test('the clipboard comes back after a paste on Linux', onLinux, async () => {
+  await other.clear();
+  await other.copy('the person’s copy');
+  assert.deepEqual(await call('paste', 'Eingefügt'), { ok: true });
+  await other.holds('Eingefügt');
+  await pause(1_500);
+  await keys.down(CODE.LEFT_CONTROL);
+  await keys.down(CODE.V);
+  await keys.up(CODE.V);
+  await keys.up(CODE.LEFT_CONTROL);
+  await other.holds('Eingefügtthe person’s copy');
+});
+
+test(
+  'text held to the window in front goes in, whether or not the system names one',
+  onLinux,
+  async () => {
+    await other.clear();
+    assert.deepEqual(await call('hold'), { ok: true });
+    assert.deepEqual(await call('type', 'kept here', true), { ok: true });
+    await other.holds('kept here');
+    assert.deepEqual(await call('paste', ' and there', true), { ok: true });
+    await other.holds('kept here and there');
+  },
+);
+
+test('a key alone reaches the backend on Linux, and a second key cancels', onLinux, async () => {
+  await daemon.client.triggers.setKeys('typer', 'talk', 'RightControl');
+  await pause(1_500);
+
+  let from = heard(daemon, 'typer', 'talk').length;
+  await keys.down(CODE.RIGHT_CONTROL);
+  await pause(300);
+  await keys.up(CODE.RIGHT_CONTROL);
+  assert.deepEqual(
+    (await heardAfter(daemon, 'typer', 'talk', from, 2)).map((fire) => fire.data),
+    [{ phase: 'pressed' }, { phase: 'released' }],
+  );
+
+  from = heard(daemon, 'typer', 'talk').length;
+  await keys.down(CODE.RIGHT_CONTROL);
+  await pause(100);
+  await keys.down(CODE.Q);
+  await keys.up(CODE.Q);
+  await keys.up(CODE.RIGHT_CONTROL);
+  assert.deepEqual(
+    (await heardAfter(daemon, 'typer', 'talk', from, 2)).map((fire) => fire.data),
+    [{ phase: 'pressed' }, { phase: 'cancelled' }],
+  );
+  await daemon.client.triggers.setKeys('typer', 'talk', null);
+});
+
+test(
+  'a combination fires through the helper on Wayland',
+  { skip: !onWayland || onLinux.skip },
+  async () => {
+    await daemon.client.triggers.setKeys('typer', 'talk', 'Control+Shift+F20');
+    await pause(1_500);
+    const from = heard(daemon, 'typer', 'talk').length;
+    await keys.down(CODE.LEFT_CONTROL);
+    await keys.down(CODE.LEFT_SHIFT);
+    await keys.down(CODE.F20);
+    await pause(200);
+    await keys.up(CODE.F20);
+    await keys.up(CODE.LEFT_SHIFT);
+    await keys.up(CODE.LEFT_CONTROL);
+    assert.deepEqual(
+      (await heardAfter(daemon, 'typer', 'talk', from, 2)).map((fire) => fire.data),
+      [{ phase: 'pressed' }, { phase: 'released' }],
+    );
+    await daemon.client.triggers.setKeys('typer', 'talk', null);
   },
 );

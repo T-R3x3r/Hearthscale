@@ -60,7 +60,8 @@ src/
                         programs' names, the caption, a child's process
                         tree, a folder's icon, the system's release, the
                         senses, the start at sign-in and the reach into
-                        other programs (X11 through koffi on Linux)
+                        other programs (on Linux, X11 through koffi, and on
+                        Wayland the helper's keys and both selections)
       platform.ts         the interface every OS module implements
       index.ts            the module of the OS the client runs on
       windows/ macos/ linux/
@@ -407,6 +408,10 @@ or the address the page showed.
   outside the archive, where a native binary loads.
 - `HEARTHSCALE_SHOT` and `HEARTHSCALE_DRIVE` are verification hooks read by the
   main process of a development run; a packaged build never reads them.
+- Chromium chooses Wayland or X11 before the main script runs, and a switch set
+  there reaches only the GPU process, which leaves a window that shows nothing. So on
+  Wayland the client starts itself again with `--ozone-platform=x11`, and a driver of
+  the client passes that switch itself, or the new start leaves the driver behind.
 - electron-vite's `dev` rebuilds nothing in main on an edit: a change under
   `src/main/` or `src/preload/` needs the dev run started again.
 - The main process's tool shell may carry `ELECTRON_RUN_AS_NODE`; a dev run
