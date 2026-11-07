@@ -310,11 +310,13 @@ async function readFiles(
         const recipe = row.recipe!;
         const repository = await hub(recipe.repo);
         if (repository.gated) throw new Error(`${recipe.repo} asks for an account to download`);
+        const seeing =
+          row.base.capabilities.vision === true && projectorOf(repository, recipe) !== undefined;
         const made = variantsOf(
           repository,
           recipe,
           ranking,
-          row.base.capabilities.vision === true,
+          seeing,
           row.params,
           await companionsOf(recipe),
         );
@@ -323,6 +325,7 @@ async function readFiles(
           .update(modelOffer)
           .set({
             variants,
+            base: { ...row.base, capabilities: { ...row.base.capabilities, vision: seeing } },
             problem: made.length > 0 ? null : 'No file of this repository can be offered',
             ...(JSON.stringify(variants) !== JSON.stringify(row.variants) && {
               updatedAt: new Date(),
