@@ -344,12 +344,15 @@ A release ships everything at one version, from one commit: the client, the
 platform, the Server, the api, the site and the npm packages.
 
 1. **Write the notes.** Every release has an entry in the site's changelog,
-   `apps/landing/changelog/<x.y.z>.md`, with `date` in the front matter. The body
-   is a short list of what changed: one plain line per change, only what a person
-   would notice, with any new npm package or app version by name. `## Copy`
-   applies. `release.yml` stops without this file and uses the same text as the
-   release's notes. Everything else for readers goes on the blog,
-   `apps/landing/blog/`.
+   `apps/landing/changelog/<x.y.z>.md`, with `date` in the front matter. A big
+   release adds a `headline`, and opens with a card for each big feature: `###
+   Name`, a few sentences, a picture where one exists, no list. Below that, list
+   everything else a person or a developer would notice, one line per change, with
+   any new npm package or app version by name. The page folds a long list, so
+   nothing needs leaving out. The readers are technical: name the command, the
+   port, the flag and how a thing works. `## Copy` applies otherwise. `release.yml`
+   stops without this file and uses the same text as the release's notes.
+   Everything else for readers goes on the blog, `apps/landing/blog/`.
 2. **Set the version.** Change `apps/desktop/package.json`, run
    `node tools/release/stamp-version.mjs`, and run
    `cargo update --workspace --offline` in `apps/inference`, `apps/installer`,

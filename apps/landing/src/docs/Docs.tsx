@@ -32,10 +32,10 @@ import {
   type MenuAnchor,
 } from '@hearthscale/ui';
 import { markdownTwin } from '@hearthscale/ui/docs';
-import { pages, pictures, roots } from 'virtual:hearthscale-docs';
+import { pages, roots } from 'virtual:hearthscale-docs';
 import { setDrawer } from '../menus.ts';
-import { pictureSet } from '../pictures.ts';
 import type { DocsNode, DocsPage, DocsRoot } from './model.ts';
+import { pictureSources } from './picture-sources.ts';
 
 type Scheme = 'light' | 'dark';
 
@@ -55,15 +55,7 @@ export function docsTitle(pathname: string): string {
 
 /** A picture's size and smaller sources, at the width of the page's column. */
 function sourcesOf(src: string) {
-  const size = pictures[src];
-  if (!size) return undefined;
-  const [width, height] = size;
-  return {
-    width,
-    height,
-    srcSet: pictureSet(src, width),
-    sizes: '(max-width: 860px) calc(100vw - 32px), 836px',
-  };
+  return pictureSources(src, '(max-width: 860px) calc(100vw - 32px), 836px');
 }
 
 const PROMPT = (url: string) => `Read ${url}, I want to ask questions about it.`;

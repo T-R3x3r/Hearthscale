@@ -20,6 +20,21 @@ export function setDrawer(open: boolean): void {
   if (docs && docs.dataset.drawer !== String(open)) docs.dataset.drawer = String(open);
 }
 
+/** Opens a long entry of the changelog from a press on what it shows, and
+ *  opens or closes it from its button. A link in it stays a link. An entry that
+ *  closes stays in view, for what stood above the button has gone. */
+function pressLogEntry(target: Element): void {
+  const entry = target.closest<HTMLElement>('.site-log-entry[data-long]');
+  if (!entry) return;
+  const button = target.closest('.site-log-more');
+  const open = entry.dataset.open !== undefined;
+  if (!button && (open || !target.closest('.site-log-body') || target.closest('a'))) return;
+  if (open) delete entry.dataset.open;
+  else entry.dataset.open = '';
+  entry.querySelector('.site-log-more')?.setAttribute('aria-expanded', String(!open));
+  if (open) entry.scrollIntoView({ block: 'nearest' });
+}
+
 /** The menu button opens and closes the nav's sheet, and a press outside
  *  the nav or Escape closes it. The drawer opens from its button in the
  *  documentation's top bar, and closes from its own button, a press on
@@ -27,6 +42,7 @@ export function setDrawer(open: boolean): void {
 export function startMenus(): void {
   document.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return;
+    pressLogEntry(event.target);
     const nav = document.querySelector<HTMLElement>('.site-nav');
     if (nav) {
       const open = nav.dataset.open === 'true';

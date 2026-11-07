@@ -6,8 +6,9 @@
  * `::include{file="…" section="…"}` line takes a section of a Markdown
  * file of the repository, named by its path from the repository's root.
  * Dates come from `docs/last-updated.json`, which `scripts/docs-dates.mjs`
- * writes. The module also holds the width and height of every picture
- * under `public/docs/images`.
+ * writes. `virtual:hearthscale-picture-sizes` holds the width and height of
+ * every picture under `public/docs/images`, apart, for a page that shows such
+ * a picture to load none of the documentation.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
@@ -25,6 +26,8 @@ import type { DocsNode, DocsPage, DocsRoot } from './src/docs/model.ts';
 
 const ID = 'virtual:hearthscale-docs';
 const RESOLVED = '\0' + ID;
+const SIZES_ID = 'virtual:hearthscale-picture-sizes';
+const RESOLVED_SIZES = '\0' + SIZES_ID;
 const ROOT = fileURLToPath(new URL('./docs/', import.meta.url));
 const PICTURES = fileURLToPath(new URL('./public/docs/images/', import.meta.url));
 const REPO = fileURLToPath(new URL('../../', import.meta.url));
@@ -202,13 +205,17 @@ export function docsPlugin(): Plugin {
   return {
     name: 'hearthscale-docs',
     resolveId(id) {
+      if (id === SIZES_ID) return RESOLVED_SIZES;
       return id === ID ? RESOLVED : null;
     },
     async load(id) {
+      if (id === RESOLVED_SIZES) {
+        return `export const pictures = ${JSON.stringify(await readPictures())};`;
+      }
       if (id !== RESOLVED) return null;
       const roots = readDocs();
       dev?.watcher.add([...included]);
-      return `export const roots = ${JSON.stringify(roots)};\nexport const pages = roots.flatMap((root) => root.pages);\nexport const pictures = ${JSON.stringify(await readPictures())};`;
+      return `export const roots = ${JSON.stringify(roots)};\nexport const pages = roots.flatMap((root) => root.pages);`;
     },
     configureServer(server) {
       dev = server;

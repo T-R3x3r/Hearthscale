@@ -436,8 +436,9 @@
 }
 
 /* Resources opens the docs, and shows its places on hover and on keyboard
-   focus: as wide as the link, a little below the bar, whose middle the link
-   stands in. */
+   focus: from the link's left edge, wider than it, and just below it. Once the
+   bar has its outline, the menu stands just below that, and the link stands in
+   the bar's middle. */
 .site-nav-more {
   position: relative;
   display: inline-flex;
@@ -447,17 +448,22 @@
   --text: var(--page-text);
   --mut: var(--page-mut);
   position: absolute;
-  top: calc(50% + var(--nav-h) / 2 + 8px);
+  top: calc(100% + 3px);
   left: 0;
-  right: 0;
+  width: 190px;
   display: none;
   color: var(--text);
 }
 
-/* The menu's own text starts under the link's. */
+:root[data-scrolled='true'] .site-nav-more-menu {
+  top: calc(50% + var(--nav-h) / 2 + 3px);
+}
+
+/* The menu's words are smaller than the nav's. */
 .site-nav-more-menu a {
   display: flex;
-  padding-inline: 6px;
+  padding: 7px 10px;
+  font-size: 14px;
   white-space: nowrap;
 }
 
@@ -1688,6 +1694,101 @@ button.site-glass-link:disabled {
 
 .site-log-entry .hs-docs-prose > :last-child {
   margin-bottom: 0;
+}
+
+/* A long entry shows its first changes, fading out, until a press opens it. */
+.site-log-entry[data-long]:not([data-open]) .site-log-body {
+  max-height: 11.5em;
+  overflow: hidden;
+  cursor: pointer;
+  -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent);
+  mask-image: linear-gradient(to bottom, #000 40%, transparent);
+}
+
+.site-log-more {
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mut);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.site-log-more:hover {
+  color: var(--text);
+}
+
+.site-log-more-less,
+.site-log-entry[data-open] .site-log-more-all {
+  display: none;
+}
+
+.site-log-entry[data-open] .site-log-more-less {
+  display: inline;
+}
+
+/* A big release: a headline, then the names of the big features at the top of
+   the list, until the entry opens and shows a card for each. */
+.site-log-entry[data-long]:not([data-open]) .site-log-highlights,
+.site-log-entry[data-open] .site-log-names {
+  display: none;
+}
+
+.site-log-names .hs-docs-prose ul {
+  margin-bottom: 0;
+}
+
+.site-log-entry > .site-log-headline {
+  margin: 0 0 14px;
+  color: var(--text);
+  font-size: 22px;
+  font-weight: var(--fw-semi);
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.site-log-highlights {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.site-log-highlight {
+  min-width: 0;
+  padding: 16px;
+  border: var(--bw) solid var(--tipline);
+  border-radius: var(--r-card);
+  background: var(--card);
+  box-shadow: var(--gloss-edge);
+}
+
+.site-log-highlight:nth-child(odd):last-child {
+  grid-column: 1 / -1;
+}
+
+.site-log-highlight h3 {
+  margin: 0 0 8px;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: var(--fw-semi);
+}
+
+.site-log-highlight .hs-docs-prose {
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.site-log-highlight .hs-docs-prose > :last-child {
+  margin-bottom: 0;
+}
+
+@media (max-width: 720px) {
+  .site-log-highlights {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* One post: a narrower column, under the path back to the blog. */
