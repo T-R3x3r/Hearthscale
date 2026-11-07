@@ -79,7 +79,7 @@ export function modelKindWords(kind: ModelKind): string {
   return `${words.charAt(0).toUpperCase()}${words.slice(1)} model`;
 }
 
-export interface ModelSuggestionPlace {
+interface ModelSuggestionPlace {
   id: string;
   name: string;
   here: boolean;
