@@ -781,10 +781,11 @@ pub enum SettingsItem {
         /// The row shows only while another setting holds a value.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         when: Option<SettingsWhen>,
-        /// A button beside the setting's control. A list or a field of several
-        /// lines fills its row and takes none.
+        /// The buttons beside the setting's control, in their order. A list or a
+        /// field of several lines fills its row and takes none.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        action: Option<SettingsAction>,
+        #[schemars(length(min = 1))]
+        actions: Option<Vec<SettingsAction>>,
     },
     Tool {
         #[schemars(regex(pattern = HOST_TOOL))]

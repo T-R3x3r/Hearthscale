@@ -809,15 +809,17 @@ fn settings_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
                 SettingsItem::Property {
                     property,
                     when,
-                    action,
+                    actions,
                 } => {
-                    if let Some(action) = action {
-                        problems.extend(tool_named(
-                            m,
-                            own,
-                            &format!("settings group \"{}\"", group.title),
-                            &action.tool,
-                        ));
+                    if let Some(actions) = actions {
+                        for action in actions {
+                            problems.extend(tool_named(
+                                m,
+                                own,
+                                &format!("settings group \"{}\"", group.title),
+                                &action.tool,
+                            ));
+                        }
                         if matches!(
                             settings.schema.properties.get(property),
                             Some(
@@ -829,7 +831,7 @@ fn settings_checks(m: &Manifest, own: &HashSet<&str>) -> Vec<String> {
                             )
                         ) {
                             problems.push(format!(
-                                "the setting \"{property}\" fills its row and takes no \"action\""
+                                "the setting \"{property}\" fills its row and takes no \"actions\""
                             ));
                         }
                     }

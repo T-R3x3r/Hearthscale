@@ -90,16 +90,15 @@ export function AppSettings({ app, declared }: { app: AppRecord; declared: Decla
                     name={item.property}
                     schema={properties[item.property]!}
                     value={values[item.property]!}
-                    action={
-                      item.action && (
-                        <ToolButton
-                          app={id}
-                          tool={item.action.tool}
-                          title={item.action.title}
-                          confirm={item.action.confirm}
-                        />
-                      )
-                    }
+                    actions={item.actions?.map((action) => (
+                      <ToolButton
+                        key={action.tool}
+                        app={id}
+                        tool={action.tool}
+                        title={action.title}
+                        confirm={action.confirm}
+                      />
+                    ))}
                     onSet={(value) => set(item.property, value)}
                   />
                 )
@@ -190,14 +189,14 @@ function Setting({
   name,
   schema,
   value,
-  action,
+  actions,
   onSet,
 }: {
   app: string;
   name: string;
   schema: Schema;
   value: SettingValue;
-  action: ReactNode;
+  actions: ReactNode;
   onSet: (value: SettingValue) => Promise<boolean>;
 }) {
   const help = schema.description ? { help: schema.description } : {};
@@ -207,7 +206,7 @@ function Setting({
         id={name}
         title={schema.title}
         {...help}
-        actions={action}
+        actions={actions}
         on={value === true}
         onFlip={() => void onSet(value !== true)}
       />
@@ -253,9 +252,9 @@ function Setting({
       title={schema.title}
       {...help}
       value={
-        action ? (
+        actions ? (
           <SettingControls>
-            {action}
+            {actions}
             {control}
           </SettingControls>
         ) : (

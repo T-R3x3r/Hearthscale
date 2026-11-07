@@ -673,12 +673,15 @@ const settingsItemSchema = z.discriminatedUnion('kind', [
     kind: z.literal('property'),
     property: z.string().min(1),
     when: z.strictObject({ property: z.string().min(1), is: z.unknown() }).exactOptional(),
-    action: z
-      .strictObject({
-        tool: z.string().regex(HOST_TOOL_PATTERN),
-        title: z.string().min(1),
-        confirm: settingsConfirmSchema.exactOptional(),
-      })
+    actions: z
+      .array(
+        z.strictObject({
+          tool: z.string().regex(HOST_TOOL_PATTERN),
+          title: z.string().min(1),
+          confirm: settingsConfirmSchema.exactOptional(),
+        }),
+      )
+      .min(1)
       .exactOptional(),
   }),
   z.strictObject({
@@ -1464,11 +1467,13 @@ function settingsChecks(m: Manifest, own: Set<string>): string[] {
         problems.push(...toolNamed(m, own, `settings group "${group.title}"`, item.tool));
         continue;
       }
-      if (item.action) {
-        problems.push(...toolNamed(m, own, `settings group "${group.title}"`, item.action.tool));
+      if (item.actions) {
+        for (const action of item.actions) {
+          problems.push(...toolNamed(m, own, `settings group "${group.title}"`, action.tool));
+        }
         const setting = schema.properties[item.property];
         if (setting?.type === 'array' || (setting?.type === 'string' && setting.multiline)) {
-          problems.push(`the setting "${item.property}" fills its row and takes no "action"`);
+          problems.push(`the setting "${item.property}" fills its row and takes no "actions"`);
         }
       }
       if (item.when && !names.includes(item.when.property)) {

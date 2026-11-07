@@ -20,7 +20,7 @@ settings and adds your search results to the composer's `@` list.
   },
   "layout": [
     { "title": "Search", "items": [{ "kind": "property", "property": "units" }, { "kind": "property", "property": "limit" }] },
-    { "title": "Display", "items": [{ "kind": "property", "property": "previews", "action": { "tool": "reset", "title": "Reset" } }] }
+    { "title": "Display", "items": [{ "kind": "property", "property": "previews", "actions": [{ "tool": "reset", "title": "Reset" }] }] }
   ]
 }
 ```
@@ -115,18 +115,18 @@ The setting keeps its value while its row is hidden.
 
 ### Add a button that runs a tool
 
-Add `action` to a setting's layout item to place a button beside its control:
+Add `actions` to a setting's layout item to place buttons beside its control, in their order:
 
 ```json title="app.json"
 {
   "kind": "property",
   "property": "microphone",
-  "action": { "tool": "test_microphone", "title": "Test" }
+  "actions": [{ "tool": "test_microphone", "title": "Test" }]
 }
 ```
 
 Use this for a button that acts on what the row names. A list or a field of
-several lines fills its row and takes no `action`. For a button that belongs to
+several lines fills its row and takes no `actions`. For a button that belongs to
 no setting, use an item of its own:
 
 ```json title="app.json"

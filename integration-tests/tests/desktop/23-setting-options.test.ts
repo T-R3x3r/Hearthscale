@@ -117,18 +117,25 @@ const manifest = {
           {
             kind: 'property',
             property: 'device',
-            action: { tool: 'try_device', title: 'Try it' },
+            actions: [{ tool: 'try_device', title: 'Try it' }],
           },
           { kind: 'property', property: 'reach' },
-          { kind: 'property', property: 'loud', action: { tool: 'try_loud', title: 'Try this' } },
+          {
+            kind: 'property',
+            property: 'loud',
+            actions: [{ tool: 'try_loud', title: 'Try this' }],
+          },
           {
             kind: 'property',
             property: 'kept',
-            action: {
-              tool: 'wipe',
-              title: 'Wipe',
-              confirm: { title: 'Wipe everything?', body: 'This cannot be undone.' },
-            },
+            actions: [
+              { tool: 'try_loud', title: 'Try first' },
+              {
+                tool: 'wipe',
+                title: 'Wipe',
+                confirm: { title: 'Wipe everything?', body: 'This cannot be undone.' },
+              },
+            ],
           },
           { kind: 'property', property: 'names' },
           { kind: 'property', property: 'tone' },
@@ -372,6 +379,15 @@ test('a button that states a question asks it first, and runs its tool only on a
   );
 });
 
+test('a row holds its buttons in their order', async () => {
+  const buttons = desktop.page.locator('[data-row="kept"]').getByRole('button');
+  await visible(desktop.page, buttons.last(), 'the buttons of the row');
+  assert.deepEqual(
+    (await buttons.allInnerTexts()).map((words) => words.trim()),
+    ['Try first', 'Wipe'],
+  );
+});
+
 test('a button on a setting that fills its row, or that names no tool, is refused', async () => {
   const withAction = (property: string, tool: string) => {
     const { settings } = manifest;
@@ -384,7 +400,7 @@ test('a button on a setting that fills its row, or that names no tool, is refuse
             items: Object.keys(settings.schema.properties).map((name) => ({
               kind: 'property',
               property: name,
-              ...(name === property && { action: { tool, title: 'Try' } }),
+              ...(name === property && { actions: [{ tool, title: 'Try' }] }),
             })),
           },
         ],
@@ -394,12 +410,12 @@ test('a button on a setting that fills its row, or that names no tool, is refuse
   await refused(
     'lister-list',
     withAction('names', 'try_device'),
-    /the setting "names" fills its row and takes no "action"/,
+    /the setting "names" fills its row and takes no "actions"/,
   );
   await refused(
     'lister-lines',
     withAction('own', 'try_device'),
-    /the setting "own" fills its row and takes no "action"/,
+    /the setting "own" fills its row and takes no "actions"/,
   );
   await refused(
     'lister-none',

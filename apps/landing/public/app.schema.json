@@ -1996,13 +1996,13 @@
                 }
               ]
             },
-            "action": {
-              "description": "A button beside the setting's control. A list or a field of several\nlines fills its row and takes none.",
-              "allOf": [
-                {
-                  "$ref": "#/definitions/SettingsAction"
-                }
-              ]
+            "actions": {
+              "description": "The buttons beside the setting's control, in their order. A list or a\nfield of several lines fills its row and takes none.",
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/SettingsAction"
+              },
+              "minItems": 1
             },
             "kind": {
               "type": "string",

@@ -1536,10 +1536,12 @@ export type SettingsItem =
        */
       when?: SettingsWhen;
       /**
-       * A button beside the setting's control. A list or a field of several
-       * lines fills its row and takes none.
+       * The buttons beside the setting's control, in their order. A list or a
+       * field of several lines fills its row and takes none.
+       *
+       * @minItems 1
        */
-      action?: SettingsAction;
+      actions?: SettingsAction[];
       kind: 'property';
     }
   | {

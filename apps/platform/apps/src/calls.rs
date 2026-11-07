@@ -192,9 +192,12 @@ impl AppCalls {
                         Some(title.clone())
                     }
                     contract::app::SettingsItem::Property {
-                        action: Some(action),
+                        actions: Some(actions),
                         ..
-                    } if action.tool == tool => Some(action.title.clone()),
+                    } => actions
+                        .iter()
+                        .find(|action| action.tool == tool)
+                        .map(|action| action.title.clone()),
                     _ => None,
                 })
         });
