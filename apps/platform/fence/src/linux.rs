@@ -45,7 +45,7 @@ use serde::{Deserialize, Serialize};
 use tokio::io::{AsyncWriteExt, Interest};
 use toolkit::ids::random_hex;
 
-use crate::contained::{self, Job};
+use crate::contained::Job;
 use crate::posix;
 pub use crate::posix::temp_name;
 use crate::proxy::{FenceProxy, ProxyPass};
@@ -433,5 +433,5 @@ fn enter(mut args: impl Iterator<Item = OsString>) -> Result<Infallible, String>
 pub fn inside(args: impl Iterator<Item = OsString>) -> ExitCode {
     let Err(why) = enter(args);
     eprintln!("the fence did not start the command: {why}");
-    ExitCode::from(contained::NOT_STARTED as u8)
+    ExitCode::from(crate::NOT_STARTED as u8)
 }

@@ -15,9 +15,7 @@ use mxc_sdk::v1::policy::{
 use mxc_sdk::v1::{self, ContainerRequest, WaitResult};
 use serde::{Deserialize, Serialize};
 
-/// The exit code of a command that never started: what this program printed
-/// says why.
-pub const NOT_STARTED: i32 = 125;
+use crate::NOT_STARTED;
 
 /// The exit code of a program whose libraries did not start, so none of its
 /// code ran. The MSYS runtime's start fails so about once in 150 in a

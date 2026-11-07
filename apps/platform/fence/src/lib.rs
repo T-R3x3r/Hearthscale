@@ -19,6 +19,7 @@
 //! reported as enforced only when both were blocked and both targets are
 //! reached outside the fence.
 
+#[cfg(any(windows, target_os = "linux"))]
 pub mod contained;
 #[cfg(windows)]
 mod desktop;
@@ -202,9 +203,13 @@ pub(crate) fn dirname(path: &Path) -> PathBuf {
         .map_or_else(|| path.to_path_buf(), Path::to_path_buf)
 }
 
+/// The exit code of a command that never started: what started it printed
+/// why.
+pub(crate) const NOT_STARTED: i32 = 125;
+
 /// Why a run's command did not start, in the words of what starts it.
 fn not_started(outcome: &RunOutcome) -> Option<String> {
-    (outcome.code == Some(contained::NOT_STARTED)).then(|| outcome.stderr.trim().to_string())
+    (outcome.code == Some(NOT_STARTED)).then(|| outcome.stderr.trim().to_string())
 }
 
 fn untested() -> SandboxTries {
