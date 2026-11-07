@@ -379,11 +379,16 @@ description, reads as Apple would write it: neutral, professional, concise.
 
 - Speak to the reader and name things by their names: "Hold the key and
   speak", not "the app lets you dictate". An app is never the one who acts.
+  A line that states what an app is allowed to do, in the Access list or a
+  sensor row, may leave the app as its unspoken subject: "Uses your microphone".
 - No "its" for Hearthscale, the Server or an app: "Quit Hearthscale from the
   tray icon", not "from its tray icon".
 - A model is never the one who acts, and neither is Hearthscale: no "it fits",
   "this model runs", "picks the best model for your hardware". Write "This model
-  is recommended for your language."
+  is recommended for your language." A plain technical statement may name
+  Hearthscale or the Server as its subject, as Apple writes "Safari blocks
+  pop-ups": "Hearthscale checks for updates when it starts". A choice, a
+  judgement or a sense is never theirs.
 - Say "device" for anything Hearthscale runs on, in all text that applies to more
   than one system: "Link your devices", "On this device". Text only about Windows
   or Linux may say "computer", and text only about macOS says "Mac". A part of a
