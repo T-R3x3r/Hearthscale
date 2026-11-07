@@ -426,12 +426,22 @@ async fn installs(State(models): State<Shared>) -> Response {
     Json(models.registry.installs().await).into_response()
 }
 
-/// Every Hearthscale Server this computer names, with whether it serves.
+/// The kind a route names; the routes a view reaches also answer under its
+/// prefix, whose own parameter is beside it.
+#[derive(Deserialize)]
+struct NamedKind {
+    kind: String,
+}
+
 /// The cards Hearthscale recommends of a kind, best first.
-async fn recommended(State(models): State<Shared>, Path(kind): Path<String>) -> Response {
+async fn recommended(
+    State(models): State<Shared>,
+    Path(NamedKind { kind }): Path<NamedKind>,
+) -> Response {
     Json(models.recommended_cards(&kind)).into_response()
 }
 
+/// Every Hearthscale Server this computer names, with whether it serves.
 async fn servers(State(models): State<Shared>) -> Response {
     Json(models.servers()).into_response()
 }

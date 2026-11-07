@@ -1766,9 +1766,12 @@ impl Registry {
             .chain(others)
             .filter(|state| state.status == ProviderStatus::Ready)
             .flat_map(|state| {
-                state.ranked.get(kind).into_iter().flatten().filter_map(|id| {
-                    state.cards.iter().find(|card| card.id == *id).cloned()
-                })
+                state
+                    .ranked
+                    .get(kind)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|id| state.cards.iter().find(|card| card.id == *id).cloned())
             })
             .collect()
     }
