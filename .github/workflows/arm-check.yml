@@ -1,8 +1,9 @@
 name: Arm check
 
-# A scratch workflow of the packaging work, on the branch `packaging-arm-check` only: it carries
-# the Arm platform built on this computer to GitHub's Windows on Arm runner and reads the fence's
-# report there. It deploys nothing and publishes nothing.
+# A scratch workflow of the packaging work, on the branch `packaging-arm-check` only: it carries the
+# Arm build made on this computer to GitHub's Windows on Arm runner and goes through it as a person
+# would, from the bootstrapper against a local feed to a model answering. It deploys nothing and
+# publishes nothing.
 on:
   push:
     branches: [packaging-arm-check]
@@ -16,7 +17,7 @@ jobs:
     steps:
       - uses: actions/upload-artifact@v4
         with:
-          name: arm-platform
+          name: arm-build
           path: E:/mxc-probe/pkg/arm-out
           if-no-files-found: error
           retention-days: 1
@@ -25,36 +26,115 @@ jobs:
   run:
     needs: carry
     runs-on: windows-11-arm
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         shell: pwsh
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools/release
+            .github
+          path: source
+
       - uses: actions/download-artifact@v4
         with:
-          name: arm-platform
+          name: arm-build
           path: arm
 
       - name: The machine
         run: |
           $os = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
           "Windows $($os.DisplayVersion) build $($os.CurrentBuild).$($os.UBR), $env:PROCESSOR_ARCHITECTURE"
-          Get-ChildItem arm/hearthp | Format-Table Name, Length -AutoSize | Out-String
+          Get-ChildItem arm | Format-Table Name, Length -AutoSize | Out-String
+          Get-Content arm/latest-arm64.yml
 
-      - name: The shell runs by itself
+      - name: The feed
+        run: |
+          $feed = Start-Process -FilePath node -ArgumentList 'source/tools/release/mock-update-server.mjs', 'arm' -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP/feed.log" -RedirectStandardError "$env:RUNNER_TEMP/feed.err"
+          "feed pid $($feed.Id)"
+
+      - name: The bootstrapper, as a person goes through it
+        timeout-minutes: 16
+        run: |
+          $env:HEARTHSCALE_MOCK_UPDATES = '1'
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9334'
+          $setup = (Resolve-Path arm/Hearthscale-Setup-arm64.exe).Path
+          $app = Start-Process -FilePath $setup -PassThru
+          "installer pid $($app.Id)"
+          node source/.github/arm-drive.mjs installer "$env:RUNNER_TEMP/shots"
+          "installer driver exit: $LASTEXITCODE"
+          Start-Sleep -Seconds 5
+          Get-Content "$env:RUNNER_TEMP/feed.log" -Tail 12
+          Get-Process | Where-Object { $_.Path -like "*Hearthscale*" } | Format-Table Name, Id, Path -AutoSize | Out-String -Width 160
+
+      - name: What it installed
         continue-on-error: true
         run: |
-          $shell = (Resolve-Path arm/hearthp/shell).Path
-          & "$shell\usr\bin\bash.exe" -c 'uname -a; echo bash $BASH_VERSION; /usr/bin/gawk --version | head -1; printf "fork works: "; (echo yes) | cat'
-          "exit: $LASTEXITCODE"
-          & "$shell\clangarm64\bin\git.exe" --version
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\Hearthscale'
+          Test-Path $root
+          "root=$root" >> $env:GITHUB_ENV
+          foreach ($file in 'Hearthscale.exe','resources\hearthp\hearthp.exe','resources\hearthp\hearthscale-fence.exe','resources\hearthp\hearthscale-jshost.exe','resources\inference\hearthd.exe','resources\inference\Hearthscale Server.exe','resources\helper\hearthscale-helper.exe','resources\hearthp\shell\usr\bin\bash.exe','resources\hearthp\shell\clangarm64\bin\git.exe') {
+            $path = Join-Path $root $file
+            if (-not (Test-Path -LiteralPath $path)) { "$file MISSING"; continue }
+            $bytes = [IO.File]::ReadAllBytes($path)
+            $pe = [BitConverter]::ToInt32($bytes, 0x3c)
+            "{0}: 0x{1:x}" -f $file, [BitConverter]::ToUInt16($bytes, $pe + 4)
+          }
 
-      - name: The fence's report
+      - name: The client, with the Server it starts
+        continue-on-error: true
         run: |
-          $hearthp = (Resolve-Path arm/hearthp/hearthp.exe).Path
-          & $hearthp --version
-          "version exit: $LASTEXITCODE"
-          & $hearthp sandbox status
-          "sandbox status exit: $LASTEXITCODE"
-          & (Resolve-Path arm/hearthp/hearthscale-jshost.exe).Path probe
-          "worker probe outside the fence, exit: $LASTEXITCODE"
+          Get-Process | Where-Object { $_.Path -like "$env:root*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+          Start-Sleep -Seconds 3
+          $env:HEARTHSCALE_MOCK_UPDATES = '1'
+          $app = Start-Process -FilePath "$env:root\Hearthscale.exe" -ArgumentList '--remote-debugging-port=9333' -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP/client.log" -RedirectStandardError "$env:RUNNER_TEMP/client.err"
+          node source/.github/arm-drive.mjs client "$env:RUNNER_TEMP/shots"
+          "client alive: $(-not $app.HasExited)"
+          Get-Process | Where-Object { $_.Path -like "$env:root*" } | Group-Object Name | Format-Table Name, Count -AutoSize | Out-String
+          Get-Content "$env:RUNNER_TEMP/client.log" -Tail 12
+          Get-Content "$env:RUNNER_TEMP/client.err" -Tail 12
+          Get-Content "$env:RUNNER_TEMP/feed.log" -Tail 6
+
+      - name: The fence's report from the running daemon
+        continue-on-error: true
+        run: |
+          & "$env:root\resources\bin\hearthscale.cmd" sandbox status
+          "exit: $LASTEXITCODE"
+
+      - name: The Server's runtimes and what is off
+        continue-on-error: true
+        run: |
+          $hearthd = "$env:root\resources\inference\hearthd.exe"
+          Start-Sleep -Seconds 60
+          & $hearthd status
+          & $hearthd runtime list
+          & $hearthd runtime list --json | ConvertFrom-Json | Select-Object -ExpandProperty kindsOff
+
+      - name: A model answers on this machine
+        continue-on-error: true
+        timeout-minutes: 12
+        run: |
+          $hearthd = "$env:root\resources\inference\hearthd.exe"
+          & $hearthd models install hearthscale/qwen3-0.6b --yes
+          "install exit: $LASTEXITCODE"
+          & $hearthd models list
+          Measure-Command { & $hearthd chat --model hearthscale/qwen3-0.6b "Answer in three words: what is the capital of France?" | Out-Host } | Select-Object -ExpandProperty TotalSeconds
+          "chat exit: $LASTEXITCODE"
+          & $hearthd runtime list
+
+      - name: A fenced command through the shell, read from the client's log folder
+        continue-on-error: true
+        run: |
+          Get-ChildItem "$env:LOCALAPPDATA\Hearthscale" -ErrorAction SilentlyContinue | Format-Table Name -AutoSize | Out-String
+          $log = Get-ChildItem "$env:LOCALAPPDATA\Hearthscale" -Recurse -Filter '*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 3
+          foreach ($f in $log) { "== $($f.FullName)"; Get-Content $f.FullName -Tail 10 }
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arm-shots
+          path: ${{ runner.temp }}/shots
+          if-no-files-found: warn
+          retention-days: 1
