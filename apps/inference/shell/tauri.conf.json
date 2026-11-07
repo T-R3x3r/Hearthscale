@@ -27,6 +27,8 @@
   "bundle": {
     "active": true,
     "publisher": "Hearthscale",
+    "shortDescription": "Hearthscale Server",
+    "longDescription": "Hearthscale Server runs AI models on this device for Hearthscale.",
     "targets": ["nsis", "app", "dmg", "appimage", "deb"],
     "icon": [
       "icons/32x32.png",
