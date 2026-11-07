@@ -1581,6 +1581,41 @@
       "licenseName": "OpenMDW-1.1",
       "licenseCommercial": true,
       "pin": 2
+    },
+    {
+      "id": "samuelchristlie/wan2.1-t2v-1.3b",
+      "kind": "video",
+      "origin": "data",
+      "canirunId": "wan2.1-t2v-1.3b",
+      "recipe": {
+        "repo": "samuelchristlie/Wan2.1-T2V-1.3B-GGUF",
+        "part": "diffusion_model",
+        "companions": [
+          {
+            "part": "t5xxl",
+            "repo": "city96/umt5-xxl-encoder-gguf",
+            "path": "umt5-xxl-encoder-Q3_K_S.gguf"
+          },
+          {
+            "part": "vae",
+            "repo": "Comfy-Org/Wan_2.1_ComfyUI_repackaged",
+            "path": "split_files/vae/wan_2.1_vae.safetensors"
+          }
+        ]
+      },
+      "base": {
+        "id": "samuelchristlie/wan2.1-t2v-1.3b",
+        "name": "Wan 2.1 T2V 1.3B",
+        "publisher": "samuelchristlie",
+        "role": "video",
+        "engine": "stable-diffusion.cpp",
+        "format": "gguf",
+        "capabilities": {}
+      },
+      "variants": [],
+      "licenseName": "Apache 2.0",
+      "licenseCommercial": true,
+      "pin": 1
     }
   ]
 }

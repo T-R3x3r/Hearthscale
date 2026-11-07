@@ -4,15 +4,17 @@
  * runtimes alone, keeps the answer on disk and lists its rows as offers. With no
  * answer and no earlier one it offers nothing and says so in words. A row it
  * cannot read leaves the others, and a model on disk with newer files in the
- * answer states their size. The setup page offers the first install's models to a
- * Server that holds none.
+ * answer states their size, and an update takes them and removes the old ones,
+ * which needs the network for one small file. The setup page offers the first
+ * install's models to a Server that holds none.
  */
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:net';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fixedAnswer, ModelsApi, type StandInAnswer } from '../../lib/models-api.ts';
-import { readJson, startServer, type Cache, type Server } from '../../lib/server.ts';
+import { readJson, startServer, until, type Cache, type Server } from '../../lib/server.ts';
 
 /** The answer with one row of every other kind left out, so a test can tell. */
 const answer = (): StandInAnswer => fixedAnswer();
@@ -167,6 +169,55 @@ describe('with an answer', () => {
       update: true,
     });
     assert.equal(answered.status, 404);
+  });
+});
+
+describe('an update of a model on disk', () => {
+  let api: ModelsApi;
+  let server: Server;
+  let cache: Cache;
+
+  before(async () => {
+    api = await new ModelsApi().start();
+    ({ server, cache } = await startServer({
+      models: ['separation'],
+      stage: (s) => {
+        s.env = { HEARTHSCALE_MODELS_API: api.url };
+      },
+    }));
+  });
+
+  after(async () => {
+    await server?.stop();
+    await api?.close();
+  });
+
+  test('takes the newer files and removes the ones it replaces', async () => {
+    const id = cache.models.separation;
+    const given = answer();
+    const rows = given.kinds.separation!;
+    const row = rows.find((model) => model.id === id)!;
+    const old = row.files[0]!;
+    const newer = rows.find((model) => model.id !== id && model.files[0]!.sizeBytes < 100_000_000)!;
+    row.files = newer.files;
+    row.source = newer.source;
+    api.answer = given;
+    await server.post('/local/models/recommendations', {});
+    assert.equal((await server.row(id)).newerBytes, newer.files[0]!.sizeBytes);
+    const before = join(server.data, 'models', ...id.split('/'), ...old.path.split('/'));
+    assert.equal(existsSync(before), true);
+
+    await server.post('/local/models/pull', { catalogue: id, update: true });
+    await until(
+      async () => {
+        const updated = await server.row(id);
+        return updated.state === 'present' && updated.newerBytes === undefined ? true : undefined;
+      },
+      () => 'the update to land',
+      300_000,
+    );
+    assert.equal((await server.row(id)).sizeBytes, newer.files[0]!.sizeBytes);
+    assert.equal(existsSync(before), false);
   });
 });
 
