@@ -13,11 +13,11 @@ type Shown =
 const ENDS: Record<'approved' | 'expired' | 'refused' | 'linked', [string, string]> = {
   expired: [
     'Link expired',
-    'This link is no longer valid. Start again from the Hearthscale app on your computer.',
+    'This link is no longer valid. Start again from the Hearthscale app on your device.',
   ],
   approved: ['Already approved', 'Return to the Hearthscale app.'],
   refused: ['Approval refused', 'Open the link from the Hearthscale app to approve it.'],
-  linked: ['Computer linked', 'You can close this tab and return to the Hearthscale app.'],
+  linked: ['Device linked', 'You can close this tab and return to the Hearthscale app.'],
 };
 
 /**
@@ -78,7 +78,7 @@ export function DeviceLink({ path }: { path: string }) {
     }
   };
 
-  let title = 'Link this computer?';
+  let title = 'Link this device?';
   let body: ReactNode = null;
   if (shown.state === 'loading') {
     body = !error && (
@@ -90,12 +90,12 @@ export function DeviceLink({ path }: { path: string }) {
     body = (
       <>
         <p className="site-tier-lead">
-          <strong>{shown.name}</strong> asks to join your account’s list of computers. Its key
-          fingerprint is <code>{shown.fingerprint}</code>. The computers on your account use one
+          <strong>{shown.name}</strong> asks to join your account’s list of devices. Its key
+          fingerprint is <code>{shown.fingerprint}</code>. The devices on your account use one
           another’s Servers with no further approval.
         </p>
         <Button variant="primary" size="lg" disabled={busy} onClick={() => void approve()}>
-          Link computer
+          Link device
         </Button>
       </>
     );

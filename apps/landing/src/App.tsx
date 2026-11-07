@@ -527,7 +527,7 @@ const SLIDES: Slide[] = [
       { brand: 'nvidia', name: 'RTX Spark' },
       '.',
     ],
-    alt: 'Ash with an opening-day checklist it made from the notes in the Café opening folder, beside its projects and conversations',
+    alt: 'Ash with an opening-day checklist made from the notes in the Café opening folder, beside the projects and conversations',
   },
 ];
 
@@ -779,7 +779,7 @@ function Rows({ scheme }: { scheme: Scheme }) {
       >
         Install apps from the Marketplace or build your own on top of local models: an AI notetaker
         for meetings, a music or video editor, an email client with AI built in. Apps make it easy
-        to try open models of every kind, and your data stays private on your computer.
+        to try open models of every kind, and your data stays private on your device.
       </Row>
       <Row
         flip
@@ -803,15 +803,15 @@ function Rows({ scheme }: { scheme: Scheme }) {
               name: 'server',
               width: 1500,
               height: 1300,
-              alt: 'Hearthscale Server with its models: chat, vision, transcription, music, embeddings, speech and image generation',
+              alt: 'Hearthscale Server with models for chat, vision, transcription, music, embeddings, speech and image generation',
             }}
             place={{ x: '9%', y: '11%', w: '118%' }}
           />
         }
       >
         Run Hearthscale Server on your most capable device, and every other device with Hearthscale
-        can use its models. Connections are end-to-end encrypted and work on a local network without
-        internet access. A single device can serve models to an entire organisation.
+        can use the models there. Connections are end-to-end encrypted and work on a local network
+        without internet access. A single device can serve models to an entire organisation.
       </Row>
       <Row
         title="Secure by default."
@@ -836,15 +836,15 @@ function Rows({ scheme }: { scheme: Scheme }) {
               name: 'asks',
               width: 1636,
               height: 1270,
-              alt: 'Ash asked to turn the menu into a PDF: the sandbox holds its command, which wants to reach pypi.org to install reportlab, with the answers Not now and Allow',
+              alt: 'Ash asked to turn the menu into a PDF: the sandbox holds a command that needs pypi.org to install reportlab, with the answers Not now and Allow',
             }}
             place={{ x: '9%', y: '12%', w: '128%' }}
           />
         }
       >
-        Every app runs in a sandbox with access only to the files and folders you grant it. Each app
-        has its own permission level, and on Auto, a classifier checks tool calls and blocks risky
-        ones.
+        Every app runs in a sandbox with access only to the files and folders you grant it. You set
+        a permission level for each app, and on Auto, a classifier checks tool calls and blocks
+        risky ones.
       </Row>
       <Row
         flip
@@ -1014,17 +1014,17 @@ export const HOME_FAQ: Question[] = [
   {
     question: 'What is Hearthscale?',
     answer:
-      'Hearthscale is a free app for Windows and Linux that runs AI models on your own computer, and macOS is coming soon. Install apps to chat, take meeting notes, make music, create pictures and more. You don’t need to know anything about AI.',
+      'Hearthscale is a free app for Windows and Linux for running AI models on your own device. macOS is coming soon. Install apps to chat, take meeting notes, make music, create pictures and more. You don’t need to know anything about AI.',
   },
   {
     question: 'Is Hearthscale secure?',
     answer:
-      'Yes. Hearthscale Server runs your AI models, on the computer you work on or on a more powerful one that your other computers connect to. Between computers, the connection is end-to-end encrypted with iroh, an open-source network library, so only those two computers can read it. The Server accepts only the computers you approve and never gives them access to its files.',
+      'Yes. Your AI models run in Hearthscale Server, on the device you work on or on a more powerful one that your other devices connect to. Between devices, the connection is end-to-end encrypted with iroh, an open-source network library, so only those two devices can read it. Only the devices you approve can connect, and they never get access to the files on the Server’s device.',
   },
   {
     question: 'What do I need to run it?',
     answer:
-      'A 64-bit computer with Windows 10 or 11, or Linux. A graphics card makes models faster, but you don’t need one. The Server shows whether a model fits your computer before you download it.',
+      'A 64-bit device with Windows 10 or 11, or Linux. A graphics card makes models faster, but you don’t need one. The Server shows which models your device can run before you download one.',
   },
   {
     question: 'Can I run any model?',
@@ -1034,27 +1034,27 @@ export const HOME_FAQ: Question[] = [
   {
     question: 'Is Hearthscale tied to one runtime?',
     answer:
-      'No. Hearthscale Server comes with several, such as llama.cpp, stable-diffusion.cpp and whisper.cpp, and installs the builds that suit your computer. New runtimes come with updates.',
+      'No. Hearthscale Server comes with several, such as llama.cpp, stable-diffusion.cpp and whisper.cpp, and installs the builds that suit your device. New runtimes come with updates.',
   },
   {
     question: 'What does Hearthscale Server do?',
     answer:
-      'It runs the models for all your apps. Apps name the models they need, and the Server downloads, loads and runs them. It comes with Hearthscale and also installs on its own.',
+      'It runs the models for all your apps. Apps name the models they need, and the Server downloads, loads and runs them. It comes with Hearthscale and also installs standalone.',
   },
   {
-    question: 'Can the Server run on another computer?',
+    question: 'Can the Server run on another device?',
     answer:
-      'Yes. Run it on your most capable computer, and your other computers can use its models. On the same network, you need no account and no internet. The Server asks you before each new computer connects.',
+      'Yes. Run it on your most capable device, and your other devices can use the models there. On the same network, you need no account and no internet. The Server asks you before each new device connects.',
   },
   {
-    question: 'Does my data leave my computer?',
+    question: 'Does my data leave my device?',
     answer:
-      'With local models, your conversations and files stay on your computer, and we never see them. By default, Hearthscale sends us usage data, which you can turn off in Settings → Privacy. Browsing and connectors send what they need to the services they use.',
+      'With local models, your conversations and files stay on your device, and we never see them. By default, usage data is sent to us, and you can turn it off in Settings → Privacy. Browsing and connectors send what they need to the services they use.',
   },
   {
     question: 'Is Hearthscale free?',
     answer:
-      'Yes. Hearthscale and its own apps are free, with no account needed. Early access is free for everyone; the optional Supporter plan and the Enterprise licence for organisations come later.',
+      'Yes. Hearthscale and the apps made by Hearthscale are free, with no account needed. Early access is free for everyone; the optional Supporter plan and the Enterprise licence for organisations come later.',
   },
   {
     question: 'Which apps can I use?',
@@ -1093,7 +1093,7 @@ export const PRICING_FAQ: Question[] = [
   {
     question: 'Do you store, access or process my data?',
     answer:
-      'We never see your conversations, prompts or files: Hearthscale runs on your computers, and they stay there. By default, the app and the Server send us usage data: which features you use, how models run, and what hardware they run on. You can read each event before it leaves, and turn it off in Settings → Privacy. Supporting Hearthscale or buying a licence does need an account, and we keep no more about you than our payment processor and the law require. That changes nothing about where models run or what we can see. Your sessions stay private.',
+      'We never see your conversations, prompts or files: Hearthscale runs on your devices, and they stay there. By default, the app and the Server send us usage data: which features you use, how models run, and what hardware they run on. You can read each event before it leaves, and turn it off in Settings → Privacy. Supporting Hearthscale or buying a licence does need an account, and we keep no more about you than our payment processor and the law require. That changes nothing about where models run or what we can see. Your sessions stay private.',
   },
 ];
 
@@ -1463,11 +1463,11 @@ function About() {
     <article className="site-wrap site-legal site-plain">
       <h1 className="site-tier-title">About Hearthscale</h1>
       <p className="site-legal-lead">
-        Hearthscale is a desktop app for Windows and Linux that runs AI models on your own computer,
+        Hearthscale is a desktop app for Windows and Linux for running AI models on your own device,
         and the platform for the apps and agents that use them. It is free and needs no account.
         Apps come from the Marketplace, each runs in a sandbox at the permission level you set, and
-        Hearthscale Server runs a model on one machine so every computer you own can use it.
-        Hearthscale is made by {OPERATOR}.
+        with Hearthscale Server, a model runs on one machine for every device you own. Hearthscale
+        is made by {OPERATOR}.
       </p>
     </article>
   );
@@ -1572,11 +1572,11 @@ function Enterprise() {
           className="site-tier-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
         >
-          Your data is valuable and deserves to stay yours. Hearthscale lets an organisation build,
-          use and serve local AI applications with ease: agents, and the AI in everyday tools such
-          as email, autocomplete and voice dictation. It is built with data privacy, auditability
-          and organisations in mind. One capable machine running Hearthscale Server can serve
-          inference to an entire team.
+          Your data is valuable and deserves to stay yours. With Hearthscale, an organisation can
+          build, use and serve local AI applications with ease: agents, and the AI in everyday tools
+          such as email, autocomplete and voice dictation. It is built with data privacy,
+          auditability and organisations in mind. One capable machine running Hearthscale Server can
+          serve inference to an entire team.
         </p>
         <div
           className="site-enterprise-block site-reveal-item"
@@ -1745,7 +1745,7 @@ export const PAGE_TITLE: Record<Page, string> = {
   docs: 'Docs - Hearthscale',
   changelog: 'Changelog - Hearthscale',
   blog: 'Blog - Hearthscale',
-  link: 'Link this computer - Hearthscale',
+  link: 'Link this device - Hearthscale',
   'not-found': 'Page not found - Hearthscale',
 };
 

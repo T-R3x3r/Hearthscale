@@ -123,8 +123,8 @@ export function Setup() {
       <Column title={`${shown.name} is set up`}>
         <p className="site-tier-lead">
           {shown.linked
-            ? 'It is linked to your Hearthscale account. Manage it from Hearthscale on any of your computers.'
-            : 'Manage it from Hearthscale on the computer you allowed. Allow more computers there, in API & access.'}
+            ? 'It is linked to your Hearthscale account. Manage it from Hearthscale on any of your devices.'
+            : 'Manage it from Hearthscale on the device you allowed. Allow more devices there, in API & access.'}
         </p>
         {!skipped && rows.length > 0 && (untouched || pulling) && (
           <div className="site-account-part">
@@ -149,9 +149,9 @@ export function Setup() {
 
   if (shown.asking.length > 0) {
     return (
-      <Column title="Allow your computer">
+      <Column title="Allow your device">
         <p className="site-tier-lead">
-          These computers ask to use and manage this Server. Allow yours, and deny the rest.
+          These devices ask to use and manage this Server. Allow yours, and deny the rest.
         </p>
         <div className="site-account-part">
           <SettingsCard>
@@ -161,7 +161,7 @@ export function Setup() {
                 mark={<LaptopGlyph size={16} />}
                 title={
                   <span>
-                    {asking.name ?? 'A computer'} <Mono>{shortKey(asking.endpointId)}</Mono>
+                    {asking.name ?? 'A device'} <Mono>{shortKey(asking.endpointId)}</Mono>
                   </span>
                 }
                 actions={
@@ -191,8 +191,8 @@ export function Setup() {
     <Column title={shown.linking ? 'Waiting for approval' : `Set up ${shown.name}`}>
       <p className="site-tier-lead">
         {shown.linking
-          ? 'Approve the link in the tab that opened. Then every computer on your account can use and manage this Server.'
-          : 'Link this Server to your Hearthscale account. Every computer on your account can then use and manage it.'}
+          ? 'Approve the link in the tab that opened. Then every device on your account can use and manage this Server.'
+          : 'Link this Server to your Hearthscale account. Every device on your account can then use and manage it.'}
       </p>
       {shown.linking ? (
         <Button
@@ -210,8 +210,8 @@ export function Setup() {
       <Failure error={error} />
       <p className="site-or">or</p>
       <p className="site-tier-lead">
-        To use it without an account, add it in Hearthscale under Settings, Providers, Add a
-        computer, with this endpoint id. Then allow your computer here.
+        To use it without an account, add it in Hearthscale under Settings, Providers, Add a device,
+        with this endpoint id. Then allow your device here.
       </p>
       {id}
     </Column>

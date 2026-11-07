@@ -427,7 +427,7 @@ export function Account() {
       'DELETE',
     );
     await loadComputers();
-    if (!result.ok) throw new Error('Could not remove the computer. Try again.');
+    if (!result.ok) throw new Error('Could not remove the device. Try again.');
   };
   const signOut = async () => {
     const result = await api('/auth/sign-out', {});
@@ -580,14 +580,14 @@ export function Account() {
           </a>
         </div>
         <div className="site-account-part">
-          <SettingsSection first>Your computers</SettingsSection>
+          <SettingsSection first>Your devices</SettingsSection>
           <SettingsCard>
             {computers === null ? (
-              <SettingsNote>Reading your computers…</SettingsNote>
+              <SettingsNote>Reading your devices…</SettingsNote>
             ) : computers === 'unavailable' ? (
-              <SettingsNote>Your computers are not available right now.</SettingsNote>
+              <SettingsNote>Your devices are not available right now.</SettingsNote>
             ) : computers.length === 0 ? (
-              <SettingsNote>No computer is linked to your account.</SettingsNote>
+              <SettingsNote>No device is linked to your account.</SettingsNote>
             ) : (
               computers.map((computer) => {
                 const key = computer.devices[0]!.endpointId;
@@ -623,7 +623,7 @@ export function Account() {
         {removing && (
           <ShellConfirm
             title={`Remove ${computerName(removing)}?`}
-            body="This computer leaves your account until it signs in again. It no longer uses the Servers on your account, and within five minutes they no longer let it in."
+            body="The device leaves your account until it signs in again. It no longer uses the Servers on your account, and within five minutes they no longer let it in."
             action="Remove"
             onConfirm={() => {
               setRemoving(null);
@@ -686,7 +686,7 @@ export function Account() {
         {deleting && (
           <form className="site-signin-form" onSubmit={submit(deleteAccount)}>
             <p className="site-tier-note">
-              This deletes your account and its list of computers. It cannot be undone.
+              This deletes your account and the list of devices on it. It cannot be undone.
             </p>
             <SignInMethod type="submit" disabled={busy}>
               Delete my account

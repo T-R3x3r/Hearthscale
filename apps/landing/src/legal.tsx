@@ -25,13 +25,13 @@ export interface LegalText {
 
 export const PRIVACY: LegalText = {
   title: 'Privacy Policy',
-  lead: 'Local-first by design. Hearthscale runs AI on your own computers, and your conversations, prompts, files and AI outputs never reach us. The app and the Server do send us usage data by default, until you turn it off. This page explains what data is and is not collected.',
+  lead: 'Local-first by design. Hearthscale runs AI on your own devices, and your conversations, prompts, files and AI outputs never reach us. The app and the Server do send us usage data by default, until you turn it off. This page explains what data is and is not collected.',
   sections: [
     {
       heading: '1. Our Principles',
       body: [
         'Local-first privacy. All AI inference happens on your machine, or on a machine you own running Hearthscale Server. No conversation data is ever transmitted to us.',
-        'No account required. An account is optional. It lets your computers find each other and holds a Supporter plan or a licence.',
+        'No account required. An account is optional. It lets your devices find each other and holds a Supporter plan or a licence.',
         'Usage data, on by default. The app and the Server send us usage data: which features you use, how models run, and what hardware they run on. It never holds your conversations, prompts, AI outputs, files or anything you type. You can read every event before it leaves, and turn it off at any time (section 3).',
         'Website analytics without cookies. The website records how it is used with PostHog, and keeps nothing on your device for it (section 5). There is no advertising.',
       ],
@@ -52,9 +52,9 @@ export const PRIVACY: LegalText = {
         'When an installation of Hearthscale or Hearthscale Server fails, the installer offers Send report. Only when you press it does the installer send us one report of the failure. We use the reports to find and fix what stops an installation. A report holds:',
         [
           'Which product was being installed, the installer’s version, the release it installs, the step that failed and the message the installer showed',
-          'Your system: the Windows version, the processor’s architecture and model, the system memory, the free disk space, each graphics device with its driver version, the code page Windows uses for text, whether your user folder is named in English letters only (never the name itself), the antivirus products Windows lists, whether Smart App Control is on, whether a proxy is set, and whether the installer runs as administrator',
+          'Your system: the Windows version, the processor’s architecture and model, the system memory, the free disk space, each graphics card with its driver version, the code page Windows uses for text, whether your user folder is named in English letters only (never the name itself), the antivirus products Windows lists, whether Smart App Control is on, whether a proxy is set, and whether the installer runs as administrator',
           'The version of the Visual C++ runtime on your computer, and for each library file the runtimes need, whether it is in the Windows system folder and in the folders of your system path, and whether each copy is 64-bit, 32-bit, Arm64 or damaged',
-          'If Hearthscale Server answered the installer, each of its runtimes: its name and build, whether it is selected and installed, its state, and why it cannot run or did not install',
+          'If Hearthscale Server answered the installer, each runtime of the Server: its name and build, whether it is selected and installed, its state, and why it cannot run or did not install',
         ],
         'A report names no person and no file: it never holds your name, your account, a device identifier, your computer’s name, or your files or their names. It travels encrypted with TLS to our own database, where we store it as one record with the time it arrived, not linked to an account or an address. Our server uses your IP address only to limit repeated reports and does not store it. Only the people who run Hearthscale read the reports, on a page of our own that only they can open.',
         'We process install reports on the basis of our legitimate interest in fixing what stops an installation (Art. 6(1)(f) GDPR). Because a report holds nothing that identifies you, we cannot find the report of one person, and the reports stay with us to fix installation faults.',
@@ -63,18 +63,18 @@ export const PRIVACY: LegalText = {
     {
       heading: '3. Usage Data',
       body: [
-        'Hearthscale and Hearthscale Server send us usage data. This is on by default, from the first start, until you turn off Share usage data. The switch is in the app’s first-run steps and in Settings › Privacy, where it also sets the Server on the same computer; on the Privacy page of Hearthscale Server; and in the command hearthd telemetry off. Turning it off stops the sending and deletes the events that wait to be sent. Nothing is recorded while it is off, and nothing from that time is sent later. Your choice stays across restarts and updates.',
-        'We use usage data to count installations and active use, to see which features and apps are used, and to learn how models run on which hardware, so we can fix what fails and recommend models that fit each computer.',
-        'We process usage data, the weekly reports included, on the basis of our legitimate interest in fixing faults and recommending models that fit each computer (Art. 6(1)(f) GDPR). You can object at any time by turning off Share usage data.',
+        'Hearthscale and Hearthscale Server send us usage data. This is on by default, from the first start, until you turn off Share usage data. The switch is in the app’s first-run steps and in Settings › Privacy, where it also sets the Server on the same device; on the Privacy page of Hearthscale Server; and in the command hearthd telemetry off. Turning it off stops the sending and deletes the events that wait to be sent. Nothing is recorded while it is off, and nothing from that time is sent later. Your choice stays across restarts and updates.',
+        'We use usage data to count installations and active use, to see which features and apps are used, and to learn how models run on which hardware, so we can fix what fails and recommend the right models for each device.',
+        'We process usage data, the weekly reports included, on the basis of our legitimate interest in fixing faults and recommending the right models for each device (Art. 6(1)(f) GDPR). You can object at any time by turning off Share usage data.',
         'The app sends:',
         [
           'When it is installed, started and updated, with the versions',
-          'Each hour, how long it ran and how long its window was in front',
+          'Each hour, how long the app ran and how long the window was in front',
           'Which first-run steps you completed or skipped',
           'When the app is linked to your account or unlinked from it',
           'Which apps you open, and whether from the rail, a tab or the launcher',
           'Which packages you install, remove, turn on or turn off: their name in the Marketplace, their kind and version, and where they came from. A package that the Marketplace does not list is sent without its name or version.',
-          'When a conversation starts and when a message is sent: in which app, and whether the model ran on this computer, on another computer or at a provider. The text of a message is never sent.',
+          'When a conversation starts and when a message is sent: in which app, and whether the model ran on this device, on another device or at a provider. The text of a message is never sent.',
           'Your answers to approval requests: the permission level and the answer',
           'When you open a tab, with the kind of tab, and when you split a tile',
           'Which settings you change, with the new value only for a switch or a choice',
@@ -83,26 +83,26 @@ export const PRIVACY: LegalText = {
         'The Server sends:',
         [
           'When it is installed, started and updated, with the versions',
-          'At each start, its hardware: the processor model and number of threads, the system memory in whole gigabytes, and each graphics device with its memory and driver version',
-          'Each model download and load when it ends: which model, its format, quantization and size, the runtime build, the context and memory it took and how much of it ran on graphics devices, how long it took, and whether it succeeded, with the kind of error when it failed',
-          'Each hour, for each model it ran: the number of requests and tokens, the median reading and writing speeds, and whether the requests came from this computer or another one',
+          'At each start, the hardware: the processor model and number of threads, the system memory in whole gigabytes, and each graphics card with its memory and driver version',
+          'Each model download and load when it ends: which model, its format, quantization and size, the runtime build, the context and memory it took and how much of it ran on graphics cards, how long it took, and whether it succeeded, with the kind of error when it failed',
+          'Each hour, for each model that ran: the number of requests and tokens, the median reading and writing speeds, and whether the requests came from this device or another one',
           'When a runtime fails, with its build and the kind of error',
           'With each event: the Server’s version, the operating system and its version, and the processor’s architecture',
         ],
         'A model is named by its public source: our recommended models, Hugging Face or a GitHub release. A model you imported from your own disk is named only “custom”, because a file name can be personal. The kind of an error is one code from a fixed list, never an error message.',
-        'Each event carries a random identifier made at the first start: one for the app’s installation, and one for each Server. A Server’s events also carry the identifier of the app’s installation on the same computer, and a message answered by a Server carries that Server’s identifier. While a computer is linked to your account, its events also carry your account’s usage identifier: a random identifier that our account service keeps for your account, not the account’s own identifier, and never your name or email address. Our server adds the country the request comes from, as Cloudflare reports it.',
+        'Each event carries a random identifier made at the first start: one for the app’s installation, and one for each Server. A Server’s events also carry the identifier of the app’s installation on the same device, and a message answered by a Server carries that Server’s identifier. While a device is linked to your account, its events also carry your account’s usage identifier: a random identifier that our account service keeps for your account, not the account’s own identifier, and never your name or email address. Our server adds the country the request comes from, as Cloudflare reports it.',
         'Usage data never holds your conversations, prompts, AI outputs, files or file names, passwords, keys or tokens, or anything you type. The app and the Server record no screen and no replay, and capture nothing automatically: every event is one of the kinds above, and our server refuses an event that does not match its kind.',
-        'Under the same switch, your Server also sends us one performance report for each week in which a model ran. We use the reports to learn which models run well on which hardware, so we can recommend better models for each computer. A report holds:',
+        'Under the same switch, your Server also sends us one performance report for each week in which a model ran. We use the reports to learn which models run well on which hardware, so we can recommend better models for each device. A report holds:',
         [
-          'Your hardware: each graphics device with its memory and driver version, your processor model and number of threads, your system memory in whole gigabytes, and your operating system and its version',
+          'Your hardware: each graphics card with its memory and driver version, your processor model and number of threads, your system memory in whole gigabytes, and your operating system and its version',
           'The Hearthscale Server version and the runtime build each model ran with',
           'For each model that ran that week: which model it is, its format and size, how many loads succeeded and failed, the median load time and memory used, the median reading and writing speed, and for image, music, speech and transcription jobs how many ran and the median time they took',
         ],
-        'A report never holds your conversations, prompts, AI outputs, files or file names, your name, your account, a device identifier or your computer’s name. It travels encrypted with TLS. We store each model of a report as its own record, with the week and the hardware, not linked to an account or an address. A random number that lets us store a report sent twice only once is kept for 30 days. Because a report holds nothing that identifies you, we cannot find the reports of one person, and they stay with us to improve our recommendations.',
-        'You can read every event and report exactly as it leaves, before and after it is sent: See what is sent in Settings › Privacy and on the Server’s Privacy page shows them, and so do the commands hearthd telemetry and hearthd telemetry sent. Your computer keeps the last 200 events that the app and the Server each sent, and the Server’s last 26 weekly reports.',
+        'A report never holds your conversations, prompts, AI outputs, files or file names, your name, your account, a device identifier or your device’s name. It travels encrypted with TLS. We store each model of a report as its own record, with the week and the hardware, not linked to an account or an address. A random number that lets us store a report sent twice only once is kept for 30 days. Because a report holds nothing that identifies you, we cannot find the reports of one person, and they stay with us to improve our recommendations.',
+        'You can read every event and report exactly as it leaves, before and after it is sent: See what is sent in Settings › Privacy and on the Server’s Privacy page shows them, and so do the commands hearthd telemetry and hearthd telemetry sent. Your device keeps the last 200 events that the app and the Server each sent, and the Server’s last 26 weekly reports.',
         'Usage events travel encrypted with TLS, through Cloudflare, to our server, which checks each one and passes it on to PostHog. PostHog processes them for us, as our processor, on its EU cloud, with servers in Frankfurt, Germany. Our server uses your IP address only to limit repeated requests: it does not store the address, and PostHog never receives it. The weekly reports go only to our own database. Only the people who run Hearthscale read usage data, in PostHog and on a page of our own that only they can open.',
-        `Our account service also records three events of its own for each account, with no switch: when the account is created, each sign-in with its method (an email code, a passkey, Google, GitHub or Hugging Face), and each computer linked to the account, with whether it is the app or a Server. These events carry your account’s usage identifier and the country of the request, and go to PostHog in the same way. We record them on the basis of our legitimate interest in counting accounts and sign-ins and fixing faults in them (Art. 6(1)(f) GDPR); to object, write to ${PRIVACY_EMAIL}.`,
-        'Events that wait to be sent stay on your computer for at most 30 days; older ones are dropped. Our database keeps the account events only until PostHog has taken them, at most 30 days. PostHog keeps usage events for 1 year.',
+        `Our account service also records three events of its own for each account, with no switch: when the account is created, each sign-in with its method (an email code, a passkey, Google, GitHub or Hugging Face), and each device linked to the account, with whether it is the app or a Server. These events carry your account’s usage identifier and the country of the request, and go to PostHog in the same way. We record them on the basis of our legitimate interest in counting accounts and sign-ins and fixing faults in them (Art. 6(1)(f) GDPR); to object, write to ${PRIVACY_EMAIL}.`,
+        'Events that wait to be sent stay on your device for at most 30 days; older ones are dropped. Our database keeps the account events only until PostHog has taken them, at most 30 days. PostHog keeps usage events for 1 year.',
         'Usage data holds no name, email address or IP address. The only link from it to you is your account’s usage identifier, which our account service keeps for your account. When you delete your account, we delete that identifier and the account events that still wait to be sent, so the usage data already sent can no longer be linked to you and stays only as anonymous statistics. Turning off Share usage data stops the sending and deletes the events that wait to be sent.',
       ],
     },
@@ -141,14 +141,14 @@ export const PRIVACY: LegalText = {
           'Your sign-in method: an email code, a passkey, Google, GitHub or Hugging Face',
           'The passkeys you add: for each, its public key, when you added it, and the technical details your device sends with it, such as which password manager keeps it',
           'Your sessions, with the time, IP address and browser they came from',
-          'The computers you link: for each linked program, the app or a Server, its name, its public key, which other linked program runs on the same computer, and when its link ends, one year after it is made',
+          'The devices you link: for each linked program, the app or a Server, its name, its public key, which other linked program runs on the same device, and when its link ends, one year after it is made',
           'Your account’s usage identifier (section 3)',
           'The stars you give Marketplace listings, until you remove them; a listing shows only the mean and the number of ratings, never who rated it',
         ],
         'We process this data to provide your account and the services you ask for through it, under our contract with you (Art. 6(1)(b) GDPR).',
         'Signing in with Google, GitHub or Hugging Face shares your name, email address and account identifier with us. We never receive your password for that provider.',
         'A passkey stays on your device or in your password manager. We store only its public key, which can check a sign-in but cannot make one. You can remove a passkey on the account page at any time.',
-        'Creating an account, each sign-in and each computer you link are also recorded as account events (section 3).',
+        'Creating an account, each sign-in and each device you link are also recorded as account events (section 3).',
         'Signing in sets a session cookie and a cookie that remembers your last sign-in method. A sign-in with a passkey, from its button or from the email field once you select it, and adding a passkey each set a cookie for five minutes that ties your passkey’s answer to its request. If you answer Not now when the account page offers a passkey after you sign in, your browser keeps that answer in its local storage, so the page does not offer one there again. Account data is stored on servers rented from Amazon Web Services.',
         'You can delete your account at any time from the account page. Deletion is immediate and removes everything in the list above, with the account events that still wait to be sent. The usage events already sent stay with PostHog, with nothing that links them to you (section 3).',
       ],
@@ -227,7 +227,7 @@ export const TERMS: LegalText = {
     {
       heading: 'What Hearthscale Is',
       body: [
-        'Hearthscale is a local AI platform: a desktop application that runs AI models on your device, and the platform for the apps that use them. Hearthscale Server runs models on one of your computers for the others. The Marketplace offers Hearthscale’s own apps and apps created by third-party developers.',
+        'Hearthscale is a local AI platform: a desktop application that runs AI models on your device, and the platform for the apps that use them. Hearthscale Server runs models on one of your devices for the others. The Marketplace offers Hearthscale’s own apps and apps created by third-party developers.',
       ],
     },
     {
@@ -259,7 +259,7 @@ export const TERMS: LegalText = {
     {
       heading: 'Third-Party AI Models',
       body: [
-        'Hearthscale lets you download and run AI models created by third parties, such as Alibaba (Qwen), Meta (Llama), Mistral AI and Google (Gemma). Each model is subject to its own license. By downloading and running a model, you agree to comply with it. Hearthscale is not affiliated with any model provider and makes no representations about any model’s accuracy, safety or suitability.',
+        'With Hearthscale, you can download and run AI models created by third parties, such as Alibaba (Qwen), Meta (Llama), Mistral AI and Google (Gemma). Each model is subject to its own license. By downloading and running a model, you agree to comply with it. Hearthscale is not affiliated with any model provider and makes no representations about any model’s accuracy, safety or suitability.',
       ],
     },
     {
@@ -271,7 +271,7 @@ export const TERMS: LegalText = {
     {
       heading: 'Marketplace Apps',
       body: [
-        'The Marketplace offers Hearthscale’s own apps, which are free, and apps created and priced by third-party developers. A purchase of a third-party app pays its developer, and Hearthscale retains a share. Apps are scanned before listing and run in a sandbox, and you choose how much each app may do without asking you, but each third-party app remains its developer’s work under its developer’s terms. We make no representations about any third-party app.',
+        'The Marketplace offers Hearthscale’s own apps, which are free, and apps created and priced by third-party developers. A purchase of a third-party app pays the developer of the app, and Hearthscale retains a share. Apps are scanned before listing and run in a sandbox, and you choose how much each app may do without asking you, but each third-party app remains its developer’s work under its developer’s terms. We make no representations about any third-party app.',
       ],
     },
     {

@@ -1,11 +1,11 @@
 ---
 name: hearthscale
-description: Help a person with Hearthscale, the free desktop app that runs AI models on their own computer. Use when someone asks about Hearthscale, Hearthscale Server, hearthd or the hearthscale command; wants to install it or run local models on Windows or Linux; asks which apps its Marketplace offers; or wants to build, test or publish an app, a connector, a skill or a theme for it.
+description: Help a person with Hearthscale, the free desktop app for running AI models on their own device. Use when someone asks about Hearthscale, Hearthscale Server, hearthd or the hearthscale command; wants to install it or run local models on Windows or Linux; asks which apps the Hearthscale Marketplace offers; or wants to build, test or publish an app, a connector, a skill or a theme for it.
 ---
 
 # Hearthscale
 
-Hearthscale is a free desktop app for Windows 10 and 11 and 64-bit Linux that runs AI models on the person's own computer. Apps come from its Marketplace, each app works at the permission level the person sets, and Hearthscale Server runs the models for every app. The documentation at https://hearthscale.com/docs is the source of truth; read the page that answers the question before you answer.
+Hearthscale is a free desktop app for Windows 10 and 11 and 64-bit Linux for running AI models on the person's own device. Apps come from the Hearthscale Marketplace, each app works at the permission level the person sets, and Hearthscale Server runs the models for every app. The documentation at https://hearthscale.com/docs is the source of truth; read the page that answers the question before you answer.
 
 ## Read the site
 
@@ -17,16 +17,16 @@ Hearthscale is a free desktop app for Windows 10 and 11 and 64-bit Linux that ru
 
 1. Send them to https://hearthscale.com/download. Windows has an installer; Linux has a Debian package, or an AppImage, which needs FUSE 2 and bubblewrap. The steps for each are at `/docs/app/start/install`.
 2. A new Hearthscale has no apps. They install Ash, the free assistant, from the Marketplace, the last button on the rail.
-3. They choose a model in the composer's model picker. **Get more models** opens the Server's **Explore** page, which searches Hugging Face and shows whether a file fits the computer.
+3. They choose a model in the composer's model picker. **Get more models** opens the Server's **Explore** page, which searches Hugging Face and shows which files the device can run.
 
 Hearthscale and its own apps (Ash, Browser, Files, Diff, Terminal, Schedules and Artifacts) are free, and no account is needed. Prices are at https://hearthscale.com/pricing; do not quote a price the site does not state.
 
 ## Models and the Server
 
 - Hearthscale Server downloads, loads and runs models with runtimes such as llama.cpp, stable-diffusion.cpp and whisper.cpp. `/docs/server/runtime` lists them.
-- Another computer can use a Server's models: in **Settings → Providers → Add a computer**, and the Server asks before it accepts the computer. See `/docs/server/sharing`.
-- The Server has an OpenAI-compatible Chat Completions API at `http://127.0.0.1:7283/v1` on its own computer, with the token from its **API & access** page. See `/docs/server/api`.
-- On a computer with no screen, `hearthd` runs the same Server. See `/docs/cli`.
+- Another device can use the models of a Server: in **Settings → Providers → Add a device**, and the Server asks before it accepts the device. See `/docs/server/sharing`.
+- The Server has an OpenAI-compatible Chat Completions API at `http://127.0.0.1:7283/v1` on the Server's own device, with the token from the **API & access** page of the Server window. See `/docs/server/api`.
+- On a device with no screen, `hearthd` runs the same Server. See `/docs/cli`.
 
 ## Permissions
 

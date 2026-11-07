@@ -67,7 +67,7 @@ const PAGES = [
     page: 'link',
     file: 'link',
     path: '/link',
-    description: 'Approve a computer for your Hearthscale account.',
+    description: 'Approve a device for your Hearthscale account.',
     index: false,
     frame: true,
   },
@@ -92,7 +92,7 @@ const PAGES = [
     file: 'about',
     path: '/about',
     description:
-      'What Hearthscale is: a free desktop app that runs AI models on your own computer, and the platform for the apps and agents that use them.',
+      'What Hearthscale is: a free desktop app for running AI models on your own device, and the platform for the apps and agents that use them.',
   },
   {
     page: 'contact',
@@ -371,7 +371,7 @@ const intro = `# Hearthscale
 
 > The local AI platform, built for everyone, not just developers. Text, voice, image and music models. Free, private, no setup needed.
 
-Hearthscale is a desktop app for Windows and Linux that runs AI models on your own computer, and the platform for the apps and agents that use them. Apps are installed from its Marketplace, each runs in a sandbox at the permission level you set, and Hearthscale Server runs a model on one machine so every computer you own can use it.
+Hearthscale is a desktop app for Windows and Linux for running AI models on your own device, and the platform for the apps and agents that use them. Apps are installed from the Marketplace, each runs in a sandbox at the permission level you set, and with Hearthscale Server, a model runs on one machine for every device you own.
 `;
 const listed = PAGES.filter(({ index = true, frame = false }) => index && !frame);
 const documentation = roots
@@ -385,7 +385,7 @@ const documentation = roots
 const llms = `${intro}
 ## When to use this site
 
-Read it when a person asks about Hearthscale: what it is, how to install it, which computers and models it runs, what it costs, how its permission levels and its sandbox work, or how to share one computer's models with others. Read the developer documentation to build, test and publish an app, a connector, a skill or a theme for Hearthscale, and the Marketplace api to list what its Marketplace offers.
+Read it when a person asks about Hearthscale: what it is, how to install it, which devices and models it supports, what it costs, how the permission levels and the sandbox work, or how to share the models of one device with others. Read the developer documentation to build, test and publish an app, a connector, a skill or a theme for Hearthscale, and the Marketplace api to list what the Marketplace offers.
 
 ## For agents
 
