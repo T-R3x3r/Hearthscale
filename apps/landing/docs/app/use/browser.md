@@ -57,9 +57,9 @@ You can clear download history, browsing history, cookies and site data, or
 cached files separately. Clearing cookies and site data signs you out of sites.
 
 When Browser is your selected browser app, **Dark web pages** and **Block ads**
-apply to its pages. Ad blocking is on by default.
+apply to the pages in Browser. Ad blocking is on by default.
 
-:::figure{caption="Browser settings opens in its own tab."}
+:::figure{caption="Browser settings opens in a separate tab."}
 ![The Browser settings page in a Browser tab beside Ash, with the Downloads, Browsing data, Appearance and Ads sections, the switches Dark web pages and Block ads among them.](/docs/images/browser-settings-light.jpg)
 :::
 

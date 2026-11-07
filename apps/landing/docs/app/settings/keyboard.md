@@ -3,7 +3,7 @@ title: Keyboard shortcuts
 description: Work with tiles and tabs from the keyboard, and change the bindings.
 ---
 
-Open **Settings → Keybindings** to see or change the bindings on this computer.
+Open **Settings → Keybindings** to see or change the bindings on this device.
 
 :::figure{caption="Select a binding in Settings → Keybindings to change it."}
 ![The Keybindings page in a Settings tab, with the commands to fold the Settings navigation, open a new browser tab, Settings, Split right, Maximize or restore tile, Close tab, Go back with Mouse 4 and Go forward with Mouse 5, and a command to open each app below them.](/docs/images/keybindings-light.jpg)
@@ -28,7 +28,7 @@ A binding you change in Settings replaces the default. The bindings work whereve
 - **Split right**, **Maximize or restore tile** and **Close tab** act on the active tile ([Tiles, tabs and the rail](/docs/app/use/workspace)).
 - **Go back** and **Go forward** work like the back and forward buttons in a web browser. They work in Settings, Help, the Marketplace, web pages and apps that support them. A mouse button acts on the tile under the pointer, and a key acts on the active tile. In the Hearthscale Server window, the side buttons always go back and forward.
 
-Each app's screen in the rail or a tab has its own command, such as **Open Files**, which opens it in the active tile. These commands have no shortcut until you assign one. While the app is off, its command is not listed and its shortcut does nothing; the shortcut works again when you turn the app on. An app's own hotkeys, which work in any program, are set on the app's settings page: see [What starts an app](/docs/app/use/apps#triggers).
+Each app's screen in the rail or a tab has its own command, such as **Open Files**, which opens it in the active tile. These commands have no shortcut until you assign one. While the app is off, the command is not listed and the shortcut does nothing; the shortcut works again when you turn the app on. An app's own hotkeys, which work in any program, are set on the app's settings page: see [What starts an app](/docs/app/use/apps#triggers).
 
 **Toggle settings navigation** collapses the Settings column to its icons, or expands it again. In a tile narrower than 640 pixels, the column always shows only its icons. The command has no shortcut until you assign one. Ash's sidebar has its own **Hide sidebar** button.
 

@@ -1,6 +1,6 @@
 ---
 title: Apps
-description: Install and set up apps, choose the keys that start them, use their screens in a conversation, and work with another computer in a room.
+description: Install and set up apps, choose the keys that start them, use their screens in a conversation, and work with another device in a room.
 ---
 
 Apps provide screens, agents, tools, skills or connections to services. Ash,
@@ -18,7 +18,7 @@ and **Themes**.
 
 ## Install and enable an app {#enable}
 
-1. Open its [Marketplace listing](/docs/marketplace) and review the access.
+1. Open the app's [Marketplace listing](/docs/marketplace) and review the access.
 2. Choose **Install** and confirm to install and enable it.
 
 An app installed from an agent's suggestion still needs enabling. Review
@@ -37,15 +37,15 @@ on the app's page.
 1. In **Languages**, choose the languages you speak.
 2. Open **Speech model**. The menu lists models for those languages, with up to three
    more to download, recommended models first. Each row shows the accuracy and how long
-   30 seconds of speech took on a reference computer. A letter grades the errors: A
+   30 seconds of speech took on reference hardware. A letter grades the errors: A
    under 5%, B under 10%, C under 20%, D under 30%, and F above that.
 3. Choose a model, or choose **Download**. With more than one Server, then choose
-   **This computer**, or **Ask** with the Server's name.
+   **This device**, or **Ask** with the Server's name.
 
 **Get more models** opens [Explore](/docs/server/models/explore) in the Server window,
 with speech models for your languages. **Test** records from the microphone set for
 the app and shows the text the model wrote. A NeMo-Speech.cpp or transcribe.cpp model
-on this computer also has [**Hardware** and **Unload the model**](/docs/server/models/settings#audio) rows.
+on this device also has [**Hardware** and **Unload the model**](/docs/server/models/settings#audio) rows.
 
 ## Open an app's menu on the rail {#rail-menu}
 
@@ -72,9 +72,9 @@ approval requests or read keystrokes in your own terminal.
 ## Change an app's settings {#configure}
 
 Open **Settings → Apps** or **App settings** from the rail menu. Depending on
-the app, its page includes models, permissions, sign-ins, triggers, rooms,
+the app, the page includes models, permissions, sign-ins, triggers, rooms,
 connectors, headless apps, file readers and conversation storage.
-**Environment** shows the space the app uses for its data and files. Changes
+**Environment** shows the space the app uses for data and files. Changes
 save automatically.
 
 :::figure{caption="The top of Ash's settings page: its model, and its information with the list of what Ash may do."}
@@ -83,7 +83,7 @@ save automatically.
 
 - **Show introduction** reopens first-start cards.
 - Connector switches stop an app using a connector without detaching it.
-- **Disable** stops the app and removes its tools and skills from other apps.
+- **Disable** stops the app and removes the app's tools and skills from other apps.
   **Enable** starts it again.
 - **Remove** uninstalls the package and revokes access. Conversations remain;
   other retained data appears under
@@ -92,12 +92,12 @@ save automatically.
 
 ## What starts an app {#triggers}
 
-An app can start when something happens: you press its hotkey in any
-program, a time it set comes, files change in a folder it can reach,
+An app can start when something happens: you press the app's hotkey in any
+program, a time set in the app comes, files change in a folder the app can reach,
 another program starts or uses your microphone or camera, you connect a
-device, the computer changes state, such as when it locks or sleeps, or
-another app tells of an event. Its listing names each one. **Triggers** on
-its settings page lists them with **Active** or **Not active**. Move the
+device, this device changes state, such as when it locks or sleeps, or
+another app reports an event. The app's listing names each one. **Triggers** on
+the app's settings page lists them with **Active** or **Not active**. Move the
 pointer onto the question mark to see why one is not active.
 
 To change a hotkey, click its keys beside **Keys for** and the hotkey's
@@ -132,9 +132,9 @@ Enabling a headless app attaches it to all apps with agents. To stop one app
 using it, turn it off under **Headless apps** on that app's settings page.
 The headless app shows the same switches under **Attached to**.
 
-## Work with another computer in a room {#rooms}
+## Work with another device in a room {#rooms}
 
-An app can share its own messages with the same app on another computer:
+An app can share messages with the same app on another device:
 
 1. Open a room inside the app and copy its `hearthscale://join` link.
 2. Send the link to the other person.

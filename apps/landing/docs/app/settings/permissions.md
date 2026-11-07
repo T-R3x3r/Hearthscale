@@ -116,10 +116,10 @@ out** removes saved credentials and requests revocation where supported.
 If revocation is unsupported or unconfirmed, remove access in the service's
 own settings too. Deleting a removed app's data follows the same process.
 
-An app that talks to its own servers lists them under **Servers** in its
+When an app talks to servers, they are listed under **Servers** in the app's
 settings. A server that needs you to sign in shows **Not signed in** and a
 **Sign in** button, which opens the same card. When a server adds or changes
-its tools, the app takes them at its permission level, as it does a
+its tools, the app takes them at the app's permission level, as it does a
 connector's; at Supervised, **Review new tools** asks you again. Without a
 window, `hearthscale app login <app>` answers an app's sign-in card in the
 terminal.
@@ -147,7 +147,7 @@ Network requests use the permission level:
   waits, or **The sandbox stopped a command** after a blocked attempt.
 - **Auto** reviews the request.
 - **Full access** allows every address except Hearthscale itself, including
-  services on this computer and the local network.
+  services on this device and the local network.
 
 An approved address remains available to later commands in the conversation.
 Approving a blocked write also grants later commands access to that path;
@@ -169,7 +169,7 @@ These limits do not constrain commands when the fence is not enforced.
 Supervised asks before running such a command, Auto checks it as described
 above, and Full access runs it with your own access.
 
-Permission levels do not replace app enablement or approval of shared computers.
+Permission levels do not replace app enablement or approval of shared devices.
 
 ## App screens and the network {#views}
 
@@ -180,12 +180,12 @@ connections too, but does not affect pages opened in the Browser.
 ## File readers {#readers}
 
 **File readers** lists apps that read additional file formats. Each switch
-makes a reader available to all apps or only to its own app.
+makes a reader available to all apps or only to the app that provides it.
 
 ## Left behind {#left-behind}
 
-Removing an app revokes its access but keeps its data, site storage, saved
-passwords, keychain entries, settings and approval record for reinstallation.
+When you remove an app, access is revoked, but the data, site storage, saved
+passwords, keychain entries, settings and approval record stay for reinstallation.
 Under **Left behind**, choose **Delete** and confirm to remove them permanently.
 
 ## Automated tasks {#work-that-runs-on-its-own}
@@ -194,28 +194,28 @@ Scheduled conversations use their app's level. Requests made with no window
 open wait until you open one. Grant the access a task needs before relying
 on it to run unattended.
 
-## Paired computers {#paired}
+## Paired devices {#paired}
 
-Another computer with Hearthscale can drive this one with your full
+Another device with Hearthscale can drive this one with your full
 authority: everything a Hearthscale window here can do, such as conversations,
 cards, apps, settings and the files apps were given.
 
-**Let paired computers control this computer** is off until you turn it on.
-While it is off, no other computer can connect to control this one: Hearthscale
+**Let paired devices control this device** is off until you turn it on.
+While it is off, no other device can connect to control this one: Hearthscale
 opens no connection point for it, announces none on the local network and
-takes no pairing request. Paired computers stay listed, and a command from one
+takes no pairing request. Paired devices stay listed, and a command from one
 fails until you turn it on again. Turning it on or off takes effect at once.
 
-1. Turn on **Let paired computers control this computer**.
-2. Under **Paired computers**, choose **Copy** beside **Endpoint id**.
-3. On the other computer, run `hearthscale pair <endpoint id>`.
-4. A card here asks whether that computer may drive this one, and shows the
+1. Turn on **Let paired devices control this device**.
+2. Under **Paired devices**, choose **Copy** beside **Endpoint id**.
+3. On the other device, run `hearthscale pair <endpoint id>`.
+4. A card here asks whether that device may drive this one, and shows the
    start and end of its endpoint id. Compare it with **Endpoint id** under
-   **Paired computers** on that computer. Choose **Pair**.
+   **Paired devices** on that device. Choose **Pair**.
 
-The other computer then runs some commands here with `hearthscale --on <computer>`.
-Each paired computer is listed by its name and the start and end of its
-endpoint id. **Unpair** beside a computer ends its access at once. What it
+The other device then runs some commands here with `hearthscale --on <device>`.
+Each paired device is listed by its name and the start and end of its
+endpoint id. **Unpair** beside a device ends its access at once. What it
 changed while it was paired stays: permission levels, grants, providers,
 sign-ins and conversations. See
 [the command line](/docs/developers/reference/cli#pair).

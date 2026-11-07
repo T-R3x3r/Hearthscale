@@ -1,6 +1,6 @@
 ---
 title: Choose a model
-description: Use models on this computer, another Hearthscale Server, Ollama, LM Studio or an external provider.
+description: Use models on this device, another Hearthscale Server, Ollama, LM Studio or an external provider.
 ---
 
 Models generate replies; Hearthscale manages conversations, tools and
@@ -18,7 +18,7 @@ kinds, such as images, apply to the app. Until you choose, the conversation
 uses the [default model](#defaults) of its kind. If the picker shows
 **No model**, check **Settings → Providers**.
 
-To give an app its own model, choose one in the picker on the app's settings
+To choose a model for one app, choose one in the picker on the app's settings
 page. New conversations in that app then start with it. To go back to the
 default, choose **Use the default model** below the list in that picker.
 
@@ -30,7 +30,7 @@ the picker's kind. See [Find models](/docs/server/models/explore).
 ![The model picker open above the composer of an Ash conversation, with one list of models: Qwen3 4B, checked, with This computer and the memory it takes, and Qwen3 0.6B, not downloaded, with Download.](/docs/images/model-picker-light.jpg)
 :::
 
-## Models on this computer {#device}
+## Models on this device {#device}
 
 **Settings → Providers → This device** lists models from Hearthscale Server.
 Use **Settings in the Server** on a model's row, or **System → Server**, to
@@ -44,12 +44,12 @@ An app can ask to install a model it needs, also one it found on Hugging
 Face. It asks only after you click in it, on a card at every permission
 level that names the model and the room it takes on disk. Choose **Install**
 to start the download, or **Not now**. The download shows in the Server's
-window. A Server on another computer installs the model only after the person
-there approves it too, even when that computer is on your account.
+window. A Server on another device installs the model only after the person
+there approves it too, even when that device is on your account.
 
 ## Use Ollama or LM Studio {#runtimes}
 
-Installed runtimes appear under **Runtimes on this computer**. Start their
+Installed runtimes appear under **Runtimes on this device**. Start their
 servers in those apps; Hearthscale does not start them or manage their models.
 
 Correct **Address** if needed and use **Check again** to refresh. Set
@@ -62,42 +62,42 @@ Correct **Address** if needed and use **Check again** to refresh. Set
 3. Enter its address and API key.
 4. Set the context window and tool/picture capabilities to match its models.
 
-Keys stay in the computer's keychain. The service appears under **Cloud**, where
+Keys stay in the device's keychain. The service appears under **Cloud**, where
 you can edit or remove it. Enable capabilities only when the provider supports them.
 
-## Models on your other computers {#computers}
+## Models on your other devices {#computers}
 
 When you [sign in](/docs/app/start/account), each Server on your account
-appears under **Other computers**. You don't add it or approve it. Its row
+appears under **Other devices**. You don't add it or approve it. Its row
 says **Ready** and how many of its models are ready, or **Offline** when its
-computer is off or not connected. Its models are listed below the row. In
-the model picker, they show **On** and the computer's name.
+device is off or not connected. Its models are listed below the row. In
+the model picker, they show **On** and the device's name.
 
 A Server on your account has no **Detach**. It leaves the list when it
 leaves your account.
 
-Using a computer's models grants no access to its files or shell.
+Using a device's models grants no access to its files or shell.
 
-## Add a computer {#add-computer}
+## Add a device {#add-computer}
 
-Use **Add a computer** for a Server that is not on your account. Choose
-**Add a computer** in Providers, then choose **Add** beside the Server. A
-Server on the same network shows the computer's name and the start and end
+Use **Add a device** for a Server that is not on your account. Choose
+**Add a device** in Providers, then choose **Add** beside the Server. A
+Server on the same network shows the device's name and the start and end
 of the endpoint id. The Server window shows the full id under **API &
 access**. For a Server on another network, enter the Server's endpoint id and a name,
 then choose **Add by endpoint id**. See
 [Share models](/docs/server/sharing#elsewhere).
 
-Its models appear under **Other computers** after that computer's Server
+Its models appear under **Other devices** after that device's Server
 allows this one. Until then, its row says **Not approved**. To send the
 request again, choose **Ask again**, then choose **Allow** in the Server
-window on that computer. **Detach** removes the connection.
+window on that device. **Detach** removes the connection.
 
-In the model picker, a model that computer's Server offers but has not
-installed shows **Ask** with the computer's name, and so does the app's
+In the model picker, a model that device's Server offers but has not
+installed shows **Ask** with the device's name, and so does the app's
 settings page when the app has no model it can run. Choose it to send an
-install request; until someone at that computer approves it, the model shows
-**Waiting for** and the computer's name, also after you restart Hearthscale.
+install request; until someone at that device approves it, the model shows
+**Waiting for** and the device's name, also after you restart Hearthscale.
 If the request is denied, fails or expires, the model shows **Ask** again, and
 the app's settings page says why. See
 [Install requests](/docs/server/sharing/requests).
@@ -105,7 +105,7 @@ the app's settings page says why. See
 ## Set default models {#defaults}
 
 Under **Defaults**, choose a model for each role, or **Recommended** for the
-model Hearthscale recommends for this computer. Utility uses **The chat
+model recommended for this device. Utility uses **The chat
 model** until you choose one:
 
 | Role                                | Use                                                         |

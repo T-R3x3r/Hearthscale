@@ -1,26 +1,26 @@
 ---
 title: Sensors and actions
-description: See which apps hear, see or type on your computer, stop them all at once, and read the log of every use.
+description: See which apps use sensors or type on your device, stop them all at once, and read the log of every use.
 ---
 
-Some apps use your computer's sensors or act on other programs. Each app names what it uses before you install it, such as **Uses your microphone** or **Types into your other programs**. Open **Settings → Sensors** to see what runs now and what each app did.
+Some apps use the sensors of your device or act on other programs. Before you install an app, the Marketplace lists what the app uses, such as **Uses your microphone** or **Types into your other programs**. Open **Settings → Sensors** to see what runs now and what each app did.
 
 ## What an app can use {#what-apps-use}
 
-| Sensor or action                 | What the app gets                                                                                                                                                           |
-| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Microphone                       | What your microphone hears, also while you work in other windows.                                                                                                           |
-| Sound the computer plays         | The sound of other programs, such as a call.                                                                                                                                |
-| Sound of other apps              | The sound of one program you name and the programs it started, such as a call program.                                                                                      |
-| Screen                           | Pictures of one of your screens, or of a part of it.                                                                                                                        |
-| Windows of other apps            | Pictures of one window of another program, until it closes.                                                                                                                 |
-| Camera                           | Pictures from your camera.                                                                                                                                                  |
-| What other programs show         | The program and the window in front, the selected text, the clipboard and the pointer.                                                                                      |
-| Text around the cursor           | The text before and after the cursor in the field you are writing in, and what you selected there. Never a password field.                                                  |
-| Typing into programs             | It types, pastes or presses keys in the program in front. In a Hearthscale window, it only puts text in a text field.                                                       |
-| Notes and panels over other apps | It shows a short note on top of your other windows, with the app's name on it, or a panel of its own.                                                                       |
-| Game controllers                 | The buttons, sticks and triggers of your controllers, also while you play elsewhere, and their rumble.                                                                      |
-| State of the computer            | Whether you use the computer or locked it, the power and battery, the network, the screens, the colour scheme, and the media keys you press, which still reach your player. |
+| Sensor or action                 | What the app gets                                                                                                                                                         |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Microphone                       | What your microphone hears, also while you work in other windows.                                                                                                         |
+| Sound the device plays           | The sound of other programs, such as a call.                                                                                                                              |
+| Sound of other apps              | The sound of one program you name and the programs it started, such as a call program.                                                                                    |
+| Screen                           | Pictures of one of your screens, or of a part of it.                                                                                                                      |
+| Windows of other apps            | Pictures of one window of another program, until it closes.                                                                                                               |
+| Camera                           | Pictures from your camera.                                                                                                                                                |
+| What other programs show         | The program and the window in front, the selected text, the clipboard and the pointer.                                                                                    |
+| Text around the cursor           | The text before and after the cursor in the field you are writing in, and what you selected there. Never a password field.                                                |
+| Typing into programs             | It types, pastes or presses keys in the program in front. In a Hearthscale window, it only puts text in a text field.                                                     |
+| Notes and panels over other apps | A short note on top of your other windows, with the app's name on it, or a separate panel.                                                                                |
+| Game controllers                 | The buttons, sticks and triggers of your controllers, also while you play elsewhere, and their rumble.                                                                    |
+| State of the device              | Whether you use the device or locked it, the power and battery, the network, the screens, the colour scheme, and the media keys you press, which still reach your player. |
 
 ## See what runs now {#in-use}
 
@@ -32,9 +32,9 @@ An app's note or panel never covers what Hearthscale asks you: while Hearthscale
 
 Switch on **Stop all sensors and actions**, or select **Stop all sensors and actions** in the tray icon's menu while an app captures or acts. Every capture, watch, typing and key press stops at once, every note and panel over your other apps closes, and every app's request is refused until you switch it off again. The app receives the reason.
 
-## What each computer can do {#computers}
+## What each device can do {#computers}
 
-Settings lists each computer that has a Hearthscale window open, with **Available**, **Partly available** or **Not available** for each sensor. Move the pointer onto the question mark to see why a sensor is not available, or which part of it is not. The computer whose window was last in front serves every request.
+Settings lists each device that has a Hearthscale window open, with **Available**, **Partly available** or **Not available** for each sensor. Move the pointer onto the question mark to see why a sensor is not available, or which part of it is not. The device whose window was last in front serves every request.
 
 | System  | What is not available                                                                                                                                                                     |
 | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

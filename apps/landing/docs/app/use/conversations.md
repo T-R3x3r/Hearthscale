@@ -74,7 +74,7 @@ parent's reply stops its helpers. See
   app's settings.
 - **Delete** permanently removes the conversation and its stored contents.
 
-The app's settings also offers deletion of all its conversations.
+The app's settings also offers deletion of all conversations of the app.
 
 ## Edit a message or try another reply {#branches}
 

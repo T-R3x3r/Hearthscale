@@ -3,7 +3,7 @@ title: Install Hearthscale
 description: Download the desktop app, install it and set it up.
 ---
 
-Download **Hearthscale** from the [download page](/download) on the computer you work on. Choose the desktop app for conversations, files and apps. Choose [Hearthscale Server](/docs/server/start/install) when you only want that computer to run models.
+Download **Hearthscale** from the [download page](/download) on the device you work on. Choose the desktop app for conversations, files and apps. Choose [Hearthscale Server](/docs/server/start/install) when you only want that device to run models.
 
 ## Install the desktop app
 
@@ -18,7 +18,7 @@ The Windows downloads are not signed yet, so Windows does not know who made them
 1. Download the installer. Your browser may say that the file is not commonly downloaded. In Edge, open the download's **…** menu, choose **Keep**, then **Show more** and **Keep anyway**. In Chrome, choose **Keep**.
 2. Open the installer. A window says "Windows protected your PC". Choose **More info**, check that the app is `Hearthscale-Setup-x64.exe`, and choose **Run anyway**.
 3. Choose the install folder and choose **Install**. The installer downloads Hearthscale, so stay connected to the internet.
-4. The **Your setup** step lists the models that fit this computer. Select the ones you want and choose **Download**. Choose **Skip** when another computer runs Hearthscale Server for you. You can add models later.
+4. The **Your setup** step lists the models recommended for this computer. Select the ones you want and choose **Download**. Choose **Skip** when another computer runs Hearthscale Server for you. You can add models later.
 
 If Smart App Control is on, it blocks the installer, and there is no way past it.
 
@@ -47,7 +47,7 @@ sudo apt install libfuse2t64 bubblewrap   # Ubuntu 24.04 and later
 sudo apt install libfuse2 bubblewrap      # Ubuntu 22.04
 ```
 
-On Ubuntu 23.10 or later, also download `hearthscale.apparmor` from the same release and install it. Without it, Hearthscale still opens, but with the sandbox of its own windows off and with no message. On Ubuntu 24.04 commands and apps then run with no sandbox too, and **Settings → Permissions** says **Not enforced**.
+On Ubuntu 23.10 or later, also download `hearthscale.apparmor` from the same release and install it. Without it, Hearthscale still opens, but with the sandbox of the Hearthscale windows off and with no message. On Ubuntu 24.04 commands and apps then run with no sandbox too, and **Settings → Permissions** says **Not enforced**.
 
 ```sh
 sudo install -m 644 hearthscale.apparmor /etc/apparmor.d/hearthscale
@@ -74,11 +74,11 @@ On a Windows computer where an earlier version set up the sandbox, Windows asks 
 
 ### Complete setup
 
-Open Hearthscale and follow the first-run steps. They introduce Hearthscale and Hearthscale Server, offer an optional sign-in so your computers can find one another, and explain where your data goes. One step shows the **Share usage data** switch, which is on. Turn it off there if you don't want to [share usage data](/docs/app/settings/privacy#share-reports).
+Open Hearthscale and follow the first-run steps. They introduce Hearthscale and Hearthscale Server, offer an optional sign-in so your devices can find one another, and explain where your data goes. One step shows the **Share usage data** switch, which is on. Turn it off there if you don't want to [share usage data](/docs/app/settings/privacy#share-reports).
 
 If a model you chose is still downloading, a step shows its progress. **Finish** closes the steps.
 
-Setup checks this computer's current state and marks completed steps as done. To see the steps again, choose **Show** beside **Show onboarding** in **Settings → General**.
+Setup checks this device's current state and marks completed steps as done. To see the steps again, choose **Show** beside **Show onboarding** in **Settings → General**.
 :::
 :::step
 
@@ -98,7 +98,7 @@ Open Ash and click the model's name at the bottom right of the composer. If no m
 
 ## Do I need an account?
 
-You can use local models without signing in to Hearthscale. With an account, [your computers can use one another's models](/docs/app/start/account) without any setup. An external model provider may need its own account.
+You can use local models without signing in to Hearthscale. With an account, [your devices can use one another's models](/docs/app/start/account) without any setup. An external model provider may need its own account.
 
 ## Keep Hearthscale up to date
 

@@ -20,7 +20,7 @@ not undo completed commands or file changes.
 
 In an empty composer, **Arrow Up** and **Arrow Down** recall earlier messages.
 Drafts stay with their conversations. The last 100 drafts survive a restart,
-except pasted pictures and audio with no file on your computer.
+except pasted pictures and audio with no file on your device.
 
 ## Run a command or a skill with / {#slash}
 
@@ -40,7 +40,7 @@ Type **/** at the start of a line. Use the arrow keys to choose an item,
 
 Type **@** to find items in the project's folder, folders attached to the
 conversation, the app's workspace, or items offered by apps. Select an item
-to add it as a chip. Attach files from elsewhere on your computer instead.
+to add it as a chip. Attach files from elsewhere on your device instead.
 
 ## What apps add to your message {#app-context}
 
@@ -68,7 +68,7 @@ The Attach menu also lets you switch attached connectors on or off and open
 ## Dictate a message {#dictate}
 
 Click the microphone and speak. A short rising tone tells you that
-Hearthscale hears you. Click the microphone again to stop: a falling tone
+recording has started. Click the microphone again to stop: a falling tone
 plays, and what you said is at the cursor, ready to change and send. To
 stop and send at once, press Enter or click Send. Dictation also stops
 after 30 seconds of silence.

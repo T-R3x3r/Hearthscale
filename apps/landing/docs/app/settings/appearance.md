@@ -11,7 +11,7 @@ Open **Settings → Appearance**. Changes apply immediately, including to app sc
 
 ## Choose light or dark mode {#scheme}
 
-Under **Colour scheme**, choose **Light** or **Dark**, or **System** to follow your computer's setting. Light and dark can use different colourways.
+Under **Colour scheme**, choose **Light** or **Dark**, or **System** to follow your device's setting. Light and dark can use different colourways.
 
 ## Choose a theme {#theme}
 
@@ -29,7 +29,7 @@ To make your own, use the **New colourway** tile. Pick a light colour and a dark
 
 ## Choose fonts and icons {#font}
 
-Under **Interface**, choose an **Icon set** and a **Font**. **Default** selects Hearthscale's built-in option. To install icons or fonts, choose **Icons folder** or **Fonts folder** and put them in that folder. The **System** font is your computer's interface font.
+Under **Interface**, choose an **Icon set** and a **Font**. **Default** selects Hearthscale's built-in option. To install icons or fonts, choose **Icons folder** or **Fonts folder** and put them in that folder. The **System** font is your device's interface font.
 
 ## Adjust size and glass {#size}
 

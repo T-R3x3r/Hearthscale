@@ -16,7 +16,7 @@ the conversation's writable folders. Pictures and audio are sent as copies.
 For folders, use **+ → A folder** instead of dragging.
 
 Attachments stay with the draft across restarts, except pictures and audio
-without a file on your computer. Dragged contents with no file are accepted
+without a file on your device. Dragged contents with no file are accepted
 only for pictures and sound.
 
 :::figure{caption="The composer's attach menu: files, a folder with its access, and the connectors of this app."}
@@ -38,7 +38,7 @@ Use [**@**](/docs/app/use/composer#mention) to refer to a file already accessibl
 ## Pictures and sounds {#pictures}
 
 A vision model receives the attached picture. Other models receive a
-description from this computer's picture model. **Read by** below the
+description from this device's picture model. **Read by** below the
 attachment opens the description; a failure explains why none was made.
 Choose a vision model when image detail matters.
 
@@ -79,7 +79,7 @@ When several apps support a type, **Always use this app for** saves your
 choice. Change it in [Settings → General](/docs/app/settings#files).
 Disabling or removing that app clears the choice.
 
-An app can also give one of its files to another app to open, after you
+An app can also give a file to another app to open, after you
 click in it. The other app may read that one file only while the first app
 still has access to it. A file from the first app's own data becomes a copy
 that the other app keeps.

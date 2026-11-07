@@ -44,7 +44,7 @@ Folders that hold credentials or a browser profile stay closed at every level ex
 
 ## An automated task did not finish {#a-task-an-app-ran-on-its-own-did-not-finish}
 
-Open the task's conversation in the app that ran it and check where it stopped. In Schedules, click a run's row to open its conversation, if the run created one. Check that the computer was awake, the app was enabled, the model was reachable and every connector the task needs was signed in.
+Open the task's conversation in the app that ran it and check where it stopped. In Schedules, click a run's row to open its conversation, if the run created one. Check that the device was awake, the app was enabled, the model was reachable and every connector the task needs was signed in.
 
 ## Find the data folder {#data}
 
@@ -67,7 +67,7 @@ Beside `platform`:
 - `desktop` holds the desktop app's files.
 - `shared` holds your themes, fonts, icon sets, keybindings and appearance.
 
-To move `platform` and the settings in `shared` to another computer, use
+To move `platform` and the settings in `shared` to another device, use
 `hearthscale backup` and `hearthscale restore` ([Move a profile](/docs/developers/reference/cli#backup)).
 The backup leaves out the Server's data, the desktop app's files and every
 secret.

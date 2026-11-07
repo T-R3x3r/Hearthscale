@@ -45,7 +45,7 @@ six hours. **Check now** checks immediately. Available versions appear
 under **General → Updates** and on the rail's **System → Update** button.
 Click the version number for release notes.
 
-Automatic downloads wait until no reply is running and the computer has been
+Automatic downloads wait until no reply is running and the device has been
 idle for ten minutes. **Download** starts one immediately.
 
 Once ready, an update installs when you quit from the tray. Closing the
@@ -64,13 +64,13 @@ version once it is released to everyone. **Beta** also brings the versions
 before that. Hearthscale checks at once when you change the channel. Back on **Stable**,
 Hearthscale keeps the version it has until a newer stable one.
 
-A new version can reach some computers before others; yours may see it a
+A new version can reach some devices before others; yours may see it a
 few days later.
 
 ## Show the first-run steps again {#reopen-setup}
 
 Choose **General → Show onboarding → Show** to reopen setup using the
-computer's current state.
+device's current state.
 
 After **Finish**, a tour lights the parts of the window one at a time: the
 rail, the composer, the model, the permission level and the **System** button.

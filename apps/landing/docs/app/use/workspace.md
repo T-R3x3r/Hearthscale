@@ -12,7 +12,7 @@ The **rail** holds your apps. The **workspace** beside it holds one to four
 
 ## Open an app from the rail {#rail}
 
-Click an app to open it in the active tile, or switch to its existing tab.
+Click an app to open it in the active tile, or switch to the app's existing tab.
 Drag rail buttons to reorder them. Right-click one for quick actions and
 **App settings**.
 
