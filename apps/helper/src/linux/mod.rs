@@ -6,6 +6,7 @@
 mod in_use;
 pub mod input;
 mod keys;
+mod layout;
 mod programs;
 pub mod selections;
 

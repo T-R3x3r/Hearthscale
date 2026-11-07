@@ -570,6 +570,58 @@ fn function_key(word: &str) -> Option<KeyCode> {
     Some(KeyCode::new(code))
 }
 
+const LETTERS: [KeyCode; 26] = [
+    KeyCode::KEY_A,
+    KeyCode::KEY_B,
+    KeyCode::KEY_C,
+    KeyCode::KEY_D,
+    KeyCode::KEY_E,
+    KeyCode::KEY_F,
+    KeyCode::KEY_G,
+    KeyCode::KEY_H,
+    KeyCode::KEY_I,
+    KeyCode::KEY_J,
+    KeyCode::KEY_K,
+    KeyCode::KEY_L,
+    KeyCode::KEY_M,
+    KeyCode::KEY_N,
+    KeyCode::KEY_O,
+    KeyCode::KEY_P,
+    KeyCode::KEY_Q,
+    KeyCode::KEY_R,
+    KeyCode::KEY_S,
+    KeyCode::KEY_T,
+    KeyCode::KEY_U,
+    KeyCode::KEY_V,
+    KeyCode::KEY_W,
+    KeyCode::KEY_X,
+    KeyCode::KEY_Y,
+    KeyCode::KEY_Z,
+];
+
+const DIGITS: [KeyCode; 10] = [
+    KeyCode::KEY_0,
+    KeyCode::KEY_1,
+    KeyCode::KEY_2,
+    KeyCode::KEY_3,
+    KeyCode::KEY_4,
+    KeyCode::KEY_5,
+    KeyCode::KEY_6,
+    KeyCode::KEY_7,
+    KeyCode::KEY_8,
+    KeyCode::KEY_9,
+];
+
+/// A letter's key, from its lowercase byte.
+fn letter(c: u8) -> KeyCode {
+    LETTERS[usize::from(c - b'a')]
+}
+
+/// A digit's key, from its byte.
+fn digit(c: u8) -> KeyCode {
+    DIGITS[usize::from(c - b'0')]
+}
+
 /// A key by its word, at its place on the keyboard.
 fn main_key(word: &str) -> Option<KeyCode> {
     if let Some(key) = function_key(word) {
@@ -593,8 +645,8 @@ fn main_key(word: &str) -> Option<KeyCode> {
         "insert" => KeyCode::KEY_INSERT,
         "plus" => KeyCode::KEY_EQUAL,
         word => match word.as_bytes() {
-            [c @ b'a'..=b'z'] => super::input::letter(*c),
-            [c @ b'0'..=b'9'] => super::input::digit(*c),
+            [c @ b'a'..=b'z'] => letter(*c),
+            [c @ b'0'..=b'9'] => digit(*c),
             _ => return None,
         },
     })

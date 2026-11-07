@@ -1,7 +1,7 @@
 //! Keys sent through a virtual keyboard made with `/dev/uinput`, which every
 //! desktop takes as a keyboard of its own. A key goes by its place on the keyboard,
-//! so a character is reached by its place on a US layout. The client types and
-//! pastes through the clipboard itself and uses this for the keys.
+//! so a character goes as the place the session's layout gives it. The client types
+//! and pastes through the clipboard itself and uses this for the keys.
 
 use std::ffi::CString;
 use std::sync::Mutex;
@@ -30,58 +30,6 @@ const NEUTRAL: KeyCode = KeyCode::KEY_PROG3;
 
 static DEVICE: Mutex<Option<VirtualDevice>> = Mutex::new(None);
 
-const LETTERS: [KeyCode; 26] = [
-    KeyCode::KEY_A,
-    KeyCode::KEY_B,
-    KeyCode::KEY_C,
-    KeyCode::KEY_D,
-    KeyCode::KEY_E,
-    KeyCode::KEY_F,
-    KeyCode::KEY_G,
-    KeyCode::KEY_H,
-    KeyCode::KEY_I,
-    KeyCode::KEY_J,
-    KeyCode::KEY_K,
-    KeyCode::KEY_L,
-    KeyCode::KEY_M,
-    KeyCode::KEY_N,
-    KeyCode::KEY_O,
-    KeyCode::KEY_P,
-    KeyCode::KEY_Q,
-    KeyCode::KEY_R,
-    KeyCode::KEY_S,
-    KeyCode::KEY_T,
-    KeyCode::KEY_U,
-    KeyCode::KEY_V,
-    KeyCode::KEY_W,
-    KeyCode::KEY_X,
-    KeyCode::KEY_Y,
-    KeyCode::KEY_Z,
-];
-
-const DIGITS: [KeyCode; 10] = [
-    KeyCode::KEY_0,
-    KeyCode::KEY_1,
-    KeyCode::KEY_2,
-    KeyCode::KEY_3,
-    KeyCode::KEY_4,
-    KeyCode::KEY_5,
-    KeyCode::KEY_6,
-    KeyCode::KEY_7,
-    KeyCode::KEY_8,
-    KeyCode::KEY_9,
-];
-
-/// A letter's key, from its lowercase byte.
-pub fn letter(c: u8) -> KeyCode {
-    LETTERS[usize::from(c - b'a')]
-}
-
-/// A digit's key, from its byte.
-pub fn digit(c: u8) -> KeyCode {
-    DIGITS[usize::from(c - b'0')]
-}
-
 fn modifier(word: &str) -> Result<KeyCode, String> {
     match word {
         "ctrl" => Ok(KeyCode::KEY_LEFTCTRL),
@@ -92,8 +40,9 @@ fn modifier(word: &str) -> Result<KeyCode, String> {
     }
 }
 
-/// A key by its word or its one character, with whether it needs Shift.
-fn key_of(word: &str) -> Result<(KeyCode, bool), String> {
+/// A key by its word or its one character, with the keys its level needs; a
+/// shortcut holds Ctrl, Alt or Super with it.
+fn key_of(word: &str, shortcut: bool) -> Result<(KeyCode, Vec<KeyCode>), String> {
     let named = match word {
         "enter" => Some(KeyCode::KEY_ENTER),
         "tab" => Some(KeyCode::KEY_TAB),
@@ -125,51 +74,14 @@ fn key_of(word: &str) -> Result<(KeyCode, bool), String> {
         _ => None,
     };
     if let Some(key) = named {
-        return Ok((key, false));
+        return Ok((key, vec![]));
     }
     let mut chars = word.chars();
     let (Some(c), None) = (chars.next(), chars.next()) else {
         return Err(format!("There is no key {word}."));
     };
-    Ok(match c {
-        'a'..='z' => (letter(c as u8), false),
-        'A'..='Z' => (letter(c.to_ascii_lowercase() as u8), true),
-        '0'..='9' => (digit(c as u8), false),
-        ' ' => (KeyCode::KEY_SPACE, false),
-        '-' => (KeyCode::KEY_MINUS, false),
-        '_' => (KeyCode::KEY_MINUS, true),
-        '=' => (KeyCode::KEY_EQUAL, false),
-        '+' => (KeyCode::KEY_EQUAL, true),
-        '[' => (KeyCode::KEY_LEFTBRACE, false),
-        '{' => (KeyCode::KEY_LEFTBRACE, true),
-        ']' => (KeyCode::KEY_RIGHTBRACE, false),
-        '}' => (KeyCode::KEY_RIGHTBRACE, true),
-        ';' => (KeyCode::KEY_SEMICOLON, false),
-        ':' => (KeyCode::KEY_SEMICOLON, true),
-        '\'' => (KeyCode::KEY_APOSTROPHE, false),
-        '"' => (KeyCode::KEY_APOSTROPHE, true),
-        '`' => (KeyCode::KEY_GRAVE, false),
-        '~' => (KeyCode::KEY_GRAVE, true),
-        '\\' => (KeyCode::KEY_BACKSLASH, false),
-        '|' => (KeyCode::KEY_BACKSLASH, true),
-        ',' => (KeyCode::KEY_COMMA, false),
-        '<' => (KeyCode::KEY_COMMA, true),
-        '.' => (KeyCode::KEY_DOT, false),
-        '>' => (KeyCode::KEY_DOT, true),
-        '/' => (KeyCode::KEY_SLASH, false),
-        '?' => (KeyCode::KEY_SLASH, true),
-        '!' => (KeyCode::KEY_1, true),
-        '@' => (KeyCode::KEY_2, true),
-        '#' => (KeyCode::KEY_3, true),
-        '$' => (KeyCode::KEY_4, true),
-        '%' => (KeyCode::KEY_5, true),
-        '^' => (KeyCode::KEY_6, true),
-        '&' => (KeyCode::KEY_7, true),
-        '*' => (KeyCode::KEY_8, true),
-        '(' => (KeyCode::KEY_9, true),
-        ')' => (KeyCode::KEY_0, true),
-        other => return Err(format!("No key carries {other} on this desktop.")),
-    })
+    let place = super::layout::place(c, shortcut)?;
+    Ok((place.key, place.held))
 }
 
 fn make_device() -> Result<VirtualDevice, String> {
@@ -234,13 +146,16 @@ fn pressed(modifiers: &[String], word: &str) -> Result<(), String> {
     if !has_seat() {
         return Err("Another session has the keyboard, so no key was sent.".to_owned());
     }
-    let (key, shift) = key_of(word)?;
     let mut held = modifiers
         .iter()
         .map(|word| modifier(word))
         .collect::<Result<Vec<_>, _>>()?;
-    if shift && !held.contains(&KeyCode::KEY_LEFTSHIFT) {
-        held.push(KeyCode::KEY_LEFTSHIFT);
+    let shortcut = held.iter().any(|&one| one != KeyCode::KEY_LEFTSHIFT);
+    let (key, level) = key_of(word, shortcut)?;
+    for one in level {
+        if !held.contains(&one) {
+            held.push(one);
+        }
     }
     let since = Instant::now();
     while super::keys::modifiers_held() {

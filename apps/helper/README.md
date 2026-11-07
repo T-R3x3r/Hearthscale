@@ -219,9 +219,13 @@ gives the person at the seat the keyboards, the mice and `uinput`, and goes in w
   Ctrl+Space would fill a terminal with `^@`. A held key alone reaches the program
   too, so the docs name no key that types.
 - **Keys**: a virtual keyboard made with `uinput`, named `Hearthscale keys`, whose
-  keys no hotkey hears. A key goes by its place on the keyboard, so `press` reaches a
-  character by its place on a US layout. It sends nothing while another session has
-  the seat. The client types and pastes through the clipboard itself, for a key's
+  keys no hotkey hears. A key goes by its place on the keyboard, so `press` sends the
+  place that carries a character on the session's layout, which XWayland holds, with
+  Shift or AltGr where its level needs them. XWayland learns the group in use only
+  while one of its windows has the focus, so the group comes from GNOME's
+  `mru-sources` or from KDE's keyboard service. A character the group in use does not
+  carry is refused, except with Ctrl, Alt or Super, for programs match a shortcut in
+  every group. It sends nothing while another session has the seat. The client types and pastes through the clipboard itself, for a key's
   place says nothing of the character it types, and `type` and `paste` answer an error
   here.
 - **Selections**: `selections` reads them through the data control protocol of

@@ -18,7 +18,7 @@ serde_json = "1"
 evdev = "0.13"
 libc = "0.2"
 wl-clipboard-rs = "0.9"
-x11rb = "0.13"
+x11rb = { version = "0.13", features = ["xkb"] }
 
 [target.'cfg(windows)'.dependencies]
 # XInput reads controllers while no window of the process has the focus;
