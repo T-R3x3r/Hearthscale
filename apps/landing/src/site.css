@@ -459,6 +459,20 @@
   top: calc(50% + var(--nav-h) / 2 + 3px);
 }
 
+/* The menu's plate is the glass of the bar with its outline. */
+.site-nav-more-menu .hs-menu-surface {
+  border-color: var(--tipline);
+  border-radius: var(--r-card);
+  background: var(--tipbg);
+  backdrop-filter: var(--blur-surface);
+  -webkit-backdrop-filter: var(--blur-surface);
+  box-shadow: var(--gloss-edge), var(--shadow-pop);
+}
+
+.site[data-theme='light'] .site-nav-more-menu .hs-menu-surface {
+  background: rgb(var(--tiprgb) / 0.7);
+}
+
 /* The menu's words are smaller than the nav's. */
 .site-nav-more-menu a {
   display: flex;
