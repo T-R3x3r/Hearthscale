@@ -26,7 +26,7 @@ jobs:
   run:
     needs: carry
     runs-on: windows-11-arm
-    timeout-minutes: 30
+    timeout-minutes: 35
     defaults:
       run:
         shell: pwsh
@@ -48,57 +48,55 @@ jobs:
           $os = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
           "Windows $($os.DisplayVersion) build $($os.CurrentBuild).$($os.UBR), $env:PROCESSOR_ARCHITECTURE"
           Get-ChildItem arm | Format-Table Name, Length -AutoSize | Out-String
-          Get-Content arm/latest-arm64.yml
 
       - name: The feed
         run: |
           $feed = Start-Process -FilePath node -ArgumentList 'source/tools/release/mock-update-server.mjs', 'arm' -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP/feed.log" -RedirectStandardError "$env:RUNNER_TEMP/feed.err"
           "feed pid $($feed.Id)"
 
-      - name: The bootstrapper, as a person goes through it
+      - name: The bootstrapper
         continue-on-error: true
         timeout-minutes: 16
         run: |
-          :HEARTHSCALE_MOCK_UPDATES = '1'
-          :WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9334'
-          reg query 'HKLMSOFTWAREWOW6432NodeMicrosoftEdgeUpdateClients{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' /v pv
-          reg query 'HKCUSOFTWAREMicrosoftEdgeUpdateClients{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' /v pv
-          (Get-Process -Id ).SessionId
-          query session
-           = (Resolve-Path arm/Hearthscale-Setup-arm64.exe).Path
-           = Start-Process -FilePath  -PassThru
-          "installer pid "
+          $env:HEARTHSCALE_MOCK_UPDATES = '1'
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9334'
+          reg query 'HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}' /v pv
+          "session $((Get-Process -Id $PID).SessionId)"
+          $setup = (Resolve-Path arm/Hearthscale-Setup-arm64.exe).Path
+          $app = Start-Process -FilePath $setup -PassThru
+          "installer pid $($app.Id)"
           Start-Sleep -Seconds 20
-          Get-Process | Where-Object { cat.Name -match 'Hearthscale|msedgewebview2' } | Format-Table Name, Id, SessionId -AutoSize | Out-String
+          Get-Process | Where-Object { $_.Name -match 'Hearthscale|msedgewebview2' } | Format-Table Name, Id, SessionId -AutoSize | Out-String
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-           = [System.Windows.Forms.SystemInformation]::VirtualScreen
-           = New-Object System.Drawing.Bitmap .Width, .Height
-           = [System.Drawing.Graphics]::FromImage()
-          .CopyFromScreen(.Left, .Top, 0, 0, .Size)
-          New-Item -ItemType Directory -Force ":RUNNER_TEMP/shots" | Out-Null
-          .Save(":RUNNER_TEMP/shots/desktop.png")
-          node source/.github/arm-drive.mjs installer ":RUNNER_TEMP/shots"
-          "installer driver exit: "
-          Get-Content ":RUNNER_TEMP/feed.log" -Tail 12
+          $b = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          "screen $($b.Width) x $($b.Height)"
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/shots" | Out-Null
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($b.Left, $b.Top, 0, 0, $bmp.Size)
+          $bmp.Save("$env:RUNNER_TEMP/shots/desktop.png")
+          node source/.github/arm-drive.mjs installer "$env:RUNNER_TEMP/shots"
+          "installer driver exit: $LASTEXITCODE"
+          Get-Content "$env:RUNNER_TEMP/feed.log" -Tail 12
 
-      - name: Install the package silently where the bootstrapper did not
+      - name: The package, silently, where the bootstrapper did not install it
         run: |
-          Get-Process | Where-Object { cat.Name -match 'Hearthscale' } | Stop-Process -Force -ErrorAction SilentlyContinue
-           = Join-Path :LOCALAPPDATA 'ProgramsHearthscale'
-          if (-not (Test-Path (Join-Path  'Hearthscale.exe'))) {
-             = (Resolve-Path arm/Hearthscale-*-arm64.exe | Where-Object { cat.Path -notmatch 'Setup' } | Select-Object -First 1).Path
-             = Start-Process -FilePath  -ArgumentList '/S' -Wait -PassThru
-            "package exit: "
+          Get-Process | Where-Object { $_.Name -match 'Hearthscale' } | Stop-Process -Force -ErrorAction SilentlyContinue
+          $root = Join-Path $env:LOCALAPPDATA 'Programs\Hearthscale'
+          if (Test-Path (Join-Path $root 'Hearthscale.exe')) {
+            'the bootstrapper installed it'
+          } else {
+            $package = (Get-ChildItem arm -Filter 'Hearthscale-*-arm64.exe' | Select-Object -First 1).FullName
+            $p = Start-Process -FilePath $package -ArgumentList '/S' -Wait -PassThru
+            "package exit: $($p.ExitCode)"
           }
+          "root=$root" >> $env:GITHUB_ENV
 
       - name: What it installed
         continue-on-error: true
         run: |
-          $root = Join-Path $env:LOCALAPPDATA 'Programs\Hearthscale'
-          Test-Path $root
-          "root=$root" >> $env:GITHUB_ENV
           foreach ($file in 'Hearthscale.exe','resources\hearthp\hearthp.exe','resources\hearthp\hearthscale-fence.exe','resources\hearthp\hearthscale-jshost.exe','resources\inference\hearthd.exe','resources\inference\Hearthscale Server.exe','resources\helper\hearthscale-helper.exe','resources\hearthp\shell\usr\bin\bash.exe','resources\hearthp\shell\clangarm64\bin\git.exe') {
-            $path = Join-Path $root $file
+            $path = Join-Path $env:root $file
             if (-not (Test-Path -LiteralPath $path)) { "$file MISSING"; continue }
             $bytes = [IO.File]::ReadAllBytes($path)
             $pe = [BitConverter]::ToInt32($bytes, 0x3c)
@@ -108,8 +106,6 @@ jobs:
       - name: The client, with the Server it starts
         continue-on-error: true
         run: |
-          Get-Process | Where-Object { $_.Path -like "$env:root*" } | Stop-Process -Force -ErrorAction SilentlyContinue
-          Start-Sleep -Seconds 3
           $env:HEARTHSCALE_MOCK_UPDATES = '1'
           $app = Start-Process -FilePath "$env:root\Hearthscale.exe" -ArgumentList '--remote-debugging-port=9333' -PassThru -RedirectStandardOutput "$env:RUNNER_TEMP/client.log" -RedirectStandardError "$env:RUNNER_TEMP/client.err"
           node source/.github/arm-drive.mjs client "$env:RUNNER_TEMP/shots"
@@ -122,7 +118,7 @@ jobs:
       - name: The fence's report from the running daemon
         continue-on-error: true
         run: |
-          & "$env:root\resources\bin\hearthscale.cmd" sandbox status
+          & "$env:root\bin\hearthscale.cmd" sandbox status
           "exit: $LASTEXITCODE"
 
       - name: The Server's runtimes and what is off
@@ -132,7 +128,7 @@ jobs:
           Start-Sleep -Seconds 60
           & $hearthd status
           & $hearthd runtime list
-          & $hearthd runtime list --json | ConvertFrom-Json | Select-Object -ExpandProperty kindsOff
+          (& $hearthd runtime list --json | ConvertFrom-Json).kindsOff -join ', '
 
       - name: A model answers on this machine
         continue-on-error: true
@@ -142,16 +138,10 @@ jobs:
           & $hearthd models install hearthscale/qwen3-0.6b --yes
           "install exit: $LASTEXITCODE"
           & $hearthd models list
-          Measure-Command { & $hearthd chat --model hearthscale/qwen3-0.6b "Answer in three words: what is the capital of France?" | Out-Host } | Select-Object -ExpandProperty TotalSeconds
-          "chat exit: $LASTEXITCODE"
+          $took = Measure-Command { & $hearthd chat --model hearthscale/qwen3-0.6b "Answer in three words: what is the capital of France?" | Out-Host }
+          "chat took $($took.TotalSeconds) s, exit: $LASTEXITCODE"
           & $hearthd runtime list
-
-      - name: A fenced command through the shell, read from the client's log folder
-        continue-on-error: true
-        run: |
-          Get-ChildItem "$env:LOCALAPPDATA\Hearthscale" -ErrorAction SilentlyContinue | Format-Table Name -AutoSize | Out-String
-          $log = Get-ChildItem "$env:LOCALAPPDATA\Hearthscale" -Recurse -Filter '*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 3
-          foreach ($f in $log) { "== $($f.FullName)"; Get-Content $f.FullName -Tail 10 }
+          & $hearthd logs -n 30
 
       - uses: actions/upload-artifact@v4
         if: always()
