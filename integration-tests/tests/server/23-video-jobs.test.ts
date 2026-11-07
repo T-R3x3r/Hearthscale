@@ -230,6 +230,36 @@ describe('a clip', () => {
     assert.ok(measured.kind === 'job' && measured.ok);
   });
 
+  test('draws an animated preview as it samples', async (t) => {
+    const id = await server.submit({
+      kind: 'video',
+      model: cache.models.video,
+      input: { prompt: PROMPT, ...SMALL, steps: 6 },
+      priority: 'interactive',
+    });
+    let shown: Buffer | undefined;
+    await until(
+      async () => {
+        const state = await server.get<RenderState>(`/control/renders/${id}`);
+        if (state.state === 'running' && state.preview && !shown) {
+          const preview = await server.raw('GET', `/control/renders/${id}/preview`);
+          if (preview.status === 200) {
+            assert.equal(preview.type, 'image/webp');
+            shown = preview.bytes;
+          }
+        }
+        return ['completed', 'failed', 'cancelled'].includes(state.state) ? true : undefined;
+      },
+      () => `job ${id} to end`,
+      600_000,
+    );
+    if (refusedForMemory(t, await server.ended(id))) return;
+    assert.ok(shown, 'the running job shows a preview');
+    assert.equal(shown.subarray(0, 4).toString('latin1'), 'RIFF');
+    assert.equal(shown.subarray(8, 12).toString('latin1'), 'WEBP');
+    assert.equal(shown.readUInt32LE(4) + 8, shown.length, 'the preview is a whole file');
+  });
+
   test('a seed draws the same clip again, and another seed another clip', async (t) => {
     const read = async (seed: number) => {
       const made = await clip(t, { seed });

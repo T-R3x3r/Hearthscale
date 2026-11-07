@@ -353,13 +353,15 @@ pub fn generate(
     if let Some(end) = &input.end {
         command.arg("--end-img").arg(&end.path);
     }
-    // A model's two networks sample with one guidance and one method, which
-    // the high-noise pass would otherwise leave at the runtime's defaults.
+    // A model's two networks sample one schedule with one guidance and one
+    // method, and the high-noise pass has its own defaults otherwise: `-1`
+    // has the runtime split the job's steps at the networks' boundary.
     if args
         .files
         .iter()
         .any(|(part, _)| part == "high_noise_diffusion_model")
     {
+        command.args(["--high-noise-steps", "-1"]);
         if let Some(scale) = drawing.cfg_scale {
             command.arg("--high-noise-cfg-scale").arg(scale.to_string());
         }
