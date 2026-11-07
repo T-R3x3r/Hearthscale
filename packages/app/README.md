@@ -86,7 +86,7 @@ the view as `hearthscale/web/key` while the page has the keyboard. The page
 keeps its address through a restart, and the app's tools drive it through
 `surface.command`.
 
-An app that names `peers` in `uses` talks to itself on other computers in
+An app that names `peers` in `uses` talks to itself on other devices in
 rooms. A view opens a room with `hearthscale/peers/create` and shows the
 person its ticket to pass on; `hearthscale/peers/join` asks the person for
 a ticket in a sheet the shell draws, so the view never names one. Both
@@ -94,7 +94,7 @@ need a click. The view and the backend (`ctx.peers`) then send messages,
 JSON of at most 64 KiB, to the room's other members, hear
 theirs (`hearthscale/peers/message`, `ctx.peers.on('message')`) and leave.
 A room carries only these messages: no file, process or credential of
-either platform. It ends for everyone when the computer that opened it
+either platform. It ends for everyone when the device that opened it
 leaves. A member keeps its place and joins again on its own after a drop
 or a restart; no message is kept.
 

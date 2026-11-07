@@ -40,7 +40,7 @@ src/
                         network and device permissions (permissions.ts),
                         the devices the person picks for the views
                         (devices.ts), the apps' web pages, the usage
-                        events, this computer's sensors and actions
+                        events, this device's sensors and actions
                         (sensors.ts), the apps' notes over other programs
                         (overlays.ts), the windows of the apps' views over
                         other programs and at the tray icon
@@ -49,8 +49,8 @@ src/
                         and the native helper that holds the system's
                         hooks for them and sends the keys of the apps'
                         actions (helper.ts, `apps/helper`), the
-                        windows of the Servers on other computers this
-                        computer manages (server-windows.ts: their own
+                        windows of the Servers on other devices this
+                        device manages (server-windows.ts: their own
                         session, whose `hs-server://` requests go to the
                         platform's relay of a Server's management routes;
                         a window closes when its Server leaves the
@@ -71,7 +71,7 @@ src/
                         windows' (server.ts)
   renderer/             the product UI (React, @hearthscale/ui components),
                         the page of an app's note (overlay.html), and the
-                        page of a Server on another computer (server.html,
+                        page of a Server on another device (server.html,
                         the dashboard of `@hearthscale/inference-ui`)
   shared/               appearance, themes, keybindings and commands, used
                         by main, the preloads and the renderer
@@ -103,7 +103,7 @@ memory.ts        each conversation's draft, shelf and model, kept through
                  records.ts
 pages.ts         Settings, the documentation, the Marketplace and the
                  account, each one tab of the workspace
-account/         the account page: the link and the account's computers,
+account/         the account page: the link and the account's devices,
                  each with the programs it holds, read with the link
                  (directory.ts) so that a link that ended reads as not
                  linked at once
@@ -113,9 +113,9 @@ docs/            the documentation in a tab, read from the copy the client
                  carries; map.json names the page each settings page links
                  to
 market/          the Marketplace in a tab
-sensors.ts       the window's part of the sensors: the computer's report,
+sensors.ts       the window's part of the sensors: the device's report,
                  the requests the platform sends it, the microphone, the
-                 camera, the sound the computer plays and the pictures of a
+                 camera, the sound the device plays and the pictures of a
                  window (captures.ts), and what runs now for the
                  rail's rung, Settings and the tray, whose mark carries a
                  red dot (`resources/tray-sensing.*`) while an app captures

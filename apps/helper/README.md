@@ -235,7 +235,7 @@ gives the person at the seat the keyboards, the mice and `uinput`, and goes in w
 - **Microphone in use**: `pactl subscribe`, which PulseAudio and PipeWire both serve,
   and the list of recording streams on each change. It starts again when the sound
   server restarts. A monitor source, which records
-  what the computer plays, and Hearthscale's own programs do not count. A camera is
+  what the device plays, and Hearthscale's own programs do not count. A camera is
   refused in words.
 
 The sound of one program, game controllers, media keys, connected devices, the

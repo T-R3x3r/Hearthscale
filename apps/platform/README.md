@@ -65,17 +65,17 @@ models/      the model registry (providers.json, this device's Server, a
              kept in renders.json, cancelled at the next start when the
              daemon stopped following them), the transcription streams an
              app's backend opens on a Server and a window's dictations, the
-             listener of the Servers on this computer's network over mDNS,
+             listener of the Servers on this device's network over mDNS,
              which advertises nothing, and the routes under /models, this
              device's Server's usage data, the Servers nearby, each
-             Hearthscale Server's Discover, the Servers on other computers
-             this computer manages and the window's relay of their
+             Hearthscale Server's Discover, the Servers on other devices
+             this device manages and the window's relay of their
              management routes, its body and answer streamed, among them
 net/         the connections the platform makes: the HTTP client, over TCP
              or over one iroh connection, and the iroh dialer that reaches
              a peer by its endpoint id from one endpoint per key, which
              the model registry's paired Servers and the command line's
-             computers share
+             devices share
 fence/       the fence: the probe, each fenced command's policy and the
              refusals it read, the approvals of a scope, the proxy (HTTP
              and SOCKS5) every fenced process reaches the network through,
@@ -130,18 +130,18 @@ peers/       rooms for apps over iroh and the routes under
              from an endpoint that accepts nothing, whose place the member
              keeps in `rooms.json` and takes up again after a drop or a
              restart; no message kept
-remote/      the platform's API over iroh for paired computers, while the
+remote/      the platform's API over iroh for paired devices, while the
              person's switch in `remote-control.json` lets paired
-             computers control this one, off until they turn it on: an
+             devices control this one, off until they turn it on: an
              endpoint with a key of its own, found on the network over
-             mDNS, that serves the router to each computer in
+             mDNS, that serves the router to each device in
              `paired.json`, request by request while it stays paired, and
-             to any other computer `POST /pair`, whose card only a window
+             to any other device `POST /pair`, whose card only a window
              here answers, one pairing card at a time and one pairing
-             request of any computer every 30 seconds; the routes under
-             /remote; the list of the computers this one drives,
-             `remotes.json`. The key is this computer's endpoint id on
-             both sides: the command line dials the computers it drives
+             request of any device every 30 seconds; the routes under
+             /remote; the list of the devices this one drives,
+             `remotes.json`. The key is this device's endpoint id on
+             both sides: the command line dials the devices it drives
              with it
 index/       the shared index in `search.db`: each app's documents cut
              into passages, their words in FTS5 and their vectors from
@@ -151,7 +151,7 @@ index/       the shared index in `search.db`: each app's documents cut
              and may read them, at the start and at each change of a grant,
              an app or an embedding card
 sensors/     the broker of the person's sensors and actions: the
-             computer the last window reported, each request it sends that
+             device the last window reported, each request it sends that
              window, the uses that run now, the log in `sensors.jsonl`,
              the one switch in `sensors.json`, the last reported region
              in `region.json`, and the routes under
@@ -175,12 +175,12 @@ account/     the account link and the routes under /account: the state
              and proved with PKCE, its poll until the approval, the device
              token in the keychain, the directory read every five minutes
              and whenever a surface asks, and kept, its Servers but this
-             computer's own handed to the registry as account providers,
+             device's own handed to the registry as account providers,
              each kept until two background reads in a row miss it (the
              first read after the start counts as one), when one the
              directory added leaves and one the person added stays theirs,
              the unlink, and, on the installed data root alone, the
-             companion sync that keeps this computer's own Server on the
+             companion sync that keeps this device's own Server on the
              same account as the platform's partner, linking or unlinking
              either side over the Server's loopback plane with no browser,
              its last reading of the two links, the Server's key and a
@@ -190,7 +190,7 @@ account/     the account link and the routes under /account: the state
              a Server set up again with a new key is a new Server, which
              replaces the old one as the platform's partner. Partners are
              what the directory says once it was read, and only a read
-             since the last round lowers them. This computer's own
+             since the last round lowers them. This device's own
              Server is the holder of the key in its data folder's
              `device.key`: the sync acts only on an answer signed with it
 hearthp/     the binary and the `hearthscale` command: `serve` boots the
@@ -199,15 +199,15 @@ hearthp/     the binary and the `hearthscale` command: `serve` boots the
              `sandbox`, `fsck`, `logs`, `pack`, `publish`, `import`,
              `backup`, `restore` and `pair` with an endpoint id run alone,
              `backup` and `restore` carrying a profile, the data root and
-             the `shared` settings, to another computer without this
-             computer's discovery, lock, logs, runs, staging, pairings,
+             the `shared` settings, to another device without this
+             device's discovery, lock, logs, runs, staging, pairings,
              the remote control switch, the companion sync's reading,
              rooms, triggers, render jobs, sensor log, walkthroughs and
              Server start, and without its keychain secrets; `restore
              --replace` puts the profile it replaces aside; every other
              command attaches to the running
              daemon through the discovery file and the bootstrap token, or
-             with `--on` to a paired computer's daemon over iroh as its
+             with `--on` to a paired device's daemon over iroh as its
              peer, its requests sent straight over the connection with no
              loopback listener. Its build places beside it the kit every
              view loads, as `ui/`, and esbuild, which `pack` and `dev`

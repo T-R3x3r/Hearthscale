@@ -116,7 +116,7 @@ in. `returnTo` accepts a device link's `/api/link/<id>`, which leads to its
 approval at `/link/<id>`, a Marketplace entry's page, where a reader who
 signed in to rate it goes back, or a page of the usage dashboard. The api
 keeps the same targets through an email code. The approval page
-is the sign-in's column with the link's computer and key fingerprint; it sends
+is the sign-in's column with the link's device and key fingerprint; it sends
 a visitor with no session, or with no name yet, back to the sign-in. The api
 serves one built `link.html` for every `/link/<id>`.
 Six code slots share one native input for typing, paste and autofill. After

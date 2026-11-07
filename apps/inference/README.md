@@ -15,12 +15,12 @@ tools.
 The dashboard draws in two windows, each naming its `Host` (`host.ts`)
 before the first render: the Server's own window (`tauri-host.ts`, the
 daemon on loopback with the install token), and the desktop client's window
-of a Server on another computer that the client manages
+of a Server on another device that the client manages
 (`apps/desktop/src/renderer/src/server.tsx`, which imports
 `@hearthscale/inference-ui/dashboard`). That window reaches the Server's
 management routes over iroh through the platform's
 `/models/servers/{server}/manage/*`, and leaves out what only the Server's
-own computer does: starting and stopping it, the Local API's address and
+own device does: starting and stopping it, the Local API's address and
 token, the logs folder, importing and linking files, moving the models
 folder, the Hugging Face token and the account link.
 
@@ -31,7 +31,7 @@ repository each family's releases come from, and one row per host with the
 asset, its SHA-256 and its shape. A family's rows of one host that are
 `default` are in order of preference: a Windows or Linux x64 family lists
 its Vulkan build, then its CPU build, and Linux x64 llama.cpp lists its
-CUDA build before both. A default built for one maker's graphics devices
+CUDA build before both. A default built for one maker's graphics cards
 is a default only where the probe finds a device of that maker: DXGI's
 vendor id on Windows, NVML or the amdgpu counters on Linux, Apple on a
 Mac. Only the engine set names defaults; a
@@ -261,16 +261,16 @@ processor whose file the engine set names, scores each 32 ms for a gate in front
 either path. No stream waits for the detector: it comes in the background, and a
 stream opened before it runs keeps all its sound. Nothing installs the runtime for
 it. The text of every path is spelled by the request's words and aliases
-(`spelling.rs`). A resident engine on the graphics device under automatic hardware
+(`spelling.rs`). A resident engine on the graphics card under automatic hardware
 whose process dies or whose connection breaks moves to the processor, and a live
 stream hears its open segment again there; an engine that refuses what it was sent
 stays. NeMo-Speech.cpp starts without its warmup run,
-in under a second; the first decode on a computer's graphics card builds
+in under a second; the first decode on a device's graphics card builds
 the Vulkan shader cache, about 15 s.
 
 ## Memory
 
-`memory/` keeps one budget for the whole computer. `probe.rs` reads free
+`memory/` keeps one budget for the whole device. `probe.rs` reads free
 memory from the system, never from a runtime: on Windows, DXGI names each
 adapter and its PDH counters give the used memory (CUDA's own free figure
 is 1.6 to 2.7 GB too high on an RTX 3080, a Vulkan budget about 2 GB); NVML
@@ -311,7 +311,7 @@ model with recurrent or sliding-window state (the Server sets
 three a task adds). The claim holds what the process holds once loaded and
 what it may still fill; the measured claim takes the system's figure for
 the process. With no context set, the plan takes the longest whose every
-layer fits the graphics devices, as the runtime's own fit would.
+layer fits the graphics cards, as the runtime's own fit would.
 
 A resident engine claims its plan at least, raised to the most its process
 is read to hold whenever the broker weighs it: NeMo-Speech.cpp reads its
@@ -349,7 +349,7 @@ it as `label`, the dashboard, the tray and the platform show it, and every
 word of the broker names the model by it. No client builds it again.
 
 Hearthscale's api recommends the models (`recommend.rs`). The Server asks
-`POST /api/models/recommend` with the computer's memory, its graphics memory,
+`POST /api/models/recommend` with the device's memory, its graphics memory,
 whether the two are shared, and its runtimes, once the runtimes settled, every
 day after, and whenever one of these changes. It keeps the last answer in
 `recommended-models.json` beside its other records. The answer's rows are the
@@ -361,7 +361,7 @@ family a file's header holds, and a pull takes one at the revision the answer pi
 
 `/control/models` states `recommendations`: each kind's rows best first, and the
 first install's models with the role each fills and whether the offer ticks it.
-`recommended` holds the ticked ones by role, less one whose runtime this computer
+`recommended` holds the ticked ones by role, less one whose runtime this device
 has none of. The installer, the Server window's My models page, the setup page and
 the client's first-run card read them, and the platform runs a kind on its
 recommended model while no role names one, and utility work on the `utility`
@@ -371,7 +371,7 @@ row where it is ready, else on the chat choice. A row whose files changed states
 question alone, which the tests use.
 
 Each catalogue row of a present language model states `cramped`
-(`memory::cramped_words`) where the computer cannot hold the model's files
+(`memory::cramped_words`) where the device cannot hold the model's files
 and still leave half of its system memory to the person's programs, the
 system and the platform (`memory::roomy`). It weighs total memory only,
 never what is free at the moment, so it reads the same at every start.
@@ -379,7 +379,7 @@ Where nothing recommends a model, the platform's pick passes over a
 cramped row, and names its words when every row is cramped.
 
 Media jobs run on three lanes (`render.rs`): images, video and music on the first
-graphics device, speech and transcription on the CPU, and the transcriptions of
+graphics card, speech and transcription on the CPU, and the transcriptions of
 a resident engine on their own, so a person's dictation never waits behind
 another app's speaker diarization. A job follows a plan
 too (`memory/media.rs`), which the same broker weighs (`reserve_job`), and
@@ -419,7 +419,7 @@ the card was full of other work held them in system memory, which the
 plan would ask of RAM where the card has room. A model with no measured job on its build takes the most its
 jobs held on the family's other builds, else its weights and the most the
 build's other models held beyond theirs. A build's first job plans, where
-it computes on a graphics device, its main weights there
+it computes on a graphics card, its main weights there
 (`library::main_mib`: the `weights`, `shard` or `diffusion_model` files)
 and its other files with the build's in system memory, and what the
 device does not give of the main weights goes to system memory too:
@@ -481,13 +481,13 @@ reports in `<data>/reports/`.
 
 `telemetry.rs` keeps the Server's id (a random UUID made at the first
 start, never the iroh key), the switch (on from the first start), the
-installation id the desktop on this computer tells it and the version
+installation id the desktop on this device tells it and the version
 that ran last, in `<data>/telemetry/server.json`. `/hello` names the
 Server's id, so a platform knows which Server a model runs on. While the
 switch is on, the Server records the usage events of
 `packages/contract/src/telemetry.ts`: `server_installed` and
 `server_updated` when the record is read, `server_started` once the
-text engine's fetch has ended (its survey names the graphics devices), a
+text engine's fetch has ended (its survey names the graphics cards), a
 download's and a load's end where they end (a load also where the broker
 refuses it), `model_usage` per model and origin every hour and at quit,
 and `runtime_failed` for a router that does not start or ends on its own
@@ -504,7 +504,7 @@ failed send; a batch the api answered moves to `sent.jsonl` (the last
 queue (oldest first), the sent events (newest first), the next report and
 the sent ones, and `/local/events` says `telemetry/changed` when they
 move; `PUT /local/telemetry/sharing` sets the switch, and off deletes the
-queue at once. The desktop client on the same computer sets the switch
+queue at once. The desktop client on the same device sets the switch
 through that route and also leaves it in `<data>/telemetry/client-switch.json`;
 the Server takes that file at start, before it records anything, and
 removes it whenever the route sets the switch.
@@ -522,7 +522,7 @@ repository and tag; a build the family does not list is read from that
 repository and the repository recorded as a fork, and a named build becomes
 the family's selection once ready. The owner is the user's library or one
 inference slot of an app; the requester is the channel's principal
-(`loopback` for this computer's platform, the endpoint id for a peer).
+(`loopback` for this device's platform, the endpoint id for a peer).
 `/control/plans` serves prepare, read, submit, cancel and delete for a
 requester's own plans; `submit` parks a plan in `awaiting_approval`, and
 only the local plane's approve and deny decide it. The `plan/changed` frame
@@ -634,7 +634,7 @@ recommended by no default row and named by no model record and no plan.
 
 The contract plane (`/hello`, `/control/*`, `/v1/*`) serves authenticated
 loopback and, over iroh, granted peers and the devices of the Server's
-account, and never an open bind on the local network: another computer
+account, and never an open bind on the local network: another device
 reaches the engine over iroh with pairing or the account; contract major
 5, ALPN `hearthscale/contract/5`. Each stream of a connection checks
 again, with no network, that the peer holds a grant or is on the kept
@@ -657,7 +657,7 @@ kept on top while the cards show; API & access lists the waiting and the
 refused ones, and the account's devices connected now.
 
 `link.rs` links the Server to an account in a browser, or, as a
-companion of this computer's platform, with no browser
+companion of this device's platform, with no browser
 (`POST /local/link/companion` names the platform's endpoint id as the
 partner that approves the link, `DELETE` ends a companion link that
 waits; `/local/link/approve` takes the platform's link id and endpoint id
@@ -669,7 +669,7 @@ a browser link waits: a Server linked with no partner or another one
 keeps its token until the new link completes and replaces it, and a
 link that fails leaves the old one. The account service records the two programs
 as partners, the token record keeps the partner, and every page groups a
-computer's two programs by that relation. `GET /local/account` answers
+device's two programs by that relation. `GET /local/account` answers
 whether the Server is linked or linking, the account service it uses, its
 partner (null for a link approved in the browser), whether a companion
 link waits, and, given `?challenge=` of 64 lowercase hex digits, `proof`:
@@ -729,7 +729,7 @@ plane (`/local/*`) changes the host: runtimes, plans, settings, grants,
 account linking, logs. On loopback it needs the install token. Its
 management routes (`server::manage_router`, the dashboard's) are served
 over iroh too, to a peer that manages this Server: Hearthscale on a
-computer of the account (a directory row of kind `platform`) unless it is
+device of the account (a directory row of kind `platform`) unless it is
 in `stopped-managers.json` (a file that can't be read stops them all), or
 a granted peer in `managers.json` (`grants.rs`, the API & access page's
 Can manage, `hearthd access manage`). Ids are kept as iroh prints them
@@ -738,14 +738,14 @@ turned off refuses the next one. A peer may turn Can manage off, but only
 loopback turns it on, and only loopback answers a knock with management.
 A Server served with its setup page (`AppState::headless`: the image, or
 `run --setup`) has nobody at it, so there any manager turns it on, every
-computer of the account always manages, and while the account has no
+device of the account always manages, and while the account has no
 Hearthscale the Server keeps its one manager: neither switch nor revoke
 removes the last (`server::kept`, under one lock with the change).
 `/local/surfaces` names each row's `switch` for the asker; the
 window, `hearthd access` and the dashboard read it. The window's page
 comes from the client, so the route keeps its path across versions and a
 row without `switch` shows none. The routes that act on this
-computer itself stay loopback only (`local_router`): its desktop
+device itself stay loopback only (`local_router`): its desktop
 (`/local/open`, `/local/logs/open`), paths a picker here chose (import,
 link, folder check), the account link, the client's installation beside
 it, the appearance file and `/local/quit`; the routes they share a path
@@ -771,14 +771,14 @@ line's and the shell's calls to the daemon. Calls to the internet
 screen on its network (`setup.rs`), from the `setup/` folder beside the
 executable (`apps/landing`'s `build:setup`). The container image runs it on
 `0.0.0.0:7285`. Until the Server has a manager (it is linked, or a
-granted computer manages it, `link::has_manager`), the page starts the
+granted device manages it, `link::has_manager`), the page starts the
 account link and shows its approval page instead of opening a browser on
-the Server (`link::approval`), and answers the computers that ask to
-reach the Server: a computer allowed there also manages it. After that
+the Server (`link::approval`), and answers the devices that ask to
+reach the Server: a device allowed there also manages it. After that
 the page shows only the state and refuses every change; one lock holds
-each check with its write, and an answer acts only on a computer that
+each check with its write, and an answer acts only on a device that
 waits. It has no sign-in: until the Server has a manager, a person who
-reaches the page on its network can set it up. It answers only a computer
+reaches the page on its network can set it up. It answers only a device
 on a private, shared or link-local address that names the Server by an IP
 address, a single-label name, or a name under `.local`, `.lan`, `.home`,
 `.internal` or `home.arpa`, so a site that rebinds its name to the Server
@@ -832,7 +832,7 @@ stopped. Engine children get a null stdin so they cannot inherit the
 ownership pipe.
 
 `/local/restart`, the Restart server of a Server's window on another
-computer, sets `AppState::restart` and fires `quit`, as an installed update
+device, sets `AppState::restart` and fires `quit`, as an installed update
 does: `hearthd` starts its own program again once the runtime has stopped,
 in place on Unix, so a container keeps running, and the window app starts
 its daemon again in the same process. `/local/host` names the run's

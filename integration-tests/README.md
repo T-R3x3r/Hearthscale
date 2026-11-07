@@ -119,7 +119,7 @@ npm run server-cache
 ```
 
 It downloads about 14 GB into `.cache/server/`: the runtimes this
-computer takes by default, a second build of whisper.cpp for the update
+device takes by default, a second build of whisper.cpp for the update
 cases, and Qwen3 0.6B, Qwen3 Embedding 0.6B, Whisper tiny.en for
 whisper.cpp and for sherpa-onnx (which hears a long recording in parts),
 Moonshine tiny and Moonshine streaming tiny for transcribe.cpp, Sortformer, HTDemucs, Real-ESRGAN, the Amy voice, Stable Diffusion 1.5 in 4 bits,
@@ -147,16 +147,16 @@ run; fill it again then.
   moment cannot hold one, the test checks the broker's refusal in its
   words and reports it as a diagnostic.
 - `11-uploads` also starts the platform's build beside the Server, as this
-  computer's Server and as a paired one it reaches over iroh, so the
+  device's Server and as a paired one it reaches over iroh, so the
   platform's release build is needed too.
 - `17-manage` manages the Server over iroh through the platform's relay.
   Its first platform keeps its data root where an installed one does,
   inside the Server's root, which is what lets it link the Server as its
-  partner; a second platform plays another computer of the account. The
+  partner; a second platform plays another device of the account. The
   account service is the stand-in of `lib/account.ts`, and the Server
   serves its setup page on a free loopback port.
 - `21-download-place` runs the desktop client on the Server, with the same
-  Server as a paired computer's over iroh, so the desktop client's build is
+  Server as a paired device's over iroh, so the desktop client's build is
   needed too. It reads Hugging Face, so it needs the network.
 - `18-server-updates` stands in for the release's `server.json` on
   `127.0.0.1:7284`, the address `HEARTHSCALE_MOCK_UPDATES` names, so that
