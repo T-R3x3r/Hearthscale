@@ -231,11 +231,19 @@ export async function deletePart(id: string): Promise<Change> {
 /** Adds a row for a model canirun.ai does not list, and reads its files. */
 export async function addRow(form: Record<string, unknown>): Promise<Change> {
   const words = (name: string) => (typeof form[name] === 'string' ? form[name].trim() : '');
-  const [kind, name, repo] = [words('kind'), words('name'), words('repo')];
+  const [kind, name, runtime, repo] = [
+    words('kind'),
+    words('name'),
+    words('runtime'),
+    words('repo'),
+  ];
   const owner = repo.split('/')[0]?.toLowerCase();
   const slug = repo.split('/')[1]?.toLowerCase();
-  if (!kind || !name || !owner || !slug) {
-    return { ok: false, words: 'A model needs a kind, a name and a repository as owner/name.' };
+  if (!kind || !name || !runtime || !owner || !slug) {
+    return {
+      ok: false,
+      words: 'A model needs a kind, a name, a runtime and a repository as owner/name.',
+    };
   }
   const id = `${owner}/${slug}`;
   if (await rowOf(id)) return { ok: false, words: `There is a model ${id} already.` };
@@ -260,7 +268,7 @@ export async function addRow(form: Record<string, unknown>): Promise<Change> {
         name,
         publisher: owner,
         role: kind,
-        engine: words('runtime') || 'llama.cpp',
+        engine: runtime,
         format: 'gguf',
         capabilities: { vision: projector !== '' },
       },

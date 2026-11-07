@@ -35,12 +35,14 @@ export function forgetLoaded(): void {
   loaded = null;
 }
 
+/** The ranking the first data put in, as an admin left it. */
 export async function readRanking(): Promise<ModelRanking> {
   const [row] = await getDb()!
     .select({ value: modelSetting.value })
     .from(modelSetting)
     .where(eq(modelSetting.key, 'ranking'));
-  return (row?.value ?? firstData.ranking) as ModelRanking;
+  if (!row) throw new Error('The ranking of the first data is not in the database yet.');
+  return row.value as ModelRanking;
 }
 
 export async function readRefresh(): Promise<ModelRefreshRecord | null> {
