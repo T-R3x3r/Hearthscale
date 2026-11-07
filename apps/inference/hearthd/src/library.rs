@@ -734,7 +734,11 @@ pub fn load(offers: &[ModelRecord]) -> Vec<ModelRecord> {
                 record.license = curated.license.clone();
                 record.identity = curated.identity.clone();
                 if !committed(curated) && curated.source.kind == record.source.kind {
-                    record.newer_bytes = Some(curated.files.iter().map(|f| f.size_bytes).sum());
+                    let missing = curated
+                        .files
+                        .iter()
+                        .filter(|file| !record.files.iter().any(|held| held.sha256 == file.sha256));
+                    record.newer_bytes = Some(missing.map(|file| file.size_bytes).sum());
                 }
                 rows.push(record);
             }
