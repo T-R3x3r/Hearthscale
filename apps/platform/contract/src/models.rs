@@ -569,26 +569,6 @@ pub enum DiscoverTask {
 }
 
 impl DiscoverTask {
-    /// The task that lists models of a kind: a kind whose word is a task's is
-    /// that task, and `chat`, `utility` and `vision` are `text`; none for a
-    /// kind no task lists.
-    pub fn of_kind(kind: &str) -> Option<DiscoverTask> {
-        Some(match kind {
-            "chat" | "utility" | "vision" | "text" => DiscoverTask::Text,
-            "image" => DiscoverTask::Image,
-            "video" => DiscoverTask::Video,
-            "transcription" => DiscoverTask::Transcription,
-            "diarization" => DiscoverTask::Diarization,
-            "separation" => DiscoverTask::Separation,
-            "speech" => DiscoverTask::Speech,
-            "music" => DiscoverTask::Music,
-            "embedding" => DiscoverTask::Embedding,
-            "rerank" => DiscoverTask::Rerank,
-            "adapter" => DiscoverTask::Adapter,
-            _ => return None,
-        })
-    }
-
     pub fn as_str(self) -> &'static str {
         match self {
             DiscoverTask::Text => "text",
