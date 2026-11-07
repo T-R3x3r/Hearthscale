@@ -1024,7 +1024,7 @@ export const HOME_FAQ: Question[] = [
   {
     question: 'What do I need to run it?',
     answer:
-      'A 64-bit device with Windows 10 or 11, or Linux. A graphics card makes models faster, but you don’t need one. The Server shows which models your device can run before you download one.',
+      'A 64-bit computer with Windows 10 or 11, or Linux. A graphics card makes models faster, but you don’t need one. The Server shows which models your device can run before you download one.',
   },
   {
     question: 'Can I run any model?',
