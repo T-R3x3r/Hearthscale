@@ -29,7 +29,7 @@ const REACH_MS = 5000;
 
 const BY_HAND = `In a terminal, run: sudo sh -c "${INSTALL.replaceAll('"', '\\"')}"`;
 
-export const NO_ACCESS = `Your permission is needed to read the keyboard and send keys. ${BY_HAND}`;
+const NO_ACCESS = `Your permission is needed to read the keyboard and send keys. ${BY_HAND}`;
 
 const can = (file: string, mode: number) => {
   try {
