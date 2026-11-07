@@ -11,10 +11,20 @@ The desktop app includes Server. To open the Server window, click the system but
 
 If **Settings → General → Start Server automatically** is on, Hearthscale starts the Server for you. If it is off, the window opens with the Server stopped. Choose **Start Server** at the bottom left to start it.
 
-On [Windows on Arm](/docs/app/start/install#windows-on-arm), the desktop app is the only way to get Server. Models run on the processor, and image, music and video are off.
+On [Windows on Arm](/docs/app/start/install#windows-on-arm), models run on the processor, and image, music and video are off.
 :::
 :::tab{title="Standalone"}
-On the [download page](/download), under **Download Hearthscale Server**, choose the download for your system. On Windows, run the installer and open Server. On Linux, the download is an AppImage. Like [Hearthscale](/docs/app/start/install#install-on-linux), it needs FUSE 2. Make it executable and run it. When you close the window, Server keeps running in the system tray.
+On the [download page](/download), under **Download Hearthscale Server**, choose the download for your system. On Windows, run the installer and open Server. The menu of the download holds the installer for Windows on Arm.
+
+On Ubuntu, Debian and other systems with `apt`, install the Debian package:
+
+```sh
+sudo apt install ./Hearthscale-Server-x86_64.deb
+```
+
+On other Linux systems, choose the AppImage from the menu of the download. Like [Hearthscale](/docs/app/start/install#install-on-linux), it needs FUSE 2. Make it executable and run it.
+
+When you close the window, Server keeps running in the system tray.
 :::
 :::tab{title="With no screen"}
 One command installs the Server and `hearthd`, the terminal command. See [Install hearthd](/docs/cli/start/install).

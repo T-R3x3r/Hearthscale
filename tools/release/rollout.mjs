@@ -20,8 +20,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 const FEED = 'T-R3x3r/hearthscale-releases';
-/** The update files an updater reads; `server.yml` is the Server
- *  installer's manifest, which no updater reads. */
+/** The update files an updater reads; `server.yml` and `server-arm64.yml` are
+ *  the Server installer's manifests, which no updater reads. */
 const UPDATE_FILE = /^(latest(-[a-z0-9]+)?\.yml|server\.json)$/;
 
 const [first, second, third] = process.argv.slice(2);

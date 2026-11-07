@@ -164,6 +164,8 @@ interface DownloadRow {
   choices?: DownloadChoice[];
 }
 
+const ARM_BETA = 'Image, music and video are off in this build.';
+
 const APP_ROWS: DownloadRow[] = [
   {
     os: 'Windows',
@@ -175,7 +177,7 @@ const APP_ROWS: DownloadRow[] = [
       {
         label: 'Windows ARM64',
         href: `${FEED}/Hearthscale-Setup-arm64.exe`,
-        beta: 'Image, music and video are off in this build.',
+        beta: ARM_BETA,
       },
     ],
   },
@@ -193,9 +195,31 @@ const APP_ROWS: DownloadRow[] = [
 ];
 
 const SERVER_ROWS: DownloadRow[] = [
-  { os: 'Windows', label: 'Windows', href: `${FEED}/Hearthscale-Server-Setup-x64.exe` },
+  {
+    os: 'Windows',
+    label: 'Windows',
+    href: `${FEED}/Hearthscale-Server-Setup-x64.exe`,
+    build: 'x64',
+    choices: [
+      { label: 'Windows x64', href: `${FEED}/Hearthscale-Server-Setup-x64.exe` },
+      {
+        label: 'Windows ARM64',
+        href: `${FEED}/Hearthscale-Server-Setup-arm64.exe`,
+        beta: ARM_BETA,
+      },
+    ],
+  },
   { os: 'macOS', label: 'macOS' },
-  { os: 'Linux', label: 'Linux', href: `${FEED}/Hearthscale-Server-x86_64.AppImage` },
+  {
+    os: 'Linux',
+    label: 'Linux',
+    href: `${FEED}/Hearthscale-Server-x86_64.deb`,
+    build: '.deb',
+    choices: [
+      { label: 'Linux .deb', href: `${FEED}/Hearthscale-Server-x86_64.deb` },
+      { label: 'Linux AppImage', href: `${FEED}/Hearthscale-Server-x86_64.AppImage` },
+    ],
+  },
 ];
 
 /** Counts a press of a link to a file of the release feed; a link to the

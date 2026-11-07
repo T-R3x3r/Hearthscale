@@ -139,12 +139,16 @@ jobs:
         shell: msys2 {0}
         env:
           OUT: ${{ steps.kept.outputs.out }}
-        run: bash tools/release/shell/build-runtime.sh "$OUT"
+        run: |
+          bash tools/release/shell/build-runtime.sh "$OUT"
+          rm -rf "$OUT/work"
 
       - uses: actions/upload-artifact@v4
         with:
           name: shell-runtime
-          path: ${{ steps.kept.outputs.out }}
+          path: |
+            ${{ steps.kept.outputs.out }}/msys-2.0.dll
+            ${{ steps.kept.outputs.out }}/gawk.exe
           if-no-files-found: error
           retention-days: 1
 
@@ -178,6 +182,7 @@ jobs:
         shell: bash
     env:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+      SERVER_BUNDLE: apps/inference/target/${{ matrix.triple && format('{0}/', matrix.triple) || '' }}release/bundle
     steps:
       # The documentation the client carries dates each page from the
       # history.
@@ -192,7 +197,7 @@ jobs:
       - name: Clear what an earlier run left
         run: |
           git -c core.longpaths=true clean -ffdx -e '/apps/*/target/'
-          rm -rf apps/*/target/release/bundle
+          rm -rf apps/*/target/release/bundle apps/*/target/*/release/bundle
 
       - uses: actions/setup-node@v4
         with:
@@ -224,13 +229,15 @@ jobs:
           echo "$studio\\VC\\Tools\\Llvm\\x64\\bin" >> "$GITHUB_PATH"
 
       # `libssl-dev` and `pkg-config` are what `openssl-sys` builds against, and
-      # `libfuse2` is what the Server bundle's AppImage tools start with.
+      # `libfuse2` is what the Server bundle's AppImage tools start with. The
+      # bundler names the tray library it finds as a dependency of the Debian
+      # package, and only the Ayatana one exists on every system it installs on.
       - name: Linux build dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential file libfuse2 unzip xz-utils zip zstd \
-                                  libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf \
+                                  libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf \
                                   libssl-dev pkg-config
 
       # The tools of the build run on the runner, and the client it packages
@@ -335,12 +342,10 @@ jobs:
       # Pinned to the version the packaging was written against: the CLI
       # finds the shell crate's configuration by its own lookup rules.
       - name: The Hearthscale Server bundle
-        if: ${{ !matrix.triple }}
         working-directory: apps/inference/shell
-        run: pnpm dlx @tauri-apps/cli@2.11.4 build
+        run: pnpm dlx @tauri-apps/cli@2.11.4 build ${{ matrix.triple && format('--target {0}', matrix.triple) || '' }}
 
       - name: The Server updates' signatures
-        if: ${{ !matrix.triple }}
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -348,10 +353,11 @@ jobs:
           set -euo pipefail
           mkdir -p upload/signatures
           for archive in upload/cli/hearthd-*; do
+            [ -f "$archive" ] || continue
             pnpm dlx @tauri-apps/cli@2.11.4 signer sign "$archive"
             mv "$archive.sig" upload/signatures/
           done
-          for bundle in apps/inference/target/release/bundle/*/*.exe apps/inference/target/release/bundle/*/*.AppImage; do
+          for bundle in "$SERVER_BUNDLE"/*/*.exe "$SERVER_BUNDLE"/*/*.AppImage "$SERVER_BUNDLE"/*/*.deb; do
             [ -f "$bundle" ] || continue
             pnpm dlx @tauri-apps/cli@2.11.4 signer sign "$bundle"
           done
@@ -439,6 +445,8 @@ jobs:
           cd apps/installer
           cargo build --release
           cp "target/$TRIPLE/release/hearthscale-installer.exe" ../../build-output/Hearthscale-Setup-arm64.exe
+          cargo build --release --features server
+          cp "target/$TRIPLE/release/hearthscale-installer.exe" ../../build-output/Hearthscale-Server-Setup-arm64.exe
 
       - name: Collect this leg's assets
         run: |
@@ -458,12 +466,11 @@ jobs:
       # and the depth bound keeps the search out of the application trees
       # beside them.
       - name: Collect the Server bundle
-        if: ${{ !matrix.triple }}
         run: |
           set -euo pipefail
           mkdir -p upload/server
-          find apps/inference/target/release/bundle -mindepth 2 -maxdepth 2 -type f \
-            \( -name '*.exe' -o -name '*.AppImage' -o -name '*.sig' \) \
+          find "$SERVER_BUNDLE" -mindepth 2 -maxdepth 2 -type f \
+            \( -name '*.exe' -o -name '*.AppImage' -o -name '*.deb' -o -name '*.sig' \) \
             -exec cp {} upload/server/ \;
 
       # An AppImage installs nothing, so the profile that grants it a user
@@ -560,9 +567,13 @@ jobs:
           # Tauri's bundler names its packages its own way; these are the names
           # the download page and the server's installer read.
           server_exe=$(one artifacts/assets-Windows/server '*.exe')
+          server_arm=$(one artifacts/assets-Windows-arm64/server '*.exe')
           server_appimage=$(one artifacts/assets-Linux/server '*.AppImage')
+          server_deb=$(one artifacts/assets-Linux/server '*.deb')
           cp "$server_exe" "release/Hearthscale-Server-$VERSION-x64.exe"
+          cp "$server_arm" "release/Hearthscale-Server-$VERSION-arm64.exe"
           cp "$server_appimage" release/Hearthscale-Server-x86_64.AppImage
+          cp "$server_deb" release/Hearthscale-Server-x86_64.deb
 
           signature() {
             local file
@@ -574,7 +585,9 @@ jobs:
             cat "$file"
           }
           window_exe_sig=$(signature artifacts/assets-Windows/server '*.exe.sig')
+          window_arm_sig=$(signature artifacts/assets-Windows-arm64/server '*.exe.sig')
           window_appimage_sig=$(signature artifacts/assets-Linux/server '*.AppImage.sig')
+          window_deb_sig=$(signature artifacts/assets-Linux/server '*.deb.sig')
           archive_zip_sig=$(signature artifacts/assets-Windows/signatures 'hearthd-windows-x64.zip.sig')
           archive_tar_sig=$(signature artifacts/assets-Linux/signatures 'hearthd-linux-x64.tar.gz.sig')
           download="https://github.com/T-R3x3r/hearthscale-releases/releases/download/$TAG"
@@ -583,28 +596,38 @@ jobs:
             --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --arg window_exe "$download/Hearthscale-Server-$VERSION-x64.exe" \
             --arg window_exe_sig "$window_exe_sig" \
+            --arg window_arm "$download/Hearthscale-Server-$VERSION-arm64.exe" \
+            --arg window_arm_sig "$window_arm_sig" \
             --arg window_appimage "$download/Hearthscale-Server-x86_64.AppImage" \
             --arg window_appimage_sig "$window_appimage_sig" \
+            --arg window_deb "$download/Hearthscale-Server-x86_64.deb" \
+            --arg window_deb_sig "$window_deb_sig" \
             --arg archive_zip "$download/hearthd-windows-x64.zip" \
             --arg archive_zip_sig "$archive_zip_sig" \
             --arg archive_tar "$download/hearthd-linux-x64.tar.gz" \
             --arg archive_tar_sig "$archive_tar_sig" \
             '{version: $version, notes: "Hearthscale \($version)", pub_date: $date, platforms: {
               "windows-x86_64": {url: $window_exe, signature: $window_exe_sig},
+              "windows-aarch64": {url: $window_arm, signature: $window_arm_sig},
               "linux-x86_64": {url: $window_appimage, signature: $window_appimage_sig},
+              "linux-x86_64-deb": {url: $window_deb, signature: $window_deb_sig},
               "windows-x86_64-hearthd": {url: $archive_zip, signature: $archive_zip_sig},
               "linux-x86_64-hearthd": {url: $archive_tar, signature: $archive_tar_sig}
             }}' > release/server.json
 
           # The Server installer reads these four keys once, at install time.
-          # One reader takes both manifests, so this one is written in the
-          # shape electron-builder writes latest.yml in.
-          server="release/Hearthscale-Server-$VERSION-x64.exe"
-          name=$(basename "$server")
-          sha512=$(openssl dgst -sha512 -binary "$server" | base64 -w0)
-          printf 'version: %s\nfiles:\n  - url: %s\n    sha512: %s\n    size: %s\npath: %s\nsha512: %s\n' \
-            "$VERSION" "$name" "$sha512" "$(stat -c%s "$server")" \
-            "$name" "$sha512" > release/server.yml
+          # One reader takes every manifest, so these are written in the shape
+          # electron-builder writes latest.yml in.
+          installer_manifest() {
+            local name sha512
+            name=$(basename "$1")
+            sha512=$(openssl dgst -sha512 -binary "$1" | base64 -w0)
+            printf 'version: %s\nfiles:\n  - url: %s\n    sha512: %s\n    size: %s\npath: %s\nsha512: %s\n' \
+              "$VERSION" "$name" "$sha512" "$(stat -c%s "$1")" \
+              "$name" "$sha512" > "$2"
+          }
+          installer_manifest "release/Hearthscale-Server-$VERSION-x64.exe" release/server.yml
+          installer_manifest "release/Hearthscale-Server-$VERSION-arm64.exe" release/server-arm64.yml
 
           # What the one-line installs weigh the download against before
           # they unpack it.

@@ -19,7 +19,7 @@ repository.
 - **Windows on Arm past the beta.** Image, music, video, separation,
   upscaling and diarization are off, for stable-diffusion.cpp, audio.cpp and
   NeMo-Speech.cpp publish no processor build for it. Models run on the processor,
-  for nobody has tried its graphics cards, and no standalone Server or headless
+  for nobody has tried its graphics cards, and no headless
   archive exists for it. Nobody has run it on a person's Arm computer, only on
   GitHub's runner.
 

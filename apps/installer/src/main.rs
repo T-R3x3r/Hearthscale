@@ -75,7 +75,11 @@ mod product {
 #[cfg(feature = "server")]
 mod product {
     #[cfg(not(feature = "preview"))]
-    pub const MANIFEST: &str = "server.yml";
+    pub const MANIFEST: &str = if cfg!(target_arch = "aarch64") {
+        "server-arm64.yml"
+    } else {
+        "server.yml"
+    };
     pub const NAME: &str = "Hearthscale Server";
     /// The folder under `%LOCALAPPDATA%` the window offers first: where
     /// Tauri's NSIS package installs per user when nothing names another.
