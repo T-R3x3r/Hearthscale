@@ -18,9 +18,10 @@ it is dispatched by hand or a release calls it — a push to `main` deploys
 nothing — and
 `.github/workflows/release.yml` builds and publishes a release when a
 `v*.*.*` tag is pushed, or when it is dispatched by hand with a version and
-the share of installs its update reaches first. Its Windows legs, x64 and Arm,
-run on a self-hosted runner, which `tools/release/runner.ps1` installs, and wait
-while that runner is offline. **Neither workflow runs tests.** Nothing is
+the share of installs its update reaches first. Its legs, Windows x64, Windows
+on Arm and Linux, run at once, each on a self-hosted runner of its own on one
+computer, which `tools/release/runner.ps1` installs, and each waits while its
+runner is offline. **Neither workflow runs tests.** Nothing is
 checked automatically but the Arm build's fence, on GitHub's Arm runner, which
 stops a release; run the commands below yourself.
 
@@ -236,7 +237,7 @@ tools/         Person-run scripts: release/ (the version stamp, the resources
                staging, the catalogue staging, the Windows package, the mock
                update server, a local release rehearsal, the staged
                rollout, the check of the engine's time-zone data, the
-               setup of the Windows release runner),
+               setup of the release runners),
                mock-engine.mjs (a stand-in OpenAI-compatible endpoint for the
                failure paths of compaction and of a stream cut short) and
                mock-posthog.mjs (a stand-in for PostHog's capture and query

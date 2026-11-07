@@ -21,12 +21,11 @@ name: Release
 # no macOS leg: an unsigned macOS build does not open past Gatekeeper, and the
 # signed one is not finished.
 #
-# The Windows legs run on the self-hosted runner that
-# `tools/release/runner.ps1` installs, which keeps the Cargo target
-# directories between releases; they wait in the queue while that runner is
-# offline. The Arm leg cross-compiles there. The Linux leg runs on a
-# GitHub-hosted runner and restores the compiled dependencies from the Actions
-# cache.
+# Each leg has its own runner on one computer, which `tools/release/runner.ps1`
+# installs, so the legs run at the same time and each finds its own Cargo target
+# directories from the last release. A leg waits in the queue while its runner is
+# offline. The Arm leg cross-compiles on Windows, and the Linux leg runs in a WSL
+# system of its own.
 on:
   push:
     tags: ['v*.*.*']
@@ -103,25 +102,25 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: [self-hosted, Windows, X64]
+          - runner: release-x64
             target: --win
             unpacked: win-unpacked
             assets: assets-Windows
           # The client, the platform and the Server for Windows on Arm, with
           # the runtimes the engine set has for it. The standalone Server and
           # the headless archive stay x64.
-          - os: [self-hosted, Windows, X64]
+          - runner: release-arm64
             target: --win --arm64
             triple: aarch64-pc-windows-msvc
             unpacked: win-arm64-unpacked
             assets: assets-Windows-arm64
-          # 22.04 and not 24.04, so the Linux binaries carry the older glibc
-          # floor and run on both.
-          - os: ubuntu-22.04
+          # This runner is Ubuntu 22.04 and not 24.04, so the Linux binaries
+          # carry the older glibc floor and run on both.
+          - runner: release-linux
             target: --linux
             unpacked: linux-unpacked
             assets: assets-Linux
-    runs-on: ${{ matrix.os }}
+    runs-on: ${{ matrix.runner }}
     defaults:
       run:
         shell: bash
@@ -135,9 +134,9 @@ jobs:
           fetch-depth: 0
           clean: false
 
-      # A self-hosted runner keeps its checkout between runs. Everything an
-      # earlier run left goes, except the Cargo target directories; the
-      # packages the bundler wrote into them go too.
+      # A runner keeps its checkout between runs. Everything an earlier run
+      # left goes, except the Cargo target directories; the packages the
+      # bundler wrote into them go too.
       - name: Clear what an earlier run left
         run: |
           git -c core.longpaths=true clean -ffdx -e '/apps/*/target/'
@@ -149,8 +148,11 @@ jobs:
 
       - run: corepack enable
 
-      - uses: dtolnay/rust-toolchain@stable
+      # A new toolchain rebuilds everything in the kept target directories, so
+      # the version moves only by hand.
+      - uses: dtolnay/rust-toolchain@master
         with:
+          toolchain: 1.99.1
           targets: ${{ matrix.triple }}
 
       # Cargo reads the target from the environment, and so do the release
@@ -169,22 +171,14 @@ jobs:
           studio=$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)
           echo "$studio\\VC\\Tools\\Llvm\\x64\\bin" >> "$GITHUB_PATH"
 
-      # A GitHub-hosted runner starts empty. A run started by a tag reads
-      # only the caches that runs on the default branch saved.
-      - uses: Swatinem/rust-cache@v2
-        if: runner.environment == 'github-hosted'
-        with:
-          workspaces: |
-            apps/platform
-            apps/inference
-            apps/helper
-
-      # `libssl-dev` and `pkg-config` are what `openssl-sys` builds against.
+      # `libssl-dev` and `pkg-config` are what `openssl-sys` builds against, and
+      # `libfuse2` is what the Server bundle's AppImage tools start with.
       - name: Linux build dependencies
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf \
+          sudo apt-get install -y build-essential file libfuse2 unzip xz-utils zip zstd \
+                                  libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf \
                                   libssl-dev pkg-config
 
       # The tools of the build run on the runner, and the client it packages
@@ -216,19 +210,21 @@ jobs:
 
       # The shell every fenced command runs through on Windows: Git for
       # Windows with its MSYS runtime and gawk built from source. That build
-      # takes many minutes and changes only with its recipe.
+      # takes many minutes and changes only with its recipe, so it stays in the
+      # kept target directory under the recipe's hash.
       - name: The shell's runtime, kept from an earlier release
         if: runner.os == 'Windows'
         id: shell-runtime
-        uses: actions/cache@v4
-        with:
-          path: |
-            build-output/shell-runtime/msys-2.0.dll
-            build-output/shell-runtime/gawk.exe
-          key: shell-runtime-${{ hashFiles('tools/release/shell/*') }}
+        env:
+          OUT: apps/platform/target/shell-runtime-${{ hashFiles('tools/release/shell/*') }}
+        run: |
+          echo "out=$OUT" >> "$GITHUB_OUTPUT"
+          if [ -f "$OUT/msys-2.0.dll" ] && [ -f "$OUT/gawk.exe" ]; then
+            echo "kept=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: MSYS2 for the shell's runtime
-        if: runner.os == 'Windows' && steps.shell-runtime.outputs.cache-hit != 'true'
+        if: runner.os == 'Windows' && steps.shell-runtime.outputs.kept != 'true'
         uses: msys2/setup-msys2@v2
         with:
           msystem: MSYS
@@ -240,9 +236,11 @@ jobs:
             git
 
       - name: The shell's runtime
-        if: runner.os == 'Windows' && steps.shell-runtime.outputs.cache-hit != 'true'
+        if: runner.os == 'Windows' && steps.shell-runtime.outputs.kept != 'true'
         shell: msys2 {0}
-        run: bash tools/release/shell/build-runtime.sh build-output/shell-runtime
+        env:
+          OUT: ${{ steps.shell-runtime.outputs.out }}
+        run: bash tools/release/shell/build-runtime.sh "$OUT"
 
       - name: The helper that takes the old sandbox off a computer
         if: runner.os == 'Windows'
@@ -250,7 +248,9 @@ jobs:
 
       - name: The shell
         if: runner.os == 'Windows'
-        run: node tools/release/shell.mjs build-output/shell-runtime
+        env:
+          OUT: ${{ steps.shell-runtime.outputs.out }}
+        run: node tools/release/shell.mjs "$OUT"
 
       # The client's native helper, which the client starts from its
       # resources.
