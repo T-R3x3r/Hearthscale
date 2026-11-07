@@ -10,6 +10,9 @@ use crate::protocol::Watch;
 /// Hearthscale's own programs, which nothing here hears.
 pub fn own(_own: &[String]) {}
 
+/// Nothing here holds anything of the person's.
+pub fn finish() {}
+
 /// Refuses every watch.
 pub fn watch(watches: Vec<Watch>) -> BTreeMap<String, String> {
     watches

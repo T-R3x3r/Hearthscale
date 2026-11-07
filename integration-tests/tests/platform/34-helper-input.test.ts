@@ -5,7 +5,8 @@
  * this file sends real keys to the system: nobody uses the keyboard meanwhile.
  * Keys alone fire `pressed` and `released`, and `cancelled` once another key
  * goes down with them. A spare key is kept from the program in front, and the
- * helper's own keys start no hotkey.
+ * helper's own keys start no hotkey. What the clipboard held never reaches a
+ * program, whatever comes behind a paste, and comes back before the helper ends.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -107,8 +108,13 @@ test('the text around the cursor of the focused field is read', onWindows, async
   });
 });
 
-test('a password field and a field that gives no text answer nothing', onWindows, async () => {
-  assert.equal(await aroundIn({ text: 'hunter2', start: 0, length: 0, password: true }), null);
+test('a password field says so and gives no text, and a field that gives no text answers nothing', onWindows, async () => {
+  assert.deepEqual(await aroundIn({ text: 'hunter2', start: 0, length: 0, password: true }), {
+    before: '',
+    selected: '',
+    after: '',
+    password: true,
+  });
   await box.front();
   await box.clear();
   await typing('A box of another kind', box.window);
@@ -143,16 +149,59 @@ test('a mouse button fires, and with its modifiers only', onWindows, async () =>
     await sleep(150);
   };
   await box.front();
-  await watching({ 'a/mouse': 'Mouse4', 'a/held': 'Control+Mouse5' });
+  const { x, y } = await box.middle();
+  const was = await box.point(x, y);
+  try {
+    await watching({ 'a/mouse': 'Mouse4', 'a/held': 'Control+Mouse5' });
+    let from = helper.fired.length;
+    await press(4);
+    assert.deepEqual(phases('a/mouse', from), ['pressed', 'released']);
+    from = helper.fired.length;
+    await box.key(LEFT_CONTROL, false);
+    await press(5);
+    await box.key(LEFT_CONTROL, true);
+    await sleep(150);
+    assert.deepEqual(phases('a/held', from), ['pressed', 'released']);
+    from = helper.fired.length;
+    await press(5);
+    assert.deepEqual(phases('a/held', from), [], 'without its modifier it does not fire');
+    from = helper.fired.length;
+    await box.key(LEFT_CONTROL, false);
+    await press(4);
+    await box.key(LEFT_CONTROL, true);
+    await sleep(150);
+    assert.deepEqual(phases('a/mouse', from), [], 'with another modifier it does not fire');
+  } finally {
+    await watching({});
+    await box.point(was.x, was.y);
+  }
+});
+
+test('the auto-repeat of a held modifier does not cancel a mouse button, and a new key does', onWindows, async () => {
+  await box.front();
+  await watching({ 'a/held': 'Control+Mouse5' });
   let from = helper.fired.length;
-  await press(4);
-  assert.deepEqual(phases('a/mouse', from), ['pressed', 'released']);
-  from = helper.fired.length;
   await box.key(LEFT_CONTROL, false);
-  await press(5);
+  await box.mouse(5, false);
+  await sleep(100);
+  await box.key(LEFT_CONTROL, false);
+  await box.key(LEFT_CONTROL, false);
+  await sleep(100);
+  await box.mouse(5, true);
   await box.key(LEFT_CONTROL, true);
   await sleep(150);
   assert.deepEqual(phases('a/held', from), ['pressed', 'released']);
+  from = helper.fired.length;
+  await box.key(LEFT_CONTROL, false);
+  await box.mouse(5, false);
+  await sleep(100);
+  await box.key(F20, false);
+  await box.key(F20, true);
+  await sleep(100);
+  await box.mouse(5, true);
+  await box.key(LEFT_CONTROL, true);
+  await sleep(150);
+  assert.deepEqual(phases('a/held', from), ['pressed', 'cancelled']);
   await watching({});
 });
 
@@ -309,6 +358,75 @@ test('a paste is refused when the named window is not in front, and the clipboar
     error: 'The window in front changed, so nothing was typed.',
   });
   assert.equal((await box.clipboard()).text, 'untouched');
+});
+
+test('actions asked behind a paste before its keys go leave the paste whole, in their order', onWindows, async () => {
+  const comesBack = () =>
+    until(
+      'the clipboard to come back',
+      async () => (await box.clipboard()).text === 'what the person copied',
+      5_000,
+    );
+  await box.front();
+  await box.clear();
+  await box.copy('what the person copied');
+  assert.deepEqual(
+    await Promise.all([pasting('Pasted', box.window), typing(' and typed', box.window)]),
+    [{ ok: true }, { ok: true }],
+  );
+  await box.holds('Pasted and typed');
+  await comesBack();
+
+  await box.clear();
+  assert.deepEqual(
+    await Promise.all([
+      pasting('First', box.window),
+      pasting(' second', box.window),
+      pasting(' third', box.window),
+    ]),
+    [{ ok: true }, { ok: true }, { ok: true }],
+  );
+  await box.holds('First second third');
+  await comesBack();
+});
+
+test('a program that takes the clipboard before the keys go keeps it, and nothing is pasted', onWindows, async () => {
+  await box.front();
+  await box.clear();
+  await box.copy('the old copy');
+  await other.copyOnClipboard('the newer copy');
+  assert.deepEqual(await pasting('Pasted', box.window), {
+    error: 'Another program took the clipboard, so nothing was pasted.',
+  });
+  await sleep(600);
+  assert.equal(box.text(), '', 'the keys did not go');
+  assert.equal((await box.clipboard()).text, 'the newer copy');
+});
+
+test('a helper that ends while a paste waits lets go of its keys and gives the clipboard back first', onWindows, async () => {
+  await box.front();
+  await box.clear();
+  await box.readOnly(true);
+  const ending = await startHelper();
+  try {
+    await ending.ask({
+      request: 'watch',
+      watches: [{ kind: 'hotkey', watch: 'a/ending', keys: 'Control+Shift+F19' }],
+    });
+    await box.copy('still here');
+    assert.deepEqual(
+      await ending.ask({ request: 'paste', text: 'unread', front: box.window }),
+      { ok: true },
+    );
+    const ended = ending.stop();
+    await sleep(500);
+    await watching({ 'a/next': 'Control+Shift+F19' });
+    await ended;
+    assert.equal((await box.clipboard()).text, 'still here');
+  } finally {
+    await watching({});
+    await box.readOnly(false);
+  }
 });
 
 // ---- Hotkeys ---------------------------------------------------------------

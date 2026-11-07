@@ -790,6 +790,7 @@ struct HuggingFaceRef {
 
 /// The model a pull or a plan names: a row of this Server's catalogue, a
 /// packed row with its archive, or a Hugging Face file.
+#[allow(clippy::result_large_err)]
 async fn requested_model(
     state: &SharedState,
     reach: Reach,

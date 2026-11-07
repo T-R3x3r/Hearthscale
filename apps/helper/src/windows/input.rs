@@ -1,11 +1,12 @@
 //! Keys sent to the program in front: text as Unicode key events, which
-//! follow no keyboard layout, and a combination as its virtual keys. One
-//! action runs at a time, each on a thread of its own, so the helper keeps
-//! reading its requests. An action first waits for the person's modifiers
-//! to come up, or the program reads Ctrl plus the text.
+//! follow no keyboard layout, and a combination as its virtual keys. Actions
+//! run one at a time in the order they were asked, on a thread of their own, so
+//! the helper keeps reading its requests. An action first waits for the person's
+//! modifiers to come up, or the program reads Ctrl plus the text.
 
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::mpsc::{self, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -28,16 +29,16 @@ const LIFT_TRIES: usize = 20;
 /// The characters typed before a pause, so a program keeps up.
 const BURST: usize = 32;
 const BURST_PAUSE: Duration = Duration::from_millis(1);
+/// The longest an ending helper waits for the action that runs: a paste with no
+/// read holds the clipboard for eight seconds after its keys.
+const SETTLE_MOST: Duration = Duration::from_secs(12);
 
 /// The mark on every key this helper sends, by which its own hook passes
 /// over them.
 pub const OWN_KEY: usize = 0x4853_4b59;
 
-/// Held while an action sends keys, so two never mix.
-static ACTING: Mutex<()> = Mutex::new(());
-/// The actions that wait for that one: a paste waiting for its read ends the
-/// wait for them.
-static WAITING: AtomicUsize = AtomicUsize::new(0);
+/// The helper is ending, so the actions that wait do not run.
+static ENDING: AtomicBool = AtomicBool::new(false);
 /// Counts the stops of typing: a typing that began before one ends.
 static STOPS: AtomicU64 = AtomicU64::new(0);
 
@@ -71,20 +72,37 @@ const NAMED: [(&str, VIRTUAL_KEY, bool); 15] = [
     ("pagedown", VK_NEXT, true),
 ];
 
-/// Queues an action, from the moment it is asked; the answer takes the turn,
-/// on the action's own thread.
-pub fn one_at_a_time() -> impl FnOnce() -> MutexGuard<'static, ()> + Send {
-    WAITING.fetch_add(1, Ordering::SeqCst);
-    || {
-        let turn = ACTING.lock().unwrap_or_else(|e| e.into_inner());
-        WAITING.fetch_sub(1, Ordering::SeqCst);
-        turn
-    }
+type Action = Box<dyn FnOnce() + Send>;
+
+fn actions() -> &'static Sender<Action> {
+    static ACTIONS: OnceLock<Sender<Action>> = OnceLock::new();
+    ACTIONS.get_or_init(|| {
+        let (actions, waiting) = mpsc::channel::<Action>();
+        thread::spawn(move || {
+            for action in waiting {
+                if !ENDING.load(Ordering::SeqCst) {
+                    action();
+                }
+            }
+        });
+        actions
+    })
 }
 
-/// Whether an action waits for the one that runs.
-pub fn others_wait() -> bool {
-    WAITING.load(Ordering::SeqCst) > 0
+/// Runs an action after those asked before it.
+pub fn in_turn(action: impl FnOnce() + Send + 'static) {
+    actions()
+        .send(Box::new(action))
+        .expect("the thread of the actions holds the receiver");
+}
+
+/// Drops the actions that wait, and waits for the one that runs.
+pub fn settle() {
+    ENDING.store(true, Ordering::SeqCst);
+    type_stop();
+    let (done, finished) = mpsc::channel::<()>();
+    in_turn(move || drop(done));
+    let _ = finished.recv_timeout(SETTLE_MOST);
 }
 
 /// The window in front, by its handle; 0 where none is.
@@ -115,7 +133,7 @@ fn elevated(process: windows::Win32::Foundation::HANDLE) -> Option<bool> {
 
 /// Refuses a window whose program runs above this one, which Windows lets
 /// take no keys from it and does not say so.
-fn takes_keys(window: i64) -> Result<(), String> {
+pub fn takes_keys(window: i64) -> Result<(), String> {
     if elevated(unsafe { GetCurrentProcess() }) == Some(true) {
         return Ok(());
     }
@@ -252,11 +270,7 @@ fn typed(text: &str, front: i64, began: u64) -> Result<(), String> {
 /// Types text into the window `front`, and answers when it ends.
 pub fn type_text(id: u64, text: String, front: i64) {
     let began = STOPS.load(Ordering::SeqCst);
-    let turn = one_at_a_time();
-    thread::spawn(move || {
-        let _one = turn();
-        answered(id, typed(&text, front, began));
-    });
+    in_turn(move || answered(id, typed(&text, front, began)));
 }
 
 /// Ends the typing that runs or waits.
@@ -351,9 +365,5 @@ fn pressed(modifiers: &[String], word: &str, front: i64) -> Result<(), String> {
 
 /// Presses one combination, and answers when it ends.
 pub fn press(id: u64, modifiers: Vec<String>, word: String, front: i64) {
-    let turn = one_at_a_time();
-    thread::spawn(move || {
-        let _one = turn();
-        answered(id, pressed(&modifiers, &word, front));
-    });
+    in_turn(move || answered(id, pressed(&modifiers, &word, front)));
 }

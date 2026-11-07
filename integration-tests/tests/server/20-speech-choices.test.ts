@@ -3,13 +3,13 @@
  * the Hugging Face search by language with the facts of each card, the facts of
  * a model's own file, the words and their spellings, the voice detector, the
  * hardware a model runs on, the time it stays loaded, a recording longer than a
- * model hears at once, and a model that moves to the processor when its engine
- * fails in the middle of a stream.
+ * model hears at once, an engine that refuses a request and stays, and a model
+ * that moves to the processor when its engine ends in the middle of a stream.
  */
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { startServer, type Cache, type Server } from '../../lib/server.ts';
+import { startServer, until, type Cache, type Server } from '../../lib/server.ts';
 import { joined, readWav, samplesOf, wav } from '../../lib/media.ts';
 import type {
   HubRepository,
@@ -86,9 +86,9 @@ const textOf = (frames: Frame[]) =>
 
 const settingsPath = (model: string) => `/local/models/${model}/settings`;
 
-/** The id and command line of each process of the live model's engine. */
-function engineProcesses(): string[] {
-  const folder = cache.models['transcribe-live'].split('/').pop()!;
+/** The id and command line of each process of a model's engine. */
+function engineProcesses(kind: 'transcribe-job' | 'transcribe-live' = 'transcribe-live'): string[] {
+  const folder = cache.models[kind].split('/').pop()!;
   const lines = execFileSync(
     'powershell',
     [
@@ -169,17 +169,47 @@ test('a recording longer than a model hears at once is heard to its end', async 
   assert.ok(home >= 6, `the last words of most of the ten are there: ${text}`);
 });
 
-test('the voice detector leaves out what holds no voice, and keeps the words', async () => {
+/** Words, with long quiet around them, and the quiet a voice detector leaves
+ *  out of them: at least this many seconds. */
+const withQuiet = () => {
   const quiet = new Int16Array(rate * 4);
-  const sound = joined([quiet, said, quiet, said, quiet], rate, 0);
+  return joined([quiet, said, quiet, said, quiet], rate, 0);
+};
+const LEFT_OUT = 6;
+
+const endOf = (frames: Frame[]) => frames.find((frame) => frame.type === 'segment')!.end as number;
+
+/** Waits until a filtered stream hears less than all its sound. */
+const detectorRuns = (sound: Int16Array) =>
+  until(
+    async () =>
+      endOf(await listen({ model: cache.models['transcribe-job'], filterSilence: true }, sound)) <
+      sound.length / rate - LEFT_OUT
+        ? true
+        : undefined,
+    () => 'the voice detector to run',
+    180_000,
+  );
+
+test('a stream does not wait for the voice detector, and keeps all its sound until it runs', async () => {
+  const sound = withQuiet();
+  const first = await listen({ model: cache.models['transcribe-job'], filterSilence: true }, sound);
+  const end = endOf(first);
+  assert.ok(end > sound.length / rate - LEFT_OUT, `the first stream heard all its sound: ${end} s`);
+  await detectorRuns(sound);
+});
+
+test('the voice detector leaves out what holds no voice, and keeps the words', async () => {
+  const sound = withQuiet();
+  await detectorRuns(sound);
   for (const kind of ['transcribe-job', 'transcribe-live'] as const) {
     const whole = await listen({ model: cache.models[kind] }, sound);
     const gated = await listen({ model: cache.models[kind], filterSilence: true }, sound);
     const text = textOf(gated);
     assert.ok(heard(text) >= heard(textOf(whole)) - 1, `${kind} keeps the words: ${text}`);
     if (kind === 'transcribe-job') {
-      const end = gated.find((frame) => frame.type === 'segment')!.end as number;
-      assert.ok(end < sound.length / rate - 6, `${kind} heard less sound: ${end} s`);
+      const end = endOf(gated);
+      assert.ok(end < sound.length / rate - LEFT_OUT, `${kind} heard less sound: ${end} s`);
     }
   }
   const nothing = await listen(
@@ -190,6 +220,63 @@ test('the voice detector leaves out what holds no voice, and keeps the words', a
     nothing.filter((frame) => frame.type !== 'done'),
     [],
     'only silence gives no segment',
+  );
+});
+
+test('with pauses, what the voice detector leaves out ends a segment, also in a hum louder than quiet', async () => {
+  await detectorRuns(withQuiet());
+  const hum = Int16Array.from({ length: rate * 3 }, (_, at) =>
+    Math.round(450 * Math.sin((2 * Math.PI * 120 * at) / rate)),
+  );
+  const frames = await listen(
+    { model: cache.models['transcribe-job'], pauses: true, filterSilence: true },
+    joined([said, hum, said], rate, 0),
+  );
+  const segments = frames.filter((frame) => frame.type === 'segment');
+  assert.equal(segments.length, 2, JSON.stringify(segments));
+});
+
+test('a stream asks a model that does not translate for English, and hears what it hears', async () => {
+  for (const kind of ['transcribe-job', 'transcribe-live'] as const) {
+    const frames = await listen({ model: cache.models[kind], translate: true }, said);
+    assert.ok(heard(textOf(frames)) >= LEAST_HEARD, `${kind}: ${JSON.stringify(frames)}`);
+  }
+});
+
+test('an engine that refuses what it was sent stays on the graphics device', async (t) => {
+  const job = cache.models['transcribe-job'];
+  const live = cache.models['transcribe-live'];
+  await server.raw('PUT', settingsPath(job), {});
+  await server.raw('PUT', settingsPath(live), {});
+  const transcribe = async (bytes: Buffer) => {
+    const id = await server.submit({
+      kind: 'transcription',
+      model: job,
+      input: { audio: await server.upload('audio/wav', bytes) },
+      priority: 'interactive',
+    });
+    return (await server.ended(id)) as RenderState;
+  };
+  await transcribe(wav(said, rate));
+  await listen({ model: live }, said.subarray(0, PART * 5));
+  const before = [...engineProcesses('transcribe-job'), ...engineProcesses('transcribe-live')];
+  if (before.length < 2 || before.some((line) => /--device cpu/.test(line))) {
+    t.skip('this computer ran the models on the processor from the start');
+    return;
+  }
+
+  // A file the Server takes and the engine does not: its sound before its format.
+  const file = wav(said, rate);
+  const format = file.subarray(12, 36);
+  const sound = file.subarray(36);
+  const refused = await transcribe(Buffer.concat([file.subarray(0, 12), sound, format]));
+  assert.equal(refused.state, 'failed', JSON.stringify(refused));
+  await listen({ model: live, language: 'zz' }, said.subarray(0, PART * 5));
+
+  assert.deepEqual(
+    [...engineProcesses('transcribe-job'), ...engineProcesses('transcribe-live')],
+    before,
+    'the same engines run',
   );
 });
 

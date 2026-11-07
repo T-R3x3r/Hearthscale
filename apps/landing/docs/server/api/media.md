@@ -26,11 +26,11 @@ Names of people and companies, and jargon, are hard to hear. Send them as `words
 
 The words take at most 1024 bytes where the model has no smaller limit. A word must not be blank or hold a control character. The `words` field of a model's transcription schema states its limits.
 
-`aliases` names, for a term, what the model may write for it: `{ "Parakeet": ["para keet"] }`. The text then spells each of them as the term, on every model.
+`aliases` names, for a term, what the model may write for it: `{ "Parakeet": ["para keet"] }`. The text then spells each of them as the term, on every model. A term or an alias must not be blank or hold a control character.
 
 ### Transcribe sound as it comes {#transcription-streams}
 
-1. Send `model`, `pauses`, and an optional `language`, [`words` and `aliases`](#transcription-words), `translate` and `filterSilence` to `POST /v1/audio/transcriptions/streams`. With `pauses: true`, a pause ends a segment; with `false`, one segment runs until the stream ends. With `translate: true`, a model that translates writes English. With `filterSilence: true`, a voice detector leaves out the sound that holds no voice, with a short stretch kept around each word, and `start` and `end` count only the sound that was kept. The response contains the stream's `id`, and `live`, which says whether the words come while they are spoken.
+1. Send `model`, `pauses`, and an optional `language`, [`words` and `aliases`](#transcription-words), `translate` and `filterSilence` to `POST /v1/audio/transcriptions/streams`. With `pauses: true`, a pause ends a segment; with `false`, one segment runs until the stream ends. With `translate: true`, a model that translates writes English; without `translate`, the model's saved setting applies. With `filterSilence: true`, a voice detector leaves out the sound that holds no voice, with a short stretch kept around each word, and `start` and `end` count only the sound that was kept. The detector needs a transcribe.cpp build on the Server and starts in the background, so a stream that opens before it runs keeps all its sound. The response contains the stream's `id`, and `live`, which says whether the words come while they are spoken.
 2. Read `GET /v1/audio/transcriptions/streams/{id}/events` as server-sent events.
 3. Send the sound to `POST /v1/audio/transcriptions/streams/{id}/audio` as `{ "pcm": "…" }`: 16 kHz mono 16-bit little-endian PCM in base64, at most 10 seconds in one request.
 4. Send `POST /v1/audio/transcriptions/streams/{id}/end` when the sound ends. `DELETE /v1/audio/transcriptions/streams/{id}` drops the stream at once.

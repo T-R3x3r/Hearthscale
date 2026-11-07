@@ -77,12 +77,14 @@ hotkey that goes while down fires nothing here: the client fires its
 such as `RightControl`, and fires `cancelled` once another key goes down with
 it.
 
-`type`, `press` and `paste` run one at a time, each on a thread of its own, and
-are answered when they end, so the helper keeps reading its requests. Each
-names the window that takes the keys, by its handle, and refuses any other in
-front, at the moment its turn comes; typing also stops once another comes to the
-front. The answer to a `paste` comes at the first read of the clipboard, and
-what the clipboard held comes back later.
+`type`, `press` and `paste` run one at a time in the order they were asked, on a
+thread of their own, and are answered when they end, so the helper keeps reading
+its requests. Each names the window that takes the keys, by its handle, and
+refuses any other in front, at the moment its turn comes; typing also stops once
+another comes to the front. The answer to a `paste` comes at the first read of
+the clipboard, and what the clipboard held comes back later. A helper whose stdin
+closes lets go of its hotkeys at once, drops the actions that wait, and ends once
+the action that runs has ended, so what the clipboard held comes back first.
 
 `around` answers the text around the cursor of the focused field, or null where
 the field is a password or the program tells nothing within 400 ms.
@@ -134,9 +136,12 @@ watches on again.
 - **Keys alone**: the same hook, for the system holds no hotkey of a modifier
   alone. A modifier passes on, so a second key cancels and still does what it
   does: AltGr+Q types @. A neutral key (`vkE8`) follows a modifier down, so Alt
-  or Win let go alone opens no menu, and Shift switches no input method. Any
-  other key alone is kept from the program, and so from the keys' state, so only
-  the hook tells when it comes up: a tick must not read it. The left Ctrl the
+  or Win let go alone opens no menu, and Shift switches no input method. The
+  auto-repeat of a key held from before cancels nothing. Any other key alone is
+  kept from the program, and so from the keys' state, so only the hook tells when
+  it comes up: a tick must not read its state. A tick lets go of it while the
+  secure desktop or a window above the helper has the keyboard, for the hook does
+  not hear its release there. The left Ctrl the
   system sends ahead of AltGr, scan code `0x21d`, is no press. A program that
   sends keys cannot produce that scan code, for `SendInput` drops the high bits,
   so a test reaches it by sending Right Alt on a layout with AltGr.
@@ -149,9 +154,12 @@ watches on again.
   delayed-render promise on a thread with a message loop, so `WM_RENDERFORMAT`
   tells when the program reads it. What the clipboard held comes back after 200
   ms of quiet, 1 s after the keys when another program read the text first, at
-  the latest after 8 s, and only while the clipboard's sequence number is still
-  this paste's. The text carries the formats that keep it out of
-  the clipboard's history and its cloud copy.
+  the latest 8 s after the keys, and only while the clipboard's sequence number
+  is still this paste's. An action that waits does not cut this short: a program
+  that read later would get the old clipboard. A program that takes the clipboard
+  before the keys go calls them off, and the paste answers an error. The text
+  carries the formats that keep it out of the clipboard's history and its cloud
+  copy.
 - **The text around the cursor**: UI Automation's text pattern of the focused
   element, on a thread of its own, for a program can take long to answer.
 - **The helper's own keys** carry a mark, `dwExtraInfo` `OWN_KEY`, that its hook

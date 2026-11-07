@@ -59,6 +59,11 @@ public static class Scratch {
   [DllImport("user32.dll")] static extern uint GetClipboardSequenceNumber();
   [DllImport("user32.dll")] static extern bool OpenClipboard(IntPtr window);
   [DllImport("user32.dll")] static extern bool CloseClipboard();
+  [DllImport("user32.dll")] static extern bool EmptyClipboard();
+  [DllImport("user32.dll")] static extern IntPtr SetClipboardData(uint format, IntPtr data);
+  [DllImport("kernel32.dll")] static extern IntPtr GlobalAlloc(uint flags, UIntPtr bytes);
+  [DllImport("kernel32.dll")] static extern IntPtr GlobalLock(IntPtr memory);
+  [DllImport("kernel32.dll")] static extern bool GlobalUnlock(IntPtr memory);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
   [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT point);
@@ -119,7 +124,33 @@ public static class Scratch {
     DataObject data = new DataObject();
     data.SetText(text);
     data.SetData(CUSTOM, "kept beside the text");
-    Clipboard.SetDataObject(data, true);
+    // The system's clipboard history can hold it for seconds, past its own tries.
+    for (int tries = 1; ; tries++) {
+      try {
+        Clipboard.SetDataObject(data, true);
+        return;
+      } catch (ExternalException) {
+        if (tries == 15) throw;
+      }
+    }
+  }
+
+  static string copyOnClipboard;
+  static uint copiedFrom = 0;
+
+  /** Puts text on the clipboard once it changes, as a program that takes it does,
+   *  in one hold, so that no paste key can go between the change and the text. */
+  static void CopyOnClipboard() {
+    if (copyOnClipboard == null || GetClipboardSequenceNumber() == copiedFrom) return;
+    if (!OpenClipboard(form.Handle)) return;
+    char[] text = (copyOnClipboard + "\0").ToCharArray();
+    IntPtr memory = GlobalAlloc(2, (UIntPtr)(text.Length * 2));
+    Marshal.Copy(text, 0, GlobalLock(memory), text.Length);
+    GlobalUnlock(memory);
+    EmptyClipboard();
+    SetClipboardData(13, memory);
+    CloseClipboard();
+    copyOnClipboard = null;
   }
 
   static Dictionary<string, object> Handle(Dictionary<string, object> asked) {
@@ -159,16 +190,27 @@ public static class Scratch {
       case "copy-on-change":
         copyOnChange = (string)asked["text"];
         break;
+      case "copy-on-clipboard":
+        copyOnClipboard = (string)asked["text"];
+        copiedFrom = GetClipboardSequenceNumber();
+        break;
+      case "middle":
+        answer["x"] = form.Left + form.Width / 2;
+        answer["y"] = form.Top + form.Height / 2;
+        break;
       case "clipboard":
         // A program that listens to the clipboard holds it for moments, and a
-        // read meanwhile finds no text, or another format as zeros in a stream.
+        // read meanwhile fails, finds no text, or finds another format as zeros in
+        // a stream.
         string copied = "";
         object custom = null;
         for (int tries = 0; tries < 20; tries++) {
-          IDataObject held = Clipboard.GetDataObject();
-          copied = Clipboard.GetText();
-          custom = held != null && held.GetDataPresent(CUSTOM) ? held.GetData(CUSTOM) : null;
-          if (copied != "" && !(custom is Stream)) break;
+          try {
+            IDataObject held = Clipboard.GetDataObject();
+            copied = Clipboard.GetText();
+            custom = held != null && held.GetDataPresent(CUSTOM) ? held.GetData(CUSTOM) : null;
+            if (copied != "" && !(custom is Stream)) break;
+          } catch (ExternalException) {}
           System.Threading.Thread.Sleep(25);
         }
         answer["text"] = copied;
@@ -220,6 +262,7 @@ public static class Scratch {
     Timer timer = new Timer { Interval = 5 };
     timer.Tick += (sender, e) => {
       HoldOnChange();
+      CopyOnClipboard();
       while (next.IsCompleted) {
         string line = next.Result;
         if (line == null) {
@@ -239,4 +282,9 @@ public static class Scratch {
 }
 '@
 
-[Scratch]::Run()
+try {
+  [Scratch]::Run()
+} catch {
+  [Console]::Error.WriteLine($_.Exception.InnerException)
+  exit 1
+}

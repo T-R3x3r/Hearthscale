@@ -2,12 +2,15 @@
 //! detector runs as a child of its own on `transcribe.cpp`'s library, on the
 //! processor, and scores each 32 ms of a stream. A gate keeps what the scores
 //! call speech, with a short stretch before it and after it, so no word loses its
-//! start or its end. The catalogue names the detector's file, which comes the
-//! first time a stream asks; a stream that cannot have it keeps all its sound.
-//! After T3 Code's `createSpeechAudio` (MIT, `LICENSE-T3Code`).
+//! start or its end. The catalogue names the detector's file. A stream never
+//! waits for the detector: where it does not run yet, the stream keeps all its
+//! sound, and the file and the child come in the background for the streams after
+//! it. A computer with no build of the runtime has no detector, and no stream
+//! installs one. After T3 Code's `createSpeechAudio` (MIT, `LICENSE-T3Code`).
 
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
@@ -34,8 +37,8 @@ const AFTER_MS: usize = 450;
 const GAP_MS: usize = 600;
 /// How long a detector that hears nothing stays loaded.
 const IDLE: Duration = Duration::from_secs(600);
-/// How long a stream waits for the detector's file, the first time.
-const FETCH_MOST: Duration = Duration::from_secs(15);
+/// How long a stream waits for the detector to score a part of its sound.
+const SCORES_MOST: Duration = Duration::from_secs(5);
 
 const fn frames_of(ms: usize) -> usize {
     (ms * RATE / 1000).div_ceil(FRAME)
@@ -59,7 +62,9 @@ struct Running {
 /// The detector's child, while it runs.
 #[derive(Default)]
 pub struct Silence {
-    running: tokio::sync::Mutex<Option<Running>>,
+    running: Mutex<Option<Running>>,
+    /// The file and the child are on their way.
+    preparing: AtomicBool,
 }
 
 /// The detector's file, fetched where it is not here yet.
@@ -91,48 +96,56 @@ async fn file_of(state: &SharedState, detector: &Detector) -> Result<PathBuf> {
     Ok(dest)
 }
 
+/// The detector's child, once its file is here and it answers.
+async fn prepared(state: &SharedState) -> Result<Helper> {
+    let binary = state
+        .engines
+        .lock()
+        .unwrap()
+        .selected_binary(crate::transcribe_host::ENGINE)?;
+    let detector = crate::library::catalog()?
+        .voice_detector
+        .context("the catalogue names no voice detector")?;
+    let file = file_of(state, &detector).await?;
+    crate::resident::start_helper(&state.loopback, &binary, &file).await
+}
+
 impl Silence {
-    async fn helper(&self, state: &SharedState) -> Result<Helper> {
-        let mut running = self.running.lock().await;
-        if let Some(held) = running.as_mut().filter(|held| held.helper.alive()) {
+    fn running(&self) -> MutexGuard<'_, Option<Running>> {
+        self.running.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// The detector where it runs; otherwise none, and it gets ready for the
+    /// streams to come.
+    fn helper(&self, state: &SharedState) -> Option<Helper> {
+        if let Some(held) = self.running().as_mut().filter(|held| held.helper.alive()) {
             held.last_used = Instant::now();
-            return Ok(held.helper.clone());
+            return Some(held.helper.clone());
         }
-        let detector = crate::library::catalog()?
-            .voice_detector
-            .context("the catalogue names no voice detector")?;
-        let binary = match state
-            .engines
-            .lock()
-            .unwrap()
-            .selected_binary(crate::transcribe_host::ENGINE)
-        {
-            Ok(binary) => binary,
-            Err(e) => {
-                state.request_family(crate::transcribe_host::ENGINE)?;
-                return Err(e.context("the runtime of the voice detector is on its way"));
-            }
-        };
-        let file = tokio::time::timeout(FETCH_MOST, file_of(state, &detector))
-            .await
-            .context("the voice detector's file did not come in time")??;
-        let helper = crate::resident::start_helper(&state.loopback, &binary, &file).await?;
-        *running = Some(Running {
-            helper: helper.clone(),
-            last_used: Instant::now(),
-        });
-        Ok(helper)
+        if !self.preparing.swap(true, Ordering::SeqCst) {
+            let state = state.clone();
+            tokio::spawn(async move {
+                match prepared(&state).await {
+                    Ok(helper) => {
+                        *state.silence.running() = Some(Running {
+                            helper,
+                            last_used: Instant::now(),
+                        });
+                    }
+                    Err(e) => tracing::warn!("The voice detector did not start: {e:#}"),
+                }
+                state.silence.preparing.store(false, Ordering::SeqCst);
+            });
+        }
+        None
     }
 
     /// Stops a detector no stream has used for a while.
-    pub async fn sweep(&self) {
-        let mut running = self.running.lock().await;
-        if running
-            .as_ref()
-            .is_some_and(|held| held.last_used.elapsed() > IDLE)
-        {
-            running.take();
-        }
+    pub fn sweep(&self) {
+        let idle = self
+            .running()
+            .take_if(|held| held.last_used.elapsed() > IDLE);
+        drop(idle);
     }
 }
 
@@ -155,6 +168,8 @@ pub struct Gate {
     keep: Vec<bool>,
     /// The next frame to let through.
     at: usize,
+    /// The frame after the last one that went through.
+    through: usize,
     in_speech: bool,
     onset: usize,
     hangover: usize,
@@ -170,29 +185,24 @@ struct Scores {
 }
 
 impl Gate {
-    /// A gate for a stream, none where the detector cannot run: the stream then
-    /// keeps all its sound.
-    pub async fn open(state: &SharedState, live: bool) -> Option<Gate> {
-        match state.silence.helper(state).await {
-            Ok(helper) => Some(Gate {
-                http: state.loopback.clone(),
-                helper,
-                id: hex::encode(rand::random::<[u8; 8]>()),
-                samples: Vec::new(),
-                first: 0,
-                keep: Vec::new(),
-                at: 0,
-                in_speech: false,
-                onset: 0,
-                hangover: 0,
-                after: frames_of(if live { AFTER_LIVE_MS } else { AFTER_MS }),
-                open: false,
-            }),
-            Err(e) => {
-                tracing::warn!("Filter silence is off for this stream: {e:#}");
-                None
-            }
-        }
+    /// A gate for a stream, none where the detector does not run: the stream
+    /// then keeps all its sound.
+    pub fn open(state: &SharedState, live: bool) -> Option<Gate> {
+        Some(Gate {
+            http: state.loopback.clone(),
+            helper: state.silence.helper(state)?,
+            id: hex::encode(rand::random::<[u8; 8]>()),
+            samples: Vec::new(),
+            first: 0,
+            keep: Vec::new(),
+            at: 0,
+            through: 0,
+            in_speech: false,
+            onset: 0,
+            hangover: 0,
+            after: frames_of(if live { AFTER_LIVE_MS } else { AFTER_MS }),
+            open: false,
+        })
     }
 
     fn score(&mut self, scores: &[f32]) {
@@ -233,33 +243,31 @@ impl Gate {
         }
         let mut pieces = Vec::new();
         let mut kept = Vec::new();
-        let mut left_out = 0;
         let scored = self.first + self.keep.len();
-        let mut next = self.at;
         for frame in self.at..scored {
-            if self.keep[frame - self.first] {
-                if left_out >= frames_of(GAP_MS) {
-                    if !kept.is_empty() {
-                        pieces.push(Piece::Sound(std::mem::take(&mut kept)));
-                    }
-                    pieces.push(Piece::Gap);
-                }
-                left_out = 0;
-                let start = (frame - self.first) * FRAME;
-                let end = (start + FRAME).min(self.samples.len());
-                for sample in &self.samples[start..end] {
-                    kept.extend_from_slice(&sample.to_le_bytes());
-                }
-                next = frame + 1;
-            } else {
-                left_out += 1;
+            if !self.keep[frame - self.first] {
+                continue;
             }
+            if frame - self.through >= frames_of(GAP_MS) {
+                if !kept.is_empty() {
+                    pieces.push(Piece::Sound(std::mem::take(&mut kept)));
+                }
+                pieces.push(Piece::Gap);
+            }
+            let start = (frame - self.first) * FRAME;
+            let end = (start + FRAME).min(self.samples.len());
+            for sample in &self.samples[start..end] {
+                kept.extend_from_slice(&sample.to_le_bytes());
+            }
+            self.through = frame + 1;
         }
         if !kept.is_empty() {
             pieces.push(Piece::Sound(kept));
         }
         // A frame still inside the stretch before a voice may yet be kept.
-        self.at = next.max(scored.saturating_sub(frames_of(BEFORE_MS)));
+        self.at = self
+            .through
+            .max(scored.saturating_sub(frames_of(BEFORE_MS)));
         let done = self.at - self.first;
         self.samples.drain(..(done * FRAME).min(self.samples.len()));
         self.keep.drain(..done.min(self.keep.len()));
@@ -280,6 +288,7 @@ impl Gate {
             .http
             .post(self.helper.url(&format!("/v1/vad/{}{route}", self.id)))
             .header(reqwest::header::AUTHORIZATION, self.helper.bearer())
+            .timeout(SCORES_MOST)
             .body(body)
             .send()
             .await
@@ -294,10 +303,8 @@ impl Gate {
         if self.open {
             return vec![Piece::Sound(pcm)];
         }
-        self.samples.extend(
-            pcm.chunks_exact(2)
-                .map(|pair| i16::from_le_bytes([pair[0], pair[1]])),
-        );
+        self.samples
+            .extend(pcm.as_chunks().0.iter().copied().map(i16::from_le_bytes));
         match self.scores("", pcm).await {
             Ok(scores) => {
                 self.score(&scores);

@@ -1029,11 +1029,8 @@ impl AppState {
         }
         let mut stored = self.model_settings.write().unwrap();
         let mut next = stored.clone();
-        let was = stored.get(id).and_then(|old| old.audio.hardware.clone());
-        if was != settings.audio.hardware {
-            self.residents.hardware_chosen(id);
-            self.residents.stop_idle(|model| model == id);
-        }
+        let chosen = stored.get(id).and_then(|old| old.audio.hardware.as_ref())
+            != settings.audio.hardware.as_ref();
         if settings == ModelSettings::default() {
             next.remove(id);
         } else {
@@ -1042,6 +1039,10 @@ impl AppState {
         model_settings::write(&next)?;
         *stored = next;
         drop(stored);
+        if chosen {
+            self.residents.hardware_chosen(id);
+            self.residents.stop_idle(|model| model == id);
+        }
         self.events.control(ControlEvent::CatalogChanged);
         self.settings_document(id)
     }
@@ -3331,7 +3332,7 @@ impl AppState {
     pub async fn sweep(&self) {
         self.rescan_library();
         self.streams.sweep();
-        self.silence.sweep().await;
+        self.silence.sweep();
         self.renders.uploads.sweep();
         let _plan = self.residency.lock().await;
         let keep_alive = Duration::from_secs(self.settings.read().unwrap().keep_alive_seconds);
@@ -3946,30 +3947,24 @@ impl AppState {
     /// installed first where it is not on disk. A family that publishes no
     /// build for this computer refuses.
     pub fn runtime_for(self: &Arc<Self>, model: &ModelRecord) -> Result<()> {
-        self.request_family(&model.engine).map_err(|e| {
-            fail(
-                "engine_absent",
-                format!("{e:#}, which {} needs", self.label(model)),
-            )
-        })
-    }
-
-    /// Gives a runtime family a build where it has none selected.
-    pub fn request_family(self: &Arc<Self>, family: &str) -> Result<()> {
         let default = {
             let engines = self.engines.lock().unwrap();
-            if engines.selected.contains_key(family) {
+            if engines.selected.contains_key(&model.engine) {
                 return Ok(());
             }
             engines
-                .default_row(family)
+                .default_row(&model.engine)
                 .map(|row| (row.spec.clone(), row.installed))
         };
         let Some((spec, installed)) = default else {
             let (platform, arch) = crate::engines::host();
             return Err(fail(
                 "engine_absent",
-                format!("No {family} build is published for {platform} {arch}"),
+                format!(
+                    "No {} build is published for {platform} {arch}, which {} needs",
+                    model.engine,
+                    self.label(model)
+                ),
             ));
         };
         if !installed {

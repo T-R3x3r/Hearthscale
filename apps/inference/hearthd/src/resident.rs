@@ -18,7 +18,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 use serde::Deserialize;
 
 use crate::fail::fail;
@@ -32,6 +32,23 @@ const START: Duration = Duration::from_secs(180);
 /// How long an engine start waits for busy models to free the memory it
 /// needs.
 const MEMORY_WAIT: Duration = Duration::from_secs(120);
+
+/// An engine whose process died or whose connection broke, which an engine that
+/// refused what it was sent is not.
+#[derive(Debug)]
+struct Lost(String);
+
+impl std::fmt::Display for Lost {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for Lost {}
+
+pub fn lost(words: impl Into<String>) -> anyhow::Error {
+    anyhow::Error::new(Lost(words.into()))
+}
 
 /// An engine process, ended with its descendants when dropped.
 struct Process(Option<Child>);
@@ -233,10 +250,10 @@ impl Residents {
             .contains(model)
     }
 
-    /// Moves a model that failed on the graphics device to the processor, where
-    /// its hardware is automatic: answers whether it moved. Its engine ends once
-    /// the last request on it lets go, and the next one starts on the processor.
-    /// An engine that only hears something else has not failed, and stays.
+    /// Moves a model whose engine on the graphics device was lost to the
+    /// processor, where its hardware is automatic: answers whether it moved. Its
+    /// engine ends once the last request on it lets go, and the next one starts on
+    /// the processor. An engine that refused what it was sent stays.
     pub fn fall_back(
         &self,
         state: &AppState,
@@ -245,8 +262,8 @@ impl Residents {
         why: &anyhow::Error,
     ) -> bool {
         let automatic = state.resolved_settings(model).audio.hardware.is_none();
-        let busy = crate::fail::code(why) == crate::transcribe_host::BUSY_CODE;
-        if !on_device || !automatic || busy {
+        let lost = why.chain().any(|cause| cause.is::<Lost>());
+        if !on_device || !automatic || !lost {
             return false;
         }
         tracing::warn!(
@@ -739,7 +756,7 @@ async fn spawn(
     while began.elapsed() < START {
         if !process.alive() {
             let line = last_line.lock().unwrap().clone();
-            bail!("{family} stopped during startup: {line}");
+            return Err(lost(format!("{family} stopped during startup: {line}")));
         }
         let ready = http
             .get(format!("http://127.0.0.1:{port}/ready"))
@@ -761,7 +778,10 @@ async fn spawn(
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
-    bail!("{family} did not answer within {} s", START.as_secs())
+    Err(lost(format!(
+        "{family} did not answer within {} s",
+        START.as_secs()
+    )))
 }
 
 /// A helper program a stream asks: its process ends with the last reference.
@@ -863,7 +883,11 @@ pub async fn transcribe(
         };
         let text = match heard(state, &engine, &sound, language, translate, hints).await {
             Ok(text) => text,
-            Err(e) if state.residents.fall_back(state, model, engine.on_device, &e) => {
+            Err(e)
+                if state
+                    .residents
+                    .fall_back(state, model, engine.on_device, &e) =>
+            {
                 tracing::warn!("{} failed on the graphics device: {e:#}", model.id);
                 drop(engine);
                 engine = state.residents.hold(state, model).await?;
@@ -907,7 +931,7 @@ async fn heard(
         .multipart(form)
         .send()
         .await
-        .context("the speech engine did not answer")?;
+        .map_err(|e| lost(format!("the speech engine did not answer: {e}")))?;
     #[derive(Deserialize)]
     struct Text {
         text: String,
@@ -925,5 +949,12 @@ async fn heard(
             format!("the speech engine refused the sound: {words}"),
         ));
     }
-    Ok(answer.json::<Text>().await?.text.trim().to_owned())
+    let body = answer
+        .bytes()
+        .await
+        .map_err(|e| lost(format!("the speech engine's answer broke off: {e}")))?;
+    Ok(serde_json::from_slice::<Text>(&body)?
+        .text
+        .trim()
+        .to_owned())
 }

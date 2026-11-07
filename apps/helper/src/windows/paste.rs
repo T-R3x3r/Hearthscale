@@ -11,14 +11,18 @@
 //! program lets go, for a program that finds the clipboard held pastes nothing and
 //! says nothing.
 //!
-//! Clipboard ownership and delayed rendering belong to a thread with a
-//! message loop, so each paste runs on one of its own, and the keys go from
-//! another, for the program blocks in its read until this loop answers.
+//! What the clipboard held never comes back before the program has had its time
+//! to read: a program that read then gets the person's copy. And once another
+//! program has taken the clipboard the keys do not go, for the same reason.
+//!
+//! Clipboard ownership and delayed rendering belong to a thread with a message
+//! loop, which the thread of the actions runs while a paste lasts, and the keys go
+//! from another, for the program blocks in its read until this loop answers. The
+//! next action waits until both have ended.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Once;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -26,6 +30,7 @@ use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{
     ERROR_SUCCESS, GlobalFree, HANDLE, HGLOBAL, HWND, LPARAM, LRESULT, SetLastError, WPARAM,
 };
+use windows::Win32::Graphics::Gdi::{DeleteObject, HGDIOBJ};
 use windows::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
     GetClipboardSequenceNumber, GetOpenClipboardWindow, OpenClipboard, RegisterClipboardFormatW,
@@ -48,13 +53,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{PCWSTR, w};
 
-use super::input::{chord, one_at_a_time, others_wait, ready};
+use super::input::{chord, in_turn, ready};
 use super::wide_z;
 use crate::protocol::answered;
 
 /// How long after the last read the text stays: some programs read twice.
 const QUIET: Duration = Duration::from_millis(200);
-/// The longest the text stays on the clipboard with no read.
+/// The longest the text stays on the clipboard after the keys with no read.
 const LONGEST: Duration = Duration::from_secs(8);
 /// How long the text stays when the keys could not be sent.
 const UNSENT: Duration = Duration::from_millis(500);
@@ -81,6 +86,35 @@ const CLASS: PCWSTR = w!("HearthscalePaste");
 const IMAGE_BITMAP: GDI_IMAGE_TYPE = GDI_IMAGE_TYPE(0);
 const LR_CREATEDIBSECTION: IMAGE_FLAGS = IMAGE_FLAGS(0x2000);
 
+/// Where the paste keys are.
+enum Keys {
+    /// They wait until the clipboard is free.
+    Waiting,
+    /// They are on their way, and a read from now on is the program's.
+    Out,
+    /// They did not go out, and why.
+    Unsent(String),
+}
+
+fn keys_of(keys: &Mutex<Keys>) -> MutexGuard<'_, Keys> {
+    keys.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Sends the paste keys once the clipboard is free, unless they were called off.
+fn send_keys(keys: &Mutex<Keys>, front: i64) -> Result<(), String> {
+    clipboard_free();
+    // The person may have moved on while the old clipboard was read.
+    ready(front)?;
+    {
+        let mut keys = keys_of(keys);
+        if !matches!(*keys, Keys::Waiting) {
+            return Ok(());
+        }
+        *keys = Keys::Out;
+    }
+    chord(&[VK_CONTROL], VK_V, false)
+}
+
 struct Paste {
     id: u64,
     text: String,
@@ -89,12 +123,9 @@ struct Paste {
     /// The clipboard's sequence number once it held this text.
     sequence: Cell<u32>,
     published: Cell<Instant>,
-    /// The paste keys are on their way, and a read from now on is the program's.
-    keys_out: Arc<AtomicBool>,
+    keys: Arc<Mutex<Keys>>,
     /// When a tick first saw the keys out.
     sent: Cell<Option<Instant>>,
-    /// Why the paste keys could not go out.
-    unsent: Arc<Mutex<Option<String>>>,
     last_read: Cell<Option<Instant>>,
     /// Another program read the text before the keys went out.
     read_early: Cell<bool>,
@@ -109,6 +140,14 @@ thread_local! {
     static NOW: RefCell<Option<Rc<Paste>>> = const { RefCell::new(None) };
 }
 
+impl Drop for Paste {
+    fn drop(&mut self) {
+        if let Some(bitmap) = self.bitmap.take() {
+            let _ = unsafe { DeleteObject(HGDIOBJ(bitmap.0)) };
+        }
+    }
+}
+
 impl Paste {
     fn answer(&self, result: Result<(), String>) {
         if !self.answered.replace(true) {
@@ -116,36 +155,45 @@ impl Paste {
         }
     }
 
+    /// Keeps the keys from going out, once the clipboard is another program's.
+    fn call_off(&self) {
+        let mut keys = keys_of(&self.keys);
+        if matches!(*keys, Keys::Waiting) {
+            *keys =
+                Keys::Unsent("Another program took the clipboard, so nothing was pasted.".into());
+        }
+    }
+
     /// Whether the wait is over at this tick.
     fn over(&self, now: Instant, unsent: bool) -> bool {
-        if self.lost.get() || others_wait() {
+        if self.lost.get() {
             return true;
         }
-        let published = now.duration_since(self.published.get());
         if unsent {
-            return published >= UNSENT;
+            return now.duration_since(self.published.get()) >= UNSENT;
         }
+        let Some(sent) = self.sent.get() else {
+            return false;
+        };
         self.last_read
             .get()
             .is_some_and(|read| now.duration_since(read) >= QUIET)
-            || (self.read_early.get()
-                && self
-                    .sent
-                    .get()
-                    .is_some_and(|sent| now.duration_since(sent) >= UNSEEN))
-            || published >= LONGEST
+            || (self.read_early.get() && now.duration_since(sent) >= UNSEEN)
+            || now.duration_since(sent) >= LONGEST
     }
 
     fn tick(&self, window: HWND) {
         let now = Instant::now();
-        if self.keys_out.load(Ordering::SeqCst) && self.sent.get().is_none() {
-            self.sent.set(Some(now));
-        }
-        let unsent = self
-            .unsent
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone();
+        let unsent = match &*keys_of(&self.keys) {
+            Keys::Waiting => None,
+            Keys::Out => {
+                if self.sent.get().is_none() {
+                    self.sent.set(Some(now));
+                }
+                None
+            }
+            Keys::Unsent(why) => Some(why.clone()),
+        };
         if unsent.is_none()
             && (self.last_read.get().is_some()
                 || self
@@ -352,7 +400,7 @@ unsafe extern "system" fn messages(
     let now = NOW.with_borrow(Clone::clone);
     match (message, now) {
         (WM_RENDERFORMAT, Some(paste)) => {
-            if paste.keys_out.load(Ordering::SeqCst) {
+            if matches!(*keys_of(&paste.keys), Keys::Out) {
                 paste.last_read.set(Some(Instant::now()));
             } else {
                 paste.read_early.set(true);
@@ -364,6 +412,7 @@ unsafe extern "system" fn messages(
         }
         (WM_DESTROYCLIPBOARD, Some(paste)) => {
             paste.lost.set(true);
+            paste.call_off();
             LRESULT(0)
         }
         (WM_TIMER, Some(paste)) => {
@@ -405,7 +454,7 @@ fn message_window() -> Result<HWND, String> {
     .map_err(|e| e.message())
 }
 
-fn run(id: u64, text: String, front: i64, _one: MutexGuard<'static, ()>) -> Result<(), String> {
+fn run(id: u64, text: String, front: i64) -> Result<(), String> {
     ready(front)?;
     let window = message_window()?;
     let paste = Rc::new(Paste {
@@ -415,9 +464,8 @@ fn run(id: u64, text: String, front: i64, _one: MutexGuard<'static, ()>) -> Resu
         bitmap: Cell::new(None),
         sequence: Cell::new(0),
         published: Cell::new(Instant::now()),
-        keys_out: Arc::default(),
+        keys: Arc::new(Mutex::new(Keys::Waiting)),
         sent: Cell::new(None),
-        unsent: Arc::default(),
         last_read: Cell::new(None),
         read_early: Cell::new(false),
         lost: Cell::new(false),
@@ -442,16 +490,10 @@ fn run(id: u64, text: String, front: i64, _one: MutexGuard<'static, ()>) -> Resu
     };
     paste.sequence.set(sequence);
     paste.published.set(Instant::now());
-    let (keys_out, unsent) = (paste.keys_out.clone(), paste.unsent.clone());
-    thread::spawn(move || {
-        clipboard_free();
-        // The person may have moved on while the old clipboard was read.
-        let sent = ready(front).and_then(|()| {
-            keys_out.store(true, Ordering::SeqCst);
-            chord(&[VK_CONTROL], VK_V, false)
-        });
-        if let Err(why) = sent {
-            *unsent.lock().unwrap_or_else(|e| e.into_inner()) = Some(why);
+    let keys = paste.keys.clone();
+    let sender = thread::spawn(move || {
+        if let Err(why) = send_keys(&keys, front) {
+            *keys_of(&keys) = Keys::Unsent(why);
         }
     });
     unsafe {
@@ -463,6 +505,7 @@ fn run(id: u64, text: String, front: i64, _one: MutexGuard<'static, ()>) -> Resu
         NOW.set(None);
         let _ = DestroyWindow(window);
     }
+    let _ = sender.join();
     Ok(())
 }
 
@@ -470,9 +513,8 @@ fn run(id: u64, text: String, front: i64, _one: MutexGuard<'static, ()>) -> Resu
 /// or soon after the keys go out where no read is seen, as when a clipboard
 /// manager read the text first; what the clipboard held comes back later.
 pub fn paste(id: u64, text: String, front: i64) {
-    let turn = one_at_a_time();
-    thread::spawn(move || {
-        if let Err(words) = run(id, text, front, turn()) {
+    in_turn(move || {
+        if let Err(words) = run(id, text, front) {
             answered(id, Err(words));
         }
     });

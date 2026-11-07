@@ -3,7 +3,8 @@
 //! the sound of one program, the game controllers, read also while
 //! another program has the focus, and the media keys. The client starts it and talks to it
 //! over its standard streams, one JSON object per line; it ends, and every
-//! capture with it, when its stdin closes.
+//! capture with it, when its stdin closes, once what it holds of the person's has
+//! gone back.
 
 // Other systems read only the name of each watch, which they refuse, and
 // send no sound.
@@ -38,6 +39,7 @@ fn main() {
             protocol::send(answer);
         }
     }
+    protocol::end();
 }
 
 /// The answer to one request line; null for a request that answers from a

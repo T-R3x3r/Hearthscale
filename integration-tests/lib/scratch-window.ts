@@ -53,10 +53,15 @@ export interface ScratchWindow {
   mouse(button: 3 | 4 | 5, up: boolean): Promise<void>;
   /** Moves the pointer on the screen; answers where it was. */
   point(x: number, y: number): Promise<{ x: number; y: number }>;
+  /** Where the middle of the window is on the screen. */
+  middle(): Promise<{ x: number; y: number }>;
   /** Puts text and a format of the test's own on the clipboard. */
   copy(text: string): Promise<void>;
   /** Puts text on the clipboard the next time the box changes. */
   copyOnChange(text: string): Promise<void>;
+  /** Puts text on the clipboard the next time the clipboard changes, as a
+   *  program that takes it does. */
+  copyOnClipboard(text: string): Promise<void>;
   /** What the clipboard holds now. */
   clipboard(): Promise<{ text: string; custom: string | null }>;
   clear(): Promise<void>;
@@ -165,11 +170,18 @@ export async function openScratchWindow(): Promise<ScratchWindow> {
       const was = await ask('point', { x, y });
       return { x: was.x as number, y: was.y as number };
     },
+    middle: async () => {
+      const place = await ask('middle');
+      return { x: place.x as number, y: place.y as number };
+    },
     copy: async (copied) => {
       await ask('copy', { text: copied });
     },
     copyOnChange: async (copied) => {
       await ask('copy-on-change', { text: copied });
+    },
+    copyOnClipboard: async (copied) => {
+      await ask('copy-on-clipboard', { text: copied });
     },
     clipboard: async () => {
       const held = await ask('clipboard');

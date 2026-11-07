@@ -369,8 +369,9 @@ export type RenderKind =
  *  until the stream ends. `words` names terms the sound holds, such as
  *  names: an engine that takes hints favours them, and on any other the text
  *  is corrected to them. `aliases` names, for a term, what the model may write
- *  for it. `translate` asks for English on a model that translates; any other
- *  writes what it hears. `filterSilence` leaves out what holds no voice. */
+ *  for it. `translate` asks for English on a model that translates, or not,
+ *  over the model's saved setting; any other model writes what it hears.
+ *  `filterSilence` leaves out what holds no voice, once the voice detector runs. */
 export interface TranscriptionStreamOpen {
   model: string;
   language?: string;

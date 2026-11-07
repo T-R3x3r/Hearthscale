@@ -248,10 +248,13 @@ come; on any other model the Server cuts the sound at pauses and
 transcribes each segment. A stream may ask for silence to be left out
 (`silence.rs`): a voice detector on `transcribe.cpp`'s library, a child on the
 processor whose file the catalogue names, scores each 32 ms for a gate in front of
-either path. The text of every path is spelled by the request's words and aliases
-(`spelling.rs`). A resident engine that fails on the graphics device under
-automatic hardware moves to the processor, and a live stream hears its open
-segment again there. NeMo-Speech.cpp starts without its warmup run,
+either path. No stream waits for the detector: it comes in the background, and a
+stream opened before it runs keeps all its sound. Nothing installs the runtime for
+it. The text of every path is spelled by the request's words and aliases
+(`spelling.rs`). A resident engine on the graphics device under automatic hardware
+whose process dies or whose connection breaks moves to the processor, and a live
+stream hears its open segment again there; an engine that refuses what it was sent
+stays. NeMo-Speech.cpp starts without its warmup run,
 in under a second; the first decode on a computer's graphics card builds
 the Vulkan shader cache, about 15 s.
 

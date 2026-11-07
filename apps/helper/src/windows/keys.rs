@@ -19,11 +19,13 @@
 //! `released` when one comes up. A modifier passes on unchanged, so another key
 //! that goes down fires `cancelled` and reaches its program as ever: Ctrl+C
 //! copies, and AltGr+Q types @. A neutral key follows a modifier down, so Alt or
-//! Win let go alone opens no menu and Shift switches no input method. A lock or
-//! spare key and a mouse button are kept from the program in front, and so from
-//! the keys' state: only the hook tells when they come up. A mouse button counts
-//! only with exactly its modifiers, and has a hook of its own, set only while a
-//! hotkey names one. A key another program sends counts as pressed, as a
+//! Win let go alone opens no menu and Shift switches no input method. The
+//! auto-repeat of a key held from before is no key going down. A lock or spare key
+//! and a mouse button are kept from the program in front, and so from the keys'
+//! state: only the hook tells when they come up, and they count as let go at a tick
+//! while the hooks cannot hear, for their release would go unheard. A mouse button
+//! counts only with exactly its modifiers, and has a hook of its own, set only
+//! while a hotkey names one. A key another program sends counts as pressed, as a
 //! remapper's and a macro pad's do, and the helper's own keys carry a mark the
 //! hook passes over. Everything here runs on the `ui` thread.
 
@@ -34,6 +36,9 @@ use std::thread;
 use serde_json::json;
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::StationsAndDesktops::{
+    CloseDesktop, DESKTOP_CONTROL_FLAGS, DESKTOP_READOBJECTS, OpenInputDesktop,
+};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, KillTimer, LLKHF_UP, MSLLHOOKSTRUCT,
@@ -41,7 +46,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WM_MBUTTONUP, WM_XBUTTONDOWN, WM_XBUTTONUP, XBUTTON1,
 };
 
-use super::input::OWN_KEY;
+use super::input::{OWN_KEY, in_front, takes_keys};
 use crate::protocol::{fire, media_key};
 
 /// How often the keys' state is read while a main key or a combination is
@@ -120,6 +125,9 @@ struct Keys {
     next_id: i32,
     /// The main keys down now, so that their auto-repeat presses nothing.
     keys_down: HashSet<u16>,
+    /// The keys and buttons a person holds, so that their auto-repeat cancels
+    /// nothing.
+    person_down: HashSet<u16>,
     /// Whether the media keys are reported.
     media: bool,
     /// The media keys down now, so that their auto-repeat reports nothing.
@@ -250,6 +258,7 @@ impl Keys {
                 }
                 self.hook = None;
                 self.keys_down.clear();
+                self.person_down.clear();
                 self.media_down.clear();
             }
             _ => {}
@@ -276,10 +285,16 @@ impl Keys {
     /// A key or a mouse button a person pressed or let go, for what only the
     /// hooks hold; answers whether the program in front does not get it.
     fn heard_alone(&mut self, key: VIRTUAL_KEY, up: bool) -> bool {
+        let goes_down = if up {
+            self.person_down.remove(&key.0);
+            false
+        } else {
+            self.person_down.insert(key.0)
+        };
         let mut kept = false;
         for single in &mut self.singles {
             if !single.parts.contains(&key) {
-                if !up && single.down && !single.cancelled {
+                if goes_down && single.down && !single.cancelled {
                     single.cancelled = true;
                     fire(&single.watch, json!({ "phase": "cancelled" }));
                 }
@@ -355,8 +370,14 @@ impl Keys {
                 fire(&held.watch, json!({ "phase": "released" }));
             }
         }
+        let unheard = self.singles.iter().any(|single| single.kept && single.down) && !hooks_hear();
         for single in &mut self.singles {
-            if single.down && !single.kept && !single.parts.iter().all(|part| is_down(*part)) {
+            let gone = if single.kept {
+                unheard
+            } else {
+                !single.parts.iter().all(|part| is_down(*part))
+            };
+            if single.down && gone {
                 if !single.cancelled {
                     fire(&single.watch, json!({ "phase": "released" }));
                 }
@@ -554,6 +575,18 @@ fn single(keys: &str) -> Option<(Vec<VIRTUAL_KEY>, Option<HOT_KEY_MODIFIERS>, bo
 /// such as the secure desktop, has the keyboard.
 fn is_down(key: VIRTUAL_KEY) -> bool {
     unsafe { GetAsyncKeyState(i32::from(key.0)) < 0 }
+}
+
+/// Whether the hooks hear the keyboard and the mouse now: not while the secure
+/// desktop has them, or a window whose program runs above this one.
+fn hooks_hear() -> bool {
+    let desktop = unsafe { OpenInputDesktop(DESKTOP_CONTROL_FLAGS(0), false, DESKTOP_READOBJECTS) };
+    let Ok(desktop) = desktop else {
+        return false;
+    };
+    let _ = unsafe { CloseDesktop(desktop) };
+    let front = in_front();
+    front == 0 || takes_keys(front).is_ok()
 }
 
 /// The modifiers down now.

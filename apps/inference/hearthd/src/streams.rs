@@ -43,6 +43,7 @@ use crate::contract::{
 use crate::fail::fail;
 use crate::library::ModelRecord;
 use crate::render::Priority;
+use crate::resident::lost;
 use crate::server::refuse;
 use crate::spelling::Spelling;
 use crate::state::SharedState;
@@ -324,10 +325,8 @@ fn hear(state: &SharedState, stream: &Arc<Stream>, bytes: &[u8]) {
         if cut.ended {
             return;
         }
-        let samples = bytes
-            .chunks_exact(2)
-            .map(|pair| i16::from_le_bytes([pair[0], pair[1]]));
-        cut.pending.extend(samples);
+        cut.pending
+            .extend(bytes.as_chunks().0.iter().copied().map(i16::from_le_bytes));
         while cut.pending.len() >= FRAME {
             let frame: Vec<i16> = cut.pending.drain(..FRAME).collect();
             let voiced = loudness(&frame) > VOICE_DBFS;
@@ -448,14 +447,23 @@ struct EngineError {
 }
 
 /// The `session.update` a live stream's engine is sent first: the sound's
-/// rate, the quiet that ends a segment, the language and the hint words.
-fn session(language: Option<&str>, pauses: bool, words: Option<&[String]>) -> serde_json::Value {
+/// rate, the quiet that ends a segment, the language, the translation and the
+/// hint words.
+fn session(
+    language: Option<&str>,
+    pauses: bool,
+    translate: bool,
+    words: Option<&[String]>,
+) -> serde_json::Value {
     let mut session = json!({
         "sample_rate": RATE,
         "endpointing_ms": if pauses { PAUSE_MS } else { WHOLE_MS },
     });
     if let Some(language) = language {
         session["language"] = json!(language);
+    }
+    if translate {
+        session["translate"] = json!(true);
     }
     if let Some(words) = words {
         session["speech_contexts"] = crate::resident::speech_contexts(words);
@@ -480,7 +488,11 @@ async fn bridge(
     )
     .await;
     if let Err(e) = &result {
-        if !heard.lost_some && state.residents.fall_back(&state, &model, heard.on_device, e) {
+        if !heard.lost_some
+            && state
+                .residents
+                .fall_back(&state, &model, heard.on_device, e)
+        {
             tracing::warn!("{} failed while it heard a stream: {e:#}", model.id);
             result = live(
                 &state, &model, &update, &spelled, &mut sound, &told, &mut heard,
@@ -537,28 +549,52 @@ async fn live(
     );
     let (socket, _) = tokio_tungstenite::connect_async(engine.realtime())
         .await
-        .context("the speech engine's realtime socket did not open")?;
+        .map_err(|e| lost(format!("the speech engine's socket did not open: {e}")))?;
     let (mut to, mut from) = socket.split();
-    to.send(Message::text(update.to_string())).await?;
-    to.send(Message::binary(vec![0; LEAD_BYTES])).await?;
+    // An engine that cannot send its events stops reading sound, so a send must
+    // never keep this loop from reading them. A send that fails ends only the
+    // sending: the reading tells whether the engine said why first.
+    let (out, mut going) = mpsc::unbounded_channel::<Message>();
+    let sending = async move {
+        while let Some(message) = going.recv().await {
+            if to.send(message).await.is_err() {
+                break;
+            }
+        }
+        std::future::pending::<()>().await
+    };
+    tokio::pin!(sending);
+    let send = |message| {
+        let _ = out.send(message);
+    };
+    send(Message::text(update.to_string()));
+    send(Message::binary(vec![0; LEAD_BYTES]));
     let mut samples = (heard.start * f64::from(RATE)) as u64;
-    for pcm in &heard.kept {
-        samples += (pcm.len() / 2) as u64;
-        to.send(Message::binary(pcm.clone())).await?;
-        // An engine hears a burst of sound badly, so what it hears again comes
-        // at ten times the pace of speech.
-        tokio::time::sleep(Duration::from_micros(
-            pcm.len() as u64 * AGAIN_MICROS_PER_BYTE,
-        ))
-        .await;
+    let mut again: VecDeque<Vec<u8>> = std::mem::take(&mut heard.kept).into();
+    let commit = Message::text(json!({ "type": "input_audio_buffer.commit" }).to_string());
+    if heard.ending && again.is_empty() {
+        send(commit.clone());
     }
-    let commit = json!({ "type": "input_audio_buffer.commit" }).to_string();
-    if heard.ending {
-        to.send(Message::text(commit.clone())).await?;
-    }
+    let pace = tokio::time::sleep(Duration::ZERO);
+    tokio::pin!(pace);
     loop {
         tokio::select! {
-            next = sound.recv(), if !heard.ending => match next {
+            () = &mut sending => {}
+            () = &mut pace, if !again.is_empty() => {
+                let pcm = again.pop_front().expect("the branch runs while sound is left");
+                samples += (pcm.len() / 2) as u64;
+                // An engine hears a burst of sound badly, so what it hears again
+                // comes at ten times the pace of speech.
+                pace.as_mut().reset(
+                    tokio::time::Instant::now()
+                        + Duration::from_micros(pcm.len() as u64 * AGAIN_MICROS_PER_BYTE),
+                );
+                send(Message::binary(pcm));
+                if heard.ending && again.is_empty() {
+                    send(commit.clone());
+                }
+            }
+            next = sound.recv(), if !heard.ending && again.is_empty() => match next {
                 Some(Sound::Pcm(pcm)) => {
                     samples += (pcm.len() / 2) as u64;
                     heard.kept_bytes += pcm.len();
@@ -569,18 +605,20 @@ async fn live(
                     if !heard.lost_some {
                         heard.kept.push(pcm.clone());
                     }
-                    to.send(Message::binary(pcm)).await?;
+                    send(Message::binary(pcm));
                 }
                 Some(Sound::End) | None => {
                     heard.ending = true;
-                    to.send(Message::text(commit.clone())).await?;
+                    send(commit.clone());
                 }
             },
             message = from.next() => {
                 let Some(message) = message else {
-                    bail!("the speech engine closed its socket");
+                    return Err(lost("the speech engine closed its socket"));
                 };
-                let Message::Text(text) = message? else {
+                let message =
+                    message.map_err(|e| lost(format!("the speech engine's socket broke: {e}")))?;
+                let Message::Text(text) = message else {
                     continue;
                 };
                 let event: EngineEvent = serde_json::from_str(&text)
@@ -666,14 +704,22 @@ async fn open(
             return refuse(e);
         }
     }
+    if let Some(aliases) = &request.aliases {
+        if let Err(e) = crate::audio::check_aliases(aliases) {
+            return refuse(e);
+        }
+    }
     let live = match streams(&state, &model).await {
         Ok(live) => live,
         Err(e) => return refuse(e),
     };
+    let saved = state.resolved_settings(&model).audio;
     let language = request
         .language
-        .or_else(|| state.resolved_settings(&model).audio.language)
+        .or(saved.language)
         .filter(|language| language != "auto");
+    let translate =
+        request.translate.or(saved.translate).unwrap_or(false) && crate::audio::translates(&model);
     let told = Arc::new(Told::default());
     let hearing = if live {
         let (sound, heard) = mpsc::unbounded_channel();
@@ -683,6 +729,7 @@ async fn open(
             session(
                 language.as_deref(),
                 request.pauses,
+                translate,
                 request
                     .words
                     .as_deref()
@@ -703,13 +750,11 @@ async fn open(
     } else {
         Hearing::Cut(Mutex::new(Cut::default()))
     };
-    let gate = if request.filter_silence {
-        crate::silence::Gate::open(&state, live)
-            .await
-            .map(tokio::sync::Mutex::new)
-    } else {
-        None
-    };
+    let gate = request
+        .filter_silence
+        .then(|| crate::silence::Gate::open(&state, live))
+        .flatten()
+        .map(tokio::sync::Mutex::new);
     let id = hex::encode(rand::random::<[u8; 8]>());
     state.streams.held().insert(
         id.clone(),
@@ -718,7 +763,7 @@ async fn open(
             model: model.id,
             language,
             pauses: request.pauses,
-            translate: request.translate,
+            translate,
             words: request.words,
             aliases: request.aliases,
             hearing,

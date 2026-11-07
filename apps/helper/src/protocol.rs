@@ -201,6 +201,12 @@ impl DeviceFilter {
     }
 }
 
+/// Ends the helper.
+pub fn end() -> ! {
+    crate::system::finish();
+    process::exit(0)
+}
+
 /// The writer of stdout, on a thread of its own, so that a hook never
 /// waits on the client reading. It ends the helper when the client stops
 /// reading.
@@ -215,7 +221,7 @@ fn out() -> &'static Sender<Value> {
                     .and_then(|()| stdout.flush())
                     .is_err()
                 {
-                    process::exit(0);
+                    end();
                 }
             }
         });

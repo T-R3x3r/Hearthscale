@@ -1,7 +1,8 @@
 //! The text around the cursor of the focused field in the program in front,
-//! through UI Automation. A field that is a password, or a program that gives no
-//! text, answers nothing. A program can take long to answer, so the read runs on
-//! a thread of its own and the answer does not wait past `LONGEST_WAIT`.
+//! through UI Automation. A field that is a password gives no text and says so,
+//! and a program that gives no text answers nothing. A program can take long to
+//! answer, so the read runs on a thread of its own and the answer does not wait
+//! past `LONGEST_WAIT`.
 
 use std::sync::mpsc;
 use std::time::Duration;
@@ -28,7 +29,7 @@ fn read() -> windows::core::Result<Value> {
             CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
         let element = automation.GetFocusedElement()?;
         if element.CurrentIsPassword()?.as_bool() {
-            return Ok(Value::Null);
+            return Ok(json!({ "before": "", "selected": "", "after": "", "password": true }));
         }
         let pattern: IUIAutomationTextPattern = element.GetCurrentPatternAs(UIA_TextPatternId)?;
         let selection = pattern.GetSelection()?;

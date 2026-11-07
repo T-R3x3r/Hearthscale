@@ -25,8 +25,9 @@ pub const KNOCK_ALPN: &[u8] = b"hearthscale/knock/1";
 /// until the stream ends. `words` names terms the sound holds, such as
 /// names: an engine that takes hints favours them, and on any other the text
 /// is corrected to them. `aliases` names, for a term, what the model may write
-/// for it. `translate` asks for English on a model that translates; any other
-/// writes what it hears. `filterSilence` leaves out what holds no voice.
+/// for it. `translate` asks for English on a model that translates, or not,
+/// over the model's saved setting; any other model writes what it hears.
+/// `filterSilence` leaves out what holds no voice, once the voice detector runs.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 pub struct TranscriptionStreamOpen {
@@ -35,8 +36,7 @@ pub struct TranscriptionStreamOpen {
     pub pauses: bool,
     pub words: Option<Vec<String>>,
     pub aliases: Option<std::collections::BTreeMap<String, Vec<String>>>,
-    #[serde(default)]
-    pub translate: bool,
+    pub translate: Option<bool>,
     #[serde(default)]
     pub filter_silence: bool,
 }

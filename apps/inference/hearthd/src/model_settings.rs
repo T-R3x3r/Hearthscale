@@ -452,10 +452,9 @@ impl ModelSettings {
             if matches!(
                 model.engine.as_str(),
                 "nemo-speech" | crate::transcribe_host::ENGINE
-            ) {
-                if self.audio.threads.is_some() {
-                    return Err(fail("invalid_config", OWN_THREADS));
-                }
+            ) && self.audio.threads.is_some()
+            {
+                return Err(fail("invalid_config", OWN_THREADS));
             }
         }
         Ok(())

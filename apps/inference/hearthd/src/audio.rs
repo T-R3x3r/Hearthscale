@@ -310,6 +310,25 @@ fn class_of_words(word: &str) -> bool {
     })
 }
 
+/// Whether a word is blank or holds a control character.
+fn unwritable(word: &str) -> bool {
+    word.trim().is_empty() || word.chars().any(char::is_control)
+}
+
+/// Refuses a term or an alias that is blank or holds a control character.
+pub fn check_aliases(aliases: &BTreeMap<String, Vec<String>>) -> Result<()> {
+    for (term, others) in aliases {
+        for word in others.iter().chain(std::iter::once(term)) {
+            if unwritable(word) {
+                return Err(invalid(format!(
+                    "the term or alias {word:?} is blank or holds a control character"
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Refuses a word that is blank or holds a control character, a word
 /// nemo-speech reads as a class of words, and words past the model's bound.
 pub fn check_words(state: &SharedState, model: &ModelRecord, words: &[String]) -> Result<()> {
@@ -319,7 +338,7 @@ pub fn check_words(state: &SharedState, model: &ModelRecord, words: &[String]) -
         return Err(invalid("words must name at least one word"));
     }
     for word in words {
-        if word.trim().is_empty() || word.chars().any(char::is_control) {
+        if unwritable(word) {
             return Err(invalid(format!(
                 "the hint word {word:?} is blank or holds a control character"
             )));
@@ -446,6 +465,9 @@ pub async fn submit_transcription(
     let model = transcriber(state, model_id)?;
     if let Some(words) = &words {
         check_words(state, &model, words)?;
+    }
+    if let Some(aliases) = &aliases {
+        check_aliases(aliases)?;
     }
     let mut config = state.resolved_settings(&model).audio;
     if let Some(language) = language {
@@ -871,8 +893,11 @@ fn levels(path: &Path, wav: &Wav, frame: u64) -> Result<Vec<f32>> {
         samples.clear();
         samples.extend(
             bytes[..take]
-                .chunks_exact(2)
-                .map(|pair| i16::from_le_bytes([pair[0], pair[1]])),
+                .as_chunks()
+                .0
+                .iter()
+                .copied()
+                .map(i16::from_le_bytes),
         );
         levels.push(crate::streams::loudness(&samples) as f32);
     }
@@ -1129,6 +1154,7 @@ pub const SHERPA_TRANSCRIBE: crate::engines::Required = crate::engines::Required
 /// in parts cut at pauses, an hour of parts to a run, each part a segment,
 /// and the share of the runs done is the job's progress. Hint words reach
 /// whisper.cpp, the one job engine that takes them.
+#[allow(clippy::too_many_arguments)]
 pub async fn transcribe(
     state: &SharedState,
     id: &str,

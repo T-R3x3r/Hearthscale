@@ -114,6 +114,15 @@ pub fn media_keys(on: bool) -> Result<(), String> {
     ui::run(move || keys::media(on))
 }
 
+/// Lets go of the keys at once, so a helper that starts now can hold them, and
+/// waits for the action that runs: until a paste ends, this process alone holds
+/// what the person's clipboard held.
+pub fn finish() {
+    watch(Vec::new());
+    let _ = media_keys(false);
+    input::settle();
+}
+
 /// The vendor's and the product's ids of every keyboard and mouse present.
 pub fn input_devices() -> Result<Vec<(String, String)>, String> {
     Ok(devices::input_devices())

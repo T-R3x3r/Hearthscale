@@ -81,6 +81,7 @@ export const ENGINE_SET = join(inference, 'engine-set.json');
 export const CATALOGUE = join(inference, 'catalog.json');
 export const catalogue = (): {
   catalogVersion: string;
+  voiceDetector: { file: string };
   models: { id: string; source: { type: string; repo: string } }[];
 } => JSON.parse(readFileSync(CATALOGUE, 'utf8'));
 export const engineSet = (): { engines: EngineRecord[] } =>

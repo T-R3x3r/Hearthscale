@@ -628,8 +628,10 @@ fn samples_of(wav: &[u8]) -> Result<Vec<f32>> {
 
 fn pcm_of(bytes: &[u8]) -> Vec<f32> {
     bytes
-        .chunks_exact(2)
-        .map(|pair| f32::from(i16::from_le_bytes([pair[0], pair[1]])) / 32768.0)
+        .as_chunks()
+        .0
+        .iter()
+        .map(|pair| f32::from(i16::from_le_bytes(*pair)) / 32768.0)
         .collect()
 }
 
@@ -862,8 +864,11 @@ impl Hearing {
     /// Hears sound; answers whether a pause ended the segment.
     fn hear(&mut self, bytes: &[u8]) -> bool {
         let samples: Vec<i16> = bytes
-            .chunks_exact(2)
-            .map(|pair| i16::from_le_bytes([pair[0], pair[1]]))
+            .as_chunks()
+            .0
+            .iter()
+            .copied()
+            .map(i16::from_le_bytes)
             .collect();
         for frame in samples.chunks(FRAME) {
             if crate::streams::loudness(frame) > crate::streams::VOICE_DBFS {
@@ -909,6 +914,7 @@ async fn realtime(engine: Arc<Engine>, mut socket: WebSocket) {
                     Some("session.update") => {
                         let session = &event["session"];
                         asked.language = language_of(session["language"].as_str());
+                        asked.translate = session["translate"].as_bool().unwrap_or(false);
                         asked.words = words_of(&session["speech_contexts"]);
                         hearing.pause = session["endpointing_ms"]
                             .as_u64()
@@ -984,8 +990,16 @@ async fn realtime(engine: Arc<Engine>, mut socket: WebSocket) {
         }
         if end_segment {
             let ended = session.clone();
-            let words = tokio::task::spawn_blocking(move || ended.finish()).await;
-            let Ok(Ok(words)) = words else { return };
+            let words = match tokio::task::spawn_blocking(move || ended.finish()).await {
+                Ok(Ok(words)) => words,
+                Ok(Err(e)) => {
+                    let event =
+                        json!({ "type": "error", "error": { "message": format!("{e:#}") } });
+                    let _ = send(&mut socket, event).await;
+                    return;
+                }
+                Err(_) => return,
+            };
             // Models make words of quiet, so a segment with no voice has none.
             let heard = if hearing.next() { words } else { String::new() };
             let event = json!({
