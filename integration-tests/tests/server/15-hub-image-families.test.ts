@@ -96,7 +96,7 @@ describe('families read from a file’s header', () => {
     for (const candidate of ckpt) {
       assert.equal(
         candidate.reason,
-        "The Server tells an image model's family from its file's header, which a .ckpt file does not have; choose its .safetensors or GGUF file",
+        "The Server tells a model's family from its file's header, which a .ckpt file does not have; choose its .safetensors or GGUF file",
       );
     }
   });
