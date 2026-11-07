@@ -730,12 +730,10 @@ export function ClientOnboarding({
             <a
               className="hs-onboarding-link"
               onClick={() =>
-                void window.hearthscale.openExternal(
-                  'https://github.com/anthropic-experimental/sandbox-runtime',
-                )
+                void window.hearthscale.openExternal('https://github.com/microsoft/mxc')
               }
             >
-              Anthropic’s sandbox
+              Microsoft’s MXC sandbox
             </a>
             , fenced from your system.
           </>
