@@ -33,7 +33,7 @@ description: Every hearthd command, and how scripts use them.
 
 - `hearthd status`, `hearthd access`, `models list`, `models search`, `models folder`, `runtime list` and `requests list` take `--json` and print the Server's own data. `telemetry sent` always prints JSON.
 - `models install`, `models delete` and `runtime remove` ask first. In a script, add `--yes` (or `-y`): without it, the command stops with an error, because no one can answer. `runtime install` and `runtime update` do not ask.
-- A command that picks from a list in a terminal needs the name in a script, such as `hearthd models load hearthscale/qwen3-4b`. A computer in `access` and a request in `requests` can be named by the first characters of their id, as long as only one matches.
+- A command that picks from a list in a terminal needs the name in a script, such as `hearthd models load qwen/qwen3.5-9b`. A computer in `access` and a request in `requests` can be named by the first characters of their id, as long as only one matches.
 - `hearthd` with no command needs a terminal. In a script, use the commands.
 - Output to a file or a pipe has no colour and keeps every column whole. `NO_COLOR` turns colour off in a terminal too.
 - A command that fails prints the reason and exits with status 1. A command with a wrong option or argument exits with status 2.

@@ -81,9 +81,9 @@ fence: enforced, keychain blocked, port blocked, Enforced through a Windows cont
 attachment 2af1bc38-19f2-4c30-b588-8b1376bbe005: commands true
 environment process: files true, network true, children true, listen true
 provider hearthd: hearthd, ready, 20 cards
-chat: recommended (Qwen3 4B)
+chat: recommended (Qwen 3.5 9B)
 …
-utility: recommended (Qwen3 4B)
+utility: recommended (Qwen 3.5 4B)
 engine hearthd 0.2.3: llama.cpp b12024 running, …; log C:\Users\you\AppData\Local\Hearthscale\inference\logs\hearthd.log
 ```
 

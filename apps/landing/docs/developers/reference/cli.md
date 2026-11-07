@@ -151,10 +151,10 @@ attachment 389c5252-…: commands true
 environment process: files true, network true, children true, listen true
 hello-hearthscale@0.1.0: enabled, available
 provider hearthd: hearthd, ready, 20 cards
-chat: recommended (Qwen3 4B)
+chat: recommended (Qwen 3.5 9B)
 embedding: recommended (Qwen3 Embedding 0.6B)
 …
-utility: recommended (Qwen3 4B)
+utility: recommended (Qwen 3.5 4B)
 engine hearthd 0.2.3: llama.cpp b12024 running, …; log …
 ```
 
@@ -170,9 +170,9 @@ If the data root's path names Dropbox, OneDrive, Google Drive or iCloud, the las
 ## Choose the model for a kind (`model role`) {#model-role}
 
 ```text
-chat: recommended (Qwen3 4B)
-  Qwen3 4B (hearthd/hearthscale/qwen3-4b): ready, 16384 tokens, tools
-  Qwen3 0.6B (hearthd/hearthscale/qwen3-0.6b): ready, 8192 tokens, tools
+chat: recommended (Qwen 3.5 9B)
+  Qwen 3.5 9B (hearthd/qwen/qwen3.5-9b): ready, 16384 tokens, tools
+  Qwen 3.5 4B (hearthd/qwen/qwen3.5-4b): ready, 8192 tokens, tools
 ```
 
 Each card line shows the card's name, its id, its state, its context window and what it can do. Give a card's id to set the role, and the command then prints only the role line.
@@ -293,6 +293,6 @@ Two plus two is four.
 (100 in, 10 out, end_turn)
 ```
 
-While the Server loads the model, `chat` prints `Loading Qwen3 4B into memory, 40%` on one line. The percentage is omitted if the Server doesn't report one. While loading waits for memory, the line displays the Server's message instead. Then `chat` streams the answer without the model's reasoning. The final line reports token usage and the stop reason.
+While the Server loads the model, `chat` prints `Loading Qwen 3.5 9B into memory, 40%` on one line. The percentage is omitted if the Server doesn't report one. While loading waits for memory, the line displays the Server's message instead. Then `chat` streams the answer without the model's reasoning. The final line reports token usage and the stop reason.
 
 The model is the card of the chat role, which may run on another computer or provider. If nothing can run the chat role, the command fails with the reason.
