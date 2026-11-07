@@ -85,45 +85,38 @@ function fastEnough(
   return speed === null || speed >= ranking.floorTokensPerSecond;
 }
 
-/** The best variant of a row the graphics device holds whole: a text model with
- *  room for its context beside its files, a job's model within the job's share. */
+/** The best variant of a row the computer's fastest memory holds whole: on a
+ *  graphics device, a text model with room for its context beside its files and a
+ *  job's model within the job's share; on a memory the processor shares, what the
+ *  Server's memory rule lets fit. */
 function wholeVariant(
   row: RankedRow,
   ask: ModelsRecommendAsk,
   ranking: ModelRanking,
 ): ModelVariant | undefined {
   const text = isText(row.base.role);
-  const room = text ? graphicsRoom(ask) : jobRoom(ask, ranking);
-  const takes = (variant: ModelVariant) =>
-    memoryMib(variant) * (text ? 1 + ranking.workingShare : 1);
-  return row.variants.find(
-    (variant) => takes(variant) <= room && fastEnough(row, variant, ask, ranking),
-  );
+  const holds = (variant: ModelVariant) =>
+    ask.sharedMemory
+      ? fits(ask, memoryMib(variant))
+      : memoryMib(variant) * (text ? 1 + ranking.workingShare : 1) <=
+        (text ? graphicsRoom(ask) : jobRoom(ask, ranking));
+  return row.variants.find((variant) => holds(variant) && fastEnough(row, variant, ask, ranking));
 }
 
-/** The best variant of a row that fits at all, with system memory beside the
- *  graphics device. */
-function fittingVariant(
+/** The variant of a row the same computer with no graphics device would be
+ *  offered, on its processor and system memory alone: for a text model the best
+ *  that reaches the floor there; for any other the smallest, since nothing
+ *  estimates its speed and the largest is the slowest. */
+function processorVariant(
   row: RankedRow,
   ask: ModelsRecommendAsk,
   ranking: ModelRanking,
 ): ModelVariant | undefined {
-  return row.variants.find(
-    (variant) => fits(ask, memoryMib(variant)) && fastEnough(row, variant, ask, ranking),
+  const alone = { ...ask, graphicsMib: 0, sharedMemory: false };
+  const fitting = row.variants.filter(
+    (variant) => fits(alone, memoryMib(variant)) && fastEnough(row, variant, alone, ranking),
   );
-}
-
-/** The rows of one kind that suit a computer: those its graphics device holds
- *  whole. A computer whose device holds no row of the kind, or which has none,
- *  takes those that fit at all. */
-function suiting(rows: RankedRow[], ask: ModelsRecommendAsk, ranking: ModelRanking): Running[] {
-  const held = (variantOf: typeof wholeVariant): Running[] =>
-    rows.flatMap((row) => {
-      const variant = variantOf(row, ask, ranking);
-      return variant ? [{ row, variant }] : [];
-    });
-  const whole = held(wholeVariant);
-  return whole.length > 0 ? whole : held(fittingVariant);
+  return isText(row.base.role) ? fitting[0] : fitting[fitting.length - 1];
 }
 
 function offered(row: RankedRow, variant: ModelVariant): OfferedModel {
@@ -136,11 +129,6 @@ function offered(row: RankedRow, variant: ModelVariant): OfferedModel {
   };
 }
 
-interface Running {
-  row: RankedRow;
-  variant: ModelVariant;
-}
-
 /** A person's pin first, then the quality score, then the newest. */
 function order(a: RankedRow, b: RankedRow): number {
   const pinned = (a.pin ?? Infinity) - (b.pin ?? Infinity);
@@ -151,8 +139,10 @@ function order(a: RankedRow, b: RankedRow): number {
 }
 
 /**
- * The answer for one computer: for each kind the rows that suit it, best first.
- * Its first install offers the kind's best text model, the small text model
+ * The answer for one computer: for each kind the rows that suit it, best first,
+ * each at the variant its graphics device holds whole, else at the one its
+ * processor runs alone. A graphics device never takes away a row the computer
+ * would be offered without it. Its first install offers the kind's best text model, the small text model
  * that also serves as the utility model, and, unticked, the best image model
  * its graphics device holds whole.
  */
@@ -170,13 +160,10 @@ export function recommend(
       (!ask.kinds || ask.kinds.includes(row.kind)) &&
       graphics >= (row.graphicsFloorMib ?? 0),
   );
-  const running = [...new Set(allowed.map((row) => row.kind))].flatMap((kind) =>
-    suiting(
-      allowed.filter((row) => row.kind === kind),
-      ask,
-      ranking,
-    ),
-  );
+  const running = allowed.flatMap((row) => {
+    const variant = wholeVariant(row, ask, ranking) ?? processorVariant(row, ask, ranking);
+    return variant ? [{ row, variant }] : [];
+  });
   const kinds: Record<string, OfferedModel[]> = {};
   for (const { row, variant } of running.sort((a, b) => order(a.row, b.row))) {
     const kind = (kinds[row.kind] ??= []);

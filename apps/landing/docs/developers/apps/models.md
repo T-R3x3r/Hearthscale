@@ -87,8 +87,8 @@ Selection uses the first configured choice:
 
 The Server asks Hearthscale which models suit the device, from the device's memory
 and the Server's runtimes, and keeps the last answer. A recommended model fits whole
-on the graphics card, with room for its context. Where no model of a kind does, as on a device with no graphics
-card, the recommended models of that kind are those that fit in memory.
+on the graphics card, with room for its context, or runs on the processor in half of
+the device's memory, as on a device with no graphics card.
 Explicit choices are never replaced; unavailable models return an explanation.
 A model installed for your app, from its
 [introduction card](/docs/developers/apps/manifest#onboarding) or with

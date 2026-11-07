@@ -1,8 +1,9 @@
 /**
  * The ranking of the api's recommendations, on the first data with the files the
  * recipes read: which models each computer is offered at first install, that a
- * graphics card is offered only the rows it holds whole unless it holds none of a
- * kind, and what an admin's pin, hidden row and floors change. It needs neither a
+ * graphics card is offered the rows it holds whole and those its processor runs
+ * alone, never less than with no card, and what an admin's pin, hidden row and
+ * floors change. It needs neither a
  * Server nor a database.
  */
 import { test } from 'node:test';
@@ -136,18 +137,18 @@ const auto = (id: string, params: number, activeParams: number, ...sizes: number
   graphicsFloorMib: null,
 });
 
-test('a graphics card is offered only the rows it holds whole, each at the variant it holds', () => {
+test('a graphics card is offered what it holds whole, and what its processor runs alone', () => {
   const given = [
     ...rows(),
     auto('someone/big-moe', 35, 3, 25.8),
-    auto('someone/twelve', 12, 12, 13.8),
+    auto('someone/fourteen', 14, 14, 13.8),
     auto('someone/twelve-small', 12, 12, 13.8, 8.1),
     auto('someone/brimming', 12, 12, 10.0, 7.0),
   ];
   const ten = recommend(given, first.ranking, computer(32678, 10240), 'v');
   const ids = ten.kinds.chat!.map((model) => model.id);
   assert.ok(!ids.includes('someone/big-moe'), ids.join(', '));
-  assert.ok(!ids.includes('someone/twelve'), ids.join(', '));
+  assert.ok(!ids.includes('someone/fourteen'), ids.join(', '));
   assert.equal(ten.kinds.chat!.find((m) => m.id === 'someone/twelve-small')?.quantization, 'Q7_0');
   assert.equal(
     ten.kinds.chat!.find((m) => m.id === 'someone/brimming')?.quantization,
@@ -158,37 +159,56 @@ test('a graphics card is offered only the rows it holds whole, each at the varia
     recommend(given, first.ranking, computer(32768, 8192), 'v').kinds.chat![0]!.id,
     'qwen/qwen3.5-9b',
   );
-  const none = recommend(given, first.ranking, computer(65536, 0), 'v');
-  assert.ok(
-    none.kinds.chat!.some((model) => model.id === 'someone/big-moe'),
-    'with no graphics card, a model that fits beside the system memory is offered',
+  const big = recommend(given, first.ranking, computer(65536, 10240), 'v');
+  assert.equal(
+    big.kinds.chat!.find((m) => m.id === 'someone/big-moe')?.quantization,
+    'Q8_0',
+    'a model of few active parameters the processor runs fast enough, in half of the memory',
   );
 });
 
-test('a kind the card holds none of takes the rows that fit beside system memory', () => {
-  const answer = recommend(rows(), first.ranking, computer(16384, 4096), 'v');
-  assert.ok(answer.kinds.image?.length, 'image models that fit are still offered');
-  assert.equal(answer.kinds.chat![0]!.id, 'qwen/qwen3.5-4b');
-  assert.deepEqual(firstInstall(rows(), computer(16384, 4096)), [
-    'chat: qwen/qwen3.5-4b',
-    'utility: qwen/qwen3.5-4b',
-  ]);
+test('a graphics card never gives less than no graphics card', () => {
+  const wide = { ...first.ranking, limit: 1000 };
+  const given = [...rows(), auto('someone/big-moe', 35, 3, 25.8)];
+  for (const memory of [16384, 32768, 65536]) {
+    const none = recommend(given, wide, computer(memory, 0), 'v');
+    for (const graphics of [1024, 2048, 4096, 8192, 10240, 16384, 24576]) {
+      const card = recommend(given, wide, computer(memory, graphics), 'v');
+      for (const [kind, models] of Object.entries(none.kinds)) {
+        const held = new Set(card.kinds[kind]?.map((model) => model.id));
+        const lost = models.filter((model) => !held.has(model.id)).map((model) => model.id);
+        assert.deepEqual(lost, [], `${graphics} MiB of graphics, ${memory} MiB of memory, ${kind}`);
+      }
+    }
+  }
 });
 
-test('a very small card takes the small model it holds, and one it cannot hold at all is no card', () => {
-  const two = recommend(rows(), first.ranking, computer(16384, 2048), 'v');
-  assert.deepEqual(
-    two.kinds.chat!.map((model) => model.id),
-    ['qwen/qwen3.5-2b'],
+test('a small card takes what it holds and what the processor runs, the same first install as no card', () => {
+  for (const graphics of [1024, 2048, 4096]) {
+    const answer = recommend(rows(), first.ranking, computer(16384, graphics), 'v');
+    const ids = answer.kinds.chat!.map((model) => model.id);
+    assert.ok(ids.includes('qwen/qwen3.5-2b') && ids.includes('qwen/qwen3.5-9b'), ids.join(', '));
+    assert.deepEqual(firstInstall(rows(), computer(16384, graphics)), [
+      'chat: qwen/qwen3.5-9b',
+      'utility: qwen/qwen3.5-4b',
+    ]);
+  }
+});
+
+test('on the processor alone a job takes the smallest variant that fits', () => {
+  assert.equal(
+    recommend(rows(), first.ranking, computer(16384, 0), 'v').kinds.image![0]!.quantization,
+    'Q2_K',
   );
-  assert.deepEqual(firstInstall(rows(), computer(16384, 2048)), [
-    'chat: qwen/qwen3.5-2b',
-    'utility: qwen/qwen3.5-2b',
-  ]);
-  assert.deepEqual(firstInstall(rows(), computer(16384, 1024)), [
-    'chat: qwen/qwen3.5-9b',
-    'utility: qwen/qwen3.5-4b',
-  ]);
+  assert.equal(
+    recommend(rows(), first.ranking, computer(16384, 4096), 'v').kinds.image![0]!.quantization,
+    'Q2_K',
+  );
+  assert.equal(
+    recommend(rows(), first.ranking, computer(32678, 10240), 'v').kinds.image![0]!.quantization,
+    'Q4_K',
+    'a card that holds a variant whole takes the best it holds',
+  );
 });
 
 test('a shared memory counts as system memory, half of it for a model', () => {
