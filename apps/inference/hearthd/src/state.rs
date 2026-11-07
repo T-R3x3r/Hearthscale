@@ -2407,8 +2407,13 @@ impl AppState {
         settings: &crate::settings::Settings,
         subject: &str,
     ) -> Result<(String, crate::memory::media::Planned, MemoryPlan)> {
-        let (build, build_mib, device) =
-            self.engines.lock().unwrap().selected_build(&model.engine)?;
+        let (build, build_mib, device, reads_disk) = {
+            let engines = self.engines.lock().unwrap();
+            let (build, build_mib, device) = engines.selected_build(&model.engine)?;
+            let reads_disk = model.engine == crate::sd::ENGINE
+                && crate::sd::fit_switch(&engines.selected_values(&model.engine));
+            (build, build_mib, device, reads_disk)
+        };
         let limits = crate::memory::limits(settings);
         let history = self.media.lock().unwrap();
         let models = self.models();
@@ -2431,6 +2436,7 @@ impl AppState {
             weights_of: &weights_of,
             device: device.as_deref(),
             whole: model.engine == crate::audiocpp::ENGINE,
+            reads_disk,
         };
         let planned = crate::memory::media::plan(request, &inputs, subject);
         let memory = crate::memory::media::memory(subject, request, &planned, snapshot, &limits);

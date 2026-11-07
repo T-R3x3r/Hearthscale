@@ -109,7 +109,9 @@ files, such as text encoders and a VAE, in system memory, where a runtime
 keeps them when the card has no room for them beside its work. A first job
 that does not fit that way is refused only if it does not fit with all its
 files on the card either, so every model gets a first run that the Server
-can measure. The Server can draw images in tiles to reduce graphics
+can measure. stable-diffusion.cpp also keeps weights on disk where memory has
+no room for them, so the first job of one of its models starts with what is
+free and runs slower. The Server can draw images in tiles to reduce graphics
 memory. Jobs that still cannot fit wait for busy models or are refused
 before starting.
 

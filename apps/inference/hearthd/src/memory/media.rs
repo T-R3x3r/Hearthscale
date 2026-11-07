@@ -26,8 +26,10 @@
 //! what the device does not give of the main weights goes there too. The
 //! bytes the build's files hold on disk are in system memory as well, and
 //! it commits what it holds. Such a job is refused only where it would not
-//! fit with all its weights on the device either, so a model is never
-//! refused before a job of it has been measured. A runtime that puts all
+//! fit with all its weights on the device either, or, on a runtime that
+//! reads weights from disk as it computes, with none of them in system
+//! memory, so a model is never refused before a job of it has been
+//! measured. A runtime that puts all
 //! of a job on one backend keeps nothing in system memory beside the
 //! device: where the device does not give such a job all it needs, the job
 //! computes on the processor instead.
@@ -151,6 +153,9 @@ pub struct Inputs<'a> {
     /// The runtime puts all of a job on one backend, so a job the device
     /// does not give all it needs there computes on the processor.
     pub whole: bool,
+    /// The runtime keeps weights on disk where memory has no room for them,
+    /// and reads them as it computes.
+    pub reads_disk: bool,
 }
 
 /// What a job takes for its request, in MiB.
@@ -160,9 +165,13 @@ struct Takes {
     /// What it commits, where earlier jobs measured it.
     commit_mib: Option<u64>,
     /// For a job nothing measured, what it takes with all its weights on
-    /// the device and the build's files in system memory, the least it
-    /// can take there.
+    /// the device and the build's files in system memory.
     all_on_device: Option<(u64, u64)>,
+    /// For a job of a model its own jobs never measured, on a runtime that
+    /// reads weights from disk, what it takes with its main weights on the
+    /// device and only the build's files in system memory, the least it
+    /// can take.
+    on_disk: Option<(u64, u64)>,
 }
 
 /// One plan.
@@ -253,25 +262,27 @@ fn placed(request: &Request, inputs: &Inputs, name: &str) -> Planned {
 fn at(request: &Request, tiled: bool, inputs: &Inputs, name: &str) -> Planned {
     let takes = takes(request, tiled, inputs);
     let planned = weigh(request, tiled, inputs, name, &takes);
-    // A job nothing measured is refused only where it cannot run with all
-    // its weights on the device either, so its first run measures it.
-    match takes.all_on_device {
-        Some((graphics_mib, system_mib))
-            if matches!(
+    // A job nothing measured is refused only where it cannot run the least
+    // way it can take either, so its first run measures it.
+    [takes.all_on_device, takes.on_disk]
+        .into_iter()
+        .flatten()
+        .fold(planned, |planned, (graphics_mib, system_mib)| {
+            if !matches!(
                 planned.decision,
                 Decision::Crowded(_) | Decision::Refuse { .. }
-            ) =>
-        {
+            ) {
+                return planned;
+            }
             let least = Takes {
                 graphics_mib,
                 system_mib,
                 commit_mib: None,
                 all_on_device: None,
+                on_disk: None,
             };
             weigh(request, tiled, inputs, name, &least)
-        }
-        _ => planned,
-    }
+        })
 }
 
 /// The broker's decision on a job that takes `takes`.
@@ -398,14 +409,17 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
         planned.max(held)
     };
     let on_device = request.kind.on_device() && inputs.device.is_some();
+    let main = if on_device { inputs.main_mib } else { 0 };
+    let never_measured = own.is_none() && elsewhere.iter().all(Vec::is_empty);
+    let on_disk = (inputs.reads_disk && never_measured).then_some((main, inputs.build_mib));
     let Some(total) = estimate(|took| Some(took.graphics_mib.unwrap_or(0) + took.resident_mib))
     else {
-        let main = if on_device { inputs.main_mib } else { 0 };
         return Takes {
             graphics_mib: main,
             system_mib: inputs.build_mib + inputs.weights_mib.saturating_sub(main),
             commit_mib: None,
             all_on_device: on_device.then_some((inputs.weights_mib, inputs.build_mib)),
+            on_disk,
         };
     };
     let commit_mib = estimate(|took| took.commit_mib);
@@ -415,6 +429,7 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
             system_mib: total,
             commit_mib,
             all_on_device: None,
+            on_disk,
         };
     }
     // A job measured while the device had no room for its main weights
@@ -429,6 +444,7 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
         system_mib: total - graphics,
         commit_mib,
         all_on_device: None,
+        on_disk,
     }
 }
 

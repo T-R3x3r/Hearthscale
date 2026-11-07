@@ -157,7 +157,7 @@ Each frame costs memory and time, and a clip of 33 frames costs far more than a 
 
 Set `priority` to `"interactive"` for a job a person waits on and to `"batch"` for any other job. On each worker, interactive jobs run before batch jobs, each class in the order it came. The OpenAI-shaped routes run their jobs as interactive.
 
-An image job draws each picture with the seed after the one before, so `seed` plus `count`, less one, must be at most 4294967295. Its `data.seeds` lists the seed of each picture: send one as `seed` with no `count` to draw that picture again. A video job's `data.seed` draws the same clip again, while its plan draws the frames the same way: whole or in tiles.
+An image job draws each picture with the seed after the one before, so `seed` plus `count`, less one, must be at most 4294967295. Its `data.seeds` lists the seed of each picture: send one as `seed` with no `count` to draw that picture again. A video job's `data.seed` draws the same clip again. The Server places a model by the memory free, and another placement rounds the frames a little otherwise.
 
 The response is a `jobId`. `GET /control/renders/{jobId}` returns the job's `state`:
 

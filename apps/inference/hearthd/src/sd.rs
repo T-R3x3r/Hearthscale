@@ -651,7 +651,8 @@ pub struct RenderArgs {
 }
 
 /// Whether a build's `--auto-fit` takes `on` or `off`, as its help lists
-/// them.
+/// them. Such a build keeps a part's weights on disk where memory has no room
+/// for them.
 pub fn fit_switch(values: &std::collections::BTreeMap<String, Vec<String>>) -> bool {
     values
         .get("--auto-fit")
