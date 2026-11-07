@@ -326,7 +326,7 @@ test('a model takes the hardware the person names, and a runtime lists its devic
 test('hardware named while the model hears holds from its next use', async (t) => {
   const model = cache.models['transcribe-live'];
   const document = await server.get<ModelSettingsDocument>(settingsPath(model));
-  const device = document.hardware[0];
+  const device = document.hardware?.[0];
   if (!device) {
     t.skip('this computer has no graphics device');
     return;
