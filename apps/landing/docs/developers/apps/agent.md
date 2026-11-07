@@ -48,16 +48,16 @@ List every tool explicitly, including companion wait tools:
 "agent": { "tools": ["read", "grep", "greet", "exec", "exec_wait", "tool_search", "tool_call"] }
 ```
 
-| Tools                                                       | Purpose                                                                                        |
-| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `read`, `write`, `edit`, `find`, `grep`                     | Files in the agent's roots.                                                                    |
-| `bash`, `bash_wait`                                         | Sandboxed commands, including background input and output.                                     |
-| `exec`, `exec_wait`                                         | JavaScript programs that call tools.                                                           |
-| `generate`                                                  | Jobs of the models the app can run: images, music, speech, transcription, embeddings and more. |
-| `spawn_agent`, `message_agent`, `wait_agents`, `stop_agent` | Helpers.                                                                                       |
-| `ask`                                                       | Questions for the user.                                                                        |
-| `tool_search`, `tool_call`                                  | Tools from MCP servers, attached connectors and other apps.                                    |
-| `workspace_open`                                            | Open an app surface beside the conversation, at every level.                                   |
+| Tools                                                       | Purpose                                                                                               |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `read`, `write`, `edit`, `find`, `grep`                     | Files in the agent's roots.                                                                           |
+| `bash`, `bash_wait`                                         | Sandboxed commands, including background input and output.                                            |
+| `exec`, `exec_wait`                                         | JavaScript programs that call tools.                                                                  |
+| `generate`                                                  | Jobs of the models the app can run: images, video, music, speech, transcription, embeddings and more. |
+| `spawn_agent`, `message_agent`, `wait_agents`, `stop_agent` | Helpers.                                                                                              |
+| `ask`                                                       | Questions for the user.                                                                               |
+| `tool_search`, `tool_call`                                  | Tools from MCP servers, attached connectors and other apps.                                           |
+| `workspace_open`                                            | Open an app surface beside the conversation, at every level.                                          |
 
 Your own tool names come from the manifest's `tools`. Do not list `finish` or
 `memory`: Hearthscale adds them through `result` and `roots` respectively.

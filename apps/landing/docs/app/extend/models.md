@@ -113,6 +113,7 @@ model** until you choose one:
 | Chat                                | Replies, unless overridden by an app or conversation.       |
 | Utility                             | Summaries, conversation titles and Auto permission reviews. |
 | Image, speech, transcription, music | The corresponding generation or transcription task.         |
+| Video                               | Video generation.                                           |
 | Embedding                           | Text vectors for search.                                    |
 | Rerank                              | Ordering search results by how well they answer the query.  |
 | Separation, upscale and other kinds | The jobs of that kind that apps and agents ask for.         |

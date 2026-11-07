@@ -110,7 +110,7 @@ Each report contains:
   - which model it is, its format, quantization, size and parameter count
   - how many loads succeeded and failed, with the median load time, context and memory
   - the median reading and writing speed
-  - for image, music, speech and transcription jobs, how many ran, how many failed and the median time they took
+  - for image, video, music, speech and transcription jobs, how many ran, how many failed and the median time they took
 - A random number that identifies the report.
 
 Usage events and reports name a model from the catalogue, from Hugging Face or from a GitHub release by that public source. A model you imported from your disk is named only `custom`, because a file name can be personal. A report never contains your conversations, prompts, answers, files or file names, your account, a device ID or your computer's name.
