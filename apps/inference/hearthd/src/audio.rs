@@ -1368,6 +1368,18 @@ pub const SPEAK: crate::engines::Required = crate::engines::Required {
     ],
 };
 
+/// The part that a voice's network fills, by the model type its ONNX file
+/// states: `speak` runs VITS and Kokoro networks.
+pub fn voice_part(model_type: &str) -> Result<&'static str> {
+    match model_type {
+        "vits" => Ok("vits"),
+        "kokoro" => Ok("kokoro"),
+        other => anyhow::bail!(
+            "This voice is a {other} network, which the Server's speech jobs do not run"
+        ),
+    }
+}
+
 /// Runs a speech job and answers the WAV with the most memory the runtime
 /// held. sherpa-onnx synthesizes the text one sentence at a time and
 /// reports the share of sentences done.

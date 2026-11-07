@@ -41,6 +41,7 @@ pub mod model_settings;
 pub mod model_tasks;
 pub mod models_folder;
 pub mod music;
+pub mod onnx;
 pub mod paths;
 pub mod plans;
 pub mod publisher_pictures;

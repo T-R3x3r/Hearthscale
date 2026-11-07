@@ -220,7 +220,6 @@ fn expand(
     let mut archive = tar::Archive::new(reader);
     let mut files = Vec::new();
     let mut seen = std::collections::BTreeSet::new();
-    let is_kokoro = stem.starts_with("kokoro-");
     for entry in archive.entries()? {
         if cancel.load(Ordering::Relaxed) {
             return Ok(None);
@@ -272,11 +271,7 @@ fn expand(
         let part = if path.starts_with("espeak-ng-data/") {
             "phonemes"
         } else if path.ends_with(".onnx") {
-            if is_kokoro {
-                "kokoro"
-            } else {
-                "vits"
-            }
+            crate::audio::voice_part(&crate::onnx::model_type_of(&target)?)?
         } else if basename == "voices.bin" {
             "voices"
         } else if basename == "tokens.txt" {
@@ -296,7 +291,7 @@ fn expand(
             at: None,
         });
     }
-    let required = if is_kokoro {
+    let required = if files.iter().any(|file| file.part == "kokoro") {
         vec!["kokoro", "voices", "tokens", "phonemes"]
     } else {
         vec!["vits", "tokens", "phonemes"]

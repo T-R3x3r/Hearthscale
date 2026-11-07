@@ -418,7 +418,7 @@ pub async fn record(
         }
         return audiocpp_record(http, reach, repo, metadata, &entries, named).await;
     }
-    let Some((engine, format, role)) = engine_of(file, repo, &metadata) else {
+    let Some((engine, format, role)) = engine_of(file, repo, &metadata, &entries) else {
         if shard_stem(file).is_some() {
             return Err(fail(
                 "invalid_request",
@@ -1123,6 +1123,7 @@ fn engine_of(
     path: &str,
     repo: &str,
     metadata: &Repository,
+    entries: &[Entry],
 ) -> Option<(&'static str, &'static str, &'static str)> {
     let name = name_of(path).to_lowercase();
     if path.ends_with(".gguf") && auxiliary_gguf(path) {
@@ -1200,14 +1201,40 @@ fn engine_of(
         {
             Some(("whisper.cpp", "ggml", "transcription"))
         }
-        "onnx" if repo.contains("whisper") && name.contains("-encoder") => {
-            Some(("sherpa-onnx", "onnx", "transcription"))
-        }
-        "onnx" if repo.contains("kokoro") || repo.contains("vits") || repo.contains("piper") => {
-            Some(("sherpa-onnx", "onnx", "speech"))
-        }
+        "onnx" if whisper_encoder(path, entries) => Some(("sherpa-onnx", "onnx", "transcription")),
+        "onnx" if voice_folder(path, entries) => Some(("sherpa-onnx", "onnx", "speech")),
         _ => None,
     }
+}
+
+/// A path within the folder another path lies in.
+fn beside(path: &str, name: &str) -> String {
+    match folder_of(path) {
+        "" => name.to_owned(),
+        folder => format!("{folder}/{name}"),
+    }
+}
+
+/// Whether an ONNX file is the encoder of sherpa-onnx's Whisper layout: a
+/// `<stem>-encoder` file beside its `<stem>-decoder` file and
+/// `<stem>-tokens.txt`.
+fn whisper_encoder(path: &str, entries: &[Entry]) -> bool {
+    let Some((stem, _)) = name_of(path).split_once("-encoder") else {
+        return false;
+    };
+    let decoder = path.replacen("-encoder", "-decoder", 1);
+    let tokens = beside(path, &format!("{stem}-tokens.txt"));
+    entries.iter().any(|entry| entry.path == decoder)
+        && entries.iter().any(|entry| entry.path == tokens)
+}
+
+/// Whether an ONNX file lies in the folder of a sherpa-onnx voice, which
+/// holds `tokens.txt` and the espeak-ng data its phonemes come from.
+fn voice_folder(path: &str, entries: &[Entry]) -> bool {
+    let tokens = beside(path, "tokens.txt");
+    let data = beside(path, "espeak-ng-data/");
+    entries.iter().any(|entry| entry.path == tokens)
+        && entries.iter().any(|entry| entry.path.starts_with(&data))
 }
 
 /// The architecture the repository's GGUF metadata states.
@@ -1771,7 +1798,68 @@ async fn assets<'a>(
     } else {
         None
     };
-    assets_with_family(named, entries, engine, repo, family)
+    let voice = if engine == "sherpa-onnx" && !whisper_encoder(&named.path, entries) {
+        let tail = tail_of(http, reach, repo, revision, named).await?;
+        Some(crate::audio::voice_part(&crate::onnx::model_type(&tail)?)?)
+    } else {
+        None
+    };
+    assets_with_family(named, entries, engine, voice, family)
+}
+
+/// The last bytes of a file, where an ONNX file keeps its metadata.
+async fn tail_of(
+    http: &reqwest::Client,
+    reach: Reach,
+    repo: &str,
+    revision: &str,
+    entry: &Entry,
+) -> Result<Vec<u8>> {
+    anyhow::ensure!(entry.size > 0, "The file is empty");
+    let start = entry.size.saturating_sub(crate::onnx::TAIL);
+    let end = entry.size - 1;
+    let path = entry
+        .path
+        .split('/')
+        .map(urlencoding)
+        .collect::<Vec<_>>()
+        .join("/");
+    let response = authorized(
+        http,
+        reach,
+        &format!("https://huggingface.co/{repo}/resolve/{revision}/{path}"),
+    )
+    .header(reqwest::header::RANGE, format!("bytes={start}-{end}"))
+    .header(reqwest::header::ACCEPT_ENCODING, "identity")
+    .timeout(std::time::Duration::from_secs(30))
+    .send()
+    .await?
+    .error_for_status()?;
+    anyhow::ensure!(
+        response.status() == reqwest::StatusCode::PARTIAL_CONTENT
+            && response
+                .headers()
+                .get(reqwest::header::CONTENT_RANGE)
+                .and_then(|header| header.to_str().ok())
+                == Some(format!("bytes {start}-{end}/{}", entry.size).as_str()),
+        "The model host did not answer the end of the file"
+    );
+    let length = (entry.size - start) as usize;
+    let mut tail = Vec::with_capacity(length);
+    let mut stream = response.bytes_stream();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk?;
+        anyhow::ensure!(
+            tail.len() + chunk.len() <= length,
+            "The response exceeds the end of the file"
+        );
+        tail.extend_from_slice(&chunk);
+    }
+    anyhow::ensure!(
+        tail.len() == length,
+        "Incomplete response for the end of the file"
+    );
+    Ok(tail)
 }
 
 enum Layout {
@@ -1963,11 +2051,13 @@ async fn header_prefix<T>(
     }
 }
 
+/// The files a model loads. `voice` is the part that a sherpa-onnx
+/// voice's network fills, and none for the encoder of a Whisper layout.
 fn assets_with_family<'a>(
     named: &'a Entry,
     entries: &'a [Entry],
     engine: &str,
-    repo: &str,
+    voice: Option<&'static str>,
     family: Option<&'static crate::diffusion_families::Family>,
 ) -> Result<Assets<'a>> {
     let folder = named
@@ -2006,13 +2096,10 @@ fn assets_with_family<'a>(
         Ok(choices[0])
     };
     if engine == "sherpa-onnx" {
-        if name_of(&named.path).contains("-encoder") {
+        let Some(voice) = voice else {
             let decoder = named.path.replacen("-encoder", "-decoder", 1);
             let stem = name_of(&named.path).split("-encoder").next().unwrap();
-            let tokens = unique(
-                &|name| name == format!("{stem}-tokens.txt"),
-                "Whisper tokens",
-            )?;
+            let tokens = unique(&|name| name == format!("{stem}-tokens.txt"), "tokens")?;
             return Ok(Assets {
                 members: vec![
                     (named, "encoder"),
@@ -2024,14 +2111,10 @@ fn assets_with_family<'a>(
                 adapter: None,
                 family: None,
             });
-        }
+        };
         let tokens = unique(&|name| name == "tokens.txt", "tokens")?;
-        let kokoro = repo.to_lowercase().contains("kokoro");
-        let mut chosen = vec![
-            (named, if kokoro { "kokoro" } else { "vits" }),
-            (tokens, "tokens"),
-        ];
-        if kokoro {
+        let mut chosen = vec![(named, voice), (tokens, "tokens")];
+        if voice == "kokoro" {
             chosen.push((unique(&|name| name == "voices.bin", "voices")?, "voices"));
         }
         let data_prefix = if folder.is_empty() {
@@ -4377,7 +4460,7 @@ pub async fn candidates(
         Vec::new()
     };
     for entry in &entries {
-        let Some((engine, format, role)) = engine_of(&entry.path, repo, &metadata) else {
+        let Some((engine, format, role)) = engine_of(&entry.path, repo, &metadata, &entries) else {
             continue;
         };
         let set = shard_stem(&entry.path);
