@@ -67,7 +67,7 @@ function engineWords(e: unknown): string {
       message,
     );
   if (e instanceof ClientError && e.code === 'unavailable' && !unreachable) {
-    return 'This computer’s engine has not answered yet.';
+    return 'This device’s engine has not answered yet.';
   }
   if (unreachable) return 'Hearthscale could not reach the internet. Check the connection.';
   const trimmed = message.trim();
@@ -94,7 +94,7 @@ async function expectedCards(): Promise<{ titles: string[]; libraryProblem: stri
     titles: [
       'Make it Hearthscale.',
       'Encrypted, anywhere.',
-      'Link your computers.',
+      'Link your devices.',
       'Privacy and security.',
       'Help us improve Hearthscale.',
       ...(needsModels ? ['Getting your models ready.'] : []),
@@ -147,7 +147,7 @@ test('the walk shows each card from the daemon’s answers and installs nothing'
       await waitForCard(page, title);
       seen.push(title);
       const last = i === titles.length - 1;
-      if (title === 'Link your computers.') {
+      if (title === 'Link your devices.') {
         const body = page.locator('.hs-walk-body');
         assert.equal(
           await body.locator('.hs-onboarding-row-label').innerText(),

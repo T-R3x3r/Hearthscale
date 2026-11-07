@@ -76,7 +76,7 @@ export const platform: Platform = {
           ? 'macOS Privacy & Security settings do not let Hearthscale use the camera.'
           : null;
       case 'system-sound':
-        return 'Hearing the sound the computer plays is not built for macOS yet: it needs a Core Audio tap, which macOS 14.2 and later give.';
+        return 'Hearing the sound the Mac plays is not built yet: it needs a Core Audio tap, which macOS 14.2 and later give.';
       case 'program-sound':
         return 'Hearing the sound of one program is not built for macOS yet.';
       case 'overlay':

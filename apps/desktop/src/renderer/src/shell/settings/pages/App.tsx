@@ -89,7 +89,7 @@ function apartWords(environment: AppEnvironment): string {
     !enforces.children && 'the programs it starts run unconfined',
   ].filter((words) => words !== false);
   if (open.length === 0) return 'Runs apart from your files and other apps';
-  return `Not fully kept apart on this computer: ${listed(open)}.${enforces.reason ? ` ${enforces.reason}` : ''}`;
+  return `Not fully kept apart on this device: ${listed(open)}.${enforces.reason ? ` ${enforces.reason}` : ''}`;
 }
 
 /** What the app may reach on the network, in words: the hosts its
@@ -266,7 +266,7 @@ export function AppPage({
       {app.state === 'needs-review' && app.review && (
         <SettingsCard>
           <SettingsNote>
-            This app asks for more than you approved:
+            This app needs more than you approved:
             <ul className="hs-app-review">
               {reviewLines(app.review, manifest, nameOf).map((line) => (
                 <li key={line}>{line}</li>
@@ -500,7 +500,7 @@ export function AppPage({
           <SettingsCard>
             <InfoRow
               title="Stored conversations"
-              sub="Kept on this computer only."
+              sub="Kept on this device only."
               value={
                 <SettingControls>
                   {`${plural(sessions.length, 'conversation')} (${sizeWords(bytes)})`}
@@ -883,7 +883,7 @@ function RoomsSection({
             mark={<LaptopGlyph size={14} />}
             title={
               room.peers.length > 0
-                ? `With ${plural(room.peers.length, 'other computer')}`
+                ? `With ${plural(room.peers.length, 'other device')}`
                 : room.opener === room.me
                   ? 'No one else yet'
                   : 'Joining again'
@@ -914,7 +914,7 @@ const TRIGGER_TITLES: Record<
   'device-in-use': 'Device use',
   program: 'Programs',
   device: 'Devices',
-  system: 'Computer events',
+  system: 'Device events',
 };
 
 /** The app's triggers: each hotkey with the keys in force, which the
@@ -963,7 +963,7 @@ function TriggersSection({ app }: { app: AppRecord }) {
               <InfoRow
                 key={trigger.name}
                 title={`Inbound address for ${trigger.name}`}
-                help="Anyone who can reach this computer's platform with this address can start the app. Keep it private."
+                help="Anyone who can reach this device's platform with this address can start the app. Keep it private."
                 value={<span className="hs-mono">{`${url}${path ?? ''}`}</span>}
               />
             );

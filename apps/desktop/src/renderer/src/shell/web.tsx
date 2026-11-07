@@ -110,7 +110,7 @@ const ABORTED = -3;
 function failureWords(code: number, url: string): string {
   const host = URL.parse(url)?.host || url;
   if (code === -105 || code === -137) return `${host} could not be found.`;
-  if (code === -106) return 'This computer is not connected to the internet.';
+  if (code === -106) return 'This device is not connected to the internet.';
   if (code === -20 || code === -27) return `The page at ${host} is blocked.`;
   if (code <= -200 && code > -300) return `${host} did not show a valid certificate.`;
   if ([-7, -15, -21, -100, -101, -102, -104, -109, -118, -324].includes(code)) {

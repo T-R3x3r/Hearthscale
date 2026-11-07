@@ -278,10 +278,10 @@ export function ConnectorsPage({
         <SettingsCard>
           {transport.kind === 'stdio' ? (
             <>
-              <FactRow label="Runs" value="On this computer, in an environment of its own" />
+              <FactRow label="Runs" value="On this device, in a separate environment" />
               <FactRow
                 label="Can reach"
-                value={c.config.endpoints?.join(', ') || 'Nothing outside this computer'}
+                value={c.config.endpoints?.join(', ') || 'Nothing outside this device'}
               />
             </>
           ) : (
@@ -408,7 +408,7 @@ export function ConnectorsPage({
         {removing && (
           <ShellConfirm
             title={`Remove ${c.config.name}?`}
-            body="Its tools leave every app it is attached to, it is signed out, and the secrets it keeps in this computer's keychain are deleted."
+            body="Its tools leave every app it is attached to, it is signed out, and the secrets it keeps in this device's keychain are deleted."
             action="Remove"
             onConfirm={() => {
               setRemoving(false);
@@ -465,14 +465,14 @@ export function ConnectorsPage({
         <InfoRow
           id="install"
           title="Connect to"
-          help="A server address for a connector that runs online, or a folder on this computer that holds a connector’s app.json."
+          help="A server address for a connector that runs online, or a folder on this device that holds a connector’s app.json."
           value={
             <SettingsSelect
               label="Connect to"
               value={draft.kind}
               options={[
                 { value: 'http', label: 'A server address' },
-                { value: 'folder', label: 'A folder on this computer' },
+                { value: 'folder', label: 'A folder on this device' },
               ]}
               onPick={(kind) => setDraft({ ...EMPTY, kind })}
               minWidth={220}
@@ -483,7 +483,7 @@ export function ConnectorsPage({
           <>
             <InfoRow
               title="Name"
-              sub="What Hearthscale calls the connector."
+              sub="The name shown in Hearthscale."
               value={
                 <TextInput
                   aria-label="Name"

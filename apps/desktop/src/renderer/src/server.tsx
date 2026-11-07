@@ -8,7 +8,7 @@ const server = query.get('server') ?? '';
 const name = query.get('name') ?? '';
 document.title = name;
 
-const ownComputer = () => Promise.reject(new Error(`Only ${name}'s own computer can do this.`));
+const ownComputer = () => Promise.reject(new Error(`Only ${name}'s own device can do this.`));
 
 const frame = window.serverWindow;
 setHost({

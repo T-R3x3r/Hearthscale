@@ -165,7 +165,7 @@ export function attacher(host: AttachHost): Attacher {
     const path = host.pathOf(file);
     if (path) return fromPath(session, path);
     if (!uploads(file.type)) {
-      return `${file.name} has no place on this computer, so it cannot be attached.`;
+      return `${file.name} has no place on this device, so it cannot be attached.`;
     }
     if (session) {
       return {

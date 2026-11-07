@@ -49,7 +49,7 @@ export function runningWords(environment: AppEnvironment | null): string {
 const OFFLINE_WORDS = 'Hearthscale could not reach the internet. Check the connection.';
 const ACCOUNT_OFFLINE_WORDS =
   'Hearthscale could not reach its account service. Check the connection, or try again later.';
-const ENGINE_WAITING_WORDS = 'This computer’s engine has not answered yet.';
+const ENGINE_WAITING_WORDS = 'This device’s engine has not answered yet.';
 
 /** Whether a failure says a host could not be reached. The platform's own
  *  fetch and the engine's client each have their words for it. */
@@ -87,7 +87,7 @@ export function engineWords(e: unknown): string {
 /** Each sensor and action as Settings names it. */
 export const SENSOR_TITLES: Record<Sensor, string> = {
   'capture.microphone': 'Microphone',
-  'capture.system-sound': 'Sound the computer plays',
+  'capture.system-sound': 'Sound the device plays',
   'capture.program-sound': 'Sound of other apps',
   'capture.screen': 'Screen',
   'capture.window': 'Windows of other apps',
@@ -97,26 +97,26 @@ export const SENSOR_TITLES: Record<Sensor, string> = {
   'desktop.actions': 'Typing into programs',
   'desktop.overlay': 'Notes and panels over other apps',
   'input.controller': 'Game controllers',
-  'system.state': 'State of the computer',
+  'system.state': 'State of the device',
 };
 
 /** What an app does with each sensor or action, after its name. */
 export const SENSOR_USES: Record<Sensor, string> = {
-  'capture.microphone': 'hears your microphone',
-  'capture.system-sound': 'hears the sound your computer plays',
-  'capture.program-sound': 'hears the sound of another app',
-  'capture.screen': 'sees your screen',
-  'capture.window': 'sees a window of another app',
-  'capture.camera': 'sees through your camera',
+  'capture.microphone': 'uses your microphone',
+  'capture.system-sound': 'uses the sound your device plays',
+  'capture.program-sound': 'uses the sound of another app',
+  'capture.screen': 'uses your screen',
+  'capture.window': 'uses a window of another app',
+  'capture.camera': 'uses your camera',
   'desktop.context': 'reads what other programs show',
   'desktop.around': 'reads the text around the cursor',
   'desktop.actions': 'types into a program',
   'desktop.overlay': 'shows a note or a panel over your other apps',
   'input.controller': 'reads your game controllers',
-  'system.state': 'reads the state of your computer',
+  'system.state': 'reads the state of your device',
 };
 
-/** Each app and what it uses now, once each: "Notes hears your
+/** Each app and what it uses now, once each: "Notes uses your
  *  microphone". */
 export function sensingWords(uses: SensorUse[], nameOf: (app: string) => string): string[] {
   return [...new Set(uses.map((u) => `${nameOf(u.app)} ${SENSOR_USES[u.sensor]}`))];

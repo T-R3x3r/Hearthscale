@@ -158,7 +158,7 @@ const FIXED: SettingsHit[] = [
     id: 'install',
     page: 'connectors',
     title: 'Install a connector',
-    sub: 'An MCP server by address, or a folder on this computer',
+    sub: 'An MCP server by address, or a folder on this device',
     keywords: 'mcp server http stdio folder tools',
   },
   {
@@ -195,15 +195,15 @@ const FIXED: SettingsHit[] = [
     id: 'device',
     page: 'providers',
     title: 'This device',
-    sub: 'The models this computer runs itself, and its Server',
+    sub: 'The models that run on this device, and the Server',
     keywords: 'server engine local models device hearthd',
   },
   {
     id: 'add-computer',
     page: 'providers',
-    title: 'Add a computer',
-    sub: 'A Server on your account that serves models to this one',
-    keywords: 'server remote computer iroh pair account',
+    title: 'Add a device',
+    sub: 'Use the models of a Server that is not on your account',
+    keywords: 'server remote device computer iroh pair account',
   },
   {
     id: 'add',
@@ -217,7 +217,8 @@ const FIXED: SettingsHit[] = [
     page: 'providers',
     title: 'Defaults',
     sub: 'The model each kind of work runs on',
-    keywords: 'role chat utility image video speech transcription music embedding rerank default model',
+    keywords:
+      'role chat utility image video speech transcription music embedding rerank default model',
   },
   {
     id: 'sandbox',
@@ -250,8 +251,8 @@ const FIXED: SettingsHit[] = [
   {
     id: 'remote-control',
     page: 'permissions',
-    title: 'Let paired computers control this computer',
-    keywords: 'remote control pair paired computers drive endpoint id unpair',
+    title: 'Let paired devices control this device',
+    keywords: 'remote control pair paired devices computers drive endpoint id unpair',
   },
   {
     id: 'readers',
@@ -453,10 +454,10 @@ export function useSettingsIndex(
           title: p.label,
           sub:
             p.kind === 'hearthd'
-              ? 'Another computer'
+              ? 'Another device'
               : p.kind === 'openai-compatible'
                 ? 'A service'
-                : 'A runtime on this computer',
+                : 'A runtime on this device',
           keywords: 'provider models',
         })),
     ];

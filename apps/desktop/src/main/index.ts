@@ -807,7 +807,7 @@ async function start(): Promise<void> {
       reader.once('error', (e: Error & { code?: string }) =>
         reject(
           e.code === 'ERR_WORKER_OUT_OF_MEMORY'
-            ? new Error('This export is too large to read on this computer.')
+            ? new Error('This export is too large to read on this device.')
             : e,
         ),
       );

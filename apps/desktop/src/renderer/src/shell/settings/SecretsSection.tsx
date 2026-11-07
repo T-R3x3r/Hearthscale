@@ -48,7 +48,7 @@ export function SecretsSection({
           <InfoRow
             key={slot.name}
             title={<Mono>{slot.name}</Mono>}
-            help="Kept in this computer's keychain, never in a file."
+            help="Kept in this device's keychain, never in a file."
             value={
               <TextInput
                 variant="password"

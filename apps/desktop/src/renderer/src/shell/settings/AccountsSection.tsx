@@ -130,7 +130,7 @@ export function AccountsSection({ apps }: { apps: AppRecord[] }) {
       {removing && (
         <ShellConfirm
           title={`Remove ${removing.name}?`}
-          body="Every app it is attached to loses it, its sign-ins end, and the passwords it keeps in this computer's keychain are deleted."
+          body="Every app it is attached to loses it, its sign-ins end, and the passwords it keeps in this device's keychain are deleted."
           action="Remove"
           onConfirm={() => {
             const account = removing;

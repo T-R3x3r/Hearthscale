@@ -49,7 +49,7 @@ export function PrivacyPage() {
   return (
     <UsageData
       first
-      help="Which features you use, how models run, and what hardware they run on. Never your conversations, files or anything you type. This switch also sets the Server on this computer."
+      help="Which features you use, how models run, and what hardware they run on. Never your conversations, files or anything you type. This switch also sets the Server on this device."
       sharing={usage?.sharing ?? null}
       onShare={(on) =>
         void window.hearthscale.telemetry.share(on).then(

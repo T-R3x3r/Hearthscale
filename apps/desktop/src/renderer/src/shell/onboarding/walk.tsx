@@ -26,7 +26,7 @@ const TOUR: TourStop[] = [
   {
     target: '.hs-compose-box .hs-model-picker',
     title: 'The model',
-    text: 'The model this conversation runs on: one on this computer or at a service you added.',
+    text: 'The model for this conversation: one on this device or at a service you added.',
   },
   {
     target: '.hs-compose-box .hs-level',

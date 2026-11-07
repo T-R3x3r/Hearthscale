@@ -89,7 +89,7 @@ function computerWords(
       ? models.cards.filter((c) => c.provider === server.id && c.state === 'ready').length
       : null;
   return [
-    ...(computer.here ? ['This computer'] : []),
+    ...(computer.here ? ['This device'] : []),
     programs,
     ...(served === null ? [] : [`${plural(served, 'model')} here`]),
   ].join(', ');
@@ -224,12 +224,12 @@ export function AccountView({ front }: { front: boolean }) {
           {problem && <SettingsNote tone="bad">{problem}</SettingsNote>}
           {linked && (
             <>
-              <SettingsSection>Your computers</SettingsSection>
+              <SettingsSection>Your devices</SettingsSection>
               <SettingsCard>
                 {directory === null ? (
-                  <SettingsNote>Reading your computers…</SettingsNote>
+                  <SettingsNote>Reading your devices…</SettingsNote>
                 ) : directory === 'unavailable' ? (
-                  <SettingsNote>Your computers are not available right now.</SettingsNote>
+                  <SettingsNote>Your devices are not available right now.</SettingsNote>
                 ) : (
                   computersOf(directory).map((computer) => {
                     const server = serverHere(computer, models);
@@ -267,7 +267,7 @@ export function AccountView({ front }: { front: boolean }) {
       {leaving && (
         <ShellConfirm
           title="Sign out of your account?"
-          body="This computer and its Server leave your account until you sign in again."
+          body="This device and the Server on it leave your account until you sign in again."
           action="Sign out"
           icon={<SignOutGlyph size={13} />}
           onConfirm={() => {

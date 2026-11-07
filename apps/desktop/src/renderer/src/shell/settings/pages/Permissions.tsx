@@ -455,11 +455,11 @@ function PairedComputers() {
   };
   return (
     <>
-      <SettingsSection>Paired computers</SettingsSection>
+      <SettingsSection>Paired devices</SettingsSection>
       <ToggleRow
         id="remote-control"
-        title="Let paired computers control this computer"
-        help="While this is off, no paired computer controls this one and no pairing card opens. Paired computers stay listed."
+        title="Let paired devices control this device"
+        help="While this is off, no paired device controls this one and no pairing card opens. Paired devices stay listed."
         on={state.on}
         {...(!busy && { onFlip: flip })}
       />
@@ -471,7 +471,7 @@ function PairedComputers() {
               Endpoint id <EndpointId id={endpointId} />
             </>
           }
-          help="Run hearthscale pair with this id on another computer to drive this one from there. You confirm it here. When this computer pairs with another, the card there shows this id."
+          help="Run hearthscale pair with this id on another device to drive this one from there. You confirm it here. When this device pairs with another, the card there shows this id."
           value={
             <Button onClick={(e) => copy(endpointId, e.currentTarget)}>
               {copied ? 'Copied' : 'Copy'}

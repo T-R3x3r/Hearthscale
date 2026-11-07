@@ -20,6 +20,6 @@ export async function readInferenceToken(): Promise<string> {
     return (await readFile(join(inferenceDataRoot(), INFERENCE_TOKEN_FILE), 'utf8')).trim();
   }
   const password = new Entry(INFERENCE_TOKEN_SERVICE, INFERENCE_TOKEN_ACCOUNT).getPassword();
-  if (!password) throw new Error('the inference engine has minted no token on this computer');
+  if (!password) throw new Error('the inference engine has minted no token on this device');
   return password;
 }

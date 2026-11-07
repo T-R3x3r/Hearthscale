@@ -64,7 +64,7 @@ function stateWords(row: CatalogModel): string {
     case 'unavailable':
       return 'Cannot run here';
     default:
-      return 'On this computer';
+      return 'On this device';
   }
 }
 
@@ -109,7 +109,7 @@ const SERVICES: { name: string; baseUrl: string }[] = [
 ];
 const ANOTHER = 'another';
 
-const KEY_HELP = 'Kept in this computer’s keychain, never in a file, and never shown again.';
+const KEY_HELP = 'Kept in this device’s keychain, never in a file, and never shown again.';
 
 /** A provider's own words, marked as text someone else wrote. */
 const quoted = (message: string): string => `“${message}”`;
@@ -390,7 +390,7 @@ export function ProvidersPage() {
         id="add"
         title="Add a service"
         sub="A cloud service, or a server on your network, that answers like OpenAI's."
-        help="Its key goes to this computer's keychain and is never shown again. Set the context window and the capabilities to match the models you use there."
+        help="The key goes to this device's keychain and is never shown again. Set the context window and the capabilities to match the models you use there."
         value={
           <Button
             onClick={() => {
@@ -431,7 +431,7 @@ export function ProvidersPage() {
             <>
               <InfoRow
                 title="Name"
-                sub="What Hearthscale calls it."
+                sub="The name shown in Hearthscale."
                 value={
                   <TextInput
                     aria-label="Name"
@@ -527,7 +527,7 @@ export function ProvidersPage() {
         <InfoRow
           id="device"
           title={device ? marked(device, 'This device') : 'This device'}
-          help="The models this computer runs itself, and what a turn uses when an app asks for a kind of model instead of naming one. Their settings are in the Server's own window."
+          help="The models that run on this device, and what a turn uses when an app asks for a kind of model instead of naming one. Their settings are in the Server's own window."
           value={
             stopped ? (
               <SettingControls>
@@ -566,9 +566,9 @@ export function ProvidersPage() {
           ))}
         <InfoRow
           id="add-computer"
-          title="Add a computer"
-          sub="A Server that is not on your account serves its models to this computer once it approves it."
-          help="The models run on that computer. Its files and its shell stay out of reach of this one."
+          title="Add a device"
+          sub="Use the models of a Server that is not on your account, once the person there approves this device."
+          help="The models run on that device. The files and the shell there stay out of reach of this one."
           value={
             <Button
               onClick={() => {
@@ -576,7 +576,7 @@ export function ProvidersPage() {
                 setOffering(!offering);
               }}
             >
-              {offering ? 'Cancel' : 'Add a computer'}
+              {offering ? 'Cancel' : 'Add a device'}
             </Button>
           }
         />
@@ -621,7 +621,7 @@ export function ProvidersPage() {
               title="Name"
               value={
                 <TextInput
-                  aria-label="Computer name"
+                  aria-label="Device name"
                   placeholder="Workstation"
                   value={typed.name}
                   onChange={(e) => setTyped({ ...typed, name: e.target.value })}
@@ -645,12 +645,12 @@ export function ProvidersPage() {
 
       {computers.length > 0 && (
         <>
-          <SettingsSection>Other computers</SettingsSection>
+          <SettingsSection>Other devices</SettingsSection>
           <SettingsCard>
             {computers.map((p) => {
               const ask = tips(
                 `ask-${p.id}`,
-                `Allow this computer in the Server window on ${p.remote?.name ?? p.label}`,
+                `Allow this device in the Server window on ${p.remote?.name ?? p.label}`,
               );
               return (
                 <div key={p.id}>
@@ -723,11 +723,11 @@ export function ProvidersPage() {
 
       {runtimes.length > 0 && (
         <>
-          <SettingsSection>Runtimes on this computer</SettingsSection>
+          <SettingsSection>Runtimes on this device</SettingsSection>
           <SettingsCard>
             <SettingsNote>
-              Hearthscale lists and uses another runtime’s models. It never installs, starts, stops
-              or loads anything inside it.
+              You can use the models of these runtimes. Nothing inside them is installed, started,
+              stopped or loaded from Hearthscale.
             </SettingsNote>
             {runtimes.map((p) => (
               <div key={p.id}>
@@ -761,7 +761,7 @@ export function ProvidersPage() {
                 <FieldRow
                   id={`${p.id}-url`}
                   title="Address"
-                  help="Where its server answers, as its own settings say. Change it only when Hearthscale looks in the wrong place."
+                  help="Where its server answers, as its own settings say. Change it only if the runtime answers somewhere else."
                   text={p.baseUrl ?? ''}
                   placeholder="http://127.0.0.1:1234"
                   onCommit={(text) => patch(p.id, { baseUrl: text })}

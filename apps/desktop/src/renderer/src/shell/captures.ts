@@ -127,7 +127,7 @@ async function soundStream(source: CaptureSource, args: Record<string, unknown>)
     });
   }
   if (device !== undefined && device !== DEFAULT_OUTPUT) {
-    throw new Error(`The sound this computer plays has one device, "${DEFAULT_OUTPUT}".`);
+    throw new Error(`The sound this device plays has one output, "${DEFAULT_OUTPUT}".`);
   }
   const stream = await openDisplay({ sound: true }, { video: true, audio: raw });
   for (const track of stream.getVideoTracks()) {
@@ -135,7 +135,7 @@ async function soundStream(source: CaptureSource, args: Record<string, unknown>)
     stream.removeTrack(track);
   }
   if (stream.getAudioTracks().length === 0) {
-    throw new Error('The system gave no sound of this computer.');
+    throw new Error('The system gave no sound of this device.');
   }
   return stream;
 }
@@ -339,10 +339,10 @@ export async function refined(abilities: Ability[]): Promise<Ability[]> {
   return abilities.map((one) => {
     if (!one.available) return one;
     if (one.sensor === 'capture.microphone' && inputs.length === 0) {
-      return absent(one.sensor, 'This computer has no microphone.');
+      return absent(one.sensor, 'This device has no microphone.');
     }
     if (one.sensor === 'capture.camera' && !devices.some((d) => d.kind === 'videoinput')) {
-      return absent(one.sensor, 'This computer has no camera.');
+      return absent(one.sensor, 'This device has no camera.');
     }
     return one;
   });

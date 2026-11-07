@@ -228,7 +228,7 @@ test('a pasted file with no place on disk that is not a picture is refused in wo
   await visible(page, refused, 'the refusal');
   assert.equal(
     await refused.innerText(),
-    'notes.txt has no place on this computer, so it cannot be attached.',
+    'notes.txt has no place on this device, so it cannot be attached.',
   );
   assert.equal(await page.locator('.hs-composer-shelf .hs-shelf-tile').count(), 0);
   assert.equal(await page.locator('.hs-composer-shelf .hs-shelf-file').count(), 0);

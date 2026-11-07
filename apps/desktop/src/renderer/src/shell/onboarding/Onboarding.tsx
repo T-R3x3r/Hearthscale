@@ -174,7 +174,7 @@ function ModelRow({
       }${model.reason ? `. ${model.reason}` : ''}`}
       actions={
         held ? (
-          'On this computer'
+          'On this device'
         ) : running ? (
           `Downloading, ${percentWords(progress)}`
         ) : model.state === 'unavailable' ? null : (
@@ -419,11 +419,7 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
           onDownload={() => void install(at, cardOf(model))}
         />
       ) : (
-        <InfoRow
-          title={want}
-          sub="This computer's engine does not offer this model."
-          value={null}
-        />
+        <InfoRow title={want} sub="This device's engine does not offer this model." value={null} />
       );
     }
     const card = installs[at];
@@ -667,19 +663,19 @@ export function ClientOnboarding({
       {
         icon: <Mark width={26} height={20} mono />,
         title: 'Hearthscale Server',
-        text: 'Turn any computer into a Server with the standalone installer.',
+        text: 'Turn any device into a Server with the standalone installer.',
       },
       {
         icon: <Mark width={26} height={20} />,
         title: 'Hearthscale',
-        text: 'This app has a Server built in, so a second computer is optional.',
+        text: 'Hearthscale includes a Server, so a second device is optional.',
       },
     ],
   });
 
   add('account', {
-    title: 'Link your computers.',
-    text: 'Sign in and your computers will find each other.',
+    title: 'Link your devices.',
+    text: 'Sign in and your devices will find each other.',
     rowLayout: 'open',
     nextLabel: linked ? 'Next' : 'Skip',
     rows: [
@@ -739,7 +735,7 @@ export function ClientOnboarding({
       {
         icon: <LockClosedGlyph size={24} />,
         title: 'Know where inputs go',
-        text: 'Your inputs stay on this computer and/or your own servers.',
+        text: 'Your inputs stay on this device or your own servers.',
       },
       {
         icon: <PlugGlyph size={24} />,
@@ -782,7 +778,7 @@ export function ClientOnboarding({
 
   add('sharing', {
     title: 'Help us improve Hearthscale.',
-    text: 'Hearthscale sends which features you use, how models run, and what hardware they run on. Never your conversations, files or anything you type.',
+    text: 'Share which features you use, how models run, and what hardware they run on. Never your conversations, files or anything you type.',
     rowLayout: 'open',
     body:
       sharing === null ? undefined : (
@@ -827,12 +823,10 @@ export function ClientOnboarding({
       body: (
         <>
           {library === null && libraryProblem === null && (
-            <Prose>Asking this computer&apos;s engine what it holds…</Prose>
+            <Prose>Asking this device&apos;s engine what it holds…</Prose>
           )}
           {libraryProblem !== null && <Retry message={libraryProblem} onRetry={readLibrary} />}
-          {installing && rows.length === 0 && (
-            <Prose>Setting up this computer&apos;s engine…</Prose>
-          )}
+          {installing && rows.length === 0 && <Prose>Setting up this device&apos;s engine…</Prose>}
           {library && !installing && rows.length === 0 && (
             <InfoRow
               title={library.recommendations?.problem ?? 'No model is available on this device.'}

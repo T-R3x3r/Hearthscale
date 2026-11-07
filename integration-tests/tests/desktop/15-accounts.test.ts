@@ -202,7 +202,7 @@ test('Remove asks first; Cancel keeps the account', async () => {
   assert.equal(await sheet.locator('.hs-confirm-title').innerText(), 'Remove robin?');
   assert.equal(
     await sheet.locator('.hs-confirm-body').innerText(),
-    "Every app it is attached to loses it, its sign-ins end, and the passwords it keeps in this computer's keychain are deleted.",
+    "Every app it is attached to loses it, its sign-ins end, and the passwords it keeps in this device's keychain are deleted.",
   );
   await sheet.getByRole('button', { name: 'Cancel' }).click();
   await until(page, 'the confirmation to close', async () =>

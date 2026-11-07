@@ -210,7 +210,7 @@ export function GeneralPage({
       <ToggleRow
         id="launch"
         title="Launch at startup"
-        help="Hearthscale opens when you sign in to this computer, in its window or, with Start minimized, in the tray."
+        help="Hearthscale opens when you sign in to this device: in a window, or in the tray with Start minimized."
         {...(login === null && { sub: 'Only the installed Hearthscale opens at sign-in.' })}
         on={login?.launch ?? false}
         {...(login && { onFlip: () => changeLogin({ launch: !login.launch }) })}
@@ -235,7 +235,7 @@ export function GeneralPage({
       <InfoRow
         id="onboarding"
         title="Show onboarding"
-        sub="The first-run steps again. Each one reads what this computer already has."
+        sub="The first-run steps again. Each one reads what this device already has."
         value={<Button onClick={onShowOnboarding}>Show</Button>}
       />
       <InfoRow
@@ -313,7 +313,7 @@ export function GeneralPage({
           <ToggleRow
             id="updates"
             title="Check for updates automatically"
-            help="Hearthscale looks when it starts and every six hours after that. An update never interrupts your work."
+            help="Updates are checked at startup and every six hours after that. An update never interrupts your work."
             on={state.auto}
             onFlip={() => {
               settingChanged({ setting: 'automatic_updates', value: !state.auto });
