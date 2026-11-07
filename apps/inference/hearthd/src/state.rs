@@ -2690,7 +2690,8 @@ impl AppState {
 
     /// The plan of a job of a present media model, for the request the
     /// catalogue states it for: a picture of the size its settings ask, a
-    /// clip of the length they ask, a picture to enlarge of the side
+    /// clip of the length they ask, a video of the size and frames they
+    /// ask, a picture to enlarge of the side
     /// `sd::PLANNED_SIDE`, else the longest text, audio or clip a request
     /// may carry. A model on a resident engine is planned as its
     /// engine, which takes the same memory for audio of any length. In
@@ -2733,6 +2734,13 @@ impl AppState {
                 let (width, height) = resolved.image.size()?;
                 (
                     crate::render::image_size(width, height),
+                    resolved.image.vae_tiling.filter(|tiled| *tiled),
+                )
+            }
+            crate::render::Kind::Video => {
+                let (width, height) = resolved.image.size()?;
+                (
+                    crate::video::size(width, height, resolved.video.frames?),
                     resolved.image.vae_tiling.filter(|tiled| *tiled),
                 )
             }

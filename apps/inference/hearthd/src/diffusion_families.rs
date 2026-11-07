@@ -1,10 +1,10 @@
-//! The model families stable-diffusion.cpp draws pictures with, told apart
-//! by the tensor layout of a weights file as its model loader tells them
-//! apart, never by a file's or a repository's name. A family names the
-//! companion files it loads beside its diffusion weights, in sd-cli's
-//! vocabulary, and the picture size, steps and guidance its models start
-//! from. A family the Server does not run is named in the words of its
-//! refusal.
+//! The model families stable-diffusion.cpp draws pictures and makes video
+//! with, told apart by the tensor layout of a weights file as its model
+//! loader tells them apart, never by a file's or a repository's name. A
+//! family names the companion files it loads beside its diffusion weights,
+//! in sd-cli's vocabulary, the size, steps and guidance its models start
+//! from, and for video what a clip of it is. A family the Server does not
+//! run is named in the words of its refusal.
 //!
 //! The layout is read from the tensor directory of a GGUF file or the
 //! header of a safetensors file, each tensor's dimensions innermost first,
@@ -16,7 +16,7 @@ use std::path::Path;
 
 use anyhow::{bail, Context, Result};
 
-use crate::model_settings::ImageConfig;
+use crate::model_settings::{ImageConfig, VideoConfig};
 
 /// One model family the Server runs.
 #[derive(Debug, PartialEq)]
@@ -33,12 +33,51 @@ pub struct Family {
     height: u32,
     steps: u32,
     guidance: f64,
+    /// What a clip of a family that makes video is.
+    pub clip: Option<Clip>,
+}
+
+/// What a video family makes, by the rules of the runtime's video pipeline.
+#[derive(Debug, PartialEq)]
+pub struct Clip {
+    /// A frame's width and height are multiples of this: the factor the
+    /// family's VAE and diffusion network scale a side by.
+    pub side_step: u32,
+    /// The fewest frames, and how many more a longer clip has: the runtime
+    /// compresses frames by the family's temporal factor.
+    pub fewest_frames: u32,
+    pub frame_step: u32,
+    frames: u32,
+    frame_rate: u32,
+    /// The family's network makes this one frame rate, whatever is asked.
+    pub rate_fixed: bool,
+    /// Whether a job can start from a picture and end on one.
+    pub starts: bool,
+    pub ends: bool,
+}
+
+impl Clip {
+    /// Every length of a clip the family makes, up to `most` frames.
+    pub fn lengths(&self, most: u32) -> Vec<u32> {
+        (self.fewest_frames..=most)
+            .step_by(self.frame_step as usize)
+            .collect()
+    }
 }
 
 impl Family {
     /// Whether one file holds every part the family loads.
     pub fn complete(&self) -> bool {
         self.companions.is_empty()
+    }
+
+    /// The role of a model of the family.
+    pub fn role(&self) -> &'static str {
+        if self.clip.is_some() {
+            "video"
+        } else {
+            "image"
+        }
     }
 
     /// The image settings the family's models start from.
@@ -50,6 +89,16 @@ impl Family {
             cfg_scale: Some(self.guidance),
             ..Default::default()
         }
+    }
+
+    /// The length and frame rate the family's video models start from.
+    pub fn video_settings(&self) -> VideoConfig {
+        self.clip
+            .as_ref()
+            .map_or_else(VideoConfig::default, |clip| VideoConfig {
+                frames: Some(clip.frames),
+                frame_rate: Some(clip.frame_rate),
+            })
     }
 }
 
@@ -68,6 +117,7 @@ const fn family(
         height,
         steps,
         guidance,
+        clip: None,
     }
 }
 
@@ -76,6 +126,29 @@ const fn sees(family: Family) -> Family {
     Family {
         offers: &["llm_vision"],
         ..family
+    }
+}
+
+/// A family that makes video.
+const fn makes(clip: Clip, family: Family) -> Family {
+    Family {
+        clip: Some(clip),
+        ..family
+    }
+}
+
+/// The frames of the families that compress time by four: a first frame,
+/// then four to each latent frame.
+const fn by_four(side_step: u32, frame_rate: u32, starts: bool, ends: bool) -> Clip {
+    Clip {
+        side_step,
+        fewest_frames: 5,
+        frame_step: 4,
+        frames: 33,
+        frame_rate,
+        rate_fixed: false,
+        starts,
+        ends,
     }
 }
 
@@ -125,6 +198,93 @@ const MINIT2I: Family = family("MiniT2I", &["t5xxl"], (512, 512), 20, 2.5);
 const HIDREAM_O1: Family = family("HiDream-O1", &[], SQUARE, 20, 1.0);
 const LENS: Family = family("Lens", &["vae", "llm", "tokenizer"], SQUARE, 20, 1.0);
 const MOSS: Family = family("MOSS-Image", &["vae", "llm", "tokenizer"], SQUARE, 20, 3.0);
+
+const VAE_T5: &[&str] = &["vae", "t5xxl"];
+const WIDE: (u32, u32) = (832, 480);
+
+const WAN: Family = makes(
+    by_four(16, 16, false, false),
+    family("Wan", VAE_T5, WIDE, 20, 6.0),
+);
+const WAN_I2V: Family = makes(
+    by_four(16, 16, true, false),
+    family("Wan I2V", &["vae", "t5xxl", "clip_vision"], WIDE, 20, 5.0),
+);
+const WAN_FLF2V: Family = makes(
+    by_four(16, 16, true, true),
+    family("Wan FLF2V", &["vae", "t5xxl", "clip_vision"], WIDE, 20, 5.0),
+);
+const WAN_2_2_I2V: Family = makes(
+    by_four(16, 16, true, true),
+    family("Wan 2.2 I2V", VAE_T5, WIDE, 20, 3.5),
+);
+const WAN_2_2_TI2V: Family = makes(
+    by_four(32, 24, true, true),
+    family("Wan 2.2 TI2V", VAE_T5, WIDE, 20, 5.0),
+);
+const HUNYUAN_VIDEO: Family = makes(
+    by_four(16, 24, true, true),
+    family(
+        "HunyuanVideo",
+        &["vae", "llm", "t5xxl"],
+        (1280, 720),
+        20,
+        6.0,
+    ),
+);
+const LINGBOT_VIDEO: Family = makes(
+    by_four(16, 16, true, false),
+    sees(family("LingBot-Video", VAE_LLM, WIDE, 20, 3.0)),
+);
+const LTX_CLIP: Clip = Clip {
+    side_step: 32,
+    fewest_frames: 9,
+    frame_step: 8,
+    frames: 33,
+    frame_rate: 24,
+    rate_fixed: false,
+    starts: true,
+    ends: true,
+};
+const LTX_2: Family = makes(
+    LTX_CLIP,
+    family(
+        "LTX-2",
+        &["vae", "audio_vae", "llm", "embeddings_connectors"],
+        (1280, 720),
+        20,
+        1.0,
+    ),
+);
+const LTX_2_5: Family = makes(
+    LTX_CLIP,
+    family(
+        "LTX-2.5",
+        &["vae", "audio_vae", "llm"],
+        (1280, 720),
+        20,
+        1.0,
+    ),
+);
+const MINIMAX_H3: Family = makes(
+    Clip {
+        side_step: 32,
+        fewest_frames: 5,
+        frame_step: 17,
+        frames: 56,
+        frame_rate: 24,
+        rate_fixed: true,
+        starts: true,
+        ends: true,
+    },
+    sees(family(
+        "MiniMax-H3",
+        &["vae", "audio_vae", "llm"],
+        (864, 480),
+        20,
+        1.0,
+    )),
+);
 
 /// What the loader keeps of a file's tensors: every name, with the
 /// dimensions of the few tensors whose sizes tell families apart.
@@ -268,7 +428,6 @@ fn unrun(name: &str, why: &str) -> anyhow::Error {
     anyhow::anyhow!("This is a {name} model, which {why}")
 }
 
-const VIDEO: &str = "makes video; the Server's image jobs draw pictures";
 const NEEDS_PICTURE: &str =
     "draws only from a picture with a mask or a control picture, which the Server's image jobs do not give it";
 
@@ -338,7 +497,7 @@ fn of(t: &Tensors) -> Result<&'static Family> {
         return separate(t, &QWEN_IMAGE);
     }
     if t.has("txt_in.individual_token_refiner.blocks.0.adaLN_modulation.1.weight") {
-        return Err(unrun("Hunyuan Video", VIDEO));
+        return separate(t, &HUNYUAN_VIDEO);
     }
     if t.holds("llm_adapter.blocks.0.cross_attn.q_proj.weight") {
         return separate(t, &ANIMA);
@@ -375,22 +534,30 @@ fn of(t: &Tensors) -> Result<&'static Family> {
         if t.has("pos_embed.proj.weight") && t.has("adaln_single.linear.weight") && !audio {
             return separate(t, &PIXART);
         }
-        return Err(unrun("LTX-2", VIDEO));
+        // LTX-2.5 carries its text projection in its encoder, which LTX-2.3
+        // loads as a file of its own.
+        if t.has("keyframes_abs_pos_embedding") {
+            return separate(t, &LTX_2_5);
+        }
+        return separate(t, &LTX_2);
     }
     if t.has("video_patch_proj.weight") && t.has("audio_patch_proj.weight") {
-        return Err(unrun("MiniMax-H3", VIDEO));
+        return separate(t, &MINIMAX_H3);
     }
     if t.has("y_embedder.layer_pool.weight") && t.has("modulation_cores.adaln_img.weight") {
         return separate(t, &IRIS);
     }
     if t.has("blocks.0.cross_attn.norm_k.weight") {
-        return Err(unrun("Wan", VIDEO));
+        return wan(t);
     }
     if t.has("patch_embedder.weight") {
-        return Err(unrun("LingBot-Video", VIDEO));
+        return separate(t, &LINGBOT_VIDEO);
     }
     if t.has("input_blocks.8.0.time_mixer.mix_factor") {
-        return Err(unrun("Stable Video Diffusion", VIDEO));
+        return Err(unrun(
+            "Stable Video Diffusion",
+            "takes no prompt, which every video job of the Server has",
+        ));
     }
     let flux = t.starts("double_blocks.") || t.starts("single_transformer_blocks.");
     if t.has("double_stream_modulation_img.lin.weight") {
@@ -419,6 +586,43 @@ fn of(t: &Tensors) -> Result<&'static Family> {
         return separate(t, &FLUX);
     }
     unet(t)
+}
+
+/// The kind of a Wan network, by the rules of the runtime's loader: its
+/// first convolution takes this many channels times its width, which sets
+/// a Wan 2.2 network apart; a Wan 2.1 network that reads a picture holds an
+/// image embedding, with a position embedding where it reads two.
+fn wan(t: &Tensors) -> Result<&'static Family> {
+    if t.starts("casual_audio_encoder.") || t.starts("audio_injector.") {
+        return Err(unrun(
+            "Wan S2V",
+            "makes a video from a recording of speech, which the Server's video jobs do not give it",
+        ));
+    }
+    if t.starts("vace_blocks.") {
+        return Err(unrun(
+            "Wan VACE",
+            "follows a control video, which the Server's video jobs do not give it",
+        ));
+    }
+    let channels: u64 = t
+        .diffusion("patch_embedding.weight")
+        .map_or(0, |dims| dims.iter().skip(3).product());
+    if t.starts("img_emb.") {
+        return separate(
+            t,
+            if t.has("img_emb.emb_pos") {
+                &WAN_FLF2V
+            } else {
+                &WAN_I2V
+            },
+        );
+    }
+    match channels {
+        184_320 => separate(t, &WAN_2_2_I2V),
+        147_456 => separate(t, &WAN_2_2_TI2V),
+        _ => separate(t, &WAN),
+    }
 }
 
 /// A family of separate diffusion weights, from a file that holds no VAE

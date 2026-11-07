@@ -680,6 +680,7 @@ export function ExplorePage({
                   { value: 'embedding', label: 'Embeddings' },
                   { value: 'rerank', label: 'Reranking' },
                   { value: 'image', label: 'Image generation' },
+                  { value: 'video', label: 'Video generation' },
                   { value: 'transcription', label: 'Transcription' },
                   { value: 'diarization', label: 'Speaker diarization' },
                   { value: 'separation', label: 'Source separation' },

@@ -19,7 +19,7 @@ conversations; `models` covers direct backend requests.
 Each key is a kind word: the word for what a model does, a lowercase
 letter, then lowercase letters, digits and dashes. Use `chat` for
 completions and the kind of each job you run, such as `embedding`, `image`,
-`music`, `speech`, `transcription`, `separation`, `upscale`, `diarization`,
+`video`, `music`, `speech`, `transcription`, `separation`, `upscale`, `diarization`,
 or any kind a runtime adds. The shared index searches with the app's
 `embedding` and `rerank` models; see [Search text](/docs/developers/apps/search).
 `required: true` adds a model requirement to the enable card and listing.
@@ -55,6 +55,7 @@ repository it was installed from, and always the task of its kind:
 | `chat`          | `text-generation`              |
 | `image`         | `text-to-image`                |
 | `upscale`       | `image-to-image`               |
+| `video`         | `text-to-video`                |
 | `speech`        | `text-to-speech`               |
 | `transcription` | `automatic-speech-recognition` |
 | `diarization`   | `voice-activity-detection`     |
@@ -308,6 +309,7 @@ such as `de,en`. `task` is one of these; any other word is refused:
 | --------------- | -------------------------------------------- |
 | `text`          | Chat models in GGUF.                         |
 | `image`         | Image models.                                |
+| `video`         | Video models.                                |
 | `transcription` | Speech models in GGUF, GGML and ONNX.        |
 | `diarization`   | Speaker diarization models in GGUF.          |
 | `separation`    | Models that split music into stems, in GGUF. |

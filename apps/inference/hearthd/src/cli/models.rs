@@ -20,12 +20,13 @@ use super::{delete, get, post, print_json};
 
 /// The kinds of model the Hub is searched for, as the daemon names them
 /// and as the Server window labels them.
-pub const TASKS: [(&str, &str); 9] = [
+pub const TASKS: [(&str, &str); 10] = [
     ("all", "All models"),
     ("text", "Language & vision"),
     ("embedding", "Embeddings"),
     ("rerank", "Reranking"),
     ("image", "Image generation"),
+    ("video", "Video generation"),
     ("transcription", "Transcription"),
     ("speech", "Speech synthesis"),
     ("music", "Music generation"),

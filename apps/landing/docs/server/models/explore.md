@@ -5,7 +5,7 @@ description: Search Hugging Face in Explore and download a file that fits your c
 
 **Explore** lists trending models from Hugging Face. Search by name, or paste a repository as `owner/name` or as its Hugging Face link to open it.
 
-The first menu filters the results by task: **All models**, **Language & vision**, **Embeddings**, **Reranking**, **Image generation**, **Transcription**, **Speaker diarization**, **Source separation**, **Speech synthesis**, **Music generation**, **Speech packs**, **LoRA adapters** or **Draft weights**. The second menu sorts them: **Trending**, **Most downloaded**, **Most liked** or **Recently updated**. Icons on a result show what the model can do, such as see pictures, use tools or reason.
+The first menu filters the results by task: **All models**, **Language & vision**, **Embeddings**, **Reranking**, **Image generation**, **Video generation**, **Transcription**, **Speaker diarization**, **Source separation**, **Speech synthesis**, **Music generation**, **Speech packs**, **LoRA adapters** or **Draft weights**. The second menu sorts them: **Trending**, **Most downloaded**, **Most liked** or **Recently updated**. Icons on a result show what the model can do, such as see pictures, use tools or reason.
 
 :::figure{caption="Explore with a model open: its downloads, likes, download options and details."}
 ![Explore with Qwen3 0.6B selected, showing Download options with one GGUF file and Full GPU offload possible.](/docs/images/server-explore.jpg)
@@ -59,6 +59,7 @@ Server offers only files it can run. An original repository may hold weights in 
 | Draft weights            | EAGLE3, DFlash, DSpark or MTP GGUF weights                                                                         |
 | LoRA adapters            | GGUF LoRA adapters of a language model, whose file name says LoRA, and safetensors LoRA adapters of an image model |
 | Image generation         | GGUF or safetensors files of a model family stable-diffusion.cpp draws pictures with                               |
+| Video generation         | GGUF or safetensors files of a model family stable-diffusion.cpp makes video with                                  |
 | Transcription            | Whisper GGML for whisper.cpp, Whisper ONNX for sherpa-onnx, NeMo speech GGUF, or speech GGUF for transcribe.cpp    |
 | Speaker diarization      | Sortformer GGUF for NeMo-Speech.cpp                                                                                |
 | Speech synthesis         | Kokoro or VITS voices, and the curated speech packs                                                                |
@@ -76,6 +77,12 @@ Server reads an image file's header to tell its model family, such as Stable Dif
 Models that read reference pictures through their encoder, such as Qwen-Image-Edit, also take the encoder's vision projector, an `mmproj` file, where the encoder is a GGUF file: choose it under **Language model vision projector**, or leave it at **None** where the encoder holds its vision part already or you draw from text alone.
 
 Server finds the files in the repository or in the model's family and picks one for each role. To change a pick, use its menu, or choose **Another repository…** to take a file from any repository.
+:::
+
+:::accordion{title="A video model needs extra files"}
+Server reads a video file's header to tell its model family, such as Wan, HunyuanVideo, LTX-2 or MiniMax-H3, and the files that family needs beside it: a VAE and a text encoder, and for a family that makes sound an audio VAE. Server finds them as it does for an image model. A Wan text encoder lies in another repository, so choose **Another repository…** where the list has none, such as `city96/umt5-xxl-encoder-gguf`.
+
+A Wan 2.2 A14B model has two networks. Choose its low-noise file, and its high-noise file under **High-noise diffusion model**.
 :::
 
 :::accordion{title="The repository could not be read"}

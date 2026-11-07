@@ -231,6 +231,52 @@ impl ImageConfig {
     }
 }
 
+/// What a video model's clip has beside what it is drawn with, which its
+/// image settings state.
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default, deny_unknown_fields)]
+pub struct VideoConfig {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frames: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frame_rate: Option<u32>,
+}
+impl VideoConfig {
+    pub fn with(&self, over: &Self) -> Self {
+        Self {
+            frames: over.frames.or(self.frames),
+            frame_rate: over.frame_rate.or(self.frame_rate),
+        }
+    }
+    pub fn is_empty(&self) -> bool {
+        self == &Self::default()
+    }
+    pub fn validate(&self) -> Result<()> {
+        if self
+            .frame_rate
+            .is_some_and(|rate| !(1..=crate::video::MOST_FRAME_RATE).contains(&rate))
+        {
+            return Err(fail(
+                "invalid_config",
+                format!(
+                    "Frame rate must be between 1 and {}",
+                    crate::video::MOST_FRAME_RATE
+                ),
+            ));
+        }
+        if self
+            .frames
+            .is_some_and(|frames| frames == 0 || frames > crate::video::MOST_FRAMES)
+        {
+            return Err(fail(
+                "invalid_config",
+                format!("Frames must be between 1 and {}", crate::video::MOST_FRAMES),
+            ));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct AudioConfig {
@@ -284,6 +330,8 @@ pub struct ModelSettings {
     pub prompt: PromptConfig,
     #[serde(skip_serializing_if = "ImageConfig::is_empty")]
     pub image: ImageConfig,
+    #[serde(skip_serializing_if = "VideoConfig::is_empty")]
+    pub video: VideoConfig,
     #[serde(skip_serializing_if = "AudioConfig::is_empty")]
     pub audio: AudioConfig,
 }
@@ -296,6 +344,7 @@ impl ModelSettings {
             generation: self.generation.with(&over.generation),
             prompt: self.prompt.with(&over.prompt),
             image: self.image.with(&over.image),
+            video: self.video.with(&over.video),
             audio: self.audio.with(&over.audio),
         }
     }
@@ -305,6 +354,7 @@ impl ModelSettings {
         self.generation.validate()?;
         self.prompt.validate()?;
         self.image.validate()?;
+        self.video.validate()?;
         self.audio.validate()
     }
 
@@ -350,10 +400,10 @@ impl ModelSettings {
                     "Embedding and reranking models do not use chat generation or prompt settings",
                 ));
             }
-            if !self.image.is_empty() || !self.audio.is_empty() {
+            if !self.image.is_empty() || !self.video.is_empty() || !self.audio.is_empty() {
                 return Err(fail(
                     "invalid_config",
-                    "Image and audio settings require their corresponding model runtimes",
+                    "Image, video and audio settings require their corresponding model runtimes",
                 ));
             }
             crate::load::validate_supported(&self.load, model, library, options, values)?;
@@ -379,13 +429,20 @@ impl ModelSettings {
                     "Text settings require a text runtime",
                 ));
             }
-            if model.role != "image" && !self.image.is_empty() {
+            let draws = matches!(model.role.as_str(), "image" | "video");
+            if !draws && !self.image.is_empty() {
                 return Err(fail(
                     "invalid_config",
-                    "Image settings require an image model",
+                    "Image settings require an image or video model",
                 ));
             }
-            if model.role == "image" {
+            if model.role != "video" && !self.video.is_empty() {
+                return Err(fail(
+                    "invalid_config",
+                    "Video settings require a video model",
+                ));
+            }
+            if draws {
                 self.image.validate_supported(options, values)?;
             }
             if !matches!(model.role.as_str(), "speech" | "transcription") && !self.audio.is_empty()

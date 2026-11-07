@@ -275,6 +275,7 @@ pub fn deserialize_catalog_role<'de, D: serde::Deserializer<'de>>(
             | "utility"
             | "vision"
             | "image"
+            | "video"
             | "transcription"
             | "speech"
             | "music"

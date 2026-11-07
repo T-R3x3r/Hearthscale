@@ -11,6 +11,7 @@ description: The routes of the local API, and the options for chat, embeddings a
 | `POST /v1/embeddings`                          | Vectors from an embedding model.                                        |
 | `POST /v1/rerank`                              | Score documents against a query.                                        |
 | `POST /v1/images/generations`                  | Start an image job.                                                     |
+| `POST /v1/videos/generations`                  | Start a video job.                                                      |
 | `POST /control/uploads`                        | Send a file a media job reads.                                          |
 | `DELETE /control/uploads/{id}`                 | Delete a file no media job has taken.                                   |
 | `POST /control/renders`                        | Start a media job of any kind.                                          |

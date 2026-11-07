@@ -1,9 +1,9 @@
 /**
  * What calls made for the person: pictures in frames that hold their size
- * before the picture arrives and open over the window, sounds in a compact
- * player, and texts such as a transcript with their words. Each offers
- * Save and, where the host can, the system's own app; a picture can also
- * be copied.
+ * before the picture arrives and open over the window, videos with their
+ * controls, sounds in a compact player, and texts such as a transcript with
+ * their words. Each offers Save and, where the host can, the system's own
+ * app; a picture can also be copied.
  */
 import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
@@ -287,7 +287,46 @@ function TextFile({ item }: { item: MediaItem }) {
   );
 }
 
-/** The pictures, sounds and texts of one call, outside the fold. */
+/** A video a call made, in a frame of its size, with its controls. */
+function ChatVideo({ item, width, height }: { item: MediaItem; width: unknown; height: unknown }) {
+  const { source } = useChat();
+  const src = useAssetUrl(source.assetUrl, item.asset);
+  const name = item.name ?? 'video';
+  const aspect =
+    typeof width === 'number' && typeof height === 'number' ? `${width} / ${height}` : undefined;
+  return (
+    <div className="hs-chat-image" style={{ aspectRatio: aspect ?? VIDEO_ASPECT }}>
+      {src && <video src={src} controls aria-label={name} />}
+      <div className="hs-media-actions">
+        {source.saveAsset && (
+          <button
+            type="button"
+            aria-label="Save"
+            onClick={() => source.saveAsset?.(item.asset, name)}
+          >
+            <DownloadGlyph size={14} />
+          </button>
+        )}
+        {source.openAsset && (
+          <button
+            type="button"
+            aria-label="Open"
+            onClick={(event) =>
+              source.openAsset?.(item.asset, name, item.mediaType, event.currentTarget)
+            }
+          >
+            <ExternalGlyph size={14} />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The frame of a video whose call states no size. */
+const VIDEO_ASPECT = '16 / 9';
+
+/** The pictures, videos, sounds and texts of one call, outside the fold. */
 export const MediaRow = memo(function MediaRow({
   row,
   onPicture,
@@ -298,6 +337,7 @@ export const MediaRow = memo(function MediaRow({
 }) {
   const input = inputOf(row.call.args);
   const pictures = row.items.filter((i) => i.mediaType.startsWith('image/'));
+  const videos = row.items.filter((i) => i.mediaType.startsWith('video/'));
   const sounds = row.items.filter((i) => i.mediaType.startsWith('audio/'));
   const texts = row.items.filter((i) => i.mediaType.startsWith('text/'));
   return (
@@ -314,6 +354,9 @@ export const MediaRow = memo(function MediaRow({
           ))}
         </div>
       )}
+      {videos.map((item) => (
+        <ChatVideo key={item.asset} item={item} width={input.width} height={input.height} />
+      ))}
       {sounds.map((item) => (
         <AudioPlayer key={item.asset} item={item} />
       ))}

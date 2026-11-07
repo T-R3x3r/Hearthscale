@@ -27,6 +27,7 @@ import { post, readJson, request } from './daemon.ts';
 
 const RUNNING_WORDS: Record<RenderKind, string> = {
   image: 'Rendering image',
+  video: 'Rendering video',
   music: 'Generating audio',
   speech: 'Generating speech',
   transcription: 'Transcribing audio',
@@ -87,6 +88,7 @@ export function ModelPreview({
   const job = useRef<string | null>(null);
   const sources = useRef<string[]>([]);
   const image = model.role === 'image';
+  const video = model.role === 'video';
   const separates = model.role === 'separation';
   const upscales = model.role === 'upscale';
   const diarizes = model.role === 'diarization';
@@ -96,7 +98,7 @@ export function ModelPreview({
   const reranks = model.role === 'rerank';
   const chat = isTextRole(model.role) && !embeds && !reranks;
   const vision = chat && model.capabilities.vision;
-  const textInput = chat || image || speech || music || embeds || reranks;
+  const textInput = chat || image || video || speech || music || embeds || reranks;
   const takesLyrics = 'lyrics' in ((model.jobs.music?.input.properties ?? {}) as object);
   const textArea = textInput && (!music || takesLyrics);
   const documentLines = documents
@@ -186,7 +188,7 @@ export function ModelPreview({
           ? 'Ranking documents…'
           : chat
             ? 'Generating reply…'
-            : image
+            : image || video
               ? 'Starting render…'
               : speech
                 ? 'Generating speech…'
@@ -325,19 +327,21 @@ export function ModelPreview({
       } else {
         const kind: RenderKind = image
           ? 'image'
-          : music
-            ? 'music'
-            : speech
-              ? 'speech'
-              : separates
-                ? 'separation'
-                : upscales
-                  ? 'upscale'
-                  : diarizes
-                    ? 'diarization'
-                    : 'transcription';
+          : video
+            ? 'video'
+            : music
+              ? 'music'
+              : speech
+                ? 'speech'
+                : separates
+                  ? 'separation'
+                  : upscales
+                    ? 'upscale'
+                    : diarizes
+                      ? 'diarization'
+                      : 'transcription';
         let jobInput: RenderRequest['input'];
-        if (kind === 'image') jobInput = { prompt: input };
+        if (kind === 'image' || kind === 'video') jobInput = { prompt: input };
         else if (kind === 'music')
           jobInput = { prompt: instructions, ...(takesLyrics && input && { lyrics: input }) };
         else if (kind === 'speech') jobInput = { text: input };
@@ -417,11 +421,13 @@ export function ModelPreview({
             setStatus(
               kind === 'image' || kind === 'upscale'
                 ? 'Image ready.'
-                : kind === 'transcription'
-                  ? 'Transcription ready.'
-                  : kind === 'diarization'
-                    ? 'Speakers ready.'
-                    : 'Audio ready.',
+                : kind === 'video'
+                  ? 'Video ready.'
+                  : kind === 'transcription'
+                    ? 'Transcription ready.'
+                    : kind === 'diarization'
+                      ? 'Speakers ready.'
+                      : 'Audio ready.',
             );
             break;
           }
@@ -559,17 +565,19 @@ export function ModelPreview({
                       ? 'Generate reply'
                       : image
                         ? 'Generate image'
-                        : speech
-                          ? 'Generate speech'
-                          : music
-                            ? 'Generate music'
-                            : separates
-                              ? 'Separate stems'
-                              : upscales
-                                ? 'Upscale image'
-                                : diarizes
-                                  ? 'Find speakers'
-                                  : 'Transcribe'
+                        : video
+                          ? 'Generate video'
+                          : speech
+                            ? 'Generate speech'
+                            : music
+                              ? 'Generate music'
+                              : separates
+                                ? 'Separate stems'
+                                : upscales
+                                  ? 'Upscale image'
+                                  : diarizes
+                                    ? 'Find speakers'
+                                    : 'Transcribe'
               }
             />
           )}
@@ -604,10 +612,10 @@ export function ModelPreview({
       )}
       {output && (
         <ModelMediaOutput
-          kind={image || upscales ? 'image' : 'audio'}
+          kind={image || upscales ? 'image' : video ? 'video' : 'audio'}
           source={output}
           label={
-            image
+            image || video
               ? input
               : upscales
                 ? 'Upscaled image'

@@ -52,6 +52,7 @@ const model = z.strictObject({
       z.strictObject({
         kind: z.enum([
           'image',
+          'video',
           'music',
           'speech',
           'transcription',

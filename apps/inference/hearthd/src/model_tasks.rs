@@ -76,6 +76,7 @@ pub fn supported(role: &str) -> Option<&'static str> {
         "chat" | "utility" => Some("text-generation"),
         "vision" => Some("image-text-to-text"),
         "image" => Some("text-to-image"),
+        "video" => Some("text-to-video"),
         "speech" => Some("text-to-speech"),
         "music" => Some("text-to-audio"),
         "separation" => Some("audio-to-audio"),

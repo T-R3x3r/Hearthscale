@@ -54,11 +54,16 @@ pub struct Adapter {
     queue: Queue,
 }
 
-pub const ADAPTERS: [Adapter; 8] = [
+pub const ADAPTERS: [Adapter; 9] = [
     Adapter {
         kind: Kind::Image,
         input: crate::sd::input,
         queue: crate::sd::queue,
+    },
+    Adapter {
+        kind: Kind::Video,
+        input: crate::video::input,
+        queue: crate::video::queue,
     },
     Adapter {
         kind: Kind::Music,

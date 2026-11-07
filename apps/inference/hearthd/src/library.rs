@@ -100,6 +100,9 @@ pub struct ModelRecord {
     pub triggers: Vec<String>,
     #[serde(default)]
     pub added_at: u64,
+    /// The family a present stable-diffusion.cpp model's main weights hold.
+    #[serde(skip)]
+    pub family: Option<&'static crate::diffusion_families::Family>,
 }
 
 /// Identities of the approved selection and its verified output, committed with the record.
@@ -761,18 +764,25 @@ pub fn load(catalog: &Catalog) -> Vec<ModelRecord> {
     rows
 }
 
-/// Puts the image settings a present stable-diffusion.cpp image model's
-/// family starts from beneath its own defaults: the family is read from
-/// its main weights' header.
+/// Keeps the family of a present stable-diffusion.cpp image or video model,
+/// read from its main weights' header, and puts the settings it starts from
+/// beneath the model's own defaults.
 pub fn with_family(record: &mut ModelRecord) {
-    if record.role != "image" || record.engine != crate::sd::ENGINE || !present(record) {
+    if !matches!(record.role.as_str(), "image" | "video")
+        || record.engine != crate::sd::ENGINE
+        || !present(record)
+    {
         return;
     }
     let Some(weights) = weights_path(record) else {
         return;
     };
-    match crate::image_families::of_file(&weights) {
-        Ok(family) => record.defaults.image = family.settings().with(&record.defaults.image),
+    match crate::diffusion_families::of_file(&weights) {
+        Ok(family) => {
+            record.family = Some(family);
+            record.defaults.image = family.settings().with(&record.defaults.image);
+            record.defaults.video = family.video_settings().with(&record.defaults.video);
+        }
         Err(error) => tracing::warn!(model = %record.id, "Reading the model's family: {error:#}"),
     }
 }

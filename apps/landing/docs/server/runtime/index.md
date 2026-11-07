@@ -14,7 +14,7 @@ On Windows and Linux x64, Server first installs the Vulkan build of a runtime th
 | Runtime                  | Runs                                                                                              |
 | ------------------------ | ------------------------------------------------------------------------------------------------- |
 | **llama.cpp**            | Chat, vision, embedding and reranking models in GGUF                                              |
-| **stable-diffusion.cpp** | Image generation, and image upscaling with an ESRGAN model                                        |
+| **stable-diffusion.cpp** | Image and video generation, and image upscaling with an ESRGAN model                              |
 | **whisper.cpp**          | Whisper transcription, on Windows and Linux                                                       |
 | **sherpa-onnx**          | Whisper ONNX transcription, and Kokoro or VITS voices                                             |
 | **NeMo-Speech.cpp**      | NeMo speech transcription, live for a model that streams, and speaker diarization with Sortformer |

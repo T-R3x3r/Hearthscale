@@ -6,8 +6,9 @@
 //!
 //! A job's process holds its model's weights, the runtime's own memory, and
 //! what its request makes it compute, which grows with the request's size:
-//! an image's pixels, the seconds of audio it hears or of a clip it writes,
-//! the characters of text it reads aloud. A runtime may commit several
+//! an image's pixels, a video's pixels over all its frames, the seconds of
+//! audio it hears or of a clip it writes, the characters of text it reads
+//! aloud. A runtime may commit several
 //! times the memory it touches, so the two are planned apart: what it
 //! touches against the memory free, what it commits against what the
 //! system can still commit. What earlier jobs of the same build and model
@@ -432,8 +433,8 @@ fn takes(request: &Request, tiled: bool, inputs: &Inputs) -> Takes {
 }
 
 /// How a job's memory grows with the size of its request. A generated
-/// image's grows faster than its pixels, up to their square as attention
-/// over the picture grows. A picture to enlarge grows with its pixels, and
+/// image's or video's grows faster than its pixels, up to their square as
+/// attention over them grows. A picture to enlarge grows with its pixels, and
 /// audio, a clip and text with their length, and may grow faster at first
 /// and slower later: a runtime holds the longest stretch it works on at
 /// once beside all it has heard or written.
@@ -444,7 +445,7 @@ struct Growth {
 impl Growth {
     fn of(kind: Kind) -> Self {
         Self {
-            image: kind == Kind::Image,
+            image: matches!(kind, Kind::Image | Kind::Video),
         }
     }
 

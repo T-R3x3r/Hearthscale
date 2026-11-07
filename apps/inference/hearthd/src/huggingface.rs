@@ -403,6 +403,7 @@ pub async fn record(
         mut missing,
         offers,
         adapter,
+        family_role,
     } = assets(
         http,
         reach,
@@ -414,7 +415,11 @@ pub async fn record(
         pipelines,
     )
     .await?;
-    let role = if adapter.is_some() { "adapter" } else { role };
+    let role = if adapter.is_some() {
+        "adapter"
+    } else {
+        family_role.unwrap_or(role)
+    };
     let projectors = if engine == "llama.cpp" && matches!(role, "chat" | "utility" | "vision") {
         projector_choices(&entries, file)
     } else {
@@ -598,6 +603,7 @@ pub async fn record(
             Vec::new()
         },
         added_at: 0,
+        family: None,
     })
 }
 
@@ -1068,15 +1074,23 @@ fn engine_of(
     {
         return Some(("diffusers", "diffusers", "music"));
     }
-    let image = matches!(
-        metadata.hub.pipeline_tag.as_deref(),
-        Some("text-to-image" | "image-to-image")
-    ) || metadata.hub.tags.iter().any(|tag| {
-        tag == "stable-diffusion" || (tag == "diffusers" && metadata.hub.pipeline_tag.is_none())
-    });
+    let video = video_task(metadata.hub.pipeline_tag.as_deref());
+    let image = video
+        || matches!(
+            metadata.hub.pipeline_tag.as_deref(),
+            Some("text-to-image" | "image-to-image")
+        )
+        || metadata.hub.tags.iter().any(|tag| {
+            tag == "stable-diffusion"
+                || tag == "diffusion-single-file"
+                || (tag == "diffusers" && metadata.hub.pipeline_tag.is_none())
+        });
     if image && path.ends_with(".gguf") && !weights_file(path) {
         return None;
     }
+    // The role a repository's task gives a file whose header cannot be read;
+    // a file's own layout has the last word on it.
+    let diffusion = if video { "video" } else { "image" };
     // NeMo's converter names a speech recognition GGUF's architecture
     // `asr`, and a speaker diarization GGUF's `sortformer`.
     let architecture = architecture(metadata);
@@ -1090,7 +1104,7 @@ fn engine_of(
         // An audio.cpp GGUF's own header names its model.
         "gguf" if architecture == Some(crate::audiocpp::ARCHITECTURE) => None,
         "gguf" if image && companion => None,
-        "gguf" if image => Some(("stable-diffusion.cpp", "gguf", "image")),
+        "gguf" if image => Some(("stable-diffusion.cpp", "gguf", diffusion)),
         "gguf" if architecture == Some("asr") => Some(("nemo-speech", "gguf", "transcription")),
         "gguf" if architecture == Some(DIARIZATION_ARCHITECTURE) => {
             Some(("nemo-speech", "gguf", "diarization"))
@@ -1102,7 +1116,10 @@ fn engine_of(
         }
         "gguf" => gguf_role(&name, &repo, &metadata.hub).map(|role| ("llama.cpp", "gguf", role)),
         "safetensors" | "ckpt"
-            if image && !path.contains('/') && !companion_role && weights_file(path) =>
+            if image
+                && (!path.contains('/') || folder_of(path).ends_with("diffusion_models"))
+                && !companion_role
+                && weights_file(path) =>
         {
             Some((
                 "stable-diffusion.cpp",
@@ -1111,7 +1128,7 @@ fn engine_of(
                 } else {
                     "safetensors"
                 },
-                "image",
+                diffusion,
             ))
         }
         "bin"
@@ -1321,6 +1338,7 @@ async fn audiocpp_record(
         spec: Some(carried.spec),
         triggers: Vec::new(),
         added_at: 0,
+        family: None,
     })
 }
 
@@ -1531,12 +1549,26 @@ struct Assets<'a> {
     missing: Vec<&'static str>,
     offers: Vec<&'static str>,
     adapter: Option<crate::loras::Changes>,
+    /// The role of a model by the family its file's layout holds.
+    family_role: Option<&'static str>,
+}
+
+/// Whether a repository's task on the Hub is to make video.
+fn video_task(pipeline: Option<&str>) -> bool {
+    matches!(
+        pipeline,
+        Some("text-to-video" | "image-to-video" | "image-text-to-video")
+    )
 }
 
 /// What a file's part is called where a person reads or chooses it.
 pub fn role_label(role: &str) -> &'static str {
     match role {
         "vae" => "VAE",
+        "audio_vae" => "Audio VAE",
+        "clip_vision" => "CLIP vision encoder",
+        "embeddings_connectors" => "Embeddings connectors",
+        "high_noise_diffusion_model" => "High-noise diffusion model",
         "clip_l" => "CLIP-L text encoder",
         "clip_g" => "CLIP-G text encoder",
         "t5xxl" => "T5-XXL text encoder",
@@ -1558,16 +1590,45 @@ pub fn role_label(role: &str) -> &'static str {
 
 /// The companion roles a file's name can claim; a language-model encoder
 /// has no naming convention and is found through its configuration.
-const COMPANION_ROLES: [&str; 4] = ["vae", "clip_l", "clip_g", "t5xxl"];
+const COMPANION_ROLES: [&str; 8] = [
+    "vae",
+    "audio_vae",
+    "clip_vision",
+    "embeddings_connectors",
+    "high_noise_diffusion_model",
+    "clip_l",
+    "clip_g",
+    "t5xxl",
+];
+
+/// Whether a file's name says it holds one network of a pair, by its noise
+/// level, as a model's two networks are named; an adapter of one of them is
+/// no network.
+fn of_noise_level(name: &str, level: &str) -> bool {
+    let plain = name.to_ascii_lowercase().replace(['-', '_', ' '], "");
+    plain.contains(&format!("{level}noise")) && !filename_segment(name, "lora")
+}
 
 /// Whether a file's name says it fills a companion role.
 fn suits(role: &str, name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     match role {
-        "vae" => filename_segment(name, "vae") || lower == "ae.safetensors",
+        "vae" => {
+            (filename_segment(name, "vae") && !filename_segment(name, "audio"))
+                || lower == "ae.safetensors"
+        }
+        "audio_vae" => filename_segment(name, "vae") && filename_segment(name, "audio"),
+        "clip_vision" => lower.contains("clip_vision") || lower.contains("clip-vision"),
+        "embeddings_connectors" => lower.contains("connector"),
+        "high_noise_diffusion_model" => of_noise_level(name, "high"),
         "clip_l" => lower.contains("clip_l") || lower.contains("clip-l"),
         "clip_g" => lower.contains("clip_g") || lower.contains("clip-g"),
-        "t5xxl" => lower.starts_with("t5") || lower.contains("t5xxl"),
+        "t5xxl" => {
+            lower.starts_with("t5")
+                || lower.contains("t5xxl")
+                || filename_segment(name, "umt5")
+                || filename_segment(name, "byt5")
+        }
         "tokenizer" => name == TOKENIZER,
         "llm_vision" => filename_segment(name, "mmproj"),
         _ => false,
@@ -1617,16 +1678,17 @@ async fn assets<'a>(
             missing: Vec::new(),
             offers: Vec::new(),
             adapter: None,
+            family_role: None,
         });
     }
     let family = if engine == crate::sd::ENGINE {
         let read: fn(&[u8]) -> Result<Layout> = if named.path.ends_with(".gguf") {
-            |bytes| crate::image_families::of_gguf(bytes).map(Layout::Model)
+            |bytes| crate::diffusion_families::of_gguf(bytes).map(Layout::Model)
         } else if named.path.ends_with(".safetensors") {
             layout_of_safetensors
         } else {
             anyhow::bail!(
-                "The Server tells an image model's family from its file's header, which a .ckpt file does not have; choose its .safetensors or GGUF file"
+                "The Server tells a model's family from its file's header, which a .ckpt file does not have; choose its .safetensors or GGUF file"
             )
         };
         match header_prefix(http, reach, repo, revision, named, read).await? {
@@ -1637,6 +1699,7 @@ async fn assets<'a>(
                     missing: Vec::new(),
                     offers: Vec::new(),
                     adapter: Some(changes),
+                    family_role: None,
                 })
             }
         }
@@ -1647,14 +1710,14 @@ async fn assets<'a>(
 }
 
 enum Layout {
-    Model(&'static crate::image_families::Family),
+    Model(&'static crate::diffusion_families::Family),
     Adapter(crate::loras::Changes),
 }
 
 fn layout_of_safetensors(bytes: &[u8]) -> Result<Layout> {
     match crate::loras::of_safetensors(bytes)? {
         Some(changes) => Ok(Layout::Adapter(changes)),
-        None => crate::image_families::of_safetensors(bytes).map(Layout::Model),
+        None => crate::diffusion_families::of_safetensors(bytes).map(Layout::Model),
     }
 }
 
@@ -1840,7 +1903,7 @@ fn assets_with_family<'a>(
     entries: &'a [Entry],
     engine: &str,
     repo: &str,
-    family: Option<&'static crate::image_families::Family>,
+    family: Option<&'static crate::diffusion_families::Family>,
 ) -> Result<Assets<'a>> {
     let folder = named
         .path
@@ -1894,6 +1957,7 @@ fn assets_with_family<'a>(
                 missing: Vec::new(),
                 offers: Vec::new(),
                 adapter: None,
+                family_role: None,
             });
         }
         let tokens = unique(&|name| name == "tokens.txt", "tokens")?;
@@ -1934,6 +1998,7 @@ fn assets_with_family<'a>(
             missing: Vec::new(),
             offers: Vec::new(),
             adapter: None,
+            family_role: None,
         });
     }
     if let Some(family) = family {
@@ -1948,8 +2013,13 @@ fn assets_with_family<'a>(
         )];
         let mut missing = Vec::new();
         let mut offers = Vec::new();
+        // A model's low-noise network samples after a high-noise one of the
+        // same layout, which only their names tell apart.
+        let pair = (family.clip.is_some() && of_noise_level(name_of(&named.path), "low"))
+            .then_some(&"high_noise_diffusion_model");
         for (&role, required) in roles
             .iter()
+            .chain(pair)
             .map(|role| (role, true))
             .chain(family.offers.iter().map(|role| (role, false)))
         {
@@ -1969,6 +2039,7 @@ fn assets_with_family<'a>(
             missing,
             offers,
             adapter: None,
+            family_role: Some(family.role()),
         });
     }
     let chosen = if let Some(stem) = shard_stem(&named.path) {
@@ -2000,6 +2071,7 @@ fn assets_with_family<'a>(
         missing: Vec::new(),
         offers: Vec::new(),
         adapter: None,
+        family_role: None,
     })
 }
 
@@ -2204,6 +2276,7 @@ pub async fn search(
     let mut filters: Vec<&str> = match task {
         "" | "text" => vec!["filter=gguf"],
         "image" => vec!["pipeline_tag=text-to-image"],
+        "video" => vec!["pipeline_tag=text-to-video", "pipeline_tag=image-to-video"],
         "transcription" => vec![
             "pipeline_tag=automatic-speech-recognition&filter=gguf",
             "pipeline_tag=automatic-speech-recognition&filter=ggml",
@@ -2245,6 +2318,7 @@ pub async fn search(
         "all" => vec![
             "filter=gguf",
             "pipeline_tag=text-to-image&filter=diffusers",
+            "pipeline_tag=text-to-video",
             "pipeline_tag=text-to-audio&filter=diffusers",
             "filter=ggml",
             "filter=onnx&pipeline_tag=text-to-speech",
@@ -2769,7 +2843,7 @@ fn safetensors_encoder_header(bytes: &[u8]) -> Result<EncoderHeader> {
 
 fn safetensors_encoder_reader(reader: &mut impl std::io::Read) -> Result<EncoderHeader> {
     let mut header = EncoderHeader::default();
-    crate::image_families::safetensors(reader, |name, shape| {
+    crate::diffusion_families::safetensors(reader, |name, shape| {
         clip_tensor(&mut header, name, shape);
         let name = name
             .strip_prefix("model.language_model.")
@@ -3527,12 +3601,13 @@ fn modified_encoder_release(
     let image = matches!(
         row.pipeline_tag.as_deref(),
         Some("text-to-image" | "image-to-image")
-    ) || row.tags.iter().any(|tag| {
-        matches!(
-            tag.as_str(),
-            "diffusers" | "diffusion-single-file" | "stable-diffusion"
-        )
-    });
+    ) || video_task(row.pipeline_tag.as_deref())
+        || row.tags.iter().any(|tag| {
+            matches!(
+                tag.as_str(),
+                "diffusers" | "diffusion-single-file" | "stable-diffusion"
+            )
+        });
     modified_encoder(&row.tags, lineage)
         && (!image
             || config.is_some_and(|config| {
@@ -3717,7 +3792,15 @@ async fn prefer_installed(
                 || !weights_file(&file.path)
                 || !(matches!(
                     file.part.as_str(),
-                    "llm" | "llm_vision" | "t5xxl" | "clip_l" | "clip_g" | "vae"
+                    "llm"
+                        | "llm_vision"
+                        | "t5xxl"
+                        | "clip_l"
+                        | "clip_g"
+                        | "vae"
+                        | "audio_vae"
+                        | "clip_vision"
+                        | "embeddings_connectors"
                 ) || (record.engine == "llama.cpp"
                     && matches!(file.part.as_str(), "weights" | "projector")))
             {
@@ -4167,7 +4250,7 @@ pub async fn candidates(
         if set.is_some() && !entry.path.contains("-00001-of-") {
             continue;
         }
-        let (mut members, missing, offers, adapter, reason) = match assets(
+        let (mut members, missing, offers, adapter, family_role, reason) = match assets(
             http,
             reach,
             entry,
@@ -4184,6 +4267,7 @@ pub async fn candidates(
                 assets.missing,
                 assets.offers,
                 assets.adapter,
+                assets.family_role,
                 None,
             ),
             Err(error) => (
@@ -4191,10 +4275,15 @@ pub async fn candidates(
                 Vec::new(),
                 Vec::new(),
                 None,
+                None,
                 Some(error.to_string()),
             ),
         };
-        let role = if adapter.is_some() { "adapter" } else { role };
+        let role = if adapter.is_some() {
+            "adapter"
+        } else {
+            family_role.unwrap_or(role)
+        };
         let fits = match (&adapter, architecture(&metadata)) {
             (Some(changes), _) => fitting(changes, installed),
             (None, Some(named)) if role == "adapter" => speaking(named, installed),

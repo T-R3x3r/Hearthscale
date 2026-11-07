@@ -1,5 +1,5 @@
-//! Media jobs run on two lanes: images, music, separation and upscaling
-//! compute on a graphics device, speech, transcription and diarization on
+//! Media jobs run on two lanes: images, video, music, separation and
+//! upscaling compute on a graphics device, speech, transcription and diarization on
 //! the CPU, one job at a time on each
 //! lane, the interactive jobs a person waits on before the batch, each
 //! class in queue order. Before a job starts, the memory broker gives it a
@@ -33,6 +33,7 @@ pub enum Kind {
     Separation,
     Upscale,
     Diarization,
+    Video,
 }
 
 impl Kind {
@@ -46,6 +47,7 @@ impl Kind {
             "separation" => Some(Kind::Separation),
             "upscale" => Some(Kind::Upscale),
             "diarization" => Some(Kind::Diarization),
+            "video" => Some(Kind::Video),
             _ => None,
         }
     }
@@ -60,6 +62,7 @@ impl Kind {
             Kind::Separation => "separation",
             Kind::Upscale => "upscale",
             Kind::Diarization => "diarization",
+            Kind::Video => "video",
         }
     }
 
@@ -70,7 +73,9 @@ impl Kind {
 
     fn lane(self) -> Lane {
         match self {
-            Kind::Image | Kind::Music | Kind::Separation | Kind::Upscale => Lane::Device,
+            Kind::Image | Kind::Music | Kind::Separation | Kind::Upscale | Kind::Video => {
+                Lane::Device
+            }
             Kind::Speech | Kind::Transcription | Kind::Diarization => Lane::Cpu,
         }
     }
@@ -310,6 +315,7 @@ impl Job {
             Input::AudioCpp(request) => request.kind,
             Input::Upscale(_) => Kind::Upscale,
             Input::Diarization { .. } => Kind::Diarization,
+            Input::Video(_) => Kind::Video,
         };
         Self {
             submitted: 0,
@@ -366,13 +372,15 @@ pub enum Input {
         /// The length of the audio.
         seconds: u64,
     },
+    Video(crate::video::VideoInput),
 }
 
 impl Input {
     /// The request's size in the units its memory grows with, and the
-    /// request in the plan's words: an image's pixels, the seconds of a
-    /// clip or of audio, the characters of text to speak. `prompt` is the
-    /// text a speech job speaks.
+    /// request in the plan's words: an image's pixels, a video's pixels
+    /// over all its frames, the seconds of a clip or of audio, the
+    /// characters of text to speak. `prompt` is the text a speech job
+    /// speaks.
     pub fn size(&self, prompt: &str) -> (u64, String) {
         match self {
             Input::Image(image) => image.size(),
@@ -382,6 +390,9 @@ impl Input {
             Input::Diarization { seconds, .. } => audio_size(*seconds),
             Input::AudioCpp(request) => request.size(),
             Input::Upscale(upscale) => image_size(upscale.width, upscale.height),
+            Input::Video(video) => {
+                crate::video::size(video.drawing.width, video.drawing.height, video.frames)
+            }
         }
     }
 }
@@ -407,21 +418,15 @@ pub fn audio_size(seconds: u64) -> (u64, String) {
     )
 }
 
-pub struct ImageInput {
+/// What a picture or a clip is drawn with.
+pub struct Drawing {
     pub negative: String,
     pub width: u32,
     pub height: u32,
     pub steps: u32,
-    /// The first picture's seed; each next picture's is one more.
+    /// The seed of the first picture, or of the clip.
     pub seed: i64,
-    /// How many pictures the job draws, one after another.
-    pub count: u32,
-    /// The picture the job starts from, where it starts from one.
-    pub init: Option<crate::sd::Init>,
-    /// The pictures the prompt refers to, in their order.
-    pub references: Vec<crate::sd::Picture>,
     pub cfg_scale: Option<f64>,
-    pub image_cfg_scale: Option<f64>,
     pub sampler: Option<String>,
     pub scheduler: Option<String>,
     pub offload_to_cpu: bool,
@@ -430,6 +435,18 @@ pub struct ImageInput {
     pub vae_tiling: bool,
     /// The runtime's model arguments, by key.
     pub model_args: std::collections::BTreeMap<String, String>,
+}
+
+pub struct ImageInput {
+    pub drawing: Drawing,
+    /// How many pictures the job draws, one after another, each with the
+    /// seed after the one before.
+    pub count: u32,
+    /// The picture the job starts from, where it starts from one.
+    pub init: Option<crate::sd::Init>,
+    /// The pictures the prompt refers to, in their order.
+    pub references: Vec<crate::sd::Picture>,
+    pub image_cfg_scale: Option<f64>,
     pub loras: Vec<crate::sd::Adapter>,
 }
 
@@ -438,7 +455,7 @@ impl ImageInput {
     /// the picture's own, and each reference's, which the engine reads at
     /// most at the picture's size.
     fn size(&self) -> (u64, String) {
-        let (pixels, picture) = image_size(self.width, self.height);
+        let (pixels, picture) = image_size(self.drawing.width, self.drawing.height);
         let references = self.references.len() as u64;
         let about = match references {
             0 => picture,
@@ -1036,8 +1053,9 @@ fn request_of(
             .get(id)
             .ok_or_else(|| anyhow::anyhow!("job {id} is gone"))?;
         let tiled = match &job.input {
-            Some(Input::Image(image)) if image.vae_tiling => Some(true),
-            Some(Input::Image(_)) => None,
+            Some(Input::Image(image)) if image.drawing.vae_tiling => Some(true),
+            Some(Input::Video(video)) if video.drawing.vae_tiling => Some(true),
+            Some(Input::Image(_) | Input::Video(_)) => None,
             _ => Some(false),
         };
         let adapters_mib = match &job.input {
@@ -1337,8 +1355,12 @@ async fn run(
     };
     match input {
         Input::Image(mut input) => {
-            input.vae_tiling |= grant.tiled;
+            input.drawing.vae_tiling |= grant.tiled;
             image(state, id, &model, prompt, input, grant).await
+        }
+        Input::Video(mut input) => {
+            input.drawing.vae_tiling |= grant.tiled;
+            video(state, id, &model, prompt, input, grant).await
         }
         Input::Music { lyrics, config } => {
             crate::music::generate(state, id, &model, prompt, lyrics, config, grant).await
@@ -1407,14 +1429,14 @@ async fn upscale_job(
     .await?
 }
 
-async fn image(
+/// The selected `sd-cli` with the files of a job's model, as the job's plan
+/// gives it memory.
+fn render_args(
     state: &SharedState,
-    id: &str,
     model: &str,
     prompt: String,
-    input: ImageInput,
     grant: &crate::state::Grant,
-) -> anyhow::Result<(Made, crate::memory::probe::Peak)> {
+) -> anyhow::Result<crate::sd::RenderArgs> {
     let record = state
         .model(model)
         .ok_or_else(|| fail("model_unknown", format!("no model named {model}")))?;
@@ -1430,7 +1452,7 @@ async fn image(
             crate::sd::fit_switch(&engines.selected_values(crate::sd::ENGINE)),
         )
     };
-    let args = crate::sd::RenderArgs {
+    Ok(crate::sd::RenderArgs {
         exe,
         preview,
         fit_switch,
@@ -1446,18 +1468,53 @@ async fn image(
             })
             .collect(),
         prompt,
-        input,
         budget_mib: grant.budget_mib(),
         ceiling: grant.ceiling.clone(),
-    };
+    })
+}
+
+async fn image(
+    state: &SharedState,
+    id: &str,
+    model: &str,
+    prompt: String,
+    input: ImageInput,
+    grant: &crate::state::Grant,
+) -> anyhow::Result<(Made, crate::memory::probe::Peak)> {
+    let args = render_args(state, model, prompt, grant)?;
     let state = state.clone();
     let id = id.to_string();
     tokio::task::spawn_blocking(move || {
         crate::sd::generate(
             args,
+            input,
             || state.renders.cancelled(&id),
             |progress| state.renders.progress(&state, &id, progress),
             |png| state.renders.preview(&state, &id, "image/png", png),
+        )
+    })
+    .await?
+}
+
+async fn video(
+    state: &SharedState,
+    id: &str,
+    model: &str,
+    prompt: String,
+    input: crate::video::VideoInput,
+    grant: &crate::state::Grant,
+) -> anyhow::Result<(Made, crate::memory::probe::Peak)> {
+    let args = render_args(state, model, prompt, grant)?;
+    let state = state.clone();
+    let id = id.to_string();
+    tokio::task::spawn_blocking(move || {
+        crate::video::generate(
+            args,
+            input,
+            || state.renders.cancelled(&id),
+            |phase| state.renders.phase(&state, &id, phase),
+            |progress| state.renders.progress(&state, &id, progress),
+            |picture| state.renders.preview(&state, &id, "image/webp", picture),
         )
     })
     .await?

@@ -93,6 +93,7 @@ pub fn router(state: SharedState) -> Router {
             post(chat).layer(axum::extract::DefaultBodyLimit::max(MAX_CHAT_BYTES)),
         )
         .route("/v1/images/generations", post(images))
+        .route("/v1/videos/generations", post(videos))
         .route("/v1/publishers/{owner}/picture", get(publisher_picture))
         .route("/control/uploads", post(crate::uploads::upload))
         .route("/control/uploads/{id}", delete(crate::uploads::delete))
@@ -1307,6 +1308,110 @@ async fn images(
     }
 }
 
+#[derive(serde::Deserialize)]
+struct VideoRequest {
+    #[serde(default)]
+    model: Option<String>,
+    prompt: String,
+    #[serde(default)]
+    negative_prompt: Option<String>,
+    #[serde(default)]
+    size: Option<String>,
+    #[serde(default)]
+    frames: Option<u32>,
+    #[serde(default)]
+    frame_rate: Option<u32>,
+    #[serde(default)]
+    steps: Option<u32>,
+    #[serde(default)]
+    seed: Option<i64>,
+    #[serde(default)]
+    cfg_scale: Option<f64>,
+    #[serde(default)]
+    sampler: Option<String>,
+    #[serde(default)]
+    scheduler: Option<String>,
+}
+
+/// The images route's shape for video, answered with a job id at once: a
+/// video job of the model it names, or of the first video model downloaded.
+async fn videos(
+    State(state): State<SharedState>,
+    peer: Option<axum::Extension<Peer>>,
+    Json(req): Json<VideoRequest>,
+) -> Response {
+    match video_job(&state, principal_of(&peer).0, req).await {
+        Ok(job_id) => Json(json!({ "jobId": job_id })).into_response(),
+        Err(e) => refuse(e),
+    }
+}
+
+async fn video_job(
+    state: &SharedState,
+    requester: &str,
+    req: VideoRequest,
+) -> anyhow::Result<String> {
+    let model = match req.model {
+        Some(id) => id,
+        None => {
+            state
+                .models()
+                .into_iter()
+                .find(|m| m.role == "video" && crate::library::present(m))
+                .ok_or_else(|| fail("model_unknown", "no video model is downloaded"))?
+                .id
+        }
+    };
+    let mut input = serde_json::Map::new();
+    input.insert("prompt".into(), json!(req.prompt));
+    if let Some(size) = req.size {
+        let (width, height) = size_of_request(&size)?;
+        input.insert("width".into(), json!(width));
+        input.insert("height".into(), json!(height));
+    }
+    for (field, value) in [
+        ("negativePrompt", req.negative_prompt.map(|v| json!(v))),
+        ("frames", req.frames.map(|v| json!(v))),
+        ("frameRate", req.frame_rate.map(|v| json!(v))),
+        ("steps", req.steps.map(|v| json!(v))),
+        (
+            "seed",
+            req.seed
+                .map(|seed| {
+                    if seed < 0 {
+                        crate::sd::drawn_seed()
+                    } else {
+                        seed
+                    }
+                })
+                .map(|v| json!(v)),
+        ),
+        ("guidance", req.cfg_scale.map(|v| json!(v))),
+        ("sampler", req.sampler.map(|v| json!(v))),
+        ("scheduler", req.scheduler.map(|v| json!(v))),
+    ] {
+        if let Some(value) = value {
+            input.insert(field.into(), value);
+        }
+    }
+    crate::adapters::submit(
+        state,
+        requester,
+        "video",
+        &model,
+        serde_json::Value::Object(input),
+        crate::render::Priority::Interactive,
+    )
+    .await
+}
+
+/// A request's `WIDTHxHEIGHT`.
+fn size_of_request(size: &str) -> anyhow::Result<(u32, u32)> {
+    size.split_once('x')
+        .and_then(|(w, h)| Some((w.parse::<u32>().ok()?, h.parse::<u32>().ok()?)))
+        .ok_or_else(|| fail("invalid_config", "A size must be WIDTHxHEIGHT"))
+}
+
 /// An image job of an images request. A negative seed draws a new one, in
 /// the place of the seed the model's settings save.
 async fn image_job(
@@ -1320,7 +1425,7 @@ async fn image_job(
             state
                 .models()
                 .into_iter()
-                .find(|m| m.engine == crate::sd::ENGINE && crate::library::present(m))
+                .find(|m| m.role == "image" && crate::library::present(m))
                 .ok_or_else(|| fail("model_unknown", "no image model is downloaded"))?
                 .id
         }

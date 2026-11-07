@@ -553,6 +553,7 @@ pub struct ModelServer {
 pub enum DiscoverTask {
     Text,
     Image,
+    Video,
     Transcription,
     Diarization,
     Separation,
@@ -572,6 +573,7 @@ impl DiscoverTask {
         Some(match kind {
             "chat" | "utility" | "vision" | "text" => DiscoverTask::Text,
             "image" => DiscoverTask::Image,
+            "video" => DiscoverTask::Video,
             "transcription" => DiscoverTask::Transcription,
             "diarization" => DiscoverTask::Diarization,
             "separation" => DiscoverTask::Separation,
@@ -588,6 +590,7 @@ impl DiscoverTask {
         match self {
             DiscoverTask::Text => "text",
             DiscoverTask::Image => "image",
+            DiscoverTask::Video => "video",
             DiscoverTask::Transcription => "transcription",
             DiscoverTask::Diarization => "diarization",
             DiscoverTask::Separation => "separation",

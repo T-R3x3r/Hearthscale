@@ -4,7 +4,7 @@ description: Keep models loaded, view memory usage, and understand how the Serve
 ---
 
 Open **Loaded** to see models in memory, their context lengths and speeds.
-**Media jobs** shows running and waiting image, music, speech, transcription,
+**Media jobs** shows running and waiting image, video, music, speech, transcription,
 separation, upscaling and diarization jobs. **Memory decisions** explains loads, waits and refusals.
 
 :::figure{caption="Loaded, with one model kept in memory."}
@@ -138,7 +138,7 @@ Server's own models and jobs load or end, and when a job of the model is
 measured or stopped.
 
 In [Model defaults](/docs/server/runtime/defaults), **Run media and language
-models** controls image, music, separation and upscaling jobs:
+models** controls image, video, music, separation and upscaling jobs:
 
 - **Automatic** runs them beside chat models when memory permits, unloading
   idle models or waiting for busy ones when necessary.

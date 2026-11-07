@@ -114,7 +114,7 @@ fn changes_of(tensors: &HashMap<String, Vec<u64>>) -> Result<Option<Changes>> {
 
 fn safetensors_directory(reader: &mut impl Read) -> Result<HashMap<String, Vec<u64>>> {
     let mut tensors = HashMap::new();
-    crate::image_families::safetensors(reader, |name, dims| {
+    crate::diffusion_families::safetensors(reader, |name, dims| {
         tensors.insert(name.to_owned(), dims.to_vec());
     })?;
     Ok(tensors)
