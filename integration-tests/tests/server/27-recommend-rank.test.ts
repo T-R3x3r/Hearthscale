@@ -120,7 +120,8 @@ test('no graphics card with 16 GB of memory takes Qwen 3.5 9B and offers no imag
   ]);
 });
 
-/** A text row of the refresh job's kind, with its variants best first. */
+/** A text row of the refresh job's kind, with its variants best first and the
+ *  floor of graphics memory the job gives it. */
 const auto = (id: string, params: number, activeParams: number, ...sizes: number[]): RankedRow => ({
   id,
   kind: 'chat',
@@ -134,7 +135,7 @@ const auto = (id: string, params: number, activeParams: number, ...sizes: number
   licenseCommercial: true,
   pin: null,
   hidden: false,
-  graphicsFloorMib: null,
+  graphicsFloorMib: Math.round(activeParams * first.ranking.graphicsMibPerBillion),
 });
 
 test('a graphics card is offered what it holds whole, and what its processor runs alone', () => {
@@ -159,17 +160,34 @@ test('a graphics card is offered what it holds whole, and what its processor run
     recommend(given, first.ranking, computer(32768, 8192), 'v').kinds.chat![0]!.id,
     'qwen/qwen3.5-9b',
   );
-  const big = recommend(given, first.ranking, computer(65536, 10240), 'v');
-  assert.equal(
-    big.kinds.chat!.find((m) => m.id === 'someone/big-moe')?.quantization,
-    'Q8_0',
-    'a model of few active parameters the processor runs fast enough, in half of the memory',
+  for (const memory of [32678, 65536]) {
+    const card = recommend(given, first.ranking, computer(memory, 10240), 'v');
+    assert.ok(
+      !card.kinds.chat!.some((m) => m.id === 'someone/big-moe'),
+      'a row with a floor of graphics memory is not offered on the processor alone',
+    );
+  }
+  const free = given.map((row) =>
+    row.id === 'someone/big-moe' ? { ...row, graphicsFloorMib: null } : row,
   );
+  for (const graphics of [0, 10240]) {
+    assert.equal(
+      recommend(free, first.ranking, computer(65536, graphics), 'v').kinds.chat!.find(
+        (m) => m.id === 'someone/big-moe',
+      )?.quantization,
+      'Q8_0',
+      'a row with no floor the processor runs fast enough in half of the memory is offered with a card or without',
+    );
+  }
 });
 
 test('a graphics card never gives less than no graphics card', () => {
   const wide = { ...first.ranking, limit: 1000 };
-  const given = [...rows(), auto('someone/big-moe', 35, 3, 25.8)];
+  const given = [
+    ...rows(),
+    auto('someone/big-moe', 35, 3, 25.8),
+    { ...auto('someone/big-moe-free', 35, 3, 25.8), graphicsFloorMib: null },
+  ];
   for (const memory of [16384, 32768, 65536]) {
     const none = recommend(given, wide, computer(memory, 0), 'v');
     for (const graphics of [1024, 2048, 4096, 8192, 10240, 16384, 24576]) {

@@ -141,8 +141,10 @@ function order(a: RankedRow, b: RankedRow): number {
 /**
  * The answer for one computer: for each kind the rows that suit it, best first,
  * each at the variant its graphics device holds whole, else at the one its
- * processor runs alone. A graphics device never takes away a row the computer
- * would be offered without it. Its first install offers the kind's best text model, the small text model
+ * processor runs alone, as the same computer with no graphics device would be
+ * offered it, its admin floor of graphics memory included. A graphics device
+ * never takes away a row the computer would be offered without it. Its first
+ * install offers the kind's best text model, the small text model
  * that also serves as the utility model, and, unticked, the best image model
  * its graphics device holds whole.
  */
@@ -157,11 +159,13 @@ export function recommend(
     (row) =>
       !row.hidden &&
       ask.runtimes.includes(row.base.engine) &&
-      (!ask.kinds || ask.kinds.includes(row.kind)) &&
-      graphics >= (row.graphicsFloorMib ?? 0),
+      (!ask.kinds || ask.kinds.includes(row.kind)),
   );
   const running = allowed.flatMap((row) => {
-    const variant = wholeVariant(row, ask, ranking) ?? processorVariant(row, ask, ranking);
+    const floor = row.graphicsFloorMib ?? 0;
+    const variant =
+      (graphics >= floor ? wholeVariant(row, ask, ranking) : undefined) ??
+      (floor <= 0 ? processorVariant(row, ask, ranking) : undefined);
     return variant ? [{ row, variant }] : [];
   });
   const kinds: Record<string, OfferedModel[]> = {};

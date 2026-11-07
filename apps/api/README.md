@@ -197,9 +197,9 @@ device holds whole: a text model at the speed floor and with `workingShare` of i
 files free beside them for its context, a job's model within `jobShare` of the
 device. A row the device holds no variant of whole is offered as the same computer
 with no graphics device would be: at the processor's rate, within half of system
-memory, a text model at its best variant there and any other at its smallest. A
-graphics device so never takes away a row, and an admin's floor is judged against
-the real device. It then orders by an admin's pin, the quality score and the release.
+memory, a text model at its best variant there and any other at its smallest, and
+only where its admin floor of graphics memory asks for none. A graphics device so
+never takes away a row. It then orders by an admin's pin, the quality score and the release.
 `models/refresh.ts` runs at start and once a day: it reads `canirun.ai`, finds each
 text model's GGUF on Hugging Face and reads the files of every row with a recipe.
 `models/first-data.json` fills the empty tables once. The dashboard's Recommended
