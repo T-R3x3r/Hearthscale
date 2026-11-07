@@ -133,7 +133,7 @@ export async function addRow(form: Record<string, unknown>): Promise<Change> {
         name,
         publisher: owner,
         role: kind,
-        engine: 'llama.cpp',
+        engine: words('runtime') || 'llama.cpp',
         format: 'gguf',
         capabilities: { vision: projector !== '' },
       },

@@ -81,7 +81,7 @@ In a browser on any computer on the same network, go to `http://<server>:7285`. 
 ![The setup page: the Hearthscale mark, Set up homelab, the Link to your account button, and the Server's endpoint id below it.](/docs/images/server-setup-light.jpg)
 :::
 
-You can set up the Server with your Hearthscale account or without one. After setup, the page shows the Server's status and, while the Server holds no model, offers the models Hearthscale recommends for its computer. Until then, anyone on your network who opens the page can set up the Server, so do it right after you start the container.
+You can set up the Server with your Hearthscale account or without one. After setup, the page shows the Server's status and, while the Server holds no model, offers the models Hearthscale recommends for that computer. Until then, anyone on your network who opens the page can set up the Server, so do it right after you start the container.
 
 ## Set up with your account {#account}
 

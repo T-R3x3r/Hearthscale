@@ -139,6 +139,8 @@ pub struct ModelLicense {
 #[serde(default)]
 pub struct Recommendations {
     pub ranked: HashMap<String, Vec<String>>,
+    /// Why the Server's last question got no answer, in its words.
+    pub problem: Option<String>,
 }
 
 /// `GET /control/models`, as far as the platform reads it: the rows, the
