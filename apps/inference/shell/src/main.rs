@@ -161,8 +161,12 @@ fn main() {
         .manage(ShownTarget(Mutex::new(shown)))
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            if argv.iter().any(|a| a == "--show") {
-                match shown_arg(&argv) {
+            // A start with `--no-tray` comes from a program that owns a
+            // hidden Server; any other start opens the window, as a first
+            // start does.
+            let show = argv.iter().any(|a| a == "--show");
+            if show || !argv.iter().any(|a| a == "--no-tray") {
+                match shown_arg(&argv).filter(|_| show) {
                     Some(shown) => show_at(app, shown),
                     None => show_window(app),
                 }
