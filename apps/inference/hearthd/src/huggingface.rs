@@ -4359,6 +4359,11 @@ fn ordered(
     ordered
 }
 
+/// The options of a role in the order a page offers them, the first one
+/// checked against the role's encoder layout. A file whose header does not
+/// read, and a usual part of the api that cannot be read at all, is passed
+/// over for the next.
+#[allow(clippy::too_many_arguments)]
 async fn nominate(
     http: &reqwest::Client,
     reach: Reach,
@@ -4367,6 +4372,7 @@ async fn nominate(
     role: &str,
     quantization: &str,
     size: u64,
+    usual: bool,
 ) -> Result<Vec<CompanionOption>> {
     let mut options = ordered(options, role, quantization, size);
     while let Some(option) = options.first().filter(|option| option.verifiable) {
@@ -4386,7 +4392,7 @@ async fn nominate(
         .await;
         let matches = match checked {
             Ok(matches) => matches,
-            Err(error) if error.downcast_ref::<InvalidHeader>().is_some() => {
+            Err(error) if usual || error.downcast_ref::<InvalidHeader>().is_some() => {
                 tracing::warn!(repo = %option.repo, path = %option.path, "Skipping companion: {error:#}");
                 false
             }
@@ -4642,6 +4648,7 @@ pub async fn candidates(
                     &need.role,
                     &candidate.quantization,
                     candidate.size_bytes,
+                    false,
                 )
                 .await?;
                 let behind: Vec<CompanionOption> = candidate
@@ -4667,6 +4674,7 @@ pub async fn candidates(
                         &need.role,
                         &candidate.quantization,
                         candidate.size_bytes,
+                        true,
                     )
                     .await?,
                 );
