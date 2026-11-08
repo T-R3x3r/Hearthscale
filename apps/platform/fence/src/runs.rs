@@ -61,13 +61,13 @@ fn shipped(program: PathBuf) -> Result<PathBuf, String> {
 
 /// The bash every command runs through.
 #[cfg(windows)]
-pub fn find_bash() -> Result<PathBuf, String> {
+pub(crate) fn find_bash() -> Result<PathBuf, String> {
     shipped(shell_root()?.join("usr").join("bin").join("bash.exe"))
 }
 
 /// The bash every command runs through.
 #[cfg(not(windows))]
-pub fn find_bash() -> Result<PathBuf, String> {
+pub(crate) fn find_bash() -> Result<PathBuf, String> {
     Ok(PathBuf::from("/bin/bash"))
 }
 
