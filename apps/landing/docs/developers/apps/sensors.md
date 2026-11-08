@@ -256,8 +256,9 @@ Windows and on Linux; macOS refuses them with the reason. On Linux, the first ac
 asks the user for their password once, to read the keyboard and send keys. If the user
 refuses, the request is refused with the reason, which names the commands that do the
 same by hand. Wayland lets no program type into another: `type` goes through the
-clipboard as `paste` does, a line break included, and `keys` goes by each key's place
-on the keyboard, so a character key may differ on another layout.
+clipboard as `paste` does, a line break included, and `keys` presses the key that
+carries each character on the keyboard layout in use. A character that layout does not
+have is refused, except in a combination with `ctrl`, `alt` or `meta`.
 Each stops once another window comes to the front. On Windows, a program that
 runs as administrator takes no keys from Hearthscale, and the request is refused
 with the reason.

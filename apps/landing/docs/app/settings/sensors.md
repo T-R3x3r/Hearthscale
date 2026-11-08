@@ -32,6 +32,16 @@ An app's note or panel never covers what Hearthscale asks you: while Hearthscale
 
 Switch on **Stop all sensors and actions**, or select **Stop all sensors and actions** in the tray icon's menu while an app captures or acts. Every capture, watch, typing and key press stops at once, every note and panel over your other apps closes, and every app's request is refused until you switch it off again. The app receives the reason.
 
+## Keyboard access on Linux {#keyboard-access}
+
+On Linux, hotkeys and the keys that apps press need your password once, for a system rule that lets your programs read the keyboard and send keys. To remove the rule, select **Remove** next to **Keyboard access** in **Settings → Sensors**, then enter your password. You are asked again only when you record new keys for a hotkey. Removing the Debian package removes the rule too.
+
+After Hearthscale is removed, remove the rule in a terminal, then restart the device:
+
+```sh
+sudo rm /etc/udev/rules.d/70-hearthscale-input.rules
+```
+
 ## What each device can do {#computers}
 
 Settings lists each device that has a Hearthscale window open, with **Available**, **Partly available** or **Not available** for each sensor. Move the pointer onto the question mark to see why a sensor is not available, or which part of it is not. The device whose window was last in front serves every request.
