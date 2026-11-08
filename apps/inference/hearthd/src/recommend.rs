@@ -199,13 +199,18 @@ impl Recommender {
     }
 }
 
-/// The computer as the Server measures it now. A Mac's one memory serves the
-/// processor and the graphics device alike. An integrated graphics device counts
+/// The computer as the Server measures it now, with the runtimes of its own
+/// system. A Mac's one memory serves the processor and the graphics device alike. An integrated graphics device counts
 /// for nothing elsewhere: it gives a model no more speed than the processor.
 pub fn computer_of(state: &SharedState) -> Computer {
     let (devices, mut runtimes) = {
         let engines = state.engines.lock().unwrap();
-        let runtimes: Vec<String> = engines.rows.iter().map(|r| r.spec.engine.clone()).collect();
+        let runtimes: Vec<String> = engines
+            .rows
+            .iter()
+            .filter(|row| crate::engines::ensure_host(&row.spec).is_ok())
+            .map(|row| row.spec.engine.clone())
+            .collect();
         (engines.devices.clone(), runtimes)
     };
     runtimes.sort();
