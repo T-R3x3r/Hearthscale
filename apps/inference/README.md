@@ -350,9 +350,13 @@ word of the broker names the model by it. No client builds it again.
 
 Hearthscale's api recommends the models (`recommend.rs`). The Server asks
 `POST /api/models/recommend` with the device's memory, its graphics memory,
-whether the two are shared, and its runtimes, once the runtimes settled, every
-day after, and whenever one of these changes. It keeps the last answer in
-`recommended-models.json` beside its other records. The answer's rows are the
+whether the two are shared, and the runtimes its own system has builds of
+(`engines::ensure_host`), once the runtimes settled, every day after, and
+whenever one of these changes. It keeps the last answer in memory and in
+`recommended-models.json` beside its other records; a file it cannot write
+leaves the answer in memory, and the next question waits its usual time.
+Reports and usage events name every model by its public source, whatever the
+answer ranks. The answer's rows are the
 offers of the library, in its order, so an unavailable answer leaves what was
 told; with no answer and no earlier one the library holds only what is on disk,
 and `recommendations.problem` in `/control/models` says so in words. The answer's
