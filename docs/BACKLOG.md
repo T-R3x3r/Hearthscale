@@ -20,6 +20,10 @@ repository.
   for nobody has tried its graphics cards, and no headless
   archive exists for it. Nobody has run it on a person's Arm computer, only on
   GitHub's runner.
+- **Suites side by side.** `hearthd`, the platform, the Server window and the
+  suites have port 7283 compiled in, and every run shares one keychain entry, so
+  two suites cannot run at once on one computer. A test-only port and a keychain
+  name per run would let the suites that load no model run side by side.
 
 ## Safety
 
