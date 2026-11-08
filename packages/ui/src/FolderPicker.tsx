@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { useFloatingTips } from './ShellMenu.js';
 import { FolderGlyph } from './shell-icons.js';
 
@@ -31,7 +31,14 @@ export function FolderPicker({
         <span className="hs-installer-slot">
           <FolderGlyph size={16} />
         </span>
-        <span className="hs-installer-label">{path}</span>
+        <span className="hs-installer-label">
+          {path.split(/(?<=[\\/])/).map((part, i) => (
+            <Fragment key={i}>
+              {part}
+              <wbr />
+            </Fragment>
+          ))}
+        </span>
         {detail !== undefined && <span className="hs-installer-detail">{detail}</span>}
       </button>
       {shown}
