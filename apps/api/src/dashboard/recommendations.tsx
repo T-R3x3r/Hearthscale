@@ -82,13 +82,14 @@ export async function recommendedModels(said?: Said): Promise<Page> {
             ]}
           />
           <BentoTile title="Ranking">
-            <div className="hs-dashboard-actions">
-              <form method="post" action="/recommended-models/refresh">
-                <Button type="submit">Refresh now</Button>
-              </form>
-              <form method="post" action="/recommended-models/floor">
-                <label>
-                  Speed floor, tokens a second{' '}
+            <div className="hs-dashboard-form">
+              <form
+                method="post"
+                action="/recommended-models/floor"
+                className="hs-dashboard-setting"
+              >
+                <label className="hs-dashboard-field">
+                  Speed floor, tokens a second
                   <input
                     className="hs-input"
                     data-variant="number"
@@ -98,12 +99,19 @@ export async function recommendedModels(said?: Said): Promise<Page> {
                     step="0.5"
                     defaultValue={ranking.floorTokensPerSecond}
                   />
-                </label>{' '}
+                </label>
                 <Button type="submit">Set</Button>
               </form>
-              <form method="post" action="/recommended-models/context">
-                <label title="The first turn of the shell's default app, as measured on a real run. Each Server checks its recommended chat models at this context, or at more where the platform asked more of it, and offers only those its own memory plan holds. Raise it when that turn grows.">
-                  Context a chat model must hold, tokens{' '}
+              <form
+                method="post"
+                action="/recommended-models/context"
+                className="hs-dashboard-setting"
+              >
+                <label
+                  className="hs-dashboard-field"
+                  title="The first turn of the shell's default app, as measured on a real run. Each Server checks its recommended chat models at this context, or at more where the platform asked more of it, and offers only those its own memory plan holds. Raise it when that turn grows."
+                >
+                  Context a chat model must hold, tokens
                   <input
                     className="hs-input"
                     data-variant="number"
@@ -113,8 +121,16 @@ export async function recommendedModels(said?: Said): Promise<Page> {
                     step="1"
                     defaultValue={ranking.contextTokens}
                   />
-                </label>{' '}
+                </label>
                 <Button type="submit">Set</Button>
+              </form>
+              <form
+                method="post"
+                action="/recommended-models/refresh"
+                className="hs-dashboard-setting"
+                data-end="true"
+              >
+                <Button type="submit">Refresh now</Button>
               </form>
             </div>
           </BentoTile>
@@ -163,6 +179,7 @@ export async function recommendedModels(said?: Said): Promise<Page> {
                   <form
                     method="post"
                     action={`/recommended-models/${encodeURIComponent(row.id)}/graphics`}
+                    className="hs-dashboard-inline"
                   >
                     <input
                       className="hs-input hs-dashboard-short"
@@ -175,7 +192,7 @@ export async function recommendedModels(said?: Said): Promise<Page> {
                       title={
                         row.graphicsFloorMib === null ? 'No floor' : gigabytes(row.graphicsFloorMib)
                       }
-                    />{' '}
+                    />
                     <Button type="submit">Set</Button>
                   </form>,
                   [
@@ -192,9 +209,9 @@ export async function recommendedModels(said?: Said): Promise<Page> {
             />
           ))}
           <BentoTile title="Add a model">
-            <form method="post" action="/recommended-models/add" className="hs-dashboard-actions">
-              <label>
-                Kind{' '}
+            <form method="post" action="/recommended-models/add" className="hs-dashboard-form">
+              <label className="hs-dashboard-field">
+                Kind
                 <input
                   className="hs-input"
                   data-variant="text"
@@ -203,8 +220,8 @@ export async function recommendedModels(said?: Said): Promise<Page> {
                   defaultValue="chat"
                 />
               </label>
-              <label>
-                Runtime{' '}
+              <label className="hs-dashboard-field">
+                Runtime
                 <input
                   className="hs-input"
                   data-variant="text"
@@ -212,11 +229,11 @@ export async function recommendedModels(said?: Said): Promise<Page> {
                   defaultValue="llama.cpp"
                 />
               </label>
-              <label>
+              <label className="hs-dashboard-field">
                 Name <input className="hs-input" data-variant="text" name="name" required />
               </label>
-              <label>
-                Hugging Face repository{' '}
+              <label className="hs-dashboard-field">
+                Hugging Face repository
                 <input
                   className="hs-input"
                   data-variant="text"
@@ -225,8 +242,8 @@ export async function recommendedModels(said?: Said): Promise<Page> {
                   placeholder="owner/name"
                 />
               </label>
-              <label>
-                Quantizations{' '}
+              <label className="hs-dashboard-field">
+                Quantizations
                 <input
                   className="hs-input"
                   data-variant="text"
@@ -234,11 +251,11 @@ export async function recommendedModels(said?: Said): Promise<Page> {
                   placeholder="Q4_K_M, Q5_K_M"
                 />
               </label>
-              <label>
+              <label className="hs-dashboard-field">
                 Projector file <input className="hs-input" data-variant="text" name="projector" />
               </label>
-              <label>
-                Billions of parameters{' '}
+              <label className="hs-dashboard-field">
+                Billions of parameters
                 <input
                   className="hs-input"
                   data-variant="number"
@@ -248,10 +265,10 @@ export async function recommendedModels(said?: Said): Promise<Page> {
                   step="0.1"
                 />
               </label>
-              <label>
+              <label className="hs-dashboard-field">
                 Licence <input className="hs-input" data-variant="text" name="licence" />
               </label>
-              <label>
+              <label className="hs-dashboard-check">
                 <input name="limited" type="checkbox" /> Limits commercial use
               </label>
               <Button type="submit">Add</Button>
@@ -300,16 +317,16 @@ export async function recommendedModels(said?: Said): Promise<Page> {
             <form
               method="post"
               action="/recommended-models/parts/add"
-              className="hs-dashboard-actions"
+              className="hs-dashboard-form"
             >
-              <label>
+              <label className="hs-dashboard-field">
                 Family <input className="hs-input" data-variant="text" name="family" required />
               </label>
-              <label>
+              <label className="hs-dashboard-field">
                 Role <input className="hs-input" data-variant="text" name="role" required />
               </label>
-              <label>
-                Hugging Face repository{' '}
+              <label className="hs-dashboard-field">
+                Hugging Face repository
                 <input
                   className="hs-input"
                   data-variant="text"
@@ -318,14 +335,14 @@ export async function recommendedModels(said?: Said): Promise<Page> {
                   placeholder="owner/name"
                 />
               </label>
-              <label>
+              <label className="hs-dashboard-field">
                 File <input className="hs-input" data-variant="text" name="file" required />
               </label>
-              <label>
-                Licence, where the repository states another{' '}
+              <label className="hs-dashboard-field">
+                Licence, where the repository states another
                 <input className="hs-input" data-variant="text" name="licence" />
               </label>
-              <label>
+              <label className="hs-dashboard-check">
                 <input name="limited" type="checkbox" /> Limits commercial use
               </label>
               <Button type="submit">Add</Button>

@@ -9567,7 +9567,7 @@ a.hs-docs-card:hover {
   text-align: left;
 }
 .hs-dashboard-short {
-  width: auto;
+  width: calc(var(--space) * 20);
 }
 .hs-model-offer-actions {
   display: flex;
@@ -10252,19 +10252,18 @@ a.hs-docs-card:hover {
   -webkit-backdrop-filter: var(--blur-overlay);
 }
 
-/* The lockup at the start, the links in the middle of the bar. The
-   lockup's column never narrows past the lockup, so the links move over
-   rather than run under it. */
+/* The lockup at the start, the links in the rest of the bar. The links
+   wrap to a second row rather than run out of the bar. */
 .hs-dashboard-plate {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(max-content, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: max-content minmax(0, 1fr);
   column-gap: calc(var(--space) * 2);
   align-items: center;
   max-width: calc(var(--space) * 310);
   min-height: calc(var(--space) * 14);
   margin: 0 auto;
-  padding: 0 calc(var(--space) * 2.5) 0 var(--space);
+  padding: var(--space) calc(var(--space) * 2.5) var(--space) var(--space);
 }
 
 .hs-shell .hs-dashboard-brand {
@@ -10276,6 +10275,8 @@ a.hs-docs-card:hover {
 
 .hs-dashboard-nav {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: var(--gap-inline);
 }
@@ -10393,6 +10394,82 @@ a.hs-docs-card:hover {
 
 .hs-dashboard-actions form {
   display: contents;
+}
+
+/* The presses of a table row, two to a line in equal widths. */
+td .hs-dashboard-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: max-content;
+  margin-left: auto;
+  gap: var(--space);
+}
+
+td .hs-dashboard-actions .hs-button {
+  width: 100%;
+}
+
+/* A dashboard's fields, in as many columns as the tile holds. */
+.hs-dashboard-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(var(--space) * 62), 1fr));
+  gap: calc(var(--space) * 4);
+  align-items: end;
+}
+
+.hs-dashboard-form > .hs-button {
+  justify-self: start;
+}
+
+/* A field with its label above it. */
+.hs-dashboard-field {
+  display: grid;
+  gap: calc(var(--space) * 1.5);
+  min-width: 0;
+  font-size: var(--fs-sm);
+  color: var(--mut);
+}
+
+.hs-dashboard-check {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--space) * 2);
+  min-height: var(--h-ctl);
+  font-size: var(--fs-sm);
+  color: var(--text);
+}
+
+/* One value and the press that sets it. */
+.hs-dashboard-setting {
+  display: flex;
+  align-items: flex-end;
+  gap: calc(var(--space) * 2);
+}
+
+.hs-dashboard-setting > .hs-dashboard-field {
+  flex: 1;
+}
+
+.hs-dashboard-setting[data-end='true'] {
+  justify-content: flex-end;
+}
+
+/* A value and its press inside a table cell. */
+.hs-dashboard-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--space);
+  white-space: nowrap;
+}
+
+.hs-dashboard input[type='number'] {
+  appearance: textfield;
+}
+
+.hs-dashboard input[type='number']::-webkit-inner-spin-button,
+.hs-dashboard input[type='number']::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
 }
 
 /* A listing in a dashboard table: its mark beside its name and its id. */
