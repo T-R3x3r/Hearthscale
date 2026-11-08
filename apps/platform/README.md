@@ -311,6 +311,13 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   through the shell in `target/release/shell`, which
   `tools/release/shell.mjs` makes: a stock Git Bash does not start in a
   container. Its checks run only from a shell outside Claude Code's sandbox.
+  The shell's `usr\bin\bash.exe` finds `ls`, `grep` or `git` only on the
+  path, so a run outside the fence starts from `fence::runs::unfenced`,
+  which puts the shell's two folders first.
+- A Windows container cannot enter a folder it only reads, and `git` enters
+  its work tree, so a fenced git read for a view writes the repository's
+  top. Every git read therefore turns off what the repository's config can
+  make `git` start (`files/src/git.rs`).
 - The probe's fenced keychain try lists `bootstrap.*` with `cmdkey`; the
   daemon reads its own credential in process rather than through a second
   `cmdkey`, whose listing of every data root's credential takes seconds on
