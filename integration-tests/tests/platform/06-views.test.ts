@@ -1016,7 +1016,7 @@ test("a view's resource is its entry in a document, and its policy reaches no ho
   const undeclared = await refusal(daemon.client.views.resource('viewer', 'nope'));
   assert.deepEqual(
     [undeclared.status, undeclared.code, undeclared.message],
-    [404, 'not-found', 'viewer declares no view nope'],
+    [404, 'not-found', 'Viewer declares no view nope'],
   );
   const gone = await writeApp(
     daemon,
@@ -1423,7 +1423,7 @@ test('a view instance is refused for a result that does not render it', async ()
     [
       { app: 'viewer', view: 'nope', session, call: result.callId },
       404,
-      'viewer declares no view nope',
+      'Viewer declares no view nope',
     ],
     [
       {

@@ -813,9 +813,15 @@ impl Catalogue {
         if self.inner().held.contains_key(id) {
             return Err(format!("{id} is installed; remove the app first"));
         }
+        let name = self
+            .inner()
+            .state
+            .get(id)
+            .and_then(|entry| entry.name.clone())
+            .unwrap_or_else(|| id.to_string());
         let kept = |e: String| {
             format!(
-                "the keychain did not let go of the secrets of {id}, so they stay; try again ({e})"
+                "the keychain did not let go of the secrets of {name}, so they stay; try again ({e})"
             )
         };
         let secrets = &self.options.secrets;

@@ -240,9 +240,12 @@ fn declared(views: &Views, app: &str, view: &str) -> Result<Declared, Refusal> {
             sizes,
             entry,
         }),
-        _ => Err(Refusal::new(
+        (manifest, _) => Err(Refusal::new(
             ErrorCode::NotFound,
-            format!("{app} declares no view {view}"),
+            format!(
+                "{} declares no view {view}",
+                manifest.map_or_else(|| app.to_string(), |m| m.name)
+            ),
         )),
     }
 }
@@ -416,7 +419,7 @@ pub(crate) async fn document(
     let Some(entry) = entry else {
         return refused(
             ErrorCode::NotFound,
-            format!("{app} has no file {}", declared.entry),
+            format!("{} has no file {}", declared.manifest.name, declared.entry),
         );
     };
     let host = headers

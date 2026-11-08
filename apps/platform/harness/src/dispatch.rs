@@ -1524,7 +1524,7 @@ impl Harness {
     /// What a body answered, checked against the tool's declared output,
     /// with every asset it names held for the call's owners.
     fn answered(&self, invocation: &Invocation, tool: &Tool, answer: Answer) -> Settled {
-        let who = tool.source.as_deref().unwrap_or(&invocation.caller);
+        let who = tool.source_name.as_deref().unwrap_or(&invocation.caller);
         if let Some(output) = tool.declared.as_ref().and_then(|d| d.output.as_ref()) {
             let Some(structured) = &answer.structured else {
                 return failed(format!(

@@ -178,7 +178,10 @@ impl Tools for AppTools {
             Err(Failure::Refused(words)) => return Err(failed(words)),
         };
         if let Some(problem) = misfit(&answer) {
-            return Err(failed(format!("refused: {app} answered {problem}")));
+            return Err(failed(format!(
+                "refused: {} answered {problem}",
+                tool.source_name
+            )));
         }
         let content: Vec<Content> = answer
             .get("content")
@@ -187,7 +190,8 @@ impl Tools for AppTools {
             .transpose()
             .map_err(|e| {
                 failed(format!(
-                    "refused: {app} answered content that does not read: {e}"
+                    "refused: {} answered content that does not read: {e}",
+                    tool.source_name
                 ))
             })?
             .unwrap_or_default();

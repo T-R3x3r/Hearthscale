@@ -196,15 +196,15 @@ test("a nested call's input is checked against the tool's schema, and its answer
   );
   assert.equal(
     (await relay({ name: 'inner_badshape' })).answer.error,
-    'refused: inner answered a result its schema does not allow: the field "said" of the result must be string',
+    'refused: Test inner answered a result its schema does not allow: the field "said" of the result must be string',
   );
   assert.equal(
     (await relay({ name: 'inner_noshape' })).answer.error,
-    'refused: inner answered no structured result, and inner_noshape declares one',
+    'refused: Test inner answered no structured result, and inner_noshape declares one',
   );
   assert.equal(
     (await relay({ name: 'inner_oddpart' })).answer.error,
-    'refused: inner answered content part 0, which is not text, an asset or a resource link',
+    'refused: Test inner answered content part 0, which is not text, an asset or a resource link',
   );
 });
 
