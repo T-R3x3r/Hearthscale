@@ -1,5 +1,5 @@
-//! `hearthscale serve`: the daemon in the foreground until Ctrl-C or
-//! `POST /shutdown`.
+//! `hearthscale serve`: the daemon in the foreground until Ctrl-C, a
+//! termination signal or `POST /shutdown`.
 
 use std::io::Write;
 use std::process::ExitCode;
@@ -40,10 +40,29 @@ pub fn serve(args: ServeArgs) -> Outcome {
         println!("data root {}", daemon.data_root.display());
         tokio::select! {
             _ = tokio::signal::ctrl_c() => println!("closing"),
+            _ = terminated() => println!("closing"),
             _ = daemon.shutdown.recv() => {}
         }
         daemon.close().await;
         let _ = std::io::stdout().flush();
         std::process::exit(0);
     })
+}
+
+/// The termination signal a session or a service manager sends at logout or
+/// shutdown, which ends the daemon as Ctrl-C does.
+#[cfg(unix)]
+async fn terminated() {
+    match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+        Ok(mut signal) => {
+            signal.recv().await;
+        }
+        Err(_) => std::future::pending().await,
+    }
+}
+
+/// A termination signal exists only on Unix.
+#[cfg(not(unix))]
+async fn terminated() {
+    std::future::pending().await
 }
