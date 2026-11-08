@@ -334,6 +334,12 @@ jobs:
         working-directory: apps/inference/shell
         run: pnpm dlx @tauri-apps/cli@2.11.4 build ${{ matrix.triple && format('--target {0}', matrix.triple) || '' }}
 
+      # The bundler's AppImage carries the Wayland libraries of this system,
+      # and with them the window stays white on a newer one.
+      - name: The Server's AppImage without the build system's Wayland libraries
+        if: runner.os == 'Linux'
+        run: bash tools/release/server-appimage.sh "$SERVER_BUNDLE"/appimage/*.AppImage
+
       - name: The Server updates' signatures
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
