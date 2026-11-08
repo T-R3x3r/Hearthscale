@@ -132,6 +132,15 @@ fn main() {
     {
         std::process::exit(hearthd::transcribe_host::main());
     }
+    // On a Wayland desktop the client names a window in front only through
+    // XWayland, so the window opens there and the client keeps an app's keys
+    // out of the Server's requests.
+    if cfg!(target_os = "linux")
+        && std::env::var_os("WAYLAND_DISPLAY").is_some()
+        && std::env::var_os("DISPLAY").is_some()
+    {
+        std::env::set_var("GDK_BACKEND", "x11");
+    }
     if let Err(e) = hearthd::paths::ensure_dirs().and_then(|_| hearthd::log::init(false)) {
         rfd::MessageDialog::new()
             .set_title("Hearthscale Server")
