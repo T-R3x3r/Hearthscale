@@ -3340,10 +3340,8 @@ impl AppState {
         if library::scan().iter().all(|r| known.contains(&r.id)) {
             return;
         }
-        match self.reload_library() {
-            Ok(()) => self.events.control(ControlEvent::CatalogChanged),
-            Err(e) => tracing::warn!("re-reading the library failed: {e:#}"),
-        }
+        self.reload_library();
+        self.events.control(ControlEvent::CatalogChanged);
     }
 
     /// Unloads every idle, unpinned model past the keep-alive, drops every
@@ -4361,7 +4359,7 @@ impl AppState {
             }
             tokio::task::block_in_place(|| crate::shared_files::share_owners(&installed, file))?;
             if file.shared {
-                self.reload_library()?;
+                self.reload_library();
             }
             if part.try_exists()? {
                 std::fs::remove_file(&part)?;
@@ -4569,7 +4567,7 @@ impl AppState {
         self.update_download_intent(id, None)?;
         drop(runtime);
         crate::plans::forget_model(self, id);
-        self.reload_library()?;
+        self.reload_library();
         self.touch(id, |r| {
             r.failed = None;
             r.unloaded();
@@ -4614,13 +4612,12 @@ impl AppState {
     }
 
     /// The library rows, read again from the offers and the records on disk.
-    pub(crate) fn reload_library(&self) -> Result<()> {
+    pub(crate) fn reload_library(&self) {
         let models = with_intents(
             library::load(&self.recommended.rows()),
             &self.download_intents.lock().unwrap(),
         );
         *self.models.write().unwrap() = models;
-        Ok(())
     }
 
     pub(crate) async fn collect_idle_shared(&self) {

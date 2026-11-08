@@ -284,7 +284,7 @@ pub async fn ask(state: &SharedState) -> Result<()> {
     *recommender.kept.write().unwrap() = Some(kept);
     *recommender.failed_at.lock().unwrap() = None;
     *recommender.problem.lock().unwrap() = None;
-    tokio::task::block_in_place(|| state.reload_library())?;
+    tokio::task::block_in_place(|| state.reload_library());
     state.events.control(ControlEvent::CatalogChanged);
     Ok(())
 }

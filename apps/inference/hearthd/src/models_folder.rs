@@ -222,7 +222,7 @@ pub async fn change(state: &SharedState, asked: &str) -> Result<ModelsFolder> {
         return Err(refusal("The models folder move could not be recovered. Close programs using its files and retry; the Server log gives the failure."));
     }
     if recovering {
-        state.reload_library()?;
+        state.reload_library();
         state.folder.status.lock().unwrap().error = None;
     }
     let from = paths::models_dir();
