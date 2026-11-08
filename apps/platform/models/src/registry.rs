@@ -2166,7 +2166,8 @@ impl Registry {
     }
 
     /// Tells an enabled app's choice of a kind as it stands now, after it
-    /// was written; an app that is not enabled runs nothing that hears it.
+    /// was written, where the answer moved; an app that is not enabled runs
+    /// nothing that hears it.
     pub fn tell_chosen(&self, app: &str, kind: &ModelKind) {
         let Some(enabled) = self
             .options
@@ -2180,9 +2181,10 @@ impl Registry {
         let chosen = {
             let mut inner = self.lock();
             let chosen = inner.chosen(&enabled, kind.as_str());
-            inner
-                .told
-                .insert((app.to_string(), kind.as_str().to_string()), chosen.clone());
+            let key = (app.to_string(), kind.as_str().to_string());
+            if inner.told.insert(key, chosen.clone()).as_ref() == Some(&chosen) {
+                return;
+            }
             chosen
         };
         (self.options.emit)(ModelEvent::Chosen {
