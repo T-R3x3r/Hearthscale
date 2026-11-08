@@ -749,11 +749,15 @@ test('a command runs once: always on its sandbox.violation card grants the folde
   assert.equal(call.result.outcome, 'failed');
   assert.ok(
     textOf(call.result.content).includes(
-      'The person allowed this from now on, in later conversations too: run the command again if it still needs it.',
+      `The person allowed this from now on, in later conversations too: run the command again if it still needs it. ${target} exists now, made empty: do not make it again.`,
     ),
     textOf(call.result.content),
   );
-  assert.equal(existsSync(target), false, 'the command ran once, before the answer');
+  assert.equal(
+    await readFile(target, 'utf8'),
+    '',
+    'the command ran once, before the answer, which made the file empty',
+  );
 
   const next = join(folder, 'next.txt');
   const later = await runTurn(daemon, model, APP, [

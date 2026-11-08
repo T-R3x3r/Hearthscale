@@ -180,11 +180,15 @@ test('Full access allows what the fence kept a command from for the later comman
     assert.equal(call.result.outcome, 'failed');
     assert.ok(
       textOf(call.result.content).includes(
-        `The sandbox kept this command from writing to ${target}. It ran to its end, so it may have changed files before that. Full access allows this for the rest of the conversation: run the command again if it still needs it.`,
+        `The sandbox kept this command from writing to ${target}. It ran to its end, so it may have changed files before that. Full access allows this for the rest of the conversation: run the command again if it still needs it. ${target} exists now, made empty: do not make it again.`,
       ),
       textOf(call.result.content),
     );
-    assert.equal(existsSync(target), false, 'the command ran once, before the allowance');
+    assert.equal(
+      await readFile(target, 'utf8'),
+      '',
+      'the command ran once, before the allowance, which made the file empty',
+    );
 
     await nextTurn(daemon, model, session, [{ name: 'bash', arguments: { command } }]);
     const again = calls(await turnsDone(daemon, session, 2)).at(-1)!;

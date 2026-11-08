@@ -188,7 +188,11 @@ test("with the fence, a command keeps writing its folder while another conversat
   );
   await daemon.waitFor(first.id, (es) => ofType(es, 'process.ended').length === 1, 30_000);
   assert.equal(existsSync(join(mine, 'a.txt')), true, 'the first run still writes its folder');
-  assert.equal(existsSync(join(nobodys, 'b.txt')), false, 'the second run never reached it');
+  assert.equal(
+    await readFile(join(nobodys, 'b.txt'), 'utf8'),
+    '',
+    'the second run never wrote it, and Full access made it empty for the later commands',
+  );
 });
 
 test('with the fence, a command reaches no other run’s folder, even inside a folder it was given', async (t) => {
