@@ -230,7 +230,8 @@ input, and `active` when input comes back, both of which need
 On Linux, a hotkey needs the user's password once, to read the keyboard, and it works
 the same on X11 and Wayland. The program in front also hears the keys of a hotkey, so a
 key that types nothing, such as Right Ctrl, suits a program that reads each key. A hotkey
-starts nothing while the screen is locked.
+starts nothing while the screen is locked, except under a screen locker on X11 that does
+not tell the system, such as i3lock, slock or xsecurelock.
 
 Where a trigger does not work, the app's settings page shows it as not
 active, with the reason. A `system` trigger that names an event the system
