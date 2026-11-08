@@ -101,6 +101,21 @@ export async function recommendedModels(said?: Said): Promise<Page> {
                 </label>{' '}
                 <Button type="submit">Set</Button>
               </form>
+              <form method="post" action="/recommended-models/context">
+                <label title="The first turn of the shell's default app, as measured on a real run. Each Server checks its recommended chat models at this context, or at more where the platform asked more of it, and offers only those its own memory plan holds. Raise it when that turn grows.">
+                  Context a chat model must hold, tokens{' '}
+                  <input
+                    className="hs-input"
+                    data-variant="number"
+                    name="context"
+                    type="number"
+                    min="1"
+                    step="1"
+                    defaultValue={ranking.contextTokens}
+                  />
+                </label>{' '}
+                <Button type="submit">Set</Button>
+              </form>
             </div>
           </BentoTile>
           {kinds.map((kind) => (

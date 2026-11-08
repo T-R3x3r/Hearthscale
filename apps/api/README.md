@@ -206,8 +206,11 @@ part by its file and the ranking by its key, recorded under `seeded`, so a piece
 admin deleted stays out. It reads the files of the rows a person or the first data
 added, then reads `canirun.ai`, finds each text model's GGUF on Hugging Face and
 reads the files of those rows. The route answers 503 until a refresh has read the
-first rows' files, and a Server asks again 5 minutes after a failure. The dashboard's Recommended
-models page changes the data. A pin, a hidden row, a floor and a licence survive a
+first rows' files, and a Server asks again 5 minutes after a failure. Every answer
+states the ranking's `contextTokens`, the context a chat model must hold: the first
+turn of the shell's default app as measured on a real run. Each Server checks its
+chat rows at that context with its own fit tool and offers only those it holds.
+The dashboard's Recommended models page changes the data, this figure included. A pin, a hidden row, a floor and a licence survive a
 refresh. canirun.ai limits how fast it is read, so a run of refreshes soon answers
 429; a refresh that reads nothing from it leaves its rows as they are.
 

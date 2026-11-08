@@ -9,6 +9,7 @@
     "small": ["qwen/qwen3.5-4b"],
     "leastBits": 2,
     "graphicsMibPerBillion": 555,
+    "contextTokens": 11455,
     "limitingLicenses": ["MRL"],
     "limit": 6
   },

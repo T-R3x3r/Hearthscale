@@ -96,6 +96,16 @@ export async function setSpeedFloor(floor: string): Promise<Change> {
   return { ok: true, words: `A text model must reach ${value} tokens a second.` };
 }
 
+/** The context a chat model must hold, which every answer states. */
+export async function setContextTokens(tokens: string): Promise<Change> {
+  const value = Number(tokens);
+  if (tokens.trim() === '' || !Number.isInteger(value) || value <= 0) {
+    return { ok: false, words: 'A context is a whole number of tokens.' };
+  }
+  await writeRanking({ ...(await readRanking()), contextTokens: value });
+  return { ok: true, words: `A recommended chat model must hold ${value} tokens of context.` };
+}
+
 export async function refreshNow(): Promise<Change> {
   const record = await refreshModels();
   return record.failure

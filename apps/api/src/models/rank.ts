@@ -156,5 +156,5 @@ export function recommend(
     ({ row, variant }) => row.kind === 'image' && fitOf(row, variant, ask).kind === 'whole',
   );
   if (image) firstInstall.push({ role: 'image', id: image.row.id, ticked: false });
-  return { version, kinds, firstInstall };
+  return { version, kinds, firstInstall, contextTokens: ranking.contextTokens };
 }

@@ -94,6 +94,11 @@ export interface ModelsRecommendAnswer {
   firstInstall: FirstInstallModel[];
   /** Every family's usual parts, the first of a family's role the first choice. */
   usualParts: UsualPart[];
+  /** The context a chat model must hold, in tokens: the shell's first turn of
+   *  its default app, as measured on a real run. A Server offers a chat row
+   *  only once its own planning holds the row with this context, or with more
+   *  where the platform asked more of it. */
+  contextTokens: number;
 }
 
 /** One computer's memory, as its Server measures it. */

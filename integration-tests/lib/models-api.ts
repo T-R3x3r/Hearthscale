@@ -30,6 +30,7 @@ export interface StandInAnswer {
   version: string;
   kinds: Record<string, StandInRow[]>;
   firstInstall: { role: string; id: string; ticked: boolean }[];
+  contextTokens: number;
   usualParts: {
     family: string;
     role: string;

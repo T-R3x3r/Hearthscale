@@ -48,6 +48,7 @@ import {
   refreshNow,
   setGraphicsFloor,
   setSpeedFloor,
+  setContextTokens,
   show,
   unpin,
 } from '../models/admin.js';
@@ -392,6 +393,9 @@ dashboardRouter.post('/recommended-models/refresh', (req, res) =>
 );
 dashboardRouter.post('/recommended-models/floor', form, (req, res) =>
   modelChange(req, res, () => setSpeedFloor(String(req.body.floor ?? ''))),
+);
+dashboardRouter.post('/recommended-models/context', form, (req, res) =>
+  modelChange(req, res, () => setContextTokens(String(req.body.context ?? ''))),
 );
 dashboardRouter.post('/recommended-models/add', form, (req, res) =>
   modelChange(req, res, () => addRow(req.body as Record<string, unknown>)),
