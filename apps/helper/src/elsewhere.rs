@@ -15,7 +15,6 @@ use crate::protocol::Watch;
 pub fn own(_own: &[String]) {}
 
 /// Nothing here holds anything of the person's.
-#[cfg(not(target_os = "linux"))]
 pub fn finish() {}
 
 /// Refuses every watch.

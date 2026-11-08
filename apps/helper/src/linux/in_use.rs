@@ -4,8 +4,9 @@
 //! source. Hearthscale's own streams and a recording of what the computer plays do
 //! not count. The state when the helper starts to hear fires nothing.
 
-use std::io::{BufRead, BufReader};
-use std::process::{Child, Command, Stdio};
+use std::io::{self, BufRead, BufReader};
+use std::os::unix::process::CommandExt;
+use std::process::{Child, ChildStdout, Command, Stdio};
 use std::sync::Mutex;
 use std::thread;
 use std::time::Duration;
@@ -62,17 +63,20 @@ pub fn set(asked: Vec<(String, Vec<InUseDevice>)>) -> Vec<(String, String)> {
 }
 
 fn start() -> Result<Child, String> {
-    let mut child = Command::new("pactl")
-        .arg("subscribe")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .map_err(|_| "Hearing the microphone in use needs the program pactl.".to_owned())?;
+    let mut child = spawn()?;
     let stdout = child.stdout.take().expect("stdout was piped");
     let own = child.id();
-    let mut was = in_use();
-    thread::spawn(move || {
+    thread::spawn(move || listen(stdout, own));
+    Ok(child)
+}
+
+/// Fires each change to the watches, and starts `pactl` again when the sound server
+/// goes, for as long as this listener is the one running. The kernel ends a `pactl`
+/// when the thread that started it ends, so this thread starts every one after the
+/// first and lives as long as its own.
+fn listen(mut stdout: ChildStdout, mut own: u32) {
+    loop {
+        let mut was = in_use();
         for line in BufReader::new(stdout).lines() {
             let Ok(line) = line else { break };
             if !line.contains("source-output") {
@@ -89,16 +93,45 @@ fn start() -> Result<Child, String> {
         }
         thread::sleep(AGAIN);
         let mut running = RUNNING.lock().expect("the listener is never poisoned");
-        if running.as_ref().is_some_and(|one| one.child.id() == own) {
-            *running = start().ok().map(|child| Running { child });
+        if !running.as_ref().is_some_and(|one| one.child.id() == own) {
+            return;
         }
-    });
-    Ok(child)
+        let Ok(mut child) = spawn() else {
+            *running = None;
+            return;
+        };
+        stdout = child.stdout.take().expect("stdout was piped");
+        own = child.id();
+        *running = Some(Running { child });
+    }
 }
 
-/// Ends the listener, which would otherwise outlive the helper.
-pub fn stop() {
-    *RUNNING.lock().expect("the listener is never poisoned") = None;
+/// `pactl subscribe`, which ends with the thread that starts it: a helper that a
+/// signal ends runs no clean-up of its own.
+fn spawn() -> Result<Child, String> {
+    let parent = std::process::id();
+    let mut command = Command::new("pactl");
+    command
+        .arg("subscribe")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    // SAFETY: the hook runs between fork and exec and calls only prctl and getppid,
+    // which are async-signal-safe.
+    unsafe {
+        command.pre_exec(move || {
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) == -1 {
+                return Err(io::Error::last_os_error());
+            }
+            if libc::getppid() as u32 != parent {
+                return Err(io::Error::other("the helper ended before pactl started"));
+            }
+            Ok(())
+        });
+    }
+    command
+        .spawn()
+        .map_err(|_| "Hearing the microphone in use needs the program pactl.".to_owned())
 }
 
 fn listed(what: &str) -> Vec<Value> {

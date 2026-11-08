@@ -13,7 +13,7 @@ pub mod selections;
 use std::collections::BTreeMap;
 use std::sync::RwLock;
 
-pub use crate::elsewhere::{around, controllers, input_devices, media_keys, paste, sound};
+pub use crate::elsewhere::{around, controllers, finish, input_devices, media_keys, paste, sound};
 use crate::protocol::Watch;
 
 /// Hearthscale's own programs and the folders that hold only them, in place of
@@ -35,11 +35,6 @@ fn is_own(path: &str) -> bool {
                     .strip_prefix(own.as_str())
                     .is_some_and(|rest| rest.starts_with('/'))
         })
-}
-
-/// Ends what would outlive the helper. Nothing here holds anything of the person's.
-pub fn finish() {
-    in_use::stop();
 }
 
 /// Hears the watches in place of the last ones; answers the refused.
