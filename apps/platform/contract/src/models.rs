@@ -910,8 +910,9 @@ pub enum ModelEvent {
     #[serde(rename = "model.download")]
     Download { download: ModelDownload },
     /// An app's model of a kind changed: the person chose it, gave the
-    /// kind back to the default, or a model installed for the app became
-    /// it once ready; `chosen` is what `ctx.models.list` answers for the
+    /// kind back to the default, a model installed for the app became it
+    /// once ready, or a provider came up or went away; `chosen` is what
+    /// `ctx.models.list` answers for the
     /// kind now. The app's running backend and its views that name
     /// `models` hear it.
     #[serde(rename = "model.chosen")]

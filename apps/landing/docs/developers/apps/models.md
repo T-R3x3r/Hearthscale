@@ -512,9 +512,10 @@ ctx.models.on('chosen', ({ kind, chosen }) => {
 app's model of a kind changes: the user chooses it in a
 [model slot](/docs/developers/views/slots#model), on your app's page in
 **Settings → Apps** or in a composer's picker of a kind other than your
-agent's, gives the kind back to the default, or a model installed for your
-app becomes it. The agent's picker in a composer sets that conversation's
-model, not your app's, so it sends nothing. `chosen` is what
+agent's, gives the kind back to the default, a model installed for your
+app becomes it, or a Server comes up or goes away and the answer changes.
+The agent's picker in a composer sets that conversation's model, not your
+app's, so it sends nothing. `chosen` is what
 [`list`](#list) now answers in `chosen` for the kind: `{ card, source }`, or
 `{ card: null, reason }`. Read the card's `jobs` again to update controls
 that depend on its input. A view hears the same as

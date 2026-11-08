@@ -904,6 +904,9 @@ type Choice = Result<(ModelCard, ModelSource), String>;
 struct Inner {
     file: ProvidersFile,
     states: IndexMap<String, State>,
+    /// What each enabled app's model of a kind last answered, by app and
+    /// kind.
+    told: HashMap<(String, String), EffectiveModel>,
 }
 
 impl Inner {
@@ -1401,6 +1404,7 @@ impl Registry {
             inner: Mutex::new(Inner {
                 file,
                 states: IndexMap::new(),
+                told: HashMap::new(),
             }),
             options,
             http,
@@ -1462,6 +1466,7 @@ impl Registry {
         join_all(here.iter().map(|(id, _)| registry.probe(id))).await;
         registry.discover().await;
         registry.settle_adopting();
+        registry.moved_choices();
         Ok(registry)
     }
 
@@ -1513,7 +1518,34 @@ impl Registry {
         (self.options.emit)(ModelEvent::ProviderChanged {
             provider: provider.to_string(),
         });
+        for event in self.moved_choices() {
+            (self.options.emit)(event);
+        }
         self.settle_adopting();
+    }
+
+    /// Reads each enabled app's model of every kind, and answers each that
+    /// differs from what it last answered as the event that tells it.
+    fn moved_choices(&self) -> Vec<ModelEvent> {
+        let enabled = self.options.apps.enabled();
+        let mut inner = self.lock();
+        let kinds = inner.kinds(&enabled);
+        let mut moved = Vec::new();
+        for app in &enabled {
+            for kind in kinds.iter().filter_map(|kind| ModelKind::parse(kind)) {
+                let chosen = inner.chosen(app, kind.as_str());
+                let key = (app.id.clone(), kind.as_str().to_string());
+                if inner.told.get(&key) != Some(&chosen) {
+                    inner.told.insert(key, chosen.clone());
+                    moved.push(ModelEvent::Chosen {
+                        app: app.id.clone(),
+                        kind,
+                        chosen,
+                    });
+                }
+            }
+        }
+        moved
     }
 
     fn write(&self, inner: &Inner) -> Result<(), Error> {
@@ -2145,7 +2177,14 @@ impl Registry {
         else {
             return;
         };
-        let chosen = self.lock().chosen(&enabled, kind.as_str());
+        let chosen = {
+            let mut inner = self.lock();
+            let chosen = inner.chosen(&enabled, kind.as_str());
+            inner
+                .told
+                .insert((app.to_string(), kind.as_str().to_string()), chosen.clone());
+            chosen
+        };
         (self.options.emit)(ModelEvent::Chosen {
             app: app.to_string(),
             kind: kind.clone(),
