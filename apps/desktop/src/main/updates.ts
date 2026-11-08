@@ -81,6 +81,8 @@ const DISABLED_REASON = 'Updates run in an installed build.';
  *  `--appimage-extract` is that copy: the updater replaces the file named
  *  by `APPIMAGE`, and an extracted tree carries none. */
 const NO_UPDATER_REASON = 'This copy cannot update itself. Run the file as it was downloaded.';
+const CHECK_FAILED = 'Hearthscale could not check for updates.';
+const DOWNLOAD_FAILED = 'The update could not be downloaded.';
 
 /** Whether the system's package manager installs this copy, as the file the
  *  Debian package carries says. Its install asks for a password, so it never
@@ -480,7 +482,8 @@ export class Updates {
       if (!result) this.push(onCheckFailure(this.state, NO_UPDATER_REASON));
       else if (result.isUpdateAvailable) found = result.updateInfo;
     } catch (e) {
-      this.push(onCheckFailure(this.state, reason(e)));
+      console.log(`update: the check failed: ${reason(e)}`);
+      this.push(onCheckFailure(this.state, CHECK_FAILED));
     } finally {
       this.busy = null;
     }
@@ -497,7 +500,8 @@ export class Updates {
     try {
       await autoUpdater.downloadUpdate();
     } catch (e) {
-      this.push(onDownloadFailure(this.state, reason(e)));
+      console.log(`update: the download failed: ${reason(e)}`);
+      this.push(onDownloadFailure(this.state, DOWNLOAD_FAILED));
     } finally {
       this.busy = null;
     }
