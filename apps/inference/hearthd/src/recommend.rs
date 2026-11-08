@@ -276,8 +276,9 @@ async fn question(state: &SharedState, computer: &Computer) -> Result<Kept> {
     })
 }
 
-/// Asks the api and keeps the answer. No answer leaves the last one in place,
-/// with the words of why beside it.
+/// Asks the api and keeps the answer, in memory and, where the data folder
+/// takes it, on disk. No answer leaves the last one in place, with the words
+/// of why beside it.
 pub async fn ask(state: &SharedState) -> Result<()> {
     let recommender = &state.recommended;
     let _turn = recommender.turn.lock().await;
@@ -296,7 +297,9 @@ pub async fn ask(state: &SharedState) -> Result<()> {
             return Err(error);
         }
     };
-    crate::atomic::write_json(&file(), &kept)?;
+    if let Err(error) = crate::atomic::write_json(&file(), &kept) {
+        tracing::warn!("Keeping the recommended models on disk: {error:#}");
+    }
     *recommender.kept.write().unwrap() = Some(kept);
     *recommender.failed_at.lock().unwrap() = None;
     *recommender.problem.lock().unwrap() = None;
