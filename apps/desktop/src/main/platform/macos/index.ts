@@ -113,6 +113,7 @@ export const platform: Platform = {
   startAgain: () => app.relaunch(),
   hotkeysThroughHelper: () => false,
   heldKeysReason: () => Promise.resolve(null),
+  keyboardRule: null,
   startedAtLogin() {
     return app.getLoginItemSettings().wasOpenedAtLogin;
   },

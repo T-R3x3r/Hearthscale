@@ -164,6 +164,13 @@ const bridge = {
     suspend: (on: boolean, recorded: boolean): Promise<void> =>
       ipcRenderer.invoke('hs:triggers:suspend', on, recorded),
   },
+  /** The system rule that lets the person's programs read the keyboard and
+   *  send keys: whether it is in, null on a system that needs none, and its
+   *  removal, which asks for the person's password. */
+  keyboardRule: {
+    installed: (): Promise<boolean | null> => ipcRenderer.invoke('hs:keyboard-rule'),
+    remove: (): Promise<void> => ipcRenderer.invoke('hs:keyboard-rule:remove'),
+  },
   /** The look the window wears, which the apps' notes over other programs
    *  wear too. */
   wearOverlays: (appearance: ViewAppearance): void =>

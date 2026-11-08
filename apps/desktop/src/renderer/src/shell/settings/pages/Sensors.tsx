@@ -1,11 +1,13 @@
 /**
- * The Sensors page: the one switch that stops every capture and action,
- * what apps capture or do now, what each computer can serve and why not
- * or only in part, and the log of every use, newest first.
+ * The Sensors page: the one switch that stops every capture and action, the
+ * system rule for the keyboard where the system has one, what apps capture or
+ * do now, what each computer can serve and why not or only in part, and the log
+ * of every use, newest first.
  */
 import { useEffect, useState } from 'react';
 import type { AppRecord, SensorLogEntry } from '@hearthscale/contract';
 import {
+  Button,
   InfoRow,
   ListRow,
   SettingsCard,
@@ -29,11 +31,30 @@ export function SensorsPage({ apps }: { apps: AppRecord[] }) {
   const { state } = useShell().sensors;
   const [log, setLog] = useState<SensorLogEntry[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
+  const [keyboardRule, setKeyboardRule] = useState<boolean | null>(null);
+  const [removing, setRemoving] = useState(false);
   const nameOf = (id: string) => apps.find((a) => a.id === id)?.manifest.name ?? id;
 
   useEffect(() => {
     void client.sensors.log().then(setLog, (e: unknown) => setFailure(problemWords(e)));
   }, [state]);
+
+  useEffect(() => {
+    void window.hearthscale.keyboardRule.installed().then(setKeyboardRule);
+  }, []);
+
+  const removeRule = () => {
+    setRemoving(true);
+    window.hearthscale.keyboardRule
+      .remove()
+      .then(
+        () => setFailure(null),
+        (e: unknown) => setFailure(problemWords(e)),
+      )
+      .then(() => window.hearthscale.keyboardRule.installed())
+      .then(setKeyboardRule)
+      .finally(() => setRemoving(false));
+  };
 
   const flip = () => {
     if (!state) return;
@@ -54,6 +75,18 @@ export function SensorsPage({ apps }: { apps: AppRecord[] }) {
           on={state?.stopped ?? false}
           {...(state && { onFlip: flip })}
         />
+        {keyboardRule && (
+          <InfoRow
+            id="keyboard-access"
+            title="Keyboard access"
+            help="Held hotkeys and keys that apps press need a system rule that lets your programs read the keyboard and send keys. Removing it asks for your password."
+            value={
+              <Button onClick={removeRule} disabled={removing}>
+                Remove
+              </Button>
+            }
+          />
+        )}
       </SettingsCard>
       {failure && <SettingsNote tone="bad">{failure}</SettingsNote>}
 

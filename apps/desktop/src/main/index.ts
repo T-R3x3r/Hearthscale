@@ -1383,6 +1383,12 @@ async function start(): Promise<void> {
   answer('hs:triggers:suspend', (_event, on: unknown, recorded: unknown) =>
     triggers.suspend(on === true, recorded === true),
   );
+  answer('hs:keyboard-rule', () => platform.keyboardRule?.installed() ?? null);
+  answer('hs:keyboard-rule:remove', async () => {
+    await platform.keyboardRule?.remove();
+    const unregistered = await triggers.refresh();
+    if (!win.isDestroyed()) win.webContents.send('hs:triggers:unregistered', unregistered);
+  });
   halts.push(() => triggers.stop());
   // Linux gives no tray bounds, which Electron answers as an empty
   // rectangle.

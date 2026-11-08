@@ -98,6 +98,12 @@ export class Triggers {
     return this.register();
   }
 
+  /** Registers the triggers again, after a change of what the system lets
+   *  them hear; answers the triggers it could not register. */
+  refresh(): Promise<Unregistered[]> {
+    return this.register();
+  }
+
   /** Lets go of every hotkey while the person records keys, so a press
    *  of keys a hotkey holds reaches the window; registers them again
    *  after, once `recorded` says whether keys were recorded. */

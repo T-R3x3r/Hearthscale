@@ -191,6 +191,10 @@ export const platform: Platform = {
     if (again) access().askAgain();
     return access().ensure();
   },
+  keyboardRule: {
+    installed: () => access().ruleInstalled(),
+    remove: () => access().removeRule(),
+  },
   desktop(helper) {
     desktop ??= onWayland() ? waylandDesktop(helper, access()) : x11Desktop();
     return desktop;

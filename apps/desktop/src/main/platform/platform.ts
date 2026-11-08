@@ -227,6 +227,14 @@ export interface Platform {
    *  person first where the system needs a permission, and `again` lets it ask a
    *  person who refused. */
   heldKeysReason(again: boolean): Promise<string | null>;
+  /** The system rule that lets the person's programs read the keyboard and
+   *  send keys, where the system needs one; null elsewhere. */
+  readonly keyboardRule: {
+    installed(): boolean;
+    /** Takes the rule out, as the person allows; throws with the commands
+     *  that do it by hand where it cannot ask. */
+    remove(): Promise<void>;
+  } | null;
   /** Other programs, opened at the first call, through the native helper
    *  where the system needs it. */
   desktop(helper: Helper): Desktop;

@@ -24,6 +24,12 @@ const INSTALL = `printf '%b\\n' '${RULE}' > ${RULE_FILE} || exit 1; modprobe uin
  *  characters of the command line, so what a person reads is the no-op at each end. */
 const ASKED = `: Hold keys in Hearthscale; ${INSTALL}; : and send keys to any other program`;
 
+/** The reverse of `INSTALL`. A device keeps the access the rule gave until it is
+ *  made again, so the access is taken from each device that no other rule tags. */
+const REMOVE = `rm -f ${RULE_FILE} || exit 1; udevadm control --reload; udevadm trigger --subsystem-match=input --action=change; udevadm trigger --subsystem-match=misc --sysname-match=uinput --action=change; udevadm settle; for node in /dev/uinput /dev/input/event*; do udevadm info --query=property --name="$node" | grep -q '^CURRENT_TAGS=.*:uaccess:' || setfacl -b "$node"; done; true`;
+
+const REMOVE_ASKED = `: Remove the keyboard rule; ${REMOVE}; : for programs to read and send keys`;
+
 /** How long the access takes to reach this session once the rule is in. */
 const REACH_MS = 5000;
 
@@ -85,6 +91,28 @@ export class InputAccess {
   /** Lets the next need ask the person again. */
   askAgain(): void {
     rmSync(this.refusedMark, { force: true });
+  }
+
+  /** Whether the rule is in. */
+  ruleInstalled(): boolean {
+    return existsSync(RULE_FILE);
+  }
+
+  /** Takes the rule out with `pkexec`, and the person is not asked again until
+   *  they record keys. A person who closes the prompt keeps the rule. */
+  async removeRule(): Promise<void> {
+    const code = await new Promise<number | string>((done) => {
+      execFile('pkexec', ['/bin/sh', '-c', REMOVE_ASKED], (error) => {
+        if (!error) done(0);
+        else done(error.code ?? 1);
+      });
+    });
+    if (code === 'ENOENT') {
+      throw new Error(`In a terminal, run: sudo rm ${RULE_FILE}, then restart the device.`);
+    }
+    if (code !== 0) return;
+    writeFileSync(this.refusedMark, '');
+    this.hadAccess = false;
   }
 
   /** Why the access is not there, after asking the person once where it is the
