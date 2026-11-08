@@ -86,9 +86,11 @@ repository.
 - **Text on Linux.** A paste brings back text, HTML, RTF and an image, so copied files
   are lost, and the text enters a clipboard manager's history. On Wayland, in a GTK program,
   selected text stays beside the new text, for taking PRIMARY clears the selection and
-  terminals read PRIMARY. On KDE an app's `desktop.context` reads a blank clipboard and
-  selection. The helper holding both selections itself, with every format, closes the
-  first; the second needs to know a terminal from another program on Wayland.
+  terminals read PRIMARY. The helper holding both selections itself, with every format,
+  closes the first; the second needs to know a terminal from another program on Wayland.
+  On X11 and on GNOME, Electron's read of a clipboard whose program never answers does
+  not return, and the client waits with it; a read in the helper with a time limit
+  closes it.
 - **Remote surfaces.** Only the command line drives a paired computer
   (`hearthscale --on`, `hearthscale cards`). A second desktop, a phone or a
   chat channel cannot.
