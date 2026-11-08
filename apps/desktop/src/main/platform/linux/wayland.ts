@@ -13,8 +13,11 @@ import type { InputAccess } from './input-access.ts';
 import { inTurn, pasteWithKeys, selectionsThroughX11, type Selections } from './paste.ts';
 import { activeProcess } from './x11.ts';
 
-/** How long a program that holds a selection has to give it. */
-const SELECTIONS_MS = 1000;
+/** How long a program that holds a selection has to give it, a large picture
+ *  included. */
+const SELECTIONS_MS = 5000;
+
+const LATE = 'The program that holds the clipboard did not answer, so nothing was pasted.';
 
 /** Only an X11 window can take a selection with no focus. */
 const NO_XWAYLAND = 'Typing into other programs needs XWayland, which this desktop does not have.';
@@ -26,12 +29,12 @@ export function waylandDesktop(helper: Helper, access: InputAccess): Desktop {
     if (why) throw new Error(why);
     await helper.press(modifiers, key, 0);
   };
-  const selections = async (): Promise<Selections | null> => {
+  const selections = async (): Promise<Selections> => {
     const read = await Promise.race([
       helper.selections(),
       new Promise<'late'>((done) => setTimeout(() => done('late'), SELECTIONS_MS)),
     ]);
-    if (read === 'late') return null;
+    if (read === 'late') throw new Error(LATE);
     if (read === null) return selectionsThroughX11();
     const { text, html, rtf, png } = read.clipboard;
     return {

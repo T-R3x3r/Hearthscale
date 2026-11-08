@@ -41,10 +41,13 @@ export function selectionsThroughX11(): Promise<Selections> {
  *  reads it through the compositor. */
 const READ_MS = 1000;
 
+/** Pastes the text, after `read` answers what the selections hold; a read that fails
+ *  pastes nothing. A read after the paste that fails names no other change, so the
+ *  selections come back. */
 export async function pasteWithKeys(
   text: string,
   press: (combination: Combination) => Promise<void>,
-  read: () => Promise<Selections | null>,
+  read: () => Promise<Selections>,
 ): Promise<void> {
   const held = await read();
   clipboard.writeText(text);
@@ -53,8 +56,8 @@ export async function pasteWithKeys(
     await press({ modifiers: ['shift'], key: 'insert' });
     await new Promise((done) => setTimeout(done, READ_MS));
   } finally {
-    const now = held && (await read());
-    if (held && now?.text === text) {
+    const now = await read().catch(() => null);
+    if (!now || now.text === text) {
       clipboard.clear();
       clipboard.write({
         ...(held.text && { text: held.text }),
@@ -63,6 +66,6 @@ export async function pasteWithKeys(
         ...(!held.image.isEmpty() && { image: held.image }),
       });
     }
-    if (held && now?.primary === text) clipboard.writeText(held.primary, 'selection');
+    if (!now || now.primary === text) clipboard.writeText(held.primary, 'selection');
   }
 }
