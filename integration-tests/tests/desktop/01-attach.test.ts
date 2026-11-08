@@ -9,7 +9,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { Page } from 'playwright-core';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import { linkApp, railChatApp, writeApp } from '../../lib/fixtures.ts';
@@ -107,9 +107,9 @@ test('the client attaches to the daemon on its data root through the discovery f
 
 test('the client keeps its own files under the home it runs in', async () => {
   assert.ok(desktop);
-  const root = join(desktop.localAppData, 'Hearthscale');
+  const root = dirname(desktop.sharedDir);
   for (const dir of ['desktop', join('shared', 'themes'), join('shared', 'icons')]) {
-    assert.ok(existsSync(join(root, dir)), `${dir} is created under the temporary LOCALAPPDATA`);
+    assert.ok(existsSync(join(root, dir)), `${dir} is created under the temporary home`);
   }
   const sharedDir = await desktop.page.evaluate(() => window.hearthscale.themesDir);
   assert.equal(sharedDir.toLowerCase(), join(desktop.sharedDir, 'themes').toLowerCase());

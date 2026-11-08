@@ -14,12 +14,14 @@
  * on a press.
  *
  * The client starts the Server program from its resources tree,
- * `apps/desktop/resources/inference`. For this file a stub stands there:
- * a program with no window, compiled with the C# compiler of the .NET
- * Framework that Windows carries, which appends the arguments of each
- * start to `arguments.log` beside itself and ends. A Server staged there
- * waits beside it as `Hearthscale Server.exe.kept`, and the empty file
- * `Hearthscale Server.exe.stub` marks the stub. The path is put back at
+ * `apps/desktop/resources/inference`. For this file a stub stands there,
+ * which appends the arguments of each start to `arguments.log` beside
+ * itself and ends: on Windows a program with no window, compiled with the
+ * C# compiler of the .NET Framework that Windows carries, and on Linux a
+ * shell script. A Server staged there waits beside it as
+ * `<program>.kept`, and the empty file `<program>.stub` marks the stub,
+ * where the program is `Hearthscale Server.exe` on Windows and
+ * `hearthscale-server` on Linux. The path is put back at
  * the file's end, at the process's exit, on SIGINT and SIGTERM and on an
  * uncaught error, and first of all at the file's start, where a `.kept`
  * left by a run that stopped part way wins over a stub there.
@@ -48,7 +50,10 @@ import { desktopDir, removeTree } from '../../lib/repo.ts';
 
 /** The Server program a development run of the client starts. */
 const SERVER_DIR = join(desktopDir, 'resources', 'inference');
-const SERVER_PROGRAM = join(SERVER_DIR, 'Hearthscale Server.exe');
+const SERVER_PROGRAM = join(
+  SERVER_DIR,
+  process.platform === 'win32' ? 'Hearthscale Server.exe' : 'hearthscale-server',
+);
 /** Where a staged Server waits while the stub stands in for it. */
 const KEPT = `${SERVER_PROGRAM}.kept`;
 /** Present while the stub stands at the program's path. */
@@ -124,9 +129,19 @@ static class Stub
 }
 `;
 
-/** Compiles the stub as a program with no window, in a folder of its
- *  own; answers its path and the folder. */
+const STUB_SCRIPT = `#!/bin/sh
+(IFS='\t'; printf '%s\\n' "$*") >> "$(dirname "$0")/arguments.log"
+`;
+
+/** Makes the stub in a folder of its own, on Windows a program with no
+ *  window and on Linux a shell script; answers its path and the folder. */
 async function compileStub(): Promise<{ program: string; folder: string }> {
+  if (process.platform !== 'win32') {
+    const folder = await mkdtemp(join(tmpdir(), 'hs-stub-'));
+    const program = join(folder, 'stub');
+    await writeFile(program, STUB_SCRIPT, { mode: 0o755 });
+    return { program, folder };
+  }
   const csc = join(
     process.env.SystemRoot ?? 'C:\\Windows',
     'Microsoft.NET',

@@ -156,50 +156,62 @@ after(async () => {
   await daemon?.stop();
 });
 
-test('two captures state their start and each part its time on one clock, and the sound sends every half second, silence included', async (t) => {
-  const ran = (
-    await daemon.client.capabilities.call('recorder', 'recorder_run', { seconds: SECONDS })
-  ).structured as unknown as Ran;
-  for (const started of [ran.sound, ran.screen]) {
-    assert.ok(
-      started.startedAt >= ran.before - 50 && started.startedAt <= ran.after + 50,
-      `the capture began while it started: ${JSON.stringify([ran.before, started, ran.after])}`,
-    );
-  }
+/** On Wayland the client refuses a capture of the screen: a program sees it
+ *  there only through a picker the person answers each time. */
+const noScreen =
+  process.platform === 'linux' &&
+  (process.env.XDG_SESSION_TYPE === 'wayland' ||
+    (Boolean(process.env.WAYLAND_DISPLAY) && !process.env.DISPLAY)) &&
+  'Wayland shows the screen only through a picker the person answers';
 
-  const sound = ran.parts.filter((p) => p.capture === ran.sound.capture);
-  assert.ok(sound.length >= SECONDS * 2 - 2, `the sound sends each half second: ${sound.length}`);
-  for (const [index, part] of sound.entries()) {
-    assert.deepEqual(
-      [part.kind, part.seq, part.at],
-      ['audio', index, index * PART_MS],
-      'each sound part follows the one before it with no gap',
-    );
-    if (index < sound.length - 1) assert.equal(part.bytes, 16000, 'a part is half a second');
-  }
-  assert.ok(sound.at(-1)!.bytes <= 16000, 'the last part holds what was left at the stop');
-  const silent = sound.filter((p) => (p.level ?? 0) < -90).length;
-  t.diagnostic(`${silent} of ${sound.length} sound parts were silence`);
+test(
+  'two captures state their start and each part its time on one clock, and the sound sends every half second, silence included',
+  { skip: noScreen },
+  async (t) => {
+    const ran = (
+      await daemon.client.capabilities.call('recorder', 'recorder_run', { seconds: SECONDS })
+    ).structured as unknown as Ran;
+    for (const started of [ran.sound, ran.screen]) {
+      assert.ok(
+        started.startedAt >= ran.before - 50 && started.startedAt <= ran.after + 50,
+        `the capture began while it started: ${JSON.stringify([ran.before, started, ran.after])}`,
+      );
+    }
 
-  const screen = ran.parts.filter((p) => p.capture === ran.screen.capture);
-  assert.ok(screen.length >= SECONDS, `the screen sends its pictures: ${screen.length}`);
-  assert.equal(screen[0]!.at, 0, 'the first picture is the capture’s start');
-  for (const [index, part] of screen.entries()) {
-    assert.equal(part.seq, index);
-    if (index > 0) assert.ok(part.at > screen[index - 1]!.at, 'pictures follow one another');
-  }
+    const sound = ran.parts.filter((p) => p.capture === ran.sound.capture);
+    assert.ok(sound.length >= SECONDS * 2 - 2, `the sound sends each half second: ${sound.length}`);
+    for (const [index, part] of sound.entries()) {
+      assert.deepEqual(
+        [part.kind, part.seq, part.at],
+        ['audio', index, index * PART_MS],
+        'each sound part follows the one before it with no gap',
+      );
+      if (index < sound.length - 1) assert.equal(part.bytes, 16000, 'a part is half a second');
+    }
+    assert.ok(sound.at(-1)!.bytes <= 16000, 'the last part holds what was left at the stop');
+    const silent = sound.filter((p) => (p.level ?? 0) < -90).length;
+    t.diagnostic(`${silent} of ${sound.length} sound parts were silence`);
 
-  for (const [part, start, end] of [
-    ...sound.map((p) => [p, ran.sound.startedAt, p.bytes / 32] as const),
-    ...screen.map((p) => [p, ran.screen.startedAt, 0] as const),
-  ]) {
-    const moment = start + part.at + end;
-    assert.ok(
-      part.heard >= moment - 100 && part.heard - moment <= LATE_MS,
-      `a ${part.kind} part ${part.seq} is heard after its moment and soon: ${part.heard - moment} ms`,
-    );
-  }
-});
+    const screen = ran.parts.filter((p) => p.capture === ran.screen.capture);
+    assert.ok(screen.length >= SECONDS, `the screen sends its pictures: ${screen.length}`);
+    assert.equal(screen[0]!.at, 0, 'the first picture is the capture’s start');
+    for (const [index, part] of screen.entries()) {
+      assert.equal(part.seq, index);
+      if (index > 0) assert.ok(part.at > screen[index - 1]!.at, 'pictures follow one another');
+    }
+
+    for (const [part, start, end] of [
+      ...sound.map((p) => [p, ran.sound.startedAt, p.bytes / 32] as const),
+      ...screen.map((p) => [p, ran.screen.startedAt, 0] as const),
+    ]) {
+      const moment = start + part.at + end;
+      assert.ok(
+        part.heard >= moment - 100 && part.heard - moment <= LATE_MS,
+        `a ${part.kind} part ${part.seq} is heard after its moment and soon: ${part.heard - moment} ms`,
+      );
+    }
+  },
+);
 
 test('a capture of sound names a shorter part, and a stop hands over the unfinished part first', async () => {
   const { parts } = (

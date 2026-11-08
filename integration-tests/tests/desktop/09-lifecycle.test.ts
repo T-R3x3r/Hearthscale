@@ -213,7 +213,14 @@ test('a crash of the owned daemon shows the notice, and only Restart starts it a
     process.kill(crashed.pid);
     const shown = await visible(page, notice(page), 'the crash notice');
     const reason = await shown.locator('.hs-window-notice-text').innerText();
-    assert.match(reason, /^The platform stopped with exit code 1(\.|: .+)$/);
+    // `process.kill` ends a process with exit code 1 on Windows, and with
+    // SIGTERM elsewhere.
+    assert.match(
+      reason,
+      process.platform === 'win32'
+        ? /^The platform stopped with exit code 1(\.|: .+)$/
+        : /^The platform stopped on signal SIGTERM(\.|: .+)$/,
+    );
     assert.deepEqual(await daemonState(page), { kind: 'stopped', reason });
     await new Promise((r) => setTimeout(r, 3000));
     assert.equal(

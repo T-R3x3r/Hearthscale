@@ -231,74 +231,91 @@ async function noCard(answer: Promise<string | null>, what: string): Promise<voi
 
 // ---- HID and USB ---------------------------------------------------------------
 
-test('a HID request offers only the matching devices that are not protected, and the pick stays the app’s', async () => {
-  const page = desktop.page;
-  const picking = requestDevice(desktop, {
-    family: 'hid',
-    app: 'pad',
-    devices: [...PROTECTED_HID, OTHER_PAD, PAD],
-  });
-  const ask = await deviceCard();
-  assert.deepEqual(ask.principal, { kind: 'app', id: 'pad' });
-  assert.equal(ask.facts.family, 'hid');
-  assert.deepEqual(
-    ask.options.map((o) => [o.id, o.label, o.grant?.right, o.grant?.subject]),
-    [['hid-pad', 'Test Pad', 'device', 'hid:1209:0001:SN1']],
-    'no keyboard, mouse, keypad, key codes or security key, and no other vendor',
-  );
+/** The client offers a HID or USB device only where the helper reads the
+ *  keyboards and mice, which it does on Windows alone. */
+const noInputs =
+  process.platform !== 'win32' && 'the helper reads the keyboards and mice on Windows only';
 
-  const question = 'Which HID device should Test pad use?';
-  const card = await visible(page, cardIn(page, question), 'the HID card in the window');
-  assert.deepEqual(
-    (await card.locator('.hs-ask-option').allInnerTexts()).map((t) => t.replace(/^\d+\s*/, '')),
-    ['Test Pad'],
-  );
-  await pastTheGuard();
-  await card.locator('.hs-ask-option', { hasText: 'Test Pad' }).click();
-  assert.equal(await picking, 'hid-pad', 'the view gets the device picked');
+test(
+  'a HID request offers only the matching devices that are not protected, and the pick stays the app’s',
+  { skip: noInputs },
+  async () => {
+    const page = desktop.page;
+    const picking = requestDevice(desktop, {
+      family: 'hid',
+      app: 'pad',
+      devices: [...PROTECTED_HID, OTHER_PAD, PAD],
+    });
+    const ask = await deviceCard();
+    assert.deepEqual(ask.principal, { kind: 'app', id: 'pad' });
+    assert.equal(ask.facts.family, 'hid');
+    assert.deepEqual(
+      ask.options.map((o) => [o.id, o.label, o.grant?.right, o.grant?.subject]),
+      [['hid-pad', 'Test Pad', 'device', 'hid:1209:0001:SN1']],
+      'no keyboard, mouse, keypad, key codes or security key, and no other vendor',
+    );
 
-  const grants = await deviceGrants();
-  assert.equal(grants.length, 1);
-  assert.deepEqual(grants[0]!.principal, { kind: 'app', id: 'pad' });
-  assert.equal(grants[0]!.subject, 'hid:1209:0001:SN1');
-  assert.equal(grants[0]!.session, undefined, 'the pick lasts');
-});
+    const question = 'Which HID device should Test pad use?';
+    const card = await visible(page, cardIn(page, question), 'the HID card in the window');
+    assert.deepEqual(
+      (await card.locator('.hs-ask-option').allInnerTexts()).map((t) => t.replace(/^\d+\s*/, '')),
+      ['Test Pad'],
+    );
+    await pastTheGuard();
+    await card.locator('.hs-ask-option', { hasText: 'Test Pad' }).click();
+    assert.equal(await picking, 'hid-pad', 'the view gets the device picked');
 
-test('a USB request leaves out mass storage, boot keyboards and devices of protected classes only', async () => {
-  const picking = requestDevice(desktop, {
-    family: 'usb',
-    app: 'pad',
-    devices: [...PROTECTED_USB, BOARD],
-  });
-  const ask = await deviceCard();
-  assert.equal(ask.facts.family, 'usb');
-  assert.deepEqual(
-    ask.options.map((o) => [o.id, o.label, o.grant?.subject]),
-    [['usb-board', 'Test Board', 'usb:1209:0010:B1']],
-  );
-  await cancel(desktop.page, 'Which USB device should Test pad use?');
-  assert.equal(await picking, null, 'Cancel answers no device');
-  assert.equal((await deviceGrants()).length, 1, 'Cancel grants nothing');
-});
+    const grants = await deviceGrants();
+    assert.equal(grants.length, 1);
+    assert.deepEqual(grants[0]!.principal, { kind: 'app', id: 'pad' });
+    assert.equal(grants[0]!.subject, 'hid:1209:0001:SN1');
+    assert.equal(grants[0]!.session, undefined, 'the pick lasts');
+  },
+);
 
-test('a device one app picked is asked for again by another app’s view', async () => {
-  const picking = requestDevice(desktop, { family: 'hid', app: 'board', devices: [PAD] });
-  const ask = await deviceCard();
-  assert.deepEqual(ask.principal, { kind: 'app', id: 'board' });
-  assert.deepEqual(
-    ask.options.map((o) => [o.id, o.grant?.principal, o.grant?.subject]),
-    [['hid-pad', { kind: 'app', id: 'board' }, 'hid:1209:0001:SN1']],
-    'a pick would be the board’s own',
-  );
-  await cancel(desktop.page, 'Which HID device should Test board use?');
-  assert.equal(await picking, null);
-  const grants = await deviceGrants();
-  assert.deepEqual(
-    grants.map((g) => g.principal),
-    [{ kind: 'app', id: 'pad' }],
-    'the pad’s pick is still the pad’s alone',
-  );
-});
+test(
+  'a USB request leaves out mass storage, boot keyboards and devices of protected classes only',
+  { skip: noInputs },
+  async () => {
+    const picking = requestDevice(desktop, {
+      family: 'usb',
+      app: 'pad',
+      devices: [...PROTECTED_USB, BOARD],
+    });
+    const ask = await deviceCard();
+    assert.equal(ask.facts.family, 'usb');
+    assert.deepEqual(
+      ask.options.map((o) => [o.id, o.label, o.grant?.subject]),
+      [['usb-board', 'Test Board', 'usb:1209:0010:B1']],
+    );
+    await cancel(desktop.page, 'Which USB device should Test pad use?');
+    assert.equal(await picking, null, 'Cancel answers no device');
+    assert.equal((await deviceGrants()).length, 1, 'Cancel grants nothing');
+  },
+);
+
+test(
+  'a device one app picked is asked for again by another app’s view',
+  { skip: noInputs },
+  async () => {
+    const picking = requestDevice(desktop, { family: 'hid', app: 'board', devices: [PAD] });
+    const ask = await deviceCard();
+    assert.deepEqual(ask.principal, { kind: 'app', id: 'board' });
+    assert.deepEqual(
+      ask.options.map((o) => [o.id, o.grant?.principal, o.grant?.subject]),
+      [['hid-pad', { kind: 'app', id: 'board' }, 'hid:1209:0001:SN1']],
+      'a pick would be the board’s own',
+    );
+    await cancel(desktop.page, 'Which HID device should Test board use?');
+    assert.equal(await picking, null);
+    const grants = await deviceGrants();
+    assert.deepEqual(
+      grants.map((g) => g.principal),
+      [{ kind: 'app', id: 'pad' }],
+      'the pad’s pick is still the pad’s alone',
+    );
+  },
+);
 
 test('a view whose app declares no such family gets no card', async () => {
   await noCard(
@@ -311,7 +328,7 @@ test('a view whose app declares no such family gets no card', async () => {
   );
 });
 
-test('the card shows at every permission level', async () => {
+test('the card shows at every permission level', { skip: noInputs }, async () => {
   const levels: PermissionLevel[] = ['manual', 'skip', 'bypass'];
   if (!(await daemon.client.levels.get()).autoUnavailable) levels.splice(1, 0, 'auto');
   try {
@@ -358,6 +375,7 @@ async function focusView(app: string): Promise<void> {
 
 test('a Bluetooth scan offers the devices whose name the filter starts, for the request alone', async () => {
   await focusView('pad');
+  const grants = (await deviceGrants()).length;
   const picking = bluetoothScan([
     { deviceName: 'Other Band', deviceId: 'bt-band' },
     { deviceName: 'Pulse Strap', deviceId: 'bt-strap' },
@@ -378,7 +396,7 @@ test('a Bluetooth scan offers the devices whose name the filter starts, for the 
   await pastTheGuard();
   await card.locator('.hs-ask-option', { hasText: 'Pulse Strap' }).click();
   assert.equal(await picking, 'bt-strap');
-  assert.equal((await deviceGrants()).length, 1, 'the pick adds no grant');
+  assert.equal((await deviceGrants()).length, grants, 'the pick adds no grant');
 });
 
 test('a Bluetooth scan for a view whose app declares no Bluetooth gets no card', async () => {

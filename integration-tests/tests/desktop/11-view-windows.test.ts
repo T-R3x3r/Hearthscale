@@ -221,6 +221,9 @@ function windowOf(overlay: string): Promise<WindowFacts | null> {
       const own = await w.webContents.executeJavaScript('window.name').catch(() => '');
       if (own !== name) continue;
       const bounds = w.getBounds();
+      // A window's handle is 8 bytes on Windows, and an X11 window's id of 4
+      // bytes on Linux.
+      const native = w.getNativeWindowHandle();
       return {
         bounds,
         area: screen.getDisplayMatching(bounds).workArea,
@@ -229,7 +232,7 @@ function windowOf(overlay: string): Promise<WindowFacts | null> {
         focused: w.isFocused(),
         onTop: w.isAlwaysOnTop(),
         zoom: w.webContents.getZoomFactor(),
-        handle: Number(w.getNativeWindowHandle().readBigUInt64LE(0)),
+        handle: Number(native.length >= 8 ? native.readBigUInt64LE(0) : native.readUInt32LE(0)),
       };
     }
     return null;
@@ -254,15 +257,49 @@ async function shown(overlay: string, on: boolean): Promise<WindowFacts> {
   }
 }
 
+interface Koffi {
+  load(library: string): { func(signature: string): (...args: unknown[]) => unknown };
+  struct(name: string, fields: Record<string, string>): unknown;
+  decode(pointer: unknown, type: unknown, count: number): { width: number; height: number }[];
+}
+
 let windowLong: ((handle: number, index: number) => unknown) | null = null;
+let inputArea: ((window: number) => number) | null = null;
 
 /** Whether the system passes the pointer's presses on a window through to
- *  the windows below it: its extended style holds `WS_EX_TRANSPARENT`. */
+ *  the windows below it: on Windows its extended style holds
+ *  `WS_EX_TRANSPARENT`, and on X11 its input shape, which Electron leaves
+ *  one pixel, holds no more than one pixel. */
 function passesPresses(handle: number): boolean {
+  const koffi = requireFrom('apps/desktop')('koffi') as Koffi;
+  if (process.platform === 'linux') {
+    if (!inputArea) {
+      const x11 = koffi.load('libX11.so.6');
+      const display = x11.func('void *XOpenDisplay(const char *name)')(null);
+      const free = x11.func('int XFree(void *data)');
+      const rectangle = koffi.struct('XRectangle', {
+        x: 'short',
+        y: 'short',
+        width: 'unsigned short',
+        height: 'unsigned short',
+      });
+      const rectangles = koffi
+        .load('libXext.so.6')
+        .func(
+          'void *XShapeGetRectangles(void *display, unsigned long window, int kind, _Out_ int *count, _Out_ int *ordering)',
+        );
+      const SHAPE_INPUT = 2;
+      inputArea = (window) => {
+        const count = [0];
+        const list = rectangles(display, window, SHAPE_INPUT, count, [0]);
+        const found = count[0]! > 0 ? koffi.decode(list, rectangle, count[0]!) : [];
+        if (list) free(list);
+        return found.reduce((sum, r) => sum + r.width * r.height, 0);
+      };
+    }
+    return inputArea(handle) <= 1;
+  }
   if (!windowLong) {
-    const koffi = requireFrom('apps/desktop')('koffi') as {
-      load(library: string): { func(signature: string): (...args: unknown[]) => unknown };
-    };
     windowLong = koffi
       .load('user32.dll')
       .func('intptr __stdcall GetWindowLongPtrW(intptr window, int index)');
@@ -343,7 +380,11 @@ test('a view fills the rectangle its app names, on top, without the focus, and l
   near(facts.bounds, rect, 'the window fills the rectangle, whatever size its view reports');
   assert.equal(facts.focusable, false, 'the window cannot take the focus');
   assert.equal(facts.focused, false);
-  assert.equal(facts.onTop, true, 'the window is on top of every other');
+  // On Linux a window manager may keep a window that takes no focus above
+  // the others without the state Electron reads, as GNOME does.
+  if (process.platform === 'win32') {
+    assert.equal(facts.onTop, true, 'the window is on top of every other');
+  }
   assert.equal(passesPresses(facts.handle), true, 'presses pass through it');
   await usesAre([overlay]);
 
