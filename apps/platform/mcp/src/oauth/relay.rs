@@ -356,6 +356,7 @@ impl OAuthRelay {
                 chain: vec![principal.clone()],
                 facts: AskFacts {
                     connector: Some(config.id.clone()),
+                    source_name: Some(config.name.clone()),
                     issuer: Some(meta.issuer.clone()),
                     authorization_endpoint: Some(authorization.to_string()),
                     ..AskFacts::default()
@@ -457,11 +458,12 @@ impl OAuthRelay {
         };
         let me = self.me.clone();
         let connector = config.id.clone();
+        let name = config.name.clone();
         tokio::spawn(async move {
             if let Some(relay) = me.upgrade() {
                 relay
                     .land_device(
-                        connector, meta, client_id, code, scope, principal, fetch, poll,
+                        connector, name, meta, client_id, code, scope, principal, fetch, poll,
                     )
                     .await;
             }
@@ -476,6 +478,7 @@ impl OAuthRelay {
     async fn land_device(
         &self,
         connector: String,
+        name: String,
         meta: Discovery,
         client_id: String,
         code: DeviceCode,
@@ -491,6 +494,7 @@ impl OAuthRelay {
             chain: vec![principal.clone()],
             facts: AskFacts {
                 connector: Some(connector.clone()),
+                source_name: Some(name),
                 issuer: Some(meta.issuer.clone()),
                 user_code: Some(code.user_code.clone()),
                 verification_uri: Some(code.verification_uri.clone()),

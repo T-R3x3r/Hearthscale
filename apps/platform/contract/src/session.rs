@@ -174,9 +174,10 @@ pub struct AskFacts {
     /// elicitation card's is the one its server sent; an account card's
     /// names the account's fields, a secret one `writeOnly`.
     pub schema: Option<Map<String, Value>>,
-    /// A connector card: the connector, and the tools waiting on a bulk
-    /// card, or the sign-in's issuer, or the device code the person types
-    /// at the verification address. An app's sign-in card carries the
+    /// A connector card: the connector by its id, with the name the person
+    /// knows it or its app by in `sourceName`, and the tools waiting on a
+    /// bulk card, or the sign-in's issuer, or the device code the person
+    /// types at the verification address. An app's sign-in card carries the
     /// issuer, the scopes, and the code or the sign-in a window starts
     /// with the authorization endpoint its browser opens.
     pub connector: Option<String>,

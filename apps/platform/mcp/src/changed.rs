@@ -33,8 +33,10 @@ pub struct Deciders<'a> {
 pub struct Change<'a> {
     pub app: &'a str,
     pub tools: Vec<ToolSummary>,
-    /// The server the card names.
+    /// The server the card names, and the name the person knows its
+    /// connector or its app by.
     pub server: String,
+    pub server_name: String,
     /// What added or changed the tools, as the reviewer reads it.
     pub changed_by: String,
     /// The source of the log line of the reviewer's verdict.
@@ -100,6 +102,7 @@ pub async fn take_changed(deciders: Deciders<'_>, change: Change<'_>) -> Option<
             chain: vec![principal.clone()],
             facts: AskFacts {
                 connector: Some(change.server),
+                source_name: Some(change.server_name),
                 tools: Some(change.tools),
                 ..AskFacts::default()
             },

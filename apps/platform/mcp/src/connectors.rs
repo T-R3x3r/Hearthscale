@@ -1086,6 +1086,9 @@ impl Connectors {
             app,
             tools: summaries(&waiting),
             server: id.to_string(),
+            server_name: self
+                .config_of(id)
+                .map_or_else(|| id.to_string(), |c| c.name),
             changed_by: format!("The connector {id}"),
             source: format!("connector:{id}"),
         };

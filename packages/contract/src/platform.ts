@@ -2357,9 +2357,10 @@ export interface AskFacts {
     [k: string]: unknown;
   };
   /**
-   * A connector card: the connector, and the tools waiting on a bulk
-   * card, or the sign-in's issuer, or the device code the person types
-   * at the verification address. An app's sign-in card carries the
+   * A connector card: the connector by its id, with the name the person
+   * knows it or its app by in `sourceName`, and the tools waiting on a
+   * bulk card, or the sign-in's issuer, or the device code the person
+   * types at the verification address. An app's sign-in card carries the
    * issuer, the scopes, and the code or the sign-in a window starts
    * with the authorization endpoint its browser opens.
    */

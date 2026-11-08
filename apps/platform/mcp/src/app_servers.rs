@@ -619,6 +619,10 @@ impl AppServers {
             tools: summaries(waiting.iter().map(|(t, _)| t)),
             changed_by: format!("The MCP server {servers} of {app}"),
             server: servers,
+            server_name: options
+                .catalogue
+                .manifest(app)
+                .map_or_else(|| app.to_string(), |m| m.name),
             source: format!("app:{app}"),
         };
         if let Some(by) = take_changed(deciders, change).await {

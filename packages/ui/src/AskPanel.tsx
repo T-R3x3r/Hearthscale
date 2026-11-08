@@ -280,9 +280,9 @@ export function askTitle(ask: Ask, appName: string): string {
     case 'sandbox.violation':
       return facts.running ? 'The sandbox holds a command' : 'The sandbox stopped a command';
     case 'connector.tools':
-      return `New tools from ${facts.connector ?? 'a connector'}`;
+      return `New tools from ${facts.sourceName ?? 'a connector'}`;
     case 'connector.login':
-      return `Sign in to ${facts.connector ?? 'a connector'}?`;
+      return `Sign in to ${facts.sourceName ?? 'a connector'}?`;
     case 'app.login':
       return `Sign in to ${serviceOf(signInPage(facts))} for ${appName}?`;
     case 'app.dev':
