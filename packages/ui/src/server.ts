@@ -38,6 +38,7 @@ export {
   NetworkGlyph,
   PersonGlyph,
   ReportGlyph,
+  StarGlyph,
   TrashGlyph,
 } from './shell-icons.js';
 export { MarketMark } from './market/MarketMark.js';

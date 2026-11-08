@@ -12,6 +12,7 @@ import {
   NetworkGlyph,
   PersonGlyph,
   ReportGlyph,
+  StarGlyph,
   TrashGlyph,
   type DashboardFrameProps,
   type DashboardPage,
@@ -123,7 +124,7 @@ const PAGES: {
   {
     path: '/recommended-models',
     name: 'Recommended models',
-    icon: <BrainGlyph size={14} />,
+    icon: <StarGlyph size={14} />,
     needsUsage: false,
     read: (req) =>
       recommendedModels(
