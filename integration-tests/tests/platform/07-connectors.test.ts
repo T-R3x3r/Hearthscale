@@ -935,7 +935,11 @@ test('a tool the server adds later waits for each attached app at its level', as
   const card = await openAsk(daemon, (a) => a.kind === 'connector.tools');
   assert.deepEqual(card.principal, { kind: 'app', id: 'beta' });
   assert.deepEqual(card.chain, [{ kind: 'app', id: 'beta' }]);
-  assert.deepEqual(card.facts, { connector: 'echo', tools: [{ name: 'extra', description }] });
+  assert.deepEqual(card.facts, {
+    connector: 'echo',
+    sourceName: 'Echo server',
+    tools: [{ name: 'extra', description }],
+  });
   assert.deepEqual(card.options, [{ id: 'yes', label: 'Accept these tools' }]);
   const took = await until('Full access and Auto take the tool', async () => {
     const entries = (await authority('connector.tools')).slice(tookBefore);
@@ -1356,6 +1360,7 @@ test('an http connector behind OAuth signs in over the loopback grant with PKCE,
   });
   assert.deepEqual(card.facts, {
     connector: 'vault',
+    sourceName: 'Vault',
     issuer: oauth.issuer,
     authorizationEndpoint: `${oauth.issuer}/authorize`,
   });
