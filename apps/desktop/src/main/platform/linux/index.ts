@@ -138,7 +138,9 @@ export const platform: Platform = {
     return null;
   },
   // The locale of LC_TIME and LANG states the first day and the hour cycle.
-  regionLocale: () => app.getSystemLocale(),
+  // ICU names the C locale `en-US@posix`, and what follows `@` is no part of
+  // the BCP 47 tag that every Intl call of a view takes.
+  regionLocale: () => app.getSystemLocale().split('@')[0],
   async opensAtLogin() {
     return existsSync(autostartFile());
   },
