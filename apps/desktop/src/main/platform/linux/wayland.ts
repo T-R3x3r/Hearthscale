@@ -2,14 +2,16 @@
  * Other programs on a Wayland desktop. Wayland names no window in front and lets no
  * program read another, so an action goes to whichever window has the focus. Keys go
  * through the helper's virtual keyboard, by their place on the keyboard, so text goes
- * through the clipboard and never as keys. The client itself runs through XWayland,
- * and its own focus is the one thing it can tell.
+ * through the clipboard and never as keys. The client and the Server run through
+ * XWayland, which names the X11 window in front, so a window of Hearthscale's own is
+ * told apart from the rest.
  */
 import { BrowserWindow, nativeImage } from 'electron';
 import type { Helper } from '../../helper.ts';
 import { AROUND_UNBUILT, type Combination, type Desktop } from '../platform.ts';
 import type { InputAccess } from './input-access.ts';
 import { inTurn, pasteWithKeys, selectionsThroughX11, type Selections } from './paste.ts';
+import { activeProcess } from './x11.ts';
 
 /** How long a program that holds a selection has to give it. */
 const SELECTIONS_MS = 1000;
@@ -18,6 +20,7 @@ const SELECTIONS_MS = 1000;
 const NO_XWAYLAND = 'Typing into other programs needs XWayland, which this desktop does not have.';
 
 export function waylandDesktop(helper: Helper, access: InputAccess): Desktop {
+  const active = activeProcess();
   const press = async ({ modifiers, key }: Combination) => {
     const why = await access.ensure();
     if (why) throw new Error(why);
@@ -52,7 +55,7 @@ export function waylandDesktop(helper: Helper, access: InputAccess): Desktop {
     front: () => ({}),
     frontId: () => null,
     frontProcess: () =>
-      BrowserWindow.getFocusedWindow() ? { pid: process.pid, path: process.execPath } : null,
+      BrowserWindow.getFocusedWindow() ? { pid: process.pid, path: process.execPath } : active(),
     type(text, _front, signal) {
       signal.throwIfAborted();
       return paste(text);

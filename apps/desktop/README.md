@@ -412,6 +412,9 @@ or the address the page showed.
   there reaches only the GPU process, which leaves a window that shows nothing. So on
   Wayland the client starts itself again with `--ozone-platform=x11`, and a driver of
   the client passes that switch itself, or the new start leaves the driver behind.
+- On Wayland, XWayland's `_NET_ACTIVE_WINDOW` names an X11 window in front and no
+  other, so the Server's window opens through XWayland too: that is how the client
+  keeps an app's keys out of the Server's requests.
 - electron-vite's `dev` rebuilds nothing in main on an edit: a change under
   `src/main/` or `src/preload/` needs the dev run started again.
 - The main process's tool shell may carry `ELECTRON_RUN_AS_NODE`; a dev run

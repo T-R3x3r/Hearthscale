@@ -397,6 +397,19 @@ async function modifiersUp(x: Xlib): Promise<void> {
   }
 }
 
+/** The process of the window the window manager names active, by the window's
+ *  own `_NET_WM_PID`. Through XWayland it names an X11 window alone: while a
+ *  Wayland window has the focus, the active window is the window manager's own
+ *  and names none. */
+export function activeProcess(): () => { pid: number; path: string | null } | null {
+  const x = openXlib();
+  return () => {
+    const active = x && property(x, x.root, '_NET_ACTIVE_WINDOW')?.items[0];
+    const pid = x && active ? pidOf(x, active) : null;
+    return pid === null ? null : { pid, path: pathOf(pid) };
+  };
+}
+
 /** Whether the desktop session is Wayland's rather than X11's. */
 export function onWayland(): boolean {
   return (
