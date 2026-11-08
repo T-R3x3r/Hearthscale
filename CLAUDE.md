@@ -12,6 +12,8 @@ downloads, any of which may run on a different machine. `main` carries the
 product. [`docs/BACKLOG.md`](docs/BACKLOG.md) is the one list of what is not
 built; [`docs/payment/PLAN.md`](docs/payment/PLAN.md), the plan of the next
 thing to build, is the one other planning document.
+[`docs/HARDCODED.md`](docs/HARDCODED.md) lists what code still names that data
+should hold.
 
 Two workflows: `.github/workflows/deploy.yml` ships the site and the api when
 it is dispatched by hand or a release calls it — a push to `main` deploys
@@ -244,8 +246,9 @@ tools/         Person-run scripts: release/ (the version stamp, the resources
                mock-posthog.mjs (a stand-in for PostHog's capture and query
                API, for local runs of the usage events, the website's
                analytics and the usage dashboard).
-docs/          BACKLOG.md, the one list of what is not built, and
-               payment/PLAN.md, the plan of the payments.
+docs/          BACKLOG.md, the one list of what is not built,
+               HARDCODED.md, what code still names that data should hold,
+               and payment/PLAN.md, the plan of the payments.
 integration-tests/  The integration tests of the daemon and the desktop client
                (rule 4), run against the built programs.
 web/brand/     Brand assets and the scripts that regenerate them.
@@ -338,8 +341,10 @@ TAURI_CONFIG='{"build":{"devUrl":"http://localhost:5173"}}' cargo run --features
   `hs-*` class names in `packages/ui/CLASSES.md` are public API that themes
   select on; renaming one is a break.
 - **Something not built goes into `docs/BACKLOG.md`**, one line, standalone,
-  or, for the payments, into `docs/payment/PLAN.md`. Nothing else in `docs/`
-  is created.
+  or, for the payments, into `docs/payment/PLAN.md`. A model, file,
+  repository, maker or provider that code must name for now goes into
+  `docs/HARDCODED.md`, with why it stays and what removes it. Nothing else in
+  `docs/` is created.
 
 ## Releasing
 
