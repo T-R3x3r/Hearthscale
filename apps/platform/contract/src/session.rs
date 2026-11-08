@@ -145,6 +145,8 @@ pub struct AskFacts {
     /// On a card of an app's or a connector's tool: what the call would do,
     /// in one sentence the utility model wrote once the card was open.
     pub plain: Option<String>,
+    /// The utility model is still writing `plain`.
+    pub writing: Option<True>,
     /// The absolute path a file call would touch.
     pub path: Option<String>,
     pub command: Option<String>,

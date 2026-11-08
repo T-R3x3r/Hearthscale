@@ -237,8 +237,9 @@ impl Asks {
         self.wait(ask, input.origin, input.signal).await
     }
 
-    /// Writes the sentence on a call's open card, if it is still open.
-    pub fn set_plain(&self, session: &str, call_id: &str, plain: String) {
+    /// Ends the writing of a call's open card, with the sentence where the
+    /// model gave one, if the card is still open.
+    pub fn set_plain(&self, session: &str, call_id: &str, plain: Option<String>) {
         let mut held = self.held();
         let open = held.values_mut().find(|open| {
             open.ask.session.as_deref() == Some(session)
@@ -247,7 +248,8 @@ impl Asks {
         let Some(open) = open else {
             return;
         };
-        open.ask.facts.plain = Some(plain);
+        open.ask.facts.plain = plain;
+        open.ask.facts.writing = None;
         drop(held);
         self.emit(PlatformEvent::AskChanged);
     }

@@ -531,6 +531,7 @@ impl Ladder {
                 option_grant(&principal, Right::FsWrite, &subject, GrantScope::Always),
             ));
         }
+        let writes = tool.source.is_some() && input.activation.is_none();
         let facts = AskFacts {
             tool: Some(name.to_string()),
             title: Some(tool.title.clone()),
@@ -542,6 +543,7 @@ impl Ladder {
             unfenced: command.is_some().then_some(True),
             command,
             label: input.activation.as_ref().and_then(|a| a.label.clone()),
+            writing: writes.then_some(True),
             ..AskFacts::default()
         };
         let gate = self.card(
@@ -552,7 +554,7 @@ impl Ladder {
             facts,
             options,
         );
-        if tool.source.is_none() || input.activation.is_some() {
+        if !writes {
             return gate.await;
         }
         let action = tool_action(tool, &input.arguments_text);
@@ -563,9 +565,7 @@ impl Ladder {
             biased;
             gate = &mut gate => return gate,
             plain = &mut sentence => {
-                if let Some(plain) = plain {
-                    self.options.asks.set_plain(&input.session, &input.call_id, plain);
-                }
+                self.options.asks.set_plain(&input.session, &input.call_id, plain);
             }
         }
         gate.await

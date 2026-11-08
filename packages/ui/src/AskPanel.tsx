@@ -442,6 +442,8 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
       </>
     );
   }
+  // One blank line holds the card's height until the sentence is written.
+  if (facts.writing && !facts.via?.length) return <>&nbsp;</>;
   const tool = facts.title ?? facts.tool;
   const from = facts.sourceName && facts.sourceName !== appName ? ` from ${facts.sourceName}` : '';
   if (facts.plain && !facts.via?.length) {
@@ -669,7 +671,7 @@ export function AskPanel({
           </div>
           {data !== undefined ? (
             <pre className="hs-ask-command hs-scroll">{data}</pre>
-          ) : facts.plain ? (
+          ) : facts.plain || facts.writing ? (
             <FoldedCall ask={ask} />
           ) : (
             ask.kind === 'tool' && <CallShown ask={ask} />

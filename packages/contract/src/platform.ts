@@ -2306,6 +2306,10 @@ export interface AskFacts {
    */
   plain?: string;
   /**
+   * The utility model is still writing `plain`.
+   */
+  writing?: true;
+  /**
    * The absolute path a file call would touch.
    */
   path?: string;
