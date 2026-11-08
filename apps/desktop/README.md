@@ -415,6 +415,10 @@ or the address the page showed.
 - On Wayland, XWayland's `_NET_ACTIVE_WINDOW` names an X11 window in front and no
   other, so the Server's window opens through XWayland too: that is how the client
   keeps an app's keys out of the Server's requests.
+- A paste on Linux puts back the text, HTML, RTF and PNG picture the clipboard held,
+  and the text of the primary selection. Copied files and every other format do not
+  come back. On Wayland the program that holds the clipboard has 5 s to give it, or
+  nothing is pasted.
 - electron-vite's `dev` rebuilds nothing in main on an edit: a change under
   `src/main/` or `src/preload/` needs the dev run started again.
 - The main process's tool shell may carry `ELECTRON_RUN_AS_NODE`; a dev run
