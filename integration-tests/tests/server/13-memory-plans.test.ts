@@ -132,7 +132,7 @@ describe('a plan past what Windows can commit', { skip: process.platform !== 'wi
     assert.match(
       plan.words,
       new RegExp(
-        String.raw`^It takes ${TAKES} for a clip of ${SECONDS} seconds, and Windows must commit about ${amount(BEYOND_MIB).replace('.', '\\.')} for it, its graphics memory included\. Windows' commit limit, RAM and page file together, leaves (?:nothing|${AMOUNT}) for it now, beside the 1\.0 GB the Server keeps for other programs\. Close other programs to free ${AMOUNT}, give Windows a larger page file by freeing space on its disk or setting a larger size, or choose a smaller model\.$`,
+        String.raw`^It takes ${TAKES} for a clip of ${SECONDS} seconds, and Windows must commit about ${amount(BEYOND_MIB).replace('.', '\\.')} for it, its graphics memory included\. Windows' commit limit, RAM and page file together, leaves (?:nothing|${AMOUNT}) for it now, beside the 1\.0 GB kept for other programs\. Close other programs to free ${AMOUNT}, give Windows a larger page file by freeing space on its disk or setting a larger size, or choose a smaller model\.$`,
       ),
     );
     assert.ok(
