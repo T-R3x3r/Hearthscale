@@ -39,7 +39,8 @@ const stopCodeMail = startCodeMail();
 const stopReportSweep = startReportSweep();
 const stopTelemetryOutbox = startTelemetryOutbox();
 const app = createApp();
-const server = app.listen(config.port, '0.0.0.0', () => {
+const server = app.listen(config.port, '0.0.0.0', (error) => {
+  if (error) throw error;
   console.log(`[api] listening on ${config.port} (${config.nodeEnv})`);
 });
 
