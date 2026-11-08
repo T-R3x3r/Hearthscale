@@ -844,7 +844,8 @@ export function App() {
                 void answer(chosen);
                 return;
               }
-              setIndex(next);
+              // A run that asked nothing has no offer to go back to.
+              setIndex(next === 2 && offer === null ? 1 : next);
             }}
             onClose={close}
             onDone={close}

@@ -461,8 +461,12 @@ fn report_lines() -> Result<String, String> {
 }
 
 /// Blocks until the window answers the offer, and answers the offer's
-/// models it chose and the folder they go into.
+/// models it chose and the folder they go into. A device that already holds
+/// a chat model is asked nothing.
 fn ask(app: &AppHandle, offer: &setup::Offer) -> Result<(Vec<setup::Model>, String), Fail> {
+    if setup::holds_chat_model(offer) {
+        return Ok((Vec::new(), offer.models_folder.clone()));
+    }
     let (sender, receiver) = std::sync::mpsc::channel();
     *ANSWER.lock().expect("the answer is reachable") = Some(sender);
     show(

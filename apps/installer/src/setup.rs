@@ -650,6 +650,14 @@ fn present(state: &Value) -> bool {
     matches!(state.as_str(), Some("present" | "resident" | "loading"))
 }
 
+/// Whether the device already holds a model a person can chat with.
+pub fn holds_chat_model(offer: &Offer) -> bool {
+    offer
+        .models
+        .iter()
+        .any(|row| matches!(row["role"].as_str(), Some("chat" | "vision")) && present(&row["state"]))
+}
+
 /// Reads into one offer the survey, the pack this machine's graphics make
 /// earns, the models the Server recommends for it and the folder they go
 /// into.
