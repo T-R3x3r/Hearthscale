@@ -266,9 +266,15 @@ async fn gguf_holds_family(
     }) else {
         return false;
     };
-    header_prefix(http, reach, repo, &metadata.sha, first, |bytes| {
-        crate::diffusion_families::of_gguf(bytes).map(|_| ())
-    })
+    header_prefix(
+        http,
+        reach,
+        repo,
+        &metadata.sha,
+        first,
+        |bytes| crate::diffusion_families::of_gguf(bytes).map(|_| ()),
+        INSPECTED,
+    )
     .await
     .is_ok()
 }
@@ -1262,7 +1268,16 @@ async fn audiocpp_spec(
     named: &Entry,
     entries: &[Entry],
 ) -> Result<crate::audiocpp::Carried> {
-    let header = header_prefix(http, reach, repo, revision, named, crate::gguf::header).await?;
+    let header = header_prefix(
+        http,
+        reach,
+        repo,
+        revision,
+        named,
+        crate::gguf::header,
+        INSPECTED,
+    )
+    .await?;
     if header.architecture != crate::audiocpp::ARCHITECTURE {
         return Err(fail(
             "engine_absent",
@@ -1278,8 +1293,16 @@ async fn audiocpp_spec(
             && entry.path.ends_with(".gguf")
             && folder_of(&entry.path) == folder
     }) {
-        let Ok(header) =
-            header_prefix(http, reach, repo, revision, entry, crate::gguf::header).await
+        let Ok(header) = header_prefix(
+            http,
+            reach,
+            repo,
+            revision,
+            entry,
+            crate::gguf::header,
+            INSPECTED,
+        )
+        .await
         else {
             continue;
         };
@@ -1474,7 +1497,17 @@ async fn audiocpp_candidates(
         let reads: Vec<_> = next
             .iter()
             .copied()
-            .map(|entry| header_prefix(http, reach, repo, revision, entry, crate::gguf::header))
+            .map(|entry| {
+                header_prefix(
+                    http,
+                    reach,
+                    repo,
+                    revision,
+                    entry,
+                    crate::gguf::header,
+                    INSPECTED,
+                )
+            })
             .collect();
         let headers: Vec<Result<crate::gguf::Header>> =
             stream::iter(reads).buffered(8).collect().await;
@@ -1783,7 +1816,7 @@ async fn assets<'a>(
                 "A model's family is read from the file header, which a .ckpt file does not have; choose the .safetensors or GGUF file"
             )
         };
-        match header_prefix(http, reach, repo, revision, named, read).await? {
+        match header_prefix(http, reach, repo, revision, named, read, INSPECTED).await? {
             Layout::Model(family) => Some(family),
             Layout::Adapter(changes) => {
                 return Ok(Assets {
@@ -1971,6 +2004,82 @@ impl std::fmt::Display for InvalidHeader {
 impl std::error::Error for InvalidHeader {}
 
 /// What `read` finds in a bounded prefix of a GGUF or safetensors file.
+/// The most bytes a listing reads of a file's start to tell what it holds.
+const INSPECTED: usize = 16 << 20;
+
+/// The most bytes of a GGUF file's start that its header may take: the
+/// tokenizer of a large vocabulary fills several tens of MiB.
+const GGUF_HEADER_MOST: usize = 64 << 20;
+
+/// Writes the file at `path` of a repository's revision to `into` as the
+/// runtime's fit tool reads it: the whole header with its tensor directory,
+/// and the rest of the file's length a hole, which takes no disk space.
+pub(crate) async fn header_file(
+    http: &reqwest::Client,
+    repo: &str,
+    revision: &str,
+    path: &str,
+    size: u64,
+    into: &std::path::Path,
+) -> Result<()> {
+    let entry = Entry {
+        kind: "file".to_owned(),
+        path: path.to_owned(),
+        size,
+        lfs: None,
+        oid: String::new(),
+    };
+    let header = header_prefix(
+        http,
+        Reach::Person,
+        repo,
+        revision,
+        &entry,
+        |bytes| {
+            crate::gguf::tensors(&mut std::io::Cursor::new(bytes), |_, _| {})?;
+            Ok(bytes.to_vec())
+        },
+        GGUF_HEADER_MOST,
+    )
+    .await?;
+    let file = std::fs::File::create(into)?;
+    hole(&file)?;
+    file.set_len(size)?;
+    std::io::Write::write_all(&mut &file, &header)?;
+    Ok(())
+}
+
+/// Marks a file sparse, so a length set past its written bytes takes no
+/// disk space; other systems leave such a hole by themselves.
+#[cfg(windows)]
+fn hole(file: &std::fs::File) -> Result<()> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::System::Ioctl::FSCTL_SET_SPARSE;
+    use windows_sys::Win32::System::IO::DeviceIoControl;
+    let mut returned = 0u32;
+    // SAFETY: the handle is the open file's own for the length of the call,
+    // and the control code takes no input or output buffer.
+    let done = unsafe {
+        DeviceIoControl(
+            file.as_raw_handle(),
+            FSCTL_SET_SPARSE,
+            std::ptr::null(),
+            0,
+            std::ptr::null_mut(),
+            0,
+            &mut returned,
+            std::ptr::null_mut(),
+        )
+    };
+    anyhow::ensure!(done != 0, "{}", std::io::Error::last_os_error());
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn hole(_: &std::fs::File) -> Result<()> {
+    Ok(())
+}
+
 async fn header_prefix<T>(
     http: &reqwest::Client,
     reach: Reach,
@@ -1978,6 +2087,7 @@ async fn header_prefix<T>(
     revision: &str,
     entry: &Entry,
     read: fn(&[u8]) -> Result<T>,
+    most: usize,
 ) -> Result<T> {
     if entry.size < 24 {
         return Err(
@@ -1991,7 +2101,7 @@ async fn header_prefix<T>(
         .collect::<Vec<_>>()
         .join("/");
     let url = format!("https://huggingface.co/{repo}/resolve/{revision}/{path}");
-    let limit = entry.size.min(16 * 1024 * 1024) as usize;
+    let limit = entry.size.min(most as u64) as usize;
     let mut target = limit.min(256 * 1024);
     let mut prefix = Vec::new();
     loop {
@@ -2040,7 +2150,8 @@ async fn header_prefix<T>(
             {
                 if target >= limit {
                     return Err(anyhow::anyhow!(
-                        "The file's header is incomplete or exceeds the 16 MiB inspection limit"
+                        "The file's header is incomplete or exceeds the {} MiB inspection limit",
+                        most >> 20
                     )
                     .context(InvalidHeader));
                 }
@@ -3091,6 +3202,7 @@ async fn remote_encoder_header(
                     } else {
                         safetensors_encoder_header
                     },
+                    INSPECTED,
                 )
                 .await?,
             );

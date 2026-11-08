@@ -356,7 +356,22 @@ whenever one of these changes. It keeps the last answer in memory and in
 `recommended-models.json` beside its other records; a file it cannot write
 leaves the answer in memory, and the next question waits its usual time.
 Reports and usage events name every model by its public source, whatever the
-answer ranks. The answer's rows are the
+answer ranks.
+
+The api ranks by the files' sizes alone, so the Server checks each chat row of
+an answer on this device before it offers the row. The selected build's fit
+tool reads the row's weights from their GGUF headers, written as files whose
+rest is a hole (`huggingface::header_file`), and `plan_load` plans the load
+at the answer's `contextTokens` or at the most context any request has asked
+of this Server, kept in `asked-context.json`. What the load then takes, less
+what the graphics devices give models, must leave half of the system's memory
+free (`memory::holds_load`). Free memory plays no part, so the result is the
+same at every start. A row that fails is not offered, and in the first install
+the best chat row that holds takes its place. A check is
+kept with the answer, by the row's files, the context, the build and the
+device; a row that could not be read is checked again 5 minutes later, and a
+request that asks more context than any before checks every row again. The
+answer's rows are the
 offers of the library, in its order, so an unavailable answer leaves what was
 told; with no answer and no earlier one the library holds only what is on disk,
 and `recommendations.problem` in `/control/models` says so in words. The answer's

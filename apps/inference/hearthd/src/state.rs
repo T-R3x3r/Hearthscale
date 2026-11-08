@@ -100,6 +100,18 @@ pub fn floored(
     )
 }
 
+/// The plan of one load, with the memory facts it was weighed against: the
+/// first plan's `limited`, and what a runtime's process takes of its own on
+/// each device and in system memory beside the buffers the fit tool counts.
+pub struct LoadPlan {
+    pub planned: crate::memory::plan::Planned,
+    pub limited: bool,
+    pub snapshot: crate::memory::probe::Snapshot,
+    pub shape: crate::fit::Load,
+    pub contexts: BTreeMap<String, u64>,
+    pub base_mib: u64,
+}
+
 impl Runtime {
     fn unloaded(&mut self) {
         self.loaded_at = None;
@@ -2049,60 +2061,18 @@ impl AppState {
                 ),
             )
         })?;
-        let library_models = self.models();
-        let args = load::estimate_args(&config, model, &library_models)?;
-        let mut estimate = crate::reads::estimate(self, model, &args).await?;
-        let shape = shape(model, &config, &library_models);
-        // A runtime's process takes graphics memory of its own on each
-        // device it uses and system memory of its own, beside the buffers
-        // the fit tool counts; the broker weighs the whole, and the
-        // engine's budget is the rest.
-        let contexts = self.contexts.lock().unwrap().clone();
-        let context = |device: &str| contexts.get(device).copied().unwrap_or(0);
-        let base_mib = self.base(&build, id);
-        let settings_now = self.settings.read().unwrap().clone();
         let holders = self.memory_holders().await;
-        let snapshot = crate::memory::probe::snapshot(&estimate.listed);
-        let limits = crate::memory::limits(&settings_now);
-        let (floor, floor_settings) = floored(&config, &settings_now, least);
-        let inputs = |snapshot, asked| crate::memory::plan::Inputs {
+        let LoadPlan {
+            planned,
+            limited,
             snapshot,
-            limits: &limits,
-            holders: &holders,
-            contexts: &contexts,
+            shape,
+            contexts,
             base_mib,
-            checkpoints: config.context_checkpoints,
-            spacing,
-            least_context: floor_settings.fit_min_context,
-            most_context: model.max_context_length,
-            asked,
-        };
-        let mut planned = crate::memory::plan::plan(
-            &estimate,
-            &shape,
-            &inputs(&snapshot, floor.context_length),
-            &label,
-        );
-        let limited = planned.limited;
-        // The fit tool reads the planned context again where the plan
-        // weighed another length, so the load follows exact sizes.
-        for _ in 0..3 {
-            if planned.context == estimate.context_tokens {
-                break;
-            }
-            let at = LoadConfig {
-                context_length: Some(planned.context),
-                ..config.clone()
-            };
-            let args = load::estimate_args(&at, model, &library_models)?;
-            estimate = crate::reads::estimate(self, model, &args).await?;
-            planned = crate::memory::plan::plan(
-                &estimate,
-                &shape,
-                &inputs(&snapshot, Some(planned.context)),
-                &label,
-            );
-        }
+        } = self
+            .plan_load(model, &config, least, &holders, &build, spacing, None)
+            .await?;
+        let context = |device: &str| contexts.get(device).copied().unwrap_or(0);
         let (budget, evict, shrunk, room_mib) = match planned.decision {
             Decision::Load {
                 budget,
@@ -2195,7 +2165,7 @@ impl AppState {
             &listed,
             room_mib,
             !matches!(model.role.as_str(), "embedding" | "rerank"),
-            settings_now.cache_ram_mib,
+            self.settings.read().unwrap().cache_ram_mib,
         );
         tracing::info!(
             "{id}: context {}, budget {budget:?} MiB, about {} MiB in system memory, batch {}, prompt cache {} MiB, checkpoints {} MiB",
@@ -3079,6 +3049,79 @@ impl AppState {
         })
     }
 
+    /// The plan of a load of `model` under `config`, at least `least` tokens
+    /// long, beside `holders`, from the selected build's fit tool, read again
+    /// at the planned context where the plan weighed another length, so the
+    /// load follows exact sizes. The tool reads the library's file, or
+    /// `weights` where given: the build's server and the file.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) async fn plan_load(
+        &self,
+        model: &ModelRecord,
+        config: &LoadConfig,
+        least: Option<u32>,
+        holders: &[Holder],
+        build: &str,
+        spacing: u32,
+        weights: Option<(&std::path::Path, &std::path::Path)>,
+    ) -> Result<LoadPlan> {
+        let label = self.label(model);
+        let library_models = self.models();
+        let estimate = |args: Vec<String>| async move {
+            match weights {
+                Some((server, file)) => crate::fit::estimate(server, file, &args).await,
+                None => crate::reads::estimate(self, model, &args).await,
+            }
+        };
+        let mut estimated = estimate(load::estimate_args(config, model, &library_models)?).await?;
+        let shape = shape(model, config, &library_models);
+        let contexts = self.contexts.lock().unwrap().clone();
+        let base_mib = self.base(build, &model.id);
+        let settings_now = self.settings.read().unwrap().clone();
+        let snapshot = crate::memory::probe::snapshot(&estimated.listed);
+        let limits = crate::memory::limits(&settings_now);
+        let (floor, floor_settings) = floored(config, &settings_now, least);
+        let inputs = |asked| crate::memory::plan::Inputs {
+            snapshot: &snapshot,
+            limits: &limits,
+            holders,
+            contexts: &contexts,
+            base_mib,
+            checkpoints: config.context_checkpoints,
+            spacing,
+            least_context: floor_settings.fit_min_context,
+            most_context: model.max_context_length,
+            asked,
+        };
+        let mut planned =
+            crate::memory::plan::plan(&estimated, &shape, &inputs(floor.context_length), &label);
+        let limited = planned.limited;
+        for _ in 0..3 {
+            if planned.context == estimated.context_tokens {
+                break;
+            }
+            let at = LoadConfig {
+                context_length: Some(planned.context),
+                ..config.clone()
+            };
+            estimated = estimate(load::estimate_args(&at, model, &library_models)?).await?;
+            planned = crate::memory::plan::plan(
+                &estimated,
+                &shape,
+                &inputs(Some(planned.context)),
+                &label,
+            );
+        }
+        Ok(LoadPlan {
+            planned,
+            limited,
+            snapshot,
+            shape,
+            contexts,
+            base_mib,
+        })
+    }
+
     /// The system memory the runtime of a build takes of its own beside its
     /// buffers when it serves a model, as the last measured load of that
     /// model showed it, else the most any model of the build showed, else,
@@ -3159,6 +3202,7 @@ impl AppState {
         };
         if let Some(least) = least {
             self.touch(id, |r| r.least_context = r.least_context.max(Some(least)));
+            self.recommended.hear(self, least);
         }
         {
             let _plan = self.residency.lock().await;

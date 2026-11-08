@@ -571,6 +571,16 @@ fn roomy(snapshot: &Snapshot, limits: &Limits, model_mib: u64) -> bool {
     model_mib.saturating_sub(devices) <= share
 }
 
+/// Whether this computer holds what a load takes once loaded, by the rule
+/// of `roomy`.
+pub fn holds_load(snapshot: &Snapshot, limits: &Limits, need: &Need) -> bool {
+    roomy(
+        snapshot,
+        limits,
+        need.devices.values().sum::<u64>() + need.host_mib,
+    )
+}
+
 /// What a load takes with nothing else loaded, in MiB: on the graphics
 /// devices what each may give models, and in system memory what stays
 /// there and what the devices leave to it, beside what it may still fill.

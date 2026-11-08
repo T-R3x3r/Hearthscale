@@ -88,7 +88,9 @@ Selection uses the first configured choice:
 The Server asks Hearthscale which models suit the device, from the device's memory
 and the Server's runtimes, and keeps the last answer. A recommended model is small enough to load whole
 on the graphics card, with room for its context, or to run on the processor in half of
-the device's memory, as on a device with no graphics card.
+the device's memory, as on a device with no graphics card. Before the Server offers a
+recommended chat model, its own memory plan checks that the model holds the context of
+the shell's first turn on that device.
 Explicit choices are never replaced; unavailable models return an explanation.
 A model installed for your app, from the app's
 [introduction card](/docs/developers/apps/manifest#onboarding) or with
