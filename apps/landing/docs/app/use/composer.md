@@ -159,7 +159,7 @@ An unanswered request is refused after ten minutes. A request made while
 no Hearthscale window is open waits until you open one.
 
 :::figure{caption="A request waits on the composer: the first answer, Not now, and the lasting answers under More."}
-![A request on top of an Ash composer, showing what Ash wants to do, Ash's name on the right, the Enter and Esc keys, and the More, Not now and Allow once buttons.](/docs/images/composer-request-light.jpg)
+![A request on top of an Ash composer asking to open a file outside Ash's reach, with the path of the file, Ash's name on the right, the Enter and Esc keys, and the More, Not now and Allow once buttons.](/docs/images/composer-request-light.jpg)
 :::
 
 ## Answer a question {#questions}

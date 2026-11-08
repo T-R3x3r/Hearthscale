@@ -27,7 +27,7 @@ end of the picker. The Server window opens at **Explore**, showing models of
 the picker's kind. See [Find models](/docs/server/models/explore).
 
 :::figure{caption="The model picker, with where each model runs and the memory it takes."}
-![The model picker open above the composer of an Ash conversation, with one list of models: Qwen3 4B, checked, with This computer and the memory it takes, and Qwen3 0.6B, not downloaded, with Download.](/docs/images/model-picker-light.jpg)
+![The model picker open above the composer of an Ash conversation, with one list of models: Qwen 3.5 9B, checked, on This device, then Qwen 3.5 4B, Qwen 3.5 2B and Qwen 3.6 35B-A3B, not downloaded, each with Download, and Get more models at the end.](/docs/images/model-picker-light.jpg)
 :::
 
 ## Models on this device {#device}
