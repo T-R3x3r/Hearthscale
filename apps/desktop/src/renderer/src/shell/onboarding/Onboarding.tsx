@@ -808,13 +808,19 @@ export function ClientOnboarding({
   const taken = Object.values(library?.recommended ?? {});
   const rows = (library?.models ?? []).filter((m) => offered.includes(m.id));
   const takenRows = rows.filter((m) => taken.includes(m.id));
-  const installing = library?.runtimesInstalling === true;
+  // The Server asks the api once its runtimes are in, and until the answer
+  // or the words of its failure arrive it ranks nothing.
+  const asking =
+    library?.recommendations !== undefined &&
+    library.recommendations.problem === undefined &&
+    Object.keys(library.recommendations.ranked).length === 0;
+  const installing = library?.runtimesInstalling === true || asking;
   const modelsReady =
     !installing && takenRows.length > 0 && takenRows.every((m) => HELD.has(m.state));
   const needsModels =
     libraryProblem !== null || installing || takenRows.some((m) => !HELD.has(m.state));
-  // The Server installs its runtimes and raises nothing here, so the card
-  // asks again while they install and at no other time.
+  // The Server installs its runtimes and asks the api, and raises nothing
+  // here, so the card asks again until both are done and at no other time.
   useEffect(() => {
     if (!installing) return;
     const timer = setInterval(readLibrary, 2000);

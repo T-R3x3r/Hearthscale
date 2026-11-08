@@ -83,8 +83,13 @@ async function expectedCards(): Promise<{ titles: string[]; libraryProblem: stri
     const library = await daemon.client.models.device();
     const recommended = Object.values(library.recommended);
     const rows = library.models.filter((m) => recommended.includes(m.id));
+    const asking =
+      library.recommendations !== undefined &&
+      library.recommendations.problem === undefined &&
+      Object.keys(library.recommendations.ranked).length === 0;
     needsModels =
       library.runtimesInstalling ||
+      asking ||
       rows.some((m) => !['present', 'loading', 'resident'].includes(m.state));
   } catch (e) {
     libraryProblem = engineWords(e);
