@@ -136,6 +136,11 @@ fn answer(line: &str) -> Value {
             system::selections::read(id);
             Value::Null
         }
+        #[cfg(target_os = "linux")]
+        Ok(Request::Texts { id }) => {
+            system::selections::read_texts(id);
+            Value::Null
+        }
         Ok(Request::Around { id }) => {
             system::around::around(id);
             Value::Null

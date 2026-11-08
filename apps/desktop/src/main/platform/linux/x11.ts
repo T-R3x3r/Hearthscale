@@ -12,6 +12,7 @@
  */
 import { readFileSync, readlinkSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { clipboard } from 'electron';
 import type * as Koffi from 'koffi';
 import {
   AROUND_UNBUILT,
@@ -463,6 +464,11 @@ export function x11Desktop(): Desktop {
     },
     frontId,
     around: () => Promise.resolve(null),
+    texts: () =>
+      Promise.resolve({
+        selection: clipboard.readText('selection'),
+        clipboard: clipboard.readText(),
+      }),
     frontProcess() {
       const window = frontWindow(x);
       const named = window === null ? null : client(x, window);

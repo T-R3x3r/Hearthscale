@@ -93,8 +93,8 @@ after(async () => {
 const onWindows = { skip: !windows && 'these keys are Windows’s' };
 const onLinux = { skip: noKeys ?? false };
 
-test('the helper speaks protocol 8', { skip: !windows && noKeys ? noKeys : false }, () => {
-  assert.equal(helper.protocol, 8);
+test('the helper speaks protocol 9', { skip: !windows && noKeys ? noKeys : false }, () => {
+  assert.equal(helper.protocol, 9);
 });
 
 // ---- The text around the cursor ---------------------------------------------

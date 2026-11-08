@@ -50,14 +50,32 @@ fn clipboard(types: &HashSet<String>) -> Value {
     Value::Object(held)
 }
 
+/// The clipboard's formats; none where the compositor lets no program with no focus
+/// read the selections.
+fn formats() -> Option<HashSet<String>> {
+    match get_mime_types(ClipboardType::Regular, Seat::Unspecified) {
+        Ok(types) => Some(types),
+        Err(Error::MissingProtocol { .. } | Error::WaylandConnection(_)) => None,
+        Err(_) => Some(HashSet::new()),
+    }
+}
+
 fn selections() -> Value {
-    let types = match get_mime_types(ClipboardType::Regular, Seat::Unspecified) {
-        Ok(types) => types,
-        Err(Error::MissingProtocol { .. } | Error::WaylandConnection(_)) => return Value::Null,
-        Err(_) => HashSet::new(),
+    let Some(types) = formats() else {
+        return Value::Null;
     };
     json!({
         "clipboard": clipboard(&types),
+        "primary": text(ClipboardType::Primary, MimeType::Text),
+    })
+}
+
+fn texts() -> Value {
+    if formats().is_none() {
+        return Value::Null;
+    }
+    json!({
+        "clipboard": text(ClipboardType::Regular, MimeType::Text),
         "primary": text(ClipboardType::Primary, MimeType::Text),
     })
 }
@@ -66,4 +84,9 @@ fn selections() -> Value {
 /// selection can take long to give it.
 pub fn read(id: u64) {
     thread::spawn(move || send(json!({ "id": id, "selections": selections() })));
+}
+
+/// Answers the text alone of each selection, on a thread of its own.
+pub fn read_texts(id: u64) {
+    thread::spawn(move || send(json!({ "id": id, "texts": texts() })));
 }

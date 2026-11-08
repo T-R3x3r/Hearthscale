@@ -79,7 +79,6 @@ export const platform: Platform = {
   senseReason: () => null,
   systemEventReason: () => null,
   battery,
-  selection: () => '',
   async opensAtLogin() {
     const settings = app.getLoginItemSettings({ args: [LOGIN_ARG] });
     return settings.openAtLogin && settings.executableWillLaunchAtLogin;

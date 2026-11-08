@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir, release } from 'node:os';
 import { dirname, join } from 'node:path';
-import { app, clipboard } from 'electron';
+import { app } from 'electron';
 import { PLATFORM_NAMES } from '@hearthscale/contract';
 import { LOGIN_ARG, type Desktop, type Platform } from '../platform.ts';
 import { killGroup } from '../process-group.ts';
@@ -137,7 +137,6 @@ export const platform: Platform = {
     }
     return null;
   },
-  selection: () => clipboard.readText('selection'),
   // The locale of LC_TIME and LANG states the first day and the hour cycle.
   regionLocale: () => app.getSystemLocale(),
   async opensAtLogin() {

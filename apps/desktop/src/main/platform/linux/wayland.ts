@@ -6,7 +6,7 @@
  * XWayland, which names the X11 window in front, so a window of Hearthscale's own is
  * told apart from the rest.
  */
-import { BrowserWindow, nativeImage } from 'electron';
+import { BrowserWindow, clipboard, nativeImage } from 'electron';
 import type { Helper } from '../../helper.ts';
 import { AROUND_UNBUILT, type Combination, type Desktop } from '../platform.ts';
 import type { InputAccess } from './input-access.ts';
@@ -19,6 +19,14 @@ const SELECTIONS_MS = 5000;
 
 const LATE = 'The program that holds the clipboard did not answer, so nothing was pasted.';
 
+/** A read of the helper, or `late` once the program that holds a selection had
+ *  its time. */
+const inTime = <T>(read: Promise<T>) =>
+  Promise.race([
+    read,
+    new Promise<'late'>((done) => setTimeout(() => done('late'), SELECTIONS_MS)),
+  ]);
+
 /** Only an X11 window can take a selection with no focus. */
 const NO_XWAYLAND = 'Typing into other programs needs XWayland, which this desktop does not have.';
 
@@ -30,10 +38,7 @@ export function waylandDesktop(helper: Helper, access: InputAccess): Desktop {
     await helper.press(modifiers, key, 0);
   };
   const selections = async (): Promise<Selections> => {
-    const read = await Promise.race([
-      helper.selections(),
-      new Promise<'late'>((done) => setTimeout(() => done('late'), SELECTIONS_MS)),
-    ]);
+    const read = await inTime(helper.selections());
     if (read === 'late') throw new Error(LATE);
     if (read === null) return selectionsThroughX11();
     const { text, html, rtf, png } = read.clipboard;
@@ -48,6 +53,14 @@ export function waylandDesktop(helper: Helper, access: InputAccess): Desktop {
     };
   };
   const paste = (text: string) => inTurn(() => pasteWithKeys(text, press, selections));
+  const texts = async () => {
+    const read = await inTime(helper.texts());
+    if (read === 'late') return { selection: '', clipboard: '' };
+    if (read === null) {
+      return { selection: clipboard.readText('selection'), clipboard: clipboard.readText() };
+    }
+    return { selection: read.primary ?? '', clipboard: read.clipboard ?? '' };
+  };
   return {
     frontReason: 'Wayland does not name the program in front.',
     selectionReason: null,
@@ -65,6 +78,7 @@ export function waylandDesktop(helper: Helper, access: InputAccess): Desktop {
     },
     press: (combination) => inTurn(() => press(combination)),
     around: () => Promise.resolve(null),
+    texts,
     paste,
     windowProcess: () => null,
   };

@@ -688,11 +688,12 @@ export class ComputerSensors {
     return { startedAt };
   }
 
-  private context(): DesktopContext {
+  private async context(): Promise<DesktopContext> {
     const desktop = this.desktop;
     const front = desktop.frontReason === null ? desktop.front() : {};
-    const selection = clip(this.platform.selection());
-    const text = clip(clipboard.readText());
+    const texts = await desktop.texts();
+    const selection = clip(texts.selection);
+    const text = clip(texts.clipboard);
     const pointer = screen.getCursorScreenPoint();
     return {
       ...front,
@@ -706,21 +707,26 @@ export class ComputerSensors {
   private watch() {
     if (this.watching) return;
     let last = '';
+    let reading = false;
     this.watching = setInterval(() => {
-      let now: DesktopContext;
-      try {
-        now = this.context();
-      } catch (e) {
-        console.error('sensors: the desktop could not be read', e);
-        return;
-      }
-      const json = JSON.stringify(now);
-      if (json === last) return;
-      last = json;
-      void this.client()
-        ?.sensors.context(now)
-        .catch((e: unknown) => {
-          if (e instanceof ClientError && e.status === 404) this.unwatch();
+      if (reading) return;
+      reading = true;
+      this.context()
+        .then(
+          (now) => {
+            const json = JSON.stringify(now);
+            if (json === last) return;
+            last = json;
+            void this.client()
+              ?.sensors.context(now)
+              .catch((e: unknown) => {
+                if (e instanceof ClientError && e.status === 404) this.unwatch();
+              });
+          },
+          (e: unknown) => console.error('sensors: the desktop could not be read', e),
+        )
+        .finally(() => {
+          reading = false;
         });
     }, WATCH_MS);
   }

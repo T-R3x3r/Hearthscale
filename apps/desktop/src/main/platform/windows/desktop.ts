@@ -6,6 +6,7 @@
  */
 import { createRequire } from 'node:module';
 import { basename } from 'node:path';
+import { clipboard } from 'electron';
 import type * as Koffi from 'koffi';
 import type { Helper } from '../../helper.ts';
 import type { Desktop } from '../platform.ts';
@@ -18,9 +19,7 @@ export function windowsDesktop(helper: Helper): Desktop {
   const koffi = createRequire(import.meta.url)('koffi') as typeof Koffi;
   const user32 = koffi.load('user32.dll');
   const foreground = user32.func('intptr __stdcall GetForegroundWindow()');
-  const titleOf = user32.func(
-    'int __stdcall GetWindowTextW(intptr window, void *text, int size)',
-  );
+  const titleOf = user32.func('int __stdcall GetWindowTextW(intptr window, void *text, int size)');
   const frontWindow = (): number | null => {
     const window = Number(foreground());
     return window === 0 ? null : window;
@@ -55,6 +54,7 @@ export function windowsDesktop(helper: Helper): Desktop {
     type: async (text, front, signal) => helper.typeText(text, handle(front), signal),
     press: async ({ modifiers, key }, front) => helper.press(modifiers, key, handle(front)),
     around: () => helper.around(),
+    texts: () => Promise.resolve({ selection: '', clipboard: clipboard.readText() }),
     paste: async (text, front) => helper.paste(text, handle(front)),
   };
 }

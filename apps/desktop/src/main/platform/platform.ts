@@ -1,5 +1,5 @@
 import type { ChildProcess } from 'node:child_process';
-import type { BrowserWindow } from 'electron';
+import { clipboard, type BrowserWindow } from 'electron';
 import type { SystemEvent } from '@hearthscale/contract';
 import type { Helper, TextAround } from '../helper.ts';
 
@@ -36,6 +36,9 @@ export interface Desktop {
   /** The text around the cursor of the focused field in the window in front,
    *  where its program tells it. */
   around(): Promise<TextAround | null>;
+  /** The text of the selection and of the clipboard, as far as this client
+   *  can read them. */
+  texts(): Promise<{ selection: string; clipboard: string }>;
   /** Pastes text into the window `front` through the clipboard, and puts
    *  back what the clipboard held. */
   paste(text: string, front: string | null): Promise<void>;
@@ -75,6 +78,7 @@ export function unreachableDesktop(reasons: {
     type: () => Promise.reject(new Error(reasons.typing)),
     press: () => Promise.reject(new Error(reasons.typing)),
     around: () => Promise.resolve(null),
+    texts: () => Promise.resolve({ selection: '', clipboard: clipboard.readText() }),
     paste: () => Promise.reject(new Error(reasons.typing)),
     windowProcess: () => null,
   };
@@ -200,8 +204,6 @@ export interface Platform {
   /** The battery's charge from 0 to 1; null where the computer has no
    *  battery or the system does not say its charge. */
   battery(): Promise<number | null>;
-  /** The text selected anywhere on the desktop, where the OS keeps it. */
-  selection(): string;
   /** The person's locale for dates and numbers, with the first day of the
    *  week and the hour cycle the system's settings state. */
   regionLocale(): string;

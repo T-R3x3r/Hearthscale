@@ -89,7 +89,6 @@ export const platform: Platform = {
   },
   systemEventReason: () => null,
   battery,
-  selection: () => '',
   regionLocale() {
     const first = systemPreferences.getUserDefault('AppleFirstWeekday', 'dictionary') as
       { gregorian?: number } | undefined;

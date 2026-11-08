@@ -15,7 +15,7 @@ use serde_json::{Value, json};
 
 /// The protocol the helper speaks, which its first line names; a client
 /// that speaks another refuses the helper.
-pub const PROTOCOL: u32 = 8;
+pub const PROTOCOL: u32 = 9;
 
 #[derive(Debug, Deserialize)]
 #[serde(tag = "request", rename_all = "kebab-case", deny_unknown_fields)]
@@ -95,6 +95,12 @@ pub enum Request {
     /// a program with no focus read them.
     #[cfg(target_os = "linux")]
     Selections {
+        id: u64,
+    },
+    /// Reads the text alone of each selection of a Wayland desktop, as `Selections`
+    /// does.
+    #[cfg(target_os = "linux")]
+    Texts {
         id: u64,
     },
     /// Reads the text around the cursor of the focused field.

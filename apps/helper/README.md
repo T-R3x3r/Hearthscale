@@ -18,7 +18,7 @@ a client of another protocol refuses it; `src/protocol.rs` and the client's
 on both sides.
 
 ```
-helper  {"event":"hello","protocol":8}
+helper  {"event":"hello","protocol":9}
 client  {"id":1,"request":"own","own":["<a program or a folder of Hearthscale>"]}
 helper  {"id":1,"ok":true}
 client  {"id":2,"request":"watch","watches":[
@@ -63,7 +63,9 @@ client  {"id":16,"request":"around"}
 helper  {"id":16,"around":{"before":"…","selected":"…","after":"…"}}
 client  {"id":17,"request":"selections"}
 helper  {"id":17,"selections":{"clipboard":{"text":"…","html":"…","rtf":"…","png":"<base64>"},"primary":"…"}}
-helper  {"id":18,"error":"<why the request does not fit, or why it cannot be done>"}
+client  {"id":18,"request":"texts"}
+helper  {"id":18,"texts":{"clipboard":"…","primary":"…"}}
+helper  {"id":19,"error":"<why the request does not fit, or why it cannot be done>"}
 ```
 
 `own` names Hearthscale's programs by their paths: the client, the helper,
@@ -230,7 +232,8 @@ gives the person at the seat the keyboards, the mice and `uinput`, and goes in w
   here.
 - **Selections**: `selections` reads them through the data control protocol of
   wlroots or of `ext`, which a program with no window may use, and answers null where
-  the compositor has neither, as GNOME. KWin shows an XWayland program the clipboard
+  the compositor has neither, as GNOME. `texts` reads the text alone, for the context
+  the client reads twice a second while an app watches it. KWin shows an XWayland program the clipboard
   only while an XWayland window has the focus, so the client could not tell what to
   put back after a paste.
 - **Program in front**: `_NET_ACTIVE_WINDOW` on the root window on X11, read as the
