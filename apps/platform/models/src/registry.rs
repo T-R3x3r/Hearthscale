@@ -2360,6 +2360,9 @@ impl Registry {
     /// enabled apps moved: an app enabled again takes a model that became
     /// ready while it was not.
     pub async fn apps_changed(&self) {
+        // An app that appears has no earlier answer for a provider's move
+        // to differ from, so its answers are read here and told to nobody.
+        self.moved_choices();
         self.settle_adopting();
         let paired: Vec<String> = {
             let inner = self.lock();
