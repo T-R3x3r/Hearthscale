@@ -645,7 +645,7 @@ export function ClientOnboarding({
       { icon: <MarketGlyph size={28} />, title: 'AI apps that get things done' },
       { icon: <NetworkGlyph size={28} />, title: 'Local or remote AI. No network setup.' },
       { icon: <LockClosedGlyph size={28} />, title: 'Keep data and execution on-device' },
-      { icon: <TuneGlyph size={28} />, title: 'Models matched to your machine' },
+      { icon: <TuneGlyph size={28} />, title: 'Models matched to your device' },
     ],
   });
   add('remote', {

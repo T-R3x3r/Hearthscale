@@ -17,7 +17,7 @@ The `Manifest` type is available from `@hearthscale/app`.
 | `id`          | yes      | Lowercase letters, digits and dashes, starting with a letter or digit; no underscore. Keep it unchanged. It must match the installed folder name. |
 | `name`        | yes      | The name users see.                                                                                                                               |
 | `version`     | yes      | Your version string, such as `1.2.0`. A release tag must match it exactly.                                                                        |
-| `api`         | yes      | The app API major the app targets: `6`. A manifest for another major is refused.                                                                  |
+| `api`         | yes      | The app API major the app targets: `7`. A manifest for another major is refused.                                                                  |
 | `description` | yes      | One or two sentences about the app.                                                                                                               |
 | `icon`        | listing  | `icon.svg`, `icon.png` or a file under `assets/`.                                                                                                 |
 | `license`     | listing  | The licence the app is released under, such as `MIT`.                                                                                             |
