@@ -406,8 +406,14 @@ impl Models {
             .unwrap_or_else(|e| e.into_inner())
             .insert(key.clone());
         if !held {
+            let name = self
+                .apps
+                .enabled()
+                .into_iter()
+                .find(|a| a.id == app)
+                .map_or_else(|| app.to_string(), |a| a.name);
             return Err(format!(
-                "{app} already waits for an answer to an install of this model"
+                "{name} already waits for an answer to an install of this model"
             ));
         }
         Ok(Installing { models: self, key })

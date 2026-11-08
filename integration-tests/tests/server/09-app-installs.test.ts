@@ -309,7 +309,7 @@ test('an install of a Hugging Face file shows one card at Full access too, with 
     120_000,
   );
   assert.deepEqual(await pressed('install', { target: HUB }), {
-    error: 'installer already waits for an answer to an install of this model',
+    error: 'Installer already waits for an answer to an install of this model',
   });
   assert.equal((await daemon.client.asks.list()).filter(isInstallCard).length, 1, 'one card');
   await daemon.client.asks.answer(ask.id, { allow: false });
