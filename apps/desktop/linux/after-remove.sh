@@ -17,7 +17,9 @@ if [ -f "$profile" ]; then
   rm -f "$profile"
 fi
 
-# The rule the client adds, with the person's permission, for held hotkeys.
+# The rule the client adds, with the person's permission, for held hotkeys. A
+# device keeps the access the rule gave until it is made again, so the access is
+# taken from each device that no other rule tags.
 rule=/etc/udev/rules.d/70-hearthscale-input.rules
 if [ -f "$rule" ]; then
   rm -f "$rule"
@@ -25,5 +27,12 @@ if [ -f "$rule" ]; then
     udevadm control --reload || true
     udevadm trigger --subsystem-match=input --action=change || true
     udevadm trigger --subsystem-match=misc --sysname-match=uinput --action=change || true
+    udevadm settle || true
+    if hash setfacl 2>/dev/null; then
+      for node in /dev/uinput /dev/input/event*; do
+        [ -e "$node" ] || continue
+        udevadm info --query=property --name="$node" 2>/dev/null | grep -q '^CURRENT_TAGS=.*:uaccess:' || setfacl -b "$node" || true
+      done
+    fi
   fi
 fi
