@@ -282,12 +282,6 @@ export interface DownloadProgressBytes {
   totalBytes: number;
 }
 
-/** `GET /control/models`: the library and what is loaded, in one document.
- *  `POST /control/models/:publisher/:model/warm` loads one of them as a
- *  chat request would, before the request: its body may name
- *  `contextTokens`, the least context the request will need, as a chat
- *  request's `context_tokens` does. It answers 202 at once with no body,
- *  and the load shows in `model/residency` frames. */
 /** What Hearthscale's api recommends for this computer, by its rows' ids. */
 export interface ModelRecommendations {
   /** Why the last question got no answer, in words. */
@@ -297,6 +291,12 @@ export interface ModelRecommendations {
   firstInstall: FirstInstallModel[];
 }
 
+/** `GET /control/models`: the library and what is loaded, in one document.
+ *  `POST /control/models/:publisher/:model/warm` loads one of them as a
+ *  chat request would, before the request: its body may name
+ *  `contextTokens`, the least context the request will need, as a chat
+ *  request's `context_tokens` does. It answers 202 at once with no body,
+ *  and the load shows in `model/residency` frames. */
 export interface ModelCatalog {
   /** The model the first install takes on this computer for each role. */
   recommended: Record<string, string>;
