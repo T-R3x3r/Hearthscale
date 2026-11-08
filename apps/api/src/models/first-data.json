@@ -758,7 +758,7 @@
       ],
       "licenseName": "MIT",
       "licenseCommercial": true,
-      "pin": 1
+      "pin": 2
     },
     {
       "id": "audio-cpp/stable-audio-3-medium",
@@ -901,7 +901,7 @@
       ],
       "licenseName": "Stability AI Community License",
       "licenseCommercial": false,
-      "pin": 2
+      "pin": 3
     },
     {
       "id": "audio-cpp/stable-audio-3-small-music",
@@ -1044,7 +1044,7 @@
       ],
       "licenseName": "Stability AI Community License",
       "licenseCommercial": false,
-      "pin": 3
+      "pin": 1
     },
     {
       "id": "audio-cpp/stable-audio-3-small-sfx",
