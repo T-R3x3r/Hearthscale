@@ -128,9 +128,29 @@ test('a first start opens the walkthrough over the shell, and nothing is marked 
   assert.equal(await forward(page).innerText(), 'Next');
 });
 
+/** Waits until two dials in a row of the daemon's link to this device's
+ *  Server end in the same words. The daemon starts before the client holds
+ *  the Server's port, so a dial before the hold and one after it report
+ *  different reasons, and the second is a provider change the walk did not
+ *  make. */
+async function engineLinkSettled(page: Page): Promise<void> {
+  let last: { checkedAt: number; message?: string } | null = null;
+  let repeats = 0;
+  await until(page, 'two dials of the Server’s port to end alike', async () => {
+    const row = (await daemon.client.providers.list()).find((p) => p.id === 'hearthd');
+    if (!row) return null;
+    if (last && row.checkedAt !== last.checkedAt) {
+      repeats = row.message === last.message ? repeats + 1 : 0;
+    }
+    last = { checkedAt: row.checkedAt, message: row.message };
+    return repeats > 0 ? true : null;
+  });
+}
+
 test('the walk shows each card from the daemon’s answers and installs nothing', async () => {
   assert.ok(desktop);
   const page = desktop.page;
+  await engineLinkSettled(page);
   const appsBefore = await daemon.client.apps.list();
   const sessionsBefore = await daemon.client.sessions.list();
   const grantsBefore = await daemon.client.grants.list();
