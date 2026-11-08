@@ -48,7 +48,6 @@ describe('with no answer yet', () => {
     assert.match(document.recommendations?.problem ?? '', /could not be read/);
     assert.deepEqual(document.recommended, {});
     assert.deepEqual(document.models, []);
-    assert.equal(document.catalogVersion, '');
   });
 
   test('the question holds the computer’s memory and runtimes and nothing else', () => {
@@ -72,7 +71,6 @@ describe('with no answer yet', () => {
     assert.deepEqual(held.ranked.chat, ['hearthscale/qwen3-4b']);
     assert.equal(held.problem, undefined);
     const document = await server.catalogue();
-    assert.equal(document.catalogVersion, api.answer.version);
     assert.equal(document.recommended.chat, 'hearthscale/qwen3-4b');
     assert.equal(document.recommended.utility, 'hearthscale/qwen3-0.6b');
     assert.equal(document.recommended.image, undefined, 'an unticked model is no first download');
@@ -149,8 +147,10 @@ describe('with an answer', () => {
   });
 
   test('the kept file holds the answer the Server read', async () => {
-    const kept = await readJson<{ version: string }>(join(server.data, 'recommended-models.json'));
-    assert.equal(kept.version, api.answer!.version);
+    const kept = await readJson<{ firstInstall: unknown[] }>(
+      join(server.data, 'recommended-models.json'),
+    );
+    assert.deepEqual(kept.firstInstall, api.answer!.firstInstall);
   });
 
   test('a model on disk states no update until the answer names newer files', async () => {

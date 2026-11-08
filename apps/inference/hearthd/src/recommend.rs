@@ -59,7 +59,6 @@ pub struct UsualPart {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Answered {
-    version: String,
     kinds: BTreeMap<String, Vec<serde_json::Value>>,
     first_install: Vec<FirstInstall>,
     usual_parts: Vec<UsualPart>,
@@ -71,7 +70,6 @@ struct Answered {
 struct Kept {
     computer: Computer,
     asked_at: u64,
-    version: String,
     kinds: BTreeMap<String, Vec<ModelRecord>>,
     first_install: Vec<FirstInstall>,
     usual_parts: Vec<UsualPart>,
@@ -129,15 +127,6 @@ impl Recommender {
     /// The row of the answer with this id.
     pub fn offer(&self, id: &str) -> Option<ModelRecord> {
         self.rows().into_iter().find(|row| row.id == id)
-    }
-
-    /// The version of the data behind the answer; empty with no answer.
-    pub fn version(&self) -> String {
-        self.kept
-            .read()
-            .unwrap()
-            .as_ref()
-            .map_or_else(String::new, |kept| kept.version.clone())
     }
 
     pub fn first_install(&self) -> Vec<FirstInstall> {
@@ -265,7 +254,6 @@ async fn question(state: &SharedState, computer: &Computer) -> Result<Kept> {
     Ok(Kept {
         computer: computer.clone(),
         asked_at: crate::clock::unix_millis(),
-        version: answer.version,
         kinds,
         first_install: answer.first_install,
         usual_parts: answer.usual_parts,

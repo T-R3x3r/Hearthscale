@@ -298,7 +298,6 @@ export interface ModelRecommendations {
 }
 
 export interface ModelCatalog {
-  catalogVersion: string;
   /** The model the first install takes on this computer for each role. */
   recommended: Record<string, string>;
   /** The Server still installs a runtime the recommendation and its

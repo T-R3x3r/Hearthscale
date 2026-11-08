@@ -79,7 +79,6 @@ const ROLES: Partial<Record<ModelKind, string>> = {
 interface Host {
   endpointId: string;
   version: string;
-  catalogVersion: string;
   engines: unknown[];
   devices: unknown[];
   memoryMib: number;
@@ -169,14 +168,13 @@ describe('what the Server says of itself', () => {
     assert.deepEqual(runtimes.switches, {});
   });
 
-  test('the endpoint and the host name one Server, on this root and the release’s catalogue', async () => {
+  test('the endpoint and the host name one Server, on this root', async () => {
     const { endpointId } = await server.get<{ endpointId: string }>('/control/endpoint');
     const host = await server.get<Host>('/local/host');
     const state = await health();
     assert.match(endpointId, /^[0-9a-f]{64}$/);
     assert.equal(host.endpointId, endpointId);
     assert.equal(host.version, state.version);
-    assert.equal(host.catalogVersion, catalogue().catalogVersion);
     assert.equal(host.modelsDir, join(server.data, 'models'));
     assert.equal(
       host.platformDiscoveryFile,
@@ -187,7 +185,6 @@ describe('what the Server says of itself', () => {
 
   test('the catalogue document lists every cached model as present with the jobs it runs and the task of its kind, and a curated row not on disk as absent', async () => {
     const document = await server.catalogue();
-    assert.equal(document.catalogVersion, catalogue().catalogVersion);
     assert.equal(document.runtimesInstalling, false);
     assert.equal(typeof document.recommended.chat, 'string');
     for (const [kind, id] of Object.entries(cache.models) as [ModelKind, string][]) {

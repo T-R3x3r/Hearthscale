@@ -82,10 +82,9 @@ export const ENGINE_SET = join(inference, 'engine-set.json');
 export const engineSet = (): { voiceDetector: { file: string }; engines: EngineRecord[] } =>
   JSON.parse(readFileSync(ENGINE_SET, 'utf8'));
 /** The rows of the stand-in answer the suites' Servers ask. */
-export const catalogue = (): { catalogVersion: string; models: StandInRow[] } => {
-  const answer = fixedAnswer();
-  return { catalogVersion: answer.version, models: Object.values(answer.kinds).flat() };
-};
+export const catalogue = (): { models: StandInRow[] } => ({
+  models: Object.values(fixedAnswer().kinds).flat(),
+});
 
 /** The models the cache holds, by the work each is there for: one of each
  *  job kind, `edit`, an image model that reads reference pictures,

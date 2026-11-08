@@ -1809,7 +1809,6 @@ impl AppState {
             })
             .collect();
         ModelCatalog {
-            catalog_version: self.recommended.version(),
             recommended: recommendation
                 .into_iter()
                 .map(|(role, m)| (role, m.id))

@@ -440,7 +440,6 @@ pub struct Recommendations {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelCatalog {
-    pub catalog_version: String,
     /// The model the first install takes on this computer for each role.
     pub recommended: std::collections::BTreeMap<String, String>,
     /// The Server still installs a runtime the recommendation and its

@@ -21,7 +21,6 @@ export interface Host {
   /** When this run of the Server started, in Unix milliseconds. */
   startedAt: number;
   version: string;
-  catalogVersion: string;
   /** Each engine kind with the state of its selection. */
   engines: { name: string; version: string; state: string; reason?: string }[];
   /** What the selected text engine can see. */
