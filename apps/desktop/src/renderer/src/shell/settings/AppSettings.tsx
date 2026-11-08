@@ -405,7 +405,6 @@ function ToolButton({
           title={confirm.title}
           body={confirm.body}
           action={title}
-          tone="primary"
           onConfirm={() => {
             setAsking(false);
             run();
