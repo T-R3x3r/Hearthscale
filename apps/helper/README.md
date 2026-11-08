@@ -214,7 +214,9 @@ gives the person at the seat the keyboards, the mice and `uinput`, and goes in w
   another session takes the seat, is closed at once, and opened again when the access
   comes back. While a key counts as down its state is read ten times a second, which
   lets go of a key whose key-up a suspend took. A hotkey starts nothing while logind
-  says the session is locked.
+  says the session is locked. GNOME and KDE tell logind; on X11 a locker that does not,
+  such as i3lock, slock or xsecurelock, leaves the session unlocked to logind, and a
+  hotkey fires under it.
 - **A reader takes nothing from the program in front.** The program hears each key
   of a hotkey once. A tap of `KEY_PROG3` on the virtual keyboard ends the key's
   auto-repeat there, for a program repeats the key pressed last, or a held
