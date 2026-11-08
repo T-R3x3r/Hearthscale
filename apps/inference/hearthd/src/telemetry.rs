@@ -687,7 +687,7 @@ pub fn download_finished(
     };
     let bytes: u64 = model.files.iter().map(|file| file.size_bytes).sum();
     state.telemetry.record(ServerEvent::ModelDownloadFinished {
-        model: model_name(state, model),
+        model: model_name(model),
         format,
         quantization: quantization(&model.quantization),
         size_gb: crate::reports::tenths(bytes as f64 / crate::reports::GIB).min(10_000.0),
@@ -724,7 +724,7 @@ pub fn load_finished(
     };
     let measured = loaded.as_ref().and_then(|l| l.measured.as_ref());
     state.telemetry.record(ServerEvent::ModelLoadFinished {
-        model: model_name(state, model),
+        model: model_name(model),
         build,
         quantization: quantization(&model.quantization),
         context: loaded.as_ref().and_then(|l| l.context),
@@ -802,7 +802,7 @@ fn sum_usage(state: &AppState) {
             crate::reports::median(speeds).map(|s| crate::reports::tenths(s).min(1_000_000.0))
         };
         state.telemetry.record(ServerEvent::ModelUsage {
-            model: model_name(state, &model),
+            model: model_name(&model),
             origin,
             requests: sum.requests,
             prompt_tokens: sum.prompt_tokens,
@@ -867,8 +867,8 @@ fn format(text: &str) -> Option<&'static str> {
 }
 
 /// Whether a model name fits the contract: `custom`,
-/// `catalogue:<a>/<b>`, `huggingface:<owner>/<repo>` with the path of a
-/// file, or `github:<owner>/<repo>/<release>` with the name of a file.
+/// `huggingface:<owner>/<repo>` with the path of a file, or
+/// `github:<owner>/<repo>/<release>` with the name of a file.
 fn fits_model(name: &str) -> bool {
     let path_part = |part: &str| {
         !part.is_empty()
@@ -876,15 +876,8 @@ fn fits_model(name: &str) -> bool {
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || "_.()+=,@~ -".contains(c))
     };
-    let words = |rest: &str, count: usize| {
-        let parts: Vec<&str> = rest.split('/').collect();
-        parts.len() == count && parts.iter().all(|part| word(part, 200))
-    };
     name.len() <= 200
         && (name == "custom"
-            || name
-                .strip_prefix("catalogue:")
-                .is_some_and(|rest| words(rest, 2))
             || name.strip_prefix("github:").is_some_and(|rest| {
                 let parts: Vec<&str> = rest.split('/').collect();
                 matches!(parts.len(), 3 | 4)
@@ -903,8 +896,8 @@ fn fits_model(name: &str) -> bool {
 /// A model as the weekly reports name it, where that fits the contract;
 /// else its source alone, the Hugging Face repository or the GitHub
 /// release, without the file; else `custom`.
-fn model_name(state: &AppState, model: &ModelRecord) -> String {
-    let name = crate::reports::identity(state, model);
+fn model_name(model: &ModelRecord) -> String {
+    let name = crate::reports::identity(model);
     if fits_model(&name) {
         return name;
     }

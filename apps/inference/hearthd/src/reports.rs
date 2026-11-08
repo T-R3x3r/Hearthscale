@@ -315,13 +315,10 @@ fn build(state: &AppState, start: u64, end: u64) -> Option<Report> {
     })
 }
 
-/// How the report names a model: by the catalogue's id, by its public
-/// source, else only as `custom`, because a file's own name can be
-/// personal.
-pub(crate) fn identity(state: &AppState, record: &ModelRecord) -> String {
-    if state.recommended.ids().contains(&record.id) {
-        return format!("catalogue:{}", record.id);
-    }
+/// How the report names a model: by its public source, the same on every
+/// computer and with any answer, else only as `custom`, because a file's
+/// own name can be personal.
+pub(crate) fn identity(record: &ModelRecord) -> String {
     let files: Vec<&str> = record
         .files
         .iter()
@@ -422,7 +419,7 @@ fn row(state: &AppState, record: &ModelRecord, records: &[Record]) -> Option<Mod
             .map(|row| crate::engines::selection_name(&row.spec))
     })?;
     Some(ModelRow {
-        model: identity(state, record),
+        model: identity(record),
         build,
         format: record.format.clone(),
         quantization: Some(record.quantization.clone()).filter(|q| !q.is_empty()),
