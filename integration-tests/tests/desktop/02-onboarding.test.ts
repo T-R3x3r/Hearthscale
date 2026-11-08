@@ -125,7 +125,7 @@ test('a first start opens the walkthrough over the shell, and nothing is marked 
     'AI apps that get things done',
     'Local or remote AI. No network setup.',
     'Keep data and execution on-device',
-    'Models matched to your machine',
+    'Models matched to your device',
   ]);
   assert.equal(await page.locator('.hs-walk-foot').getByText('Back').count(), 0);
   const { titles } = await expectedCards();
