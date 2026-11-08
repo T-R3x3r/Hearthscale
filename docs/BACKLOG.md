@@ -75,6 +75,15 @@ repository.
   fine-tuned model can read "Merged".
 - **`models install --yes` with one file.** The command refuses a repository
   that holds one runnable file and asks for `--file`.
+- **Docs pictures with old words.** `cli-status.png`, `cli-dashboard.png`,
+  `cli-access.png`, `dev-enable-card.jpg`, `dev-connector-card.jpg` and
+  `server-remote-rung-light.jpg` still show words the product has changed.
+- **The memory plan of a model never measured.** It counts only the main
+  weights and the program, so the 34 GiB of files of LTX-2.5 read as 8 GB.
+- **A job just above three quarters of the card.** A job measured there runs
+  on the processor even where it would fit on the card.
+- **A chat model repeats a tool.** A model can call a tool in a loop when the
+  tool it needs is not attached.
 
 ## Foundations
 
