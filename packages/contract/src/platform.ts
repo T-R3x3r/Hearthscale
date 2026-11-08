@@ -1284,11 +1284,10 @@ export type Uses =
   | 'input.controller'
   | 'system.state';
 /**
- * The model an introduction card downloads on this computer's Server: one
- * its catalogue lists, by the id its device row gives it, or a file of a
- * Hugging Face repository.
+ * The model an introduction card downloads on this computer's Server: a
+ * file of a Hugging Face repository, or the best model of a kind.
  */
-export type OnboardingDownload = string | HubFile | BestModel;
+export type OnboardingDownload = HubFile | BestModel;
 /**
  * What a surface is: `view`, an MCP Apps document in a sandboxed frame,
  * which may reserve slots for the chat the shell draws for the app's own

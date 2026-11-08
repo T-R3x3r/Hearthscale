@@ -454,11 +454,11 @@ test('a manifest that names a prompt file the folder lacks is refused at the lin
   );
 });
 
-test('an introduction card downloads a model this computer’s Server lists, by its id, or a file of a Hugging Face repository, and the record keeps both', async () => {
+test('an introduction card downloads the best model of a kind or a file of a Hugging Face repository, and the record keeps both', async () => {
   const onboarding = {
     version: 1,
     cards: [
-      { title: 'A model the Server lists', download: 'hearthscale/qwen3-4b' },
+      { title: 'The best model of a kind', download: { best: 'chat' } },
       {
         title: 'A file of Hugging Face',
         download: {

@@ -1340,11 +1340,8 @@
       ]
     },
     "OnboardingDownload": {
-      "description": "The model an introduction card downloads on this computer's Server: one\nits catalogue lists, by the id its device row gives it, or a file of a\nHugging Face repository.",
+      "description": "The model an introduction card downloads on this computer's Server: a\nfile of a Hugging Face repository, or the best model of a kind.",
       "anyOf": [
-        {
-          "type": "string"
-        },
         {
           "$ref": "#/definitions/HubFile"
         },

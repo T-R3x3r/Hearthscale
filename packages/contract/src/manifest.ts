@@ -782,11 +782,10 @@ const onboardingCardSchema = z.strictObject({
   rows: z
     .array(z.strictObject({ icon: z.enum(CHAT_ICON_NAMES), title: z.string(), text: z.string() }))
     .exactOptional(),
-  /** A model this computer's Server lists, by the id its device row gives
-   *  it, or a file of a Hugging Face repository to install there. */
+  /** The best model of a kind, or a file of a Hugging Face repository, to
+   *  install on this computer's Server. */
   download: z
     .union([
-      z.string(),
       z.strictObject({ best: z.string().regex(KIND_WORD_PATTERN, KIND_WORDS) }),
       z.strictObject({
         kind: z.string().regex(KIND_WORD_PATTERN, KIND_WORDS),

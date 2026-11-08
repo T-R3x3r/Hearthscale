@@ -355,7 +355,7 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
   useEffect(() => {
     intro?.cards.forEach((card, at) => {
       const want = card.download;
-      if (!want || typeof want === 'string' || hubAsked.current.has(at)) return;
+      if (!want || hubAsked.current.has(at)) return;
       hubAsked.current.add(at);
       const file =
         'best' in want
@@ -402,8 +402,7 @@ export function AppOnboarding({ app, onClose }: { app: AppRecord; onClose: () =>
 
   /** What a card's download names: for `best`, the model found for its
    *  kind, undefined while the search runs and null where none was found. */
-  const wantOf = (at: number, asked: OnboardingDownload) =>
-    typeof asked === 'object' && 'best' in asked ? bests[at] : asked;
+  const wantOf = (at: number, asked: OnboardingDownload) => ('best' in asked ? bests[at] : asked);
 
   /** The row of a card's download: the library's row of the model, or, for
    *  a Hugging Face file the library does not list yet, the row its

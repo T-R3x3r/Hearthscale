@@ -1866,13 +1866,11 @@ pub struct OnboardingCard {
     pub download: Option<OnboardingDownload>,
 }
 
-/// The model an introduction card downloads on this computer's Server: one
-/// its catalogue lists, by the id its device row gives it, or a file of a
-/// Hugging Face repository.
+/// The model an introduction card downloads on this computer's Server: a
+/// file of a Hugging Face repository, or the best model of a kind.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(untagged)]
 pub enum OnboardingDownload {
-    Model(String),
     Hub(HubFile),
     Best(BestModel),
 }
