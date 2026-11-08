@@ -103,7 +103,7 @@ fn fitted(estimate: &Estimate, load: &Load, inputs: &Inputs, name: &str) -> Plan
         shortest.decision,
         Decision::Load { .. } | Decision::Wait { .. }
     ) {
-        return first;
+        return shortest;
     }
     let mut found = shortest;
     while high - low > CELLS {
