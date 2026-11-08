@@ -928,6 +928,7 @@ function Footer({ scheme, onScheme }: { scheme: Scheme; onScheme: (scheme: Schem
           <a href="/about">About</a>
           <a href="/changelog">Changelog</a>
           <a href="/blog">Blog</a>
+          <a href={CONTACT_URL}>{CONTACT_NAME}</a>
           <a href="/enterprise">Enterprise</a>
           <a href="/contact">Contact</a>
         </div>
