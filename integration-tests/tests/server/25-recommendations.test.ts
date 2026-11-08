@@ -44,7 +44,7 @@ describe('with no answer yet', () => {
 
   test('the Server offers nothing, says so in words, and lists no row', async () => {
     const document = await server.catalogue();
-    assert.equal(document.recommendations?.answered, false);
+    assert.deepEqual(document.recommendations?.ranked, {});
     assert.match(document.recommendations?.problem ?? '', /could not be read/);
     assert.deepEqual(document.recommended, {});
     assert.deepEqual(document.models, []);
@@ -65,11 +65,11 @@ describe('with no answer yet', () => {
 
   test('a question asked again takes the answer, and its rows become offers', async () => {
     api.answer = answer();
-    const held = await server.post<{ answered: boolean; problem?: string }>(
+    const held = await server.post<{ ranked: Record<string, string[]>; problem?: string }>(
       '/local/models/recommendations',
       {},
     );
-    assert.equal(held.answered, true);
+    assert.deepEqual(held.ranked.chat, ['hearthscale/qwen3-4b']);
     assert.equal(held.problem, undefined);
     const document = await server.catalogue();
     assert.equal(document.catalogVersion, api.answer.version);
@@ -90,13 +90,13 @@ describe('with no answer yet', () => {
     api.answer = null;
     await server.restart();
     const document = await server.catalogue();
-    assert.equal(document.recommendations?.answered, true);
+    assert.deepEqual(document.recommendations?.ranked.chat, ['hearthscale/qwen3-4b']);
     assert.equal(document.recommended.chat, 'hearthscale/qwen3-4b');
-    const held = await server.post<{ answered: boolean; problem?: string }>(
+    const held = await server.post<{ ranked: Record<string, string[]>; problem?: string }>(
       '/local/models/recommendations',
       {},
     );
-    assert.equal(held.answered, true);
+    assert.deepEqual(held.ranked.chat, ['hearthscale/qwen3-4b']);
     assert.match(held.problem ?? '', /could not be read/);
   });
 });
@@ -268,10 +268,10 @@ describe('the setup page', () => {
       const state = (await (await page(empty, '/setup/state')).json()) as {
         catalog: {
           models: { id: string; state: string }[];
-          recommendations: { answered: boolean };
+          recommendations: { ranked: Record<string, string[]> };
         };
       };
-      assert.equal(state.catalog.recommendations.answered, true);
+      assert.deepEqual(state.catalog.recommendations.ranked.chat, ['hearthscale/qwen3-4b']);
       assert.deepEqual(
         state.catalog.models.map((model) => model.id).sort(),
         api.answer!.firstInstall.map((offer) => offer.id).sort(),

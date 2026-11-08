@@ -429,10 +429,6 @@ pub struct FirstInstall {
 #[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Recommendations {
-    /// Whether this Server holds an answer.
-    pub answered: bool,
-    /// It is asking now.
-    pub asking: bool,
     /// Why the last question got no answer, in words.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,

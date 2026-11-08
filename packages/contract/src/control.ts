@@ -290,10 +290,6 @@ export interface DownloadProgressBytes {
  *  and the load shows in `model/residency` frames. */
 /** What Hearthscale's api recommends for this computer, by its rows' ids. */
 export interface ModelRecommendations {
-  /** Whether this Server holds an answer. */
-  answered: boolean;
-  /** It is asking now. */
-  asking: boolean;
   /** Why the last question got no answer, in words. */
   problem?: string;
   /** For each kind, what runs on this computer, best first. */

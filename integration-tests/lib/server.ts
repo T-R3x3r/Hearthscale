@@ -623,8 +623,8 @@ export class Server {
           headers: { authorization: `Bearer ${this.token}` },
         })
       ).json()) as ModelCatalog;
-      const { answered, problem } = document.recommendations ?? {};
-      if (answered || problem || document.runtimesInstalling) return;
+      const { ranked = {}, problem } = document.recommendations ?? {};
+      if (Object.keys(ranked).length > 0 || problem || document.runtimesInstalling) return;
       await sleep(100);
     }
   }

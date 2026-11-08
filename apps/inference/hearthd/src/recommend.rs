@@ -6,7 +6,6 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, RwLock};
 use std::time::{Duration, Instant};
 
@@ -82,7 +81,6 @@ struct Kept {
 pub struct Recommender {
     kept: RwLock<Option<Kept>>,
     problem: Mutex<Option<String>>,
-    asking: AtomicBool,
     /// When the last question got no answer.
     failed_at: Mutex<Option<Instant>>,
     /// One question at a time.
@@ -161,8 +159,6 @@ impl Recommender {
     pub fn document(&self) -> Recommendations {
         let kept = self.kept.read().unwrap();
         Recommendations {
-            answered: kept.is_some(),
-            asking: self.asking.load(Ordering::Acquire),
             problem: self.problem.lock().unwrap().clone(),
             ranked: kept
                 .iter()
@@ -282,11 +278,8 @@ async fn question(state: &SharedState, computer: &Computer) -> Result<Kept> {
 pub async fn ask(state: &SharedState) -> Result<()> {
     let recommender = &state.recommended;
     let _turn = recommender.turn.lock().await;
-    recommender.asking.store(true, Ordering::Release);
-    state.events.control(ControlEvent::CatalogChanged);
     let computer = computer_of(state);
     let answer = question(state, &computer).await;
-    recommender.asking.store(false, Ordering::Release);
     let kept = match answer {
         Ok(kept) => kept,
         Err(error) => {
