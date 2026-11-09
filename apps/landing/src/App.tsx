@@ -1647,11 +1647,13 @@ function Landing({
           ({ title, body, mark: Glyph }) =>
             typeof Glyph !== 'string' && (
               <article key={title} className="site-point site-glass site-reveal-item">
-                <span className="site-point-mark">
-                  <Glyph size={20} />
-                </span>
-                <h2 className="site-plan-name">{title}</h2>
-                <p className="site-note">{body}</p>
+                <div className="site-point-head">
+                  <span className="site-point-mark">
+                    <Glyph size={24} />
+                  </span>
+                  <h2 className="site-section-title">{title}</h2>
+                </div>
+                <p className="site-body">{body}</p>
               </article>
             ),
         )}

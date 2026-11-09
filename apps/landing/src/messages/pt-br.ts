@@ -63,7 +63,7 @@ const messages: Messages = {
   },
   get: {
     label: 'Baixe o Hearthscale',
-    labelFor: 'Baixe o Hearthscale para {0}',
+    labelFor: 'Baixe para {0}',
     more: 'Outras plataformas',
   },
   home: {

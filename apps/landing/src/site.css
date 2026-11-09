@@ -880,7 +880,8 @@ button.site-glass-link:disabled {
 }
 
 /* ── Landing pages: a row with a picture, then the other points as glass
-   cards, two abreast, each under its glyph ─────────────────────────────── */
+   cards, two abreast across the page's column, each headed by its glyph
+   and its title ─────────────────────────────────────────────────────── */
 
 .site-hero + .site-rows {
   padding-top: 140px;
@@ -889,8 +890,7 @@ button.site-glass-link:disabled {
 .site-points {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  width: min(1000px, calc(100% - 48px));
+  gap: 20px;
   padding: 96px 0 0;
 }
 
@@ -901,8 +901,21 @@ button.site-glass-link:disabled {
 .site-point {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 26px 26px 28px;
+  gap: 20px;
+  padding: 36px;
+}
+
+/* The title stands beside the glyph wherever its longest word has room
+   there, and under it otherwise. */
+.site-point-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 16px;
+}
+
+.site-point-head .site-section-title {
+  flex: 1 1 min-content;
 }
 
 /* A point's glyph on the call to action's glass: its fill, sheen, rim,
@@ -911,9 +924,9 @@ button.site-glass-link:disabled {
   position: relative;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  margin-bottom: 6px;
+  flex: none;
+  width: 48px;
+  height: 48px;
   overflow: hidden;
   border-radius: var(--r-ctl);
   background: var(--accent-sheen), var(--accent-grad);
@@ -3053,6 +3066,9 @@ button.site-glass-link:disabled {
   .site-points,
   .site-enterprise {
     grid-template-columns: 1fr;
+  }
+  .site-point {
+    padding: 26px;
   }
   .site-enterprise {
     padding-top: 120px;

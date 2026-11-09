@@ -63,7 +63,7 @@ const messages: Messages = {
   },
   get: {
     label: 'Hearthscale 다운로드',
-    labelFor: '{0}용 Hearthscale 다운로드',
+    labelFor: '{0}용 다운로드',
     more: '다른 플랫폼',
   },
   home: {
