@@ -905,16 +905,30 @@ button.site-glass-link:disabled {
   padding: 26px 26px 28px;
 }
 
+/* A point's glyph on the call to action's glass: its fill, sheen, rim,
+   glow and glimmer line, with the glyph in the ink that fill carries. */
 .site-point-mark {
+  position: relative;
   display: grid;
   place-items: center;
   width: 40px;
   height: 40px;
   margin-bottom: 6px;
+  overflow: hidden;
   border-radius: var(--r-ctl);
-  border: var(--bw) solid var(--tipline);
-  background: var(--hov);
-  color: var(--accent);
+  background: var(--accent-sheen), var(--accent-grad);
+  box-shadow: var(--accent-bevel), var(--accent-glow);
+  color: var(--accent-ink);
+}
+
+.site-point-mark::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 10%;
+  right: 10%;
+  height: 1px;
+  background: var(--accent-glimmer);
 }
 
 /* ── FAQ: questions that open in place, hairlines between them ─────────── */
