@@ -106,7 +106,7 @@ for (const locale of locales) {
   mkdirSync(new URL(folder, dist), { recursive: true });
   for (const { page, file, path, index = true, frame = false } of PAGES) {
     const at = localPath(locale, path);
-    const written = locales.filter((code) => code === 'en' || localPath(code, path) !== path);
+    const written = page in en.pages ? locales : ['en'];
     if (!written.includes(locale)) continue;
     const alternate = (hreflang, to) =>
       `<link rel="alternate" hreflang="${hreflang}" href="${ORIGIN}${to}" />\n    `;
@@ -175,7 +175,7 @@ for (const post of posts) {
   await writeFilePage(
     'blog',
     `blog/${post.slug}`,
-    { ...post, title: title('blog', post.path, en) },
+    { ...post, title: title('blog', post.path) },
     markdownTwin({ ...post, description: `${post.description}\n\n${post.date}` }, ORIGIN),
   );
 }
@@ -188,7 +188,7 @@ for (const page of docsPages) {
   await writeFilePage(
     'docs',
     `docs/${page.slug}`,
-    { ...page, title: title('docs', page.path, en) },
+    { ...page, title: title('docs', page.path) },
     markdownTwin(page, ORIGIN),
   );
 }
@@ -261,7 +261,7 @@ ${[
 // file.
 const intro = `# Hearthscale
 
-> The local AI platform, built for everyone, not just developers. Text, voice, image and music models. Free, private, no setup needed.
+> ${en.pages.home.description}
 
 Hearthscale is a desktop app for Windows and Linux for running AI models on your own device, and the platform for the apps and agents that use them. Apps are installed from the Marketplace, each runs in a sandbox at the permission level you set, and with Hearthscale Server, a model runs on one machine for every device you own.
 `;
@@ -400,10 +400,14 @@ if (broken.length > 0) {
   console.log(`checked ${targets.length} links`);
 }
 
-/** A page with its structured data, if it has any, at the end of its head. */
+/** A page with its structured data, if it has any, at the end of its head,
+ *  where no `<` of its text can close the script. */
 function withStructuredData(doc, data) {
   return data
-    ? doc.replace('</head>', () => `<script type="application/ld+json">${data}</script></head>`)
+    ? doc.replace(
+        '</head>',
+        () => `<script type="application/ld+json">${data.replace(/</g, '\\u003c')}</script></head>`,
+      )
     : doc;
 }
 

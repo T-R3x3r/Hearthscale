@@ -10,12 +10,12 @@ const messages: Messages = {
     pricing: {
       title: '料金 - Hearthscale',
       description:
-        'Hearthscaleと純正アプリは無料で、アカウントも不要です。早期アクセスは誰でも無料。SupporterプランとEnterpriseライセンスは今後提供予定です。',
+        'Hearthscaleと純正アプリは無料で、アカウントも不要です。早期アクセスは誰でも無料です。SupporterプランとEnterpriseライセンスは今後提供予定です。',
     },
     download: {
       title: 'Hearthscaleをダウンロード（Windows・Linux）',
       description:
-        'Windows・Linux版のHearthscaleとHearthscale Server。デスクトップのないマシンにはコマンド1行でインストール。無料。macOS版は未公開です。',
+        'Windows・Linux版のHearthscaleとHearthscale Server。デスクトップ環境のないマシンにはコマンド1行でインストール。無料。macOS版は未公開。',
     },
     enterprise: {
       title: '法人向けHearthscale - オンプレミスのプライベートAI',
@@ -25,7 +25,7 @@ const messages: Messages = {
     about: {
       title: 'Hearthscaleについて',
       description:
-        'Hearthscaleは、自分のデバイスでAIモデルを動かす無料のデスクトップアプリ。そのモデルを使うアプリやエージェントのためのプラットフォームでもあります。',
+        'Hearthscaleは、自分のデバイスでAIモデルを動かす無料のデスクトップアプリです。そのモデルを使うアプリやエージェントのためのプラットフォームでもあります。',
     },
     contact: {
       title: 'お問い合わせ - Hearthscale',
@@ -70,7 +70,7 @@ const messages: Messages = {
     h1: 'AIを、自分のものに。',
     lead: [
       '開発者だけでなく、すべての人のためのローカルAIプラットフォーム。',
-      'テキスト、音声、画像、動画、音楽のモデルに対応。無料で、プライベート。面倒なセットアップもいりません。',
+      'テキスト、音声、画像、動画、音楽のモデルに対応。無料で、プライベート。セットアップも必要ありません。',
     ],
     carousel: 'アプリの活用例',
     slides: {
@@ -108,9 +108,9 @@ const messages: Messages = {
         alt: 'HearthscaleアプリのMarketplace。大きなカバーで表示されたMusic studioと、その下に並ぶアプリの一覧',
       },
       server: {
-        title: 'Hearthscale Serverで、スケールアップ。',
+        title: 'Hearthscale Serverで、すべてのデバイスに。',
         body: '最も高性能なデバイスでHearthscale Serverを動かせば、Hearthscaleを入れたほかのすべてのデバイスから、そのモデルを使えます。接続はエンドツーエンドで暗号化され、インターネットにつながっていないローカルネットワークでも使えます。1台のデバイスで、組織全体にモデルを提供することもできます。',
-        alt: 'チャット、ビジョン、文字起こし、音楽、埋め込み、音声、画像生成のモデルが入ったHearthscale Server',
+        alt: 'チャット、画像認識、文字起こし、音楽、埋め込み、音声合成、画像生成のモデルが入ったHearthscale Server',
       },
       secure: {
         title: '最初から安全。',
@@ -183,12 +183,12 @@ const messages: Messages = {
       {
         question: '権限レベルで何が変わりますか？',
         answer:
-          '初期設定のSupervisedでは、許可していない操作をする前に、アプリが確認を求めます。Autoでは、それらの操作をモデルが審査し、承認されなかったものは拒否されます。Full accessでは、審査なしで実行されます。Bypass all permissionsは、警告のあとで、1つのアプリのすべてのチェックをオフにします。',
+          '初期設定のSupervisedでは、許可していない操作をする前に、アプリが確認を求めます。Autoでは、それらの操作をモデルが審査し、承認されなかったものは拒否されます。Full accessでは、審査なしで実行されます。Bypass all permissionsは、警告を表示したうえで、1つのアプリのすべてのチェックをオフにします。',
       },
       {
         question: 'Hearthscale向けのアプリは作れますか？',
         answer:
-          'はい。開発者向けドキュメントとnpmのSDKを使って、アプリ、コネクタ、テーマを作成し、GitHubから公開できます。OpenAIのApps SDKで作られたアプリも動作し、ServerはOpenAI互換のAPIを備えています。',
+          'はい。開発者向けドキュメントとnpmで公開されているSDKを使って、アプリ、コネクタ、テーマを作成し、GitHubから公開できます。OpenAIのApps SDKで作られたアプリも動作し、ServerはOpenAI互換のAPIを備えています。',
       },
       {
         question: 'Hearthscaleは日本語に対応していますか？',
@@ -226,19 +226,19 @@ const messages: Messages = {
       browse: 'Marketplaceを見る',
     },
     plans: {
-      title: '100%ユーザーの支援で運営。',
+      title: '100%、ユーザーの支援で運営。',
       note: '早期アクセスは無料です。SupporterプランとEnterpriseライセンスは今後提供予定です。',
       soon: '近日公開',
       supporter: {
         name: 'Supporter',
-        unit: '1か月あたり',
+        unit: '月額',
         points: ['独立した開発を支援', '新しいリリースへの早期アクセス', 'いつでも解約可能'],
       },
       enterprise: {
         name: 'Enterprise',
         perYear: '1ユーザーあたり年額',
         perMonth: '1ユーザーあたり月額',
-        points: ['商用利用に必要', '注目の組織として掲載', '優先サポート', '請求書払い'],
+        points: ['商用利用に必要', '支援組織としてサイトに掲載', '優先サポート', '請求書払い'],
       },
       billing: '請求期間',
       yearly: '年払い',
@@ -276,7 +276,7 @@ const messages: Messages = {
     beta: 'ベータ',
     armBeta: 'このビルドでは、画像、音楽、動画の機能はオフになっています。',
     soon: '近日公開',
-    systems: 'Windows 10または11、Linuxの64ビット版に対応。macOS版は近日公開予定です。',
+    systems: 'Windows 10または11、Linuxの64ビット版に対応。macOS版は今後公開予定です。',
     server: {
       title: 'Hearthscale Serverをダウンロード',
       lead: 'Hearthscale Serverの単体インストール版です*。どのデバイスでも、HearthscaleクライアントにAIモデルを提供するHearthscaleサーバーとして使えるようになります。',
@@ -293,7 +293,7 @@ const messages: Messages = {
   },
   about: {
     title: 'Hearthscaleについて',
-    body: 'Hearthscaleは、自分のデバイスでAIモデルを動かすためのWindows・Linux向けデスクトップアプリであり、そのモデルを使うアプリやエージェントのためのプラットフォームです。無料で、アカウントも必要ありません。アプリはMarketplaceから入手でき、それぞれが設定した権限レベルでサンドボックス内で動作します。Hearthscale Serverを使えば、1台のマシンで動くモデルを、所有するすべてのデバイスから使えます。Hearthscaleは{0}が開発しています。',
+    body: 'Hearthscaleは、自分のデバイスでAIモデルを動かすためのWindows・Linux向けデスクトップアプリであり、そのモデルを使うアプリやエージェントのためのプラットフォームです。無料で、アカウントも必要ありません。アプリはMarketplaceから入手でき、各アプリは設定した権限レベルのもと、サンドボックス内で動作します。Hearthscale Serverを使えば、1台のマシンで動くモデルを、お持ちのすべてのデバイスから使えます。Hearthscaleは{0}が開発しています。',
   },
   contact: {
     title: 'お問い合わせ',
@@ -303,9 +303,9 @@ const messages: Messages = {
     h1: '真のプライバシーは、ローカルにしかない。',
     lead: 'データは価値ある資産であり、自分たちの手元に置いておくべきものです。Hearthscaleなら、組織でローカルAIアプリケーションを手軽に構築、利用、提供できます。エージェントも、メール、オートコンプリート、音声入力といった日常のツールに組み込まれたAIも。データプライバシー、監査性、そして組織での利用を念頭に設計されています。Hearthscale Serverを動かす高性能なマシン1台で、チーム全体に推論を提供できます。すべてが自社のハードウェア上、オンプレミスで動作し、インターネット接続の有無は問いません。',
     supporting: {
-      title: '組織からの支援',
+      title: '支援組織',
       note: [
-        '組織の皆さまの支援が、100%ユーザーの支援で成り立つHearthscaleを支えています。早期アクセスは仕事での利用も含めて無料で、Enterpriseライセンスは今後提供予定です。',
+        '組織の皆さまのおかげで、Hearthscaleは100%ユーザーの支援で運営を続けられます。早期アクセスは仕事での利用も含めて無料で、Enterpriseライセンスは今後提供予定です。',
         '1ユーザーあたり月額20 USD、または年額200 USD。',
       ],
       licence: 'ライセンスを見る',
@@ -313,7 +313,7 @@ const messages: Messages = {
     request: {
       title: 'ご要望をお聞かせください。',
       note: '機能のご要望、導入のご相談、ライセンスに関するご質問など、こちらからお送りください。',
-      thanks: 'ありがとうございます。{0}宛てにご返信します。',
+      thanks: 'ありがとうございます。{0}宛てにご連絡します。',
       firstName: '名',
       lastName: '姓',
       email: '会社のメールアドレス',
@@ -395,7 +395,7 @@ const messages: Messages = {
         },
         {
           title: 'アカウントは不要。',
-          body: 'Hearthscaleをダウンロードすれば、すぐに使い始められます。アカウントは任意で、デバイス同士が互いを見つけるために使います。',
+          body: 'Hearthscaleをダウンロードすれば、すぐに使い始められます。アカウントは任意で、お持ちのデバイスが互いを見つけるために使います。',
         },
         {
           title: 'すべてのアプリをサンドボックスで。',
@@ -419,14 +419,14 @@ const messages: Messages = {
             '初期設定では、アプリとServerが利用状況データを私たちに送信します。内容は、使った機能、モデルの動作状況、モデルを動かしているハードウェアです。会話、プロンプト、ファイルが含まれることはありません。各イベントは送信前に内容を確認でき、Settings → Privacyでオフにできます。',
         },
         {
-          question: 'HearthscaleはChatGPTのプライベートな代わりになりますか？',
+          question: 'HearthscaleはChatGPTに代わるプライベートな選択肢になりますか？',
           answer:
             'はい。Hearthscaleのために作られたアシスタントのAshを使えば、自分のデバイス上のモデルで、チャットや計画づくり、ファイルを使った作業ができます。',
         },
         {
           question: 'クラウドのモデルも使えますか？',
           answer:
-            'はい、使いたい場合は使えます。クラウドサービスに接続でき、その場合、送信した内容はそのサービスに渡ります。',
+            'はい、希望する場合は使えます。クラウドサービスに接続でき、その場合、送信した内容はそのサービスに渡ります。',
         },
         {
           question: '仕事でHearthscaleを使えますか？',

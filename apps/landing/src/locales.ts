@@ -46,7 +46,7 @@ export async function messages(locale: Locale): Promise<Messages> {
 /** The locale an address is in, and the address with no locale in front. */
 export function localeAt(pathname: string): { locale: Locale; path: string } {
   const [, first = '', ...rest] = pathname.split('/');
-  return first !== 'en' && first in LOCALES
+  return first !== 'en' && Object.hasOwn(LOCALES, first)
     ? { locale: first as Locale, path: `/${rest.join('/')}` }
     : { locale: 'en', path: pathname };
 }
@@ -57,7 +57,7 @@ export const LocaleContext = createContext<{
   locale: Locale;
   m: Messages;
   to: (path: string) => string;
-}>({ locale: 'en', m: en, to: (path) => path });
+}>(null!);
 
 export const useLocale = () => useContext(LocaleContext);
 

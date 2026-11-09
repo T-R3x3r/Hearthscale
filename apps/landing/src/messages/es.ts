@@ -15,7 +15,7 @@ const messages: Messages = {
     download: {
       title: 'Descargar Hearthscale para Windows y Linux',
       description:
-        'Hearthscale para Windows y Linux, Hearthscale Server e instalación con un solo comando para equipos sin escritorio. Gratis. Aún no hay versión para macOS.',
+        'Hearthscale para Windows y Linux, Hearthscale Server e instalación con un solo comando para equipos sin interfaz gráfica. Gratis. Aún no hay versión para macOS.',
     },
     enterprise: {
       title: 'Hearthscale para organizaciones - IA privada y on-premise',
@@ -42,7 +42,7 @@ const messages: Messages = {
         'IA privada para chat, voz, imágenes y música. Los modelos se ejecutan en tu dispositivo y tus conversaciones y archivos no salen de él. Gratis y sin cuenta.',
     },
     airGapped: {
-      title: 'IA para redes air-gapped, en tu hardware - Hearthscale',
+      title: 'IA air-gapped en tu propio hardware - Hearthscale',
       description:
         'IA para redes aisladas (air-gapped) y entornos on-premise. Hearthscale funciona sin conexión a internet y un solo Server sirve modelos a todo un equipo.',
     },
@@ -96,7 +96,7 @@ const messages: Messages = {
       },
       ash: {
         app: 'Ash',
-        line: 'Chatea, planifica y trabaja con tus archivos en Ash. Funciona con cualquier modelo de chat que elijas: {0} y {1} en un PC con tarjeta gráfica, o {2} en un {3}.',
+        line: 'Chatea, planifica y trabaja con tus archivos en Ash. Funciona con cualquier modelo de chat que elijas: {0} y {1} en un equipo con tarjeta gráfica, o {2} en un {3}.',
         alt: 'Ash con una lista de tareas para el día de la apertura, creada a partir de las notas de la carpeta Café opening, junto a los proyectos y las conversaciones',
       },
     },
@@ -110,12 +110,12 @@ const messages: Messages = {
       server: {
         title: 'Escala con Hearthscale Server.',
         body: 'Ejecuta Hearthscale Server en tu dispositivo más potente, y cualquier otro dispositivo con Hearthscale podrá usar sus modelos. Las conexiones tienen cifrado de extremo a extremo y funcionan en una red local sin acceso a internet. Un solo dispositivo puede servir modelos a toda una organización.',
-        alt: 'Hearthscale Server con modelos de chat, visión, transcripción, música, embeddings, voz y generación de imágenes',
+        alt: 'Hearthscale Server con modelos de chat, visión, transcripción, música, embeddings, síntesis de voz y generación de imágenes',
       },
       secure: {
-        title: 'Seguridad de serie.',
+        title: 'Seguro por defecto.',
         body: 'Cada app se ejecuta en un entorno aislado, con acceso solo a los archivos y carpetas que le concedas. Tú eliges el nivel de permisos de cada app y, en Auto, un clasificador revisa las llamadas a herramientas y bloquea las que suponen un riesgo.',
-        alt: 'Ash, al que se pide convertir el menú en un PDF: el entorno aislado retiene un comando que necesita pypi.org para instalar reportlab, con las respuestas Not now y Allow',
+        alt: 'Ash, al que se le pide convertir el menú en un PDF: el entorno aislado retiene un comando que necesita pypi.org para instalar reportlab, con las respuestas Not now y Allow',
       },
       yours: {
         title: 'Hazlo tuyo.',
@@ -168,7 +168,7 @@ const messages: Messages = {
       {
         question: '¿Mis datos salen de mi dispositivo?',
         answer:
-          'Con modelos locales, tus conversaciones y archivos se quedan en tu dispositivo, y nosotros nunca los vemos. De forma predeterminada, se nos envían datos de uso, y puedes desactivar su envío en Settings → Privacy. La navegación web y los conectores envían lo que necesitan a los servicios que utilizan.',
+          'Con modelos locales, tus conversaciones y archivos se quedan en tu dispositivo, y nosotros nunca los vemos. De forma predeterminada, se nos envían datos de uso, y puedes desactivar su envío en Settings → Privacy. La navegación web y los conectores envían a cada sitio o servicio que usan los datos que necesita.',
       },
       {
         question: '¿Es gratis Hearthscale?',
@@ -188,7 +188,7 @@ const messages: Messages = {
       {
         question: '¿Puedo crear apps para Hearthscale?',
         answer:
-          'Sí. Crea apps, conectores y temas con la documentación para desarrolladores y el SDK de npm, y publícalos desde GitHub. Las apps creadas con el Apps SDK de OpenAI también funcionan, y el Server ofrece una API compatible con OpenAI.',
+          'Sí. Crea apps, conectores y temas con la documentación para desarrolladores y el SDK disponible en npm, y publícalos desde GitHub. Las apps creadas con el Apps SDK de OpenAI también funcionan, y el Server ofrece una API compatible con OpenAI.',
       },
       {
         question: '¿Hearthscale está disponible en español?',
@@ -244,7 +244,7 @@ const messages: Messages = {
         perMonth: 'Por usuario y mes',
         points: [
           'Necesaria para uso comercial',
-          'Figura como organización destacada',
+          'Aparece como organización destacada',
           'Soporte prioritario',
           'Pago mediante factura',
         ],
@@ -273,7 +273,7 @@ const messages: Messages = {
       {
         question: '¿Hearthscale almacena, consulta o procesa mis datos?',
         answer:
-          'Nunca vemos tus conversaciones, prompts ni archivos: Hearthscale se ejecuta en tus dispositivos, y todo eso se queda en ellos. De forma predeterminada, la app y el Server nos envían datos de uso: qué funciones usas, cómo rinden los modelos y en qué hardware se ejecutan. Puedes leer cada evento antes de que se envíe y desactivar el envío en Settings → Privacy. Para apoyar Hearthscale o comprar una licencia sí necesitas una cuenta, y no guardamos sobre ti más datos de los que exigen nuestro proveedor de pagos y la ley. Eso no cambia dónde se ejecutan los modelos ni lo que podemos ver. Tus sesiones siguen siendo privadas.',
+          'Nunca vemos tus conversaciones, prompts ni archivos: Hearthscale se ejecuta en tus dispositivos, y todo eso se queda en ellos. De forma predeterminada, la app y el Server nos envían datos de uso: qué funciones usas, cómo rinden los modelos y en qué hardware se ejecutan. Puedes leer cada evento antes de que se envíe y desactivar el envío en Settings → Privacy. Para apoyar a Hearthscale o comprar una licencia sí necesitas una cuenta, y no guardamos sobre ti más datos de los que exigen nuestro proveedor de pagos y la ley. Eso no cambia dónde se ejecutan los modelos ni lo que podemos ver. Tus sesiones siguen siendo privadas.',
       },
     ],
   },
@@ -296,7 +296,7 @@ const messages: Messages = {
       title: 'Instalar desde la línea de comandos',
       lead: 'Para usuarios técnicos: instalaciones headless (sin interfaz gráfica) del servidor (hearthd) y del backend del cliente (hearthp), para servidores y despliegues en instancias en la nube.',
       server: 'Servidor headless (hearthd)',
-      client: 'Backend del cliente headless (hearthp)',
+      client: 'Backend headless del cliente (hearthp)',
       macAndLinux: 'macOS y Linux',
     },
   },
@@ -306,13 +306,13 @@ const messages: Messages = {
   },
   contact: {
     title: 'Contacto',
-    body: 'Hearthscale está gestionado por {0}. Encuéntranos en {1}. Las organizaciones pueden enviarnos sus necesidades desde la página {2}.',
+    body: 'Hearthscale está gestionado por {0}. Encuéntranos en {1}. Las organizaciones pueden contarnos qué necesitan desde la página {2}.',
   },
   enterprise: {
     h1: 'Solo lo local es privado de verdad.',
     lead: 'Tus datos son valiosos y merecen seguir siendo tuyos. Con Hearthscale, una organización puede crear, usar y servir aplicaciones de IA local con facilidad: agentes y la IA de las herramientas de cada día, como el correo, el autocompletado y el dictado por voz. Está diseñado pensando en la privacidad de los datos, la auditabilidad y las organizaciones. Una sola máquina potente con Hearthscale Server puede ofrecer inferencia a todo un equipo. Todo se ejecuta en tu propio hardware, on-premise, con o sin acceso a internet.',
     supporting: {
-      title: 'Organizaciones que apoyan Hearthscale',
+      title: 'Organizaciones que apoyan a Hearthscale',
       note: [
         'Las organizaciones ayudan a que Hearthscale siga 100 % financiado por sus usuarios. El acceso anticipado es gratis, también en el trabajo; la licencia Enterprise llegará más adelante.',
         '20 USD por usuario al mes o 200 USD por usuario al año.',
@@ -373,7 +373,7 @@ const messages: Messages = {
           body: 'Ejecuta Hearthscale Server en tu dispositivo más potente y tus otros dispositivos podrán usar sus modelos. En la misma red no necesitas cuenta ni acceso a internet.',
         },
       ],
-      faqNote: 'Preguntas frecuentes sobre la IA offline.',
+      faqNote: 'Preguntas frecuentes sobre la IA sin conexión.',
       faq: [
         {
           question: '¿Hearthscale funciona sin conexión a internet?',
@@ -483,7 +483,7 @@ const messages: Messages = {
           body: 'Un Server ofrece modelos y nada más: no da acceso a archivos, procesos ni credenciales. Las apps y los agentes actúan en el dispositivo de cada persona, en un entorno aislado, con el nivel de permisos que esa persona elija.',
         },
       ],
-      faqNote: 'Preguntas frecuentes sobre la IA en redes air-gapped.',
+      faqNote: 'Preguntas frecuentes sobre la IA para redes aisladas.',
       faq: [
         {
           question: '¿Qué necesita conexión a internet?',

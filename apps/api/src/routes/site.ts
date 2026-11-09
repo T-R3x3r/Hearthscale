@@ -26,6 +26,9 @@ export const ORIGIN = 'https://hearthscale.com';
 /** The path of a page's Markdown twin. */
 const twinOf = (path: string) => `${path === '/' ? '/index' : path}.md`;
 
+/** The `Link` header of a Markdown twin: its page, as the canonical one. */
+const canonical = (path: string) => `<${ORIGIN}${path}>; rel="canonical"`;
+
 /** The `Link` header of a page: its Markdown twin, beside the `<link
  *  rel="alternate">` in its head, and the api catalog. */
 export function pageLinks(markdownUrl: string): string {
@@ -42,9 +45,7 @@ export function prefersMarkdown(accept: string | undefined): boolean {
 
 /** The router over one built site, whose folder must hold the build. */
 export function siteRouter(dist: string): Router {
-  const list = join(dist, 'pages.json');
-  if (!existsSync(list)) throw new Error(`FRONTEND_DIST holds no built site: ${list} is missing`);
-  const { locales, pages } = JSON.parse(readFileSync(list, 'utf8')) as Manifest;
+  const { locales, pages } = JSON.parse(readFileSync(join(dist, 'pages.json'), 'utf8')) as Manifest;
   const files = [
     '404.md',
     'link.html',
@@ -60,14 +61,6 @@ export function siteRouter(dist: string): Router {
   // redirect below rather than the page itself.
   const router = Router({ strict: true, caseSensitive: true });
 
-  router.use((req, res, next) => {
-    if (req.path.endsWith('.md')) {
-      const page = req.path.slice(0, -3).replace(/\/index$/, '') || '/';
-      res.setHeader('Link', `<${ORIGIN}${page}>; rel="canonical"`);
-    }
-    next();
-  });
-
   for (const { path, file } of pages) {
     router.get(path, (req, res) => {
       res.setHeader('Vary', 'Accept');
@@ -75,12 +68,18 @@ export function siteRouter(dist: string): Router {
       if (!markdown) res.setHeader('Link', pageLinks(ORIGIN + twinOf(path)));
       res.sendFile(join(dist, `${file}.${markdown ? 'md' : 'html'}`));
     });
-    router.get(twinOf(path), (_req, res) => res.sendFile(join(dist, `${file}.md`)));
+    router.get(twinOf(path), (_req, res) => {
+      res.setHeader('Link', canonical(path));
+      res.sendFile(join(dist, `${file}.md`));
+    });
     const aliases = new Set([
       `/${file}.html`,
       ...(path === '/' ? [] : [`${path}/`, `${path}.html`]),
     ]);
     for (const alias of aliases) router.get(alias, (_req, res) => res.redirect(301, path));
+    if (`/${file}.md` !== twinOf(path)) {
+      router.get(`/${file}.md`, (_req, res) => res.redirect(301, twinOf(path)));
+    }
   }
 
   // A device link's approval: one page for every link, which reads the
@@ -103,6 +102,10 @@ export function siteRouter(dist: string): Router {
     router.get(new RegExp(`^/${folder}/(.+?)(/|\\.html)$`), (req, res) =>
       res.redirect(301, `/${folder}/${req.params[0]}`),
     );
+    router.get(new RegExp(`^/${folder}/([a-z0-9-]+(?:/[a-z0-9-]+)*)\\.md$`), (req, res, next) => {
+      res.setHeader('Link', canonical(`/${folder}/${req.params[0]}`));
+      next();
+    });
     router.get(new RegExp(`^/${folder}/([a-z0-9-]+(?:/[a-z0-9-]+)*)$`), (req, res, next) => {
       const file = join(dist, folder, `${req.params[0]}.html`);
       if (!existsSync(file)) return next();

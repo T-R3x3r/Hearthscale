@@ -2839,6 +2839,7 @@ button.site-glass-link:disabled {
   gap: 8px 20px;
   margin-top: 48px;
   font-size: 13px;
+  color: var(--text);
 }
 
 .site-footer-languages a {
@@ -2847,8 +2848,7 @@ button.site-glass-link:disabled {
   transition: color var(--dur) var(--ease-out);
 }
 
-.site-footer-languages a:hover,
-.site-footer-languages a[aria-current='true'] {
+.site-footer-languages a:hover {
   color: var(--text);
 }
 

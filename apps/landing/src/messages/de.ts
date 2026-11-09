@@ -15,7 +15,7 @@ const messages: Messages = {
     download: {
       title: 'Hearthscale für Windows und Linux herunterladen',
       description:
-        'Hearthscale für Windows und Linux, Hearthscale Server und Befehlszeilen-Installation für Rechner ohne Desktop. Kostenlos. macOS ist noch nicht erschienen.',
+        'Hearthscale für Windows und Linux, Hearthscale Server und Installation per Befehl für Rechner ohne Desktop. Kostenlos. Die macOS-Version folgt noch.',
     },
     enterprise: {
       title: 'Hearthscale für Unternehmen – Private On-Premises-KI',
@@ -44,7 +44,7 @@ const messages: Messages = {
     airGapped: {
       title: 'Air-Gap-KI auf deiner eigenen Hardware – Hearthscale',
       description:
-        'KI für air-gapped Netzwerke und On-Premises. Hearthscale funktioniert ohne Internetverbindung, und ein einziger Server versorgt ein ganzes Team mit Modellen.',
+        'KI für air-gapped und On-Premises-Netzwerke. Hearthscale funktioniert ohne Internetverbindung, und ein einziger Server versorgt ein ganzes Team mit Modellen.',
     },
   },
   nav: {
@@ -81,7 +81,7 @@ const messages: Messages = {
       },
       sideBySide: {
         app: 'Ash und der Browser',
-        line: 'Ordne bis zu vier Apps nebeneinander an: Klick auf Split oder zieh einen Tab an einen Rand. Ash arbeitet mit den Apps daneben zusammen. Hier liest Ash mit {0} die Seite im Browser.',
+        line: 'Ordne bis zu vier Apps nebeneinander an: Klicke auf Split oder zieh einen Tab an einen Rand. Ash arbeitet mit den Apps daneben zusammen. Hier liest Ash mit {0} die Seite im Browser.',
         alt: 'Ash und der Browser nebeneinander: Auf die Frage „where are these from? could I make them at home?“ antwortet Ash anhand des Wikipedia-Artikels über Pastel de Nata, den der Browser daneben zeigt',
       },
       meetingNotes: {
@@ -108,14 +108,14 @@ const messages: Messages = {
         alt: 'Der Marketplace in der Hearthscale-App: Music studio auf einem großen Cover, darunter weitere Apps',
       },
       server: {
-        title: 'Skaliere mit Hearthscale Server.',
+        title: 'Mit Hearthscale Server skalieren.',
         body: 'Führe Hearthscale Server auf deinem leistungsstärksten Gerät aus, und alle anderen Geräte mit Hearthscale können die Modelle dort nutzen. Die Verbindungen sind Ende-zu-Ende-verschlüsselt und funktionieren auch in einem lokalen Netzwerk ohne Internetzugang. Ein einziges Gerät kann eine ganze Organisation mit Modellen versorgen.',
         alt: 'Hearthscale Server mit Modellen für Chat, Bildverständnis, Transkription, Musik, Embeddings, Sprachausgabe und Bildgenerierung',
       },
       secure: {
         title: 'Von Haus aus sicher.',
         body: 'Jede App läuft in einer Sandbox und hat nur Zugriff auf die Dateien und Ordner, die du freigibst. Für jede App legst du eine Berechtigungsstufe fest. Bei Auto prüft ein Klassifikator die Tool-Aufrufe und blockiert riskante Aufrufe.',
-        alt: 'Ash soll aus der Speisekarte ein PDF machen: Die Sandbox hält einen Befehl an, der pypi.org braucht, um reportlab zu installieren, mit den Antworten Not now und Allow',
+        alt: 'Ash soll aus der Speisekarte ein PDF machen: Die Sandbox hält einen Befehl zurück, der pypi.org braucht, um reportlab zu installieren, mit den Antworten Not now und Allow',
       },
       yours: {
         title: 'Ganz nach deinem Stil.',
@@ -168,7 +168,7 @@ const messages: Messages = {
       {
         question: 'Verlassen meine Daten mein Gerät?',
         answer:
-          'Mit lokalen Modellen bleiben deine Unterhaltungen und Dateien auf deinem Gerät, und wir sehen sie nie. Standardmäßig werden Nutzungsdaten an uns gesendet. Du kannst das unter Settings → Privacy abschalten. Das Surfen im Web und Connectors senden an die jeweiligen Dienste, was diese benötigen.',
+          'Mit lokalen Modellen bleiben deine Unterhaltungen und Dateien auf deinem Gerät, und wir sehen sie nie. Standardmäßig werden Nutzungsdaten an uns gesendet. Du kannst das unter Settings → Privacy abschalten. Beim Surfen im Web und bei Connectors gehen die Daten, die eine Anfrage braucht, an die jeweiligen Websites und Dienste.',
       },
       {
         question: 'Ist Hearthscale kostenlos?',
@@ -234,7 +234,7 @@ const messages: Messages = {
         unit: 'Pro Monat',
         points: [
           'Finanziert unabhängige Entwicklung',
-          'Früher Zugang zu neuen Versionen',
+          'Vorabzugang zu neuen Versionen',
           'Jederzeit kündbar',
         ],
       },
@@ -244,7 +244,7 @@ const messages: Messages = {
         perMonth: 'Pro Nutzer und Monat',
         points: [
           'Erforderlich für die gewerbliche Nutzung',
-          'Platz unter den vorgestellten Organisationen',
+          'Nennung als unterstützende Organisation',
           'Bevorzugter Support',
           'Zahlung auf Rechnung',
         ],
@@ -258,12 +258,12 @@ const messages: Messages = {
       {
         question: 'Muss ich für die gewerbliche Nutzung bezahlen?',
         answer:
-          'Nicht während des Early Access: Hearthscale ist für alle kostenlos, auch bei der Arbeit. Sobald die Enterprise-Lizenz verfügbar ist, ist sie für die dauerhafte Nutzung von Hearthscale bei der Arbeit erforderlich: 20 USD pro Nutzer und Monat oder 200 USD pro Nutzer und Jahr.',
+          'Nicht während des Early Access: Hearthscale ist für alle kostenlos, auch für die berufliche Nutzung. Sobald die Enterprise-Lizenz verfügbar ist, ist sie für die dauerhafte berufliche Nutzung von Hearthscale erforderlich: 20 USD pro Nutzer und Monat oder 200 USD pro Nutzer und Jahr.',
       },
       {
         question: 'Was bringt mir der Supporter-Plan?',
         answer:
-          'Er hält Hearthscale unabhängig. Supporter erhalten früher Zugang zu neuen Versionen. Der Plan ist optional und jederzeit kündbar.',
+          'Er hält Hearthscale unabhängig. Supporter erhalten vorab Zugang zu neuen Versionen. Der Plan ist optional und jederzeit kündbar.',
       },
       {
         question: 'Sind die Apps im Marketplace kostenlos?',
@@ -314,7 +314,7 @@ const messages: Messages = {
     supporting: {
       title: 'Organisationen als Unterstützer',
       note: [
-        'Organisationen sorgen dafür, dass Hearthscale zu 100 % nutzerfinanziert bleibt. Der Early Access ist kostenlos, auch bei der Arbeit. Die Enterprise-Lizenz folgt später.',
+        'Organisationen sorgen dafür, dass Hearthscale zu 100 % nutzerfinanziert bleibt. Der Early Access ist kostenlos, auch für die berufliche Nutzung. Die Enterprise-Lizenz folgt später.',
         '20 USD pro Nutzer und Monat oder 200 USD pro Nutzer und Jahr.',
       ],
       licence: 'Zur Lizenz',
@@ -322,7 +322,7 @@ const messages: Messages = {
     request: {
       title: 'Sag uns, was du brauchst.',
       note: 'Eine Funktion, ein Deployment, eine Frage zur Lizenz: Schreib uns.',
-      thanks: 'Danke. Wir antworten an {0}.',
+      thanks: 'Danke. Wir antworten dir an {0}.',
       firstName: 'Vorname',
       lastName: 'Nachname',
       email: 'Geschäftliche E-Mail',
@@ -448,9 +448,9 @@ const messages: Messages = {
             'Ja, wenn du das möchtest. Du kannst einen Cloud-Dienst anbinden, und was du an ihn sendest, geht an diesen Dienst.',
         },
         {
-          question: 'Kann ich Hearthscale bei der Arbeit nutzen?',
+          question: 'Kann ich Hearthscale beruflich nutzen?',
           answer:
-            'Ja. Der Early Access ist für alle kostenlos, auch bei der Arbeit. Die Enterprise-Lizenz für Organisationen folgt später.',
+            'Ja. Der Early Access ist für alle kostenlos, auch für die berufliche Nutzung. Die Enterprise-Lizenz für Organisationen folgt später.',
         },
       ],
     },
@@ -507,7 +507,7 @@ const messages: Messages = {
         {
           question: 'Was kostet die Enterprise-Lizenz?',
           answer:
-            'Der Early Access ist kostenlos, auch bei der Arbeit. Die Enterprise-Lizenz folgt später: 20 USD pro Nutzer und Monat oder 200 USD pro Nutzer und Jahr.',
+            'Der Early Access ist kostenlos, auch für die berufliche Nutzung. Die Enterprise-Lizenz folgt später: 20 USD pro Nutzer und Monat oder 200 USD pro Nutzer und Jahr.',
         },
       ],
     },

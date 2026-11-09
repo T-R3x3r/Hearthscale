@@ -15,7 +15,7 @@ const messages: Messages = {
     download: {
       title: '下载 Hearthscale：Windows 和 Linux 版',
       description:
-        'Windows 和 Linux 版 Hearthscale、Hearthscale Server，以及适用于无桌面环境机器的一行命令安装。免费。macOS 版尚未发布。',
+        'Windows 和 Linux 版 Hearthscale、Hearthscale Server，以及适用于无图形界面服务器的一行命令安装。免费。macOS 版尚未发布。',
     },
     enterprise: {
       title: '面向企业和机构的 Hearthscale - 私有化部署 AI',
@@ -42,7 +42,7 @@ const messages: Messages = {
         '私有 AI，支持聊天、语音、图片和音乐。模型在你自己的设备上运行，你的对话和文件也都留在设备上。免费，无需账户。',
     },
     airGapped: {
-      title: '物理隔离内网的 AI，部署在自有硬件上 - Hearthscale',
+      title: '物理隔离内网 AI，部署在自有硬件上 - Hearthscale',
       description:
         '面向内网、物理隔离网络和私有化部署环境的 AI。Hearthscale 无需联网即可使用，一台 Server 就能为整个团队提供模型。',
     },
@@ -67,7 +67,7 @@ const messages: Messages = {
     more: '更多平台',
   },
   home: {
-    h1: '你的智能，由你掌握。',
+    h1: '你的 AI，归你所有。',
     lead: [
       '本地 AI 平台，为每个人打造，不只面向开发者。',
       '文本、语音、图像、视频和音乐模型。免费、私密，开箱即用。',
@@ -103,12 +103,12 @@ const messages: Messages = {
     statement: ['在这里运行。', '也留在这里。'],
     rows: {
       apps: {
-        title: '是 App，而不只是聊天框。',
-        body: '从 Marketplace 安装 App，或基于本地模型开发你自己的 App：AI 会议记录工具、音乐或视频编辑器、内置 AI 的电子邮件客户端。借助 App，你可以轻松试用各类开放模型，你的数据也始终私密地保存在你的设备上。',
+        title: 'App，不只是聊天框。',
+        body: '从 Marketplace 安装 App，或基于本地模型开发你自己的 App：AI 会议记录工具、音乐或视频编辑器、内置 AI 的电子邮件客户端。借助 App，你可以轻松试用各类开放模型，你的数据也始终留在你的设备上，私密无虞。',
         alt: 'Hearthscale App 中的 Marketplace：大幅封面上是 Music studio，下方列出其他 App',
       },
       server: {
-        title: '用 Hearthscale Server 灵活扩展。',
+        title: '用 Hearthscale Server 服务更多设备。',
         body: '在你性能最强的设备上运行 Hearthscale Server，其他装有 Hearthscale 的设备都能使用上面的模型。连接采用端到端加密，在无法访问互联网的局域网中也能正常使用。一台设备即可为整个机构提供模型。',
         alt: 'Hearthscale Server 中的模型，涵盖聊天、视觉、语音转写、音乐、嵌入、语音合成和图像生成',
       },
@@ -147,12 +147,12 @@ const messages: Messages = {
       {
         question: '可以运行任何模型吗？',
         answer:
-          '可以，只要 Hearthscale Server 的某个运行时能运行它。你可以在 Server 中搜索 Hugging Face，或导入已有的 GGUF 文件。你也可以连接 Ollama、LM Studio 或云服务。',
+          '可以，只要 Hearthscale Server 的某个推理引擎能运行它。你可以在 Server 中搜索 Hugging Face，或导入已有的 GGUF 文件。你也可以连接 Ollama、LM Studio 或云服务。',
       },
       {
-        question: 'Hearthscale 只能使用一种运行时吗？',
+        question: 'Hearthscale 只能使用一种推理引擎吗？',
         answer:
-          '不是。Hearthscale Server 自带多个运行时，例如 llama.cpp、stable-diffusion.cpp 和 whisper.cpp，并会安装适合你设备的版本。新的运行时会随更新推出。',
+          '不是。Hearthscale Server 自带多个推理引擎，例如 llama.cpp、stable-diffusion.cpp 和 whisper.cpp，并会安装适合你设备的版本。新的推理引擎会随更新推出。',
       },
       {
         question: 'Hearthscale Server 有什么作用？',
@@ -167,7 +167,7 @@ const messages: Messages = {
       {
         question: '我的数据会离开我的设备吗？',
         answer:
-          '使用本地模型时，你的对话和文件都留在你的设备上，我们永远看不到。默认情况下，使用数据会发送给我们，你可以在 Settings → Privacy 中关闭。浏览网页和连接器会将所需的内容发送给它们所用的服务。',
+          '使用本地模型时，你的对话和文件都留在你的设备上，我们永远看不到。默认情况下，使用数据会发送给我们，你可以在 Settings → Privacy 中关闭。浏览网页和使用连接器时，请求所需的数据会发送到相应的网站和服务。',
       },
       {
         question: 'Hearthscale 免费吗？',
@@ -202,7 +202,7 @@ const messages: Messages = {
     models: '模型',
     offline: '离线 AI',
     private: '私有 AI',
-    airGapped: '隔离网络 AI',
+    airGapped: '物理隔离 AI',
     developers: '开发者',
     build: '开发 App',
     publish: '发布',
@@ -224,7 +224,7 @@ const messages: Messages = {
       browse: '浏览 Marketplace',
     },
     plans: {
-      title: '100% 由用户支持。',
+      title: '100% 由用户资助。',
       note: '抢先体验阶段免费。Supporter 方案和 Enterprise 许可证将于稍后推出。',
       soon: '即将推出',
       supporter: {
@@ -236,7 +236,7 @@ const messages: Messages = {
         name: 'Enterprise',
         perYear: '每用户每年',
         perMonth: '每用户每月',
-        points: ['商业用途所必需', '成为精选展示机构', '优先支持', '凭发票结算'],
+        points: ['商业用途所必需', '在官网展示你的机构', '优先支持', '对公账单结算'],
       },
       billing: '计费周期',
       yearly: '按年',
@@ -257,7 +257,7 @@ const messages: Messages = {
       {
         question: 'Marketplace 中的 App 是免费的吗？',
         answer:
-          '有些是，Hearthscale 官方 App 则始终免费：Ash、Browser、Files、Diff、Terminal、Schedules 和 Artifacts。每位开发者自行为自己的 App 定价，购买款项直接付给该开发者。',
+          '有些是，Hearthscale 官方 App 则始终免费：Ash、Browser、Files、Diff、Terminal、Schedules 和 Artifacts。每位开发者自行为自己的 App 定价，购买款项归该开发者所有。',
       },
       {
         question: '你们会存储、访问或处理我的数据吗？',
@@ -358,7 +358,7 @@ const messages: Messages = {
           body: '你的对话、文件和录音永远不会发送到云服务来获取回答，它们始终留在你的设备上。',
         },
         {
-          title: '在网络中共享模型。',
+          title: '在局域网中共享模型。',
           body: '在你性能最强的设备上运行 Hearthscale Server，你的其他设备就能使用上面的模型。在同一网络中，无需账户，也无需联网。',
         },
       ],
@@ -377,7 +377,7 @@ const messages: Messages = {
         {
           question: '离线时可以使用哪些模型？',
           answer:
-            'Hearthscale Server 的运行时能运行的任何模型都可以：Qwen、Gemma 等聊天模型，以及用于语音、图片、音乐和视频的模型。在你下载模型之前，Server 会显示你的设备能运行哪些模型。',
+            'Hearthscale Server 的推理引擎能运行的任何模型都可以：Qwen、Gemma 等聊天模型，以及用于语音、图片、音乐和视频的模型。在你下载模型之前，Server 会显示你的设备能运行哪些模型。',
         },
         {
           question: '需要高性能电脑吗？',
@@ -429,7 +429,7 @@ const messages: Messages = {
         },
         {
           question: '也可以使用云端模型吗？',
-          answer: '可以，由你决定。你可以连接云服务，发送给它的内容会传送到该服务。',
+          answer: '可以，只要你愿意。你可以连接云服务，你发给它的内容会传到该服务。',
         },
         {
           question: '可以在工作中使用 Hearthscale 吗？',
@@ -459,7 +459,7 @@ const messages: Messages = {
         },
         {
           title: '自带模型。',
-          body: '从硬盘或共享文件夹导入你已有的 GGUF 文件。只要 Hearthscale Server 的运行时能运行，任何模型都受支持。',
+          body: '从硬盘或共享文件夹导入你已有的 GGUF 文件。只要 Hearthscale Server 的推理引擎能运行，任何模型都受支持。',
         },
         {
           title: '推理与操作彼此分离。',

@@ -15,7 +15,7 @@ const messages: Messages = {
     download: {
       title: 'Scarica Hearthscale per Windows e Linux',
       description:
-        'Hearthscale per Windows e Linux, Hearthscale Server e installazione con un comando per sistemi senza desktop. Gratis. La versione per macOS non è ancora uscita.',
+        'Hearthscale per Windows e Linux, Hearthscale Server e installazione con un comando per server headless. Gratis. La versione per macOS non è ancora disponibile.',
     },
     enterprise: {
       title: 'Hearthscale per le aziende - AI privata e on-premise',
@@ -82,12 +82,12 @@ const messages: Messages = {
       sideBySide: {
         app: 'Ash e il Browser',
         line: 'Affianca fino a quattro app: fai clic su Split o trascina una scheda verso un bordo. Ash lavora con le app che ha accanto; qui legge la pagina aperta nel Browser con {0}.',
-        alt: 'Ash e il Browser affiancati: alla domanda “where are these from? could I make them at home?”, Ash risponde partendo dalla pagina di Wikipedia sul pastel de nata aperta nel Browser accanto',
+        alt: 'Ash e il Browser affiancati: alla domanda “where are these from? could I make them at home?”, Ash risponde in base alla pagina di Wikipedia sul pastel de nata aperta nel Browser accanto',
       },
       meetingNotes: {
         app: 'Meeting notes',
         line: 'Trasforma ogni riunione in una trascrizione e in note chiare. Scegli i modelli con cui Meeting notes ascolta e scrive, come {0} per ascoltare e {1} per scrivere.',
-        alt: 'Meeting notes con le note di una riunione per l’apertura di un caffè, scritte dalla registrazione, accanto alla trascrizione di Tom e Anna',
+        alt: 'Meeting notes con le note di una riunione per l’apertura di un caffè, ricavate dalla registrazione, accanto alla trascrizione di Tom e Anna',
       },
       imageStudio: {
         app: 'Image studio',
@@ -108,7 +108,7 @@ const messages: Messages = {
         alt: 'Il Marketplace nell’app Hearthscale: Music studio in una grande copertina, e sotto l’elenco delle app',
       },
       server: {
-        title: 'Più potenza con Hearthscale Server.',
+        title: 'Hearthscale Server, per tutti i tuoi dispositivi.',
         body: 'Esegui Hearthscale Server sul tuo dispositivo più potente, e tutti gli altri dispositivi con Hearthscale potranno usarne i modelli. Le connessioni sono crittografate end-to-end e funzionano anche su una rete locale senza accesso a internet. Un solo dispositivo può fornire i modelli a un’intera organizzazione.',
         alt: 'Hearthscale Server con modelli per chat, visione, trascrizione, musica, embedding, sintesi vocale e generazione di immagini',
       },
@@ -244,9 +244,9 @@ const messages: Messages = {
         perMonth: 'Per utente, al mese',
         points: [
           'Obbligatoria per l’uso commerciale',
-          'Diventa un’organizzazione in evidenza',
+          'La tua organizzazione in evidenza sul sito',
           'Assistenza prioritaria',
-          'Pagamento con fattura',
+          'Pagamento su fattura',
         ],
       },
       billing: 'Periodo di fatturazione',
@@ -273,7 +273,7 @@ const messages: Messages = {
       {
         question: 'Conservate, consultate o elaborate i miei dati?',
         answer:
-          'Non vediamo mai le tue conversazioni, i tuoi prompt o i tuoi file: Hearthscale funziona sui tuoi dispositivi, ed è lì che restano. Per impostazione predefinita, l’app e il Server ci inviano dati di utilizzo: quali funzioni usi, come vengono eseguiti i modelli e su quale hardware. Puoi leggere ogni evento prima che venga inviato, e disattivarne l’invio in Settings → Privacy. Per sostenere Hearthscale o acquistare una licenza serve un account, e di te conserviamo solo ciò che richiedono il nostro fornitore di servizi di pagamento e la legge. Questo non cambia nulla su dove vengono eseguiti i modelli o su ciò che possiamo vedere. Le tue sessioni restano private.',
+          'Non vediamo mai le tue conversazioni, i tuoi prompt o i tuoi file: Hearthscale funziona sui tuoi dispositivi, ed è lì che restano. Per impostazione predefinita, l’app e il Server ci inviano dati di utilizzo: quali funzioni usi, come vengono eseguiti i modelli e su quale hardware. Puoi leggere ogni evento prima che venga inviato, e disattivarne l’invio in Settings → Privacy. Per sostenere Hearthscale o acquistare una licenza serve un account, e di te conserviamo solo ciò che richiedono il nostro fornitore di servizi di pagamento e la legge. Questo non cambia né dove vengono eseguiti i modelli né ciò che possiamo vedere. Le tue sessioni restano private.',
       },
     ],
   },

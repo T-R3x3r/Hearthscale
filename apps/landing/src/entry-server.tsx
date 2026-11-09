@@ -4,7 +4,7 @@ import { postAt } from './Blog.tsx';
 import { docsPageAt, docsTitle } from './docs/Docs.tsx';
 import { CONTACT_URL } from './legal.tsx';
 import { LOCALES, messages, type Locale, type Messages } from './locales.ts';
-import { headOf, localPath, PAGES, type Page } from './pages.ts';
+import { headOf, isLanding, localPath, PAGES, type Page } from './pages.ts';
 import { PICTURE_WIDTHS } from './pictures.ts';
 import { roots } from 'virtual:hearthscale-docs';
 
@@ -36,12 +36,9 @@ export async function render(page: Page, path: string, locale: Locale): Promise<
   return new Response(prelude).text();
 }
 
-/** A page's title, the one the tab shows; a docs page's and a post's is its
- *  own. */
-export function title(page: Page, path: string, m: Messages): string {
-  if (page === 'docs') return docsTitle(path);
-  const post = page === 'blog' ? postAt(path) : undefined;
-  return post ? `${post.title} - Hearthscale` : headOf(page, m).title;
+/** The title of a docs page or of a post, the one the tab shows. */
+export function title(page: 'docs' | 'blog', path: string): string {
+  return page === 'docs' ? docsTitle(path) : `${postAt(path)!.title} - Hearthscale`;
 }
 
 /** The documentation, for the build to write page by page. */
@@ -143,8 +140,6 @@ export function structuredData(
       : null;
   }
   if (page === 'pricing') return graph(faqPage(m.pricing.faq, lang));
-  if (page === 'offline' || page === 'private' || page === 'airGapped') {
-    return graph(faqPage(m.landing[page].faq, lang));
-  }
+  if (isLanding(page)) return graph(faqPage(m.landing[page].faq, lang));
   return null;
 }

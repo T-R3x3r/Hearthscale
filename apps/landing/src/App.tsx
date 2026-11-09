@@ -1,4 +1,4 @@
-import { api, field } from './api';
+import { api } from './api';
 import { track } from './analytics.ts';
 import { pictureSet } from './pictures.ts';
 import { reveal } from './reveal.ts';
@@ -52,7 +52,7 @@ import { GrainGradient, MeshGradient, StaticMeshGradient, Warp } from '@hearthsc
 import { NotFound } from './NotFound.tsx';
 import { LOCALES, LocaleContext, fill, useLocale, type Locale, type Messages } from './locales.ts';
 import { en } from './messages/en.ts';
-import { headOf, localPath, pageIn, type Page } from './pages.ts';
+import { headOf, isLanding, localPath, pageIn, type Page } from './pages.ts';
 
 /** The modules of the pages that only their own addresses load: the
  *  documentation, the changelog, the blog, the account, the Marketplace and
@@ -279,7 +279,7 @@ function GetButton({ os, children }: { os: Os | null; children: ReactNode }) {
         }
       >
         <span className="site-get-label">
-          {os ? fill(m.get.labelFor, os).join('') : m.get.label}
+          {os ? m.get.labelFor.replace('{0}', os) : m.get.label}
         </span>
       </Button>
       {children}
@@ -942,17 +942,20 @@ function Footer({
         </div>
       </div>
       <nav className="site-wrap site-footer-languages" aria-label={m.footer.language}>
-        {(Object.keys(LOCALES) as Locale[]).map((code) => (
-          <a
-            key={code}
-            href={pageIn(code, page)}
-            hrefLang={LOCALES[code].lang}
-            lang={LOCALES[code].lang}
-            aria-current={code === locale ? 'true' : undefined}
-          >
-            {LOCALES[code].name}
-          </a>
-        ))}
+        {(Object.keys(LOCALES) as Locale[]).map((code) =>
+          code === locale ? (
+            <span key={code}>{LOCALES[code].name}</span>
+          ) : (
+            <a
+              key={code}
+              href={pageIn(code, page)}
+              hrefLang={LOCALES[code].lang}
+              lang={LOCALES[code].lang}
+            >
+              {LOCALES[code].name}
+            </a>
+          ),
+        )}
       </nav>
       <div className="site-wrap site-footer-note">
         <span>© 2026 Hearthscale</span>
@@ -1472,7 +1475,7 @@ function Enterprise() {
   const send = async () => {
     setBusy(true);
     setError(null);
-    const { ok, data } = await api('/enterprise/request', {
+    const { ok } = await api('/enterprise/request', {
       firstName,
       lastName,
       email,
@@ -1483,7 +1486,7 @@ function Enterprise() {
     if (ok) {
       setSent(true);
     } else {
-      setError(field(data, 'error') ?? words.request.failed);
+      setError(words.request.failed);
     }
     setBusy(false);
   };
@@ -1712,9 +1715,7 @@ function App({
             <Close os={os} />
           </>
         )}
-        {(page === 'offline' || page === 'private' || page === 'airGapped') && (
-          <Landing name={page} scheme={scheme} os={os} />
-        )}
+        {isLanding(page) && <Landing name={page} scheme={scheme} os={os} />}
         {page === 'pricing' && <Pricing />}
         {page === 'download' && <Download />}
         <Suspense>

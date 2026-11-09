@@ -96,7 +96,7 @@ const messages: Messages = {
       },
       ash: {
         app: 'Ash',
-        line: 'Converse, planeje e trabalhe nos seus arquivos com o Ash. Ele funciona com o modelo de chat que você escolher: {0} e {1} em um PC com placa de vídeo, ou {2} em um {3}.',
+        line: 'Converse, planeje e trabalhe nos seus arquivos com o Ash. Ele funciona com qualquer modelo de chat que você escolher: {0} e {1} em um PC com placa de vídeo, ou {2} em um {3}.',
         alt: 'Ash com uma lista de tarefas para o dia da inauguração, feita a partir das notas da pasta Café opening, ao lado dos projetos e das conversas',
       },
     },
@@ -104,13 +104,13 @@ const messages: Messages = {
     rows: {
       apps: {
         title: 'Apps, não uma janela de chat.',
-        body: 'Instale apps do Marketplace ou crie os seus sobre modelos locais: um app de notas de reunião com IA, um editor de música ou de vídeo, um cliente de e-mail com IA integrada. Com os apps, fica fácil experimentar modelos abertos de todo tipo, e seus dados continuam privados no seu dispositivo.',
+        body: 'Instale apps do Marketplace ou crie os seus com base em modelos locais: um app de notas de reunião com IA, um editor de música ou de vídeo, um cliente de e-mail com IA integrada. Com os apps, fica fácil experimentar modelos abertos de todo tipo, e seus dados continuam privados no seu dispositivo.',
         alt: 'O Marketplace no app Hearthscale: o Music studio em destaque com uma capa grande, e os apps listados abaixo',
       },
       server: {
         title: 'Escale com o Hearthscale Server.',
-        body: 'Rode o Hearthscale Server no seu dispositivo mais potente, e todos os outros dispositivos com Hearthscale poderão usar os modelos que estão nele. As conexões têm criptografia de ponta a ponta e funcionam em rede local, sem acesso à internet. Um único dispositivo pode fornecer modelos para uma organização inteira.',
-        alt: 'Hearthscale Server com modelos de chat, visão, transcrição, música, embeddings, fala e geração de imagens',
+        body: 'Rode o Hearthscale Server no seu dispositivo mais potente, e todos os outros dispositivos com Hearthscale poderão usar os modelos que estão nele. As conexões têm criptografia de ponta a ponta e funcionam em uma rede local sem acesso à internet. Um único dispositivo pode fornecer modelos para uma organização inteira.',
+        alt: 'Hearthscale Server com modelos de chat, visão, transcrição, música, embeddings, geração de fala e geração de imagens',
       },
       secure: {
         title: 'Seguro por padrão.',
@@ -168,7 +168,7 @@ const messages: Messages = {
       {
         question: 'Meus dados saem do meu dispositivo?',
         answer:
-          'Com modelos locais, suas conversas e arquivos ficam no seu dispositivo, e nós nunca os vemos. Por padrão, dados de uso são enviados para nós, e você pode desativar o envio em Settings → Privacy. A navegação e os conectores enviam o que for necessário para os serviços que eles usam.',
+          'Com modelos locais, suas conversas e arquivos ficam no seu dispositivo, e nós nunca os vemos. Por padrão, dados de uso são enviados para nós, e você pode desativar o envio em Settings → Privacy. A navegação na web e os conectores enviam o que for necessário aos sites e serviços que eles usam.',
       },
       {
         question: 'O Hearthscale é gratuito?',
@@ -219,7 +219,7 @@ const messages: Messages = {
   },
   pricing: {
     h1: 'Grátis.',
-    lead: ['Sem pegadinhas.', 'Sem precisar criar conta.'],
+    lead: ['Sem pegadinhas.', 'Sem precisar de conta.'],
     market: {
       title: 'App Marketplace',
       body: 'Os apps próprios do Hearthscale são gratuitos: o Ash, um agente poderoso e versátil criado para o Hearthscale e para modelos locais, e o Browser, Files, Diff, Terminal, Schedules e Artifacts. Outros apps podem ser baixados ou comprados no App Marketplace. O preço fica a critério de cada desenvolvedor, e as compras apoiam desenvolvedores terceiros.',
@@ -244,7 +244,7 @@ const messages: Messages = {
         perMonth: 'Por usuário, por mês',
         points: [
           'Necessária para uso comercial',
-          'Destaque para a sua organização',
+          'Sua organização em destaque no site',
           'Suporte prioritário',
           'Cobrança por fatura',
         ],
@@ -273,7 +273,7 @@ const messages: Messages = {
       {
         question: 'Vocês armazenam, acessam ou processam meus dados?',
         answer:
-          'Nunca vemos suas conversas, prompts ou arquivos: o Hearthscale roda nos seus dispositivos, e tudo isso fica neles. Por padrão, o app e o Server nos enviam dados de uso: quais recursos você usa, como os modelos rodam e em que hardware. Você pode ler cada evento antes de ele ser enviado e desativar o envio em Settings → Privacy. Para apoiar o Hearthscale ou comprar uma licença, é preciso ter uma conta, e só guardamos sobre você o que nosso processador de pagamentos e a lei exigem. Isso não muda nada sobre onde os modelos rodam nem sobre o que podemos ver. Suas sessões continuam privadas.',
+          'Nunca vemos suas conversas, prompts ou arquivos: o Hearthscale roda nos seus dispositivos, e tudo isso fica neles. Por padrão, o app e o Server nos enviam dados de uso: quais recursos você usa, como os modelos rodam e em que hardware. Você pode ler cada evento antes de ele ser enviado e desativar o envio em Settings → Privacy. Para apoiar o Hearthscale ou comprar uma licença, é preciso ter uma conta, e só guardamos sobre você o que nossa processadora de pagamentos e a lei exigem. Isso não muda nada sobre onde os modelos rodam nem sobre o que podemos ver. Suas sessões continuam privadas.',
       },
     ],
   },
@@ -310,11 +310,11 @@ const messages: Messages = {
   },
   enterprise: {
     h1: 'Privado de verdade, só se for local.',
-    lead: 'Seus dados são valiosos e devem continuar sendo seus. Com o Hearthscale, uma organização cria, usa e disponibiliza aplicações de IA local com facilidade: agentes e a IA em ferramentas do dia a dia, como e-mail, preenchimento automático e ditado por voz. O Hearthscale foi criado pensando em privacidade de dados, auditabilidade e nas necessidades das organizações. Uma única máquina potente com o Hearthscale Server pode fornecer inferência para uma equipe inteira. Tudo roda no seu próprio hardware, on-premise, com ou sem acesso à internet.',
+    lead: 'Seus dados são valiosos e merecem continuar sendo seus. Com o Hearthscale, uma organização cria, usa e disponibiliza aplicações de IA local com facilidade: agentes e a IA em ferramentas do dia a dia, como e-mail, preenchimento automático e ditado por voz. O Hearthscale foi criado pensando em privacidade de dados, auditabilidade e nas necessidades das organizações. Uma única máquina potente com o Hearthscale Server pode fornecer inferência para uma equipe inteira. Tudo roda no seu próprio hardware, on-premise, com ou sem acesso à internet.',
     supporting: {
       title: 'Organizações apoiadoras',
       note: [
-        'As organizações mantêm o Hearthscale 100% sustentado pelos usuários. O acesso antecipado é gratuito, inclusive no trabalho; a licença Enterprise chega depois.',
+        'As organizações mantêm o Hearthscale 100% mantido pelos usuários. O acesso antecipado é gratuito, inclusive no trabalho; a licença Enterprise chega depois.',
         '20 USD por usuário por mês, ou 200 USD por usuário por ano.',
       ],
       licence: 'Veja a licença',

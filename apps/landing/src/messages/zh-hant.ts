@@ -5,7 +5,7 @@ const messages: Messages = {
     home: {
       title: 'Hearthscale｜在自己的裝置上執行本地 AI',
       description:
-        '為每個人打造的本地 AI 平台，不只屬於開發者。文字、語音、影像、影片與音樂模型。免費、私密，無須設定。',
+        '為每個人打造的本地 AI 平台，不只為開發者而生。文字、語音、影像、影片與音樂模型。免費、私密，無須設定。',
     },
     pricing: {
       title: '定價｜Hearthscale',
@@ -69,7 +69,7 @@ const messages: Messages = {
   home: {
     h1: '你的 AI，由你作主。',
     lead: [
-      '為每個人打造的本地 AI 平台，不只屬於開發者。',
+      '為每個人打造的本地 AI 平台，不只為開發者而生。',
       '文字、語音、影像、影片與音樂模型。免費、私密，無須設定。',
     ],
     carousel: '實際運作中的 App',
@@ -100,17 +100,17 @@ const messages: Messages = {
         alt: 'Ash 依「Café opening」資料夾中的筆記製作出開幕日檢查清單，旁邊是專案與對話',
       },
     },
-    statement: ['在這裡執行。', '也留在這裡。'],
+    statement: ['在這裡執行。', '就留在這裡。'],
     rows: {
       apps: {
         title: 'App，而不只是聊天視窗。',
-        body: '從 Marketplace 安裝 App，或以本地模型為基礎打造自己的 App：AI 會議記錄工具、音樂或影片編輯器、內建 AI 的電子郵件用戶端。有了 App，各類開放模型都能輕鬆試用，你的資料也私密地留在自己的裝置上。',
+        body: '從 Marketplace 安裝 App，或以本地模型為基礎打造自己的 App：AI 會議記錄工具、音樂或影片編輯器、內建 AI 的電子郵件用戶端。有了 App，各類開放模型都能輕鬆試用，你的資料也會留在自己的裝置上，保有隱私。',
         alt: 'Hearthscale 應用程式中的 Marketplace：大幅封面上的 Music studio，以及下方列出的 App',
       },
       server: {
         title: '透過 Hearthscale Server 擴展規模。',
         body: '在你效能最強的裝置上執行 Hearthscale Server，其他安裝了 Hearthscale 的裝置都能使用上面的模型。連線採端對端加密，即使沒有網際網路，也能在區域網路中運作。單一裝置就能為整個組織提供模型。',
-        alt: 'Hearthscale Server 中用於聊天、視覺、語音轉文字、音樂、嵌入、語音合成與影像生成的模型',
+        alt: 'Hearthscale Server 中用於聊天、視覺、語音轉文字、音樂、嵌入向量、語音合成與影像生成的模型',
       },
       secure: {
         title: '預設即安全。',
@@ -167,7 +167,7 @@ const messages: Messages = {
       {
         question: '我的資料會離開我的裝置嗎？',
         answer:
-          '使用本地模型時，你的對話與檔案都會留在你的裝置上，我們也絕不會看到。預設情況下，使用資料會傳送給我們，你可以在 Settings → Privacy 中關閉。瀏覽網頁和連接器會將所需的內容傳送到它們使用的服務。',
+          '使用本地模型時，你的對話與檔案都會留在你的裝置上，我們也絕不會看到。預設情況下，使用資料會傳送給我們，你可以在 Settings → Privacy 中關閉。瀏覽網頁與連接器會將所需的資料傳送到所連線的網站與服務。',
       },
       {
         question: 'Hearthscale 是免費的嗎？',
@@ -220,7 +220,7 @@ const messages: Messages = {
     lead: ['沒有附帶條件。', '無須帳號。'],
     market: {
       title: 'App Marketplace',
-      body: 'Hearthscale 官方 App 均為免費：Ash 是專為 Hearthscale 與本地模型打造、功能強大的通用代理程式，此外還有 Browser、Files、Diff、Terminal、Schedules 和 Artifacts。其他 App 可在 App Marketplace 下載或購買。價格由開發者自訂，你的購買將直接支持第三方開發者。',
+      body: 'Hearthscale 官方 App 均為免費：Ash 是專為 Hearthscale 與本地模型打造、功能強大的通用代理程式，此外還有 Browser、Files、Diff、Terminal、Schedules 和 Artifacts。其他 App 可在 App Marketplace 下載或購買。價格由開發者自訂，購買 App 即可支持第三方開發者。',
       browse: '瀏覽 Marketplace',
     },
     plans: {
@@ -230,13 +230,13 @@ const messages: Messages = {
       supporter: {
         name: 'Supporter',
         unit: '每月',
-        points: ['支持獨立開發', '搶先使用新版本', '隨時可以取消'],
+        points: ['支持獨立開發', '搶先使用新版本', '可隨時取消'],
       },
       enterprise: {
         name: 'Enterprise',
         perYear: '每位使用者每年',
         perMonth: '每位使用者每月',
-        points: ['商業用途必備', '成為精選組織', '優先支援', '以發票請款'],
+        points: ['商業用途必備', '列名為支持組織', '優先支援', '請款單付款'],
       },
       billing: '計費週期',
       yearly: '年繳',
@@ -257,12 +257,12 @@ const messages: Messages = {
       {
         question: 'Marketplace 中的 App 是免費的嗎？',
         answer:
-          '部分是，而 Hearthscale 官方 App 永遠免費：Ash、Browser、Files、Diff、Terminal、Schedules 和 Artifacts。每位開發者自行為自己的 App 定價，購買款項會支付給該開發者。',
+          '部分 App 免費，而 Hearthscale 官方 App 一律免費：Ash、Browser、Files、Diff、Terminal、Schedules 和 Artifacts。每位開發者自行為自己的 App 定價，購買款項會支付給該開發者。',
       },
       {
         question: '你們會儲存、存取或處理我的資料嗎？',
         answer:
-          '我們絕不會看到你的對話、提示或檔案：Hearthscale 在你的裝置上執行，這些內容也都留在你的裝置上。預設情況下，應用程式和 Server 會傳送使用資料給我們，包括你使用哪些功能、模型的執行情況，以及執行模型的硬體。每筆事件送出前，你都可以先查看內容，也可以在 Settings → Privacy 中關閉。支持 Hearthscale 或購買授權需要帳號，而我們保留的個人資料，不會超出付款處理商與法律所要求的範圍。這不會改變模型在哪裡執行，也不會改變我們能看到什麼。你的工作階段始終保持私密。',
+          '我們絕不會看到你的對話、提示詞或檔案：Hearthscale 在你的裝置上執行，這些內容也都留在你的裝置上。預設情況下，應用程式和 Server 會傳送使用資料給我們，包括你使用哪些功能、模型的執行情況，以及執行模型的硬體。每筆事件送出前，你都可以先查看內容，也可以在 Settings → Privacy 中關閉。支持 Hearthscale 或購買授權需要帳號，而我們保留的個人資料，不會超出付款處理商與法律所要求的範圍。這不會改變模型在哪裡執行，也不會改變我們能看到什麼。你的工作階段始終保持私密。',
       },
     ],
   },
@@ -270,16 +270,16 @@ const messages: Messages = {
     title: '下載 Hearthscale',
     lead: '一次安裝，全部到位。免費。',
     row: '{1} 版 {0}',
-    otherBuilds: '{1} 版 {0} 的其他版本',
+    otherBuilds: '{0} 的其他 {1} 建置版本',
     beta: 'Beta 版',
-    armBeta: '此版本已停用影像、音樂與影片功能。',
+    armBeta: '此建置版本已停用影像、音樂與影片功能。',
     soon: '即將推出',
     systems: '支援 64 位元的 Windows 10、11 與 Linux。macOS 版即將推出。',
     server: {
       title: '下載 Hearthscale Server',
-      lead: 'Hearthscale Server 的獨立安裝版本。* 它能將任何裝置變成 Hearthscale 伺服器，為 Hearthscale 用戶端提供 AI 模型。',
+      lead: 'Hearthscale Server 的獨立安裝版本。* 可將任何裝置變成 Hearthscale 伺服器，為 Hearthscale 用戶端提供 AI 模型。',
       name: 'Server',
-      note: '* 執行 Hearthscale 時並非必要。',
+      note: '* 不安裝也能使用 Hearthscale。',
     },
     commandLine: {
       title: '從命令列安裝',
@@ -299,7 +299,7 @@ const messages: Messages = {
   },
   enterprise: {
     h1: '唯有本地，才真正私密。',
-    lead: '你的資料很珍貴，理應始終屬於你。透過 Hearthscale，組織可以輕鬆建置、使用並提供本地 AI 應用：包括代理程式，以及電子郵件、自動完成、語音輸入等日常工具中的 AI。Hearthscale 的設計以資料隱私、可稽核性與組織需求為核心。一台執行 Hearthscale Server 的高效能機器，就能為整個團隊提供推論服務。一切都在你自己的硬體上地端執行，無論有沒有網際網路連線。',
+    lead: '你的資料很珍貴，理應始終屬於你。透過 Hearthscale，組織可以輕鬆建置、使用並提供本地 AI 應用：包括代理程式，以及電子郵件、自動完成、語音輸入等日常工具中的 AI。Hearthscale 的設計以資料隱私、可稽核性與組織需求為核心。一台執行 Hearthscale Server 的高效能機器，就能為整個團隊提供推論服務。一切都以地端部署方式在你自己的硬體上執行，有無網際網路連線皆可。',
     supporting: {
       title: '支持 Hearthscale 的組織',
       note: [
@@ -395,14 +395,14 @@ const messages: Messages = {
       points: [
         {
           title: '資料不會離開你的裝置。',
-          body: '使用本地模型時，你的提示、檔案與錄音都會留在你的裝置上。沒有雲端服務會接收這些內容，我們也絕不會看到。',
+          body: '使用本地模型時，你的提示詞、檔案與錄音都會留在你的裝置上。沒有雲端服務會接收這些內容，我們也絕不會看到。',
         },
         {
           title: '無須帳號。',
           body: '下載 Hearthscale 即可開始使用。帳號為選用項目，用途是讓你的裝置能找到彼此。',
         },
         {
-          title: '每個 App 各有沙箱。',
+          title: '每個 App 都在沙箱中。',
           body: '每個 App 都在沙箱中執行，只能存取你授權的檔案和資料夾。你可以為每個 App 設定權限等級。',
         },
         {
@@ -419,7 +419,7 @@ const messages: Messages = {
         {
           question: 'Hearthscale 會傳送任何資料嗎？',
           answer:
-            '預設情況下，應用程式和 Server 會傳送使用資料給我們，包括你使用哪些功能、模型的執行情況，以及執行模型的硬體。其中絕不包含你的對話、提示或檔案。每筆事件送出前，你都可以先查看內容，也可以在 Settings → Privacy 中關閉。',
+            '預設情況下，應用程式和 Server 會傳送使用資料給我們，包括你使用哪些功能、模型的執行情況，以及執行模型的硬體。其中絕不包含你的對話、提示詞或檔案。每筆事件送出前，你都可以先查看內容，也可以在 Settings → Privacy 中關閉。',
         },
         {
           question: 'Hearthscale 可以作為注重隱私的 ChatGPT 替代方案嗎？',
@@ -428,7 +428,7 @@ const messages: Messages = {
         },
         {
           question: '也可以使用雲端模型嗎？',
-          answer: '可以，只要你選擇使用。你可以連接雲端服務，而你送出的內容會傳送到該服務。',
+          answer: '可以，由你決定。你可以連接雲端服務，傳給它的內容會送到該服務。',
         },
         {
           question: '可以在工作上使用 Hearthscale 嗎？',
@@ -462,7 +462,7 @@ const messages: Messages = {
         },
         {
           title: '推論與操作各自分離。',
-          body: 'Server 只提供模型，不會開放任何檔案、處理程序或憑證的存取權。App 與代理程式都在每個人自己的裝置上，於沙箱中依照當事人設定的權限等級執行動作。',
+          body: 'Server 只提供模型，不會開放任何檔案、處理程序或憑證的存取權。App 與代理程式在每個人自己的裝置上、於沙箱中執行動作，權限等級由該使用者自行設定。',
         },
       ],
       faqNote: '關於實體隔離 AI 的常見問題。',
@@ -479,7 +479,7 @@ const messages: Messages = {
         {
           question: 'Hearthscale 會傳送使用資料嗎？',
           answer:
-            '預設情況下，應用程式和 Server 會在連上網路時傳送使用資料。其中絕不包含對話、提示或檔案，你也可以在 Settings → Privacy 中關閉。',
+            '預設情況下，應用程式和 Server 會在連上網路時傳送使用資料。其中絕不包含對話、提示詞或檔案，你也可以在 Settings → Privacy 中關閉。',
         },
         {
           question: 'Server 可以在沒有螢幕的機器上執行嗎？',

@@ -122,8 +122,12 @@ export const PAGES: {
 
 const isLocal = (page: Page): page is LocalPage => page in en.pages;
 
+/** Whether a page is one of the landing pages, whose words are under
+ *  `landing` in the messages. */
+export const isLanding = (page: Page): page is keyof typeof en.landing => page in en.landing;
+
 /** A page's title and description in a locale's words; the missing page
- *  and a page of the documentation have no description. */
+ *  has no description. */
 export function headOf(page: Page, m: Messages): { title: string; description?: string } {
   if (isLocal(page)) return m.pages[page];
   if (page === 'not-found') return { title: m.missing.title };

@@ -15,12 +15,12 @@ const messages: Messages = {
     download: {
       title: 'Windows 및 Linux용 Hearthscale 다운로드',
       description:
-        'Windows·Linux용 Hearthscale과 Hearthscale Server, 데스크톱 없는 기기용 한 줄 설치. 무료. macOS용은 출시 전입니다.',
+        'Windows·Linux용 Hearthscale과 Hearthscale Server, GUI 없는 서버용 한 줄 설치. 무료이며, macOS용은 출시 전입니다.',
     },
     enterprise: {
       title: '기업용 Hearthscale - 온프레미스 프라이빗 AI',
       description:
-        '기업과 기관을 위한 온프레미스 프라이빗 AI. 모든 자리에 로컬 모델을. Enterprise 라이선스는 사용자당 월 20 USD 또는 연 200 USD.',
+        '기업과 기관을 위한 온프레미스 프라이빗 AI. 직원 기기마다 로컬 모델을. Enterprise 라이선스는 사용자 1인당 월 20 USD 또는 연 200 USD.',
     },
     about: {
       title: 'Hearthscale 소개',
@@ -32,9 +32,9 @@ const messages: Messages = {
       description: 'Hearthscale에 문의하는 방법을 안내합니다.',
     },
     offline: {
-      title: '인터넷 없이 쓰는 오프라인 AI - Hearthscale',
+      title: '내 기기에서 쓰는 오프라인 AI - Hearthscale',
       description:
-        '인터넷 없이 AI를 사용하세요. Hearthscale은 채팅, 음성, 이미지, 동영상, 음악 모델을 내 기기에서 실행합니다. Windows·Linux용, 무료.',
+        '인터넷 없이 AI를 사용하세요. Hearthscale은 채팅, 음성, 이미지, 동영상, 음악 모델을 내 기기에서 실행합니다. Windows·Linux용 무료 앱.',
     },
     private: {
       title: '내 기기에서 쓰는 프라이빗 AI - Hearthscale',
@@ -81,12 +81,12 @@ const messages: Messages = {
       },
       sideBySide: {
         app: 'Ash와 Browser',
-        line: '최대 네 개의 앱을 나란히 배치하세요. Split을 클릭하거나 탭을 가장자리로 드래그하면 됩니다. Ash는 옆에 있는 앱과 함께 작동합니다. 이 화면에서는 {0} 모델로 Browser의 페이지를 읽고 있습니다.',
-        alt: 'Ash와 Browser를 나란히 배치한 화면: “where are these from? could I make them at home?”이라는 질문에 Ash가 옆의 Browser에 열린 파스텔 드 나타 Wikipedia 페이지를 바탕으로 답하는 모습',
+        line: '앱을 최대 네 개까지 나란히 배치하세요. Split을 클릭하거나 탭을 화면 가장자리로 드래그하면 됩니다. Ash는 옆에 있는 앱과 함께 작동합니다. 이 화면에서는 {0} 모델로 Browser의 페이지를 읽고 있습니다.',
+        alt: 'Ash와 Browser를 나란히 배치한 화면: “where are these from? could I make them at home?”이라는 질문에 Ash가 옆의 Browser에 열린 파스텔 드 나타에 관한 Wikipedia 페이지를 바탕으로 답하는 모습',
       },
       meetingNotes: {
         app: 'Meeting notes',
-        line: '모든 회의를 녹취록과 깔끔한 회의록으로 남기세요. Meeting notes에서 듣기와 작성에 쓸 모델을 고를 수 있습니다. 예를 들어 듣기에는 {0}, 작성에는 {1} 모델을 사용할 수 있습니다.',
+        line: '모든 회의를 녹취록과 깔끔한 회의록으로 남기세요. Meeting notes에서 쓸 모델은 직접 고를 수 있습니다. 예를 들어 음성 인식에는 {0}, 회의록 작성에는 {1} 모델을 사용할 수 있습니다.',
         alt: '카페 오픈 회의의 녹음으로 작성한 회의록이 Tom과 Anna의 녹취록 옆에 표시된 Meeting notes 화면',
       },
       imageStudio: {
@@ -100,17 +100,17 @@ const messages: Messages = {
         alt: 'Café opening 폴더의 메모로 만든 오픈 당일 체크리스트가 프로젝트 및 대화 목록 옆에 표시된 Ash 화면',
       },
     },
-    statement: ['여기서 실행되고,', '여기에 머뭅니다.'],
+    statement: ['여기서 실행되고,', '여기에 머무릅니다.'],
     rows: {
       apps: {
         title: '채팅창을 넘어, 앱으로.',
-        body: 'Marketplace에서 앱을 설치하거나, 로컬 모델을 기반으로 직접 앱을 만드세요. 회의를 기록하는 AI 노트 앱, 음악 또는 동영상 편집기, AI가 내장된 이메일 클라이언트까지 만들 수 있습니다. 앱을 사용하면 다양한 종류의 오픈 모델을 손쉽게 써 볼 수 있고, 데이터는 외부로 나가지 않고 내 기기에 머무릅니다.',
+        body: 'Marketplace에서 앱을 설치하거나, 로컬 모델을 기반으로 직접 앱을 만드세요. 회의를 기록하는 AI 노트 앱, 음악 또는 동영상 편집기, AI가 내장된 이메일 클라이언트처럼 다양한 앱이 있습니다. 앱을 사용하면 모든 종류의 오픈 모델을 손쉽게 써 볼 수 있고, 데이터는 외부로 나가지 않고 내 기기에 머무릅니다.',
         alt: 'Hearthscale 앱의 Marketplace: 큰 커버에 표시된 Music studio와 그 아래에 나열된 앱',
       },
       server: {
         title: 'Hearthscale Server로 확장하세요.',
         body: '가장 성능이 좋은 기기에서 Hearthscale Server를 실행하면, Hearthscale이 설치된 다른 모든 기기에서 그 모델을 사용할 수 있습니다. 연결은 종단 간 암호화되며, 인터넷 연결 없이 로컬 네트워크에서도 작동합니다. 기기 한 대로 조직 전체에 모델을 제공할 수 있습니다.',
-        alt: '채팅, 비전, 음성 인식, 음악, 임베딩, 음성 합성, 이미지 생성 모델이 있는 Hearthscale Server',
+        alt: '채팅, 이미지 이해, 음성 인식, 음악, 임베딩, 음성 합성, 이미지 생성 모델이 설치된 Hearthscale Server',
       },
       secure: {
         title: '처음부터 안전하게.',
@@ -133,7 +133,7 @@ const messages: Messages = {
       {
         question: 'Hearthscale은 안전한가요?',
         answer:
-          '예. AI 모델은 Hearthscale Server에서 실행됩니다. 작업 중인 기기에서 실행할 수도 있고, 다른 기기들이 연결하는 더 강력한 기기에서 실행할 수도 있습니다. 기기 간 연결은 오픈 소스 네트워크 라이브러리인 iroh로 종단 간 암호화되므로, 연결된 두 기기만 내용을 읽을 수 있습니다. 승인한 기기만 연결할 수 있으며, 연결된 기기는 Server가 실행되는 기기의 파일에 절대 접근할 수 없습니다.',
+          '예. AI 모델은 Hearthscale Server에서 실행됩니다. 작업 중인 기기에서 실행할 수도 있고, 다른 기기가 연결되는 더 강력한 기기에서 실행할 수도 있습니다. 기기 간 연결은 오픈 소스 네트워크 라이브러리인 iroh로 종단 간 암호화되므로, 연결된 두 기기만 내용을 읽을 수 있습니다. 승인한 기기만 연결할 수 있으며, 연결된 기기는 Server가 실행되는 기기의 파일에 절대 접근할 수 없습니다.',
       },
       {
         question: 'Hearthscale은 오프라인에서도 작동하나요?',
@@ -168,7 +168,7 @@ const messages: Messages = {
       {
         question: '내 데이터가 기기 밖으로 나가나요?',
         answer:
-          '로컬 모델을 사용하면 대화와 파일은 내 기기에 머무르며, 저희가 이를 보는 일은 없습니다. 사용 데이터는 기본적으로 저희에게 전송되며, Settings → Privacy에서 끌 수 있습니다. 웹 브라우징과 커넥터는 이용하는 서비스에 필요한 정보를 해당 서비스로 보냅니다.',
+          '로컬 모델을 사용하면 대화와 파일은 내 기기에 머무르며, 저희가 이를 보는 일은 없습니다. 사용 데이터는 기본적으로 저희에게 전송되며, Settings → Privacy에서 끌 수 있습니다. 웹 브라우징과 커넥터는 요청에 필요한 데이터를 해당 사이트나 서비스로 보냅니다.',
       },
       {
         question: 'Hearthscale은 무료인가요?',
@@ -226,7 +226,7 @@ const messages: Messages = {
       browse: 'Marketplace 둘러보기',
     },
     plans: {
-      title: '100% 사용자의 후원으로.',
+      title: '100% 사용자 후원으로.',
       note: '얼리 액세스는 무료입니다. Supporter 플랜과 Enterprise 라이선스는 추후 제공됩니다.',
       soon: '출시 예정',
       supporter: {
@@ -236,9 +236,9 @@ const messages: Messages = {
       },
       enterprise: {
         name: 'Enterprise',
-        perYear: '사용자 1인당, 연간',
-        perMonth: '사용자 1인당, 월간',
-        points: ['상업적 사용 시 필요', '추천 조직으로 소개', '우선 지원', '청구서 결제'],
+        perYear: '사용자 1인당 연간',
+        perMonth: '사용자 1인당 월간',
+        points: ['상업적 사용 시 필요', '후원 조직으로 사이트에 소개', '우선 지원', '청구서 결제'],
       },
       billing: '결제 주기',
       yearly: '연간',
@@ -262,7 +262,7 @@ const messages: Messages = {
           '일부는 무료이며, Hearthscale 공식 앱인 Ash, Browser, Files, Diff, Terminal, Schedules, Artifacts는 언제나 무료입니다. 각 앱의 가격은 개발자가 정하며, 구입 금액은 해당 개발자에게 지급됩니다.',
       },
       {
-        question: '제 데이터를 저장하거나 열람하거나 처리하나요?',
+        question: '내 데이터를 저장하거나 열람하거나 처리하나요?',
         answer:
           '저희가 대화, 프롬프트, 파일을 보는 일은 없습니다. Hearthscale은 내 기기에서 실행되며, 이러한 데이터도 기기에 그대로 남습니다. 기본적으로 앱과 Server는 사용 데이터를 저희에게 보냅니다. 어떤 기능을 사용하는지, 모델이 어떻게 실행되는지, 어떤 하드웨어에서 실행되는지에 관한 정보입니다. 각 이벤트는 전송되기 전에 직접 확인할 수 있으며, Settings → Privacy에서 끌 수 있습니다. Hearthscale을 후원하거나 라이선스를 구입하려면 계정이 필요하며, 저희는 결제 대행사와 관련 법령이 요구하는 것 이상의 정보를 보관하지 않습니다. 그렇다고 해서 모델이 실행되는 위치나 저희가 볼 수 있는 내용이 달라지지는 않습니다. 사용 세션은 계속 비공개로 유지됩니다.',
       },
@@ -285,7 +285,7 @@ const messages: Messages = {
     },
     commandLine: {
       title: '명령줄로 설치',
-      lead: '기술 사용자를 위한 설치 방법입니다. 서버(hearthd)와 클라이언트 백엔드(hearthp)를 헤드리스로 설치해 서버와 클라우드 인스턴스에 배포할 수 있습니다.',
+      lead: '기술에 익숙한 사용자를 위한 설치 방법입니다. 서버(hearthd)와 클라이언트 백엔드(hearthp)를 헤드리스로 설치해 서버와 클라우드 인스턴스에 배포할 수 있습니다.',
       server: '헤드리스 서버(hearthd)',
       client: '헤드리스 클라이언트 백엔드(hearthp)',
       macAndLinux: 'macOS 및 Linux',
@@ -297,7 +297,7 @@ const messages: Messages = {
   },
   contact: {
     title: '문의하기',
-    body: 'Hearthscale의 운영자는 {0}입니다. {1}에서도 Hearthscale을 만나 보세요. 기업과 기관은 {2} 페이지에서 필요한 사항을 보낼 수 있습니다.',
+    body: 'Hearthscale의 운영자는 {0}입니다. {1}에서도 Hearthscale에 연락할 수 있습니다. 기업과 기관은 {2} 페이지에서 필요한 사항을 보낼 수 있습니다.',
   },
   enterprise: {
     h1: '진정한 프라이버시는 로컬에서만.',
@@ -305,7 +305,7 @@ const messages: Messages = {
     supporting: {
       title: '후원 조직',
       note: [
-        '조직의 후원 덕분에 Hearthscale은 100% 사용자 후원으로 운영됩니다. 얼리 액세스 기간에는 업무용으로도 무료이며, Enterprise 라이선스는 추후 제공됩니다.',
+        '조직의 후원으로 Hearthscale은 100% 사용자 후원 체제를 유지합니다. 얼리 액세스 기간에는 업무용으로도 무료이며, Enterprise 라이선스는 추후 제공됩니다.',
         '사용자 1인당 월 20 USD 또는 연 200 USD입니다.',
       ],
       licence: '라이선스 보기',
@@ -353,7 +353,7 @@ const messages: Messages = {
           body: '대화, 파일, 녹음은 답변을 받기 위해 클라우드 서비스로 전송되는 일이 없습니다. 모두 내 기기에 머무릅니다.',
         },
         {
-          title: '네트워크에서 모델을 함께 사용.',
+          title: '네트워크에서 모델을 함께 쓰세요.',
           body: '가장 성능이 좋은 기기에서 Hearthscale Server를 실행하면, 다른 기기에서 그 모델을 사용할 수 있습니다. 같은 네트워크에서는 계정도 인터넷 연결도 필요 없습니다.',
         },
       ],
@@ -447,7 +447,7 @@ const messages: Messages = {
       points: [
         {
           title: '인터넷 연결이 필요 없습니다.',
-          body: 'Hearthscale과 모델을 설치한 뒤에는 인터넷이 필요한 작업이 없습니다. 모델, 앱, 대화는 모두 자체 기기에 머무릅니다.',
+          body: 'Hearthscale과 모델을 설치한 뒤에는 인터넷이 필요한 작업이 없습니다. 모델, 앱, 대화는 모두 내 기기에 머무릅니다.',
         },
         {
           title: '팀 전체를 위한 Server 한 대.',

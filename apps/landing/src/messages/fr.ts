@@ -5,17 +5,17 @@ const messages: Messages = {
     home: {
       title: 'Hearthscale - L’IA locale sur votre appareil',
       description:
-        'La plateforme d’IA locale pensée pour tous, pas seulement pour les développeurs. Texte, voix, image, vidéo et musique. Gratuite, privée, sans configuration.',
+        'La plateforme d’IA locale pensée pour tous, pas seulement les développeurs. Modèles texte, voix, image, vidéo et musique. Gratuite, privée, sans configuration.',
     },
     pricing: {
       title: 'Tarifs - Hearthscale',
       description:
-        'Hearthscale et ses apps sont gratuits, sans compte. L’accès anticipé est gratuit pour tous ; l’abonnement Supporter et la licence Enterprise suivront.',
+        'Hearthscale et ses propres apps sont gratuits, sans compte. L’accès anticipé est gratuit pour tous ; l’abonnement Supporter et la licence Enterprise suivront.',
     },
     download: {
       title: 'Télécharger Hearthscale pour Windows et Linux',
       description:
-        'Hearthscale pour Windows et Linux, Hearthscale Server et l’installation en une ligne pour les machines sans écran. Gratuit. La version macOS est à venir.',
+        'Hearthscale pour Windows et Linux, Hearthscale Server et l’installation en une ligne pour les machines sans interface graphique. Gratuit. Pas encore sur macOS.',
     },
     enterprise: {
       title: 'Hearthscale pour les organisations - IA privée sur site',
@@ -67,7 +67,7 @@ const messages: Messages = {
     more: 'Autres plateformes',
   },
   home: {
-    h1: 'Votre intelligence vous appartient.',
+    h1: 'Votre IA vous appartient.',
     lead: [
       'La plateforme d’IA locale pensée pour tous, pas seulement pour les développeurs.',
       'Modèles de texte, de voix, d’image, de vidéo et de musique. Gratuite, privée et sans configuration.',
@@ -81,8 +81,8 @@ const messages: Messages = {
       },
       sideBySide: {
         app: 'Ash et le Browser',
-        line: 'Placez jusqu’à quatre apps côte à côte : cliquez sur Split ou faites glisser un onglet vers un bord. Ash travaille avec les apps voisines ; ici, Ash lit la page du Browser avec {0}.',
-        alt: 'Ash et le Browser côte à côte : à la question « where are these from? could I make them at home? », Ash répond à partir de la page Wikipédia sur le pastel de nata affichée dans le Browser voisin',
+        line: 'Placez jusqu’à quatre apps côte à côte : cliquez sur Split ou faites glisser un onglet vers un bord. Ash travaille avec les apps ouvertes à côté ; ici, Ash lit la page du Browser avec {0}.',
+        alt: 'Ash et le Browser côte à côte : à la question « where are these from? could I make them at home? », Ash répond à partir de la page Wikipédia sur le pastel de nata affichée dans le Browser à côté',
       },
       meetingNotes: {
         app: 'Meeting notes',
@@ -103,14 +103,14 @@ const messages: Messages = {
     statement: ['Tout se passe ici.', 'Tout reste ici.'],
     rows: {
       apps: {
-        title: 'Des apps, pas juste un chat.',
-        body: 'Installez des apps depuis le Marketplace ou créez les vôtres sur la base de modèles locaux : un outil de prise de notes IA pour vos réunions, un éditeur de musique ou de vidéo, un client de messagerie avec l’IA intégrée. Avec les apps, essayer des modèles ouverts de tous types devient simple, et vos données restent privées sur votre appareil.',
+        title: 'Des apps, pas un simple chat.',
+        body: 'Installez des apps depuis le Marketplace ou créez les vôtres sur la base de modèles locaux : un outil de prise de notes IA pour vos réunions, un éditeur de musique ou de vidéo, un client de messagerie avec l’IA intégrée. Grâce aux apps, vous essayez facilement des modèles ouverts de tous types, et vos données restent privées sur votre appareil.',
         alt: 'Le Marketplace dans l’app Hearthscale : Music studio mis en avant en grand format, et les apps répertoriées en dessous',
       },
       server: {
-        title: 'Montez en puissance avec Hearthscale Server.',
+        title: 'Changez d’échelle avec Hearthscale Server.',
         body: 'Exécutez Hearthscale Server sur votre appareil le plus puissant, et tous vos autres appareils équipés de Hearthscale peuvent utiliser ses modèles. Les connexions sont chiffrées de bout en bout et fonctionnent sur un réseau local sans accès à internet. Un seul appareil peut fournir des modèles à toute une organisation.',
-        alt: 'Hearthscale Server avec des modèles de chat, de vision, de transcription, de musique, d’embeddings, de parole et de génération d’images',
+        alt: 'Hearthscale Server avec des modèles de chat, de vision, de transcription, de musique, d’embeddings, de synthèse vocale et de génération d’images',
       },
       secure: {
         title: 'Sécurisé par défaut.',
@@ -148,17 +148,17 @@ const messages: Messages = {
       {
         question: 'Puis-je utiliser n’importe quel modèle ?',
         answer:
-          'Oui, tant qu’un moteur d’exécution de Hearthscale Server peut l’exécuter. Faites une recherche sur Hugging Face depuis le Server, ou importez un fichier GGUF que vous avez déjà. Vous pouvez aussi connecter Ollama, LM Studio ou un service cloud.',
+          'Oui, tant qu’un moteur d’inférence de Hearthscale Server peut l’exécuter. Faites une recherche sur Hugging Face depuis le Server, ou importez un fichier GGUF que vous avez déjà. Vous pouvez aussi connecter Ollama, LM Studio ou un service cloud.',
       },
       {
-        question: 'Hearthscale dépend-il d’un seul moteur d’exécution ?',
+        question: 'Hearthscale dépend-il d’un seul moteur d’inférence ?',
         answer:
           'Non. Hearthscale Server en intègre plusieurs, comme llama.cpp, stable-diffusion.cpp et whisper.cpp, et installe les versions adaptées à votre appareil. Les nouveaux moteurs arrivent avec les mises à jour.',
       },
       {
         question: 'À quoi sert Hearthscale Server ?',
         answer:
-          'Il exécute les modèles de toutes vos apps. Les apps indiquent les modèles dont elles ont besoin, et le Server les télécharge, les charge et les exécute. Il est fourni avec Hearthscale et peut aussi s’installer seul.',
+          'Il exécute les modèles de toutes vos apps. Les apps indiquent les modèles dont elles ont besoin, et le Server les télécharge, les charge et les exécute. Il est fourni avec Hearthscale et s’installe aussi séparément.',
       },
       {
         question: 'Le Server peut-il fonctionner sur un autre appareil ?',
@@ -168,7 +168,7 @@ const messages: Messages = {
       {
         question: 'Mes données quittent-elles mon appareil ?',
         answer:
-          'Avec des modèles locaux, vos conversations et vos fichiers restent sur votre appareil, et nous ne les voyons jamais. Par défaut, des données d’utilisation nous sont envoyées ; vous pouvez désactiver cet envoi dans Settings → Privacy. La navigation web et les connecteurs transmettent ce dont ils ont besoin aux services qu’ils utilisent.',
+          'Avec des modèles locaux, vos conversations et vos fichiers restent sur votre appareil, et nous ne les voyons jamais. Par défaut, des données d’utilisation nous sont envoyées ; vous pouvez désactiver cet envoi dans Settings → Privacy. La navigation web et les connecteurs transmettent aux sites et services qu’ils contactent les données nécessaires à chaque requête.',
       },
       {
         question: 'Hearthscale est-il gratuit ?',
@@ -178,12 +178,12 @@ const messages: Messages = {
       {
         question: 'Quelles apps puis-je utiliser ?',
         answer:
-          'Installez les apps de votre choix depuis le Marketplace. Les apps de Hearthscale sont gratuites : Ash, un assistant IA pour vos fichiers, ainsi que Browser, Files, Diff, Terminal, Schedules et Artifacts.',
+          'Installez les apps de votre choix depuis le Marketplace. Les apps créées par Hearthscale sont gratuites : Ash, un assistant IA pour vos fichiers, ainsi que Browser, Files, Diff, Terminal, Schedules et Artifacts.',
       },
       {
         question: 'À quoi servent les niveaux d’autorisation ?',
         answer:
-          'Au niveau Supervised, le niveau par défaut, une app vous demande votre accord avant toute action que vous n’avez pas autorisée. Au niveau Auto, un modèle examine ces actions et refuse celles qu’il n’approuve pas. Au niveau Full access, elles s’exécutent sans examen. Le niveau Bypass all permissions désactive toutes les vérifications pour une app, après un avertissement.',
+          'Au niveau Supervised, celui par défaut, une app vous demande votre accord avant toute action que vous n’avez pas autorisée. Au niveau Auto, un modèle examine ces actions et refuse celles qu’il n’approuve pas. Au niveau Full access, elles s’exécutent sans examen. Le niveau Bypass all permissions désactive toutes les vérifications pour une app, après un avertissement.',
       },
       {
         question: 'Puis-je créer des apps pour Hearthscale ?',
@@ -222,7 +222,7 @@ const messages: Messages = {
     lead: ['Sans contrepartie.', 'Sans compte.'],
     market: {
       title: 'App Marketplace',
-      body: 'Les apps de Hearthscale sont gratuites : Ash, un agent polyvalent et puissant conçu pour Hearthscale et les modèles locaux, ainsi que Browser, Files, Diff, Terminal, Schedules et Artifacts. Les autres apps se téléchargent ou s’achètent dans l’App Marketplace. Leur prix est fixé par chaque développeur, et vos achats soutiennent les développeurs tiers.',
+      body: 'Les apps créées par Hearthscale sont gratuites : Ash, un agent polyvalent et puissant conçu pour Hearthscale et les modèles locaux, ainsi que Browser, Files, Diff, Terminal, Schedules et Artifacts. Les autres apps se téléchargent ou s’achètent dans l’App Marketplace. Leur prix est fixé par chaque développeur, et vos achats soutiennent les développeurs tiers.',
       browse: 'Parcourir le Marketplace',
     },
     plans: {
@@ -268,7 +268,7 @@ const messages: Messages = {
       {
         question: 'Les apps du Marketplace sont-elles gratuites ?',
         answer:
-          'Certaines, oui, et les apps de Hearthscale le sont toujours : Ash, Browser, Files, Diff, Terminal, Schedules et Artifacts. Chaque développeur fixe le prix de son app, et chaque achat rémunère ce développeur.',
+          'Certaines, oui, et celles créées par Hearthscale le sont toujours : Ash, Browser, Files, Diff, Terminal, Schedules et Artifacts. Chaque développeur fixe le prix de son app, et chaque achat rémunère ce développeur.',
       },
       {
         question: 'Stockez-vous, consultez-vous ou traitez-vous mes données ?',
@@ -312,7 +312,7 @@ const messages: Messages = {
     h1: 'Seule l’IA locale est vraiment privée.',
     lead: 'Vos données ont de la valeur et méritent de rester les vôtres. Avec Hearthscale, une organisation peut créer, utiliser et mettre à disposition des applications d’IA locales en toute simplicité : des agents, et l’IA des outils du quotidien comme la messagerie, la saisie semi-automatique et la dictée vocale. Hearthscale est pensé pour la confidentialité des données, l’auditabilité et les besoins des organisations. Une seule machine performante équipée de Hearthscale Server peut fournir l’inférence à toute une équipe. Tout s’exécute sur votre propre matériel, sur site, avec ou sans accès à internet.',
     supporting: {
-      title: 'Le soutien des organisations',
+      title: 'Organisations qui soutiennent Hearthscale',
       note: [
         'Grâce aux organisations, Hearthscale reste financé à 100 % par ses utilisateurs. L’accès anticipé est gratuit, y compris au travail ; la licence Enterprise arrivera plus tard.',
         '20 USD par utilisateur et par mois, ou 200 USD par utilisateur et par an.',
@@ -388,10 +388,10 @@ const messages: Messages = {
         {
           question: 'Quels modèles puis-je utiliser hors ligne ?',
           answer:
-            'Tout modèle pris en charge par un moteur d’exécution de Hearthscale Server : des modèles de chat comme Qwen et Gemma, et des modèles de parole, d’image, de musique et de vidéo. Avant tout téléchargement, le Server indique quels modèles votre appareil peut exécuter.',
+            'Tout modèle pris en charge par un moteur d’inférence de Hearthscale Server : des modèles de chat comme Qwen et Gemma, et des modèles de parole, d’image, de musique et de vidéo. Avant tout téléchargement, le Server indique quels modèles votre appareil peut exécuter.',
         },
         {
-          question: 'Me faut-il un ordinateur puissant ?',
+          question: 'Faut-il un ordinateur puissant ?',
           answer:
             'Non. Une carte graphique accélère les modèles, mais elle n’est pas indispensable. Les petits modèles fonctionnent sur un ordinateur portable ordinaire.',
         },
@@ -458,7 +458,7 @@ const messages: Messages = {
     airGapped: {
       h1: 'L’IA pour les réseaux isolés.',
       lead: [
-        'Installez vos modèles, puis déconnectez-vous.',
+        'Installez vos modèles, puis coupez la connexion.',
         'Hearthscale s’exécute sur votre propre matériel et sert toute une équipe sans accès à internet.',
       ],
       points: [
@@ -476,7 +476,7 @@ const messages: Messages = {
         },
         {
           title: 'Apportez vos propres modèles.',
-          body: 'Importez un fichier GGUF que vous avez déjà, depuis un disque ou un partage de fichiers. Tout modèle qu’un moteur d’exécution de Hearthscale Server peut exécuter est pris en charge.',
+          body: 'Importez un fichier GGUF que vous avez déjà, depuis un disque ou un partage de fichiers. Tout modèle qu’un moteur d’inférence de Hearthscale Server peut exécuter est pris en charge.',
         },
         {
           title: 'Inférence et action restent séparées.',
