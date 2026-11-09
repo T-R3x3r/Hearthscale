@@ -1,37 +1,30 @@
 /**
  * The site (`apps/landing`, built): its pages, the documentation, the files
  * that describe them, and the rules a fetch-only reader depends on. Every
- * page has one address; its file names redirect there. A request that
- * prefers Markdown gets the page as Markdown, which is also at the page's
- * address with `.md` appended. A path that has no file gets the site's own
- * missing-page under a 404 status, never a 200, and in Markdown a list of
- * the places to start from.
+ * page has one address, in lowercase; its file names redirect there. A
+ * request that prefers Markdown gets the page as Markdown, which is also at
+ * the page's address with `.md` appended and names the page as the
+ * canonical one. A path that has no file gets the site's own missing-page
+ * under a 404 status, never a 200, in the words of the locale whose folder
+ * the path is under, and in Markdown a list of the places to start from.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import express, { Router } from 'express';
 
-/** The pages with an address, and the file each is built to. */
-const PAGES = [
-  { path: '/', file: 'index' },
-  { path: '/pricing', file: 'pricing' },
-  { path: '/download', file: 'download' },
-  { path: '/account', file: 'account' },
-  { path: '/account/publishing', file: 'account-publishing' },
-  { path: '/about', file: 'about' },
-  { path: '/contact', file: 'contact' },
-  { path: '/changelog', file: 'changelog' },
-  { path: '/blog', file: 'blog' },
-  { path: '/legal/privacy', file: 'legal-privacy' },
-  { path: '/legal/terms', file: 'legal-terms' },
-  { path: '/enterprise', file: 'enterprise' },
-];
+/** What the site's build lists in `pages.json`: the pages with an address
+ *  and the file each is built to, and the locales with a folder of their
+ *  own. */
+interface Manifest {
+  locales: string[];
+  pages: { path: string; file: string }[];
+}
 
 /** The site's public origin, as its absolute addresses name it. */
 export const ORIGIN = 'https://hearthscale.com';
 
-/** The address of a page's Markdown twin. */
-const twinOf = (path: string) => `${ORIGIN}${path === '/' ? '/index' : path}.md`;
+/** The path of a page's Markdown twin. */
+const twinOf = (path: string) => `${path === '/' ? '/index' : path}.md`;
 
 /** The `Link` header of a page: its Markdown twin, beside the `<link
  *  rel="alternate">` in its head, and the api catalog. */
@@ -49,11 +42,14 @@ export function prefersMarkdown(accept: string | undefined): boolean {
 
 /** The router over one built site, whose folder must hold the build. */
 export function siteRouter(dist: string): Router {
+  const list = join(dist, 'pages.json');
+  if (!existsSync(list)) throw new Error(`FRONTEND_DIST holds no built site: ${list} is missing`);
+  const { locales, pages } = JSON.parse(readFileSync(list, 'utf8')) as Manifest;
   const files = [
-    '404.html',
     '404.md',
     'link.html',
-    ...PAGES.flatMap(({ file }) => [`${file}.html`, `${file}.md`]),
+    ...['', ...locales].map((folder) => join(folder, '404.html')),
+    ...pages.flatMap(({ file }) => [`${file}.html`, `${file}.md`]),
   ];
   for (const file of files) {
     if (!existsSync(join(dist, file))) {
@@ -62,19 +58,28 @@ export function siteRouter(dist: string): Router {
   }
   // Strict, so that a page's address with a trailing slash reaches the
   // redirect below rather than the page itself.
-  const router = Router({ strict: true });
+  const router = Router({ strict: true, caseSensitive: true });
 
-  for (const { path, file } of PAGES) {
+  router.use((req, res, next) => {
+    if (req.path.endsWith('.md')) {
+      const page = req.path.slice(0, -3).replace(/\/index$/, '') || '/';
+      res.setHeader('Link', `<${ORIGIN}${page}>; rel="canonical"`);
+    }
+    next();
+  });
+
+  for (const { path, file } of pages) {
     router.get(path, (req, res) => {
       res.setHeader('Vary', 'Accept');
       const markdown = prefersMarkdown(req.get('accept'));
-      if (!markdown) res.setHeader('Link', pageLinks(twinOf(path)));
+      if (!markdown) res.setHeader('Link', pageLinks(ORIGIN + twinOf(path)));
       res.sendFile(join(dist, `${file}.${markdown ? 'md' : 'html'}`));
     });
-    router.get(new URL(twinOf(path)).pathname, (_req, res) =>
-      res.sendFile(join(dist, `${file}.md`)),
-    );
-    const aliases = path === '/' ? ['/index.html'] : [`${path}/`, `${path}.html`];
+    router.get(twinOf(path), (_req, res) => res.sendFile(join(dist, `${file}.md`)));
+    const aliases = new Set([
+      `/${file}.html`,
+      ...(path === '/' ? [] : [`${path}/`, `${path}.html`]),
+    ]);
     for (const alias of aliases) router.get(alias, (_req, res) => res.redirect(301, path));
   }
 
@@ -118,7 +123,10 @@ export function siteRouter(dist: string): Router {
 
   router.use((req, res) => {
     res.status(404).setHeader('Vary', 'Accept');
-    if (!prefersMarkdown(req.get('accept'))) return res.sendFile(join(dist, '404.html'));
+    if (!prefersMarkdown(req.get('accept'))) {
+      const folder = locales.find((locale) => req.path.startsWith(`/${locale}/`)) ?? '';
+      return res.sendFile(join(dist, folder, '404.html'));
+    }
     res.setHeader('X-Robots-Tag', 'noindex');
     return res.sendFile(join(dist, '404.md'));
   });

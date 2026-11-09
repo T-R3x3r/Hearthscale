@@ -1,10 +1,12 @@
 /**
- * The last build step. Renders every page to HTML and writes each into its
- * own file, cut from the built `index.html` with the head rewritten for the
- * page, so a fetch without JavaScript reads the whole page; writes each page
- * as Markdown beside it, for readers that ask for text; writes the
- * missing-page as `404.html`, with no canonical address and no indexing, and
- * as `404.md`; writes each picture under `shots/` and `docs/images/` at the
+ * The last build step. Renders every page to HTML, in each locale it is
+ * written in, and writes each into its own file, cut from the built
+ * `index.html` with the head rewritten for the page, so a fetch without
+ * JavaScript reads the whole page; writes each page as Markdown beside it,
+ * for readers that ask for text; writes each locale's missing-page as
+ * `404.html`, with no canonical address and no indexing, and the English one
+ * as `404.md`; writes `pages.json`, the pages the api serves by address;
+ * writes each picture under `shots/` and `docs/images/` at the
  * smaller widths the pages name; writes the sitemap, a site page dated today and a docs page
  * the day it was last committed; and writes the files agents read: the
  * `llms.txt` of the site and of the documentation, `llms-full.txt` and the
@@ -25,119 +27,21 @@ import { SSR_DIR } from './ssr-dir.mjs';
 const ORIGIN = 'https://hearthscale.com';
 const dist = new URL('../dist/', import.meta.url);
 
-/** The pages with an address, with the description each one carries. The
- *  front page's head is the one written in `index.html`; the others rewrite
- *  it, with the title the page names for itself. A page marked `index:
- *  false` asks not to be indexed, names no canonical address, and is left
- *  out of the sitemap. A page marked `frame: true` gets its content when it
- *  is read, so it has no Markdown twin and no date. */
-const PAGES = [
-  { page: 'home', file: 'index', path: '/' },
-  {
-    page: 'pricing',
-    file: 'pricing',
-    path: '/pricing',
-    description:
-      'Hearthscale and its own apps are free, with no account and nothing that runs out. Early access is free for everyone; the Supporter plan and the Enterprise licence come later.',
-  },
-  {
-    page: 'download',
-    file: 'download',
-    path: '/download',
-    description:
-      'Hearthscale for Windows and Linux, Hearthscale Server, and one-line installs for machines with no desktop. Free. The macOS build is not released yet.',
-  },
-  {
-    page: 'account',
-    file: 'account',
-    path: '/account',
-    description: 'Log in to Hearthscale, or create an account.',
-    index: false,
-  },
-  {
-    page: 'publishing',
-    file: 'account-publishing',
-    path: '/account/publishing',
-    description: 'List an app, a connector or a theme on the Hearthscale Marketplace.',
-    index: false,
-  },
-  // A device link's approval: one file for every `/link/<id>`, whose page
-  // reads the link from the api in the browser.
-  {
-    page: 'link',
-    file: 'link',
-    path: '/link',
-    description: 'Approve a device for your Hearthscale account.',
-    index: false,
-    frame: true,
-  },
-  // The two frames the api fills on every request from the live catalogue:
-  // their head and their slot are written then, so neither is dated here.
-  {
-    page: 'marketplace',
-    file: 'marketplace',
-    path: '/marketplace',
-    description: 'Apps, connectors and themes for Hearthscale.',
-    frame: true,
-  },
-  {
-    page: 'marketplace-entry',
-    file: 'marketplace-entry',
-    path: '/marketplace',
-    description: 'One entry of the Hearthscale Marketplace.',
-    frame: true,
-  },
-  {
-    page: 'about',
-    file: 'about',
-    path: '/about',
-    description:
-      'What Hearthscale is: a free desktop app for running AI models on your own device, and the platform for the apps and agents that use them.',
-  },
-  {
-    page: 'contact',
-    file: 'contact',
-    path: '/contact',
-    description: 'How to reach Hearthscale.',
-  },
-  {
-    page: 'changelog',
-    file: 'changelog',
-    path: '/changelog',
-    description: 'What changed in each release of Hearthscale.',
-  },
-  {
-    page: 'blog',
-    file: 'blog',
-    path: '/blog',
-    description: 'News from Hearthscale.',
-  },
-  {
-    page: 'privacy',
-    file: 'legal-privacy',
-    path: '/legal/privacy',
-    description:
-      'What Hearthscale processes and what it never sees: the usage data the app and the Server send by default and how to turn it off, the website’s analytics, and every third party involved.',
-  },
-  {
-    page: 'terms',
-    file: 'legal-terms',
-    path: '/legal/terms',
-    description:
-      'The terms for using Hearthscale, Hearthscale Server, the Marketplace and an account: the free licence, acceptable use, third-party models, paid plans, and liability.',
-  },
-  {
-    page: 'enterprise',
-    file: 'enterprise',
-    path: '/enterprise',
-    description:
-      'Hearthscale for organisations: local AI on every desk, the Enterprise licence at 20 USD per user a month or 200 USD per user a year, and a form for what your organisation needs.',
-  },
-];
-
-const { render, structuredData, title, docs, posts, PICTURE_WIDTHS } = await import(
-  pathToFileURL(join(SSR_DIR, 'entry-server.js')).href
-);
+const {
+  render,
+  structuredData,
+  title,
+  headOf,
+  localPath,
+  messages,
+  docs,
+  posts,
+  LOCALES,
+  PAGES,
+  PICTURE_WIDTHS,
+} = await import(pathToFileURL(join(SSR_DIR, 'entry-server.js')).href);
+const locales = Object.keys(LOCALES);
+const en = await messages('en');
 
 // Every picture under `shots/` and `docs/images/` at each smaller width the
 // pages name, as WebP under `pictures/` at the picture's own path, for a
@@ -177,8 +81,6 @@ const shell = readFileSync(new URL('index.html', dist), 'utf8').replace(
 );
 const mount = '<div id="root"></div>';
 if (!shell.includes(mount)) throw new Error('index.html has no empty root to fill');
-/** The front page's description, the one written in `index.html`. */
-const HOME_DESCRIPTION = shell.match(/<meta\s+name="description"\s+content="([^"]*)"/)[1];
 /** The day of the build, which dates every site page. */
 const today = new Date().toISOString().slice(0, 10);
 
@@ -189,77 +91,81 @@ const addAnchors = (path, html, pattern) =>
   anchors.set(path, new Set([...(anchors.get(path) ?? []), ...idsIn(html, pattern)]));
 /** Every Markdown file written, by the address it is read at. */
 const twins = [];
+/** The pages the api serves at an address of their own, with the file of
+ *  each, and the ones among them a search engine may list. */
+const served = [];
+const listed = [];
 
-for (const { page, file, path, description, index = true, frame = false } of PAGES) {
-  const html = await render(page, path);
-  addAnchors(path, html, /\sid="([^"]+)"/g);
-  const root = page === 'home' ? '<div id="root">' : `<div id="root" data-page="${page}">`;
-  let doc = shell.replace(mount, `${root}${html}</div>`);
-  if (page !== 'home') {
-    doc = doc
-      .replace(/<title>[^<]*<\/title>/, `<title>${title(page)}</title>`)
-      .replace(/(<meta\s+name="description"\s+content=")[^"]*(")/, `$1${description}$2`)
-      .replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${ORIGIN}${path}$2`)
-      .replace(
-        /(<link rel="alternate" type="text\/markdown" href=")[^"]*(")/,
-        `$1${ORIGIN}${path}.md$2`,
-      )
-      .replace(/(<meta property="og:url" content=")[^"]*(")/, `$1${ORIGIN}${path}$2`)
-      .replace(/(<meta property="og:title" content=")[^"]*(")/, `$1${title(page)}$2`)
-      .replace(/(<meta\s+property="og:description"\s+content=")[^"]*(")/, `$1${description}$2`)
-      .replace(/(<meta name="twitter:title" content=")[^"]*(")/, `$1${title(page)}$2`)
-      .replace(/(<meta\s+name="twitter:description"\s+content=")[^"]*(")/, `$1${description}$2`);
-  }
-  // A page that asks not to be indexed names no canonical address, no
-  // Markdown alternate and no social card, and carries no structured data.
-  if (index) {
-    doc = withStructuredData(doc, structuredData(page));
-  } else {
-    doc = doc
-      .replace(/\s*<link rel="canonical"[^>]*\/>/, '')
-      .replace(/\s*<link rel="alternate" type="text\/markdown"[^>]*\/>/, '')
-      .replace(/\s*<meta\s+(property="og:|name="twitter:)[^>]*\/>/g, '')
-      .replace(
-        '<meta name="viewport"',
-        '<meta name="robots" content="noindex" />\n    <meta name="viewport"',
-      );
-  }
-  writeFileSync(new URL(`${file}.html`, dist), doc);
-  if (!frame) {
-    const text = markdown(html, {
-      title: title(page),
-      description: description ?? HOME_DESCRIPTION,
-      path,
-      date: today,
+// Every page in English, and every page whose words are a locale's in that
+// locale too, under the locale's folder. Such a page names each of its
+// languages, itself among them, and the English one for any other reader.
+for (const locale of locales) {
+  const m = await messages(locale);
+  const { lang } = LOCALES[locale];
+  const folder = locale === 'en' ? '' : `${locale}/`;
+  mkdirSync(new URL(folder, dist), { recursive: true });
+  for (const { page, file, path, index = true, frame = false } of PAGES) {
+    const at = localPath(locale, path);
+    const written = locales.filter((code) => code === 'en' || localPath(code, path) !== path);
+    if (!written.includes(locale)) continue;
+    const alternate = (hreflang, to) =>
+      `<link rel="alternate" hreflang="${hreflang}" href="${ORIGIN}${to}" />\n    `;
+    const html = await render(page, at, locale);
+    addAnchors(at, html, /\sid="([^"]+)"/g);
+    const head = { ...headOf(page, m), path: at };
+    const doc = documentOf({
+      ...head,
+      page,
+      html,
+      lang,
+      index,
+      languages:
+        written.length > 1
+          ? written.map((code) => alternate(LOCALES[code].lang, localPath(code, path))).join('') +
+            alternate('x-default', path)
+          : '',
     });
-    writeFileSync(new URL(`${file}.md`, dist), text);
-    twins.push({ source: `${file}.md`, path, text });
+    writeFileSync(
+      new URL(`${folder}${file}.html`, dist),
+      index ? withStructuredData(doc, structuredData(page, at, locale, m)) : doc,
+    );
+    if (frame) continue;
+    const text = markdown(html, { ...head, date: today });
+    writeFileSync(new URL(`${folder}${file}.md`, dist), text);
+    twins.push({ source: `${folder}${file}.md`, path: at, text });
+    served.push({ path: at, file: `${folder}${file}` });
+    if (index) listed.push({ page, path: at, locale });
   }
+  writeFileSync(
+    new URL(`${folder}404.html`, dist),
+    documentOf({
+      ...headOf('not-found', m),
+      page: 'not-found',
+      html: await render('not-found', `/${folder}404`, locale),
+      lang,
+      path: '/404',
+      index: false,
+    }),
+  );
 }
+// The api serves each page at its address from this list, and the missing
+// page of a locale under that locale's folder.
+writeFileSync(
+  new URL('pages.json', dist),
+  JSON.stringify({ locales: locales.filter((code) => code !== 'en'), pages: served }),
+);
 
 /** Writes a page that has a file of its own under a folder of the build: the
  *  page's HTML with its head and structured data, and its Markdown beside it. */
 async function writeFilePage(kind, file, { path, title: name, description }, text) {
   mkdirSync(new URL(`${file}/..`, dist), { recursive: true });
-  const words = escape(description);
-  const heading = escape(name);
-  const html = await render(kind, path);
+  const html = await render(kind, path, 'en');
   addAnchors(path, html, /<h[1-6]\b[^>]*?\sid="([^"]+)"/g);
-  const doc = shell
-    .replace(mount, `<div id="root" data-page="${kind}">${html}</div>`)
-    .replace(/<title>[^<]*<\/title>/, `<title>${heading}</title>`)
-    .replace(/(<meta\s+name="description"\s+content=")[^"]*(")/, `$1${words}$2`)
-    .replace(/(<link rel="canonical" href=")[^"]*(")/, `$1${ORIGIN}${path}$2`)
-    .replace(
-      /(<link rel="alternate" type="text\/markdown" href=")[^"]*(")/,
-      `$1${ORIGIN}${path}.md$2`,
-    )
-    .replace(/(<meta property="og:url" content=")[^"]*(")/, `$1${ORIGIN}${path}$2`)
-    .replace(/(<meta property="og:title" content=")[^"]*(")/, `$1${heading}$2`)
-    .replace(/(<meta\s+property="og:description"\s+content=")[^"]*(")/, `$1${words}$2`)
-    .replace(/(<meta name="twitter:title" content=")[^"]*(")/, `$1${heading}$2`)
-    .replace(/(<meta\s+name="twitter:description"\s+content=")[^"]*(")/, `$1${words}$2`);
-  writeFileSync(new URL(`${file}.html`, dist), withStructuredData(doc, structuredData(kind, path)));
+  const doc = documentOf({ page: kind, html, title: name, description, path });
+  writeFileSync(
+    new URL(`${file}.html`, dist),
+    withStructuredData(doc, structuredData(kind, path, 'en', en)),
+  );
   writeFileSync(new URL(`${file}.md`, dist), text);
   twins.push({ source: `${file}.md`, path, text });
 }
@@ -269,7 +175,7 @@ for (const post of posts) {
   await writeFilePage(
     'blog',
     `blog/${post.slug}`,
-    { ...post, title: title('blog', post.path) },
+    { ...post, title: title('blog', post.path, en) },
     markdownTwin({ ...post, description: `${post.description}\n\n${post.date}` }, ORIGIN),
   );
 }
@@ -282,7 +188,7 @@ for (const page of docsPages) {
   await writeFilePage(
     'docs',
     `docs/${page.slug}`,
-    { ...page, title: title('docs', page.path) },
+    { ...page, title: title('docs', page.path, en) },
     markdownTwin(page, ORIGIN),
   );
 }
@@ -312,17 +218,6 @@ writeFileSync(
   ),
 );
 
-const missing = shell
-  .replace(mount, `<div id="root" data-page="not-found">${await render('not-found', '/404')}</div>`)
-  .replace(/<title>[^<]*<\/title>/, `<title>${title('not-found')}</title>`)
-  .replace(/\s*<link rel="canonical"[^>]*\/>/, '')
-  .replace(/\s*<link rel="alternate" type="text\/markdown"[^>]*\/>/, '')
-  .replace(/\s*<meta\s+(property="og:|name="twitter:)[^>]*\/>/g, '')
-  .replace(
-    '<meta name="viewport"',
-    '<meta name="robots" content="noindex" />\n    <meta name="viewport"',
-  );
-writeFileSync(new URL('404.html', dist), missing);
 // The missing page in Markdown, for a reader that asks for it: where to
 // start again.
 writeFileSync(
@@ -348,10 +243,7 @@ writeFileSync(
   `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${[
-  ...PAGES.filter(({ index = true, frame = false }) => index && !frame).map(({ path }) => [
-    path,
-    today,
-  ]),
+  ...listed.map(({ path }) => [path, today]),
   ...posts.map((post) => [post.path, post.date]),
   ...docsPages.map((page) => [page.path, page.lastModified.slice(0, 10)]),
 ]
@@ -373,7 +265,7 @@ const intro = `# Hearthscale
 
 Hearthscale is a desktop app for Windows and Linux for running AI models on your own device, and the platform for the apps and agents that use them. Apps are installed from the Marketplace, each runs in a sandbox at the permission level you set, and with Hearthscale Server, a model runs on one machine for every device you own.
 `;
-const listed = PAGES.filter(({ index = true, frame = false }) => index && !frame);
+const english = listed.filter(({ locale }) => locale === 'en');
 const documentation = roots
   .map(
     (root) =>
@@ -395,11 +287,11 @@ Read it when a person asks about Hearthscale: what it is, how to install it, whi
 
 ## Pages
 
-${listed
-  .map(
-    ({ path, description }) =>
-      `- [${title(pageOf(path), path)}](${ORIGIN}${path}): ${description ?? HOME_DESCRIPTION}`,
-  )
+${english
+  .map(({ page, path }) => {
+    const head = headOf(page, en);
+    return `- [${head.title}](${ORIGIN}${path}): ${head.description}`;
+  })
   .join('\n')}
 
 ## Documentation
@@ -418,7 +310,7 @@ Every page below is plain Markdown at its address with \`.md\` appended. [Everyt
 ${documentation}
 `,
 );
-const whole = new Set([...listed.map(({ path }) => path), ...docsPages.map(({ path }) => path)]);
+const whole = new Set([...english.map(({ path }) => path), ...docsPages.map(({ path }) => path)]);
 writeFileSync(
   new URL('llms-full.txt', dist),
   [
@@ -457,7 +349,7 @@ writeFileSync(
 );
 
 console.log(
-  `prerendered ${PAGES.map((p) => p.file).join(', ')}, ${docsPages.length} docs pages, 404, sitemap.xml, llms.txt, llms-full.txt and the agent skills index`,
+  `prerendered ${served.length} pages in ${locales.length} locales, ${docsPages.length} docs pages, 404, sitemap.xml, llms.txt, llms-full.txt and the agent skills index`,
 );
 
 // The link check: every link and picture of the Markdown files and of
@@ -515,9 +407,54 @@ function withStructuredData(doc, data) {
     : doc;
 }
 
-/** The page name of a site address in PAGES. */
-function pageOf(path) {
-  return PAGES.find((entry) => entry.path === path).page;
+/**
+ * The shell with a page in its root and its head written for the page: the
+ * language, the title, the description, the page's own address as the
+ * canonical one and its Markdown twin's, and the page's other languages.
+ * A page that asks not to be indexed names no canonical address, no
+ * Markdown alternate and no social card.
+ */
+function documentOf({
+  page,
+  html,
+  lang = 'en',
+  title: name,
+  description,
+  path,
+  index = true,
+  languages = '',
+}) {
+  const url = ORIGIN + path;
+  const attr = (value) => (_match, open, close) => open + escape(value) + close;
+  const doc = shell
+    .replace('<html lang="en">', `<html lang="${lang}">`)
+    .replace(mount, () => `<div id="root" data-page="${page}">${html}</div>`)
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${escape(name)}</title>`)
+    .replace(/(<link rel="canonical" href=")[^"]*(")/, attr(url))
+    .replace(
+      /(<link rel="alternate" type="text\/markdown" href=")[^"]*(")/,
+      attr(`${path === '/' ? `${ORIGIN}/index` : url}.md`),
+    )
+    .replace(/(<meta property="og:url" content=")[^"]*(")/, attr(url))
+    .replace(/(<meta property="og:title" content=")[^"]*(")/, attr(name))
+    .replace(/(<meta name="twitter:title" content=")[^"]*(")/, attr(name))
+    .replace('</head>', () => `  ${languages}</head>`);
+  const described = description
+    ? doc.replace(
+        /(<meta\s+(?:name|property)="(?:og:|twitter:)?description"\s+content=")[^"]*(")/g,
+        attr(description),
+      )
+    : doc.replace(/\s*<meta\s+name="description"[^>]*\/>/, '');
+  return index
+    ? described
+    : described
+        .replace(/\s*<link rel="canonical"[^>]*\/>/, '')
+        .replace(/\s*<link rel="alternate" type="text\/markdown"[^>]*\/>/, '')
+        .replace(/\s*<meta\s+(property="og:|name="twitter:)[^>]*\/>/g, '')
+        .replace(
+          '<meta name="viewport"',
+          '<meta name="robots" content="noindex" />\n    <meta name="viewport"',
+        );
 }
 
 /** Text as it may stand inside an attribute or a title. */

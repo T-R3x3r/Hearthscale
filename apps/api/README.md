@@ -7,9 +7,11 @@ requires `DATABASE_URL` and `BETTER_AUTH_SECRET`; email sign-in also requires
 origin. Set `FRONTEND_DIST` to the built landing site to serve the site,
 `/account`, `/link/<id>`, `/openapi.json`, `/.well-known/api-catalog` and
 the Marketplace's pages, which are filled from the live catalogue on every
-request. Every page is also Markdown at its address with `.md` appended,
-and at its own address for a request that ranks `text/markdown` first; a
-missing page answers 404 in either form.
+request. The site's pages and their addresses, in every locale, come from
+the build's `pages.json`. Every page is also Markdown at its address with
+`.md` appended, and at its own address for a request that ranks
+`text/markdown` first; a missing page answers 404 in either form, and in
+HTML in the words of the locale whose folder the address is under.
 
 Every page of the site and the Marketplace's pages carry the Content
 Security Policy of `src/csp.ts`: the site's own scripts and its inline

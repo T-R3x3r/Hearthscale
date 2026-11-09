@@ -34,6 +34,31 @@ site's look, which `hearthd run --setup` serves on the Server's network
 build:setup` builds it into `dist-setup/` with paths relative to the page,
 and the Server's release puts that folder beside `hearthd` as `setup/`.
 
+## Languages
+
+The pages with an entry under `pages` in `src/messages/en.ts` are written in
+every locale of `src/locales.ts`: English at the root, and each other locale
+under a folder of its own, such as `/de/pricing`. Every other page is in
+English alone: the documentation, the blog, the changelog, the legal pages,
+the account and the Marketplace. `src/pages.ts` lists the pages.
+
+`src/messages/en.ts` holds the English words, and every other file there has
+the same keys and list lengths, which `tsc` checks. A page reads its words
+with `useLocale()`, fills a string's `{0}` with `fill`, and links to a page
+of the site through `to`. A change to an English string changes the same key
+in every locale in the same commit. Hearthscale, the names of the apps and
+what the app's interface shows stay in English in every locale, because the
+app is in English.
+
+The build writes each locale's pages, their Markdown twins and a 404 page
+under the locale's folder, names every language of a page in its head with
+`hreflang`, lists them all in the sitemap, and writes `pages.json`, from which
+`apps/api` serves each page at its address. The locale of a page is the folder
+its address starts with; nothing redirects by the browser's language. The
+inline script of `index.html` is the same in every locale, because the api's
+Content Security Policy allows it by its hash: the words it writes come from
+data attributes of the page.
+
 ## Analytics
 
 The site's analytics are PostHog's own script, `posthog-js` pinned and
