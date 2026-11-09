@@ -879,6 +879,71 @@ button.site-glass-link:disabled {
   scroll-margin-top: 40px;
 }
 
+/* ── Landing pages: a row with a picture, then the other points as glass
+   cards, two abreast across the page's column, each headed by its glyph
+   and its title ─────────────────────────────────────────────────────── */
+
+.site-hero + .site-rows {
+  padding-top: 140px;
+}
+
+.site-points {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  padding: 96px 0 0;
+}
+
+.site-points > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+.site-point {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 36px;
+}
+
+/* The title stands beside the glyph wherever its longest word has room
+   there, and under it otherwise. */
+.site-point-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 16px;
+}
+
+.site-point-head .site-section-title {
+  flex: 1 1 min-content;
+}
+
+/* A point's glyph on the call to action's glass: its fill, sheen, rim,
+   glow and glimmer line, with the glyph in the ink that fill carries. */
+.site-point-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border-radius: var(--r-ctl);
+  background: var(--accent-sheen), var(--accent-grad);
+  box-shadow: var(--accent-bevel), var(--accent-glow);
+  color: var(--accent-ink);
+}
+
+.site-point-mark::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 10%;
+  right: 10%;
+  height: 1px;
+  background: var(--accent-glimmer);
+}
+
 /* ── FAQ: questions that open in place, hairlines between them ─────────── */
 
 .site-faq {
@@ -2827,11 +2892,31 @@ button.site-glass-link:disabled {
   display: block;
 }
 
+/* The site's languages, each a link to the page in it. */
+.site-footer-languages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 48px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.site-footer-languages a {
+  color: var(--dim);
+  text-decoration: none;
+  transition: color var(--dur) var(--ease-out);
+}
+
+.site-footer-languages a:hover {
+  color: var(--text);
+}
+
 .site-footer-note {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 48px;
+  margin-top: 20px;
   font-size: 13px;
   color: var(--dim);
 }
@@ -2978,8 +3063,12 @@ button.site-glass-link:disabled {
     grid-template-columns: 1fr 1fr;
   }
   .site-plan-grid,
+  .site-points,
   .site-enterprise {
     grid-template-columns: 1fr;
+  }
+  .site-point {
+    padding: 26px;
   }
   .site-enterprise {
     padding-top: 120px;

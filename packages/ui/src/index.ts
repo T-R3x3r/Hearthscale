@@ -116,6 +116,7 @@ export {
   CloseGlyph,
   MenuGlyph,
   GlobeGlyph,
+  OfflineGlyph,
   SplitGlyph,
   SwapGlyph,
   MaximizeGlyph,

@@ -365,6 +365,8 @@ export const CloseGlyph = remix('close', 'close-line', 12);
 export const MenuGlyph = remix('menu', 'menu-line');
 /** Browser globe. @category Icons */
 export const GlobeGlyph = remix('globe', 'global-line');
+/** No connection to the internet. @category Icons */
+export const OfflineGlyph = remix('offline', 'wifi-off-line');
 /** Split a tile. @category Icons */
 export const SplitGlyph = remix('split', 'split-cells-horizontal');
 /** Swap two tiles. @category Icons */

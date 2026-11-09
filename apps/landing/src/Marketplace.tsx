@@ -142,7 +142,7 @@ export function MarketplaceEntry({ path }: { path: string }) {
         )}
         {at && data && !data.entry && (
           <NotFound
-            what={`${at.kind} named ${at.id}`}
+            title={`There is no ${at.kind} named ${at.id}.`}
             back={{
               href: browsePath({ kind: at.kind, category: null, sort: 'name' }),
               label: `Back to the ${MARKET_KINDS.find((k) => k.id === at.kind)!.label.toLowerCase()}`,

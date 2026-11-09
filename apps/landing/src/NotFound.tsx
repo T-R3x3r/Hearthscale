@@ -1,18 +1,21 @@
-/** The missing page: the site's own, or, with `what`, what the address
+import { useLocale } from './locales.ts';
+
+/** The missing page: the site's own, or, with `title`, what the address
  *  named and where such things are. */
 export function NotFound({
-  what,
+  title,
   back,
 }: {
-  what?: string;
+  title?: string;
   back?: { href: string; label: string };
 }) {
+  const { m, to } = useLocale();
   return (
     <section className="site-wrap site-missing">
-      <h1 className="site-h2">{what ? `There is no ${what}.` : 'Page not found.'}</h1>
-      <p className="site-body">There is nothing at this address.</p>
-      <a href={back?.href ?? '/'} className="site-glass-link">
-        {back?.label ?? 'Back to the front page'}
+      <h1 className="site-h2">{title ?? m.missing.h1}</h1>
+      <p className="site-body">{m.missing.body}</p>
+      <a href={back?.href ?? to('/')} className="site-glass-link">
+        {back?.label ?? m.missing.back}
       </a>
     </section>
   );

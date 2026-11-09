@@ -10,9 +10,9 @@
 
 function setNav(nav: HTMLElement, open: boolean): void {
   nav.dataset.open = String(open);
-  const button = nav.querySelector('.site-nav-menu');
-  button?.setAttribute('aria-expanded', String(open));
-  button?.setAttribute('aria-label', open ? 'Close the menu' : 'Open the menu');
+  const button = nav.querySelector<HTMLElement>('.site-nav-menu')!;
+  button.setAttribute('aria-expanded', String(open));
+  button.setAttribute('aria-label', button.dataset[open ? 'labelClose' : 'labelOpen']!);
 }
 
 /** Opens or closes the documentation's drawer. */

@@ -3,20 +3,20 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Hearthscale - Own your intelligence</title>
+    <title>Hearthscale - Local AI on your own device</title>
     <meta
       name="description"
-      content="The local AI platform, built for everyone, not just developers. Text, voice, image and music models. Free, private, no setup needed."
+      content="The local AI platform, built for everyone, not just developers. Text, voice, image, video and music models. Free, private, no setup needed."
     />
     <link rel="canonical" href="https://hearthscale.com/" />
     <link rel="alternate" type="text/markdown" href="https://hearthscale.com/index.md" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Hearthscale" />
     <meta property="og:url" content="https://hearthscale.com/" />
-    <meta property="og:title" content="Hearthscale - Own your intelligence" />
+    <meta property="og:title" content="Hearthscale - Local AI on your own device" />
     <meta
       property="og:description"
-      content="The local AI platform, built for everyone, not just developers. Text, voice, image and music models. Free, private, no setup needed."
+      content="The local AI platform, built for everyone, not just developers. Text, voice, image, video and music models. Free, private, no setup needed."
     />
     <meta property="og:image" content="https://hearthscale.com/social-preview.png" />
     <meta property="og:image:width" content="1200" />
@@ -26,10 +26,10 @@
       content="The Hearthscale logo, the words “Own your intelligence.” and “Local models for text, voice, images and music. Free and private.”, and the Marketplace in the Hearthscale app with Music studio on its cover"
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Hearthscale - Own your intelligence" />
+    <meta name="twitter:title" content="Hearthscale - Local AI on your own device" />
     <meta
       name="twitter:description"
-      content="The local AI platform, built for everyone, not just developers. Text, voice, image and music models. Free, private, no setup needed."
+      content="The local AI platform, built for everyone, not just developers. Text, voice, image, video and music models. Free, private, no setup needed."
     />
     <meta name="twitter:image" content="https://hearthscale.com/social-preview.png" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" sizes="any" />
@@ -78,7 +78,10 @@
         var os = /Mac/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : 'Windows';
         root.querySelectorAll('.site-get').forEach(function (get) {
           get.dataset.os = os;
-          get.querySelector('.site-os-name').textContent = ' for ' + os;
+          get.querySelector('.site-get-label').textContent = get.dataset.labelFor.replace(
+            '{0}',
+            os,
+          );
           var href = get.getAttribute('data-href-' + os.toLowerCase());
           if (href) get.querySelector('.hs-button').href = href;
         });
