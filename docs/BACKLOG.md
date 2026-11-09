@@ -109,6 +109,9 @@ repository.
   chat channel cannot.
 - **Paid plans, seats, billing and paid apps.** Planned in
   [`payment/PLAN.md`](payment/PLAN.md).
+- **An air-gapped install kit.** The installers, models and apps come from the
+  internet. One kit for a company network with no internet connection carries
+  all three and the licence, and the company runs the directory and the relay.
 
 ## Waits on a person's decision
 
