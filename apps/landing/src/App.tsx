@@ -17,20 +17,26 @@ import {
   SignInMethod,
   Button,
   Carousel,
+  AppsGlyph,
   CheckGlyph,
   ChevronDownGlyph,
   Chip,
   DownloadGlyph,
   IconButton,
   CloseGlyph,
+  DeviceGlyph,
   DocsCode,
+  LockClosedGlyph,
   Lockup,
   MenuGlyph,
   MailGlyph,
   Mark,
   MarketGlyph,
   MoonGlyph,
+  OfflineGlyph,
+  PairedGlyph,
   PersonGlyph,
+  ShieldGlyph,
   SunGlyph,
   TextField,
   ThemeRoot,
@@ -636,15 +642,6 @@ function artSizes(share: number): string {
   ].join(', ');
 }
 
-/** A part of the app as a row shows it: one picture per colour scheme, its
- *  size in pixels, and the words for a reader who cannot see it. */
-interface Shot {
-  name: string;
-  width: number;
-  height: number;
-  alt: string;
-}
-
 /** Whether an element has come within half a screen of the view; once
  *  it has, it stays true. */
 function useNear(ref: RefObject<HTMLElement | null>): boolean {
@@ -666,24 +663,112 @@ function useNear(ref: RefObject<HTMLElement | null>): boolean {
   return near;
 }
 
+/** The name of one of the front page's rows, as the messages hold it. */
+type RowName = keyof Messages['home']['rows'];
+
+/** The grounds' shaders hold still: one frame of each, chosen by eye. */
+const STILL = { speed: 0 } as const;
+
 /**
- * A row's picture: a still shader in the row's own colours, and over it a
- * part of the app, drawn larger than it is and running off the ground's
- * edge. `place` sets where the part's top left corner sits on the ground
- * and how wide it is drawn, as shares of the ground. The shader starts once
- * the row comes near the view, so a page compiles none it does not show.
+ * The picture of each row: a still shader in the row's own colours, and the
+ * part of the app drawn over it, with its size in pixels. `place` sets where
+ * the part's top left corner sits on the ground and how wide it is drawn, as
+ * shares of the ground.
  */
-function Art({
-  scheme,
-  ground,
-  shot,
-  place,
-}: {
-  scheme: Scheme;
-  ground: ReactNode;
-  shot: Shot;
-  place: { x: string; y: string; w: string };
-}) {
+const ART: Record<
+  RowName,
+  {
+    ground: ReactNode;
+    shot: string;
+    width: number;
+    height: number;
+    place: { x: string; y: string; w: string };
+  }
+> = {
+  apps: {
+    ground: (
+      <MeshGradient
+        {...STILL}
+        frame={4000}
+        colors={['#ffb347', '#ff7a3d', '#7a3cff', '#1d1340', '#ffd074']}
+        distortion={0.8}
+        swirl={0.35}
+        grainMixer={0.25}
+        grainOverlay={0.25}
+      />
+    ),
+    shot: 'apps',
+    width: 1900,
+    height: 1500,
+    place: { x: '9%', y: '12%', w: '128%' },
+  },
+  server: {
+    ground: (
+      <GrainGradient
+        {...STILL}
+        frame={4000}
+        colorBack="#06121f"
+        colors={['#2f7bff', '#2fd4c4', '#9be7ff', '#1b3a8c']}
+        softness={0.7}
+        intensity={0.35}
+        noise={0.35}
+        shape="blob"
+      />
+    ),
+    shot: 'server',
+    width: 1500,
+    height: 1300,
+    place: { x: '9%', y: '11%', w: '118%' },
+  },
+  secure: {
+    ground: (
+      <Warp
+        {...STILL}
+        frame={4000}
+        colors={['#0f3d3a', '#1fbf8f', '#b9f5d0', '#12715e']}
+        proportion={0.4}
+        softness={1}
+        distortion={0.25}
+        swirl={0.8}
+        swirlIterations={10}
+        shape="checks"
+        shapeScale={0.08}
+      />
+    ),
+    shot: 'asks',
+    width: 1636,
+    height: 1270,
+    place: { x: '9%', y: '12%', w: '128%' },
+  },
+  yours: {
+    ground: (
+      <StaticMeshGradient
+        colors={['#ff8fb1', '#7b4dff', '#ffb36b', '#2a1650']}
+        positions={42}
+        waveX={0.6}
+        waveXShift={0.3}
+        waveY={0.7}
+        waveYShift={0.2}
+        mixing={0.6}
+        grainMixer={0.2}
+        grainOverlay={0.2}
+      />
+    ),
+    shot: 'yours',
+    width: 1600,
+    height: 1700,
+    place: { x: '-12%', y: '12%', w: '104%' },
+  },
+};
+
+/**
+ * A row's picture: the part of the app drawn larger than it is, running off
+ * the edge of its ground. The shader starts once the row comes near the
+ * view, so a page compiles none it does not show.
+ */
+function Art({ scheme, name }: { scheme: Scheme; name: RowName }) {
+  const { m } = useLocale();
+  const { ground, shot, width, height, place } = ART[name];
   const frame = useRef<HTMLDivElement>(null);
   const near = useNear(frame);
   return (
@@ -704,171 +789,63 @@ function Art({
       </div>
       <img
         className="site-art-shot"
-        {...shotSources(shot.name, shot.width, scheme, artSizes(parseFloat(place.w) / 100))}
-        width={shot.width}
-        height={shot.height}
-        alt={shot.alt}
+        {...shotSources(shot, width, scheme, artSizes(parseFloat(place.w) / 100))}
+        width={width}
+        height={height}
+        alt={m.home.rows[name].alt}
         loading="lazy"
       />
     </div>
   );
 }
 
+/** A title and a paragraph beside the picture of a row; `heading` is the
+ *  title's level on its page. */
 function Row({
-  flip = false,
-  title,
-  children,
+  scheme,
   art,
+  title,
+  body,
+  flip = false,
+  heading: Heading = 'h3',
 }: {
-  flip?: boolean;
+  scheme: Scheme;
+  art: RowName;
   title: string;
-  children: ReactNode;
-  art: ReactNode;
+  body: string;
+  flip?: boolean;
+  heading?: 'h2' | 'h3';
 }) {
   return (
     <article className="site-row site-reveal" data-flip={flip}>
       <div className="site-row-copy">
-        <h3 className="site-h3 site-reveal-item">{title}</h3>
+        <Heading className="site-h3 site-reveal-item">{title}</Heading>
         <p
           className="site-body site-reveal-item"
           style={{ '--delay': '0.12s' } as React.CSSProperties}
         >
-          {children}
+          {body}
         </p>
       </div>
-      {art}
+      <Art scheme={scheme} name={art} />
     </article>
   );
 }
 
-/** The grounds' shaders hold still: one frame of each, chosen by eye. */
-const STILL = { speed: 0 } as const;
-
 function Rows({ scheme }: { scheme: Scheme }) {
   const { m } = useLocale();
-  const rows = m.home.rows;
   return (
     <section className="site-wrap site-rows">
-      <Row
-        title={rows.apps.title}
-        art={
-          <Art
-            scheme={scheme}
-            ground={
-              <MeshGradient
-                {...STILL}
-                frame={4000}
-                colors={['#ffb347', '#ff7a3d', '#7a3cff', '#1d1340', '#ffd074']}
-                distortion={0.8}
-                swirl={0.35}
-                grainMixer={0.25}
-                grainOverlay={0.25}
-              />
-            }
-            shot={{
-              name: 'apps',
-              width: 1900,
-              height: 1500,
-              alt: rows.apps.alt,
-            }}
-            place={{ x: '9%', y: '12%', w: '128%' }}
-          />
-        }
-      >
-        {rows.apps.body}
-      </Row>
-      <Row
-        flip
-        title={rows.server.title}
-        art={
-          <Art
-            scheme={scheme}
-            ground={
-              <GrainGradient
-                {...STILL}
-                frame={4000}
-                colorBack="#06121f"
-                colors={['#2f7bff', '#2fd4c4', '#9be7ff', '#1b3a8c']}
-                softness={0.7}
-                intensity={0.35}
-                noise={0.35}
-                shape="blob"
-              />
-            }
-            shot={{
-              name: 'server',
-              width: 1500,
-              height: 1300,
-              alt: rows.server.alt,
-            }}
-            place={{ x: '9%', y: '11%', w: '118%' }}
-          />
-        }
-      >
-        {rows.server.body}
-      </Row>
-      <Row
-        title={rows.secure.title}
-        art={
-          <Art
-            scheme={scheme}
-            ground={
-              <Warp
-                {...STILL}
-                frame={4000}
-                colors={['#0f3d3a', '#1fbf8f', '#b9f5d0', '#12715e']}
-                proportion={0.4}
-                softness={1}
-                distortion={0.25}
-                swirl={0.8}
-                swirlIterations={10}
-                shape="checks"
-                shapeScale={0.08}
-              />
-            }
-            shot={{
-              name: 'asks',
-              width: 1636,
-              height: 1270,
-              alt: rows.secure.alt,
-            }}
-            place={{ x: '9%', y: '12%', w: '128%' }}
-          />
-        }
-      >
-        {rows.secure.body}
-      </Row>
-      <Row
-        flip
-        title={rows.yours.title}
-        art={
-          <Art
-            scheme={scheme}
-            ground={
-              <StaticMeshGradient
-                colors={['#ff8fb1', '#7b4dff', '#ffb36b', '#2a1650']}
-                positions={42}
-                waveX={0.6}
-                waveXShift={0.3}
-                waveY={0.7}
-                waveYShift={0.2}
-                mixing={0.6}
-                grainMixer={0.2}
-                grainOverlay={0.2}
-              />
-            }
-            shot={{
-              name: 'yours',
-              width: 1600,
-              height: 1700,
-              alt: rows.yours.alt,
-            }}
-            place={{ x: '-12%', y: '12%', w: '104%' }}
-          />
-        }
-      >
-        {rows.yours.body}
-      </Row>
+      {(Object.keys(ART) as RowName[]).map((name, index) => (
+        <Row
+          key={name}
+          scheme={scheme}
+          art={name}
+          title={m.home.rows[name].title}
+          body={m.home.rows[name].body}
+          flip={index % 2 === 1}
+        />
+      ))}
     </section>
   );
 }
@@ -1621,7 +1598,24 @@ function Enterprise() {
   );
 }
 
-/** A landing page of one subject, from its words under `m.landing`. */
+/** A list as long as `Points`, of what stands for each one. */
+type Marks<Points> = { [Index in keyof Points]: typeof PersonGlyph | RowName };
+
+/**
+ * What stands for each point of a landing page, in the order of its points:
+ * the glyph on the point's card, or the name of the row whose picture the
+ * point stands beside.
+ */
+const LANDING_MARKS: {
+  [Name in keyof typeof en.landing]: Marks<(typeof en.landing)[Name]['points']>;
+} = {
+  offline: [OfflineGlyph, AppsGlyph, LockClosedGlyph, 'server'],
+  private: [LockClosedGlyph, PersonGlyph, 'secure', PairedGlyph],
+  airGapped: [OfflineGlyph, 'server', LockClosedGlyph, DeviceGlyph, ShieldGlyph],
+};
+
+/** A landing page of one subject, from its words under `m.landing`: the
+ *  points with a picture as rows, then the others as cards. */
 function Landing({
   name,
   scheme,
@@ -1633,20 +1627,35 @@ function Landing({
 }) {
   const { m } = useLocale();
   const words = m.landing[name];
+  const points = words.points.map((point, index) => ({
+    ...point,
+    mark: LANDING_MARKS[name][index]!,
+  }));
   return (
     <>
       <Hero scheme={scheme} os={os} h1={words.h1} lead={words.lead} />
-      {words.points.map(({ title, body }) => (
-        <section key={title} className="site-wrap site-point site-reveal">
-          <h2 className="site-section-title site-reveal-item">{title}</h2>
-          <p
-            className="site-note site-reveal-item"
-            style={{ '--delay': '0.1s' } as React.CSSProperties}
-          >
-            {body}
-          </p>
-        </section>
-      ))}
+      <section className="site-wrap site-rows">
+        {points.map(
+          ({ title, body, mark }) =>
+            typeof mark === 'string' && (
+              <Row key={title} scheme={scheme} art={mark} title={title} body={body} heading="h2" />
+            ),
+        )}
+      </section>
+      <section className="site-wrap site-points site-reveal">
+        {points.map(
+          ({ title, body, mark: Glyph }) =>
+            typeof Glyph !== 'string' && (
+              <article key={title} className="site-point site-glass site-reveal-item">
+                <span className="site-point-mark">
+                  <Glyph size={20} />
+                </span>
+                <h2 className="site-plan-name">{title}</h2>
+                <p className="site-note">{body}</p>
+              </article>
+            ),
+        )}
+      </section>
       <Faq note={words.faqNote} questions={words.faq} />
       <Close os={os} />
     </>
