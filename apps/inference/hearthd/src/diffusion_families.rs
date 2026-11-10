@@ -295,6 +295,10 @@ const P_H3_IMAGE: Family = sees(Family {
     sigmas: Some("p-h3-image"),
     ..family("P-H3-Image", VAE_LLM, (2048, 2048), 8, 1.0)
 });
+const MINIMAX_H3_IMAGE: Family = sees(Family {
+    sigmas: Some("minimax-h3-image"),
+    ..family("MiniMax-H3-Image", VAE_LLM, (2048, 2048), 6, 1.0)
+});
 
 /// Families that load one diffusion network, each beside a VAE of its own,
 /// told apart as the runtime tells them apart: by the width of the VAE
@@ -596,6 +600,9 @@ fn of(t: &Tensors) -> Result<&'static Family> {
     }
     if t.has("video_patch_proj.weight") && t.has("audio_patch_proj.weight") {
         return separate(t, &MINIMAX_H3);
+    }
+    if t.has("video_patch_proj.weight") && t.has("condition_proj.weight") {
+        return separate(t, &MINIMAX_H3_IMAGE);
     }
     if t.has("y_embedder.layer_pool.weight") && t.has("modulation_cores.adaln_img.weight") {
         return separate(t, &IRIS);

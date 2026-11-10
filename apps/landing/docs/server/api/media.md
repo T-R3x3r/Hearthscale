@@ -142,7 +142,7 @@ Only a model made for editing follows its references: FLUX.1 Kontext, FLUX.2 and
 
 A Qwen-Image-Edit model also reads its references through the vision part of its Qwen2.5-VL encoder, where the encoder file holds one, as the combined safetensors file does. A GGUF encoder has no vision part: install the model with the encoder's vision projector, its `mmproj` GGUF, as the `llm_vision` companion, and the Server gives it to the runtime for each job with references. Qwen-Image 2.1, Mage-Flow, Boogu-Image, Krea 2, LongCat-Image and FIBO 2 read their references the same way.
 
-A model whose family samples on a schedule of its own, such as P-H3-Image, has no `steps` in its schema. The schedule sets the steps, and the Server ignores a `steps` you send.
+A model whose family samples on a schedule of its own, such as MiniMax-H3-Image or P-H3-Image, has no `steps` in its schema. The schedule sets the steps, and the Server ignores a `steps` you send.
 
 ### Make video {#video-jobs}
 
