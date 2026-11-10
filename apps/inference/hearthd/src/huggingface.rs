@@ -454,6 +454,7 @@ pub async fn record(
         engine,
         repo,
         &metadata.sha,
+        metadata.hub.pipeline_tag.as_deref(),
         pipelines,
     )
     .await?;
@@ -1144,10 +1145,7 @@ fn engine_of(
     let video = video_task(metadata.hub.pipeline_tag.as_deref());
     let image = video
         || metadata.holds_family
-        || matches!(
-            metadata.hub.pipeline_tag.as_deref(),
-            Some("text-to-image" | "image-to-image")
-        )
+        || image_task(metadata.hub.pipeline_tag.as_deref())
         || metadata.hub.tags.iter().any(|tag| {
             tag == "stable-diffusion"
                 || tag == "diffusion-single-file"
@@ -1686,6 +1684,11 @@ fn video_task(pipeline: Option<&str>) -> bool {
     )
 }
 
+/// Whether a repository's task on the Hub is to draw pictures.
+fn image_task(pipeline: Option<&str>) -> bool {
+    matches!(pipeline, Some("text-to-image" | "image-to-image"))
+}
+
 /// What a file's part is called where a person reads or chooses it.
 pub fn role_label(role: &str) -> &'static str {
     match role {
@@ -1782,7 +1785,9 @@ fn weights_file(path: &str) -> bool {
 }
 
 /// `pipelines` is what the selected Python runtime exports, where one is
-/// installed; a pipeline it lacks is refused before any download.
+/// installed; a pipeline it lacks is refused before any download. `task` is
+/// the repository's task on the Hub, which chooses between families that
+/// share one network before a VAE is chosen.
 #[allow(clippy::too_many_arguments)]
 async fn assets<'a>(
     http: &reqwest::Client,
@@ -1792,6 +1797,7 @@ async fn assets<'a>(
     engine: &str,
     repo: &str,
     revision: &str,
+    task: Option<&str>,
     pipelines: Option<&[String]>,
 ) -> Result<Assets<'a>> {
     if engine == "diffusers" {
@@ -1817,6 +1823,9 @@ async fn assets<'a>(
             )
         };
         match header_prefix(http, reach, repo, revision, named, read, INSPECTED).await? {
+            Layout::Model(family) if image_task(task) => {
+                Some(crate::diffusion_families::in_role(family, "image"))
+            }
             Layout::Model(family) => Some(family),
             Layout::Adapter(changes) => {
                 return Ok(Assets {
@@ -3872,10 +3881,8 @@ fn modified_encoder_release(
     origin: Option<&str>,
     lineage: &[String],
 ) -> bool {
-    let image = matches!(
-        row.pipeline_tag.as_deref(),
-        Some("text-to-image" | "image-to-image")
-    ) || video_task(row.pipeline_tag.as_deref())
+    let image = image_task(row.pipeline_tag.as_deref())
+        || video_task(row.pipeline_tag.as_deref())
         || row.tags.iter().any(|tag| {
             matches!(
                 tag.as_str(),
@@ -4593,6 +4600,7 @@ pub async fn candidates(
             engine,
             repo,
             &metadata.sha,
+            metadata.hub.pipeline_tag.as_deref(),
             pipelines,
         )
         .await

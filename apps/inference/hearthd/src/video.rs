@@ -64,10 +64,9 @@ pub fn input(
             json!({ "type": "integer", "minimum": 1, "maximum": MOST_FRAME_RATE, "description": "How many frames the clip shows each second." }),
         );
     }
-    properties.insert(
-        "steps".into(),
-        json!({ "type": "integer", "minimum": 1, "maximum": 1000 }),
-    );
+    if crate::sd::takes_steps(model) {
+        properties.insert("steps".into(), crate::sd::steps_schema());
+    }
     properties.insert(
         "seed".into(),
         json!({ "type": "integer", "minimum": 0, "maximum": u32::MAX }),
@@ -243,12 +242,13 @@ async fn submit(
         .unwrap_or_else(crate::sd::drawn_seed);
     let start = job.image.as_ref().map(Picture::of).transpose()?;
     let end = job.end_image.as_ref().map(Picture::of).transpose()?;
+    let drawing = crate::sd::drawing(&model, config, width, height, steps, seed);
     state.renders.submit(Job::new(
         requester,
         model.id,
         job.prompt,
         Input::Video(VideoInput {
-            drawing: crate::sd::drawing(config, width, height, steps, seed),
+            drawing,
             frames,
             frame_rate,
             start,

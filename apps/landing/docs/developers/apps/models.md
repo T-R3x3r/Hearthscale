@@ -367,7 +367,7 @@ out draft weights and the picture describer the Server keeps for itself:
 | `fits`                                     | For an adapter, the card ids of the installed models it is compatible with.                                                                             |
 
 An image file's `requires` follows its model family, which the Server reads
-from the file's header: `vae` and `llm` for FLUX.2, Qwen-Image and Z-Image;
+from the file's header: `vae` and `llm` for FLUX.2, Qwen-Image, Z-Image and P-H3-Image;
 `vae`, `clip_l` and `t5xxl` for FLUX.1, with `clip_g` for Stable Diffusion 3. Lens and MOSS-Image also take a `tokenizer`, a `tokenizer.json` file. A
 complete Stable Diffusion 1.x, 2.x or XL checkpoint requires none. A `.ckpt`
 file has a `reason`: choose the model's safetensors or GGUF file.

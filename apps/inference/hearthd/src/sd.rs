@@ -35,6 +35,11 @@ const MOST_PICTURES: u32 = 4;
 /// and ten is the most a model it runs is made to read.
 const MOST_REFERENCES: u32 = 10;
 
+/// The steps' field in a schema.
+pub fn steps_schema() -> Value {
+    json!({ "type": "integer", "minimum": 1, "maximum": 1000 })
+}
+
 /// A prompt's field in a schema.
 pub fn prompt_schema() -> Value {
     json!({ "type": "string", "minLength": 1, "maxLength": PROMPT_CHARS })
@@ -53,8 +58,8 @@ const STRENGTH: f64 = 0.75;
 const ADAPTER_TAG: &str = "<lora:";
 
 /// The input of an image job on a model of the family, each field's
-/// default the model's saved settings. The fields the selected build has
-/// no option for are left out.
+/// default the model's saved settings. The fields the model's family does
+/// not read and the selected build has no option for are left out.
 pub fn input(
     model: &ModelRecord,
     settings: &ModelSettings,
@@ -70,10 +75,9 @@ pub fn input(
     properties.insert("negativePrompt".into(), negative_prompt_schema("picture"));
     properties.insert("width".into(), side.clone());
     properties.insert("height".into(), side);
-    properties.insert(
-        "steps".into(),
-        json!({ "type": "integer", "minimum": 1, "maximum": 1000 }),
-    );
+    if takes_steps(model) {
+        properties.insert("steps".into(), steps_schema());
+    }
     properties.insert(
         "seed".into(),
         json!({ "type": "integer", "minimum": 0, "maximum": u32::MAX }),
@@ -291,9 +295,22 @@ pub fn names_adapter(prompt: &str, negative: Option<&str>) -> bool {
     prompt.contains(ADAPTER_TAG) || negative.is_some_and(|words| words.contains(ADAPTER_TAG))
 }
 
-/// What a job draws with, from its settings resolved under what the job
-/// states.
-pub fn drawing(config: ImageConfig, width: u32, height: u32, steps: u32, seed: i64) -> Drawing {
+/// Whether a job on the model states its steps: a family that samples at
+/// noise levels of its own takes as many steps as they set.
+pub fn takes_steps(model: &ModelRecord) -> bool {
+    model.family.is_none_or(|family| family.sigmas.is_none())
+}
+
+/// What a job on the model draws with, from its settings resolved under
+/// what the job states.
+pub fn drawing(
+    model: &ModelRecord,
+    config: ImageConfig,
+    width: u32,
+    height: u32,
+    steps: u32,
+    seed: i64,
+) -> Drawing {
     Drawing {
         negative: config.negative_prompt.unwrap_or_default(),
         width,
@@ -303,6 +320,7 @@ pub fn drawing(config: ImageConfig, width: u32, height: u32, steps: u32, seed: i
         cfg_scale: config.cfg_scale,
         sampler: config.sampler,
         scheduler: config.scheduler,
+        sigmas: model.family.and_then(|family| family.sigmas),
         offload_to_cpu: config.offload_to_cpu.unwrap_or(false),
         clip_on_cpu: config.clip_on_cpu.unwrap_or(false),
         vae_on_cpu: config.vae_on_cpu.unwrap_or(false),
@@ -405,12 +423,13 @@ async fn submit(
             ),
         ));
     }
+    let drawing = drawing(&model, config, width, height, steps, seed);
     state.renders.submit(Job::new(
         requester,
         model.id,
         job.prompt,
         Input::Image(ImageInput {
-            drawing: drawing(config, width, height, steps, seed),
+            drawing,
             count,
             init,
             references,
@@ -714,6 +733,9 @@ pub fn command(
     }
     if let Some(scheduler) = &drawing.scheduler {
         command.arg("--scheduler").arg(scheduler);
+    }
+    if let Some(sigmas) = drawing.sigmas {
+        command.arg("--sigmas").arg(sigmas);
     }
     for (enabled, option) in [
         (drawing.offload_to_cpu, "--offload-to-cpu"),

@@ -2182,6 +2182,54 @@
       "licenseCommercial": true
     },
     {
+      "family": "P-H3-Image",
+      "role": "vae",
+      "rank": 1,
+      "repo": "PrunaAI/P-H3-Image-Comfy",
+      "path": "vae/p-h3-image_vae_bf16.safetensors",
+      "revision": "44a0fb73f299da1bb715bdb5ff59ce3fd3c6f543",
+      "sizeBytes": 5559036680,
+      "sha256": "a1f2a7a98d0f2d1e761656fc5701dd43d7cf46d1bbdaa5d866a3e961e97487d7",
+      "licenseName": "MiniMax-H3 Community License",
+      "licenseCommercial": false
+    },
+    {
+      "family": "P-H3-Image",
+      "role": "vae",
+      "rank": 2,
+      "repo": "PrunaAI/P-H3-Image-Comfy",
+      "path": "vae/p-h3-image_vae_int8_convrot.safetensors",
+      "revision": "44a0fb73f299da1bb715bdb5ff59ce3fd3c6f543",
+      "sizeBytes": 3146996440,
+      "sha256": "583e0d43354b6b833aa9a0815a5fac831b1ef6d0c19a7eaa0616980a3dab5ffe",
+      "licenseName": "MiniMax-H3 Community License",
+      "licenseCommercial": false
+    },
+    {
+      "family": "P-H3-Image",
+      "role": "llm",
+      "rank": 1,
+      "repo": "PrunaAI/P-H3-Image-Comfy",
+      "path": "text_encoders/p-h3-image_text_encoder_bf16.safetensors",
+      "revision": "44a0fb73f299da1bb715bdb5ff59ce3fd3c6f543",
+      "sizeBytes": 9138027824,
+      "sha256": "ae0c83cb35207dcc0a81361768094a5d1e3f92d1a95b8ff75a0328dfefbbc3d8",
+      "licenseName": "MiniMax-H3 Community License",
+      "licenseCommercial": false
+    },
+    {
+      "family": "P-H3-Image",
+      "role": "llm",
+      "rank": 2,
+      "repo": "PrunaAI/P-H3-Image-Comfy",
+      "path": "text_encoders/p-h3-image_text_encoder_int8_convrot.safetensors",
+      "revision": "44a0fb73f299da1bb715bdb5ff59ce3fd3c6f543",
+      "sizeBytes": 5120870504,
+      "sha256": "fb42c9ff0597e61729475d0b48b69b591ffe06d0b442a79dde22b14fadbe1c0f",
+      "licenseName": "MiniMax-H3 Community License",
+      "licenseCommercial": false
+    },
+    {
       "family": "Stable Diffusion 3",
       "role": "clip_l",
       "rank": 1,

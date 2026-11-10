@@ -429,6 +429,8 @@ pub struct Drawing {
     pub cfg_scale: Option<f64>,
     pub sampler: Option<String>,
     pub scheduler: Option<String>,
+    /// The noise levels the model's family samples at, which set its steps.
+    pub sigmas: Option<&'static str>,
     pub offload_to_cpu: bool,
     pub clip_on_cpu: bool,
     pub vae_on_cpu: bool,

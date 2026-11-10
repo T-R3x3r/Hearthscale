@@ -773,8 +773,8 @@ pub fn load(offers: &[ModelRecord]) -> Vec<ModelRecord> {
 }
 
 /// Keeps the family of a present stable-diffusion.cpp image or video model,
-/// read from its main weights' header, and puts the settings it starts from
-/// beneath the model's own defaults.
+/// read from the headers of its main weights and its VAE, and puts the
+/// settings it starts from beneath the model's own defaults.
 pub fn with_family(record: &mut ModelRecord) {
     if !matches!(record.role.as_str(), "image" | "video")
         || record.engine != crate::sd::ENGINE
@@ -785,7 +785,12 @@ pub fn with_family(record: &mut ModelRecord) {
     let Some(weights) = weights_path(record) else {
         return;
     };
-    match crate::diffusion_families::of_file(&weights) {
+    let vae = record
+        .files
+        .iter()
+        .find(|file| file.part == "vae")
+        .map(|file| file_path(&record.id, file));
+    match crate::diffusion_families::of_files(&weights, vae.as_deref()) {
         Ok(family) => {
             record.family = Some(family);
             record.defaults.image = family.settings().with(&record.defaults.image);

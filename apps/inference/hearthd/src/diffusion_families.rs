@@ -1,8 +1,9 @@
 //! The model families stable-diffusion.cpp draws pictures and makes video
 //! with, told apart by the tensor layout of a weights file as its model
-//! loader tells them apart, never by a file's or a repository's name. A
-//! family names the companion files it loads beside its diffusion weights,
-//! in sd-cli's vocabulary, the size, steps and guidance its models start
+//! loader tells them apart, never by a file's or a repository's name; two
+//! families that share one network are told apart by their VAE. A family
+//! names the companion files it loads beside its diffusion weights, in
+//! sd-cli's vocabulary, the size, steps and guidance its models start
 //! from, and for video what a clip of it is. A family the Server does not
 //! run is named in the words of its refusal.
 //!
@@ -33,6 +34,9 @@ pub struct Family {
     height: u32,
     steps: u32,
     guidance: f64,
+    /// The noise levels the family samples at, as sd-cli's `--sigmas`
+    /// takes them, which set its steps.
+    pub sigmas: Option<&'static str>,
     /// What a clip of a family that makes video is.
     pub clip: Option<Clip>,
 }
@@ -117,6 +121,7 @@ const fn family(
         height,
         steps,
         guidance,
+        sigmas: None,
         clip: None,
     }
 }
@@ -286,6 +291,51 @@ const MINIMAX_H3: Family = makes(
         1.0,
     )),
 );
+const P_H3_IMAGE: Family = sees(Family {
+    sigmas: Some("p-h3-image"),
+    ..family("P-H3-Image", VAE_LLM, (2048, 2048), 8, 1.0)
+});
+
+/// Families that load one diffusion network, each beside a VAE of its own,
+/// told apart as the runtime tells them apart: by the width of the VAE
+/// decoder's output, three colours times the pixels and frames one latent
+/// decodes to.
+const TWINS: [(&Family, &Family, u64); 1] = [(&MINIMAX_H3, &P_H3_IMAGE, 768)];
+
+/// The family sharing this family's network that plays `role`, where one
+/// does; else the family itself.
+pub fn in_role(family: &'static Family, role: &str) -> &'static Family {
+    TWINS
+        .iter()
+        .find(|(network, ..)| std::ptr::eq(*network, family))
+        .map(|(_, twin, _)| *twin)
+        .filter(|twin| twin.role() == role)
+        .unwrap_or(family)
+}
+
+/// The family of a model's diffusion weights and the VAE it loads beside
+/// them.
+pub fn of_files(weights: &Path, vae: Option<&Path>) -> Result<&'static Family> {
+    let family = of_file(weights)?;
+    let (Some(vae), Some((_, twin, width))) = (
+        vae,
+        TWINS
+            .iter()
+            .find(|(network, ..)| std::ptr::eq(*network, family)),
+    ) else {
+        return Ok(family);
+    };
+    let tensors = file_tensors(vae)?;
+    let decoded = ["", "first_stage_model.", "vae."]
+        .iter()
+        .find_map(|prefix| tensors.exact(&format!("{prefix}decoder.proj_out.weight")))
+        .and_then(|dims| dims.get(1).copied());
+    Ok(if decoded == Some(*width) {
+        twin
+    } else {
+        family
+    })
+}
 
 /// What the loader keeps of a file's tensors: every name, with the
 /// dimensions of the few tensors whose sizes tell families apart.
@@ -360,7 +410,7 @@ impl Tensors {
 
 /// The family of a GGUF's tensor directory, read from its start.
 pub fn of_gguf(bytes: &[u8]) -> Result<&'static Family> {
-    gguf_reader(&mut std::io::Cursor::new(bytes))
+    of(&gguf_tensors(&mut std::io::Cursor::new(bytes))?)
 }
 
 /// The family of a safetensors file's header, read from its start.
@@ -370,20 +420,22 @@ pub fn of_safetensors(bytes: &[u8]) -> Result<&'static Family> {
 
 /// The family of a weights file on disk.
 pub fn of_file(path: &Path) -> Result<&'static Family> {
+    of(&file_tensors(path)?)
+}
+
+fn file_tensors(path: &Path) -> Result<Tensors> {
     let mut reader = std::io::BufReader::new(std::fs::File::open(path)?);
     match path.extension().and_then(|ext| ext.to_str()) {
-        Some(ext) if ext.eq_ignore_ascii_case("gguf") => gguf_reader(&mut reader),
-        Some(ext) if ext.eq_ignore_ascii_case("safetensors") => {
-            of(&safetensors_tensors(&mut reader)?)
-        }
+        Some(ext) if ext.eq_ignore_ascii_case("gguf") => gguf_tensors(&mut reader),
+        Some(ext) if ext.eq_ignore_ascii_case("safetensors") => safetensors_tensors(&mut reader),
         _ => bail!("The Server reads the layout of GGUF and safetensors files only"),
     }
 }
 
-fn gguf_reader(reader: &mut impl Read) -> Result<&'static Family> {
+fn gguf_tensors(reader: &mut impl Read) -> Result<Tensors> {
     let mut tensors = Tensors::default();
     crate::gguf::tensors(reader, |name, dims| tensors.add(name, dims))?;
-    of(&tensors)
+    Ok(tensors)
 }
 
 /// The most bytes a safetensors header may take.

@@ -76,6 +76,8 @@ An audio.cpp GGUF states its model in its own header: the tasks it runs, the opt
 :::accordion{title="An image model needs extra files"}
 Server reads an image file's header to tell its model family, such as Stable Diffusion, FLUX, Qwen-Image or Z-Image, and the files that family needs beside it. A complete Stable Diffusion 1.x, 2.x or XL checkpoint needs none. Other families need a VAE and text encoders: CLIP-L and T5-XXL for FLUX.1, those and CLIP-G for Stable Diffusion 3, a language model encoder for FLUX.2, Qwen-Image and Z-Image, and a tokenizer file as well for Lens and MOSS-Image. A .ckpt file has no header to read, so choose the model's .safetensors or GGUF file. Video models are not offered.
 
+P-H3-Image draws pictures with the network of the MiniMax-H3 video model, so the two headers look the same. Server takes the file as an image model where its repository's task is text-to-image, and once it is installed, the VAE beside it decides.
+
 Models that read reference pictures through their encoder, such as Qwen-Image-Edit, also take the encoder's vision projector, an `mmproj` file, where the encoder is a GGUF file: choose it under **Language model vision projector**, or leave it at **None** where the encoder holds its vision part already or you draw from text alone.
 
 Server finds the files in the repository or in the model's family and picks one for each role. The menu then lists the usual files for that family, from a list on hearthscale.com. To change a pick, use its menu, or choose **Another repository…** to take a file from any repository.
