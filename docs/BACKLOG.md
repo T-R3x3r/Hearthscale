@@ -43,6 +43,12 @@ repository.
 
 ## Faults
 
+- **Memory growth borrowed per pixel.** A media model measured at one size
+  alone grows past it as the build's other models grow per pixel. An H3
+  network makes a quarter of their tokens per pixel, so the plan of a large
+  MiniMax-H3-Image or P-H3-Image picture runs far over its need (88.8 GB
+  planned for 2880 x 2880, 12 GB held) and is refused until a second size
+  of the model is measured.
 - **WMI in a fenced command.** `Get-CimInstance` and `tasklist /fi` fail in
   a Windows container.
 - **Git in a read-only folder on Windows.** A container refuses a read-only
@@ -120,6 +126,11 @@ repository.
 
 ## Blocked on something outside the repository
 
+- **MiniMax-H3-Image in a release.** It runs on a stable-diffusion.cpp build
+  with its support, and ComfyUI-GGUF files of it need the original tensor
+  shapes read, both on the `minimax-h3-image` and `gguf-comfy-orig-shape`
+  branches of T-R3x3r/stable-diffusion.cpp. `engine-set.json` pins such a
+  build once they are merged upstream or released from the fork.
 - **stable-diffusion.cpp on Linux.** Its releases from `master-1044` on are
   built on Ubuntu 26.04 and need glibc 2.43, so they do not load on Ubuntu 24.04,
   on the Server image or on most Linux computers. `engine-set.json` pins Linux
