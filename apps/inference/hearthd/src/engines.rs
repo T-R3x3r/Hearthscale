@@ -221,8 +221,23 @@ fn release_set() -> &'static Set {
     &SET
 }
 
+/// The builds this Server ships: the engine set's and the managed Python
+/// runtime's.
 fn shipped() -> &'static [EngineSpec] {
-    &release_set().engines
+    static SHIPPED: LazyLock<Vec<EngineSpec>> = LazyLock::new(|| {
+        release_set()
+            .engines
+            .iter()
+            .cloned()
+            .chain(crate::managed_python::rows())
+            .collect()
+    });
+    &SHIPPED
+}
+
+/// The families this Server ships builds of.
+fn shipped_families() -> BTreeSet<String> {
+    shipped().iter().map(|spec| spec.engine.clone()).collect()
 }
 
 /// The voice detector's pinned file, which belongs to the runtimes.
@@ -275,8 +290,8 @@ struct Listed {
     /// The old selection name of each recorded install that is a listed
     /// build under another name, with the row it is now.
     renamed: BTreeMap<String, EngineSpec>,
-    /// The selection names of the recorded installs this Server cannot run.
-    dropped: BTreeSet<String>,
+    /// The recorded installs this Server cannot run, by selection name.
+    dropped: BTreeMap<String, EngineSpec>,
 }
 
 /// Installed builds and downloadable choices for this host. A build is
@@ -328,7 +343,7 @@ fn set(installed: Vec<EngineSpec>, selected: &BTreeSet<String>) -> Result<Listed
             listed.push(spec);
         }
     }
-    let mut dropped = BTreeSet::new();
+    let mut dropped = BTreeMap::new();
     // Each build's records, by the name each was recorded under.
     let mut builds: Vec<Vec<(String, EngineSpec)>> = Vec::new();
     for record in installed {
@@ -336,7 +351,7 @@ fn set(installed: Vec<EngineSpec>, selected: &BTreeSet<String>) -> Result<Listed
         if let Err(error) = valid_spec(&record) {
             tracing::error!("{name} is left out, since this Server cannot run it: {error:#}");
             remove_recorded(&record);
-            dropped.insert(name);
+            dropped.insert(name, record);
             continue;
         }
         if shipped.iter().any(|row| {
@@ -626,6 +641,9 @@ pub async fn load() -> Result<(Engines, bool)> {
         selected: BTreeMap<String, String>,
         wanted: BTreeSet<String>,
         forks: BTreeMap<String, BTreeSet<String>>,
+        /// The families the Server that wrote the record shipped; none
+        /// where that Server did not record them.
+        families: Option<BTreeSet<String>>,
     }
     // A record this version cannot read is read as none, as at a first
     // boot, and is written again in this version's shape.
@@ -648,6 +666,7 @@ pub async fn load() -> Result<(Engines, bool)> {
         selected: recorded,
         wanted,
         mut forks,
+        families,
     } = persisted.unwrap_or_default();
     let Listed {
         rows: specs,
@@ -656,16 +675,20 @@ pub async fn load() -> Result<(Engines, bool)> {
     } = set(recorded_installs, &recorded.values().cloned().collect())?;
     // A name a selection, a request or a plan holds follows its build to
     // the name it is listed under; a build left out leaves its family with
-    // no selection.
+    // no selection, and the selected one is remembered for its family.
     let follow = |name: String| renamed.get(&name).map(selection_name).unwrap_or(name);
+    let lapsed: BTreeMap<String, EngineSpec> = recorded
+        .iter()
+        .filter_map(|(kind, name)| Some((kind.clone(), dropped.get(name)?.clone())))
+        .collect();
     let recorded: BTreeMap<String, String> = recorded
         .into_iter()
-        .filter(|(_, name)| !dropped.contains(name))
+        .filter(|(_, name)| !dropped.contains_key(name))
         .map(|(kind, name)| (kind, follow(name)))
         .collect();
     let wanted: BTreeSet<String> = wanted
         .into_iter()
-        .filter(|name| !dropped.contains(name))
+        .filter(|name| !dropped.contains_key(name))
         .map(follow)
         .collect();
     crate::plans::follow_renames(&renamed);
@@ -688,16 +711,35 @@ pub async fn load() -> Result<(Engines, bool)> {
         rows.push(row);
     }
 
-    // A family with no selection takes the build on its disk, the newest
-    // where several are; with no record, a family with none on disk takes
-    // the release's default, and the forks the catalogue lists builds of
-    // are known again.
+    // A family with no selection takes, first, the listed build of the name
+    // and source of its selected build this Server cannot run, the shipped
+    // one where several are; then the build on its disk, the newest where
+    // several are; then, with no record or where the record's Server did
+    // not ship the family, the release's default. The start fetches a
+    // selected build that is not on disk. With no record, the forks the
+    // catalogue lists builds of are known again.
     let mut selected = recorded;
     let kinds: BTreeSet<String> = rows.iter().map(|row| row.spec.engine.clone()).collect();
     for kind in kinds {
         if selected.contains_key(&kind) {
             continue;
         }
+        let successor = lapsed.get(&kind).and_then(|old| {
+            let same = || {
+                rows.iter()
+                    .filter(|r| r.spec.name == old.name && r.spec.repo == old.repo)
+            };
+            same()
+                .find(|r| {
+                    shipped()
+                        .iter()
+                        .any(|spec| selection_name(spec) == selection_name(&r.spec))
+                })
+                .or_else(|| same().next())
+        });
+        let new_family = families
+            .as_ref()
+            .is_some_and(|known| !known.contains(&kind));
         let on_disk = rows
             .iter()
             .filter(|r| r.spec.engine == kind && r.installed)
@@ -708,7 +750,10 @@ pub async fn load() -> Result<(Engines, bool)> {
                     best
                 }
             });
-        if let Some(row) = on_disk.or_else(|| default_row(&rows, &kind).filter(|_| !read)) {
+        if let Some(row) = successor
+            .or(on_disk)
+            .or_else(|| default_row(&rows, &kind).filter(|_| !read || new_family))
+        {
             selected.insert(kind, selection_name(&row.spec));
         }
     }
@@ -1017,6 +1062,24 @@ impl Engines {
             .collect()
     }
 
+    /// Each family's installed selected build with the build the engine set
+    /// ships under its name and from its repository, where that build is
+    /// newer.
+    pub fn behind_release(&self) -> Vec<(&EngineRow, &EngineRow)> {
+        self.selected
+            .keys()
+            .filter_map(|kind| {
+                let from = self.selected_row(kind).filter(|row| row.installed)?;
+                let shipped = shipped().iter().find(|spec| {
+                    spec.name == from.spec.name
+                        && spec.repo == from.spec.repo
+                        && newer(&spec.build, &from.spec.build)
+                })?;
+                Some((from, self.row(&selection_name(shipped))?))
+            })
+            .collect()
+    }
+
     /// The families whose builds are GitHub releases in a layout the
     /// catalogue reads, each with the upstream repository the engine set
     /// names. A fork is one more repository of such a family.
@@ -1033,8 +1096,7 @@ impl Engines {
     }
 
     /// The repositories a catalogue refresh reads: for each native family
-    /// the upstream the engine set names, then the forks the user added,
-    /// and the managed Python runtime's uv.
+    /// the upstream the engine set names, then the forks the user added.
     pub fn sources(&self) -> Vec<(String, String)> {
         let mut sources = Vec::new();
         for (kind, upstream) in Self::upstreams() {
@@ -1042,10 +1104,6 @@ impl Engines {
             sources.push((kind.clone(), upstream));
             sources.extend(forks.into_iter().map(|repo| (kind.clone(), repo)));
         }
-        sources.push((
-            "diffusers".to_owned(),
-            crate::managed_python::REPO.to_owned(),
-        ));
         sources
     }
 
@@ -1268,6 +1326,7 @@ impl Engines {
             "selected": self.selected,
             "wanted": self.wanted,
             "forks": self.forks,
+            "families": shipped_families(),
         });
         self.save_catalog()?;
         crate::atomic::write_json(&paths::engines_file(), &doc)

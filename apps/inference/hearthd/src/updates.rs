@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::clock::unix_now;
 use crate::contract::ControlEvent;
-use crate::engines::{self, selection_name, Compat, EngineSpec, Progress, Shape};
+use crate::engines::{self, selection_name, Compat, EngineRow, EngineSpec, Progress, Shape};
 use crate::fail::fail;
 use crate::fit::Unreadable;
 use crate::library;
@@ -38,6 +38,9 @@ struct Record {
     noticed: BTreeMap<String, String>,
     /// The families whose notice the person has not seen.
     unseen: BTreeSet<String>,
+    /// The Server version whose shipped builds the families last took;
+    /// none before a version first took them.
+    release: Option<String>,
 }
 
 #[derive(Default)]
@@ -263,28 +266,87 @@ pub async fn run(state: SharedState) {
 }
 
 /// Starts putting a family's newest build in its selected build's place,
-/// and answers that build by selection name; the build's row carries the
-/// progress, and the family's update the words where the selected build
-/// stays.
+/// and answers that build by selection name.
 pub fn install(state: &SharedState, kind: &str) -> Result<String> {
-    let (from, to) = {
-        let engines = state.engines.lock().unwrap();
-        let (from, to) = engines
-            .updates()
-            .into_iter()
-            .find(|(from, _)| from.spec.engine == kind)
-            .map(|(from, to)| (from.spec.clone(), to.clone()))
-            .ok_or_else(|| fail("invalid_request", format!("{kind} has no newer build")))?;
-        if to.installing.is_some() {
-            return Err(fail(
-                "no_capacity",
-                format!("{} is installing. Wait for it to finish.", to.spec.build),
-            ));
+    let (from, to) = state
+        .engines
+        .lock()
+        .unwrap()
+        .updates()
+        .into_iter()
+        .find(|(from, _)| from.spec.engine == kind)
+        .map(|(from, to)| (from.spec.clone(), to.clone()))
+        .ok_or_else(|| fail("invalid_request", format!("{kind} has no newer build")))?;
+    start(state, from, to).map(|(name, _)| name)
+}
+
+/// Starts putting the build the engine set ships in the place of each
+/// family's selected build that is an older build of its name and source,
+/// so the runtimes update with the Server. A fork's build and a build newer
+/// than the shipped one stay. The version is recorded once every update
+/// started ends, so a start of the same version does it again only where
+/// an update could not start or the Server stopped before it ended.
+pub fn follow_release(state: &SharedState) {
+    let version = env!("CARGO_PKG_VERSION");
+    if state.updates.record.lock().unwrap().release.as_deref() == Some(version) {
+        return;
+    }
+    let behind: Vec<(EngineSpec, EngineRow)> = state
+        .engines
+        .lock()
+        .unwrap()
+        .behind_release()
+        .into_iter()
+        .map(|(from, to)| (from.spec.clone(), to.clone()))
+        .collect();
+    let mut updates = Vec::new();
+    let mut all_started = true;
+    for (from, to) in behind {
+        let kind = from.engine.clone();
+        match start(state, from, to) {
+            Ok((name, update)) => {
+                tracing::info!("{kind}: taking {name}, the build Server {version} ships");
+                updates.push(update);
+            }
+            Err(error) => {
+                tracing::warn!(
+                    "{kind}: taking the build Server {version} ships failed: {}",
+                    crate::fail::message(&error)
+                );
+                all_started = false;
+            }
         }
-        (from, to)
-    };
+    }
+    let st = state.clone();
+    tokio::spawn(async move {
+        for update in updates {
+            let _ = update.await;
+        }
+        if all_started {
+            let mut record = st.updates.record.lock().unwrap();
+            record.release = Some(version.to_owned());
+            save(&record);
+        }
+    });
+}
+
+/// Starts putting a newer build in a family's selected build's place, and
+/// answers that build by selection name with the task that ends with the
+/// update; the build's row carries the progress, and the family's update
+/// the words where the selected build stays.
+fn start(
+    state: &SharedState,
+    from: EngineSpec,
+    to: EngineRow,
+) -> Result<(String, tokio::task::JoinHandle<()>)> {
+    if to.installing.is_some() {
+        return Err(fail(
+            "no_capacity",
+            format!("{} is installing. Wait for it to finish.", to.spec.build),
+        ));
+    }
     let to_name = selection_name(&to.spec);
-    let cancel = state.begin_switch(kind, &to_name, true)?;
+    let cancel = state.begin_switch(&from.engine, &to_name, true)?;
     if !to.installed {
         if let Some(row) = state.engines.lock().unwrap().row_mut(&to_name) {
             row.installing = Some(Progress {
@@ -294,11 +356,11 @@ pub fn install(state: &SharedState, kind: &str) -> Result<String> {
             });
         }
     }
-    state.updates.failures.lock().unwrap().remove(kind);
+    state.updates.failures.lock().unwrap().remove(&from.engine);
     state.events.control(ControlEvent::CatalogChanged);
     let st = state.clone();
     let to = to.spec;
-    tokio::spawn(async move {
+    let update = tokio::spawn(async move {
         let result = replace(&st, &from, &to, &cancel).await;
         st.show_phase(&selection_name(&to), None);
         match result {
@@ -315,7 +377,7 @@ pub fn install(state: &SharedState, kind: &str) -> Result<String> {
         }
         st.end_switch(&from.engine);
     });
-    Ok(to_name)
+    Ok((to_name, update))
 }
 
 /// Removes a newer build this update downloaded, unless the family

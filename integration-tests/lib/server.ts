@@ -370,8 +370,13 @@ export async function cachedRecord(root: string, name: string): Promise<EngineRe
   return record;
 }
 
+/** The version of the Server's build, as its Cargo manifest names it. */
+const serverVersion = () =>
+  /^version = "([^"]+)"/m.exec(readFileSync(join(inference, 'hearthd', 'Cargo.toml'), 'utf8'))![1];
+
 /** Each release source stamped as read now, so the Server reads none of
- *  them at its start. */
+ *  them at its start, and this version's shipped builds as taken, so a
+ *  root that runs an older build keeps it until an update installs one. */
 async function writeStamps(engines: string, sources: string[]): Promise<void> {
   const now = Math.floor(Date.now() / 1000);
   const keys = new Set(sources);
@@ -380,6 +385,7 @@ async function writeStamps(engines: string, sources: string[]): Promise<void> {
     read: Object.fromEntries([...keys].map((key) => [key, now])),
     noticed: {},
     unseen: [],
+    release: serverVersion(),
   });
 }
 

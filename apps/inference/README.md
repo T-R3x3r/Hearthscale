@@ -64,11 +64,19 @@ listed row has (`add_rows`), so a build is listed once. An installed
 record this Server cannot run (`valid_spec`, as a Diffusers build of an
 older lock) is left out with a log line, its folder removed where its
 path is a safe segment, and a selection of it dropped. A family with no
-selection takes the build on its disk, the newest by tag where several
-are; only where the record was not read (a first boot, or an
-`engines.json` that does not parse) does a family with nothing on disk
-take its first default, and the forks the catalogue lists builds of
-are known again.
+selection takes, first, the listed build of the dropped selection's name
+and repository, the shipped one where several are; then the build on its
+disk, the newest by tag where several are; then its first default where
+the record was not read (a first boot, or an `engines.json` that does not
+parse) or names families (`families`, the shipped ones of the Server that
+wrote it) without this one, so a family a release adds is installed as
+on a new installation, and one the person removed stays removed. The
+start fetches a selected build that is not on disk. Where the record was
+not read, the forks the catalogue lists builds of are known again. The
+managed Python runtime's rows ship with the Server (`managed_python::rows`,
+the pinned uv's archive with its checksum, and the lock's digest in the
+build), so a Server update that changes the lock puts the new build in
+place of the old one at its first start.
 
 A first boot fetches each family's selected default, the server families'
 first, and a server family's router starts as soon as its own build is on
@@ -149,6 +157,15 @@ build stays selected (a router that does not start on the new build is
 started on the old one again, and the words say so where that fails too),
 a newer build the update fetched is removed unless it is selected, wanted
 or held by a plan, and the family's update carries the words.
+
+At the first start of each Server version, once the Server holds its port,
+`follow_release` runs the same steps for each family whose selected build
+is older than the engine set's row of its name and repository, so the
+runtimes update with the Server. `updates.json` records the version once
+every update it started has ended, done, failed or cancelled, so a stop
+part way or an update that could not start is tried at the next start. A
+fork's build and a build newer than the pin stay, and a step that fails
+leaves the selected build with the words on its card.
 
 Each family's pin is its newest release that runs every model kind the
 Server gives it. sherpa-onnx stays on the newest v1.x: v2.0.0 removed its

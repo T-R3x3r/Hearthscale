@@ -1,7 +1,7 @@
 //! The downloadable runtime builds: each native family's newest GitHub
 //! releases, from its upstream repository and the forks the user added,
-//! read for the assets of this host, and the managed Python runtime's
-//! pinned uv, each as an engine row with its checksum.
+//! read for the assets of this host, each as an engine row with its
+//! checksum.
 
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -44,15 +44,10 @@ pub struct RefreshSummary {
 }
 
 /// Reads every source's releases: `(family, repository)` pairs as
-/// `Engines::sources` lists them, the managed Python runtime's being its
-/// pinned uv.
+/// `Engines::sources` lists them.
 pub async fn discover(client: &reqwest::Client, sources: Vec<(String, String)>) -> CatalogRefresh {
     let futures = sources.into_iter().map(|(engine, repo)| async move {
-        let result = if engine == "diffusers" {
-            crate::managed_python::discover(client).await
-        } else {
-            releases(client, &engine, &repo).await
-        };
+        let result = releases(client, &engine, &repo).await;
         (engine, repo, result)
     });
     let mut engines = Vec::new();

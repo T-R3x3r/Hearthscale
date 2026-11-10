@@ -41,64 +41,54 @@ pub fn validate(spec: &EngineSpec) -> Result<()> {
     Ok(())
 }
 
-pub async fn discover(client: &reqwest::Client) -> Result<Vec<EngineSpec>> {
-    let (platform, arch) = crate::engines::host();
-    if arch != "x64" || !matches!(platform, "win32" | "linux") {
-        return Ok(Vec::new());
-    }
-    let archive = if platform == "win32" {
-        "uv-x86_64-pc-windows-msvc.zip"
-    } else {
-        "uv-x86_64-unknown-linux-gnu.tar.gz"
-    };
-    let release = client
-        .get(format!(
-            "https://api.github.com/repos/{REPO}/releases/tags/{UV}"
-        ))
-        .header(reqwest::header::USER_AGENT, "Hearthscale")
-        .timeout(Duration::from_secs(30))
-        .send()
-        .await?;
-    let release: serde_json::Value = crate::runtime_catalog::github(release)?.json().await?;
-    let asset = release["assets"]
-        .as_array()
-        .context("uv release has no assets")?
+/// The pinned uv's archive for each host the runtime runs on, with the
+/// SHA-256 and the length its release publishes.
+const ARCHIVES: [(&str, &str, &str, u64); 2] = [
+    (
+        "win32",
+        "uv-x86_64-pc-windows-msvc.zip",
+        "a252121d5b59398fcb137c6ea448176459a44010f33f67e0072305a637119ca7",
+        17_906_210,
+    ),
+    (
+        "linux",
+        "uv-x86_64-unknown-linux-gnu.tar.gz",
+        "fa82fd8dde8e8eefdecada6aa0889666556cfceb690d06e0c3bca49eb3070a63",
+        19_755_224,
+    ),
+];
+
+/// The runtime's build for each host it runs on, as this Server ships it.
+pub fn rows() -> Vec<EngineSpec> {
+    ARCHIVES
         .iter()
-        .find(|asset| asset["name"].as_str() == Some(archive))
-        .context("uv release has no compatible archive")?;
-    let sha256 = asset["digest"]
-        .as_str()
-        .and_then(|s| s.strip_prefix("sha256:"))
-        .context("uv release has no SHA-256 digest")?;
-    let url = format!("https://github.com/{REPO}/releases/download/{UV}/{archive}");
-    anyhow::ensure!(
-        asset["browser_download_url"].as_str() == Some(&url),
-        "uv archive URL does not match its release"
-    );
-    let build = build(platform)?;
-    Ok(vec![EngineSpec {
-        name: format!("diffusers-{platform}-{arch}-cuda130"),
-        engine: "diffusers".into(),
-        shape: crate::engines::Shape::Job,
-        build: build.clone(),
-        repo: REPO.into(),
-        platform: platform.into(),
-        cpu: Cpu { arch: arch.into() },
-        gpu: Gpu {
-            make: Some("NVIDIA".into()),
-            framework: "CUDA".into(),
-        },
-        formats: vec!["diffusers".into()],
-        roles: vec!["music".into()],
-        is_default: false,
-        path: format!("diffusers-{build}-{platform}-{arch}-cuda130"),
-        assets: vec![Asset {
-            url,
-            sha256: sha256.into(),
-            bytes: asset["size"].as_u64().context("uv archive has no size")?,
-            libraries: Vec::new(),
-        }],
-    }])
+        .map(|&(platform, archive, sha256, bytes)| {
+            let build = build(platform).expect("each host with an archive has a lock");
+            EngineSpec {
+                name: format!("diffusers-{platform}-x64-cuda130"),
+                engine: "diffusers".into(),
+                shape: crate::engines::Shape::Job,
+                build: build.clone(),
+                repo: REPO.into(),
+                platform: platform.into(),
+                cpu: Cpu { arch: "x64".into() },
+                gpu: Gpu {
+                    make: Some("NVIDIA".into()),
+                    framework: "CUDA".into(),
+                },
+                formats: vec!["diffusers".into()],
+                roles: vec!["music".into()],
+                is_default: false,
+                path: format!("diffusers-{build}-{platform}-x64-cuda130"),
+                assets: vec![Asset {
+                    url: format!("https://github.com/{REPO}/releases/download/{UV}/{archive}"),
+                    sha256: sha256.into(),
+                    bytes,
+                    libraries: Vec::new(),
+                }],
+            }
+        })
+        .collect()
 }
 
 pub fn python(root: &Path) -> PathBuf {

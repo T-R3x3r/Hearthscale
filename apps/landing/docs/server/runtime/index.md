@@ -46,7 +46,11 @@ The Diffusers runtime also installs its own copy of Python and CUDA packages, wh
 
 ## Updates {#updates}
 
-Runtime updates are released separately from Hearthscale updates. The Server reads the releases of each runtime, and of the forks you added, once a day. A release source that it read in the last day is not read again when the Server restarts. A source that could not be read is tried again after an hour. Server downloads nothing until you choose to.
+Each Hearthscale update updates your runtimes too. At the first start of a new version, the Server installs the build that the version ships for each runtime whose build in use is older, with the steps of [Install an update](#install). A runtime that uses a build from a fork, or a build newer than the one the version ships, keeps its build. If a step fails, the runtime keeps the build in use, and its card says why. If the Server stops before an update ends, it starts the update again at its next start.
+
+If the new version cannot run the build in use, as with Diffusers after its Python packages change, the Server installs the version's build in its place when it starts. A runtime that the new version adds is installed as on a new installation. A runtime whose build you removed stays removed.
+
+Runtimes also release builds between Hearthscale updates. The Server reads the releases of each runtime, and of the forks you added, once a day. A release source that it read in the last day is not read again when the Server restarts. A source that could not be read is tried again after an hour. The Server downloads none of these builds until you choose to.
 
 A newer build is one with the same acceleration and from the same repository as the build in use, whose release number is higher. Server compares release numbers of the forms `b11981`, `master-1024-77b72a2` and `v1.13.8`; a build with a release name of another form is never offered as an update. A runtime whose releases are numbered as versions is offered newer builds of the same major version only, or of the same major and minor version when the major version is 0. A new major version can drop options the Server uses, so you choose it yourself in **Build**. After a Server update, a newer build that the Server ships is offered too, whatever its version.
 

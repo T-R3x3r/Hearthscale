@@ -171,6 +171,7 @@ pub async fn start(package: crate::server_update::Package, headless: bool) -> Re
     // running one's.
     crate::uploads::clear();
     crate::render::clear();
+    crate::updates::follow_release(&state);
 
     let endpoint = iroh_srv::bind(key).await?;
     tracing::info!("endpoint id: {}", endpoint.id());
