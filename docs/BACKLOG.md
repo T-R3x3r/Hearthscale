@@ -126,11 +126,10 @@ repository.
 
 ## Blocked on something outside the repository
 
-- **MiniMax-H3-Image in a release.** It runs on a stable-diffusion.cpp build
-  with its support, and ComfyUI-GGUF files of it need the original tensor
-  shapes read, both on the `minimax-h3-image` and `gguf-comfy-orig-shape`
-  branches of T-R3x3r/stable-diffusion.cpp. `engine-set.json` pins such a
-  build once they are merged upstream or released from the fork.
+- **ComfyUI-GGUF files of MiniMax-H3-Image.** stable-diffusion.cpp loads them
+  once it reads the original tensor shapes ComfyUI-GGUF records, the change on
+  the `gguf-comfy-orig-shape` branch of T-R3x3r/stable-diffusion.cpp, which
+  waits for upstream to merge it.
 - **stable-diffusion.cpp on Linux.** Its releases from `master-1044` on are
   built on Ubuntu 26.04 and need glibc 2.43, so they do not load on Ubuntu 24.04,
   on the Server image or on most Linux computers. `engine-set.json` pins Linux

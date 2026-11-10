@@ -254,7 +254,7 @@
     {
       "name": "stable-diffusion.cpp-win32-x64-vulkan",
       "engine": "stable-diffusion.cpp",
-      "build": "master-1053-5a1ba5d",
+      "build": "master-1088-32d516c",
       "repo": "leejet/stable-diffusion.cpp",
       "platform": "win32",
       "cpu": {
@@ -267,12 +267,12 @@
       "formats": ["safetensors", "ckpt"],
       "roles": ["image", "upscale", "video"],
       "default": true,
-      "path": "stable-diffusion.cpp-master-1053-5a1ba5d-win32-x64-vulkan",
+      "path": "stable-diffusion.cpp-master-1088-32d516c-win32-x64-vulkan",
       "assets": [
         {
-          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1053-5a1ba5d/sd-master-5a1ba5d-bin-win-vulkan-x64.zip",
-          "sha256": "a6d83fd98f716de5f0845b1b00cfbd01211f1e89a7fc2b8285516c48537c5b46",
-          "bytes": 29874869
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1088-32d516c/sd-master-32d516c-bin-win-vulkan-x64.zip",
+          "sha256": "956853799eb2af71a02c8088ac88ad96978cda902277de75feef8dcf918e7dfc",
+          "bytes": 30031373
         }
       ],
       "shape": "job"
@@ -280,7 +280,7 @@
     {
       "name": "stable-diffusion.cpp-win32-x64-cpu",
       "engine": "stable-diffusion.cpp",
-      "build": "master-1053-5a1ba5d",
+      "build": "master-1088-32d516c",
       "repo": "leejet/stable-diffusion.cpp",
       "platform": "win32",
       "cpu": {
@@ -293,12 +293,12 @@
       "formats": ["safetensors", "ckpt"],
       "roles": ["image", "upscale", "video"],
       "default": true,
-      "path": "stable-diffusion.cpp-master-1053-5a1ba5d-win32-x64-cpu",
+      "path": "stable-diffusion.cpp-master-1088-32d516c-win32-x64-cpu",
       "assets": [
         {
-          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1053-5a1ba5d/sd-master-5a1ba5d-bin-win-cpu-x64.zip",
-          "sha256": "583246569b26ec1cf63dbe006b1824565708efb4d4c7cf302221ac6b69c4f2bf",
-          "bytes": 18106019
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1088-32d516c/sd-master-32d516c-bin-win-cpu-x64.zip",
+          "sha256": "f53571cf4fcc2b1b546478eaf0c8fb6055d7df34478904c753a6d564db756383",
+          "bytes": 18260702
         }
       ],
       "shape": "job"
@@ -306,7 +306,7 @@
     {
       "name": "stable-diffusion.cpp-darwin-arm64-metal",
       "engine": "stable-diffusion.cpp",
-      "build": "master-1053-5a1ba5d",
+      "build": "master-1088-32d516c",
       "repo": "leejet/stable-diffusion.cpp",
       "platform": "darwin",
       "cpu": {
@@ -319,12 +319,12 @@
       "formats": ["safetensors", "ckpt"],
       "roles": ["image", "upscale", "video"],
       "default": true,
-      "path": "stable-diffusion.cpp-master-1053-5a1ba5d-darwin-arm64-metal",
+      "path": "stable-diffusion.cpp-master-1088-32d516c-darwin-arm64-metal",
       "assets": [
         {
-          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1053-5a1ba5d/sd-master-5a1ba5d-bin-Darwin-macOS-26.7.2-arm64.zip",
-          "sha256": "b2d5fd9b9757371d27189772952a8b357e873b3e3c99c179ddeb3214aeeb9142",
-          "bytes": 37747685
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1088-32d516c/sd-master-32d516c-bin-Darwin-macOS-26.7.2-arm64.zip",
+          "sha256": "b6588e81e788d9f2f24498831ba398d7523152e7ec280ff282f39c2009465b77",
+          "bytes": 38105745
         }
       ],
       "shape": "job"
