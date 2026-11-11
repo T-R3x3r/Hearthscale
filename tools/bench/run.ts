@@ -66,6 +66,7 @@ const plans = tasks.flatMap((task) => [
   ...Array.from({ length: trials }, (_, i) => ({ task, variant: null, trial: i + 1 })),
   ...(values.variants ? task.variants.map((_, i) => ({ task, variant: i + 1, trial: 1 })) : []),
 ]);
+const runStart = Date.now();
 let index = 0;
 for (const { task, variant, trial } of plans) {
   index++;
@@ -114,4 +115,5 @@ for (const { task, variant, trial } of plans) {
   }
 }
 
+console.log(`${plans.length} trials in ${((Date.now() - runStart) / 60_000).toFixed(1)} min`);
 console.log(`report: ${writeReport(jsonl, values.baseline && resolve(values.baseline))}`);
