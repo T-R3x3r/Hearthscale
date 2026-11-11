@@ -19,7 +19,8 @@ export type Shown =
   | { model: string }
   | 'runtime'
   | 'requests'
-  | { explore: { task: HubTask; languages: string[]; recommended: RecommendedModel[] } };
+  | { explore: { task: HubTask; languages: string[]; recommended: RecommendedModel[] } }
+  | { repository: { repo: string; file: string | null } };
 
 /** The colourway a scheme wears: its folder, and that scheme's sheet where
  *  the person's themes folder holds the folder. */

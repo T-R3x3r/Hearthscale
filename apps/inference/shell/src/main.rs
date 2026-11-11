@@ -47,6 +47,10 @@ enum Shown {
         languages: Vec<String>,
         recommended: Vec<Recommended>,
     },
+    Repository {
+        repo: String,
+        file: Option<String>,
+    },
     Requests,
 }
 
@@ -62,7 +66,8 @@ struct ShownTarget(Mutex<Option<Shown>>);
 
 /// What a launch's arguments ask the window to show: the model after
 /// `--model`, the task after `--explore` with the languages after `--languages` and
-/// the models after `--recommended`, or the Runtime page with `--runtime`.
+/// the models after `--recommended`, the Hugging Face repository after `--repo`
+/// with the file after `--file`, or the Runtime page with `--runtime`.
 fn shown_arg(args: &[String]) -> Option<Shown> {
     let after = |flag: &str| {
         let at = args.iter().position(|a| a == flag)?;
@@ -79,6 +84,12 @@ fn shown_arg(args: &[String]) -> Option<Shown> {
                 recommended: after("--recommended")
                     .and_then(|models| serde_json::from_str(&models).ok())
                     .unwrap_or_default(),
+            })
+        })
+        .or_else(|| {
+            after("--repo").map(|repo| Shown::Repository {
+                repo,
+                file: after("--file"),
             })
         })
         .or_else(|| {

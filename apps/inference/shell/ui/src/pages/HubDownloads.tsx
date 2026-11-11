@@ -243,11 +243,14 @@ function CompanionPicker({
   );
 }
 
-function preferredVariant(candidates: HubCandidate[]): string {
+/** The variant a source opens at: the named file where it can be taken, else a
+ *  Q4_K file, else the first file that can be taken. */
+function preferredVariant(candidates: HubCandidate[], named: string | null): string {
   const available = candidates.filter((candidate) => candidate.verifiable && !candidate.reason);
   const primary = available.filter((candidate) => !isAuxiliaryRole(candidate.role));
   return (
     (
+      available.find((candidate) => candidate.path === named) ??
       primary.find((candidate) => /^(?:UD-)?Q4_K(?:_M)?$/i.test(candidate.quantization)) ??
       primary[0] ??
       available.find((candidate) => candidate.fits?.length) ??
@@ -293,6 +296,7 @@ function componentFacts(
 
 export function HubDownloads({
   original,
+  file,
   quantizations,
   host,
   models,
@@ -303,6 +307,8 @@ export function HubDownloads({
   onDownloadFailure,
 }: {
   original: HubListing;
+  /** The file of the original repository chosen first, where one is named. */
+  file: string | null;
   quantizations: HubRelations;
   host: Host;
   models: CatalogModel[];
@@ -350,20 +356,20 @@ export function HubDownloads({
     setProjector('');
     if (source === original.repo) {
       setResolved(original);
-      setVariant(preferredVariant(original.candidates));
+      setVariant(preferredVariant(original.candidates, file));
     } else if (source !== null) {
       void get<HubListing>(`/local/discover/${source}`, controller.signal)
         .then((listing) => {
           if (controller.signal.aborted) return;
           setResolved(listing);
-          setVariant(preferredVariant(listing.candidates));
+          setVariant(preferredVariant(listing.candidates, null));
         })
         .catch((error: Error) => {
           if (!controller.signal.aborted) setFailure(error.message);
         });
     }
     return () => controller.abort();
-  }, [source, original, revision]);
+  }, [source, original, file, revision]);
   const downloadListing = resolved?.repo === source ? resolved : null;
   const selected = downloadListing?.candidates.find((candidate) => candidate.path === variant);
   useEffect(() => {

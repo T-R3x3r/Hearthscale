@@ -288,6 +288,7 @@ function SpeechAccuracy({ facts, languages }: { facts: SpeechFacts; languages: s
 
 function HubDetail({
   repo,
+  file,
   host,
   languages,
   f: searchModel,
@@ -301,6 +302,8 @@ function HubDetail({
   onChanged,
 }: {
   repo: string;
+  /** The file of the repository chosen first, where one is named. */
+  file: string | null;
   host: Host;
   languages: string[];
   f: HubRepository | undefined;
@@ -442,6 +445,7 @@ function HubDetail({
         <HubDownloads
           key={`${repo}:${retry}`}
           original={listing}
+          file={file}
           quantizations={quantizations}
           host={host}
           models={models}
@@ -602,6 +606,7 @@ export function ExplorePage({
   task: openedAt,
   languages: spokenAt,
   recommended: recommendedAt,
+  repository,
   recommendations,
   models,
   plans,
@@ -616,6 +621,8 @@ export function ExplorePage({
   task: HubTask;
   languages: string[];
   recommended: RecommendedModel[];
+  /** The Hugging Face repository the page opens at, and the file of it chosen first. */
+  repository: { repo: string; file: string | null } | null;
   /** What Hearthscale's api recommends for this computer. */
   recommendations: ModelRecommendations | undefined;
   models: CatalogModel[];
@@ -628,7 +635,7 @@ export function ExplorePage({
   onChanged: () => void;
   onDownloadFailure: (message: string) => void;
 }) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(repository?.repo ?? '');
   const [sort, setSort] = useState<Sorting>('recommended');
   const [spoken, setSpoken] = useState(spokenAt);
   const [spokenKnown, setSpokenKnown] = useState<string[]>([]);
@@ -636,7 +643,7 @@ export function ExplorePage({
   const spokenKey = spoken.join(',');
   const [searching, setSearching] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const [pick, setPick] = useState<string | null>(null);
+  const [pick, setPick] = useState<string | null>(repository?.repo ?? null);
   const [token, setToken] = useState('');
   const [tokenSaved, setTokenSaved] = useState(false);
   const [tokenRevision, setTokenRevision] = useState(0);
@@ -929,6 +936,7 @@ export function ExplorePage({
               host={host}
               key={`${pick}:${tokenRevision}`}
               repo={pick}
+              file={pick === repository?.repo ? repository.file : null}
               languages={spokenNow}
               f={found.find((row) => row.repo === pick)}
               models={models}

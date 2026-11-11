@@ -111,18 +111,20 @@ export function App() {
   const [serverUpdate, setServerUpdate] = useState<ServerUpdate | null>(null);
   const [page, setPage] = useState<string>('models');
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
-  /** The task, the languages and what an app recommends for them, where the Explore
-   *  page opens at them, and how many times a launch opened it at one, which starts
-   *  the page again. */
+  /** The task, the languages and what an app recommends for them, or the Hugging Face
+   *  repository and file, where the Explore page opens at them, and how many times a
+   *  launch opened it at one, which starts the page again. */
   const [explore, setExplore] = useState<{
     task: HubTask;
     languages: string[];
     recommended: RecommendedModel[];
+    repository: { repo: string; file: string | null } | null;
     shown: number;
   }>({
     task: 'all',
     languages: [],
     recommended: [],
+    repository: null,
     shown: 0,
   });
   const selectedModel = models.find((model) => model.id === selectedModelId);
@@ -141,24 +143,27 @@ export function App() {
   const navigate = (next: string) => {
     setSelectedModelId(null);
     setPage(next);
-    setExplore((held) => ({ ...held, task: 'all', languages: [], recommended: [] }));
+    setExplore((held) => ({
+      ...held,
+      task: 'all',
+      languages: [],
+      recommended: [],
+      repository: null,
+    }));
   };
   const openModelSettings = (id: string) => {
     setPage('models');
     setSelectedModelId(id);
   };
-  const openExplore = ({
-    task,
-    languages,
-    recommended,
-  }: {
+  const openExplore = (at: {
     task: HubTask;
     languages: string[];
     recommended: RecommendedModel[];
+    repository: { repo: string; file: string | null } | null;
   }) => {
     setSelectedModelId(null);
     setPage('explore');
-    setExplore((held) => ({ task, languages, recommended, shown: held.shown + 1 }));
+    setExplore((held) => ({ ...at, shown: held.shown + 1 }));
   };
   // A launch or the tray that names a target opens the window there: the
   // launch that started this window, and every later one while it runs.
@@ -173,7 +178,9 @@ export function App() {
           if (shown === 'runtime') navigate('runtime');
           else if (shown === 'requests') setAsking((times) => times + 1);
           else if ('model' in shown) openModelSettings(shown.model);
-          else openExplore(shown.explore);
+          else if ('repository' in shown) {
+            openExplore({ task: 'all', languages: [], recommended: [], ...shown });
+          } else openExplore({ ...shown.explore, repository: null });
         });
     take();
     void windowHost()
@@ -545,6 +552,7 @@ export function App() {
                 task={explore.task}
                 languages={explore.languages}
                 recommended={explore.recommended}
+                repository={explore.repository}
                 recommendations={recommendations}
                 host={host}
                 models={models}

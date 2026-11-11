@@ -79,12 +79,17 @@ export type ServerAppState =
   | { kind: 'stopped'; exit: ServerExit | null };
 
 /** Where the Server window opens: one model's settings, the Runtime page,
- *  or the Explore page at one Discover task, for languages where it names them,
- *  with what the app that asked recommends for them. */
+ *  the Explore page at one Discover task, for languages where it names them,
+ *  with what the app that asked recommends for them, or the Explore page at
+ *  one Hugging Face repository, with one of its files chosen where it names one. */
 export type ServerTarget =
   | { model: string }
   | { page: 'runtime' }
-  | { explore: DiscoverTask; languages?: string[]; recommended?: RecommendedModel[] };
+  | { explore: DiscoverTask; languages?: string[]; recommended?: RecommendedModel[] }
+  | { repo: string; file?: string };
+
+/** A Hugging Face repository, `owner/name`. */
+const REPOSITORY = /^\w[\w.-]*\/\w[\w.-]*$/;
 
 /** The languages of a target, each a short code a flag may carry. */
 function languagesOf(target: object): string[] {
@@ -119,6 +124,14 @@ export function serverTarget(target: unknown): ServerTarget | undefined {
     if (task === target.explore) {
       return { explore: task, languages: languagesOf(target), recommended: recommendedOf(target) };
     }
+  }
+  if ('repo' in target && typeof target.repo === 'string' && REPOSITORY.test(target.repo)) {
+    // A file is a path in the repository, never a flag of the Server's launch.
+    const file =
+      'file' in target && typeof target.file === 'string' && !target.file.startsWith('-')
+        ? target.file
+        : '';
+    return { repo: target.repo, ...(file && { file }) };
   }
   return undefined;
 }
@@ -244,7 +257,7 @@ export class ServerApp {
   /** Brings the Server window up: the running Server's, whoever started
    *  it, or a Server launched to show it; at one model's settings when a
    *  model of its library is named, at its Runtime page, or at its
-   *  Explore page at a task. */
+   *  Explore page at a task or a repository. */
   show(target?: ServerTarget): void {
     if (this.quitting) return;
     const shown = [
@@ -258,6 +271,8 @@ export class ServerApp {
       ...(target && 'explore' in target && target.recommended?.length
         ? ['--recommended', JSON.stringify(target.recommended)]
         : []),
+      ...(target && 'repo' in target ? ['--repo', target.repo] : []),
+      ...(target && 'repo' in target && target.file ? ['--file', target.file] : []),
     ];
     if (this.child || this.state.kind === 'attached' || this.state.kind === 'older') {
       this.showWindow(shown);

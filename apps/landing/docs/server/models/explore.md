@@ -36,6 +36,10 @@ Files the model needs, such as its vision projector, download with it. If the re
 
 **Model tree** lists the quantizations, finetunes, adapters and merges of the model. Choose **View downloads** on one to see its files.
 
+## Open a model from a link {#link}
+
+A `hearthscale://model?repo=<owner>/<name>` link opens Explore at that Hugging Face repository. Add `&file=<path>` to choose one of its files under **Download options**, such as `hearthscale://model?repo=Hearthscale/MiniMax-H3-Image-GGUF&file=minimax_h3_image_pruned-Q4_K_M.gguf`. Nothing downloads until you choose **Download**.
+
 ## When a runtime is missing {#runtime}
 
 If this device has no runtime build for the model, the button is **Install runtime and download**. It opens a review of the runtime build, the files, the download size and the free space. A model can also need a build that is installed but not in use. The review then says that every model of that runtime will run on this build. The runtime and model downloads start only after you choose **Install and download**.
@@ -80,7 +84,7 @@ P-H3-Image draws pictures with the network of the MiniMax-H3 video model, so the
 
 Models that read reference pictures through their encoder, such as Qwen-Image-Edit, also take the encoder's vision projector, an `mmproj` file, where the encoder is a GGUF file: choose it under **Language model vision projector**, or leave it at **None** where the encoder holds its vision part already or you draw from text alone.
 
-Server finds the files in the repository or in the model's family and picks one for each role. The menu then lists the usual files for that family, from a list on hearthscale.com. To change a pick, use its menu, or choose **Another repository…** to take a file from any repository.
+Server picks one file for each role and lists the others in its menu, in this order: a file another of your models already uses, a file in the model's own repository, the usual files for that family from a list on hearthscale.com, and then the files it finds in the model's family. To change a pick, use its menu, or choose **Another repository…** to take a file from any repository.
 :::
 
 :::accordion{title="A video model needs extra files"}

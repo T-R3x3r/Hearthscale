@@ -130,7 +130,9 @@ export function useCommands({
   // `hearthscale://prompt?text=…` link or the documentation's Ask, starts
   // a session in the named app, else the open one, else the first, with
   // the text as its draft. A `hearthscale://install?id=…` link opens the
-  // entry in the Marketplace. A `hearthscale://open?app=…&surface=…&path=…`
+  // entry in the Marketplace. A `hearthscale://model?repo=…&file=…` link
+  // opens the Server's Explore page at a Hugging Face repository, with the
+  // file chosen. A `hearthscale://open?app=…&surface=…&path=…`
   // link opens an app's surface in the focused tile, on the address it
   // names. A `hearthscale://join?app=…&ticket=…` link, a room's ticket,
   // opens the app and the join sheet with the ticket filled in. Each comes
@@ -173,6 +175,11 @@ export function useCommands({
     if (url.host === 'prompt' && text) openPrompt.current(text);
     const id = url.searchParams.get('id');
     if (url.host === 'install' && id) openMarket(id);
+    const repo = url.searchParams.get('repo');
+    const file = url.searchParams.get('file');
+    if (url.host === 'model' && repo) {
+      window.hearthscale.showServer({ repo, ...(file && { file }) });
+    }
     const app = url.searchParams.get('app');
     if (url.host === 'join' && app) void joinRoom(app, link);
     if (url.host === 'open') {
