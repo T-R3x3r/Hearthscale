@@ -6,7 +6,12 @@
 //! while the turn runs are drained before
 //! each model call and late ones become follow-up rounds; an interrupt
 //! keeps the streamed text; transient failures before any token and empty
-//! replies are retried with backoff and then end the turn visibly.
+//! replies are retried with backoff and then end the turn visibly. Calls a
+//! model wrote out of form run as the calls it meant, and the log keeps
+//! what it wrote. A reply that announces a step and makes no call is set
+//! aside once a turn, and the request sent again carries a reminder in
+//! its last tool result or message of the person, so two messages of the
+//! person never follow each other.
 //!
 //! A round that proposes calls persists every `call.prepared` before any
 //! runs, climbs the ladder per call, writes `call.dispatched` before a body
@@ -28,20 +33,21 @@ use chrono::{SecondsFormat, Utc};
 use futures_util::future::join_all;
 use ports::agents::AgentOf;
 use ports::capabilities::Callable;
+use ports::contract::app::Reasoning;
 use ports::contract::app::{AgentDefinition, Budget, JsonSchemaObject, Sampling};
 use ports::contract::backend::TurnOutcome;
 use ports::contract::events::PlatformEvent;
 use ports::contract::harness::{
-    ChatContent, ChatMessage, ChatRole, CompactResult, CompletionRequest, ContextEstimate,
-    FoundTools, HarnessView, SkillRow, SpentTokens,
+    ChatContent, ChatMessage, ChatRole, CompactResult, CompletionFormat, CompletionRequest,
+    ContextEstimate, FoundTools, HarnessView, SkillRow, SpentTokens,
 };
 use ports::contract::models::CompletionStop;
 use ports::contract::principal::{Origin, PrincipalRef};
-use ports::contract::schema::True;
+use ports::contract::schema::{JsNumber, True};
 use ports::contract::session::{
     AgentPart, AgentStop, Ask, DescriptionFailure, Entry, EntryBody, ModelLocation, PostedMessage,
-    ReplyDraft, Retry, RetryReason, RootKind, SessionRoot, StopReason, Structured, ToolCall,
-    ToolOutcome, TurnBlock, Usage, UserPart, WarmRequest,
+    Repaired, ReplyDraft, Retry, RetryReason, RootKind, SessionRoot, StopReason, Structured,
+    ToolCall, ToolOutcome, TurnBlock, Usage, UserPart, WarmRequest,
 };
 use ports::models::{Card, Frame, Overflow};
 use ports::policy::Target;
@@ -64,13 +70,14 @@ use crate::estimate::tokens_of;
 use crate::projection::{FoldMark, in_view};
 use crate::prompt::{Prefix, PrefixInput, build_prefix, now_fact, sha256, turn_block, unwrapped};
 use crate::recovery::Resumed;
+use crate::repair::{Wrote, call_markup, repaired, written_calls};
 use crate::roots::{
     file_root, folder_root, listing_words, project_root, resolved, root_words, start_folder,
     writable_holder,
 };
 use crate::skills::{SkillOrigin, merge_skills, scan_skills, skill_roots, skills_index};
 use crate::tools::{Args, Tool};
-use crate::view::{ViewOptions, descriptions_of, messages_of, pixel_entries, reply_text};
+use crate::view::{ViewOptions, appended, descriptions_of, messages_of, pixel_entries, reply_text};
 
 /// How often and how much streamed text accrues before the session's
 /// reply file is written again.
@@ -96,10 +103,24 @@ const RUNTIME_FAILED: &str =
 
 /// The calls that collect a command, whose answer changes while it runs,
 /// so asking again with the same arguments is no loop.
-const COLLECTING: [&str; 2] = ["exec_wait", "bash_wait"];
+pub(crate) const COLLECTING: [&str; 2] = ["exec_wait", "bash_wait"];
 
 /// The tools that start and steer helpers, which a helper never gets.
 const HELPER_TOOLS: [&str; 4] = ["spawn_agent", "message_agent", "wait_agents", "stop_agent"];
+
+/// What the request after a reply that announced a step and made no call
+/// carries in its last tool result or message of the person, once a turn.
+const ANNOUNCED: &str = "Your last reply was set aside: it announced a next step or wrote out a call, but made no tool call, so nothing ran. If a step remains, make its tool call now. If the work is done, answer the person.";
+
+/// What the model is asked of the end of a reply that made no call.
+const ANNOUNCED_ASK: &str = "You read the end of a reply that an assistant wrote to a person, in any language, after which it made no tool call. Say whether it announces a step the assistant is about to take now, such as reading, searching, running or writing something, rather than giving a result, an answer or a question to the person.";
+
+/// The most characters of a reply's last paragraph the model is asked
+/// about, from its end.
+const ANNOUNCED_CHARS: usize = 600;
+
+/// How long the question about a reply may take before the reply stands.
+const ANNOUNCED_DEADLINE: Duration = Duration::from_secs(20);
 
 /// The share of the window the turn block's lines of the shown apps' tools
 /// take at most; past it, the rest go by name.
@@ -384,12 +405,14 @@ fn retry(reason: RetryReason) -> Retry {
     }
 }
 
-/// A proposed call after the bridge's expansion.
+/// A proposed call after the bridge's expansion, as it runs.
 struct Proposed {
     id: String,
     name: String,
     arguments: String,
     deferred: bool,
+    /// What the model wrote, where the call runs in another form.
+    wrote: Option<Wrote>,
 }
 
 /// The result schema a session answers through `finish`: its agent's,
@@ -560,7 +583,11 @@ fn found_tools(entries: &[Entry]) -> Vec<String> {
     let mut found: Vec<String> = Vec::new();
     for entry in entries {
         match &entry.body {
-            EntryBody::CallPrepared { call_id, name, .. } if name == "tool_search" => {
+            EntryBody::CallPrepared { call_id, .. }
+                if entry
+                    .call_run()
+                    .is_some_and(|(name, _)| name == "tool_search") =>
+            {
                 searches.insert(call_id.clone());
             }
             EntryBody::ToolResult {
@@ -1389,6 +1416,7 @@ impl Harness {
                 roots: &held.roots,
                 skills: &held.skills,
                 blocks: &blocks,
+                turn: state.open_turn.as_deref(),
             },
         );
         let history = self.estimate(session, state, &projection, &messages, t.prompt);
@@ -2261,6 +2289,10 @@ impl Harness {
         let asked = result_asked(&state, &agent.agent).is_some();
         let mut stop = StopReason::EndTurn;
         let mut reminded = false;
+        // A reply that announced a step and made no call is set aside once
+        // a turn, and the request after it carries the reminder.
+        let mut announced = false;
+        let mut nudge = false;
         let mut recent: Vec<String> = Vec::new();
         let mut overflows = 0;
         // The window the runtime stated when it refused a request as too
@@ -2421,8 +2453,20 @@ impl Harness {
                     content: ChatContent::Text(held.prefix.system()),
                     tool_calls: None,
                     tool_call_id: None,
+                    reasoning: None,
                 }];
                 all.extend(messages);
+                let nudged = std::mem::take(&mut nudge);
+                if nudged
+                    && let Some(last) = all
+                        .iter_mut()
+                        .rev()
+                        .find(|m| matches!(m.role, ChatRole::Tool | ChatRole::User))
+                {
+                    let content =
+                        std::mem::replace(&mut last.content, ChatContent::Text(String::new()));
+                    last.content = appended(content, ANNOUNCED, "\n\n");
+                }
                 let request = CompletionRequest {
                     messages: all,
                     tools: (!held.tools.is_empty())
@@ -2499,11 +2543,49 @@ impl Harness {
                         }),
                     };
                     self.measured(session, &state, request_leaf_seq, measure.as_ref());
+                    nudge = nudged;
                     continue;
                 }
                 let state = fresh(session)?;
                 self.measured(session, &state, request_leaf_seq, outcome.usage.as_ref());
-                let expanded = self.expand(session, &app, &held, &outcome.tool_calls)?;
+                let answer = wrapper.as_deref().map_or(outcome.text.as_str(), |block| {
+                    unwrapped(&outcome.text, block)
+                });
+                // Calls written in the words are read from a reply that
+                // ended, never from one cancelled or failed part way.
+                let (answer, calls) = if !outcome.tool_calls.is_empty() {
+                    let calls = outcome
+                        .tool_calls
+                        .iter()
+                        .map(|c| repaired(c, &held.tools))
+                        .collect();
+                    (answer.to_string(), calls)
+                } else if matches!(outcome.stop, AgentStop::EndTurn | AgentStop::Length) {
+                    written_calls(answer, &held.tools)
+                } else {
+                    (answer.to_string(), Vec::new())
+                };
+                if calls.is_empty()
+                    && outcome.stop == AgentStop::EndTurn
+                    && !announced
+                    && !held.tools.is_empty()
+                    && turn.queue().is_empty()
+                    && self
+                        .announces(&card, &answer, &outcome.reasoning, &signal)
+                        .await
+                {
+                    announced = true;
+                    nudge = true;
+                    self.drop_reply(session);
+                    retries.push(retry(RetryReason::Announced));
+                    continue;
+                }
+                let ended = if calls.is_empty() || outcome.stop != AgentStop::EndTurn {
+                    outcome.stop
+                } else {
+                    AgentStop::ToolCalls
+                };
+                let expanded = self.expand(session, &app, &held, calls)?;
                 let tool_calls: Vec<ToolCall> = expanded
                     .iter()
                     .map(|c| ToolCall {
@@ -2512,9 +2594,6 @@ impl Harness {
                         arguments: c.arguments.clone(),
                     })
                     .collect();
-                let answer = wrapper.as_deref().map_or(outcome.text.as_str(), |block| {
-                    unwrapped(&outcome.text, block)
-                });
                 let mut parts = Vec::new();
                 let reasoned = !js::trim(&outcome.reasoning).is_empty();
                 if reasoned
@@ -2548,7 +2627,7 @@ impl Harness {
                     parts,
                     tool_calls: (!tool_calls.is_empty()).then(|| tool_calls.clone()),
                     usage: outcome.usage.clone(),
-                    stop: outcome.stop,
+                    stop: ended,
                     model: card.id.clone(),
                     provider: card.provider.clone(),
                     error: outcome.error.clone(),
@@ -2756,16 +2835,17 @@ impl Harness {
         session: &str,
         app: &str,
         held: &HeldPrefix,
-        calls: &[ToolCall],
+        calls: Vec<(ToolCall, Option<Wrote>)>,
     ) -> Result<Vec<Proposed>, String> {
         let bridged = held.tool("tool_call").is_some();
         let mut out = Vec::new();
-        for call in calls {
+        for (call, wrote) in calls {
             let own = Proposed {
                 id: self.call_id(session)?,
                 name: call.name.clone(),
                 arguments: call.arguments.clone(),
                 deferred: false,
+                wrote,
             };
             if call.name != "tool_call" || !bridged {
                 // A deferred tool called by its own name is a call through
@@ -2799,6 +2879,7 @@ impl Harness {
                             name,
                             arguments,
                             deferred,
+                            wrote: None,
                         });
                     }
                 }
@@ -2863,19 +2944,32 @@ impl Harness {
             if let Some(tool) = &tool {
                 chain.extend(tool.chain.iter().cloned());
             }
+            let (name, arguments, repaired) = match &call.wrote {
+                Some(wrote) => (
+                    wrote.name.clone(),
+                    wrote.arguments.clone(),
+                    Some(Repaired {
+                        name: call.name.clone(),
+                        arguments: call.arguments.clone(),
+                        written: wrote.written.then_some(True),
+                    }),
+                ),
+                None => (call.name.clone(), call.arguments.clone(), None),
+            };
             let entry = self.ports.sessions.append(
                 session,
                 EntryBody::CallPrepared {
                     call_id: call.id.clone(),
                     turn: turn.to_string(),
                     under: None,
-                    name: call.name.clone(),
-                    arguments: call.arguments.clone(),
+                    name,
+                    arguments,
                     context: context_of(&invocation, chain),
                     pin: tool
                         .as_ref()
                         .and_then(|t| t.capability.as_ref().map(|c| c.pin.clone())),
                     label: tool.as_ref().and_then(|t| t.label.clone()),
+                    repaired,
                 },
                 core_options(origin, true),
             )?;
@@ -2948,8 +3042,6 @@ impl Harness {
                 call_id,
                 turn: t,
                 under: None,
-                name,
-                arguments,
                 ..
             } = &entry.body
             else {
@@ -2958,6 +3050,9 @@ impl Harness {
             if t != turn || results.contains(call_id) {
                 continue;
             }
+            let Some((name, arguments)) = entry.call_run() else {
+                continue;
+            };
             let args = match serde_json::from_str::<Value>(arguments) {
                 Ok(Value::Object(map)) => map,
                 _ => Args::new(),
@@ -2977,8 +3072,8 @@ impl Harness {
             };
             batch.push(Pending {
                 call_id: call_id.clone(),
-                name: name.clone(),
-                arguments: arguments.clone(),
+                name: name.to_string(),
+                arguments: arguments.to_string(),
                 args,
                 tool,
                 refusal,
@@ -3110,6 +3205,84 @@ impl Harness {
             return Err(Interrupted);
         }
         Ok(())
+    }
+
+    /// Whether a reply that made no call announced a step: its words, or
+    /// its reasoning, hold the markup of a call, or the model reads the
+    /// last paragraph of its words, or of its reasoning where it has no
+    /// words, as one. A question the model does not answer leaves the
+    /// reply standing.
+    async fn announces(
+        &self,
+        card: &Card,
+        answer: &str,
+        reasoning: &str,
+        signal: &CancellationToken,
+    ) -> bool {
+        if call_markup(answer) || call_markup(reasoning) {
+            return true;
+        }
+        let words = if js::trim(answer).is_empty() {
+            reasoning
+        } else {
+            answer
+        };
+        let Some(last) = words
+            .split("\n\n")
+            .map(js::trim)
+            .filter(|p| !p.is_empty())
+            .last()
+        else {
+            return false;
+        };
+        let last = js::slice_last(last, ANNOUNCED_CHARS);
+        let schema = json!({
+            "type": "object",
+            "properties": { "announces": { "type": "boolean" } },
+            "required": ["announces"],
+            "additionalProperties": false,
+        });
+        let message = |role, text: String| ChatMessage {
+            role,
+            content: ChatContent::Text(text),
+            tool_calls: None,
+            tool_call_id: None,
+            reasoning: None,
+        };
+        let request = CompletionRequest {
+            messages: vec![
+                message(ChatRole::System, ANNOUNCED_ASK.into()),
+                message(ChatRole::User, fenced("the end of the reply", &last)),
+            ],
+            tools: None,
+            format: Some(CompletionFormat {
+                name: Some("step".into()),
+                schema: schema.as_object().cloned().unwrap_or_default(),
+            }),
+            sampling: Some(Sampling {
+                temperature: Some(JsNumber(0.0)),
+                top_p: None,
+                max_tokens: Some(16),
+            }),
+            reasoning: Some(Reasoning::None),
+            repeatable: None,
+            context: None,
+            model: None,
+            options: None,
+        };
+        let asked = signal.child_token();
+        let deadline = asked.clone();
+        let timer = tokio::spawn(async move {
+            tokio::time::sleep(ANNOUNCED_DEADLINE).await;
+            deadline.cancel();
+        });
+        let completed = self.complete_text(card, &request, &asked).await;
+        timer.abort();
+        completed
+            .ok()
+            .and_then(|c| serde_json::from_str::<Value>(js::trim(&c.text)).ok())
+            .and_then(|v| v.get("announces").and_then(Value::as_bool))
+            == Some(true)
     }
 
     /// Appends the queued messages as tree entries before a model call; the

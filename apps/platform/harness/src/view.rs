@@ -18,7 +18,11 @@
 //! from its app. A call whose arguments are no JSON object, such as one
 //! cut at the length limit, goes back with an empty object, because a
 //! runtime that renders its template refuses the whole request over it;
-//! its result says what was wrong with the arguments.
+//! its result says what was wrong with the arguments. The replies of the
+//! turn a request continues carry their reasoning, as the chat templates
+//! keep it for the turn they render; an earlier turn's is left out. A
+//! result a tool gives the third time in one turn says that calling it
+//! again will not change it.
 
 use std::collections::{HashMap, HashSet};
 
@@ -34,6 +38,7 @@ use toolkit::kinds::is_image;
 use crate::projection::structured_text;
 use crate::roots::resolve_in;
 use crate::skills::skill_handle;
+use crate::turn::COLLECTING;
 use toolkit::fence::fenced;
 
 /// How many of the newest user turns a vision card gets pixels for.
@@ -209,6 +214,8 @@ pub struct ViewOptions<'a> {
     /// The turn blocks the session's turns keep, by the message each
     /// follows.
     pub blocks: &'a HashMap<String, String>,
+    /// The turn the request continues, whose replies carry their reasoning.
+    pub turn: Option<&'a str>,
 }
 
 /// Whether a named path is a folder of its root.
@@ -369,7 +376,7 @@ fn compact(parts: Vec<ChatContentPart>) -> ChatContent {
 }
 
 /// More text on the end of a message, whatever shape its content has.
-fn appended(content: ChatContent, text: &str, gap: &str) -> ChatContent {
+pub(crate) fn appended(content: ChatContent, text: &str, gap: &str) -> ChatContent {
     match content {
         ChatContent::Text(words) => ChatContent::Text(format!("{words}{gap}{text}")),
         ChatContent::Parts(mut parts) => {
@@ -391,8 +398,14 @@ fn message(role: ChatRole, content: ChatContent) -> ChatMessage {
         content,
         tool_calls: None,
         tool_call_id: None,
+        reasoning: None,
     }
 }
+
+/// The words a result carries the third time and after that a tool gives
+/// it in one turn.
+const REPEATED: &str =
+    "This tool gave this same result 3 times in this turn: calling it again will not change it.";
 
 /// The messages a branch sends, oldest first. Entries with no model-facing
 /// role, and replies that carried nothing, are left out. `pending_block` is
@@ -401,6 +414,7 @@ pub fn messages_of(path: &[Entry], pending_block: &str, options: &ViewOptions) -
     let mut messages: Vec<ChatMessage> = Vec::new();
     let mut newest_user: Option<usize> = None;
     let mut results = HashMap::new();
+    let mut given: HashMap<(&str, &str, String), usize> = HashMap::new();
     for entry in path {
         if let EntryBody::ToolResult { call_id, .. } = &entry.body {
             results.insert(call_id.as_str(), entry);
@@ -487,18 +501,30 @@ pub fn messages_of(path: &[Entry], pending_block: &str, options: &ViewOptions) -
                 ChatContent::Text(fenced(&format!("app:{app}"), context)),
             )),
             EntryBody::AgentMessage {
-                parts, tool_calls, ..
+                parts,
+                tool_calls,
+                turn,
+                ..
             } => {
                 let text = reply_text(parts);
                 let calls = tool_calls.as_deref().unwrap_or_default();
                 if text.is_empty() && calls.is_empty() {
                     continue;
                 }
+                let reasoning: String = parts
+                    .iter()
+                    .filter_map(|p| match p {
+                        AgentPart::Reasoning { text } => Some(text.as_str()),
+                        AgentPart::Text { .. } => None,
+                    })
+                    .collect();
                 messages.push(ChatMessage {
                     role: ChatRole::Assistant,
                     content: ChatContent::Text(text),
                     tool_calls: (!calls.is_empty()).then(|| calls.iter().map(read_back).collect()),
                     tool_call_id: None,
+                    reasoning: (options.turn == Some(turn.as_str()) && !reasoning.is_empty())
+                        .then_some(reasoning),
                 });
                 let pixels = pixelled.contains(&entry.id);
                 let mut pictures = Vec::new();
@@ -519,8 +545,17 @@ pub fn messages_of(path: &[Entry], pending_block: &str, options: &ViewOptions) -
                     let content = match read {
                         Some((text, shown)) => {
                             pictures.extend(shown);
-                            if text.is_empty() {
+                            let text = if text.is_empty() {
                                 "(no output)".to_string()
+                            } else {
+                                text
+                            };
+                            let times = given
+                                .entry((turn.as_str(), call.name.as_str(), text.clone()))
+                                .or_default();
+                            *times += 1;
+                            if *times >= 3 && !COLLECTING.contains(&call.name.as_str()) {
+                                format!("{text}\n\n{REPEATED}")
                             } else {
                                 text
                             }
@@ -535,6 +570,7 @@ pub fn messages_of(path: &[Entry], pending_block: &str, options: &ViewOptions) -
                         content: ChatContent::Text(content),
                         tool_calls: None,
                         tool_call_id: Some(call.id.clone()),
+                        reasoning: None,
                     });
                 }
                 // A tool message carries text only, so the pictures the
@@ -564,7 +600,8 @@ fn append_block(message: &mut ChatMessage, block: &str) {
     message.content = appended(content, block, "");
 }
 
-/// Adjacent messages of one role become one, joined by a blank line.
+/// Adjacent messages of one role become one, their words and their
+/// reasoning each joined by a blank line.
 fn merged(messages: Vec<ChatMessage>) -> Vec<ChatMessage> {
     let mut out: Vec<ChatMessage> = Vec::new();
     for message in messages {
@@ -585,6 +622,10 @@ fn merged(messages: Vec<ChatMessage>) -> Vec<ChatMessage> {
                     all.extend(parts);
                     ChatContent::Parts(all)
                 }
+            };
+            last.reasoning = match (last.reasoning.take(), message.reasoning) {
+                (Some(head), Some(tail)) => Some(format!("{head}\n\n{tail}")),
+                (head, tail) => head.or(tail),
             };
             continue;
         }

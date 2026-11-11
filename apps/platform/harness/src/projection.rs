@@ -87,14 +87,9 @@ pub fn prepared_calls(log: &[Entry]) -> HashMap<&str, &Entry> {
         .collect()
 }
 
-/// The name and the arguments of a prepared call.
+/// The name and the arguments a prepared call runs with.
 pub fn call_of(prepared: &Entry) -> (&str, &str) {
-    match &prepared.body {
-        EntryBody::CallPrepared {
-            name, arguments, ..
-        } => (name, arguments),
-        _ => ("", ""),
-    }
+    prepared.call_run().unwrap_or(("", ""))
 }
 
 fn result_call_id(entry: &Entry) -> Option<&str> {

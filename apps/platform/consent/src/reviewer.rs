@@ -300,6 +300,7 @@ fn message(role: ChatRole, text: &str) -> ChatMessage {
         content: ChatContent::Text(text.to_string()),
         tool_calls: None,
         tool_call_id: None,
+        reasoning: None,
     }
 }
 

@@ -146,9 +146,12 @@ pub struct Endpoint {
 }
 
 /// What a provider's model may refuse of a request, as the words of its 400 name
-/// it: a field, or a structured answer without `strict`.
-const REFUSABLE: [&str; 3] = ["temperature", "top_p", ".strict"];
+/// it: a field, a structured answer without `strict`, or the reasoning of
+/// earlier replies on the messages.
+const REFUSABLE: [&str; 4] = ["temperature", "top_p", ".strict", REASONING];
 const JSON_SCHEMA: &str = "/response_format/json_schema";
+/// The field of a message that carries the reasoning of a reply.
+const REASONING: &str = "reasoning_content";
 
 impl Endpoint {
     #[allow(clippy::too_many_arguments)]
@@ -182,10 +185,13 @@ impl Endpoint {
     fn learn(&self, model: &str, words: &str, wire: &Value) -> bool {
         let named = REFUSABLE.into_iter().find(|name| {
             words.contains(name)
-                && if *name == ".strict" {
-                    wire.pointer(JSON_SCHEMA).is_some()
-                } else {
-                    wire.get(name).is_some()
+                && match *name {
+                    ".strict" => wire.pointer(JSON_SCHEMA).is_some(),
+                    REASONING => wire
+                        .get("messages")
+                        .and_then(Value::as_array)
+                        .is_some_and(|m| m.iter().any(|m| m.get(REASONING).is_some())),
+                    _ => wire.get(name).is_some(),
                 }
         });
         named.is_some_and(|name| {
@@ -203,6 +209,13 @@ impl Endpoint {
             if *name == ".strict" {
                 if let Some(format) = wire.pointer_mut(JSON_SCHEMA) {
                     format["strict"] = json!(true);
+                }
+            } else if *name == REASONING {
+                let messages = wire.get_mut("messages").and_then(Value::as_array_mut);
+                for message in messages.into_iter().flatten() {
+                    if let Some(fields) = message.as_object_mut() {
+                        fields.remove(REASONING);
+                    }
                 }
             } else if let Some(fields) = wire.as_object_mut() {
                 fields.remove(*name);
@@ -797,6 +810,7 @@ fn wire_message(message: &Value) -> Value {
     if truthy(message.get("toolCallId")) {
         carry(&mut out, "tool_call_id", message.get("toolCallId"));
     }
+    carry(&mut out, REASONING, message.get("reasoning"));
     Value::Object(out)
 }
 

@@ -140,9 +140,13 @@ export type Entry = {
        * The call this one runs under; absent for a call of the turn.
        */
       under?: string;
+      /**
+       * The name as the model wrote it.
+       */
       name: string;
       /**
-       * JSON-encoded, as the model emitted them.
+       * The arguments as the model wrote them: JSON-encoded, or the
+       * markup of a call written in the words of the reply.
        */
       arguments: string;
       context: CallContext;
@@ -151,6 +155,10 @@ export type Entry = {
        * Absent for a core tool, and for a name that named no tool.
        */
       label?: CallLabel;
+      /**
+       * How the call runs, where the model wrote it out of form.
+       */
+      repaired?: Repaired;
       type: 'call.prepared';
     }
   | {
@@ -462,10 +470,11 @@ export type AgentStop =
   'end_turn' | 'tool_calls' | 'length' | 'cancelled' | 'error' | 'refused' | 'interrupted';
 /**
  * Why an attempt was sent again: its reply held no words and no call, the
- * provider failed in a way that passes before any token, or the request
- * did not fit the runtime's window.
+ * provider failed in a way that passes before any token, the request did
+ * not fit the runtime's window, or the reply announced a step and made no
+ * call, and the attempt sent again carried a reminder.
  */
-export type RetryReason = 'empty' | 'transient' | 'overflow';
+export type RetryReason = 'empty' | 'transient' | 'overflow' | 'announced';
 /**
  * A transcript mark an app's manifest names for a tool.
  */
@@ -2190,7 +2199,8 @@ export interface ToolCall {
   id: string;
   name: string;
   /**
-   * JSON-encoded arguments exactly as the model emitted them.
+   * JSON-encoded arguments. A reply the log keeps holds each call as it
+   * runs; its `call.prepared` keeps what the model wrote.
    */
   arguments: string;
 }
@@ -2246,6 +2256,20 @@ export interface CallSource {
   kind: SourceKind;
   id: string;
   name: string;
+}
+/**
+ * A call the model wrote out of form, as it runs: the tool's name where
+ * the model wrote it in another case or with `-` for `_`, and the
+ * arguments read as a JSON object of the types the tool's schema names.
+ * `written` marks a call written in the words of the reply.
+ */
+export interface Repaired {
+  name: string;
+  /**
+   * JSON-encoded.
+   */
+  arguments: string;
+  written?: true;
 }
 export interface Executor {
   principal: PrincipalRef;
@@ -3892,6 +3916,10 @@ export interface ChatMessage {
   content: ChatContent;
   toolCalls?: ToolCall[];
   toolCallId?: string;
+  /**
+   * The reasoning of a reply of the turn the request continues.
+   */
+  reasoning?: string;
 }
 /**
  * One tool as a model sees it.

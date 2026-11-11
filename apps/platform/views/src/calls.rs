@@ -141,10 +141,8 @@ pub(crate) async fn call(
         return refused(ErrorCode::NotFound, "the result this view renders is gone");
     };
     let opened_path = entries.iter().find_map(|e| match &e.body {
-        EntryBody::CallPrepared {
-            call_id, arguments, ..
-        } if call_id.as_str() == call.as_str() => {
-            views.opened.path_in(&view.app, arguments.as_str())
+        EntryBody::CallPrepared { call_id, .. } if call_id.as_str() == call.as_str() => {
+            views.opened.path_in(&view.app, e.call_run()?.1)
         }
         _ => None,
     });

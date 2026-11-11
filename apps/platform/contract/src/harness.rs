@@ -57,6 +57,8 @@ pub struct ChatMessage {
     pub content: ChatContent,
     pub tool_calls: Option<Vec<ToolCall>>,
     pub tool_call_id: Option<String>,
+    /// The reasoning of a reply of the turn the request continues.
+    pub reasoning: Option<String>,
 }
 
 /// One tool as a model sees it.

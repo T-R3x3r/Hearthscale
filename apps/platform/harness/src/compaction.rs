@@ -485,7 +485,7 @@ pub fn message_tokens(messages: &[ChatMessage]) -> u64 {
                     &serde_json::to_value(calls).unwrap_or_default(),
                 ))
             });
-            content + calls
+            content + calls + m.reasoning.as_deref().map_or(0, tokens_of)
         })
         .sum()
 }
@@ -937,12 +937,14 @@ impl Harness {
                         content: ChatContent::Text(system.clone()),
                         tool_calls: None,
                         tool_call_id: None,
+                        reasoning: None,
                     },
                     ChatMessage {
                         role: ChatRole::User,
                         content: ChatContent::Text(input),
                         tool_calls: None,
                         tool_call_id: None,
+                        reasoning: None,
                     },
                 ],
                 tools: None,
