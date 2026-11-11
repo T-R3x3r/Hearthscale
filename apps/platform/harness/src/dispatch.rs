@@ -1519,12 +1519,14 @@ impl Harness {
         if tokens > run.room
             && let Some((at, whole)) = largest
         {
-            let mut spilled = false;
+            let mut spilled = None;
             if !content.iter().any(|c| matches!(c, Content::Asset { .. })) {
                 match run.spill(whole.as_bytes(), "output.txt", "text/plain") {
                     Ok(part) => {
+                        if let Content::Asset { asset, .. } = &part {
+                            spilled = Some(asset.clone());
+                        }
                         content.push(part);
-                        spilled = true;
                     }
                     Err(e) => self.log(
                         "turn",
@@ -1541,7 +1543,7 @@ impl Harness {
                 let rate = tokens as f64 / tokens_of(&text).max(1) as f64;
                 let target = (tokens_of(part) as f64 - over as f64 / rate).max(0.0) as u64;
                 content[at] = Content::Text {
-                    text: middle_cut(&whole, target, spilled),
+                    text: middle_cut(&whole, target, spilled.as_deref()),
                 };
                 text = read(&content);
                 tokens = self.count(&scope.card, &text).await;
@@ -1698,8 +1700,8 @@ fn charge(run: &ToolRun, usage: &Usage) {
 /// A text with its middle left out, so that what stays of it takes about
 /// `tokens` by the estimator: as much from its start as from its end, each
 /// end at a line break near the cut, and a line that says how much is gone
-/// and, where the whole was kept, that it was.
-fn middle_cut(text: &str, tokens: u64, spilled: bool) -> String {
+/// and, where the whole was kept as an asset, how to read it.
+fn middle_cut(text: &str, tokens: u64, kept: Option<&str>) -> String {
     let length = js::length(text);
     let rate = length as f64 / tokens_of(text).max(1) as f64;
     let each = ((tokens as f64 * rate / 2.0).floor() as usize).min(length / 2);
@@ -1718,10 +1720,10 @@ fn middle_cut(text: &str, tokens: u64, spilled: bool) -> String {
     } else {
         format!("{} characters", js::length(gone))
     };
-    let kept = if spilled {
-        "\n[The whole output is kept as an asset.]"
-    } else {
-        ""
-    };
+    let kept = kept.map_or_else(String::new, |asset| {
+        format!(
+            "\n[The whole output is kept as the asset {asset}: read it with root \"asset\" and path \"{asset}\".]"
+        )
+    });
     format!("{head}[{what} left out here to fit the context window]\n{tail}{kept}")
 }
