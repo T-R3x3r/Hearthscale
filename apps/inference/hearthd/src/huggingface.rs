@@ -850,12 +850,13 @@ async fn companion_file(
         let header = local_encoder_header(record, file)?;
         if matches!(companion.role.as_str(), "llm" | "llm_vision" | "t5xxl") {
             anyhow::ensure!(
-                encoder_matches(
-                    &header,
-                    &companion.role,
-                    config,
-                    file.path.ends_with(".gguf")
-                ),
+                usual_component(sources, &companion.role, file)
+                    || encoder_matches(
+                        &header,
+                        &companion.role,
+                        config,
+                        file.path.ends_with(".gguf")
+                    ),
                 "The installed file does not match this model's {}",
                 role_label(&companion.role)
             );
@@ -888,8 +889,8 @@ async fn companion_file(
         ));
     }
     let listed;
-    let (revision, entry) = match usual_file(sources, companion) {
-        Some((revision, entry)) => (revision.as_str(), entry),
+    let (revision, entry, usual) = match usual_file(sources, companion) {
+        Some((revision, entry)) => (revision.as_str(), entry, true),
         None => {
             listed = listing(http, reach, &companion.repo).await?;
             let (metadata, entries) = &listed;
@@ -911,20 +912,22 @@ async fn companion_file(
                 "{} declares modified encoder weights",
                 companion.repo
             );
-            (metadata.sha.as_str(), entry)
+            (metadata.sha.as_str(), entry, false)
         }
     };
+    // A file the api names for the family and role is taken as named.
     anyhow::ensure!(
-        checked_encoder(
-            http,
-            reach,
-            &companion.repo,
-            revision,
-            entry,
-            &companion.role,
-            config
-        )
-        .await?,
+        usual
+            || checked_encoder(
+                http,
+                reach,
+                &companion.repo,
+                revision,
+                entry,
+                &companion.role,
+                config
+            )
+            .await?,
         "{} does not match this model's {}",
         companion.file,
         role_label(&companion.role)
@@ -3008,7 +3011,7 @@ struct Sources {
     /// The inaccessible base or encoder repository for each role.
     gated: HashMap<String, String>,
     /// The files the api names for each role of the families in hand, by
-    /// family, in the api's order, behind the files found.
+    /// family, in the api's order.
     usual: HashMap<String, HashMap<String, Vec<CompanionOption>>>,
 }
 
@@ -3071,6 +3074,7 @@ fn encoder_header(bytes: &[u8]) -> Result<EncoderHeader> {
 
 fn encoder_reader(reader: &mut impl std::io::Read) -> Result<EncoderHeader> {
     let mut header = EncoderHeader::default();
+    let mut folded = None;
     let info = crate::gguf::inspect_reader(reader, |name, shape| {
         clip_tensor(&mut header, name, shape);
         match name {
@@ -3083,6 +3087,9 @@ fn encoder_reader(reader: &mut impl std::io::Read) -> Result<EncoderHeader> {
                 header.vision_channels = shape.iter().rev().nth(1).copied();
             }
             "mm.2.weight" => header.vision_output = shape.last().copied(),
+            // A GGUF holds four dimensions at most, so sd-cli folds the input
+            // channels of a five-dimensional patch embedding into its width.
+            "visual.patch_embed.proj.weight" if shape.len() == 4 => folded = shape.last().copied(),
             _ => hub_named_tensor(&mut header, name, shape),
         }
         for (prefix, count) in [
@@ -3100,6 +3107,9 @@ fn encoder_reader(reader: &mut impl std::io::Read) -> Result<EncoderHeader> {
             }
         }
     })?;
+    if let (Some(folded), Some(width)) = (folded, header.vision_width.filter(|width| *width > 0)) {
+        header.vision_channels = (folded % width == 0).then_some(folded / width);
+    }
     if !info.architecture.is_empty() {
         header.architecture = info.architecture;
     }
@@ -3133,6 +3143,7 @@ fn hub_named_tensor(header: &mut EncoderHeader, name: &str, shape: &[u64]) {
             header.vision_width = shape.last().copied();
             header.vision_channels = shape.iter().rev().nth(1).copied();
         }
+        "visual.blocks.0.norm1.weight" => header.vision_width = shape.first().copied(),
         "visual.merger.mlp.2.weight" | "visual.merger.linear_fc2.weight" => {
             header.vision_output = shape.last().copied()
         }
@@ -4034,8 +4045,7 @@ fn component_source(sources: &mut Sources, repo: &str, revision: &str, role: &st
     list.insert(0, CompanionOption::new(repo, entry));
 }
 
-/// Adds the files the api names for a family's roles, each once, which a
-/// listing offers behind the files found.
+/// Adds the files the api names for a family's roles, each once.
 fn add_usual(sources: &mut Sources, parts: &[UsualPart], family: &str) {
     for part in parts
         .iter()
@@ -4077,24 +4087,37 @@ fn usual_file<'a>(sources: &'a Sources, companion: &Companion) -> Option<&'a (St
         })
 }
 
+/// Whether an installed file is one of a role's options, by its size and checksum.
 fn known_component(sources: &Sources, role: &str, file: &ModelFile) -> bool {
     sources
         .options
         .get(role)
         .into_iter()
-        .chain(sources.usual.values().filter_map(|roles| roles.get(role)))
         .flatten()
-        .any(|option| {
-            sources
-                .files
-                .get(&(option.repo.clone(), option.path.clone()))
-                .is_some_and(|(_, entry)| {
-                    entry.size == file.size_bytes
-                        && entry
-                            .lfs
-                            .as_ref()
-                            .is_some_and(|lfs| file.sha256.as_deref() == Some(lfs.oid.as_str()))
-                })
+        .any(|option| same_file(sources, option, file))
+        || usual_component(sources, role, file)
+}
+
+/// Whether an installed file is one the api names for a role.
+fn usual_component(sources: &Sources, role: &str, file: &ModelFile) -> bool {
+    sources
+        .usual
+        .values()
+        .filter_map(|roles| roles.get(role))
+        .flatten()
+        .any(|option| same_file(sources, option, file))
+}
+
+fn same_file(sources: &Sources, option: &CompanionOption, file: &ModelFile) -> bool {
+    sources
+        .files
+        .get(&(option.repo.clone(), option.path.clone()))
+        .is_some_and(|(_, entry)| {
+            entry.size == file.size_bytes
+                && entry
+                    .lfs
+                    .as_ref()
+                    .is_some_and(|lfs| file.sha256.as_deref() == Some(lfs.oid.as_str()))
         })
 }
 
@@ -4149,7 +4172,9 @@ async fn prefer_installed(
                     if config.is_none() && !known {
                         continue;
                     }
-                    if !encoder_matches(&header, role, config, file.path.ends_with(".gguf")) {
+                    if !usual_component(sources, role, file)
+                        && !encoder_matches(&header, role, config, file.path.ends_with(".gguf"))
+                    {
                         continue;
                     }
                     if !known {
@@ -4479,9 +4504,11 @@ fn ordered(
 }
 
 /// The options of a role in the order a page offers them, the first one
-/// checked against the role's encoder layout. A file whose header does not
-/// read, and a usual part of the api that cannot be read at all, is passed
-/// over for the next.
+/// checked against the role's encoder layout, unless `usual`: the api names
+/// those files for the family and role, pruned or converted encoders among
+/// them that hold less than the base model's own. A file whose header does
+/// not read, and a usual part of the api that cannot be read at all, is
+/// passed over for the next.
 #[allow(clippy::too_many_arguments)]
 async fn nominate(
     http: &reqwest::Client,
@@ -4494,37 +4521,38 @@ async fn nominate(
     usual: bool,
 ) -> Result<Vec<CompanionOption>> {
     let mut options = ordered(options, role, quantization, size);
+    let config = sources.configs.get(role);
     while let Some(option) = options.first().filter(|option| option.verifiable) {
         if option.installed.is_some() {
             break;
         }
         let (revision, entry) = &sources.files[&(option.repo.clone(), option.path.clone())];
-        let checked = checked_encoder(
-            http,
-            reach,
-            &option.repo,
-            revision,
-            entry,
-            role,
-            sources.configs.get(role),
-        )
+        // None where the first option does not fill the role; else, for a
+        // language model encoder, whether it holds its vision part.
+        let read: Result<Option<Option<bool>>> = async {
+            if !usual
+                && !checked_encoder(http, reach, &option.repo, revision, entry, role, config)
+                    .await?
+            {
+                return Ok(None);
+            }
+            if role != "llm" {
+                return Ok(Some(None));
+            }
+            let header = remote_encoder_header(http, reach, &option.repo, revision, entry).await?;
+            Ok(Some(Some(contains_vision(&header, config))))
+        }
         .await;
-        let matches = match checked {
-            Ok(matches) => matches,
+        match read {
+            Ok(Some(vision)) => {
+                options[0].contains_vision = vision;
+                break;
+            }
+            Ok(None) => {}
             Err(error) if usual || error.downcast_ref::<InvalidHeader>().is_some() => {
                 tracing::warn!(repo = %option.repo, path = %option.path, "Skipping companion: {error:#}");
-                false
             }
             Err(error) => return Err(error),
-        };
-        if matches {
-            if role == "llm" {
-                let header =
-                    remote_encoder_header(http, reach, &option.repo, revision, entry).await?;
-                options[0].contains_vision =
-                    Some(contains_vision(&header, sources.configs.get(role)));
-            }
-            break;
         }
         options.remove(0);
         options = ordered(&options, role, quantization, size);
@@ -4756,48 +4784,49 @@ pub async fn candidates(
                 }
             });
             for need in candidate.requires.iter_mut().chain(&mut candidate.offers) {
-                need.options = nominate(
-                    http,
-                    reach,
-                    &sources,
-                    sources
-                        .options
-                        .get(&need.role)
-                        .map(Vec::as_slice)
-                        .unwrap_or_default(),
-                    &need.role,
-                    &candidate.quantization,
-                    candidate.size_bytes,
-                    false,
-                )
-                .await?;
-                let behind: Vec<CompanionOption> = candidate
+                // A file in hand and the model's own repository's come first,
+                // then the files the api names for the family, then the other
+                // files found.
+                let (ahead, found): (Vec<CompanionOption>, Vec<CompanionOption>) = sources
+                    .options
+                    .get(&need.role)
+                    .into_iter()
+                    .flatten()
+                    .cloned()
+                    .partition(|option| option.installed.is_some() || option.repo == repo);
+                let named: Vec<CompanionOption> = candidate
                     .family
                     .and_then(|family| sources.usual.get(family))
                     .and_then(|roles| roles.get(&need.role))
                     .into_iter()
                     .flatten()
-                    .filter(|part| {
-                        !need
-                            .options
-                            .iter()
-                            .any(|known| known.repo == part.repo && known.path == part.path)
-                    })
                     .cloned()
                     .collect();
-                need.options.extend(
-                    nominate(
-                        http,
-                        reach,
-                        &sources,
-                        &behind,
-                        &need.role,
-                        &candidate.quantization,
-                        candidate.size_bytes,
-                        true,
-                    )
-                    .await?,
-                );
+                need.options = Vec::new();
+                for (options, usual) in [(ahead, false), (named, true), (found, false)] {
+                    let fresh: Vec<CompanionOption> = options
+                        .into_iter()
+                        .filter(|option| {
+                            !need
+                                .options
+                                .iter()
+                                .any(|known| known.repo == option.repo && known.path == option.path)
+                        })
+                        .collect();
+                    need.options.extend(
+                        nominate(
+                            http,
+                            reach,
+                            &sources,
+                            &fresh,
+                            &need.role,
+                            &candidate.quantization,
+                            candidate.size_bytes,
+                            usual,
+                        )
+                        .await?,
+                    );
+                }
                 // A file the Server found or holds may be one the api names too.
                 for option in &mut need.options {
                     option.license = usual
