@@ -59,6 +59,16 @@ inline script of `index.html` is the same in every locale, because the api's
 Content Security Policy allows it by its hash: the words it writes come from
 data attributes of the page.
 
+## The brush
+
+The lockup's name and the home page's headline are set in Hearthscale
+Rebellion, a brush face cut to its Latin letters in `src/fonts/`. A brush
+paints each word stroke by stroke along the strokes in `src/brush-strokes.ts`,
+which `scripts/brush-strokes.py` writes from the face and the headlines: run
+it after a change to either, or the page throws on a word it has no strokes
+for. A locale whose headline has letters the face lacks keeps the interface
+face.
+
 ## Analytics
 
 The site's analytics are PostHog's own script, `posthog-js` pinned and

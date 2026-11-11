@@ -56,6 +56,8 @@ import {
 import { GrainGradient, MeshGradient, StaticMeshGradient, Warp } from '@hearthscale/ui/shaders';
 import { NotFound } from './NotFound.tsx';
 import { Wordmark } from './Wordmark.tsx';
+import { BrushLine } from './BrushWord.tsx';
+import { BRUSH_LOCALES } from './brush-strokes.ts';
 import { LOCALES, LocaleContext, fill, useLocale, type Locale, type Messages } from './locales.ts';
 import { en } from './messages/en.ts';
 import { headOf, isLanding, localPath, pageIn, type Page } from './pages.ts';
@@ -528,11 +530,8 @@ const SLIDES: Slide[] = [
   },
 ];
 
-/** The locales whose script Hearthscale Rebellion covers. */
-const BRUSH_LOCALES: ReadonlySet<Locale> = new Set(['en', 'de', 'fr', 'es', 'it', 'pt-br']);
-
 /** The top of a page. A `brush` headline is painted in Hearthscale
- *  Rebellion where the face covers the locale's script. */
+ *  Rebellion where the face has the locale's letters. */
 function Hero({
   scheme,
   os,
@@ -553,7 +552,9 @@ function Hero({
     <section className="site-hero site-reveal">
       <div className="site-wrap site-hero-copy">
         {brush && BRUSH_LOCALES.has(locale) ? (
-          <h1 className="site-h1 site-h1-brush site-paint">{h1}</h1>
+          <h1 className="site-h1 site-h1-brush site-painting" aria-label={h1}>
+            <BrushLine text={h1} />
+          </h1>
         ) : (
           <h1 className="site-h1 site-reveal-item">{h1}</h1>
         )}

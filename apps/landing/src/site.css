@@ -372,11 +372,11 @@
   color: var(--text);
 }
 
-/* The lockup's name in Hearthscale Rebellion. A painted one stands over the
-   name in the interface face, in one cell, and the brush's edge wipes that
-   name away as it paints. Both names fill the cell, so one edge crosses
-   both at once; the padding holds the strokes that reach past the
-   letters' box, which the mask would cut. */
+/* The lockup's name in Hearthscale Rebellion stands over the name in the
+   interface face, in one cell. Both fill the cell, so the edge of the dry
+   brush that wipes between them crosses both at once; the padding holds
+   the ink that reaches past the letters' box, which the edge's mask would
+   cut. */
 .site-wordmark {
   display: grid;
   align-items: center;
@@ -389,15 +389,43 @@
 }
 
 .site-wordmark-brush {
-  font-family: 'Hearthscale Rebellion', var(--font-app);
-  font-size: 25px;
-  font-weight: 400;
+  font-size: 17px;
   line-height: 1;
   white-space: nowrap;
 }
 
 .site-wordmark-plain {
   visibility: hidden;
+}
+
+/* A word the brush paints (BrushWord.tsx). Its box is the word's advance
+   and line, and its ink reaches past it. The mask's rect shows the whole
+   word; the strokes paint it. */
+.site-brush-word {
+  display: inline-block;
+  height: 1.15em;
+  vertical-align: -0.25em;
+  overflow: visible;
+  fill: currentColor;
+}
+
+.site-brush-word text {
+  font-family: 'Hearthscale Rebellion';
+  font-size: 1000px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.site-brush-word rect {
+  fill: #fff;
+}
+
+.site-brush-word path {
+  fill: none;
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1 2;
 }
 
 /* The site draws the lockup at its zoom, where the word's drop of a pixel
@@ -576,15 +604,12 @@
   text-wrap: balance;
 }
 
-/* The padding holds the strokes that reach past the letters' box, which a
-   painting mask would cut; the margin takes the room back. */
 .site-h1-brush {
-  padding: 0.14em 0.3em;
-  margin: -0.14em -0.3em;
+  --paint-delay: 0.1s;
   font-family: 'Hearthscale Rebellion', var(--font-app);
   font-size: clamp(60px, calc(8.8vw / var(--z)), 116px);
   font-weight: 400;
-  line-height: 1.1;
+  line-height: 1.15;
   letter-spacing: 0;
 }
 
@@ -3009,30 +3034,78 @@ button.site-glass-link:disabled {
     transition: none;
   }
 
-  /* A brush paints a word in from the left: the mask is the frayed edge of
-     a dry brush, three times the word's width, drawn across it once the
-     brush face has loaded, which the root marks. The name it paints over
-     goes under the same edge. */
-  .js:not(.site-still) .site-paint {
-    mask: url('./brush-edge.svg') 100% 0 / 300% 100% no-repeat;
+  /* The brush paints the words of a `site-painting` element stroke by
+     stroke once the brush face has loaded, which the root marks; the
+     mask's rect then brings in the hairs the strokes leave out. */
+  .js:not(.site-still) .site-painting .site-brush-word :is(rect, path) {
+    opacity: 0;
   }
-  .js:not(.site-still) .site-wordmark-plain {
+  .js[data-brush='ready']:not(.site-still) .site-painting .site-brush-word path {
+    animation: site-brush-stroke var(--run) cubic-bezier(0.4, 0, 0.6, 1)
+      calc(var(--paint-delay, 0s) + var(--at) + var(--start)) forwards;
+  }
+  .js[data-brush='ready']:not(.site-still) .site-painting .site-brush-word rect {
+    animation: site-brush-rest 0.3s ease-out calc(var(--paint-delay, 0s) + var(--at) + var(--time))
+      forwards;
+  }
+
+  /* The lockup opens on the name beneath, which goes under the frayed edge
+     of a dry brush as the brush paints over it. Under the mouse the edge
+     wipes the brush's name away to the one beneath. The edge's mask is
+     three times the name's width and slides across it. */
+  .site-lockup[data-state='load'] {
+    --paint-delay: 1.4s;
+  }
+  .js:not(.site-still) .site-painting .site-wordmark-plain {
     visibility: visible;
     mask:
       linear-gradient(#000 0 0),
       url('./brush-edge.svg') 100% 0 / 300% 100% no-repeat;
     mask-composite: exclude;
   }
-  .js[data-brush='ready']:not(.site-still) .site-h1-brush {
-    animation: site-paint 1s cubic-bezier(0.3, 0.7, 0.2, 1) 0.1s both;
+  .js[data-brush='ready']:not(.site-still) .site-painting .site-wordmark-plain {
+    animation: site-unpaint 1s linear var(--paint-delay, 0s) both;
   }
-  .js[data-brush='ready']:not(.site-still) .site-wordmark-brush,
-  .js[data-brush='ready']:not(.site-still) .site-wordmark-plain {
-    animation: site-paint 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) 1.2s both;
+  .js .site-lockup[data-state='plain'] .site-wordmark-plain {
+    visibility: visible;
+    mask: url('./brush-edge.svg') 100% 0 / 300% 100% no-repeat;
+    animation: site-paint 0.45s cubic-bezier(0.3, 0.7, 0.2, 1) both;
+  }
+  .js .site-lockup[data-state='plain'] .site-wordmark-brush {
+    mask:
+      linear-gradient(#000 0 0),
+      url('./brush-edge.svg') 100% 0 / 300% 100% no-repeat;
+    mask-composite: exclude;
+    animation: site-unpaint 0.45s cubic-bezier(0.3, 0.7, 0.2, 1) both;
   }
 }
 
+@keyframes site-brush-stroke {
+  from {
+    opacity: 1;
+    stroke-dashoffset: 1;
+  }
+  to {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes site-brush-rest {
+  to {
+    opacity: 1;
+  }
+}
+
+/* One slide of the edge under two names, so an element that changes from
+   one to the other starts it again. */
 @keyframes site-paint {
+  to {
+    mask-position: 0 0;
+  }
+}
+
+@keyframes site-unpaint {
   to {
     mask-position: 0 0;
   }
