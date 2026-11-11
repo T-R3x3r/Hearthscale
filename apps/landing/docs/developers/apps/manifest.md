@@ -229,7 +229,9 @@ a folder the user granted it needs `roots`; `ctx.net` follows
 | `providers`   | Kinds of account the package adds, each with the package's id or an id that starts with it. See [Add a kind of account](/docs/developers/apps/accounts#providers).                                                                                                                                                                                                       |
 
 Users can share a reader with other apps under **File readers** in settings.
-Hearthscale handles PDF itself and ignores `.pdf` claims.
+Hearthscale handles PDF itself and ignores `.pdf` claims. It also reads Word,
+Excel, OpenDocument spreadsheet and PowerPoint files; a reader you register for
+one of their extensions takes its place.
 
 ## Recommended packages and introduction cards {#other-packages}
 
