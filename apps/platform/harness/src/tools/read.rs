@@ -385,7 +385,7 @@ pub fn read_tool() -> Tool {
     Tool::core(
         definition(
             "read",
-            "Reads a file as numbered lines (N|text), or lists a folder, or reads an attachment (root \"asset\", path its asset id). Output stops at a cap and says how to continue. PDF, Word (.docx), Excel (.xlsx, .xls, .ods) and PowerPoint (.pptx) files are read as text page by page with pages=\"3-5\"; a sheet or a slide is a page, and a sheet names each cell. Use find or grep to locate a file first.",
+            "Reads a file as numbered lines (N|text), reads a PDF, Word (.docx), Excel (.xlsx, .xls, .ods) or PowerPoint (.pptx) file page by page as text, lists a folder, or reads an attachment (root \"asset\", path its asset id). A sheet or a slide is a page, and a sheet names each cell. Output stops at a cap and says how to continue with offset, or with pages=\"3-5\" for a paged file. Use find or grep to locate a file first.",
             json!({
                 "type": "object",
                 "properties": {
