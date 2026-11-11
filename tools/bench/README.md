@@ -72,13 +72,13 @@ for example against another baseline.
    first rule whose `match` the question matches, else "I don't know". Any
    other card is answered no. Follow-up turns go in order.
 5. A reply whose last sentence is a question gets an answer too, as a
-   person's next message: the first rule whose `match` the reply matches,
-   else "I don't know". The bench tells a question by its mark alone (`?`,
-   its full-width form, the Arabic `؟`, or an inverted `¿` that opens the
-   last sentence), so it works in every language, and a closing offer such
-   as "Shall I add more?" gets an answer as well. A follow-up turn of the task
-   in the same conversation is the person's next message instead. The
-   bench answers at most 3 such replies in a row.
+   person's next message: the first rule whose `match` the reply's last
+   paragraph matches, else "I don't know". The bench tells a question by its
+   mark alone (`?`, its full-width form, the Arabic `؟`, or an inverted `¿`
+   that opens the last sentence), so it works in every language, and a
+   closing offer such as "Shall I add more?" gets an answer as well. A
+   follow-up turn of the task in the same conversation is the person's next
+   message instead. The bench answers at most 2 such replies in a row.
 6. The logs are saved, the daemon stops, and the graders run.
 
 A trial that cannot start, or that ends with no model output at all after an

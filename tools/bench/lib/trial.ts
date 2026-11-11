@@ -65,7 +65,7 @@ export interface TrialRecord extends Partial<Metrics> {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** The most replies in a row that end with a question and get an answer. */
-const REPLY_ANSWERS = 3;
+const REPLY_ANSWERS = 2;
 
 /** The id an app folder's manifest names. */
 export async function appIdOf(folder: string): Promise<string> {
@@ -225,8 +225,12 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
       for (let n = 0; n < REPLY_ANSWERS && !timedOut; n++) {
         const reply = turnReplies(await d.client.sessions.entries(session)).at(-1) ?? '';
         if (!asksInText(reply)) break;
-        const text = scriptedAnswer(task.asks, reply);
-        asks.push({ kind: 'reply', question: reply, answer: text });
+        const question = reply
+          .trim()
+          .split(/\n\s*\n/)
+          .at(-1)!;
+        const text = scriptedAnswer(task.asks, question);
+        asks.push({ kind: 'reply', question, answer: text });
         await say(text, false);
       }
     }
