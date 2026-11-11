@@ -11,7 +11,9 @@ use ports::contract::app::{AgentDefinition, AgentRoot};
 use ports::contract::authority::{Grant, Right};
 use ports::contract::session::{MountMode, RootKind, SessionRoot};
 use ports::policy::Target;
-use toolkit::paths::{in_one_file, is_inside, is_one_file, real, resolve, same_path};
+use toolkit::paths::{
+    in_one_file, is_inside, is_inside_any, is_one_file, real, resolve, same_path,
+};
 
 use crate::prompt::sha256;
 
@@ -337,15 +339,16 @@ fn names_root(root: &SessionRoot, part: &str) -> bool {
 }
 
 /// A body's words for a path that names nothing. A relative path was taken
-/// inside its root, which a model that meant a file elsewhere, or the root
-/// itself, needs to hear.
+/// inside its root, which a model that meant a file elsewhere needs to
+/// hear; a path that names the root itself gets the call that reaches the
+/// root.
 pub fn nothing_at(root: &SessionRoot, path: &str, asked: &str) -> String {
     let within = if is_absolute(asked) || asked.starts_with('~') {
         String::new()
     } else if names_root(root, asked.trim_end_matches(['/', '\\'])) {
         format!(
-            " The path was taken inside the root \"{}\" ({}), and \"{asked}\" is that root itself, whose path is \"\".",
-            root.handle, root.path
+            " \"{asked}\" is the root \"{}\" itself. To reach that folder, call again with root \"{}\" and path \"\".",
+            root.handle, root.handle
         )
     } else {
         format!(
@@ -387,36 +390,127 @@ pub fn write_refusal(root: &SessionRoot) -> Option<String> {
         .then(|| format!("the root \"{}\" is read only", root.handle))
 }
 
-/// The roots as the prompt lists them for the model. Skill roots are named
-/// by the skills index instead; a file root says which one file it holds
-/// and the path that names it, and a granted or attached folder says its
-/// name.
-pub fn root_words(roots: &[SessionRoot]) -> String {
+/// The entries a folder's listing in the turn block names at most.
+const LISTED_ENTRIES: usize = 20;
+
+/// The first entries of a folder in name order, folders with a trailing
+/// slash, as one line of the turn block, or none for a folder that cannot
+/// be read. Names that start with a dot and the deny-read set are left
+/// out.
+pub fn listing_words(root: &SessionRoot, deny: &[PathBuf]) -> Option<String> {
+    let folder = Path::new(&root.path);
+    let mut entries: Vec<(String, bool)> = std::fs::read_dir(folder)
+        .ok()?
+        .flatten()
+        .map(|e| {
+            (
+                e.file_name().to_string_lossy().into_owned(),
+                e.file_type().is_ok_and(|t| t.is_dir()),
+            )
+        })
+        .filter(|(name, _)| !name.starts_with('.') && !is_inside_any(&folder.join(name), deny))
+        .collect();
+    entries.sort_by(|a, b| toolkit::js::locale_compare(&a.0, &b.0));
+    let named = match folder_name(root) {
+        Some(name) => format!("The folder \"{name}\" ({})", root.handle),
+        None => format!("The folder {} ({})", root.path, root.handle),
+    };
+    if entries.is_empty() {
+        return Some(format!("{named} is empty."));
+    }
+    let shown: Vec<String> = entries
+        .iter()
+        .take(LISTED_ENTRIES)
+        .map(|(name, dir)| {
+            if *dir {
+                format!("{name}/")
+            } else {
+                name.clone()
+            }
+        })
+        .collect();
+    let more = entries.len().saturating_sub(LISTED_ENTRIES);
+    Some(if more == 0 {
+        format!("{named} holds: {}.", shown.join(", "))
+    } else {
+        format!("{named} holds: {} and {more} more.", shown.join(", "))
+    })
+}
+
+/// The folder a session's commands start in: its one read-write attached
+/// folder, when it has exactly one.
+pub fn start_folder(attached: &[SessionRoot]) -> Option<&SessionRoot> {
+    let mut folders = attached
+        .iter()
+        .filter(|r| r.kind == RootKind::Folder && r.mode == MountMode::ReadWrite);
+    match (folders.next(), folders.next()) {
+        (Some(only), None) => Some(only),
+        _ => None,
+    }
+}
+
+/// The roots as the prompt lists them for the model, the roots attached to
+/// the session first, each with its path. Skill roots are named by the
+/// skills index instead; a file root says which one file it holds and the
+/// path that names it, a folder says its name, an attached folder that the
+/// person's files are there, the workspace that the person does not see
+/// it, and the root named by `start` that bash starts there.
+pub fn root_words(roots: &[SessionRoot], attached: &[SessionRoot], start: Option<&str>) -> String {
     let listed: Vec<&SessionRoot> = roots.iter().filter(|r| r.kind != RootKind::Skill).collect();
     if listed.is_empty() {
         return "This session reaches no folders.".into();
     }
-    let lines: Vec<String> = listed
-        .iter()
+    let is_attached = |r: &SessionRoot| attached.iter().any(|a| a.handle == r.handle);
+    let (first, rest): (Vec<&SessionRoot>, Vec<&SessionRoot>) =
+        listed.iter().copied().partition(|r| is_attached(r));
+    let lines: Vec<String> = first
+        .into_iter()
+        .chain(rest)
         .map(|r| {
-            let mode = if r.mode == MountMode::ReadWrite {
+            let writable = r.mode == MountMode::ReadWrite;
+            let mode = if writable {
                 "read and write"
             } else {
                 "read only"
             };
-            if r.kind == RootKind::File {
-                let name = base_name(&r.path).unwrap_or_default();
-                format!(
-                    "- {}: the one file {} ({mode}); its path is \"{name}\"",
-                    r.handle, r.path
-                )
-            } else if let Some(name) = folder_name(r) {
-                format!(
+            let head = match (r.kind, folder_name(r)) {
+                (RootKind::File, _) => {
+                    let name = base_name(&r.path).unwrap_or_default();
+                    format!(
+                        "- {}: the one file {} ({mode}); its path is \"{name}\"",
+                        r.handle, r.path
+                    )
+                }
+                (RootKind::Home, _) => {
+                    format!("- {}: the person's home folder at {} ({mode})", r.handle, r.path)
+                }
+                (RootKind::Workspace, _) => {
+                    format!("- {}: your private scratch folder at {} ({mode})", r.handle, r.path)
+                }
+                (_, Some(name)) => format!(
                     "- {}: the folder \"{name}\" at {} ({mode})",
                     r.handle, r.path
-                )
+                ),
+                (_, None) => format!("- {}: {} ({mode})", r.handle, r.path),
+            };
+            let mut more: Vec<&str> = Vec::new();
+            if r.kind == RootKind::Folder && is_attached(r) {
+                more.push(if writable {
+                    "The person attached it to this conversation: their files are here, and the results they ask for go here."
+                } else {
+                    "The person attached it to this conversation: their files are here."
+                });
+            }
+            if r.kind == RootKind::Workspace {
+                more.push("The person does not see it.");
+            }
+            if start == Some(r.handle.as_str()) {
+                more.push("Your bash commands start here.");
+            }
+            if more.is_empty() {
+                head
             } else {
-                format!("- {}: {} ({mode})", r.handle, r.path)
+                format!("{head}. {}", more.join(" "))
             }
         })
         .collect();

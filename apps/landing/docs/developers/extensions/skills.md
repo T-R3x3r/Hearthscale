@@ -43,7 +43,7 @@ Front matter accepts one `key: value` per line:
 
 - `name`: defaults to the folder name.
 - `title`: the name in words that the `/` menu and Settings show. Without it, they show the name in words, such as **Meeting summary**.
-- `description`: start with when to use the skill. The prompt gets its first sentence; Settings shows the full description.
+- `description`: say what the skill does and when to use it. The prompt gets the first 250 characters; Settings shows the full description.
 
 Other keys are ignored. Skills grant no tools or permissions.
 

@@ -36,8 +36,9 @@ Prompt files load in order, after Hearthscale's rules and before the roots,
 skills, shared tools, user instructions and conversation context. Project or
 workspace `AGENTS.md` and the memory index supply conversation context.
 
-Prompt files and the skills list are reread each turn. Date and workspace
-changes are appended as updates; unchanged information is not repeated.
+Prompt files and the skills list are reread each turn. Each turn appends the
+date and the time. The first entries of each attached folder and workspace
+changes are appended when they change; unchanged information is not repeated.
 `compaction.focus` specifies what summaries of long conversations must preserve.
 
 ## Give the agent tools {#tools}

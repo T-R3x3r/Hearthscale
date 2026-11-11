@@ -279,7 +279,7 @@ pub fn read_tool() -> Tool {
     Tool::core(
         definition(
             "read",
-            "Reads a file as numbered lines (N|text), or lists a folder, or reads an attachment (root \"asset\", path its asset id). Output stops at a cap and says how to continue with offset; a PDF is read page by page with pages=\"3-5\". Use find or grep to locate a file first.",
+            "Reads a file as numbered lines (N|text), reads a PDF file page by page, lists a folder, or reads an attachment (root \"asset\", path its asset id). Output stops at a cap and says how to continue with offset, or with pages=\"3-5\" for a PDF. Use find or grep to locate a file first.",
             json!({
                 "type": "object",
                 "properties": {

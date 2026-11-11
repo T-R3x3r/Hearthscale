@@ -987,11 +987,11 @@ test('the harness view is the prompt the next turn sends, layer by layer', async
     assert.equal(layer('app'), 'You keep the harness honest.\n\nAnswer in one sentence.');
     assert.equal(
       layer('roots'),
-      `The folders your file tools reach, each by the root handle you pass as "root":\n- workspace: ${ws} (read and write)`,
+      `The folders your file tools reach, each by the root handle you pass as "root":\n- workspace: your private scratch folder at ${ws} (read and write). The person does not see it. Your bash commands start here.`,
     );
     assert.equal(
       layer('skills'),
-      `Skills you can use. Read one with the read tool, root as given and path SKILL.md; its references/ and scripts/ sit beside it in that root.\n- summarise-notes (root ${skillHandle}): Summarises notes into bullets.`,
+      `Skills you can use. Read one with the read tool, root as given and path SKILL.md; its references/ and scripts/ sit beside it in that root.\n- summarise-notes (root ${skillHandle}): Summarises notes into bullets. Use it for long notes.`,
     );
     assert.equal(layer('person'), 'Always answer in British English.');
     assert.match(
@@ -1023,10 +1023,9 @@ test('the harness view is the prompt the next turn sends, layer by layer', async
     const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
       .map((part) => String(part).padStart(2, '0'))
       .join('-');
-    assert.match(
-      h.turnBlock,
-      /^\n\n<turn nonce="[0-9a-f]{12}">\nToday is \d{4}-\d{2}-\d{2} \(\w+\)(?: in the time zone [\w/+-]+)?\.\n<\/turn>$/,
-    );
+    const NOW_BLOCK =
+      /^\n\n<turn nonce="[0-9a-f]{12}">\nToday is \d{4}-\d{2}-\d{2} \(\w+\)\. The time is \d{2}:\d{2}(?: in the time zone [\w/+-]+)?\.\n<\/turn>$/;
+    assert.match(h.turnBlock, NOW_BLOCK);
     assert.ok(h.turnBlock.includes(`Today is ${today} (`));
     assert.deepEqual(h.spent, { tokens: 0, rounds: 0 });
     assert.deepEqual(h.deferred, { found: [] });
@@ -1077,18 +1076,23 @@ test('the harness view is the prompt the next turn sends, layer by layer', async
         .digest('hex'),
     );
     assert.deepEqual(next.spent, { tokens: 110, rounds: 1 });
-    const started = only(await client().sessions.entries(s.id), 'turn.started');
-    if (started.at.slice(0, 10) === new Date().toISOString().slice(0, 10)) {
-      assert.equal(next.turnBlock, '', 'the date is not repeated on the same day');
-    }
+    assert.match(next.turnBlock, NOW_BLOCK, 'every turn tells the date and the time');
 
     const extra = join(daemon.scratch, 'harness-extra');
-    await mkdir(extra, { recursive: true });
+    await mkdir(join(extra, 'drafts'), { recursive: true });
+    await writeFile(join(extra, 'plan.md'), 'plan\n');
+    await writeFile(join(extra, '.hidden'), 'hidden\n');
     await client().sessions.attachRoot(s.id, extra, 'read');
     const widened = await client().sessions.harness(s.id);
     assert.equal(
       widened.layers.find((l) => l.name === 'roots')!.text,
-      `The folders your file tools reach, each by the root handle you pass as "root":\n- workspace: ${ws} (read and write)\n- folder-${pathHash(extra)}: the folder "harness-extra" at ${extra} (read only)`,
+      `The folders your file tools reach, each by the root handle you pass as "root":\n- folder-${pathHash(extra)}: the folder "harness-extra" at ${extra} (read only). The person attached it to this conversation: their files are here.\n- workspace: your private scratch folder at ${ws} (read and write). The person does not see it. Your bash commands start here.`,
+    );
+    assert.ok(
+      widened.turnBlock.includes(
+        `\nThe folder "harness-extra" (folder-${pathHash(extra)}) holds: drafts/, plan.md.\n`,
+      ),
+      widened.turnBlock,
     );
     assert.notEqual(widened.prefixHash, next.prefixHash);
   } finally {

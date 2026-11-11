@@ -81,6 +81,70 @@ fn backslash_hint(command: &str) -> &'static str {
     }
 }
 
+/// The words of a command as bash splits them, quotes removed: a quoted
+/// stretch stays in its word, and white space, an operator, a backtick or
+/// `=` ends one.
+fn shell_words(command: &str) -> Vec<String> {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    let mut quote: Option<char> = None;
+    for c in command.chars() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => word.push(c),
+            None if c == '\'' || c == '"' => quote = Some(c),
+            None if c.is_whitespace() || ";|&<>()`=".contains(c) => {
+                if !word.is_empty() {
+                    words.push(std::mem::take(&mut word));
+                }
+            }
+            None => word.push(c),
+        }
+    }
+    if !word.is_empty() {
+        words.push(word);
+    }
+    words
+}
+
+/// One line for each root handle a command names as a path word, with the
+/// path the handle stands for: written bare, after `./` or after `/`, alone
+/// or before a separator, and naming nothing that exists from the folder
+/// the command starts in. The words do not depend on the exit, because a
+/// command that hides its errors still named a path that is not there.
+fn handle_words(command: &str, roots: &[SessionRoot], cwd: &std::path::Path) -> String {
+    let mut named: Vec<&SessionRoot> = Vec::new();
+    for word in shell_words(command) {
+        let word = word.as_str();
+        let bare = word
+            .strip_prefix("./")
+            .or_else(|| word.strip_prefix('/'))
+            .unwrap_or(word);
+        let first = bare.split(['/', '\\']).next().unwrap_or_default();
+        let Some(root) = roots.iter().find(|r| r.handle == first) else {
+            continue;
+        };
+        if !named.iter().any(|r| r.handle == root.handle) && !cwd.join(word).exists() {
+            named.push(root);
+        }
+    }
+    named
+        .iter()
+        .map(|r| {
+            let path = if cfg!(windows) {
+                r.path.replace('\\', "/")
+            } else {
+                r.path.clone()
+            };
+            format!(
+                "\"{}\" is a root handle, not a path: in bash, use its path \"{path}\".",
+                r.handle
+            )
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// What became of a host the fence held a running command from, in words.
 fn held_words(host: &str, verdict: &Violation, level: PermissionLevel) -> String {
     let host = address_words(host);
@@ -129,9 +193,15 @@ async fn decide_host(run: &ToolRun, command: &str, host: String, decided: &Decid
     allowed
 }
 
-/// Waits for a command and answers it as the model reads it, deciding
-/// each host the fence holds it from meanwhile.
-async fn wait_and_reply(proc: &Arc<Proc>, yield_for: Duration, run: &ToolRun) -> Outcome {
+/// Waits for a command and answers it as the model reads it, with `note`
+/// beside its output, deciding each host the fence holds it from
+/// meanwhile.
+async fn wait_and_reply(
+    proc: &Arc<Proc>,
+    yield_for: Duration,
+    run: &ToolRun,
+    note: &str,
+) -> Outcome {
     let decided = Decided::default();
     let got = run
         .harness()
@@ -144,7 +214,7 @@ async fn wait_and_reply(proc: &Arc<Proc>, yield_for: Duration, run: &ToolRun) ->
         )
         .await;
     let decided = decided.into_inner().unwrap_or_else(|e| e.into_inner());
-    reply(proc, got, run, decided).await
+    reply(proc, got, run, decided, note).await
 }
 
 fn seconds(elapsed: Duration) -> String {
@@ -182,12 +252,14 @@ fn command_policy(
 /// An answer as the model reads it. A command that runs on: its number and
 /// its output so far. One that ended: its output, the whole capture kept
 /// when an answer left some out, what the fence held and kept it from,
-/// and the exit in words; a failure or a stop fails the call.
+/// and the exit in words; a failure or a stop fails the call. `note`
+/// stands beside the output in both.
 async fn reply(
     proc: &Arc<Proc>,
     got: Got,
     run: &ToolRun,
     decided: Vec<(String, Violation)>,
+    note: &str,
 ) -> Outcome {
     let harness = run.harness();
     let held = decided
@@ -195,6 +267,11 @@ async fn reply(
         .map(|(host, verdict)| held_words(host, verdict, run.level()))
         .collect::<Vec<_>>()
         .join(" ");
+    let output = if note.is_empty() {
+        got.text
+    } else {
+        toolkit::js::trim(&format!("{}\n\n{note}", got.text)).to_string()
+    };
     let Some(end) = got.end else {
         let head = format!(
             "Process {} is running, {} so far; read it, answer what it asks or stop it with bash_wait.",
@@ -206,14 +283,14 @@ async fn reply(
         } else {
             format!("{head} {held}")
         };
-        return Ok(Answer::text(if got.text.is_empty() {
+        return Ok(Answer::text(if output.is_empty() {
             head
         } else {
-            format!("{head}\n{}", got.text)
+            format!("{head}\n{output}")
         }));
     };
     let mut content: Vec<Content> = Vec::new();
-    let mut text = got.text;
+    let mut text = output;
     if !held.is_empty() {
         text = toolkit::js::trim(&format!("{text}\n\n{held}")).to_string();
     }
@@ -405,7 +482,8 @@ impl Body for Bash {
             Ok(spec)
         };
         let proc = harness.start_command(run, build).await?;
-        wait_and_reply(&proc, wait_of(args, YIELD_MAX_S)?, run).await
+        let note = handle_words(&command, &run.roots, &run.cwd);
+        wait_and_reply(&proc, wait_of(args, YIELD_MAX_S)?, run, &note).await
     }
 }
 
@@ -454,6 +532,7 @@ impl Body for BashWait {
             &proc,
             wait_of(args, if reading { READ_MAX_S } else { YIELD_MAX_S })?,
             run,
+            "",
         )
         .await
     }
@@ -466,7 +545,7 @@ pub fn bash_tools() -> Vec<Tool> {
             definition(
                 "bash",
                 &format!(
-                    "Runs a bash command in the session's working folder and answers its output with the exit code. A command still running after yield_s seconds keeps running in the background and answers its output so far with its process number; bash_wait then reads it, answers what it asks on its input, or stops it. So to start a long command without waiting for it, run it as it is with a small yield_s: never add &, nohup or a redirect of its output to a file, since what a command leaves running ends with it. A timeout kills the command after that many seconds, so leave it out for a command that should run to its end. Prefer read, grep and find for files.{on_windows}"
+                    "Runs a bash command and answers its output with the exit code. It starts in the folder where the roots list says your bash commands start; name folders by their paths, never by root handles. A command still running after yield_s seconds keeps running in the background and answers its output so far with its process number; bash_wait then reads it, answers what it asks on its input, or stops it. So to start a long command without waiting for it, run it as it is with a small yield_s: never add &, nohup or a redirect of its output to a file, since what a command leaves running ends with it. A timeout kills the command after that many seconds, so leave it out for a command that should run to its end. Prefer read, grep and find for files.{on_windows}"
                 ),
                 json!({
                     "type": "object",

@@ -15,7 +15,7 @@ use toolkit::files::{atomic_write, node_words};
 use toolkit::js;
 
 use crate::dispatch::ToolRun;
-use crate::skills::{first_sentence, flat};
+use crate::skills::{clipped, flat};
 use crate::tools::{Answer, Args, Body, Outcome, Tool, definition, string_arg};
 
 /// The longest line the index keeps for one note.
@@ -49,11 +49,7 @@ fn slug_of(title: &str) -> String {
 fn index_line(title: &str, file: &str, hook: &str) -> String {
     let head = format!("- [{title}]({file}) — ");
     let room = INDEX_LINE_CHARS.saturating_sub(js::length(&head));
-    if js::length(hook) <= room {
-        format!("{head}{hook}")
-    } else {
-        format!("{head}{}…", js::slice(hook, 0, room.saturating_sub(1)))
-    }
+    format!("{head}{}", clipped(hook, room))
 }
 
 fn read_index(path: &Path) -> Vec<String> {
@@ -126,7 +122,7 @@ impl Body for Memory {
             if fact.is_empty() {
                 return Err("\"fact\" is required to remember".into());
             }
-            let hook = first_sentence(&fact);
+            let hook = clipped(&fact, INDEX_LINE_CHARS);
             run.keep_previous(&path)?;
             let updated = Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true);
             write(
