@@ -552,7 +552,7 @@ function Hero({
     <section className="site-hero site-reveal">
       <div className="site-wrap site-hero-copy">
         {brush && BRUSH_LOCALES.has(locale) ? (
-          <h1 className="site-h1 site-h1-brush site-painting" aria-label={h1}>
+          <h1 className="site-h1 site-h1-brush" aria-label={h1}>
             <BrushLine text={h1} />
           </h1>
         ) : (

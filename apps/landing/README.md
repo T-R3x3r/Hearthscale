@@ -61,11 +61,12 @@ data attributes of the page.
 
 ## The brush
 
-The lockup's name and the home page's headline are set in Hearthscale
-Rebellion, a brush face cut to its Latin letters in `src/fonts/`. A brush
-paints each word stroke by stroke along the strokes in `src/brush-strokes.ts`,
-which `scripts/brush-strokes.py` writes from the face and the headlines: run
-it after a change to either, or the page throws on a word it has no strokes
+The lockup's name on every page of the site and the home page's headline
+are set in Hearthscale Rebellion, a brush face cut to its Latin letters in
+`src/fonts/`. A brush paints each word of the headline stroke by stroke
+along the strokes in `src/brush-strokes.ts`, which
+`scripts/brush-strokes.py` writes from the face and the headlines: run it
+after a change to either, or the page throws on a word it has no strokes
 for. A locale whose headline has letters the face lacks keeps the interface
 face.
 

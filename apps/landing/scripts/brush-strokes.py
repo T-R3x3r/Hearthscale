@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Write src/brush-strokes.ts: the strokes a brush follows to paint each
-word the site sets in Hearthscale Rebellion.
+word of the home page's headline in Hearthscale Rebellion.
 
-The words are "Hearthscale" and the words of the home page's headline in
-every locale whose letters the face has. Each word is shaped with the
-face's kerning and contextual forms, as a browser shapes it; each glyph is
-thinned to its centre lines, which are joined straight through crossings
-into strokes. A glyph's strokes run left to right, or down where they
-stand upright, and a long bar comes after the strokes it crosses. The
+The words are those of the headline in every locale whose letters the
+face has. Each word is shaped with the face's kerning and contextual
+forms, as a browser shapes it; each glyph is thinned to its centre lines,
+which are joined straight through crossings into strokes. A glyph's
+strokes run left to right, or down where they stand upright: the upright
+ones first from the left, then the bars from the top, then the dots. The
 glyphs follow one another from the left, each starting before the last
 one ends.
 
@@ -316,7 +316,7 @@ def main():
     covered = set(face_file.getBestCmap())
 
     locales = [code for code, line in headlines().items() if all(ord(ch) in covered for ch in line)]
-    words = ['Hearthscale'] + sorted({w for code in locales for w in headlines()[code].split(' ')})
+    words = sorted({w for code in locales for w in headlines()[code].split(' ')})
 
     def shaped(text):
         buffer = hb.Buffer()

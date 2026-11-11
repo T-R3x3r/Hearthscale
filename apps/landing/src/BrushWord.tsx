@@ -9,11 +9,10 @@ function strokesOf(word: string): Strokes {
 
 /**
  * A word in Hearthscale Rebellion as an inline SVG. The face draws the
- * letters under a mask of the brush's strokes, each a band that grows
- * along its centre line once a `site-painting` element around it starts
- * the painting; `at` is when the brush reaches the word, in seconds.
- * Anywhere else the whole word shows. Beside a space, `lead` and `tail`
- * take the face's kerning with the space.
+ * letters under a mask of the brush's strokes, each a band that the
+ * stylesheet grows along its centre line; `at` is when the brush reaches
+ * the word, in seconds. Beside a space, `lead` and `tail` take the face's
+ * kerning with the space.
  */
 export function BrushWord({
   word,
