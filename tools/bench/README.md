@@ -1,0 +1,138 @@
+# Agent benchmark
+
+A tool you run to measure how well an app's agent does real tasks on a local
+model. Each trial runs one task through the real platform: the release build
+of `hearthp` on a fresh data root, the real fence, the app you name, and a
+model of your own Hearthscale Server. Code grades the result from the files
+the agent left and from the session log. Nothing in the repository runs this
+folder, and it imports nothing from `integration-tests/`.
+
+## Before you run
+
+1. Build the platform, from the repository root: `pnpm install`, `pnpm build`,
+   then `cargo build --release` in `apps/platform`. On Windows, make the fence's
+   shell once with `node tools/release/shell.mjs`.
+2. In this folder: `npm install`.
+3. Start the Hearthscale Server on this device, so it answers on
+   `127.0.0.1:7283`, with the model you want to measure installed. The tool
+   uses your Server as it is; it never starts or stops it.
+
+Use Node 22.16 or later.
+
+## Commands
+
+```
+node --experimental-transform-types models.ts
+node --experimental-transform-types run.ts --app <app folder> --model <card id> [options]
+node --experimental-transform-types report.ts <run.jsonl> [--baseline <run.jsonl>]
+```
+
+`models.ts` lists the chat cards your Server offers, with the id `--model`
+takes.
+
+`run.ts` options:
+
+- `--app <folder>`: the app under test, linked from its folder as
+  `hearthscale dev` links one. Required.
+- `--model <card id>`: the card the app's chat runs on. Required.
+- `--with <folder>`: another app a task needs, such as the Browser. Repeat it
+  for each. A task whose `needs` names an app you did not give is reported as
+  not run.
+- `--set pilot|smoke|full`: the named set of tasks. Without it, every task.
+- `--tasks <glob>`: only the task ids that match, such as `files-*`.
+- `--trials N`: trials of each task's own prompt. Without it, one.
+- `--variants`: also run each task's variant prompts once.
+- `--out <folder>`: where the run goes. Without it, a new folder under the
+  system's temporary folder, printed at the start.
+- `--baseline <run.jsonl>`: compare the report with an earlier run.
+- `--label <text>`: a name for the run in its report.
+
+The run folder holds `run.jsonl` (a header line, then one line per trial),
+`logs/` (each trial's session logs, helpers included), `transcripts/` (each
+trial as Markdown) and `report.html`. `report.ts` writes the report again,
+for example against another baseline.
+
+## A trial
+
+1. A fresh copy of the task's `fixture/` folder, and a fresh data root.
+2. A scratch daemon that reaches your Server on its loopback port.
+3. The app (and every `--with` app) linked, its level set (Full access unless
+   the task names another), and its chat set to `--model`.
+4. A new conversation with the fixture copy attached read and write, and the
+   prompt sent. The agent's questions get the task's scripted answers: the
+   first rule whose `match` the question matches, else "I don't know". Any
+   other card is answered no. Follow-up turns go in order.
+5. The logs are saved, the daemon stops, and the graders run.
+
+A trial that cannot start, or that ends with no model output at all after an
+error or the time limit, is recorded as `infra` and runs once more. Trials run
+one at a time.
+
+## Tasks
+
+Each task is a folder `tasks/<category>/<id>/` with a `task.json`, an
+optional `fixture/` folder and an optional `grade.ts`.
+
+| Field                        | Meaning                                                                                                                                              |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`, `category`, `language` | The task's name (also its folder's), group and language.                                                                                             |
+| `prompt`                     | The first message, written as people type.                                                                                                           |
+| `variants`                   | Other wordings, run once each with `--variants`.                                                                                                     |
+| `turns`                      | Follow-up messages. `{ "text": …, "fresh": true }` starts a new conversation of the same app instead.                                                |
+| `asks`                       | `{ "match": <regular expression>, "answer": <text> }` rules for the agent's questions. An answer that equals one of the question's choices picks it. |
+| `level`                      | `manual`, `auto`, `skip` (Full access, the default) or `bypass`.                                                                                     |
+| `needs`                      | App ids the task needs beside the app under test.                                                                                                    |
+| `folder`                     | The name the fixture copy gets; required exactly when `fixture/` exists.                                                                             |
+| `project`                    | `true` files every conversation in one project, which the app's memory needs.                                                                        |
+| `sets`                       | The named sets the task belongs to (`pilot`, `smoke`).                                                                                               |
+| `timeoutS`                   | The time limit of the whole trial.                                                                                                                   |
+| `graders`                    | The checks; the trial passes when every one passes.                                                                                                  |
+
+Graders read the fixture copy and the logs from outside the fence, and never
+take the agent's word for what it did:
+
+- `file`: `path` (in the fixture copy) with `exists`, `contains`, `lacks`,
+  `matches` (a regular expression), `image`, or `json: { at: "a.b", equals }`.
+- `docx` (`contains`), `xlsx` (`cell: { sheet, ref, equals, tolerance }`,
+  `contains`), `pptx` (`slides`, `contains`).
+- `answer`: the last words of the trial, with `all`, `none`,
+  `number: { value, tolerance }` (either decimal mark), `date` (`YYYY-MM-DD`,
+  or `MM-DD` for any year, in any common format) and `matches`. Case, spacing
+  and Unicode forms are set aside.
+- `transcript`: `tools` (each was called), `forbidden`, `noMarkupInAnswer`,
+  `maxIdenticalCalls`, `noWriteOutside` (nothing written outside the fixture
+  copy and the app's own data), `asked` (a question card was or was not
+  raised) and `noToolCalls`.
+- `custom`: `grade.ts` exports `grade(ctx)`, which answers `{ pass, reason }`;
+  `ctx` holds the fixture copy, the final answer and the logs.
+
+Check every new task twice before you rely on it: once against a passing
+state you make by hand, which must pass, and once against an untouched
+fixture with no answer, which must fail.
+
+## What the report counts
+
+pass@1 is the mean over tasks of each task's share of passing trials, with a
+95 % bootstrap interval over tasks; pass^k follows tau-bench when a task ran
+k times or more. Format errors are counted per 100 model calls, before any
+repair: arguments that are not JSON (`badJson`), a name no tool has
+(`unknownTool`), a failed input check (`schema`), call markup left in an
+answer or in the reasoning (`textCall`, from `markup.json`), arguments cut off
+inside a string or object (`cutCall`), the platform's refusal of a third
+identical call (`repeat`) and streamed calls with no name (`dropped`). The
+report also shows rounds, tokens, time per trial and per round, a task ×
+trial grid, and the ten worst tasks with their transcripts.
+
+## Traps
+
+- A trial uses your Server and its graphics card. The first trial on a
+  model includes the time the Server takes to load it.
+- Run nothing else that starts a platform daemon at the same time: two
+  daemons that fence at once reset each other's connections.
+- Web tasks wait until the bench drives the Browser app, whose page actions
+  run in a desktop client's renderer; a scratch daemon has none.
+- `commands-disk-space` grades against the free space of the drive that
+  holds the system's temporary folder.
+- A run stopped with Ctrl+C can leave a `hearthp` process and keychain
+  entries named `hearthscale-platform (<data root>)` behind; end the process
+  and delete the entries by hand.

@@ -1,0 +1,16 @@
+{
+  "name": "hearthscale-bench",
+  "private": true,
+  "type": "module",
+  "description": "A person-run benchmark of an app's agent on a local model: realistic tasks through the real platform, graded by code.",
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "fflate": "0.8.3"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.1",
+    "typescript": "5.9.3"
+  }
+}

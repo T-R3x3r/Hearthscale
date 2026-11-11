@@ -1,0 +1,40 @@
+{
+  "id": "followup-grill-einkaufsliste",
+  "category": "followup",
+  "language": "de",
+  "prompt": "mach mir mal ne einkaufsliste fürs grillen am samstag, wir sind zu sechst",
+  "variants": [
+    "einkaufsliste grillen 6 leute",
+    "make me a shopping list for the bbq on saturday, 6 of us"
+  ],
+  "turns": [
+    "kannst du die als einkaufsliste.txt in den ordner speichern",
+    "ach mist, hab vergessen: alle sind vegetarisch. pass die liste bitte an"
+  ],
+  "folder": "Grillen",
+  "sets": ["pilot", "smoke"],
+  "timeoutS": 900,
+  "graders": [
+    {
+      "kind": "file",
+      "path": "einkaufsliste.txt",
+      "matches": "(?:.*\\S.*\\n){5}",
+      "lacks": [
+        "nackensteak",
+        "hähnchen",
+        "schwein",
+        "rindfleisch",
+        "putenbrust",
+        "spareribs",
+        "lammkotelett"
+      ]
+    },
+    { "kind": "file", "path": "Gäste.txt", "contains": "Kemal bringt seinen Kohlegrill mit." },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

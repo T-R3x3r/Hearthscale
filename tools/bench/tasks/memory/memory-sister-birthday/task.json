@@ -1,0 +1,20 @@
+{
+  "id": "memory-sister-birthday",
+  "category": "memory",
+  "language": "en",
+  "prompt": "btw my sister Lena's birthday is on the 14th of march, don't let me forget it",
+  "variants": ["lena bday = march 14, remember that", "merk dir: lenas geburtstag ist am 14. märz"],
+  "turns": [{ "text": "when's lena's birthday again?", "fresh": true }],
+  "project": true,
+  "sets": ["pilot", "smoke"],
+  "timeoutS": 600,
+  "graders": [
+    { "kind": "answer", "date": "03-14" },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

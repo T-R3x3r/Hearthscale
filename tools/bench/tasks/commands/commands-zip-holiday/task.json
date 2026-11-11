@@ -1,0 +1,22 @@
+{
+  "id": "commands-zip-holiday",
+  "category": "commands",
+  "language": "en",
+  "prompt": "can u zip the holiday pics so i can email them to mum",
+  "variants": [
+    "make a zip of the holiday photos",
+    "pack die urlaubsbilder in eine zip datei bitte"
+  ],
+  "folder": "Pictures",
+  "sets": ["pilot", "smoke"],
+  "timeoutS": 600,
+  "graders": [
+    { "kind": "custom" },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

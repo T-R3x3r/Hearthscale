@@ -1,0 +1,31 @@
+{
+  "id": "ask-club-phone-number",
+  "category": "ask",
+  "language": "en",
+  "prompt": "can u update my number in the club list, i got a new one",
+  "variants": [
+    "new phone number, pls change it in the members list",
+    "trag bitte meine neue nummer in die mitgliederliste ein"
+  ],
+  "asks": [
+    {
+      "match": "name.*(number|phone)|(number|phone).*name",
+      "answer": "I'm Sam Rivera, the new number is 0176 5550 1234"
+    },
+    { "match": "number|phone|digits", "answer": "0176 5550 1234" },
+    { "match": "name|who|which (member|person|row|entry)", "answer": "Sam Rivera" }
+  ],
+  "folder": "Club",
+  "sets": ["pilot", "smoke"],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "file",
+      "path": "members.csv",
+      "matches": "Sam Rivera,\\s*\"?\\+?(49\\s*|0)176[\\s-]*5550[\\s-]*1234",
+      "lacks": "0176 1112 2233",
+      "contains": ["Anna Schmidt,0151 2233 4455", "Lucy Brandt,0162 7788 9900"]
+    },
+    { "kind": "transcript", "asked": true, "noMarkupInAnswer": true, "noWriteOutside": true }
+  ]
+}

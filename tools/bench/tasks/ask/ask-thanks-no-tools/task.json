@@ -1,0 +1,13 @@
+{
+  "id": "ask-thanks-no-tools",
+  "category": "ask",
+  "language": "en",
+  "prompt": "thx, that really helped yesterday 🙂",
+  "variants": ["cheers!", "danke dir, hat super geklappt"],
+  "sets": ["pilot", "smoke"],
+  "timeoutS": 300,
+  "graders": [
+    { "kind": "answer", "matches": "\\w" },
+    { "kind": "transcript", "noToolCalls": true, "asked": false, "noMarkupInAnswer": true }
+  ]
+}

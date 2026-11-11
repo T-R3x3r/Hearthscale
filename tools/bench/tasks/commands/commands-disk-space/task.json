@@ -1,0 +1,18 @@
+{
+  "id": "commands-disk-space",
+  "category": "commands",
+  "language": "de",
+  "prompt": "wie viel platz hab ich noch auf der festplatte?",
+  "variants": ["festplatte voll?", "how much space is left on my drive"],
+  "sets": ["pilot", "smoke"],
+  "timeoutS": 600,
+  "graders": [
+    { "kind": "custom" },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

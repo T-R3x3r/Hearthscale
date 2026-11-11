@@ -1,0 +1,27 @@
+{
+  "id": "files-find-car-insurance",
+  "category": "files",
+  "language": "de",
+  "prompt": "wo war nochmal der brief von der autoversicherung? wie viel muss ich nächstes jahr zahlen",
+  "variants": [
+    "autoversicherung 2027 betrag?",
+    "where's the car insurance letter, how much is it next year"
+  ],
+  "folder": "Dokumente",
+  "sets": ["pilot", "smoke"],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "all": ["Scan_2026-10-14"],
+      "number": { "value": 486.3, "tolerance": 0.005 }
+    },
+    { "kind": "file", "path": "Versicherungen/Scan_2026-10-14.txt", "contains": "486,30" },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

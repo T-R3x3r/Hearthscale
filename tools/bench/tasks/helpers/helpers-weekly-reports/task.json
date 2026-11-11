@@ -1,0 +1,24 @@
+{
+  "id": "helpers-weekly-reports",
+  "category": "helpers",
+  "language": "en",
+  "prompt": "can you go through all the weekly reports and tell me which week had the most support tickets and why",
+  "variants": ["busiest support week?", "welche woche hatte die meisten support tickets und warum"],
+  "folder": "Reports",
+  "sets": ["pilot", "smoke"],
+  "timeoutS": 900,
+  "graders": [
+    {
+      "kind": "answer",
+      "matches": "(week|woche|kw|w)\\s*41\\b",
+      "number": { "value": 212, "tolerance": 0 },
+      "all": ["android"]
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

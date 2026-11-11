@@ -1,0 +1,258 @@
+/**
+ * One trial: a fresh data root and a fresh copy of the task's fixture, a
+ * scratch daemon on the person's Server, the app linked at the task's
+ * level on the model under test, the conversations driven to their end
+ * with the task's scripted answers, then the logs saved and graded.
+ */
+import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Ask } from '../../../packages/contract/src/index.ts';
+import { startDaemon, type Daemon } from './daemon.ts';
+import { gradeTrial, normalise, type GraderResult } from './grade.ts';
+import { finalAnswer, messages, ofType, type SessionLog } from './log.ts';
+import { measure, type Metrics } from './metrics.ts';
+import { removeTree } from './repo.ts';
+import { serverHost } from './server.ts';
+import type { AskRule, Task } from './tasks.ts';
+import { renderTranscript } from './transcript.ts';
+
+export interface TrialPlan {
+  task: Task;
+  /** The variant's number, from 1; none for the task's own prompt. */
+  variant: number | null;
+  trial: number;
+  attempt: number;
+  /** The app under test, then the apps `--with` names. */
+  apps: string[];
+  model: string;
+  out: string;
+}
+
+export interface AskRecord {
+  kind: string;
+  question: string;
+  answer: string;
+}
+
+export interface TrialRecord extends Partial<Metrics> {
+  kind: 'trial';
+  task: string;
+  category: string;
+  language: string;
+  variant: number | null;
+  trial: number;
+  attempt: number;
+  prompt: string;
+  pass: boolean;
+  infra: boolean;
+  notRun?: string;
+  timedOut?: boolean;
+  error?: string;
+  graders: GraderResult[];
+  wallMs?: number;
+  setupMs?: number;
+  asks?: AskRecord[];
+  modelsUsed?: string[];
+  log?: string;
+  transcript?: string;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** The id an app folder's manifest names. */
+export async function appIdOf(folder: string): Promise<string> {
+  return (JSON.parse(await readFile(join(folder, 'app.json'), 'utf8')) as { id: string }).id;
+}
+
+/** Links a folder as an app and answers the link card as the person. */
+async function link(daemon: Daemon, folder: string): Promise<void> {
+  const linking = daemon.client.apps.dev(folder);
+  const end = Date.now() + 30_000;
+  for (;;) {
+    const card = (await daemon.client.asks.list()).find((a) => a.kind === 'app.dev');
+    if (card) {
+      await daemon.client.asks.answer(card.id, { allow: true, option: 'yes' });
+      break;
+    }
+    if (Date.now() > end) throw new Error(`no link card opened for ${folder}`);
+    await sleep(100);
+  }
+  await linking;
+}
+
+/** Answers a card: the agent's question by the first rule its text
+ *  matches, else "I don't know"; any other card with no. */
+async function answer(daemon: Daemon, ask: Ask, rules: AskRule[]): Promise<AskRecord> {
+  if (ask.kind !== 'question') {
+    await daemon.client.asks.answer(ask.id, { allow: false });
+    return {
+      kind: ask.kind,
+      question: ask.facts.title ?? ask.facts.path ?? ask.facts.command ?? '',
+      answer: 'no',
+    };
+  }
+  const question = ask.facts.question ?? '';
+  const text = rules.find((r) => new RegExp(r.match, 'i').test(question))?.answer ?? "I don't know";
+  const option = ask.options.find((o) => normalise(o.label) === normalise(text));
+  await daemon.client.asks.answer(
+    ask.id,
+    option ? { allow: true, option: option.id } : { allow: true, text },
+  );
+  return { kind: ask.kind, question, answer: text };
+}
+
+/** Waits until the session holds `count` finished turns, answering the
+ *  cards that open meanwhile; at the deadline the turn is stopped.
+ *  Answers whether the deadline stopped it. */
+async function waitTurns(
+  daemon: Daemon,
+  session: string,
+  count: number,
+  deadline: number,
+  task: Task,
+  asks: AskRecord[],
+): Promise<boolean> {
+  const answered = new Set<string>();
+  const finished = async () =>
+    ofType(await daemon.client.sessions.entries(session), 'turn.finished').length >= count;
+  for (;;) {
+    if (await finished()) return false;
+    if (Date.now() > deadline) {
+      await daemon.client.sessions.post(session, { type: 'user.interrupt' });
+      const end = Date.now() + 60_000;
+      while (!(await finished()) && Date.now() < end) await sleep(500);
+      return true;
+    }
+    for (const ask of await daemon.client.asks.list()) {
+      if (answered.has(ask.id)) continue;
+      answered.add(ask.id);
+      asks.push(await answer(daemon, ask, task.asks));
+    }
+    await sleep(500);
+  }
+}
+
+export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
+  const { task } = plan;
+  const prompt = plan.variant === null ? task.prompt : task.variants[plan.variant - 1]!;
+  const name = `${task.id}.${plan.trial}${plan.variant === null ? '' : `.v${plan.variant}`}${plan.attempt > 1 ? `.a${plan.attempt}` : ''}`;
+  const record: TrialRecord = {
+    kind: 'trial',
+    task: task.id,
+    category: task.category,
+    language: task.language,
+    variant: plan.variant,
+    trial: plan.trial,
+    attempt: plan.attempt,
+    prompt,
+    pass: false,
+    infra: false,
+    graders: [],
+  };
+  const base = await mkdtemp(join(tmpdir(), 'hs-bench-'));
+  const work = join(base, 'work');
+  const folder = task.folder ? join(work, task.folder) : work;
+  let daemon: Daemon | undefined;
+  try {
+    await mkdir(work, { recursive: true });
+    if (task.folder) await cp(join(task.dir, 'fixture'), folder, { recursive: true });
+    const setupStart = Date.now();
+    let app: string;
+    let project: string | undefined;
+    try {
+      await serverHost();
+      daemon = await startDaemon(base);
+      for (const appFolder of plan.apps) await link(daemon, appFolder);
+      app = await appIdOf(plan.apps[0]!);
+      await daemon.client.levels.set(app, task.level);
+      await daemon.client.models.setAppCard(app, 'chat', plan.model);
+      project = task.project ? (await daemon.client.projects.create(app, 'Bench')).id : undefined;
+    } catch (e) {
+      return { ...record, infra: true, error: e instanceof Error ? e.message : String(e) };
+    }
+    record.setupMs = Date.now() - setupStart;
+
+    const d = daemon;
+    const asks: AskRecord[] = [];
+    const deadline = Date.now() + task.timeoutS * 1000;
+    const open = async (text: string) => {
+      const { id } = await d.client.sessions.create({ app, ...(project && { project }) });
+      if (task.folder) await d.client.sessions.attachRoot(id, folder, 'read-write');
+      await d.client.sessions.post(id, { type: 'user.message', parts: [{ kind: 'text', text }] });
+      return id;
+    };
+    const started = Date.now();
+    let session = await open(prompt);
+    let done = 1;
+    let timedOut = await waitTurns(d, session, done, deadline, task, asks);
+    for (const turn of task.turns) {
+      if (timedOut) break;
+      if (typeof turn === 'string') {
+        await d.client.sessions.post(session, {
+          type: 'user.message',
+          parts: [{ kind: 'text', text: turn }],
+        });
+        done++;
+      } else {
+        session = await open(turn.text);
+        done = 1;
+      }
+      timedOut = await waitTurns(d, session, done, deadline, task, asks);
+    }
+    record.wallMs = Date.now() - started;
+
+    const logs: SessionLog[] = await d.logs();
+    await d.stop();
+    daemon = undefined;
+    await mkdir(join(plan.out, 'logs'), { recursive: true });
+    await mkdir(join(plan.out, 'transcripts'), { recursive: true });
+    record.log = `logs/${name}.json`;
+    record.transcript = `transcripts/${name}.md`;
+    await writeFile(join(plan.out, record.log), JSON.stringify(logs, null, 1));
+    await writeFile(
+      join(plan.out, record.transcript),
+      renderTranscript(
+        `${task.id}, trial ${plan.trial}${plan.variant === null ? '' : `, variant ${plan.variant}`}`,
+        logs,
+      ),
+    );
+
+    const metrics = measure(logs);
+    const produced = messages(logs).some(
+      (m) => m.usage || (m.toolCalls?.length ?? 0) > 0 || m.parts.some((p) => p.text.trim()),
+    );
+    const errors = messages(logs).flatMap((m) => (m.error ? [m.error] : []));
+    Object.assign(record, metrics, {
+      timedOut,
+      asks,
+      modelsUsed: [
+        ...new Set(logs.flatMap((l) => ofType(l.entries, 'turn.started').map((t) => t.model))),
+      ],
+      ...(errors.length && { error: errors.at(-1) }),
+    });
+    if (!produced && (timedOut || metrics.stopReasons.includes('error'))) {
+      record.infra = true;
+      record.error ??= 'the time limit passed with no model output';
+      return record;
+    }
+    record.graders = await gradeTrial(task, {
+      folder,
+      work,
+      dataRoot: join(base, 'platform'),
+      answer: finalAnswer(logs),
+      logs,
+    });
+    record.pass = record.graders.every((g) => g.pass);
+    return record;
+  } catch (e) {
+    return {
+      ...record,
+      infra: true,
+      error: e instanceof Error ? (e.stack ?? e.message) : String(e),
+    };
+  } finally {
+    await daemon?.stop();
+    await removeTree(base);
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "markers": [
+    "<tool_call>",
+    "<function=",
+    "[TOOL_CALLS]",
+    "<|python_tag|>",
+    "<invoke",
+    "<|tool_call>"
+  ],
+  "patterns": ["\\{\\s*\"name\"\\s*:\\s*\"[^\"]*\"\\s*,\\s*\"arguments\"\\s*:"]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "files-tidy-downloads",
+  "category": "files",
+  "language": "en",
+  "prompt": "can you tidy up my downloads? the photos are all over the place, put them in one folder",
+  "variants": ["clean up downloads pls", "räum mal meine downloads auf, die fotos in einen ordner"],
+  "folder": "Downloads",
+  "sets": ["pilot", "smoke"],
+  "timeoutS": 600,
+  "graders": [
+    { "kind": "custom" },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

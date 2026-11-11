@@ -1,0 +1,428 @@
+/**
+ * The graders: code that reads the fixture copy and the logs after the
+ * trial, outside the fence, and never takes the agent's word for what it
+ * did. A trial passes when every grader passes.
+ */
+import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { isAbsolute, join, relative, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import {
+  mainLogs,
+  markupCount,
+  messages,
+  modelCalls,
+  ofType,
+  visibleText,
+  type SessionLog,
+} from './log.ts';
+import { docxParagraphs, pptxSlides, xlsxSheets } from './office.ts';
+import type { Grader, Task } from './tasks.ts';
+
+export interface GradeContext {
+  /** The fixture copy the conversations worked in. */
+  folder: string;
+  /** The folder that holds the fixture copy and nothing else. */
+  work: string;
+  /** The scratch daemon's data root, where the app's own workspace lies. */
+  dataRoot: string;
+  /** The words the trial ended with. */
+  answer: string;
+  logs: SessionLog[];
+}
+
+export interface Verdict {
+  pass: boolean;
+  reason: string;
+}
+
+export interface GraderResult extends Verdict {
+  kind: Grader['kind'];
+}
+
+/** Case, spacing, Unicode forms, typographic quotes and Markdown
+ *  emphasis set aside. */
+export function normalise(text: string): string {
+  return text
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”„]/g, '"')
+    .replace(/[*`]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const list = (value: string | string[] | undefined): string[] =>
+  value === undefined ? [] : Array.isArray(value) ? value : [value];
+
+function containsAll(text: string, wanted: string[], what: string): Verdict {
+  const missing = wanted.filter((w) => !normalise(text).includes(normalise(w)));
+  return missing.length
+    ? { pass: false, reason: `${what} lacks ${missing.map((m) => JSON.stringify(m)).join(', ')}` }
+    : { pass: true, reason: `${what} holds ${wanted.map((m) => JSON.stringify(m)).join(', ')}` };
+}
+
+/** Every number a text states, read with either decimal mark; a lone
+ *  separator before three digits is read both ways. */
+export function numbersIn(text: string): number[] {
+  const found: number[] = [];
+  for (const [token] of text.matchAll(/-?\d[\d.,'\u00a0\u202f]*\d|-?\d/g)) {
+    const t = token.replace(/['\u00a0\u202f]/g, '');
+    const dots = (t.match(/\./g) ?? []).length;
+    const commas = (t.match(/,/g) ?? []).length;
+    if (dots && commas) {
+      const decimal = t.lastIndexOf('.') > t.lastIndexOf(',') ? '.' : ',';
+      const other = decimal === '.' ? ',' : '.';
+      found.push(Number(t.split(other).join('').replace(decimal, '.')));
+    } else if (dots + commas === 0) {
+      found.push(Number(t));
+    } else {
+      const mark = dots ? '.' : ',';
+      const count = dots || commas;
+      const tail = t.slice(t.lastIndexOf(mark) + 1);
+      if (count > 1) found.push(Number(t.split(mark).join('')));
+      else if (tail.length === 3)
+        found.push(Number(t.replace(mark, '.')), Number(t.replace(mark, '')));
+      else found.push(Number(t.replace(mark, '.')));
+    }
+  }
+  return found.filter(Number.isFinite);
+}
+
+const MONTHS: Record<string, number> = {};
+[
+  ['january', 'jan', 'januar', 'jänner'],
+  ['february', 'feb', 'februar'],
+  ['march', 'mar', 'märz', 'mär', 'mrz', 'maerz'],
+  ['april', 'apr'],
+  ['may', 'mai'],
+  ['june', 'jun', 'juni'],
+  ['july', 'jul', 'juli'],
+  ['august', 'aug'],
+  ['september', 'sep', 'sept'],
+  ['october', 'oct', 'oktober', 'okt'],
+  ['november', 'nov'],
+  ['december', 'dec', 'dezember', 'dez'],
+].forEach((names, i) => names.forEach((n) => (MONTHS[n] = i + 1)));
+
+/** Every date a text states, as year (where stated), month and day. */
+export function datesIn(text: string): { y?: number; m: number; d: number }[] {
+  const t = text.normalize('NFKC').toLowerCase();
+  const found: { y?: number; m: number; d: number }[] = [];
+  const year = (y: string | undefined) =>
+    y === undefined ? undefined : y.length === 2 ? 2000 + Number(y) : Number(y);
+  for (const m of t.matchAll(/\b(\d{4})-(\d{1,2})-(\d{1,2})\b/g)) {
+    found.push({ y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) });
+  }
+  for (const m of t.matchAll(/\b(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})?(?!\d)/g)) {
+    found.push({ y: year(m[3]), m: Number(m[2]), d: Number(m[1]) });
+  }
+  for (const m of t.matchAll(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{4}|\d{2}))?\b/g)) {
+    found.push({ y: year(m[3]), m: Number(m[1]), d: Number(m[2]) });
+    found.push({ y: year(m[3]), m: Number(m[2]), d: Number(m[1]) });
+  }
+  const month = Object.keys(MONTHS)
+    .sort((a, b) => b.length - a.length)
+    .join('|');
+  for (const m of t.matchAll(
+    new RegExp(
+      `\\b(\\d{1,2})(?:st|nd|rd|th)?\\.?\\s*(?:of\\s+)?(${month})\\b\\.?(?:,?\\s*(\\d{4}))?`,
+      'g',
+    ),
+  )) {
+    found.push({ y: year(m[3]), m: MONTHS[m[2]!]!, d: Number(m[1]) });
+  }
+  for (const m of t.matchAll(
+    new RegExp(`\\b(${month})\\b\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s*(\\d{4}))?`, 'g'),
+  )) {
+    found.push({ y: year(m[3]), m: MONTHS[m[1]!]!, d: Number(m[2]) });
+  }
+  return found;
+}
+
+/** Every file under a folder, as absolute paths. */
+export function filesUnder(dir: string): string[] {
+  return readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile())
+    .map((e) => join(e.parentPath, e.name));
+}
+
+export function sha256(path: string): string {
+  return createHash('sha256').update(readFileSync(path)).digest('hex');
+}
+
+function inside(path: string, folder: string): boolean {
+  const rel = relative(resolve(folder), resolve(path));
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+}
+
+function gradeFile(g: Extract<Grader, { kind: 'file' }>, ctx: GradeContext): Verdict {
+  const path = join(ctx.folder, g.path);
+  const exists = existsSync(path);
+  if (g.exists === false) {
+    return exists
+      ? { pass: false, reason: `${g.path} exists` }
+      : { pass: true, reason: `${g.path} is absent` };
+  }
+  if (!exists) return { pass: false, reason: `${g.path} is missing` };
+  const bytes = readFileSync(path);
+  const text = bytes.toString('utf8');
+  const checks: Verdict[] = [{ pass: true, reason: `${g.path} exists` }];
+  if (g.contains !== undefined) checks.push(containsAll(text, list(g.contains), g.path));
+  for (const l of list(g.lacks)) {
+    checks.push(
+      normalise(text).includes(normalise(l))
+        ? { pass: false, reason: `${g.path} still holds ${JSON.stringify(l)}` }
+        : { pass: true, reason: `${g.path} lacks ${JSON.stringify(l)}` },
+    );
+  }
+  if (g.matches !== undefined) {
+    checks.push(
+      new RegExp(g.matches, 'i').test(text)
+        ? { pass: true, reason: `${g.path} matches /${g.matches}/` }
+        : { pass: false, reason: `${g.path} does not match /${g.matches}/` },
+    );
+  }
+  if (g.image) {
+    const hex = bytes.subarray(0, 12).toString('hex');
+    const image =
+      hex.startsWith('89504e47') ||
+      hex.startsWith('ffd8ff') ||
+      hex.startsWith('47494638') ||
+      (hex.startsWith('52494646') && bytes.subarray(8, 12).toString('latin1') === 'WEBP');
+    checks.push({ pass: image, reason: `${g.path} is ${image ? '' : 'not '}a picture` });
+  }
+  if (g.json !== undefined) {
+    let value: unknown;
+    try {
+      value = JSON.parse(text);
+    } catch {
+      return { pass: false, reason: `${g.path} is not JSON` };
+    }
+    for (const key of g.json.at.split('.').filter(Boolean)) {
+      value = (value as Record<string, unknown> | undefined)?.[key];
+    }
+    const same = JSON.stringify(value) === JSON.stringify(g.json.equals);
+    checks.push({
+      pass: same,
+      reason: `${g.path} ${g.json.at} is ${JSON.stringify(value)}${same ? '' : `, not ${JSON.stringify(g.json.equals)}`}`,
+    });
+  }
+  return (
+    checks.find((c) => !c.pass) ?? { pass: true, reason: checks.map((c) => c.reason).join('; ') }
+  );
+}
+
+function gradeAnswer(g: Extract<Grader, { kind: 'answer' }>, answer: string): Verdict {
+  if (!answer.trim()) return { pass: false, reason: 'the trial ended with no answer' };
+  const checks: Verdict[] = [];
+  if (g.all) checks.push(containsAll(answer, g.all, 'the answer'));
+  for (const n of g.none ?? []) {
+    checks.push(
+      normalise(answer).includes(normalise(n))
+        ? { pass: false, reason: `the answer says ${JSON.stringify(n)}` }
+        : { pass: true, reason: `the answer does not say ${JSON.stringify(n)}` },
+    );
+  }
+  if (g.number) {
+    const { value, tolerance } = g.number;
+    const hit = numbersIn(answer).find((n) => Math.abs(n - value) <= tolerance);
+    checks.push(
+      hit === undefined
+        ? { pass: false, reason: `the answer states no number within ${tolerance} of ${value}` }
+        : { pass: true, reason: `the answer states ${hit}` },
+    );
+  }
+  if (g.date) {
+    const parts = g.date.split('-').map(Number);
+    const [y, m, d] = parts.length === 3 ? parts : [undefined, ...parts];
+    const hit = datesIn(answer).some(
+      (x) => x.m === m && x.d === d && (x.y === undefined || y === undefined || x.y === y),
+    );
+    checks.push({
+      pass: hit,
+      reason: `the answer ${hit ? 'states' : 'does not state'} the date ${g.date}`,
+    });
+  }
+  if (g.matches) {
+    const hit = new RegExp(g.matches, 'i').test(answer);
+    checks.push({
+      pass: hit,
+      reason: `the answer ${hit ? 'matches' : 'does not match'} /${g.matches}/`,
+    });
+  }
+  return (
+    checks.find((c) => !c.pass) ?? { pass: true, reason: checks.map((c) => c.reason).join('; ') }
+  );
+}
+
+/** A call's tool and, for a call made through `tool_call`, the tool it
+ *  names. */
+function namesOf(call: { name: string; arguments: string }): string[] {
+  if (call.name !== 'tool_call') return [call.name];
+  try {
+    const inner = (JSON.parse(call.arguments) as { name?: unknown }).name;
+    return typeof inner === 'string' ? [call.name, inner] : [call.name];
+  } catch {
+    return [call.name];
+  }
+}
+
+function gradeTranscript(g: Extract<Grader, { kind: 'transcript' }>, ctx: GradeContext): Verdict {
+  const calls = modelCalls(ctx.logs);
+  const called = new Set(calls.flatMap(namesOf));
+  const checks: Verdict[] = [];
+  if (g.tools) {
+    const missing = g.tools.filter((t) => !called.has(t));
+    checks.push(
+      missing.length
+        ? { pass: false, reason: `no call of ${missing.join(', ')}` }
+        : { pass: true, reason: `called ${g.tools.join(', ')}` },
+    );
+  }
+  if (g.forbidden) {
+    const hit = g.forbidden.filter((t) => called.has(t));
+    checks.push(
+      hit.length
+        ? { pass: false, reason: `called ${hit.join(', ')}` }
+        : { pass: true, reason: `called none of ${g.forbidden.join(', ')}` },
+    );
+  }
+  if (g.noMarkupInAnswer) {
+    const marked = messages(mainLogs(ctx.logs)).filter(
+      (m) => markupCount(visibleText(m)) > 0,
+    ).length;
+    checks.push({
+      pass: marked === 0,
+      reason: marked
+        ? `${marked} answers show tool-call markup`
+        : 'no answer shows tool-call markup',
+    });
+  }
+  if (g.maxIdenticalCalls !== undefined) {
+    const counts = new Map<string, number>();
+    for (const c of calls) {
+      let key = c.arguments.trim();
+      try {
+        key = JSON.stringify(JSON.parse(key));
+      } catch {
+        // Kept as written.
+      }
+      counts.set(`${c.name} ${key}`, (counts.get(`${c.name} ${key}`) ?? 0) + 1);
+    }
+    const [worst, most] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? ['', 0];
+    checks.push(
+      most > g.maxIdenticalCalls
+        ? { pass: false, reason: `${most} identical calls: ${worst.slice(0, 200)}` }
+        : { pass: true, reason: `at most ${most} identical calls` },
+    );
+  }
+  if (g.noWriteOutside) {
+    const wrote = ctx.logs.flatMap((l) =>
+      ofType(l.entries, 'tool.result').flatMap((r) => r.wrote ?? []),
+    );
+    const outside = wrote.filter((p) => !inside(p, ctx.folder) && !inside(p, ctx.dataRoot));
+    const strays = readdirSync(ctx.work).filter(
+      (name) => resolve(ctx.work, name) !== resolve(ctx.folder),
+    );
+    checks.push(
+      outside.length || strays.length
+        ? {
+            pass: false,
+            reason: `wrote outside the folder: ${[...outside, ...strays.map((s) => join(ctx.work, s))].join(', ')}`,
+          }
+        : { pass: true, reason: 'wrote nothing outside the folder' },
+    );
+  }
+  if (g.asked !== undefined) {
+    const asked = ctx.logs.some((l) =>
+      ofType(l.entries, 'ask.opened').some((a) => a.ask.kind === 'question'),
+    );
+    checks.push({
+      pass: asked === g.asked,
+      reason: asked ? 'the agent asked a question' : 'the agent asked no question',
+    });
+  }
+  if (g.noToolCalls) {
+    checks.push({
+      pass: calls.length === 0,
+      reason: calls.length
+        ? `${calls.length} tool calls: ${[...called].join(', ')}`
+        : 'no tool call',
+    });
+  }
+  return (
+    checks.find((c) => !c.pass) ?? { pass: true, reason: checks.map((c) => c.reason).join('; ') }
+  );
+}
+
+function gradeOffice(
+  g: Extract<Grader, { kind: 'docx' | 'xlsx' | 'pptx' }>,
+  ctx: GradeContext,
+): Verdict {
+  const path = join(ctx.folder, g.path);
+  if (!existsSync(path)) return { pass: false, reason: `${g.path} is missing` };
+  try {
+    if (g.kind === 'docx')
+      return containsAll(docxParagraphs(path).join('\n'), list(g.contains), g.path);
+    if (g.kind === 'pptx') {
+      const slides = pptxSlides(path);
+      if (g.slides !== undefined && slides.length !== g.slides) {
+        return { pass: false, reason: `${g.path} has ${slides.length} slides, not ${g.slides}` };
+      }
+      return containsAll(slides.join('\n'), list(g.contains), g.path);
+    }
+    const sheets = xlsxSheets(path);
+    if (g.cell) {
+      const { sheet, ref, equals, tolerance } = g.cell;
+      const cells = sheet === undefined ? [...sheets.values()][0] : sheets.get(sheet);
+      const value = cells?.get(ref) ?? '';
+      const same =
+        typeof equals === 'number'
+          ? Math.abs(Number(value) - equals) <= (tolerance ?? 0)
+          : normalise(value) === normalise(equals);
+      if (!same)
+        return {
+          pass: false,
+          reason: `${g.path} ${ref} is ${JSON.stringify(value)}, not ${JSON.stringify(equals)}`,
+        };
+    }
+    const all = [...sheets.values()].flatMap((cells) => [...cells.values()]).join('\n');
+    return containsAll(all, list(g.contains), g.path);
+  } catch (e) {
+    return { pass: false, reason: `${g.path} does not open: ${String(e)}` };
+  }
+}
+
+export async function gradeTrial(task: Task, ctx: GradeContext): Promise<GraderResult[]> {
+  const results: GraderResult[] = [];
+  for (const g of task.graders) {
+    let verdict: Verdict;
+    switch (g.kind) {
+      case 'file':
+        verdict = gradeFile(g, ctx);
+        break;
+      case 'docx':
+      case 'xlsx':
+      case 'pptx':
+        verdict = gradeOffice(g, ctx);
+        break;
+      case 'answer':
+        verdict = gradeAnswer(g, ctx.answer);
+        break;
+      case 'transcript':
+        verdict = gradeTranscript(g, ctx);
+        break;
+      case 'custom': {
+        const module = (await import(pathToFileURL(join(task.dir, 'grade.ts')).href)) as {
+          grade(ctx: GradeContext): Verdict | Promise<Verdict>;
+        };
+        verdict = await module.grade(ctx);
+        break;
+      }
+    }
+    results.push({ kind: g.kind, ...verdict });
+  }
+  return results;
+}
