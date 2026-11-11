@@ -894,10 +894,11 @@ async fn local_models_pull(
     }
 }
 
-/// Asks Hearthscale's api again now, and answers what this Server holds after.
+/// Asks Hearthscale's api again now, and answers what this Server holds once
+/// the first install has settled. The document states a failed question in
+/// words.
 async fn local_models_recommendations(State(state): State<SharedState>) -> Response {
-    // The document states a failed question in words.
-    let _ = crate::recommend::ask(&state).await;
+    crate::recommend::ask(&state).await;
     Json(state.recommended.document()).into_response()
 }
 

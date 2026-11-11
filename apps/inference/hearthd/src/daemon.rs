@@ -71,20 +71,24 @@ pub async fn start(package: crate::server_update::Package, headless: bool) -> Re
     }
     // What was started is finished. A first boot has no engine on disk:
     // each family's first default row for this machine is fetched into the
-    // data root, the server families' first, and a row whose survey finds
-    // it cannot run here gives its place to the family's next default,
-    // which is fetched in turn. A server family starts once its own build
-    // is on disk. A build asked for and cut off part way follows, and
-    // becomes its family's build unless a plan installs it. A model pull
-    // cut off part way resumes from the part files it left.
-    // `server_started` names the graphics devices the text engine's build
-    // lists, so it waits for that build's fetch.
+    // data root, the text engine's first, whose devices the question about
+    // models states. The other families follow once the first install of
+    // that question has settled, so a person chooses models while they
+    // download, the server families' first. A row whose survey finds it
+    // cannot run here gives its place to the family's next default, which is
+    // fetched in turn. A server family starts once its own build is on disk.
+    // A build asked for and cut off part way follows, and becomes its
+    // family's build unless a plan installs it. A model pull cut off part way
+    // resumes from the part files it left. `server_started` names the
+    // graphics devices the text engine's build lists, so it waits for that
+    // build's fetch.
     state.router_start_all().await;
     tokio::spawn(crate::recommend::watch(state.clone()));
     let st = state.clone();
     tokio::spawn(async move {
         let mut fetched = BTreeSet::new();
         let mut started = false;
+        let mut asked = false;
         loop {
             // A row a request or a plan installs is left to it.
             let (next, text_waits) = {
@@ -99,7 +103,7 @@ pub async fn start(package: crate::server_update::Package, headless: bool) -> Re
                                 .row(&name)
                                 .is_some_and(|row| row.installing.is_none())
                     })
-                    .min_by_key(|spec| spec.shape != Shape::Server);
+                    .min_by_key(|spec| (spec.engine != "llama.cpp", spec.shape != Shape::Server));
                 let text_waits = runtimes.selected_row("llama.cpp").is_some_and(|row| {
                     !row.installed && !fetched.contains(&engines::selection_name(&row.spec))
                 });
@@ -112,6 +116,11 @@ pub async fn start(package: crate::server_update::Package, headless: bool) -> Re
             let Some(spec) = next else {
                 break;
             };
+            if !asked && !text_waits && spec.engine != "llama.cpp" {
+                st.recommended.asked().await;
+                asked = true;
+                continue;
+            }
             let name = engines::selection_name(&spec);
             fetched.insert(name.clone());
             if st
