@@ -120,6 +120,7 @@ pub fn router(state: SharedState) -> Router {
         )
         .merge(crate::audio::router())
         .merge(crate::streams::router())
+        .merge(crate::tokens::router())
         .merge(crate::vectors::router())
         .layer(axum::middleware::from_fn(crate::diagnostics::audit))
         .with_state(state)

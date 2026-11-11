@@ -381,6 +381,17 @@ export type RenderKind =
   | 'upscale'
   | 'diarization';
 
+/** `POST /v1/tokenize`: a text to count on a language model. */
+export interface TokenizeRequest {
+  model: string;
+  text: string;
+}
+
+/** The tokens the text takes on the model, by its runtime's own tokenizer. */
+export interface TokenCount {
+  tokens: number;
+}
+
 /** `POST /v1/audio/transcriptions/streams` opens a transcription stream
  *  on a transcription model; the answer names the stream. `pauses` says
  *  whether a pause in the sound ends a segment; else one segment runs

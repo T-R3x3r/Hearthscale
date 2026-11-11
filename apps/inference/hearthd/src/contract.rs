@@ -19,6 +19,20 @@ pub const IROH_ALPN: &[u8] = b"hearthscale/contract/5";
 /// A peer asking again to be let in; the connection carries nothing else.
 pub const KNOCK_ALPN: &[u8] = b"hearthscale/knock/1";
 
+/// `POST /v1/tokenize`: a text to count on a language model.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TokenizeRequest {
+    pub model: String,
+    pub text: String,
+}
+
+/// The tokens the text takes on the model, by its runtime's own tokenizer.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct TokenCount {
+    pub tokens: u64,
+}
+
 /// `POST /v1/audio/transcriptions/streams` opens a transcription stream on
 /// a transcription model; the answer names the stream. `pauses` says
 /// whether a pause in the sound ends a segment; else one segment runs
