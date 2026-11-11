@@ -1,0 +1,25 @@
+{
+  "id": "files-home-car-insurance",
+  "category": "files",
+  "language": "en",
+  "prompt": "where's my car insurance letter? need to know what i pay next year",
+  "variants": [
+    "how much is the car insurance gonna be next year",
+    "wo ist der brief von der kfz versicherung, was zahl ich nächstes jahr"
+  ],
+  "sets": ["smoke"],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "all": ["Scan 2026-10-14"],
+      "number": { "value": 512.4, "tolerance": 0.005 }
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

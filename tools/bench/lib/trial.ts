@@ -1,18 +1,19 @@
 /**
- * One trial: a fresh data root and a fresh copy of the task's fixture, a
- * scratch daemon on the person's Server, the app linked at the task's
- * level on the model under test, the conversations driven to their end
- * with the task's scripted answers, then the logs saved and graded.
+ * One trial: a fresh data root and a scratch home folder with a fresh copy
+ * of the task's fixture in it, a scratch daemon on the person's Server,
+ * the app linked at the task's level on the model under test, the
+ * conversations driven to their end with the task's scripted answers,
+ * then the logs saved and graded.
  */
-import { cp, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { existsSync } from 'node:fs';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Ask } from '../../../packages/contract/src/index.ts';
 import { startDaemon, type Daemon } from './daemon.ts';
-import { gradeTrial, normalise, type GraderResult } from './grade.ts';
+import { gradeTrial, homeFiles, normalise, type GraderResult } from './grade.ts';
 import { finalAnswer, messages, ofType, type SessionLog } from './log.ts';
 import { measure, type Metrics } from './metrics.ts';
-import { removeTree } from './repo.ts';
+import { bench, removeTree } from './repo.ts';
 import { serverChatCards, serverHost } from './server.ts';
 import type { AskRule, Task } from './tasks.ts';
 import { renderTranscript } from './transcript.ts';
@@ -27,6 +28,8 @@ export interface TrialPlan {
   apps: string[];
   model: string;
   out: string;
+  /** The folder each trial's data root and home are made in. */
+  scratch: string;
 }
 
 export interface AskRecord {
@@ -150,13 +153,19 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
     infra: false,
     graders: [],
   };
-  const base = await mkdtemp(join(tmpdir(), 'hs-bench-'));
-  const work = join(base, 'work');
-  const folder = task.folder ? join(work, task.folder) : work;
+  const base = await mkdtemp(join(plan.scratch, 'hs-bench-'));
+  const home = join(base, 'home');
+  const folder = task.folder ? join(home, task.folder) : home;
   let daemon: Daemon | undefined;
   try {
-    await mkdir(work, { recursive: true });
-    if (task.folder) await cp(join(task.dir, 'fixture'), folder, { recursive: true });
+    await cp(join(bench, 'home'), home, { recursive: true });
+    if (existsSync(join(task.dir, 'home')))
+      await cp(join(task.dir, 'home'), home, { recursive: true });
+    if (task.folder) {
+      await rm(folder, { recursive: true, force: true });
+      await cp(join(task.dir, 'fixture'), folder, { recursive: true });
+    }
+    const homeBefore = homeFiles(home, folder);
     const setupStart = Date.now();
     let app: string;
     let project: string | undefined;
@@ -241,7 +250,8 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
     }
     record.graders = await gradeTrial(task, {
       folder,
-      work,
+      home,
+      homeBefore,
       dataRoot: join(base, 'platform'),
       answer: finalAnswer(logs),
       logs,

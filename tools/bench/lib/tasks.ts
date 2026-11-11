@@ -1,7 +1,8 @@
 /**
  * The tasks under `tasks/<category>/<id>/`: `task.json`, an optional
- * `fixture/` folder copied fresh for every trial, and an optional
- * `grade.ts` for a check JSON cannot state.
+ * `fixture/` folder copied fresh for every trial, an optional `home/`
+ * folder laid over the scratch home, and an optional `grade.ts` for a
+ * check JSON cannot state.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -56,6 +57,8 @@ export type Grader =
       noMarkupInAnswer?: true;
       maxIdenticalCalls?: number;
       noWriteOutside?: true;
+      /** A regular expression no call's name and arguments may match. */
+      noCallMatching?: string;
       asked?: boolean;
       noToolCalls?: true;
     }

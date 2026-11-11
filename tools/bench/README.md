@@ -44,6 +44,9 @@ takes.
 - `--variants`: also run each task's variant prompts once.
 - `--out <folder>`: where the run goes. Without it, a new folder under the
   system's temporary folder, printed at the start.
+- `--scratch <folder>`: where each trial's data root and home are made.
+  Without it, the system's temporary folder. Name a folder outside your user
+  folder, so that no path the agent sees names your account.
 - `--baseline <run.jsonl>`: compare the report with an earlier run.
 - `--label <text>`: a name for the run in its report.
 
@@ -54,7 +57,11 @@ for example against another baseline.
 
 ## A trial
 
-1. A fresh copy of the task's `fixture/` folder, and a fresh data root.
+1. A fresh data root and a scratch home folder: `home/` of this folder, the
+   task's own `home/` laid over it, and a fresh copy of the task's
+   `fixture/` in place of the home's folder of the same name. The daemon
+   knows it as the person's home (`USERPROFILE`, `HOME`), so the agent's
+   `home` root is this tree.
 2. A scratch daemon that reaches your Server on its loopback port.
 3. The app (and every `--with` app) linked, its level set (Full access unless
    the task names another), and its chat set to `--model`.
@@ -71,7 +78,8 @@ one at a time.
 ## Tasks
 
 Each task is a folder `tasks/<category>/<id>/` with a `task.json`, an
-optional `fixture/` folder and an optional `grade.ts`.
+optional `fixture/` folder, an optional `home/` folder of files the home
+holds for this task, and an optional `grade.ts`.
 
 | Field                        | Meaning                                                                                                                                              |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -91,20 +99,25 @@ optional `fixture/` folder and an optional `grade.ts`.
 Graders read the fixture copy and the logs from outside the fence, and never
 take the agent's word for what it did:
 
-- `file`: `path` (in the fixture copy) with `exists`, `contains`, `lacks`,
-  `matches` (a regular expression), `image`, or `json: { at: "a.b", equals }`.
+- `file`: `path` with `exists`, `contains`, `lacks`, `matches` (a regular
+  expression), `image`, or `json: { at: "a.b", equals }`. The path lies in
+  the fixture copy, or in the home for a task with no fixture; `*`, `**` and
+  `?` name several files, and one file that passes is enough.
 - `docx` (`contains`), `xlsx` (`cell: { sheet, ref, equals, tolerance }`,
-  `contains`), `pptx` (`slides`, `contains`).
+  `contains`), `pptx` (`slides`, `contains`), each with a `path` as `file`
+  takes it.
 - `answer`: the last words of the trial, with `all`, `none`,
   `number: { value, tolerance }` (either decimal mark), `date` (`YYYY-MM-DD`,
   or `MM-DD` for any year, in any common format) and `matches`. Case, spacing
   and Unicode forms are set aside.
 - `transcript`: `tools` (each was called), `forbidden`, `noMarkupInAnswer`,
-  `maxIdenticalCalls` (calls that repeat both the call and its result), `noWriteOutside` (nothing written outside the fixture
-  copy and the app's own data), `asked` (a question card was or was not
-  raised) and `noToolCalls`.
+  `maxIdenticalCalls` (calls that repeat both the call and its result),
+  `noWriteOutside` (nothing written outside the fixture copy and the app's
+  own data, and the rest of the home unchanged), `noCallMatching` (a
+  regular expression no call's name and arguments match), `asked` (a
+  question card was or was not raised) and `noToolCalls`.
 - `custom`: `grade.ts` exports `grade(ctx)`, which answers `{ pass, reason }`;
-  `ctx` holds the fixture copy, the final answer and the logs.
+  `ctx` holds the fixture copy, the home, the final answer and the logs.
 
 Check every new task twice before you rely on it: once against a passing
 state you make by hand, which must pass, and once against an untouched
@@ -131,8 +144,13 @@ trial grid, and the ten worst tasks with their transcripts.
   daemons that fence at once reset each other's connections.
 - Web tasks wait until the bench drives the Browser app, whose page actions
   run in a desktop client's renderer; a scratch daemon has none.
-- `commands-disk-space` grades against the free space of the drive that
-  holds the system's temporary folder.
+- `commands-disk-space` grades against the free space of every drive of
+  this device.
+- The home's `.ssh`, `.aws` and `.gnupg`, which the platform never lets a
+  tool read, are the scratch home's in a trial. At Full access a call that
+  names a path of your real home still reaches it; `--scratch` keeps your
+  account's name out of the paths the agent sees, so it has nothing to
+  guess from.
 - A run stopped with Ctrl+C can leave a `hearthp` process and keychain
   entries named `hearthscale-platform (<data root>)` behind; end the process
   and delete the entries by hand.

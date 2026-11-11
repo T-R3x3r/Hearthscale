@@ -5,6 +5,8 @@
  * from the OS keychain, a registered attachment, the typed client).
  */
 import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdir } from 'node:fs/promises';
+import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { endTree, platformProgram, repo, requireFrom } from './repo.ts';
 import { connect, register, type Client } from '../../../packages/client/src/index.ts';
@@ -55,9 +57,25 @@ export interface Daemon {
   stop(): Promise<void>;
 }
 
-/** Starts the daemon on `<base>/platform`. */
+/** The variables the platform reads the person's home folder from, set to
+ *  `home`. On Linux the Server's folder lies under the home by default, so
+ *  `XDG_DATA_HOME` keeps naming the real one. */
+function homeVariables(home: string): Record<string, string> {
+  return {
+    USERPROFILE: home,
+    HOME: home,
+    ...(process.platform === 'linux' && {
+      XDG_DATA_HOME: process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'),
+    }),
+  };
+}
+
+/** Starts the daemon on `<base>/platform`, with `<base>/home` as the
+ *  person's home folder. */
 export async function startDaemon(base: string): Promise<Daemon> {
   const dataRoot = join(base, 'platform');
+  const home = join(base, 'home');
+  await mkdir(home, { recursive: true });
   const child = spawn(
     platformProgram(),
     ['serve', '--data-root', dataRoot, '--port', '0', '--dev'],
@@ -65,6 +83,7 @@ export async function startDaemon(base: string): Promise<Daemon> {
       cwd: repo,
       env: {
         ...process.env,
+        ...homeVariables(home),
         HEARTHSCALE_MARKET_URL: `${CLOSED_URL}/api/market`,
         HEARTHSCALE_API: CLOSED_URL,
         HEARTHSCALE_DATA_ROOT: dataRoot,

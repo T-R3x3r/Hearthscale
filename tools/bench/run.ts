@@ -23,13 +23,14 @@ const { values } = parseArgs({
     trials: { type: 'string' },
     variants: { type: 'boolean' },
     out: { type: 'string' },
+    scratch: { type: 'string' },
     baseline: { type: 'string' },
     label: { type: 'string' },
   },
 });
 if (!values.app || !values.model) {
   throw new Error(
-    'usage: run.ts --app <app folder> --model <card id> [--with <app folder>]... [--set pilot|smoke|full] [--tasks <glob>] [--trials N] [--variants] [--out <folder>] [--baseline <run.jsonl>] [--label <text>]',
+    'usage: run.ts --app <app folder> --model <card id> [--with <app folder>]... [--set pilot|smoke|full] [--tasks <glob>] [--trials N] [--variants] [--out <folder>] [--scratch <folder>] [--baseline <run.jsonl>] [--label <text>]',
   );
 }
 const apps = [values.app, ...(values.with ?? [])].map((a) => resolve(a));
@@ -43,6 +44,8 @@ const tasks = selectTasks(set, values.tasks);
 const present = new Set(await Promise.all(apps.map(appIdOf)));
 
 const out = values.out ? resolve(values.out) : await mkdtemp(join(tmpdir(), 'hs-bench-run-'));
+const scratch = values.scratch ? resolve(values.scratch) : tmpdir();
+await mkdir(scratch, { recursive: true });
 await mkdir(out, { recursive: true });
 const jsonl = join(out, 'run.jsonl');
 if (existsSync(jsonl)) throw new Error(`${jsonl} exists already; name another --out`);
@@ -100,6 +103,7 @@ for (const { task, variant, trial } of plans) {
       apps,
       model: values.model,
       out,
+      scratch,
     });
     await appendFile(jsonl, `${JSON.stringify(record)}\n`);
     const time = record.wallMs === undefined ? '' : `  ${(record.wallMs / 1000).toFixed(0)} s`;

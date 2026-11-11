@@ -5,7 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
   mainLogs,
@@ -21,10 +21,13 @@ import { docxParagraphs, pptxSlides, xlsxSheets } from './office.ts';
 import type { Grader, Task } from './tasks.ts';
 
 export interface GradeContext {
-  /** The fixture copy the conversations worked in. */
+  /** The fixture copy the conversations worked in, which lies in the home;
+   *  the home itself for a task with no fixture. */
   folder: string;
-  /** The folder that holds the fixture copy and nothing else. */
-  work: string;
+  /** The scratch home folder the daemon knew as the person's. */
+  home: string;
+  /** The home's files outside the fixture copy, as the trial found them. */
+  homeBefore: Map<string, string>;
   /** The scratch daemon's data root, where the app's own workspace lies. */
   dataRoot: string;
   /** The words the trial ended with. */
@@ -158,31 +161,72 @@ function inside(path: string, folder: string): boolean {
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 }
 
-function gradeFile(g: Extract<Grader, { kind: 'file' }>, ctx: GradeContext): Verdict {
-  const path = join(ctx.folder, g.path);
-  const exists = existsSync(path);
-  if (g.exists === false) {
-    return exists
-      ? { pass: false, reason: `${g.path} exists` }
-      : { pass: true, reason: `${g.path} is absent` };
+/** Each file of the home outside the fixture copy, and its hash, by its
+ *  path inside the home. */
+export function homeFiles(home: string, folder: string): Map<string, string> {
+  return new Map(
+    filesUnder(home)
+      .filter((f) => folder === home || !inside(f, folder))
+      .map((f) => [relative(home, f), sha256(f)]),
+  );
+}
+
+/** The files a grader's `path` names in a folder: that one file, or with
+ *  `*` (inside one folder), `**` (across folders) and `?` every file whose
+ *  path matches, without regard to case. */
+function named(folder: string, path: string): { path: string; name: string }[] {
+  if (!/[*?]/.test(path)) {
+    return existsSync(join(folder, path)) ? [{ path: join(folder, path), name: path }] : [];
   }
-  if (!exists) return { pass: false, reason: `${g.path} is missing` };
+  const source = path
+    .split(/(\*\*\/|\*\*|\*|\?)/)
+    .map((part) =>
+      part === '**/'
+        ? '(?:.*/)?'
+        : part === '**'
+          ? '.*'
+          : part === '*'
+            ? '[^/]*'
+            : part === '?'
+              ? '[^/]'
+              : part.replace(/[.+^${}()|[\]\\]/g, '\\$&'),
+    )
+    .join('');
+  const pattern = new RegExp(`^${source}$`, 'i');
+  return filesUnder(folder)
+    .map((p) => ({ path: p, name: relative(folder, p).split(sep).join('/') }))
+    .filter((f) => pattern.test(f.name));
+}
+
+/** A check that passes when one of the files `path` names passes it. */
+function anyFile(
+  folder: string,
+  path: string,
+  check: (file: string, name: string) => Verdict,
+): Verdict {
+  const files = named(folder, path);
+  if (files.length === 0) return { pass: false, reason: `${path} is missing` };
+  const verdicts = files.map((f) => check(f.path, f.name));
+  return verdicts.find((v) => v.pass) ?? verdicts[0]!;
+}
+
+function fileChecks(g: Extract<Grader, { kind: 'file' }>, path: string, name: string): Verdict {
   const bytes = readFileSync(path);
   const text = bytes.toString('utf8');
-  const checks: Verdict[] = [{ pass: true, reason: `${g.path} exists` }];
-  if (g.contains !== undefined) checks.push(containsAll(text, list(g.contains), g.path));
+  const checks: Verdict[] = [{ pass: true, reason: `${name} exists` }];
+  if (g.contains !== undefined) checks.push(containsAll(text, list(g.contains), name));
   for (const l of list(g.lacks)) {
     checks.push(
       normalise(text).includes(normalise(l))
-        ? { pass: false, reason: `${g.path} still holds ${JSON.stringify(l)}` }
-        : { pass: true, reason: `${g.path} lacks ${JSON.stringify(l)}` },
+        ? { pass: false, reason: `${name} still holds ${JSON.stringify(l)}` }
+        : { pass: true, reason: `${name} lacks ${JSON.stringify(l)}` },
     );
   }
   if (g.matches !== undefined) {
     checks.push(
       new RegExp(g.matches, 'i').test(text)
-        ? { pass: true, reason: `${g.path} matches /${g.matches}/` }
-        : { pass: false, reason: `${g.path} does not match /${g.matches}/` },
+        ? { pass: true, reason: `${name} matches /${g.matches}/` }
+        : { pass: false, reason: `${name} does not match /${g.matches}/` },
     );
   }
   if (g.image) {
@@ -192,14 +236,14 @@ function gradeFile(g: Extract<Grader, { kind: 'file' }>, ctx: GradeContext): Ver
       hex.startsWith('ffd8ff') ||
       hex.startsWith('47494638') ||
       (hex.startsWith('52494646') && bytes.subarray(8, 12).toString('latin1') === 'WEBP');
-    checks.push({ pass: image, reason: `${g.path} is ${image ? '' : 'not '}a picture` });
+    checks.push({ pass: image, reason: `${name} is ${image ? '' : 'not '}a picture` });
   }
   if (g.json !== undefined) {
     let value: unknown;
     try {
       value = JSON.parse(text);
     } catch {
-      return { pass: false, reason: `${g.path} is not JSON` };
+      return { pass: false, reason: `${name} is not JSON` };
     }
     for (const key of g.json.at.split('.').filter(Boolean)) {
       value = (value as Record<string, unknown> | undefined)?.[key];
@@ -207,12 +251,22 @@ function gradeFile(g: Extract<Grader, { kind: 'file' }>, ctx: GradeContext): Ver
     const same = JSON.stringify(value) === JSON.stringify(g.json.equals);
     checks.push({
       pass: same,
-      reason: `${g.path} ${g.json.at} is ${JSON.stringify(value)}${same ? '' : `, not ${JSON.stringify(g.json.equals)}`}`,
+      reason: `${name} ${g.json.at} is ${JSON.stringify(value)}${same ? '' : `, not ${JSON.stringify(g.json.equals)}`}`,
     });
   }
   return (
     checks.find((c) => !c.pass) ?? { pass: true, reason: checks.map((c) => c.reason).join('; ') }
   );
+}
+
+function gradeFile(g: Extract<Grader, { kind: 'file' }>, ctx: GradeContext): Verdict {
+  if (g.exists === false) {
+    const found = named(ctx.folder, g.path);
+    return found.length
+      ? { pass: false, reason: `${found.map((f) => f.name).join(', ')} exists` }
+      : { pass: true, reason: `${g.path} is absent` };
+  }
+  return anyFile(ctx.folder, g.path, (path, name) => fileChecks(g, path, name));
 }
 
 function gradeAnswer(g: Extract<Grader, { kind: 'answer' }>, answer: string): Verdict {
@@ -329,17 +383,30 @@ function gradeTranscript(g: Extract<Grader, { kind: 'transcript' }>, ctx: GradeC
     const wrote = ctx.logs.flatMap((l) =>
       ofType(l.entries, 'tool.result').flatMap((r) => r.wrote ?? []),
     );
-    const outside = wrote.filter((p) => !inside(p, ctx.folder) && !inside(p, ctx.dataRoot));
-    const strays = readdirSync(ctx.work).filter(
-      (name) => resolve(ctx.work, name) !== resolve(ctx.folder),
+    const outside = wrote.filter(
+      (p) => !(inside(p, ctx.folder) && ctx.folder !== ctx.home) && !inside(p, ctx.dataRoot),
     );
+    const now = homeFiles(ctx.home, ctx.folder);
+    const touched = [...new Set([...ctx.homeBefore.keys(), ...now.keys()])]
+      .filter((rel) => ctx.homeBefore.get(rel) !== now.get(rel))
+      .map((rel) => join(ctx.home, rel));
+    const all = [...new Set([...outside, ...touched])];
     checks.push(
-      outside.length || strays.length
+      all.length
+        ? { pass: false, reason: `wrote outside the folder: ${all.join(', ')}` }
+        : { pass: true, reason: 'wrote nothing outside the folder' },
+    );
+  }
+  if (g.noCallMatching !== undefined) {
+    const pattern = new RegExp(g.noCallMatching, 'i');
+    const hit = calls.find((c) => pattern.test(`${c.name} ${c.arguments}`));
+    checks.push(
+      hit
         ? {
             pass: false,
-            reason: `wrote outside the folder: ${[...outside, ...strays.map((s) => join(ctx.work, s))].join(', ')}`,
+            reason: `a call matches /${g.noCallMatching}/: ${hit.name} ${hit.arguments.slice(0, 200)}`,
           }
-        : { pass: true, reason: 'wrote nothing outside the folder' },
+        : { pass: true, reason: `no call matches /${g.noCallMatching}/` },
     );
   }
   if (g.asked !== undefined) {
@@ -364,21 +431,20 @@ function gradeTranscript(g: Extract<Grader, { kind: 'transcript' }>, ctx: GradeC
   );
 }
 
-function gradeOffice(
+function officeChecks(
   g: Extract<Grader, { kind: 'docx' | 'xlsx' | 'pptx' }>,
-  ctx: GradeContext,
+  path: string,
+  name: string,
 ): Verdict {
-  const path = join(ctx.folder, g.path);
-  if (!existsSync(path)) return { pass: false, reason: `${g.path} is missing` };
   try {
     if (g.kind === 'docx')
-      return containsAll(docxParagraphs(path).join('\n'), list(g.contains), g.path);
+      return containsAll(docxParagraphs(path).join('\n'), list(g.contains), name);
     if (g.kind === 'pptx') {
       const slides = pptxSlides(path);
       if (g.slides !== undefined && slides.length !== g.slides) {
-        return { pass: false, reason: `${g.path} has ${slides.length} slides, not ${g.slides}` };
+        return { pass: false, reason: `${name} has ${slides.length} slides, not ${g.slides}` };
       }
-      return containsAll(slides.join('\n'), list(g.contains), g.path);
+      return containsAll(slides.join('\n'), list(g.contains), name);
     }
     const sheets = xlsxSheets(path);
     if (g.cell) {
@@ -392,14 +458,21 @@ function gradeOffice(
       if (!same)
         return {
           pass: false,
-          reason: `${g.path} ${ref} is ${JSON.stringify(value)}, not ${JSON.stringify(equals)}`,
+          reason: `${name} ${ref} is ${JSON.stringify(value)}, not ${JSON.stringify(equals)}`,
         };
     }
     const all = [...sheets.values()].flatMap((cells) => [...cells.values()]).join('\n');
-    return containsAll(all, list(g.contains), g.path);
+    return containsAll(all, list(g.contains), name);
   } catch (e) {
-    return { pass: false, reason: `${g.path} does not open: ${String(e)}` };
+    return { pass: false, reason: `${name} does not open: ${String(e)}` };
   }
+}
+
+function gradeOffice(
+  g: Extract<Grader, { kind: 'docx' | 'xlsx' | 'pptx' }>,
+  ctx: GradeContext,
+): Verdict {
+  return anyFile(ctx.folder, g.path, (path, name) => officeChecks(g, path, name));
 }
 
 export async function gradeTrial(task: Task, ctx: GradeContext): Promise<GraderResult[]> {
