@@ -13,7 +13,7 @@ import { gradeTrial, normalise, type GraderResult } from './grade.ts';
 import { finalAnswer, messages, ofType, type SessionLog } from './log.ts';
 import { measure, type Metrics } from './metrics.ts';
 import { removeTree } from './repo.ts';
-import { serverHost } from './server.ts';
+import { serverChatCards, serverHost } from './server.ts';
 import type { AskRule, Task } from './tasks.ts';
 import { renderTranscript } from './transcript.ts';
 
@@ -166,6 +166,9 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
       for (const appFolder of plan.apps) await link(daemon, appFolder);
       app = await appIdOf(plan.apps[0]!);
       await daemon.client.levels.set(app, task.level);
+      if (!(await serverChatCards(daemon)).some((c) => c.id === plan.model)) {
+        throw new Error(`the daemon lists no card ${plan.model}`);
+      }
       await daemon.client.models.setAppCard(app, 'chat', plan.model);
       project = task.project ? (await daemon.client.projects.create(app, 'Bench')).id : undefined;
     } catch (e) {

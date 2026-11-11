@@ -6,10 +6,9 @@
 import { mkdtemp, readFile } from 'node:fs/promises';
 import { arch, cpus, release, tmpdir, type } from 'node:os';
 import { join } from 'node:path';
-import type { ModelCard } from '../../../packages/contract/src/index.ts';
 import { startDaemon, type Daemon } from './daemon.ts';
 import { commitOf, removeTree, repo } from './repo.ts';
-import { serverHost } from './server.ts';
+import { serverChatCards, serverHost } from './server.ts';
 
 export interface Header {
   kind: 'header';
@@ -63,11 +62,6 @@ export async function withScratchDaemon<T>(use: (daemon: Daemon) => Promise<T>):
   }
 }
 
-/** The chat cards the platform lists. */
-export async function chatCards(daemon: Daemon): Promise<ModelCard[]> {
-  return (await daemon.client.models.list()).cards.filter((c) => c.kind === 'chat');
-}
-
 export async function readHeader(options: {
   apps: string[];
   model: string;
@@ -80,7 +74,7 @@ export async function readHeader(options: {
   const host = await serverHost();
   const [app, ...extra] = await Promise.all(options.apps.map(appFacts));
   const model = await withScratchDaemon(async (daemon) => {
-    const cards = await chatCards(daemon);
+    const cards = await serverChatCards(daemon);
     const card = cards.find((c) => c.id === options.model);
     if (!card) {
       throw new Error(

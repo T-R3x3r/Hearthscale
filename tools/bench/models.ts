@@ -2,12 +2,12 @@
  * Lists the chat cards the platform finds on the person's Server, with the
  * id `run.ts --model` takes.
  */
-import { chatCards, withScratchDaemon } from './lib/header.ts';
-import { serverHost } from './lib/server.ts';
+import { withScratchDaemon } from './lib/header.ts';
+import { serverChatCards, serverHost } from './lib/server.ts';
 
 const host = await serverHost();
 console.log(`Server ${host.version}`);
-const cards = await withScratchDaemon(chatCards);
+const cards = await withScratchDaemon(serverChatCards);
 for (const c of cards) {
   const facts = [
     c.state,
