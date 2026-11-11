@@ -21,7 +21,7 @@ use contract::schema::{JsNumber, True};
 use contract::session::{ToolCall, Usage};
 use http_body_util::BodyExt;
 use hyper::Method;
-use ports::models::PromptProgress;
+use ports::models::{Overflow, PromptProgress};
 use ports::{Log, LogLevel};
 use serde_json::{Map, Value, json};
 use tokio::sync::{mpsc, watch};
@@ -69,6 +69,8 @@ pub struct ModelError {
     /// `message` names the provider as the person knows it; the provider's
     /// row states it.
     pub cause: Option<String>,
+    /// On `context_overflow`, the sizes the provider's words state.
+    pub overflow: Option<Overflow>,
 }
 
 impl ModelError {
@@ -79,6 +81,7 @@ impl ModelError {
             provider: provider.to_string(),
             transient: false,
             cause: None,
+            overflow: None,
         }
     }
 
@@ -471,7 +474,31 @@ async fn refusal(answer: Answer, provider: &str, sent_tools: bool) -> ModelError
         s if s >= 500 => "upstream_unavailable",
         _ => "engine_failed",
     });
-    failure(code, message, provider)
+    ModelError {
+        overflow: (code == "context_overflow")
+            .then(|| overflow_of(&message))
+            .flatten(),
+        ..failure(code, message, provider)
+    }
+}
+
+/// The sizes a runtime's overflow words state: the request's tokens, then
+/// the window's, each a number followed by "tokens", as llama.cpp writes
+/// "request (16998 tokens) exceeds the available context size (16128
+/// tokens)".
+fn overflow_of(words: &str) -> Option<Overflow> {
+    let sizes: Vec<u64> = words
+        .match_indices(" tokens")
+        .filter_map(|(at, _)| {
+            let before = &words[..at];
+            let digits = before.len() - before.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+            before[at - digits..].parse().ok()
+        })
+        .collect();
+    match sizes[..] {
+        [request, window] => Some(Overflow { request, window }),
+        _ => None,
+    }
 }
 
 /// What an `error` member states: the contract's code where it names one,

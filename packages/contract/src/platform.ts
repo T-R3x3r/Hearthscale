@@ -90,6 +90,11 @@ export type Entry = {
        * block named them.
        */
       shown?: string;
+      /**
+       * The context window, in tokens, the turn planned its first
+       * request with.
+       */
+      window?: number;
       type: 'turn.started';
     }
   | {
@@ -293,6 +298,11 @@ export type Entry = {
       watermark: string;
       rounds: number;
       type: 'compaction.cleared';
+    }
+  | {
+      callId: string;
+      chars: number;
+      type: 'compaction.clipped';
     }
   | {
       tailStart: string;

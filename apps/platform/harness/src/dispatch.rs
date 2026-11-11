@@ -20,6 +20,7 @@
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use ports::contract::app::ToolVisibility;
@@ -33,6 +34,7 @@ use ports::contract::session::{
     EntryBody, Executor as CallExecutor, SessionRoot, StopReason, Structured, ToolOutcome, Usage,
     ViewRef,
 };
+use ports::models::Card;
 use ports::policy::{
     Activation, Gate, GateInput, Kept as KeptFacts, OpenAsk, OutsideCard, OutsideInput,
     ViolationInput,
@@ -47,7 +49,8 @@ use toolkit::schema_text::declaration_of;
 use toolkit::schemas::schema_problem;
 
 use crate::Harness;
-use crate::projection::STRUCTURED_CHARS;
+use crate::estimate::tokens_of;
+use crate::projection::{STRUCTURED_CHARS, tool_result_text};
 use crate::tools::{Answer, Args, Executor, Failure, Tool};
 
 const CORE: PrincipalRef = PrincipalRef::Core;
@@ -55,8 +58,8 @@ const CORE: PrincipalRef = PrincipalRef::Core;
 /// A call at this depth is refused.
 const MAX_DEPTH: u32 = 3;
 
-/// The window a call outside a running turn sizes its output to.
-const OUTSIDE_CONTEXT_TOKENS: u64 = 8192;
+/// The tokens the result of a call outside a running turn may take.
+const OUTSIDE_ROOM_TOKENS: u64 = 1_000;
 
 /// The form two paths of a session compare in: Windows paths compare
 /// without regard to case.
@@ -73,7 +76,12 @@ pub struct TurnScope {
     pub turn: String,
     /// Where the turn's words came from, for the entries its calls write.
     pub origin: Origin,
-    pub context_tokens: u64,
+    /// The card the turn's requests run on, whose provider counts the
+    /// tokens of a result.
+    pub card: Card,
+    /// The tokens one call's result may take in the window, as the turn
+    /// set it before its calls ran.
+    room: AtomicU64,
     roots: Mutex<Vec<SessionRoot>>,
     /// The paths the session had read when the turn began.
     read_before: HashSet<String>,
@@ -88,7 +96,7 @@ impl TurnScope {
     pub fn new(
         turn: String,
         origin: Origin,
-        context_tokens: u64,
+        card: Card,
         roots: Vec<SessionRoot>,
         read_before: HashSet<String>,
         stop_with: Arc<Mutex<Option<StopReason>>>,
@@ -96,7 +104,8 @@ impl TurnScope {
         TurnScope {
             turn,
             origin,
-            context_tokens,
+            card,
+            room: AtomicU64::new(OUTSIDE_ROOM_TOKENS),
             roots: Mutex::new(roots),
             read_before,
             read: Mutex::new(HashSet::new()),
@@ -110,6 +119,14 @@ impl TurnScope {
 
     pub fn set_roots(&self, roots: Vec<SessionRoot>) {
         *self.roots.lock().unwrap_or_else(|e| e.into_inner()) = roots;
+    }
+
+    pub fn room(&self) -> u64 {
+        self.room.load(Ordering::Relaxed)
+    }
+
+    pub fn set_room(&self, tokens: u64) {
+        self.room.store(tokens, Ordering::Relaxed);
     }
 
     fn has_read(&self, path: &str) -> bool {
@@ -349,8 +366,9 @@ pub struct ToolRun {
     pub call: String,
     pub roots: Vec<SessionRoot>,
     pub signal: CancellationToken,
-    /// The window one request gets; output caps scale to it.
-    pub context_tokens: u64,
+    /// The tokens the call's result may take in the window; output caps
+    /// scale to it.
+    pub room: u64,
     /// The app the call runs for.
     pub app: String,
     pub session: String,
@@ -1307,9 +1325,7 @@ impl Harness {
             call: invocation.id.clone(),
             roots: reach,
             signal: invocation.signal.clone(),
-            context_tokens: scope
-                .as_ref()
-                .map_or(OUTSIDE_CONTEXT_TOKENS, |s| s.context_tokens),
+            room: scope.as_ref().map_or(OUTSIDE_ROOM_TOKENS, |s| s.room()),
             app: invocation.app.clone(),
             session: session.as_ref().map(|s| s.id.clone()).unwrap_or_default(),
             turn: session.as_ref().map(|s| s.turn.clone()).unwrap_or_default(),
@@ -1363,6 +1379,10 @@ impl Harness {
         let settled = match outcome {
             Ok(answer) => {
                 let content = self.whole_structured(invocation, &tool, &answer, &run);
+                let content = match scope.as_deref() {
+                    Some(scope) => self.fitted(content, &answer, scope, &run).await,
+                    None => content,
+                };
                 let settled = self.answered(invocation, &tool, Answer { content, ..answer });
                 if !settled.is_error {
                     for path in &run.held().wrote {
@@ -1472,6 +1492,70 @@ impl Harness {
         let parent = self.ports.sessions.leaf(&session.id).ok().flatten();
         self.append_call(invocation, body(Some(parent), None), CORE, true);
         settled
+    }
+
+    /// A turn's result within the call's room: a text the card's provider,
+    /// or else the estimator, counts over the room loses the lines in its
+    /// middle, and the whole output is kept as an asset where the answer
+    /// keeps none. Records the tokens the result's text takes.
+    async fn fitted(
+        &self,
+        mut content: Vec<Content>,
+        answer: &Answer,
+        scope: &TurnScope,
+        run: &ToolRun,
+    ) -> Vec<Content> {
+        let read = |content: &[Content]| tool_result_text(content, answer.structured.as_ref());
+        let mut text = read(&content);
+        let mut tokens = self.count(&scope.card, &text).await;
+        let largest = content
+            .iter()
+            .enumerate()
+            .filter_map(|(i, c)| match c {
+                Content::Text { text } => Some((i, text.clone())),
+                _ => None,
+            })
+            .max_by_key(|(_, text)| js::length(text));
+        if tokens > run.room
+            && let Some((at, whole)) = largest
+        {
+            let mut spilled = false;
+            if !content.iter().any(|c| matches!(c, Content::Asset { .. })) {
+                match run.spill(whole.as_bytes(), "output.txt", "text/plain") {
+                    Ok(part) => {
+                        content.push(part);
+                        spilled = true;
+                    }
+                    Err(e) => self.log(
+                        "turn",
+                        LogLevel::Warn,
+                        &format!("{}: a cut result was not kept whole: {e}", run.session),
+                    ),
+                }
+            }
+            let mut over = tokens - run.room;
+            for _ in 0..2 {
+                let Content::Text { text: part } = &content[at] else {
+                    break;
+                };
+                let rate = tokens as f64 / tokens_of(&text).max(1) as f64;
+                let target = (tokens_of(part) as f64 - over as f64 / rate).max(0.0) as u64;
+                content[at] = Content::Text {
+                    text: middle_cut(&whole, target, spilled),
+                };
+                text = read(&content);
+                tokens = self.count(&scope.card, &text).await;
+                if tokens <= run.room {
+                    break;
+                }
+                over = tokens - run.room;
+            }
+        }
+        if !run.session.is_empty() {
+            self.compaction
+                .count_result(&run.session, &run.call, &text, tokens);
+        }
+        content
     }
 
     /// An answer's content, with its structured object kept whole as a
@@ -1609,4 +1693,35 @@ impl Harness {
 fn charge(run: &ToolRun, usage: &Usage) {
     let mut kept = run.held();
     kept.usage.get_or_insert_default().add(usage);
+}
+
+/// A text with its middle left out, so that what stays of it takes about
+/// `tokens` by the estimator: as much from its start as from its end, each
+/// end at a line break near the cut, and a line that says how much is gone
+/// and, where the whole was kept, that it was.
+fn middle_cut(text: &str, tokens: u64, spilled: bool) -> String {
+    let length = js::length(text);
+    let rate = length as f64 / tokens_of(text).max(1) as f64;
+    let each = ((tokens as f64 * rate / 2.0).floor() as usize).min(length / 2);
+    let mut head = js::slice(text, 0, each);
+    let mut tail = js::slice_last(text, each);
+    if let Some(at) = head.rfind('\n').filter(|&at| at >= head.len() * 3 / 4) {
+        head.truncate(at + 1);
+    }
+    if let Some(at) = tail.find('\n').filter(|&at| at < tail.len() / 4) {
+        tail.drain(..=at);
+    }
+    let gone = &text[head.len()..text.len() - tail.len()];
+    let lines = gone.matches('\n').count();
+    let what = if lines > 1 {
+        format!("{lines} lines")
+    } else {
+        format!("{} characters", js::length(gone))
+    };
+    let kept = if spilled {
+        "\n[The whole output is kept as an asset.]"
+    } else {
+        ""
+    };
+    format!("{head}[{what} left out here to fit the context window]\n{tail}{kept}")
 }

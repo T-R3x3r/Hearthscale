@@ -470,7 +470,7 @@ impl Harness {
             turn: run.turn.clone(),
             command: spec.command.clone(),
             since: Instant::now(),
-            cap: output_cap(run.context_tokens),
+            cap: output_cap(run.room),
             pid: child.as_ref().and_then(Child::id),
             output: Mutex::new(Output {
                 stop_why: why,

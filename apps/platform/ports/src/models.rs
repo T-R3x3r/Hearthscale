@@ -69,6 +69,17 @@ pub struct ModelFailure {
     /// provider answered.
     pub code: Option<String>,
     pub transient: bool,
+    /// On `context_overflow`, the sizes the provider stated, where it
+    /// stated them.
+    pub overflow: Option<Overflow>,
+}
+
+/// The sizes a provider states when it refuses a request as larger than
+/// the window it loaded: the request's tokens and the window's.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Overflow {
+    pub request: u64,
+    pub window: u64,
 }
 
 /// The vision model that describes a picture for a card that cannot read
@@ -170,6 +181,14 @@ pub trait Models: Send + Sync {
     /// least `context` tokens of context where its provider loads the
     /// context a request states. Nothing waits for the load.
     fn warm(&self, card: &Card, context: Option<u64>);
+    /// The window a card's provider states for it now: on a Hearthscale
+    /// Server, the window the runtime allocated while the model is loaded.
+    /// None for a card no provider lists any more.
+    fn window(&self, card: &Card) -> Option<u64>;
+    /// The tokens a text takes on a card's model, counted by its provider's
+    /// own tokenizer: a Hearthscale Server counts. None where the provider
+    /// does not count.
+    async fn count(&self, card: &Card, text: &str) -> Option<u64>;
     /// One description of a picture, at most `max_tokens` long.
     async fn describe(
         &self,

@@ -237,10 +237,11 @@ pub fn definition(name: &str, description: &str, parameters: Value) -> ToolDefin
     }
 }
 
-/// The bytes a text answer may carry: a tenth of the window, four
-/// characters to a token.
-pub fn output_cap(context_tokens: u64) -> usize {
-    4_000usize.max(((context_tokens as f64 * 0.1).floor() as usize) * 4)
+/// The bytes a text answer may carry: the call's room in the window, at
+/// the four characters to a token of prose; the turn cuts a denser text
+/// to the room by its tokens.
+pub fn output_cap(room: u64) -> usize {
+    room as usize * 4
 }
 
 /// A string argument, or the refusal.
