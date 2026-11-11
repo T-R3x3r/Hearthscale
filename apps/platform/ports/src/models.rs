@@ -2,6 +2,8 @@
 //! a request in the OpenAI v1 dialect, the description of a picture, and
 //! one job of a kind other than chat.
 
+use std::time::Duration;
+
 use async_trait::async_trait;
 use contract::app::{AgentDefinition, JsonSchemaObject, ModelKind};
 use contract::harness::CompletionRequest;
@@ -51,6 +53,9 @@ pub struct Finished {
     pub tool_calls: Vec<ToolCall>,
     pub usage: Option<Usage>,
     pub stop: CompletionStop,
+    /// How long after the request the first fragment of the reply came:
+    /// text, reasoning or a call.
+    pub first_token: Option<Duration>,
 }
 
 /// Why a completion failed: the words, the contract's code where a

@@ -112,6 +112,20 @@ export type Entry = {
       model: string;
       provider: string;
       error?: string;
+      /**
+       * Milliseconds from the request to the first streamed fragment of
+       * the reply: text, reasoning or a call.
+       */
+      firstTokenMs?: number;
+      /**
+       * The attempts of the round thrown away before this reply, oldest
+       * first.
+       */
+      retries?: Retry[];
+      /**
+       * The streamed calls that named no tool, left out of `toolCalls`.
+       */
+      dropped?: number;
       type: 'agent.message';
     }
   | {
@@ -436,6 +450,12 @@ export type AgentPart =
     };
 export type AgentStop =
   'end_turn' | 'tool_calls' | 'length' | 'cancelled' | 'error' | 'refused' | 'interrupted';
+/**
+ * Why an attempt was sent again: its reply held no words and no call, the
+ * provider failed in a way that passes before any token, or the request
+ * did not fit the runtime's window.
+ */
+export type RetryReason = 'empty' | 'transient' | 'overflow';
 /**
  * A transcript mark an app's manifest names for a tool.
  */
@@ -2171,7 +2191,19 @@ export interface ToolCall {
 export interface Usage {
   input: number;
   output: number;
+  /**
+   * The tokens of `output` the model spent reasoning, where the runtime
+   * states them.
+   */
+  reasoning?: number;
   estimated?: true;
+}
+/**
+ * An attempt of a round that was thrown away and sent again, and when.
+ */
+export interface Retry {
+  reason: RetryReason;
+  at: string;
 }
 /**
  * What every tool call, session write and job carries: who acts, where

@@ -2393,13 +2393,7 @@ impl Hosts {
             ) = (call, delta)
             {
                 let mut usage = call.usage.lock().unwrap_or_else(|e| e.into_inner());
-                let total = usage.get_or_insert(contract::session::Usage {
-                    input: 0,
-                    output: 0,
-                    estimated: None,
-                });
-                total.input += spent.input;
-                total.output += spent.output;
+                usage.get_or_insert_default().add(spent);
             }
             running
                 .isolate

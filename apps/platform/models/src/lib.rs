@@ -449,6 +449,7 @@ impl Models {
         self.registry
             .complete(&card.provider, model, request, cancel, out, None, priority)
             .await
+            .map(|_| ())
             .map_err(|failed| failed.message())
     }
 

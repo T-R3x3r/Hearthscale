@@ -24,7 +24,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use chrono::Utc;
+use chrono::{SecondsFormat, Utc};
 use futures_util::future::join_all;
 use ports::agents::AgentOf;
 use ports::capabilities::Callable;
@@ -40,8 +40,8 @@ use ports::contract::principal::{Origin, PrincipalRef};
 use ports::contract::schema::True;
 use ports::contract::session::{
     AgentPart, AgentStop, Ask, DescriptionFailure, Entry, EntryBody, ModelLocation, PostedMessage,
-    ReplyDraft, SessionRoot, StopReason, Structured, ToolCall, ToolOutcome, TurnBlock, Usage,
-    UserPart, WarmRequest,
+    ReplyDraft, Retry, RetryReason, SessionRoot, StopReason, Structured, ToolCall, ToolOutcome,
+    TurnBlock, Usage, UserPart, WarmRequest,
 };
 use ports::models::{Card, Frame};
 use ports::policy::Target;
@@ -341,6 +341,9 @@ struct RoundOutcome {
     error: Option<String>,
     /// The runtime refused the request as larger than its window.
     overflow: bool,
+    first_token: Option<Duration>,
+    /// The streamed calls that named no tool.
+    dropped: u64,
 }
 
 impl RoundOutcome {
@@ -353,7 +356,17 @@ impl RoundOutcome {
             stop,
             error: None,
             overflow: false,
+            first_token: None,
+            dropped: 0,
         }
+    }
+}
+
+/// An attempt thrown away now, for the reason given.
+fn retry(reason: RetryReason) -> Retry {
+    Retry {
+        reason,
+        at: Utc::now().to_rfc3339_opts(SecondsFormat::Millis, true),
     }
 }
 
@@ -2214,6 +2227,7 @@ impl Harness {
         let mut reminded = false;
         let mut recent: Vec<String> = Vec::new();
         let mut overflows = 0;
+        let mut retries: Vec<Retry> = Vec::new();
         // A fold that failed is not tried again in the same turn: tier 1
         // stays in force and the card stays on screen.
         let mut fold_failed = false;
@@ -2374,7 +2388,7 @@ impl Harness {
                     }
                 };
                 let outcome = self
-                    .round(session, &turn_id, &card, &request, &signal)
+                    .round(session, &turn_id, &card, &request, &signal, &mut retries)
                     .await;
                 self.budgets.settle(reservation);
                 // A reply cut off because the window filled up is an
@@ -2391,6 +2405,7 @@ impl Harness {
                     // then the retry, whose words replace this round's.
                     self.drop_reply(session);
                     overflows += 1;
+                    retries.push(retry(RetryReason::Overflow));
                     if overflows == 1 {
                         self.clear_at(session, &path, 1)?;
                     } else {
@@ -2460,6 +2475,9 @@ impl Harness {
                     model: card.id.clone(),
                     provider: card.provider.clone(),
                     error: outcome.error.clone(),
+                    first_token_ms: outcome.first_token.map(|d| d.as_millis() as u64),
+                    retries: (!retries.is_empty()).then(|| std::mem::take(&mut retries)),
+                    dropped: (outcome.dropped > 0).then_some(outcome.dropped),
                 })?;
                 self.drop_reply(session);
                 match outcome.stop {
@@ -2602,6 +2620,9 @@ impl Harness {
             model: String::new(),
             provider: String::new(),
             error: Some(error.to_string()),
+            first_token_ms: None,
+            retries: None,
+            dropped: None,
         })?;
         self.finish(session, turn, origin, StopReason::Refused)
     }
@@ -3072,8 +3093,9 @@ impl Harness {
 
     /// One model call with its retries. A transient failure before any
     /// token and an empty reply are each retried up to three times with
-    /// backoff; after that the round ends visibly. Streamed text is kept in
-    /// the reply file as it grows and kept on a cancel or an error.
+    /// backoff, and each attempt thrown away is added to `retries`; after
+    /// that the round ends visibly. Streamed text is kept in the reply file
+    /// as it grows and kept on a cancel or an error.
     async fn round(
         &self,
         session: &str,
@@ -3081,6 +3103,7 @@ impl Harness {
         card: &Card,
         request: &CompletionRequest,
         signal: &CancellationToken,
+        retries: &mut Vec<Retry>,
     ) -> RoundOutcome {
         let mut transient_retries = 0;
         let mut empty_retries = 0;
@@ -3160,6 +3183,7 @@ impl Harness {
                 }
                 Err(e) => {
                     if e.transient && text.is_empty() && transient_retries < MAX_RETRIES {
+                        retries.push(retry(RetryReason::Transient));
                         backoff(transient_retries, signal).await;
                         transient_retries += 1;
                         if signal.is_cancelled() {
@@ -3197,6 +3221,7 @@ impl Harness {
                 && finished.stop != CompletionStop::Length
             {
                 if empty_retries < MAX_RETRIES {
+                    retries.push(retry(RetryReason::Empty));
                     backoff(empty_retries, signal).await;
                     empty_retries += 1;
                     if signal.is_cancelled() {
@@ -3207,6 +3232,7 @@ impl Harness {
                 return RoundOutcome {
                     usage: finished.usage,
                     error: Some("the model answered nothing four times in a row".into()),
+                    first_token: finished.first_token,
                     ..RoundOutcome::ended(text, reasoning, AgentStop::Error)
                 };
             }
@@ -3217,12 +3243,17 @@ impl Harness {
             } else {
                 AgentStop::EndTurn
             };
+            let streamed = calls.len();
+            let tool_calls: Vec<ToolCall> =
+                calls.into_iter().filter(|c| !c.name.is_empty()).collect();
             return RoundOutcome {
-                tool_calls: calls.into_iter().filter(|c| !c.name.is_empty()).collect(),
+                dropped: (streamed - tool_calls.len()) as u64,
+                tool_calls,
                 usage: finished.usage,
                 stop,
                 error: None,
                 overflow: false,
+                first_token: finished.first_token,
                 text,
                 reasoning,
             };

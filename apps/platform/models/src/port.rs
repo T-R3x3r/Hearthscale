@@ -121,7 +121,7 @@ impl ports::models::Models for Models {
             Priority::Interactive,
         );
         let mut completing = std::pin::pin!(completing);
-        let mut finished = None;
+        let mut done = None;
         let mut take = |delta: CompletionDelta, frame: &mut (dyn FnMut(Frame) + Send)| match delta {
             CompletionDelta::Text {
                 text, reasoning, ..
@@ -134,13 +134,7 @@ impl ports::models::Models for Models {
                 usage,
                 stop,
                 ..
-            } => {
-                finished = Some(Finished {
-                    tool_calls: tool_calls.unwrap_or_default(),
-                    usage,
-                    stop,
-                })
-            }
+            } => done = Some((tool_calls.unwrap_or_default(), usage, stop)),
         };
         let completed = loop {
             tokio::select! {
@@ -167,11 +161,18 @@ impl ports::models::Models for Models {
                 code: Some(e.code.to_string()),
                 transient: e.transient,
             }),
-            Ok(()) => finished.ok_or(ModelFailure {
-                message: "the stream ended before its end".into(),
-                code: None,
-                transient: false,
-            }),
+            Ok(first_token) => done
+                .map(|(tool_calls, usage, stop)| Finished {
+                    tool_calls,
+                    usage,
+                    stop,
+                    first_token,
+                })
+                .ok_or(ModelFailure {
+                    message: "the stream ended before its end".into(),
+                    code: None,
+                    transient: false,
+                }),
         }
     }
 

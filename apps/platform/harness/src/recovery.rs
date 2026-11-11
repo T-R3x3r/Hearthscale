@@ -335,6 +335,9 @@ impl Harness {
                 model,
                 provider,
                 error: None,
+                first_token_ms: None,
+                retries: None,
+                dropped: None,
             },
             false,
         )?;

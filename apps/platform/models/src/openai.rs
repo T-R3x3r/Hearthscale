@@ -928,7 +928,8 @@ pub type Progress<'a> = &'a (dyn Fn(PromptProgress) + Send + Sync);
 /// failure, and a stream that ends with neither `[DONE]` nor a choice's
 /// `finish_reason` was cut and fails. The idle deadline is off while the
 /// hold is held, and waits on while another stream on the same model
-/// receives frames.
+/// receives frames. Answers how long after the request the first fragment
+/// of the reply came, text, reasoning or a call; none for a reply with none.
 #[allow(clippy::too_many_arguments)]
 pub async fn stream_chat(
     endpoint: &Endpoint,
@@ -939,7 +940,7 @@ pub async fn stream_chat(
     out: &mpsc::Sender<CompletionDelta>,
     progress: Option<Progress<'_>>,
     priority: Priority,
-) -> Result<(), ModelError> {
+) -> Result<Option<Duration>, ModelError> {
     let provider = endpoint.provider.as_str();
     let sent_tools = listed(request.get("tools")).is_some();
     // A provider may state token probabilities the request did not ask
@@ -953,9 +954,10 @@ pub async fn stream_chat(
     let mut idle = Idle::new(hold, model);
     let url = format!("{}/chat/completions", endpoint.openai);
     let headers = endpoint.headers(Some("application/json"));
-    let answer = loop {
+    let (answer, sent) = loop {
         let mut body = to_wire(request, model, endpoint.hearthd, priority);
         endpoint.fit(model, &mut body);
+        let sent = Instant::now();
         let sending = net::http::request(
             &endpoint.http,
             Method::POST,
@@ -969,7 +971,7 @@ pub async fn stream_chat(
             Ok(Ok(answer)) => answer,
         };
         if answer.ok() {
-            break answer;
+            break (answer, sent);
         }
         let status = answer.status;
         let error = refusal(answer, provider, sent_tools).await;
@@ -981,6 +983,7 @@ pub async fn stream_chat(
     let mut calls: BTreeMap<u64, ToolCall> = BTreeMap::new();
     let mut usage: Option<Usage> = None;
     let mut stop: Option<CompletionStop> = None;
+    let mut first: Option<Duration> = None;
     let mut frames = SseFrames::default();
     let mut body = answer.body;
     while !frames.done() {
@@ -1015,6 +1018,11 @@ pub async fn stream_chat(
                 usage = Some(Usage {
                     input: whole(stated.get("prompt_tokens")),
                     output: whole(stated.get("completion_tokens")),
+                    reasoning: stated
+                        .get("completion_tokens_details")
+                        .and_then(|d| d.get("reasoning_tokens"))
+                        .and_then(Value::as_f64)
+                        .map(|n| n as u64),
                     estimated: None,
                 });
             }
@@ -1023,12 +1031,11 @@ pub async fn stream_chat(
                 .and_then(Value::as_array)
                 .and_then(|c| c.first());
             let delta = choice.and_then(|c| c.get("delta"));
-            for fragment in delta
+            let fragments = delta
                 .and_then(|d| d.get("tool_calls"))
                 .and_then(Value::as_array)
-                .into_iter()
-                .flatten()
-            {
+                .filter(|f| !f.is_empty());
+            for fragment in fragments.into_iter().flatten() {
                 let index = whole(fragment.get("index"));
                 let call = calls.entry(index).or_insert_with(|| ToolCall {
                     id: String::new(),
@@ -1061,7 +1068,11 @@ pub async fn stream_chat(
                 .and_then(|d| d.get("content"))
                 .and_then(Value::as_str)
                 .filter(|t| !t.is_empty());
-            if let Some(text) = delta.and_then(reasoning_text) {
+            let thought = delta.and_then(reasoning_text);
+            if first.is_none() && (content.is_some() || thought.is_some() || fragments.is_some()) {
+                first = Some(sent.elapsed());
+            }
+            if let Some(text) = thought {
                 let _ = out
                     .send(CompletionDelta::Text {
                         text,
@@ -1109,5 +1120,5 @@ pub async fn stream_chat(
             error: None,
         })
         .await;
-    Ok(())
+    Ok(first)
 }

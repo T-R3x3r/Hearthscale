@@ -688,6 +688,9 @@ fn write_import(
                     .unwrap_or_else(|| imported.source.clone()),
                 provider: imported.source.clone(),
                 error: None,
+                first_token_ms: None,
+                retries: None,
+                dropped: None,
             },
         };
         parent = Some(write(body)?.id);

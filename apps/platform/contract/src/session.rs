@@ -531,10 +531,13 @@ pub struct ToolCall {
 /// Token counts as the runtime reported them, or as the shared estimator
 /// counted them with `estimated: true`.
 #[skip_serializing_none]
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct Usage {
     pub input: u64,
     pub output: u64,
+    /// The tokens of `output` the model spent reasoning, where the runtime
+    /// states them.
+    pub reasoning: Option<u64>,
     pub estimated: Option<True>,
 }
 
@@ -543,6 +546,33 @@ impl Usage {
     pub fn total(&self) -> u64 {
         self.input + self.output
     }
+
+    /// Adds another request's tokens to these.
+    pub fn add(&mut self, other: &Usage) {
+        self.input += other.input;
+        self.output += other.output;
+        if let Some(reasoning) = other.reasoning {
+            *self.reasoning.get_or_insert(0) += reasoning;
+        }
+    }
+}
+
+/// An attempt of a round that was thrown away and sent again, and when.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Retry {
+    pub reason: RetryReason,
+    pub at: String,
+}
+
+/// Why an attempt was sent again: its reply held no words and no call, the
+/// provider failed in a way that passes before any token, or the request
+/// did not fit the runtime's window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum RetryReason {
+    Empty,
+    Transient,
+    Overflow,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -832,6 +862,14 @@ pub enum EntryBody {
         model: String,
         provider: String,
         error: Option<String>,
+        /// Milliseconds from the request to the first streamed fragment of
+        /// the reply: text, reasoning or a call.
+        first_token_ms: Option<u64>,
+        /// The attempts of the round thrown away before this reply, oldest
+        /// first.
+        retries: Option<Vec<Retry>>,
+        /// The streamed calls that named no tool, left out of `toolCalls`.
+        dropped: Option<u64>,
     },
     #[serde(rename = "call.prepared")]
     CallPrepared {

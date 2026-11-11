@@ -2936,6 +2936,8 @@ impl Registry {
     /// provider. An image part becomes its data URL here, because the
     /// runtime holds no asset, and an untrusted part its fence. A failure the provider raised shows on the
     /// record's row, so the Providers page and what just happened agree.
+    /// Answers how long after the request the first fragment of the reply
+    /// came.
     #[allow(clippy::too_many_arguments)]
     pub async fn complete(
         &self,
@@ -2946,7 +2948,7 @@ impl Registry {
         out: &mpsc::Sender<CompletionDelta>,
         progress: Option<Progress<'_>>,
         priority: Priority,
-    ) -> Result<(), Failed> {
+    ) -> Result<Option<Duration>, Failed> {
         let held = self.lock().states.get(provider).and_then(|s| {
             s.endpoint
                 .clone()
@@ -2962,7 +2964,7 @@ impl Registry {
             &endpoint, &request, model, cancel, &hold, out, progress, priority,
         )
         .await
-        .map(|()| self.answered(provider))
+        .inspect(|_| self.answered(provider))
         .map_err(|e| {
             self.notice(&e);
             Failed::Model(e)

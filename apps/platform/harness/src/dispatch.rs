@@ -1608,11 +1608,5 @@ impl Harness {
 /// Records model tokens a body spent, against the turn's budget.
 fn charge(run: &ToolRun, usage: &Usage) {
     let mut kept = run.held();
-    let total = kept.usage.get_or_insert(Usage {
-        input: 0,
-        output: 0,
-        estimated: None,
-    });
-    total.input += usage.input;
-    total.output += usage.output;
+    kept.usage.get_or_insert_default().add(usage);
 }
