@@ -28,6 +28,7 @@ import { modelsRouter } from './routes/models.js';
 import { marketSiteRouter } from './routes/market-site.js';
 import { openapiRouter } from './routes/openapi.js';
 import { siteRouter } from './routes/site.js';
+import { fontRouter } from './routes/font.js';
 
 export function createApp(): Express {
   const app = express();
@@ -56,6 +57,13 @@ export function createApp(): Express {
   app.use((req, res, next) =>
     req.hostname === dashboardHost ? dashboardRouter(req, res, next) : next(),
   );
+
+  // The typeface's host gets its specimen and nothing else.
+  if (config.frontendDist) {
+    const fontHost = new URL(config.fontOrigin).hostname;
+    const font = fontRouter(config.frontendDist);
+    app.use((req, res, next) => (req.hostname === fontHost ? font(req, res, next) : next()));
+  }
 
   // Better Auth reads the raw body. Mounting this after express.json() leaves
   // the client stuck in a permanent pending state.

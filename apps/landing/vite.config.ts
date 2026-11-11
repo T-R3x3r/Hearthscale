@@ -21,6 +21,15 @@ export default defineConfig(({ isSsrBuild }) => ({
   // on one origin, as it does in production behind the api. `API_ORIGIN`
   // names an api on another port.
   server: { proxy: { '/api': process.env.API_ORIGIN ?? 'http://localhost:3001' } },
+  // The site, and the specimen of its typeface, which the api serves at a
+  // host of its own.
+  build: {
+    rollupOptions: {
+      input: ['index.html', 'font.html'].map((page) =>
+        fileURLToPath(new URL(page, import.meta.url)),
+      ),
+    },
+  },
   ...(isSsrBuild && {
     ssr: { noExternal: true },
     resolve: {

@@ -2,6 +2,9 @@
    Every colour, radius, blur and face is read from `.hs-shell`; this sheet
    only places things and sets the display sizes a marketing page needs. */
 
+@import './brush.css';
+@import './wordmark.css';
+
 /* Hearthscale Rebellion, the brush face of the lockup's name and the home
    page's headline, cut to the Latin letters. Both wait for it rather than
    show in another face first. */
@@ -372,49 +375,6 @@
   color: var(--text);
 }
 
-/* The lockup's name in Hearthscale Rebellion rides high beside the mark,
-   so that its tails end above the mark's foot. */
-.site-wordmark {
-  position: relative;
-  top: -0.2em;
-  font-family: 'Hearthscale Rebellion', var(--font-app);
-  font-size: 17px;
-  font-weight: 400;
-  line-height: 1;
-  letter-spacing: 0;
-  white-space: nowrap;
-}
-
-/* A word the brush paints (BrushWord.tsx). Its box is the word's advance
-   and line, and its ink reaches past it. The mask's rect shows the whole
-   word; the strokes paint it. */
-.site-brush-word {
-  display: inline-block;
-  height: 1.15em;
-  vertical-align: -0.25em;
-  overflow: visible;
-  fill: currentColor;
-}
-
-.site-brush-word text {
-  font-family: 'Hearthscale Rebellion';
-  font-size: 1000px;
-  font-weight: 400;
-  letter-spacing: 0;
-}
-
-.site-brush-word rect {
-  fill: #fff;
-}
-
-.site-brush-word path {
-  fill: none;
-  stroke: #fff;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-dasharray: 1 2;
-}
-
 /* The site draws the lockup at its zoom, where the word's drop of a pixel
    sets it lower beside the mark than the apps' title bars show it; half the
    drop places it as they do. */
@@ -592,6 +552,7 @@
 }
 
 .site-h1-brush {
+  --paint-delay: 0.1s;
   font-family: 'Hearthscale Rebellion', var(--font-app);
   font-size: clamp(60px, calc(8.8vw / var(--z)), 116px);
   font-weight: 400;
@@ -3020,38 +2981,6 @@ button.site-glass-link:disabled {
   /* A page opened at an anchor shows everything in place at once. */
   .js.site-still .site-reveal .site-reveal-item {
     transition: none;
-  }
-
-  /* The brush paints the headline stroke by stroke once the brush face
-     has loaded, which the root marks; the mask's rect then brings in the
-     hairs the strokes leave out. A page opened at an anchor shows it at
-     once. */
-  .js:not(.site-still) .site-h1-brush .site-brush-word :is(rect, path) {
-    opacity: 0;
-  }
-  .js[data-brush='ready']:not(.site-still) .site-h1-brush .site-brush-word path {
-    animation: site-brush-stroke var(--run) cubic-bezier(0.4, 0, 0.6, 1)
-      calc(0.1s + var(--at) + var(--start)) forwards;
-  }
-  .js[data-brush='ready']:not(.site-still) .site-h1-brush .site-brush-word rect {
-    animation: site-brush-rest 0.3s ease-out calc(0.1s + var(--at) + var(--time)) forwards;
-  }
-}
-
-@keyframes site-brush-stroke {
-  from {
-    opacity: 1;
-    stroke-dashoffset: 1;
-  }
-  to {
-    opacity: 1;
-    stroke-dashoffset: 0;
-  }
-}
-
-@keyframes site-brush-rest {
-  to {
-    opacity: 1;
   }
 }
 

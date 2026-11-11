@@ -57,6 +57,12 @@ account. For a local run,
 routes list accounts and roles for `ADMIN_EMAILS`. Social sign-in reads the
 `GOOGLE_*`, `GITHUB_*` and `HUGGINGFACE_*` client ids and secrets.
 
+The specimen of the typeface Hearthscale Rebellion is every request for
+`font.` + `PUBLIC_URL`'s host (`font.hearthscale.com`): the built site's
+`font.html` at `/`, its assets, the download under `/downloads/` and the
+icons, under a Content Security Policy of the page's own inline scripts
+(`src/routes/font.ts`). Every other path on that host is missing.
+
 The usage dashboard is every request for `admin.` + `PUBLIC_URL`'s host
 (`admin.hearthscale.com`), and that host gets nothing else but the
 stylesheet under `/ui`: eight pages the api draws from

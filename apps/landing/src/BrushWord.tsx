@@ -59,18 +59,26 @@ export function BrushWord({
   );
 }
 
-/** Words the brush paints one after another, wrapping as text does. */
-export function BrushLine({ text }: { text: string }) {
+/** The words of a line in the order the brush paints them: each word,
+ *  when the brush reaches it and how long it takes, and whether a space
+ *  comes before or after it. */
+export function brushWords(text: string) {
   const words = text.split(' ');
   let at = 0;
   return words.map((word, i) => {
     const start = at;
-    at += strokesOf(word).time;
-    return (
-      <Fragment key={i}>
-        {i > 0 && ' '}
-        <BrushWord word={word} at={start} lead={i > 0} tail={i < words.length - 1} />
-      </Fragment>
-    );
+    const { time } = strokesOf(word);
+    at += time;
+    return { word, at: start, time, lead: i > 0, tail: i < words.length - 1 };
   });
+}
+
+/** Words the brush paints one after another, wrapping as text does. */
+export function BrushLine({ text }: { text: string }) {
+  return brushWords(text).map(({ word, at, lead, tail }, i) => (
+    <Fragment key={i}>
+      {lead && ' '}
+      <BrushWord word={word} at={at} lead={lead} tail={tail} />
+    </Fragment>
+  ));
 }

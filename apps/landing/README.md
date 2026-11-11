@@ -70,6 +70,17 @@ after a change to either, or the page throws on a word it has no strokes
 for. A locale whose headline has letters the face lacks keeps the interface
 face.
 
+## The specimen
+
+`font.html` is the specimen of Hearthscale Rebellion, which the api serves
+at font.hearthscale.com: one page in English, rendered by the build like
+the site's pages (`src/font/`), with the typeface's four weights whole in
+`src/font/fonts/` and the pictures it sets the typeface on in
+`src/font/pictures/`, made on a Hearthscale Server with FLUX.2 Klein. The
+download, `public/downloads/hearthscale-rebellion.zip`, holds the four
+weights under CC BY-NC 4.0, as Simon Ole Wagenfuehrer publishes them.
+`pnpm dev` shows it at `/font.html`.
+
 ## Analytics
 
 The site's analytics are PostHog's own script, `posthog-js` pinned and

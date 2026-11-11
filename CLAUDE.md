@@ -215,15 +215,16 @@ apps/
                registry, scan, verified builds and catalogue, the enterprise
                and feedback inboxes, the usage events, the Servers'
                performance reports, the models recommended for each
-               computer and the usage dashboard at the `admin.` host, and
-               the site from `FRONTEND_DIST` with the store's pages
-               rendered live.
+               computer, the usage dashboard at the `admin.` host, the
+               specimen of the typeface at the `font.` host, and the site
+               from `FRONTEND_DIST` with the store's pages rendered live.
   landing/     hearthscale.com with its cookieless analytics, the account
                and device-link approval pages, the changelog under
                `landing/changelog/`, the blog under `landing/blog/` and the
                documentation under `landing/docs/` (a root folder per
                documentation, `meta.json` the order), prerendered to HTML with
-               Markdown twins.
+               Markdown twins; and `font.html`, the specimen of the brush
+               typeface Hearthscale Rebellion at font.hearthscale.com.
 packages/
   ui/          @hearthscale/ui — the design system: theme + components.
   contract/    The shared contracts: inference, the session API, the app
