@@ -9,6 +9,8 @@ import {
   mainLogs,
   modelCalls,
   ofType,
+  questionCards,
+  questionsInText,
   reasoningText,
   resultText,
   visibleText,
@@ -48,6 +50,8 @@ export interface Metrics {
   helpers: number;
   formatErrors: FormatErrors;
   stopReasons: string[];
+  askedWithCard: number;
+  askedInText: number;
 }
 
 /** Arguments that end inside a string, an object or an array. */
@@ -151,5 +155,7 @@ export function measure(logs: SessionLog[]): Metrics {
     stopReasons: mainLogs(logs).flatMap((l) =>
       ofType(l.entries, 'turn.finished').map((f) => f.stopReason),
     ),
+    askedWithCard: questionCards(logs),
+    askedInText: questionsInText(logs),
   };
 }

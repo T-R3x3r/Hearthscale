@@ -1,8 +1,9 @@
 /**
  * One self-contained HTML page beside a run's JSONL: the header facts,
  * pass@1 with a bootstrap interval over tasks, pass^k, the format errors,
- * the cost, a task × trial grid, the worst tasks with their transcripts,
- * and the paired differences against a baseline run.
+ * the questions asked with a card and in a reply, the cost, a task × trial
+ * grid, the worst tasks with their transcripts, and the paired differences
+ * against a baseline run.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -176,6 +177,8 @@ export function writeReport(jsonl: string, baselinePath?: string): string {
     FORMAT_KINDS.map((k) => [k, ran.reduce((n, t) => n + (t.formatErrors?.[k] ?? 0), 0)]),
   ) as Record<string, number>;
   const allErrors = Object.values(errors).reduce((a, b) => a + b, 0);
+  const cards = ran.reduce((n, t) => n + (t.askedWithCard ?? 0), 0);
+  const inText = ran.reduce((n, t) => n + (t.askedInText ?? 0), 0);
   const walls = ran.flatMap((t) => (t.wallMs === undefined ? [] : [t.wallMs]));
   const maxTrials = Math.max(0, ...[...rates.values()].map((r) => r.n));
 
@@ -258,6 +261,7 @@ export function writeReport(jsonl: string, baselinePath?: string): string {
       ...columns.map((c) => cell(of.find((t) => t.variant === c.variant && t.trial === c.trial))),
       num(mean(done.map((t) => t.rounds ?? 0)), 1),
       num(mean(done.map((t) => t.toolCalls ?? 0)), 1),
+      `${done.reduce((n, t) => n + (t.askedWithCard ?? 0), 0)} / ${done.reduce((n, t) => n + (t.askedInText ?? 0), 0)}`,
       num(mean(done.map((t) => t.tokens?.prompt ?? 0))),
       num(mean(done.map((t) => t.tokens?.completion ?? 0))),
       num(mean(done.map((t) => t.tokens?.reasoning ?? 0))),
@@ -335,6 +339,8 @@ ${table(
 <div>pass@1 (95 %)<strong>${interval(headline)}</strong></div>
 ${hats.map(([k, v]) => `<div>${k}<strong>${v}</strong></div>`).join('\n')}
 <div>Format errors per 100 calls<strong>${calls ? num((allErrors / calls) * 100, 1) : '—'}</strong></div>
+<div>Questions with a card<strong>${cards}</strong></div>
+<div>Questions in a reply<strong>${inText}</strong></div>
 <div>Median time per trial<strong>${secs(median(walls))}</strong></div>
 <div>Total trial time<strong>${secs(walls.reduce((a, b) => a + b, 0))}</strong></div>
 <div>Infrastructure failures<strong>${run.infra}</strong></div>
@@ -353,6 +359,7 @@ ${table(
     ...columns.map((c) => (c.variant === null ? `Trial ${c.trial}` : `Variant ${c.variant}`)),
     'Rounds',
     'Calls',
+    'Questions (card / reply)',
     'Prompt tokens',
     'Completion tokens',
     'Reasoning tokens',

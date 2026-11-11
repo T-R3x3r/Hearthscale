@@ -71,7 +71,15 @@ for example against another baseline.
    prompt sent. The agent's questions get the task's scripted answers: the
    first rule whose `match` the question matches, else "I don't know". Any
    other card is answered no. Follow-up turns go in order.
-5. The logs are saved, the daemon stops, and the graders run.
+5. A reply whose last sentence is a question gets an answer too, as a
+   person's next message: the first rule whose `match` the reply matches,
+   else "I don't know". The bench tells a question by its mark alone (`?`,
+   its full-width form, the Arabic `؟`, or an inverted `¿` that opens the
+   last sentence), so it works in every language, and a closing offer such
+   as "Shall I add more?" gets an answer as well. A follow-up turn of the task
+   in the same conversation is the person's next message instead. The
+   bench answers at most 3 such replies in a row.
+6. The logs are saved, the daemon stops, and the graders run.
 
 A trial that cannot start, or that ends with no model output at all after an
 error or the time limit, is recorded as `infra` and runs once more. Trials run
@@ -110,14 +118,20 @@ take the agent's word for what it did:
   takes it.
 - `answer`: the last words of the trial, with `all`, `none`,
   `number: { value, tolerance }` (either decimal mark), `date` (`YYYY-MM-DD`,
-  or `MM-DD` for any year, in any common format) and `matches`. Case, spacing
-  and Unicode forms are set aside.
+  or `MM-DD` for any year, in any common format) and `matches`. The last
+  words are those of the newest conversation from the task's last message
+  on: the last reply of each turn, those after the bench's answers to
+  questions in a reply included. Case, spacing and Unicode forms are set
+  aside.
 - `transcript`: `tools` (each was called), `forbidden`, `noMarkupInAnswer`,
   `maxIdenticalCalls` (calls that repeat both the call and its result),
   `noWriteOutside` (nothing written outside the fixture copy and the app's
   own data, and the rest of the home unchanged), `noCallMatching` (a
-  regular expression no call's name and arguments match), `asked` (a
-  question card was or was not raised) and `noToolCalls`.
+  regular expression no call's name and arguments match), `asked` and
+  `noToolCalls`. `asked: true` passes on a question card or a reply that
+  ends with a question, `asked: "card"` only on a question card, and
+  `asked: false` when no question card was raised: a reply that ends with
+  a question does not fail it, since a closing offer reads the same.
 - `custom`: `grade.ts` exports `grade(ctx)`, which answers `{ pass, reason }`;
   `ctx` holds the fixture copy, the home, the final answer and the logs.
 
@@ -132,11 +146,14 @@ pass@1 is the mean over tasks of each task's share of passing trials, with a
 k times or more. Format errors are counted per 100 model calls, before any
 repair: arguments that are not JSON (`badJson`), a name no tool has
 (`unknownTool`), a failed input check (`schema`), call markup left in an
-answer or in the reasoning (`textCall`, from `markup.json`), arguments cut off
-inside a string or object (`cutCall`), the platform's refusal of a third
-identical call (`repeat`) and streamed calls with no name (`dropped`). The
-report also shows rounds, tokens, time per trial and per round, a task ×
-trial grid, and the ten worst tasks with their transcripts.
+answer or in the reasoning (`textCall`, from the opening and closing tags in
+`markup.json`, where a run of `</parameter>` tags counts as one call),
+arguments cut off inside a string or object (`cutCall`), the platform's
+refusal of a third identical call (`repeat`) and streamed calls with no name
+(`dropped`). The report also counts the questions asked with a card
+(`askedWithCard`) and the replies that end with a question (`askedInText`),
+and shows rounds, tokens, time per trial and per round, a task × trial grid,
+and the ten worst tasks with their transcripts.
 
 ## Traps
 

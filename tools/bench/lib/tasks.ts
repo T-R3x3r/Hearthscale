@@ -59,7 +59,9 @@ export type Grader =
       noWriteOutside?: true;
       /** A regular expression no call's name and arguments may match. */
       noCallMatching?: string;
-      asked?: boolean;
+      /** `true`: a question card or a reply that ends with a question;
+       *  `'card'`: a question card; `false`: no question card. */
+      asked?: boolean | 'card';
       noToolCalls?: true;
     }
   | { kind: 'custom' };

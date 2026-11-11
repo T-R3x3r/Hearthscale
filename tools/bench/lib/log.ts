@@ -49,17 +49,63 @@ export function reasoningText(message: AgentMessage): string {
     .join('');
 }
 
-/** The answer the trial ended with: the last words shown in the last turn
- *  of the newest conversation a person started. */
-export function finalAnswer(logs: SessionLog[]): string {
+/** The last words each turn of a conversation showed, oldest turn first;
+ *  empty for a turn that showed none. */
+export function turnReplies(entries: Entry[]): string[] {
+  const messages = ofType(entries, 'agent.message');
+  return ofType(entries, 'turn.started').map(
+    (s) =>
+      messages
+        .filter((m) => m.turn === s.turn)
+        .map(visibleText)
+        .filter((t) => t.trim())
+        .at(-1) ?? '',
+  );
+}
+
+/** Whether a reply's last sentence is a question: it ends with a question
+ *  mark, full-width and Arabic forms included, once closing brackets,
+ *  quotes, emphasis and emoji are set aside, or it opens with an inverted
+ *  one. */
+export function asksInText(reply: string): boolean {
+  const text = reply
+    .normalize('NFKC')
+    .replace(/[\s\p{Pe}\p{Pf}\p{Pi}\p{S}\p{Cf}\p{Mn}"'*_]+$/u, '');
+  return /[?؟]$/u.test(text) || /¿[^.!?。\n]*$/u.test(text);
+}
+
+/** Question cards raised in any conversation of the trial. */
+export function questionCards(logs: SessionLog[]): number {
+  return logs.reduce(
+    (n, l) => n + ofType(l.entries, 'ask.opened').filter((a) => a.ask.kind === 'question').length,
+    0,
+  );
+}
+
+/** Turns of the conversations a person started whose reply ends with a
+ *  question. */
+export function questionsInText(logs: SessionLog[]): number {
+  return mainLogs(logs).reduce((n, l) => n + turnReplies(l.entries).filter(asksInText).length, 0);
+}
+
+/** The words the trial ended with: in the newest conversation a person
+ *  started, the last words of each turn from the last message the task
+ *  wrote, so that the replies before and after the bench's answers to
+ *  questions in a reply count as one answer. `scripted` holds every
+ *  message the task wrote. */
+export function finalAnswer(logs: SessionLog[], scripted: string[]): string {
   const last = mainLogs(logs).at(-1);
   if (!last) return '';
-  const turn = ofType(last.entries, 'turn.started').at(-1)?.turn;
-  const shown = ofType(last.entries, 'agent.message')
-    .filter((m) => m.turn === turn)
-    .map(visibleText)
-    .filter((t) => t.trim());
-  return shown.at(-1) ?? '';
+  const own = last.entries.map(
+    (e) =>
+      e.type === 'user.message' &&
+      scripted.includes(e.parts.map((p) => (p.kind === 'text' ? p.text : '')).join('')),
+  );
+  const from = own.lastIndexOf(true);
+  if (from < 0) throw new Error(`conversation ${last.session.id} holds no message of the task`);
+  return turnReplies(last.entries.slice(from))
+    .filter((t) => t.trim())
+    .join('\n\n');
 }
 
 export interface CallRecord {

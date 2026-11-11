@@ -11,11 +11,11 @@ import { join } from 'node:path';
 import type { Ask } from '../../../packages/contract/src/index.ts';
 import { startDaemon, type Daemon } from './daemon.ts';
 import { gradeTrial, homeFiles, normalise, type GraderResult } from './grade.ts';
-import { finalAnswer, messages, ofType, type SessionLog } from './log.ts';
+import { asksInText, finalAnswer, messages, ofType, turnReplies, type SessionLog } from './log.ts';
 import { measure, type Metrics } from './metrics.ts';
 import { bench, removeTree } from './repo.ts';
 import { serverChatCards, serverHost } from './server.ts';
-import type { AskRule, Task } from './tasks.ts';
+import type { AskRule, Task, Turn } from './tasks.ts';
 import { renderTranscript } from './transcript.ts';
 
 export interface TrialPlan {
@@ -33,6 +33,7 @@ export interface TrialPlan {
 }
 
 export interface AskRecord {
+  /** The card's kind, or `reply` for a reply that ended with a question. */
   kind: string;
   question: string;
   answer: string;
@@ -63,6 +64,9 @@ export interface TrialRecord extends Partial<Metrics> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** The most replies in a row that end with a question and get an answer. */
+const REPLY_ANSWERS = 3;
+
 /** The id an app folder's manifest names. */
 export async function appIdOf(folder: string): Promise<string> {
   return (JSON.parse(await readFile(join(folder, 'app.json'), 'utf8')) as { id: string }).id;
@@ -84,8 +88,14 @@ async function link(daemon: Daemon, folder: string): Promise<void> {
   await linking;
 }
 
-/** Answers a card: the agent's question by the first rule its text
- *  matches, else "I don't know"; any other card with no. */
+/** The task's answer to a question: the first rule whose `match` its text
+ *  matches, else "I don't know". */
+function scriptedAnswer(rules: AskRule[], question: string): string {
+  return rules.find((r) => new RegExp(r.match, 'i').test(question))?.answer ?? "I don't know";
+}
+
+/** Answers a card: the agent's question with the task's answer; any other
+ *  card with no. */
 async function answer(daemon: Daemon, ask: Ask, rules: AskRule[]): Promise<AskRecord> {
   if (ask.kind !== 'question') {
     await daemon.client.asks.answer(ask.id, { allow: false });
@@ -96,7 +106,7 @@ async function answer(daemon: Daemon, ask: Ask, rules: AskRule[]): Promise<AskRe
     };
   }
   const question = ask.facts.question ?? '';
-  const text = rules.find((r) => new RegExp(r.match, 'i').test(question))?.answer ?? "I don't know";
+  const text = scriptedAnswer(rules, question);
   const option = ask.options.find((o) => normalise(o.label) === normalise(text));
   await daemon.client.asks.answer(
     ask.id,
@@ -188,29 +198,37 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
     const d = daemon;
     const asks: AskRecord[] = [];
     const deadline = Date.now() + task.timeoutS * 1000;
-    const open = async (text: string) => {
-      const { id } = await d.client.sessions.create({ app, ...(project && { project }) });
-      if (task.folder) await d.client.sessions.attachRoot(id, folder, 'read-write');
-      await d.client.sessions.post(id, { type: 'user.message', parts: [{ kind: 'text', text }] });
-      return id;
-    };
-    const started = Date.now();
-    let session = await open(prompt);
-    let done = 1;
-    let timedOut = await waitTurns(d, session, done, deadline, task, asks);
-    for (const turn of task.turns) {
-      if (timedOut) break;
-      if (typeof turn === 'string') {
-        await d.client.sessions.post(session, {
-          type: 'user.message',
-          parts: [{ kind: 'text', text: turn }],
-        });
-        done++;
-      } else {
-        session = await open(turn.text);
-        done = 1;
+    let session = '';
+    let done = 0;
+    let timedOut = false;
+    const say = async (text: string, fresh: boolean) => {
+      if (fresh) {
+        session = (await d.client.sessions.create({ app, ...(project && { project }) })).id;
+        if (task.folder) await d.client.sessions.attachRoot(session, folder, 'read-write');
+        done = 0;
       }
+      await d.client.sessions.post(session, {
+        type: 'user.message',
+        parts: [{ kind: 'text', text }],
+      });
+      done++;
       timedOut = await waitTurns(d, session, done, deadline, task, asks);
+    };
+    const steps: Turn[] = [{ text: prompt, fresh: true }, ...task.turns];
+    const started = Date.now();
+    for (const [i, step] of steps.entries()) {
+      if (timedOut) break;
+      await say(typeof step === 'string' ? step : step.text, typeof step !== 'string');
+      // A scripted message that follows in the same conversation is the
+      // person's reply to any question the agent ended with.
+      if (typeof steps[i + 1] === 'string') continue;
+      for (let n = 0; n < REPLY_ANSWERS && !timedOut; n++) {
+        const reply = turnReplies(await d.client.sessions.entries(session)).at(-1) ?? '';
+        if (!asksInText(reply)) break;
+        const text = scriptedAnswer(task.asks, reply);
+        asks.push({ kind: 'reply', question: reply, answer: text });
+        await say(text, false);
+      }
     }
     record.wallMs = Date.now() - started;
 
@@ -253,7 +271,10 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
       home,
       homeBefore,
       dataRoot: join(base, 'platform'),
-      answer: finalAnswer(logs),
+      answer: finalAnswer(logs, [
+        prompt,
+        ...task.turns.map((t) => (typeof t === 'string' ? t : t.text)),
+      ]),
       logs,
     });
     record.pass = record.graders.every((g) => g.pass);

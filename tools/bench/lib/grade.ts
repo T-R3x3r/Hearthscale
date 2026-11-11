@@ -13,6 +13,8 @@ import {
   messages,
   modelCalls,
   ofType,
+  questionCards,
+  questionsInText,
   resultText,
   visibleText,
   type SessionLog,
@@ -410,12 +412,11 @@ function gradeTranscript(g: Extract<Grader, { kind: 'transcript' }>, ctx: GradeC
     );
   }
   if (g.asked !== undefined) {
-    const asked = ctx.logs.some((l) =>
-      ofType(l.entries, 'ask.opened').some((a) => a.ask.kind === 'question'),
-    );
+    const cards = questionCards(ctx.logs);
+    const inText = questionsInText(ctx.logs);
     checks.push({
-      pass: asked === g.asked,
-      reason: asked ? 'the agent asked a question' : 'the agent asked no question',
+      pass: g.asked === 'card' ? cards > 0 : g.asked ? cards + inText > 0 : cards === 0,
+      reason: `${cards} question cards, ${inText} replies that end with a question`,
     });
   }
   if (g.noToolCalls) {
