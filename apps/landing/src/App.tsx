@@ -409,7 +409,7 @@ function Nav({
     >
       <div className="site-nav-bar">
         <a href={to('/')} className="site-nav-brand" aria-label="Hearthscale">
-          <Wordmark paint={page === 'home'} />
+          <Wordmark />
         </a>
         <button
           type="button"

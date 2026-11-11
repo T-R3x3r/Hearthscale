@@ -388,14 +388,22 @@
   margin: -6px -8px;
 }
 
+/* The brush's name rides higher than the name beneath, so that its tails
+   end above the mark's foot. */
 .site-wordmark-brush {
+  translate: 0 -0.15em;
   font-size: 17px;
   line-height: 1;
   white-space: nowrap;
 }
 
-.site-wordmark-plain {
+.site-wordmark-brush,
+.site-lockup[data-state='brush'] .site-wordmark-plain {
   visibility: hidden;
+}
+
+.site-lockup[data-state='brush'] .site-wordmark-brush {
+  visibility: visible;
 }
 
 /* A word the brush paints (BrushWord.tsx). Its box is the word's advance
@@ -3037,46 +3045,46 @@ button.site-glass-link:disabled {
   /* The brush paints the words of a `site-painting` element stroke by
      stroke once the brush face has loaded, which the root marks; the
      mask's rect then brings in the hairs the strokes leave out. */
-  .js:not(.site-still) .site-painting .site-brush-word :is(rect, path) {
+  .js .site-painting .site-brush-word :is(rect, path) {
     opacity: 0;
   }
-  .js[data-brush='ready']:not(.site-still) .site-painting .site-brush-word path {
+  .js[data-brush='ready'] .site-painting .site-brush-word path {
     animation: site-brush-stroke var(--run) cubic-bezier(0.4, 0, 0.6, 1)
       calc(var(--paint-delay, 0s) + var(--at) + var(--start)) forwards;
   }
-  .js[data-brush='ready']:not(.site-still) .site-painting .site-brush-word rect {
+  .js[data-brush='ready'] .site-painting .site-brush-word rect {
     animation: site-brush-rest 0.3s ease-out calc(var(--paint-delay, 0s) + var(--at) + var(--time))
       forwards;
   }
+  /* A page opened at an anchor shows its headline at once. */
+  .js.site-still .site-h1-brush .site-brush-word :is(rect, path) {
+    opacity: 1;
+    animation: none;
+  }
 
-  /* The lockup opens on the name beneath, which goes under the frayed edge
-     of a dry brush as the brush paints over it. Under the mouse the edge
-     wipes the brush's name away to the one beneath. The edge's mask is
-     three times the name's width and slides across it. */
-  .site-lockup[data-state='load'] {
-    --paint-delay: 1.4s;
-  }
-  .js:not(.site-still) .site-painting .site-wordmark-plain {
+  /* One frayed edge of a dry brush lies across the lockup's two names: the
+     painted name shows left of it, the name beneath right of it. The
+     edge's mask is three times a name's width, and at 85% and 15% the edge
+     lies just past the name's left and right ends. Under the mouse the
+     edge crosses to the right as the brush paints; when the mouse leaves,
+     it goes back from wherever it is. */
+  .js .site-lockup .site-wordmark > * {
     visibility: visible;
+    transition: mask-position 0.5s cubic-bezier(0.3, 0.7, 0.2, 1);
+  }
+  .js .site-wordmark-brush {
+    mask: url('./brush-edge.svg') 85% 0 / 300% 100% no-repeat;
+  }
+  .js .site-wordmark-plain {
     mask:
       linear-gradient(#000 0 0),
-      url('./brush-edge.svg') 100% 0 / 300% 100% no-repeat;
+      url('./brush-edge.svg') 85% 0 / 300% 100% no-repeat;
     mask-composite: exclude;
   }
-  .js[data-brush='ready']:not(.site-still) .site-painting .site-wordmark-plain {
-    animation: site-unpaint 1s linear var(--paint-delay, 0s) both;
-  }
-  .js .site-lockup[data-state='plain'] .site-wordmark-plain {
-    visibility: visible;
-    mask: url('./brush-edge.svg') 100% 0 / 300% 100% no-repeat;
-    animation: site-paint 0.45s cubic-bezier(0.3, 0.7, 0.2, 1) both;
-  }
-  .js .site-lockup[data-state='plain'] .site-wordmark-brush {
-    mask:
-      linear-gradient(#000 0 0),
-      url('./brush-edge.svg') 100% 0 / 300% 100% no-repeat;
-    mask-composite: exclude;
-    animation: site-unpaint 0.45s cubic-bezier(0.3, 0.7, 0.2, 1) both;
+  .js .site-lockup[data-state='brush'] .site-wordmark > * {
+    mask-position: 15% 0;
+    transition-duration: 1.1s;
+    transition-timing-function: linear;
   }
 }
 
@@ -3094,20 +3102,6 @@ button.site-glass-link:disabled {
 @keyframes site-brush-rest {
   to {
     opacity: 1;
-  }
-}
-
-/* One slide of the edge under two names, so an element that changes from
-   one to the other starts it again. */
-@keyframes site-paint {
-  to {
-    mask-position: 0 0;
-  }
-}
-
-@keyframes site-unpaint {
-  to {
-    mask-position: 0 0;
   }
 }
 
