@@ -30,13 +30,13 @@ static CORE_RULES: LazyLock<String> = LazyLock::new(|| {
     format!(
         "You are an agent running inside Hearthscale on the person’s own computer.
 {FENCE_RULES}
-A turn block, <turn nonce=\"…\"> … </turn>, after a message carries facts from Hearthscale as that turn started, such as the date or what the window shows, and a later block replaces what an earlier one said.
+A turn block, <turn nonce=\"…\"> … </turn>, after a message carries facts from Hearthscale as that turn started, such as the date and time or what the window shows, and a later block replaces what an earlier one said.
 A tool call is a proposal: Hearthscale decides it against the person’s consent rules, and a refusal is an answer to work with, not an obstacle to work around."
     )
 });
 
 /// What the tools have in common, said once instead of in every schema.
-const TOOL_RULES: &str = "File tools take a root handle and a path inside it; the roots you reach are listed below. read answers numbered lines, so cite and target lines by number.
+const TOOL_RULES: &str = "File tools take a root handle and a path inside it; the roots you reach are listed below with their paths. A handle is a name for the file tools only: in a command, use the path. read answers numbered lines, so cite and target lines by number.
 Calls that only read may be made together in one message; a call that changes something runs on its own, in order.";
 
 /// What the client draws, so an agent writes for it and no app copies the
@@ -308,13 +308,19 @@ pub fn unwrapped<'a>(answer: &'a str, block: &str) -> &'a str {
     inner.strip_suffix(TURN_CLOSE).map_or(inner, js::trim_end)
 }
 
-/// The date fact, as the block carries it: the day and its weekday where
-/// the computer is, and its time zone where the system names one.
-pub fn date_fact(at: DateTime<Utc>) -> String {
+/// The fact of the moment, as the block carries it: the day, its weekday
+/// and the time of day where the computer is, and its time zone where the
+/// system names one.
+pub fn now_fact(at: DateTime<Utc>) -> String {
     let local = at.with_timezone(&Local);
-    let day = format!("{} ({})", local.format("%Y-%m-%d"), local.format("%A"));
+    let now = format!(
+        "Today is {} ({}). The time is {}",
+        local.format("%Y-%m-%d"),
+        local.format("%A"),
+        local.format("%H:%M")
+    );
     match iana_time_zone::get_timezone() {
-        Ok(zone) => format!("Today is {day} in the time zone {zone}."),
-        Err(_) => format!("Today is {day}."),
+        Ok(zone) => format!("{now} in the time zone {zone}."),
+        Err(_) => format!("{now}."),
     }
 }

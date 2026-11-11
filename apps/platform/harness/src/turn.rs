@@ -19,7 +19,7 @@
 //! when every dispatched call has a result.
 
 use std::collections::{HashMap, HashSet, VecDeque};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -40,8 +40,8 @@ use ports::contract::principal::{Origin, PrincipalRef};
 use ports::contract::schema::True;
 use ports::contract::session::{
     AgentPart, AgentStop, Ask, DescriptionFailure, Entry, EntryBody, ModelLocation, PostedMessage,
-    ReplyDraft, Retry, RetryReason, SessionRoot, StopReason, Structured, ToolCall, ToolOutcome,
-    TurnBlock, Usage, UserPart, WarmRequest,
+    ReplyDraft, Retry, RetryReason, RootKind, SessionRoot, StopReason, Structured, ToolCall,
+    ToolOutcome, TurnBlock, Usage, UserPart, WarmRequest,
 };
 use ports::models::{Card, Frame};
 use ports::policy::Target;
@@ -61,9 +61,12 @@ use crate::compaction::{
 };
 use crate::dispatch::{CallSession, Invocation, TurnScope, context_of, failed, path_key, skipped};
 use crate::projection::{FoldMark, in_view};
-use crate::prompt::{Prefix, PrefixInput, build_prefix, date_fact, sha256, turn_block, unwrapped};
+use crate::prompt::{Prefix, PrefixInput, build_prefix, now_fact, sha256, turn_block, unwrapped};
 use crate::recovery::Resumed;
-use crate::roots::{file_root, folder_root, project_root, resolved, root_words, writable_holder};
+use crate::roots::{
+    file_root, folder_root, listing_words, project_root, resolved, root_words, start_folder,
+    writable_holder,
+};
 use crate::skills::{SkillOrigin, merge_skills, scan_skills, skill_roots, skills_index};
 use crate::tools::{Args, Tool};
 use crate::view::{ViewOptions, descriptions_of, messages_of, pixel_entries, reply_text};
@@ -197,6 +200,8 @@ pub struct HeldPrefix {
     seen: Seen,
     prefix: Prefix,
     tools: Vec<Arc<Tool>>,
+    /// The folder bash starts in, where it is not the workspace.
+    start: Option<PathBuf>,
     roots: Vec<SessionRoot>,
     /// The skills the agent carried when the prefix was built.
     skills: Vec<SkillRow>,
@@ -1443,7 +1448,7 @@ impl Harness {
         let (card, held) = self.sized(session, &state, &agent, card, false)?;
         let path = self.ports.sessions.leaf_path(session)?;
         let visible = visible(&state, &path);
-        let mut facts = turn_facts(&state, &visible);
+        let mut facts = turn_facts(&state, &visible, &self.config.deny_read);
         facts.extend(self.helper_ends(session, &state));
         let (window_facts, _) = self.workspace_facts(
             session,
@@ -1898,9 +1903,15 @@ impl Harness {
         let roots_json = js::stringify(&serde_json::to_value(&roots).unwrap_or_default());
         let definitions: Vec<_> = tools.iter().map(|t| &t.definition).collect();
         let tool_text = js::stringify(&serde_json::to_value(&definitions).unwrap_or_default());
+        let start = start_folder(&state.roots);
+        let start_handle = names
+            .iter()
+            .any(|n| n == "bash")
+            .then(|| start.map_or("workspace", |r| r.handle.as_str()));
+        let listed = root_words(&roots, &state.roots, start_handle);
         let roots_text = match unkept {
-            Some(words) => format!("{}\n\n{words}", root_words(&roots)),
-            None => root_words(&roots),
+            Some(words) => format!("{listed}\n\n{words}"),
+            None => listed,
         };
         let roots_key = sha256(&format!(
             "{roots_text}{roots_json}{tool_text}{project}{memory_key}{listing_key}"
@@ -1938,6 +1949,7 @@ impl Harness {
             },
             prefix,
             tools,
+            start: start.map(|r| PathBuf::from(&r.path)),
             roots,
             skills,
         });
@@ -2128,7 +2140,7 @@ impl Harness {
         };
         let path = self.ports.sessions.leaf_path(session)?;
         let visible = visible(&state, &path);
-        let mut facts = turn_facts(&state, &visible);
+        let mut facts = turn_facts(&state, &visible, &self.config.deny_read);
         facts.extend(self.helper_ends(session, &state));
         let (window_facts, shown) = self.workspace_facts(
             session,
@@ -2218,6 +2230,7 @@ impl Harness {
             origin,
             card.context_tokens,
             held.roots.clone(),
+            held.start.clone(),
             state.read_paths.clone(),
             turn.stop_with.clone(),
         ));
@@ -2278,7 +2291,7 @@ impl Harness {
                 // Roots granted mid-turn change the prefix for the next
                 // round.
                 held = self.hold(session, &state, &agent, &card, true)?;
-                scope.set_roots(held.roots.clone());
+                scope.set_roots(held.roots.clone(), held.start.clone());
                 self.describe_images(session, &state, &card, &held, &signal, None)
                     .await?;
                 // The history is measured before every model call; past the
@@ -3261,18 +3274,28 @@ impl Harness {
     }
 }
 
-/// The facts the turn block carries from the session: today's date where
-/// the computer is, unless a block the model still sees tells it.
-fn turn_facts(state: &SessionState, visible: &HashSet<&str>) -> Vec<String> {
-    let today = date_fact(Utc::now());
-    let told = state.entries.iter().any(|e| {
-        matches!(
-            &e.body,
-            EntryBody::TurnStarted { block: Some(block), .. }
-                if visible.contains(block.after.as_str()) && block.text.contains(&today)
-        )
-    });
-    if told { Vec::new() } else { vec![today] }
+/// The facts the turn block carries from the session: the date and the
+/// time where the computer is, and the first entries of each folder
+/// attached to the session, unless a block the model still sees lists the
+/// same entries.
+fn turn_facts(state: &SessionState, visible: &HashSet<&str>, deny: &[PathBuf]) -> Vec<String> {
+    let mut facts = vec![now_fact(Utc::now())];
+    for root in state.roots.iter().filter(|r| r.kind == RootKind::Folder) {
+        let Some(listing) = listing_words(root, deny) else {
+            continue;
+        };
+        let told = state.entries.iter().any(|e| {
+            matches!(
+                &e.body,
+                EntryBody::TurnStarted { block: Some(block), .. }
+                    if visible.contains(block.after.as_str()) && block.text.contains(&listing)
+            )
+        });
+        if !told {
+            facts.push(listing);
+        }
+    }
+    facts
 }
 
 /// The entries of a branch the model still sees under the session's

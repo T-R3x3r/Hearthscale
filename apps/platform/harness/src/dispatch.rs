@@ -75,6 +75,8 @@ pub struct TurnScope {
     pub origin: Origin,
     pub context_tokens: u64,
     roots: Mutex<Vec<SessionRoot>>,
+    /// The folder bash starts in, where it is not the workspace.
+    start: Mutex<Option<PathBuf>>,
     /// The paths the session had read when the turn began.
     read_before: HashSet<String>,
     /// The paths this turn's calls read before their results are durable.
@@ -90,6 +92,7 @@ impl TurnScope {
         origin: Origin,
         context_tokens: u64,
         roots: Vec<SessionRoot>,
+        start: Option<PathBuf>,
         read_before: HashSet<String>,
         stop_with: Arc<Mutex<Option<StopReason>>>,
     ) -> TurnScope {
@@ -98,6 +101,7 @@ impl TurnScope {
             origin,
             context_tokens,
             roots: Mutex::new(roots),
+            start: Mutex::new(start),
             read_before,
             read: Mutex::new(HashSet::new()),
             stop_with,
@@ -108,8 +112,13 @@ impl TurnScope {
         self.roots.lock().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    pub fn set_roots(&self, roots: Vec<SessionRoot>) {
+    fn start(&self) -> Option<PathBuf> {
+        self.start.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    pub fn set_roots(&self, roots: Vec<SessionRoot>, start: Option<PathBuf>) {
         *self.roots.lock().unwrap_or_else(|e| e.into_inner()) = roots;
+        *self.start.lock().unwrap_or_else(|e| e.into_inner()) = start;
     }
 
     fn has_read(&self, path: &str) -> bool {
@@ -1298,10 +1307,11 @@ impl Harness {
             }
             None => roots,
         };
-        let cwd = match self.roots.ensure_workspace(&invocation.app) {
-            Ok(cwd) => cwd,
+        let workspace = match self.roots.ensure_workspace(&invocation.app) {
+            Ok(workspace) => workspace,
             Err(e) => return self.settle(invocation, failed(e.to_string()), None),
         };
+        let cwd = scope.as_ref().and_then(|s| s.start()).unwrap_or(workspace);
         let session = invocation.session.clone();
         let run = ToolRun {
             call: invocation.id.clone(),

@@ -181,7 +181,7 @@ test('a filed session of an agent that names memory gets its project store and t
   const system = systemOf(request);
   assert.ok(
     system.includes(
-      `- workspace: ${join(daemon.dataRoot, 'workspace', 'notes')} (read and write)\n- project: ${project.folder} (read and write)\n- memory: ${balconyStore} (read and write)\n\n${MEMORY_RW_WORDS}`,
+      `- workspace: your private scratch folder at ${join(daemon.dataRoot, 'workspace', 'notes')} (read and write). The person does not see it.\n- project: ${project.folder} (read and write)\n- memory: ${balconyStore} (read and write)\n\n${MEMORY_RW_WORDS}`,
     ),
     'the roots layer lists the memory root and says how notes are kept',
   );
@@ -233,9 +233,10 @@ test('the memory tool keeps a note on disk, and its index enters the prompt', as
   assert.equal(ofType(turn.fresh, 'consent.decision').length, 0, 'keeping a note runs silently');
   assert.match(
     readFileSync(note, 'utf8'),
-    /^---\nname: Favourite colour\ndescription: The person likes green\.\nupdated: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z\n---\n\nThe person likes green\. They said so twice\.\n$/,
+    /^---\nname: Favourite colour\ndescription: The person likes green\. They said so twice\.\nupdated: \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z\n---\n\nThe person likes green\. They said so twice\.\n$/,
   );
-  const line = '- [Favourite colour](favourite-colour.md) — The person likes green.';
+  const line =
+    '- [Favourite colour](favourite-colour.md) — The person likes green. They said so twice.';
   assert.equal(readFileSync(index, 'utf8'), `${line}\n`);
   assert.deepEqual(rootChanges(events), [
     { app: 'notes', path: note },
@@ -925,9 +926,9 @@ test('the prompt lists each carried skill with its read-only root', async () => 
   const system = systemOf(turn.requests[0]!);
   const layer = [
     SKILLS_HEAD,
-    `- meeting-summary (root ${handle(MEETING())}): Turn meeting notes into decisions.`,
+    `- meeting-summary (root ${handle(MEETING())}): Turn meeting notes into decisions. Owners too.`,
     `- notes-tidy (root ${handle(TIDY())}): Tidies notes into lists.`,
-    `- pdf-helper (root ${handle(PDF())}): Reads PDF files page by page.`,
+    `- pdf-helper (root ${handle(PDF())}): Reads PDF files page by page. Use it for long documents.`,
   ].join('\n');
   assert.ok(system.includes(layer), `the skills layer is:\n${layer}\n\nin:\n${system}`);
   assert.ok(system.indexOf('The folders your file tools reach') < system.indexOf(SKILLS_HEAD));

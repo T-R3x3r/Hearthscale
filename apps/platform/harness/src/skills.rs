@@ -1,6 +1,6 @@
 //! Agent Skills: folders of `<name>/SKILL.md` in the published format,
-//! disclosed progressively. The prompt carries the name and the first
-//! sentence of the description; the body arrives as a tool result when
+//! disclosed progressively. The prompt carries the name and the
+//! description, cut to a length; the body arrives as a tool result when
 //! the model reads the skill's folder, which it reaches as a read-only
 //! root of its own, so `references/` and `scripts/` beside it resolve.
 //! A `title` key names the skill in words; without it the name does.
@@ -33,6 +33,9 @@ pub enum SkillOrigin {
 /// The index one agent carries has at least this much room.
 const INDEX_FLOOR_TOKENS: u64 = 150;
 
+/// The longest description the index shows for one skill.
+const DESCRIPTION_CHARS: usize = 250;
+
 pub fn owner(row: &SkillRow) -> &str {
     row.app.as_deref().unwrap_or("user")
 }
@@ -55,17 +58,15 @@ pub fn flat(text: &str) -> String {
     out
 }
 
-/// The first sentence of a text: up to the first `.`, `!` or `?` that ends
-/// it or comes before a space.
-pub fn first_sentence(text: &str) -> String {
+/// A text made one line by `flat` and cut to `most` characters, with `…`
+/// where it was cut.
+pub fn clipped(text: &str, most: usize) -> String {
     let flat = flat(text);
-    let chars: Vec<char> = flat.chars().collect();
-    for (i, c) in chars.iter().enumerate() {
-        if matches!(c, '.' | '!' | '?') && chars.get(i + 1).is_none_or(|n| *n == ' ') {
-            return chars[..=i].iter().collect();
-        }
+    if js::length(&flat) <= most {
+        flat
+    } else {
+        format!("{}…", js::slice(&flat, 0, most.saturating_sub(1)))
     }
-    flat
 }
 
 /// A skill's name in words: "summarise-notes" is "Summarise notes".
@@ -276,7 +277,7 @@ pub fn skills_index(skills: &[SkillRow], ceiling: u64) -> String {
                 "- {} (root {}): {}",
                 s.name,
                 skill_handle(&s.path),
-                first_sentence(&s.description)
+                clipped(&s.description, DESCRIPTION_CHARS)
             )
         })
         .collect();

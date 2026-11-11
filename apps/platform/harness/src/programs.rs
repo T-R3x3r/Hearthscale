@@ -47,6 +47,9 @@ const STORE_BYTES: usize = 1024 * 1024;
 const TAIL_CHARS: usize = 2_000;
 /// How often a waiting answer looks at the cell's clock.
 const TICK: Duration = Duration::from_millis(250);
+/// What a program that does not parse is told beside the error, so that a
+/// model that wrote Python learns where Python runs.
+const NOT_PYTHON: &str = "\nexec runs JavaScript. To run Python, use bash.";
 
 /// The tools a program never calls: itself, its collection, the question
 /// to the person, the typed end and the bridge, whose tools a program
@@ -757,10 +760,15 @@ impl Harness {
                 "Program stopped after {took}: {}.",
                 state.error.as_deref().unwrap_or("stopped")
             ),
-            Some(_) => format!(
-                "Program failed after {took}: {}.",
-                state.error.as_deref().unwrap_or("it failed")
-            ),
+            Some(_) => {
+                let error = state.error.as_deref().unwrap_or("it failed");
+                let hint = if error.starts_with("SyntaxError") {
+                    NOT_PYTHON
+                } else {
+                    ""
+                };
+                format!("Program failed after {took}: {error}.{hint}")
+            }
         };
         let text = clip(
             &fresh

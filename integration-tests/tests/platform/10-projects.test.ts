@@ -461,7 +461,7 @@ test('a filed session reaches the project folder and the model reads its instruc
   ]);
   assert.ok(
     system.includes(
-      `- workspace: ${workspace('atelier')} (read and write)\n- project: ${project.folder} (read and write)`,
+      `- workspace: your private scratch folder at ${workspace('atelier')} (read and write). The person does not see it.\n- project: ${project.folder} (read and write)`,
     ),
     'the roots layer lists the project root after the workspace',
   );

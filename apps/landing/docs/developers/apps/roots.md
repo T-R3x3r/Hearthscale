@@ -20,9 +20,12 @@ backends stay within mounts.
 | `memory`    | In a project, the project's notes. Outside a project, the app's notes, if the user gives it the user-wide notes. Kept with the `memory` tool. |
 | `project`   | The conversation's project folder, if the conversation is in a project. The agent gets it without naming it.                                  |
 
-File tools also reach conversation attachments. `bash` starts in the app's
-workspace. Allowed reads and writes need no approval; other access follows
-[permission levels](/docs/developers/apps/permissions#levels).
+File tools also reach conversation attachments. `bash` starts in the folder
+attached to the conversation when exactly one read-write folder is attached,
+and in the app's workspace otherwise. The prompt lists attached folders first,
+as the user's folders for the conversation, and tells the agent that the user
+does not see the workspace. Allowed reads and writes need no approval; other
+access follows [permission levels](/docs/developers/apps/permissions#levels).
 
 Below Bypass, credential and browser-profile paths and writes to protected
 Hearthscale data remain refused. Links, junctions and short names are resolved

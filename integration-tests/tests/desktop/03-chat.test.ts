@@ -97,8 +97,8 @@ test('the words typed in the composer reach the model exactly', async () => {
   assert.equal(sent.words, typed, 'the model got the typed words, unchanged');
   assert.match(
     sent.block ?? '',
-    /^<turn nonce="[0-9a-f]+">\nToday is \d{4}-\d{2}-\d{2} \(\w+\)(?: in the time zone [\w/+-]+)?\.\n<untrusted nonce="[0-9a-f]+" source="workspace">\n[\s\S]*\(app writer, surface chat\): in front, this conversation\n<\/untrusted nonce="[0-9a-f]+">\n<\/turn>$/,
-    'the only addition is the turn’s own block after the words: the date and the window’s tiles',
+    /^<turn nonce="[0-9a-f]+">\nToday is \d{4}-\d{2}-\d{2} \(\w+\)\. The time is \d{2}:\d{2}(?: in the time zone [\w/+-]+)?\.\n<untrusted nonce="[0-9a-f]+" source="workspace">\n[\s\S]*\(app writer, surface chat\): in front, this conversation\n<\/untrusted nonce="[0-9a-f]+">\n<\/turn>$/,
+    'the only addition is the turn’s own block after the words: the date, the time and the window’s tiles',
   );
 
   const entries = await daemon.client.sessions.entries(session);

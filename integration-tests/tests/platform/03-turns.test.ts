@@ -959,7 +959,7 @@ test('compact folds everything before the newest round into a summary, with or w
     assert.match(
       contentOf(sent[0]!),
       new RegExp(
-        `^Earlier messages of this conversation were summarised to fit the window:\\n<untrusted nonce="[0-9a-f]{12}" source="summary of earlier messages">\\n${SUMMARY.replace(/\n/g, '\\n')}\\n</untrusted nonce="[0-9a-f]{12}">\\n\\ncompact question one\\n\\n<turn nonce="[0-9a-f]{12}">\\nToday is [^\\n]+\\.\\n</turn>\\n\\ncompact question two$`,
+        `^Earlier messages of this conversation were summarised to fit the window:\\n<untrusted nonce="[0-9a-f]{12}" source="summary of earlier messages">\\n${SUMMARY.replace(/\n/g, '\\n')}\\n</untrusted nonce="[0-9a-f]{12}">\\n\\ncompact question one\\n\\n<turn nonce="[0-9a-f]{12}">\\nToday is [^\\n]+\\.\\n</turn>\\n\\ncompact question two\\n\\n<turn nonce="[0-9a-f]{12}">\\nToday is [^\\n]+\\.\\n</turn>$`,
       ),
     );
     assert.equal(contentOf(sent[1]!), 'The second answer.');
