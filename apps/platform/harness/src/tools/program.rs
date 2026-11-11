@@ -1,7 +1,8 @@
 //! `exec` and `exec_wait`: a program that calls the agent's tools and
 //! answers only what it chose to show, and the collection of one that runs
 //! on past its answer. The description of `exec` names the agent's own
-//! tools with their signatures, so it stays the same for a conversation.
+//! tools, whose arguments their own definitions hold, so it stays the same
+//! for a conversation.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,7 +11,7 @@ use indexmap::IndexSet;
 use ports::async_trait;
 use serde_json::{Value, json};
 use toolkit::js;
-use toolkit::schema_text::{sample_arguments, signature_of, type_of};
+use toolkit::schema_text::{sample_arguments, type_of};
 
 use crate::dispatch::ToolRun;
 use crate::programs::NOT_FROM_PROGRAMS;
@@ -72,31 +73,32 @@ fn example(own: &[Arc<Tool>]) -> Vec<String> {
 }
 
 fn description(own: &[Arc<Tool>]) -> String {
-    let signatures: Vec<String> = own
+    let names: Vec<&str> = own.iter().map(|t| t.name()).collect();
+    let typed: Vec<String> = own
         .iter()
-        .map(|t| {
-            let output = t
-                .declared
-                .as_ref()
-                .and_then(|d| d.output.as_ref())
-                .map(|o| format!(" → {}", type_of(o)))
-                .unwrap_or_default();
-            format!(
-                "{}{output}",
-                signature_of(t.name(), Some(&t.definition.parameters))
-            )
+        .filter_map(|t| {
+            let output = t.declared.as_ref()?.output.as_ref()?;
+            Some(format!("{} → {}", t.name(), type_of(output)))
         })
         .collect();
     let mut lines = vec![
-        "Runs a JavaScript program that calls your tools and answers only what the program writes with text(). One program replaces a chain of calls: use it when a task needs many calls, results you only need a part of, or steps that depend on each other.".to_string(),
-        "The program runs in a bare JavaScript engine, not in Node: there is no require, import, fs, process, console or timer. It reaches files, commands and everything else only through the global `tools`, one async function per tool: it takes one object of the tool's arguments and resolves to { text, structured, assets } with the fields of its typed result beside them: text is the result as you would read it, and structured the typed result of a tool that declares one; a refused or failed call rejects with the reason. Top-level await works.".into(),
-        "text(value) adds to the answer, picture(assetId) shows a picture, and store(key, value) and load(key) keep JSON values between programs of this conversation.".into(),
+        "Runs a JavaScript program that calls your tools; the answer is only what the program passes to text(). Use it for many calls, or for calls that depend on each other.".to_string(),
+        "It is JavaScript in a bare engine, not Python and not Node: no import, require, fs, process, console or timers. Top-level await works.".into(),
         format!(
-            "Your tools, with the type of their typed result after →: {}. A tool of the listing, or one tool_search found, is tools[\"<its name>\"].",
-            signatures.join("; ")
+            "await tools.<name>({{ ...arguments }}) calls a tool with the arguments its definition names: {}, or a tool of the listing or one tool_search found, as tools[\"<its name>\"]. It resolves to {{ text, structured, assets }}; a refused or failed call rejects with the reason.",
+            names.join(", ")
         ),
-        "A program still running after yield_s seconds answers with its cell number and keeps running; collect it with exec_wait.".into(),
     ];
+    if !typed.is_empty() {
+        lines.push(format!(
+            "A typed result's fields are also beside text: {}.",
+            typed.join("; ")
+        ));
+    }
+    lines.extend([
+        "text(value) adds to the answer, picture(assetId) shows a picture, store(key, value) and load(key) keep JSON values between programs of this conversation.".to_string(),
+        "A program still running after yield_s seconds answers with its cell number and runs on; collect it with exec_wait.".into(),
+    ]);
     lines.extend(example(own));
     lines.join("\n")
 }
