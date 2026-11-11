@@ -228,15 +228,19 @@ impl Daemon {
 
     /// Posts and answers the body; a refusal is the Server's own sentence.
     pub fn post(&self, path: &str, body: Value) -> Result<Value, Fail> {
+        let mut request =
+            ureq::post(&url(path)).set("Authorization", &format!("Bearer {}", self.token));
+        // The recommendations take as long as the Server's question and
+        // checks, which end by their own limits.
         let timeout = match path {
-            "/local/models/folder/check" => 90,
-            "/local/models/recommendations" => 30,
-            _ => 10,
+            "/local/models/folder/check" => Some(90),
+            "/local/models/recommendations" => None,
+            _ => Some(10),
         };
-        let response = ureq::post(&url(path))
-            .set("Authorization", &format!("Bearer {}", self.token))
-            .timeout(Duration::from_secs(timeout))
-            .send_json(body);
+        if let Some(seconds) = timeout {
+            request = request.timeout(Duration::from_secs(seconds));
+        }
+        let response = request.send_json(body);
         match response {
             Ok(answer) => {
                 let text = answer.into_string().map_err(|e| again(e.to_string()))?;
@@ -358,21 +362,96 @@ fn selected(doc: &Value) -> Vec<(String, Value)> {
         .unwrap_or_default()
 }
 
-/// How the selected runtimes stand once none is on its way.
+/// How the text engine stands once it is no longer on its way.
 pub enum Engines {
-    /// The text engine runs, and every other family is on disk or skipped.
+    /// The text engine runs.
     Ready,
     /// The text engine's build cannot load a library it needs: the row's
     /// words.
     MissingLibraries(String),
 }
 
-/// Waits for the Server to fetch the runtime it selected for each family,
-/// following the selection as a first boot moves it to the next default
-/// row. Only the text engine ends the set-up where it cannot be fetched
-/// or run: this machine then has nothing to chat on. Another family that
-/// fails stays on the Server's Runtime page.
+/// The download of a family's row in flight.
+fn fetch_of(kind: &str, row: &Value) -> Fetch {
+    Fetch {
+        name: kind.to_owned(),
+        received: row["installing"]["receivedBytes"].as_u64().unwrap_or(0),
+        total: row["installing"]["totalBytes"].as_u64().unwrap_or(0),
+    }
+}
+
+/// Waits for the Server to fetch and start the text engine, following the
+/// selection as a first boot moves it to the next default row. The other
+/// families download on behind the offer, and [`wait_runtimes`] waits for
+/// them before the Server is handed over. Only the text engine ends the
+/// set-up where it cannot be fetched or run: this machine then has nothing
+/// to chat on.
 pub fn wait_engines(d: &Daemon, mut report: impl FnMut(Option<Fetch>)) -> Result<Engines, Fail> {
+    let mut idle = 0u32;
+    loop {
+        let doc = d.get("/local/engines")?;
+        let chosen = selected(&doc);
+        let Some((_, text_row)) = chosen.iter().find(|(kind, _)| kind == "llama.cpp") else {
+            return Err(never(
+                "This release has no text engine for this computer.".to_string(),
+            ));
+        };
+        match standing(text_row) {
+            Standing::Fetching => {
+                idle = 0;
+                report(Some(fetch_of("llama.cpp", text_row)));
+            }
+            // The Server fetches one row at a time, so another family's
+            // download can come first.
+            Standing::Untried => match chosen
+                .iter()
+                .find(|(_, row)| standing(row) == Standing::Fetching)
+            {
+                Some((kind, row)) => {
+                    idle = 0;
+                    report(Some(fetch_of(kind, row)));
+                }
+                None if idle < UNTRIED_POLLS => {
+                    idle += 1;
+                    report(None);
+                }
+                None => {
+                    return Err(again(
+                        "Hearthscale Server did not download the text engine, llama.cpp."
+                            .to_string(),
+                    ))
+                }
+            },
+            Standing::Failed(error) => {
+                return Err(again(format!(
+                    "The text engine, llama.cpp, could not be downloaded. {error}"
+                )))
+            }
+            Standing::Unusable if text_row["status"]["state"] == "missingLibraries" => {
+                return Ok(Engines::MissingLibraries(reason(text_row)))
+            }
+            Standing::Unusable => {
+                return Err(never(format!(
+                    "The text engine, llama.cpp, cannot run on this computer: {}.",
+                    reason(text_row)
+                )))
+            }
+            Standing::Usable => {
+                return match wait_text_engine(d, &selection(text_row))? {
+                    None => Ok(Engines::Ready),
+                    Some(reason) => Err(again(reason)),
+                }
+            }
+        }
+        sleep(Duration::from_millis(250));
+    }
+}
+
+/// Waits while the Server fetches the runtimes of the other families,
+/// reporting each download in flight. A family that fails stays on the
+/// Server's Runtime page, and one the Server has not tried by the end of
+/// the wait is fetched by the installed program's Server.
+pub fn wait_runtimes(d: &Daemon, mut report: impl FnMut(Option<Fetch>)) -> Result<(), Fail> {
     let mut idle = 0u32;
     loop {
         let doc = d.get("/local/engines")?;
@@ -382,57 +461,18 @@ pub fn wait_engines(d: &Daemon, mut report: impl FnMut(Option<Fetch>)) -> Result
             .find(|(_, row)| standing(row) == Standing::Fetching)
         {
             idle = 0;
-            report(Some(Fetch {
-                name: kind.clone(),
-                received: row["installing"]["receivedBytes"].as_u64().unwrap_or(0),
-                total: row["installing"]["totalBytes"].as_u64().unwrap_or(0),
-            }));
-            sleep(Duration::from_millis(250));
-            continue;
-        }
-        let Some((_, text_row)) = chosen.iter().find(|(kind, _)| kind == "llama.cpp") else {
-            return Err(never(
-                "This release has no text engine for this computer.".to_string(),
-            ));
-        };
-        let text_standing = standing(text_row);
-        match &text_standing {
-            Standing::Failed(error) => {
-                return Err(again(format!(
-                    "The text engine, llama.cpp, could not be downloaded. {error}"
-                )))
-            }
-            Standing::Unusable if text_row["status"]["state"] != "missingLibraries" => {
-                return Err(never(format!(
-                    "The text engine, llama.cpp, cannot run on this computer: {}.",
-                    reason(text_row)
-                )))
-            }
-            _ => {}
-        }
-        if chosen
-            .iter()
-            .any(|(_, row)| standing(row) == Standing::Untried)
+            report(Some(fetch_of(kind, row)));
+        } else if idle < UNTRIED_POLLS
+            && chosen
+                .iter()
+                .any(|(_, row)| standing(row) == Standing::Untried)
         {
             idle += 1;
-            if idle <= UNTRIED_POLLS {
-                report(None);
-                sleep(Duration::from_millis(250));
-                continue;
-            }
-            if text_standing == Standing::Untried {
-                return Err(again(
-                    "Hearthscale Server did not download the text engine, llama.cpp.".to_string(),
-                ));
-            }
+            report(None);
+        } else {
+            return Ok(());
         }
-        if text_standing == Standing::Unusable {
-            return Ok(Engines::MissingLibraries(reason(text_row)));
-        }
-        return match wait_text_engine(d, &selection(text_row))? {
-            None => Ok(Engines::Ready),
-            Some(reason) => Err(again(reason)),
-        };
+        sleep(Duration::from_millis(250));
     }
 }
 
@@ -496,11 +536,7 @@ pub fn restore_defaults(d: &Daemon, mut report: impl FnMut(Option<Fetch>)) -> Re
         report(
             row_named(&doc, name)
                 .filter(|row| row["installing"].is_object())
-                .map(|row| Fetch {
-                    name: kind.clone(),
-                    received: row["installing"]["receivedBytes"].as_u64().unwrap_or(0),
-                    total: row["installing"]["totalBytes"].as_u64().unwrap_or(0),
-                }),
+                .map(|row| fetch_of(kind, &row)),
         );
         sleep(Duration::from_millis(250));
     }

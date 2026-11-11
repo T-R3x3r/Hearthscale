@@ -6,6 +6,11 @@ installed Server to survey hardware and download the selected models and
 runtime. The `server` feature selects the Server product; `preview` rehearses
 the screens without installing a package.
 
+The offer comes once the text engine runs and the Server's recommendations
+are in; the other runtimes download behind it, and Setup waits for them after
+the models, before it hands over. The recommendations take no time limit:
+the Server's question and its checks end by their own.
+
 The offer shows the Server's models folder and its drive's free space. A
 person may choose another folder before the first download, and the chosen
 models must fit that drive. A folder other than the Server's is posted to
