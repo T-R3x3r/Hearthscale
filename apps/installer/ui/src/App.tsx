@@ -106,6 +106,7 @@ type Step =
   | { stage: 'moving'; moved: number; total: number }
   | { stage: 'pack'; pack: Pack; received: number; total: number; note: string | null }
   | { stage: 'pulling'; models: Pull[] }
+  | { stage: 'runtimes'; fetch: Fetch | null }
   | { stage: 'starting' }
   | { stage: 'failed'; message: string; at: Stage; retry: boolean };
 type Stage = Exclude<Step['stage'], 'failed'>;
@@ -555,12 +556,13 @@ export function App() {
   });
 
   // The set-up's list is the offer's rows: the move of the models to the
-  // folder chosen, the pack, then the models agreed to, then the start. A
+  // folder chosen, the pack, then the models agreed to, the other engines,
+  // then the start. A
   // window that reopens mid-run reads the move and the models from the
   // step that carries them.
   const pack = offer?.pack ?? (step.stage === 'pack' ? step.pack : null);
   const past = (stage: Stage) => {
-    const order: Stage[] = ['moving', 'pack', 'pulling', 'starting'];
+    const order: Stage[] = ['moving', 'pack', 'pulling', 'runtimes', 'starting'];
     return order.indexOf(at) > order.indexOf(stage);
   };
   const move = step.stage === 'moving' ? { moved: step.moved, total: step.total } : lastMove;
@@ -609,7 +611,10 @@ export function App() {
     (pulls?.reduce((sum, p) => sum + p.received, 0) ?? 0);
   useEffect(() => {
     if (step.stage === 'failed') return;
-    if (step.stage === 'starting') setSetupProgress(1);
+    // The other engines' bytes are not counted: the bar is full once
+    // everything before them is.
+    if (step.stage === 'starting' || (step.stage === 'runtimes' && setupTotal === 0))
+      setSetupProgress(1);
     else if (cardOf(step.stage) === 3)
       setSetupProgress(setupTotal > 0 ? setupReceived / setupTotal : 0);
   }, [step, setupTotal, setupReceived]);
@@ -793,6 +798,21 @@ export function App() {
                     }
                   />
                 ))}
+                <StageRow
+                  state={
+                    step.stage === 'runtimes'
+                      ? 'current'
+                      : failedAt('runtimes')
+                        ? 'failed'
+                        : past('runtimes')
+                          ? 'done'
+                          : 'pending'
+                  }
+                  label="Installing the other engines"
+                  detail={
+                    step.stage === 'runtimes' && step.fetch ? fetchWords(step.fetch) : undefined
+                  }
+                />
                 <StageRow
                   state={
                     step.stage === 'starting'

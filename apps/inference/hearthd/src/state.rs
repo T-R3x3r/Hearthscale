@@ -1597,6 +1597,9 @@ impl AppState {
         };
         let snapshot = crate::memory::probe::snapshot(&devices);
         let limits = crate::memory::limits(&settings);
+        // The answer is read before the library, which takes an answer's
+        // rows before the answer is kept.
+        let recommendations = self.recommended.document();
         let recommendation = self.recommendation();
         let curated = self.recommended.ids();
         let runtime = self.runtime.lock().unwrap();
@@ -1828,7 +1831,7 @@ impl AppState {
             runtimes_installing,
             vision_model,
             models,
-            recommendations: self.recommended.document(),
+            recommendations,
         }
     }
 
@@ -3096,8 +3099,13 @@ impl AppState {
         let mut planned =
             crate::memory::plan::plan(&estimated, &shape, &inputs(floor.context_length), &label);
         let limited = planned.limited;
+        // The runtime pads a context to whole cells for each slot, so an
+        // estimate asked for the planned context holds it, whatever length
+        // the estimate states.
+        let mut estimated_at = config.context_length;
         for _ in 0..3 {
-            if planned.context == estimated.context_tokens {
+            if estimated_at == Some(planned.context) || planned.context == estimated.context_tokens
+            {
                 break;
             }
             let at = LoadConfig {
@@ -3105,6 +3113,7 @@ impl AppState {
                 ..config.clone()
             };
             estimated = estimate(load::estimate_args(&at, model, &library_models)?).await?;
+            estimated_at = at.context_length;
             planned = crate::memory::plan::plan(
                 &estimated,
                 &shape,
@@ -4657,8 +4666,14 @@ impl AppState {
 
     /// The library rows, read again from the offers and the records on disk.
     pub(crate) fn reload_library(&self) {
+        self.load_library(&self.recommended.rows());
+    }
+
+    /// The library rows, read again from these offers and the records on
+    /// disk.
+    pub(crate) fn load_library(&self, offers: &[ModelRecord]) {
         let models = with_intents(
-            library::load(&self.recommended.rows()),
+            library::load(offers),
             &self.download_intents.lock().unwrap(),
         );
         *self.models.write().unwrap() = models;

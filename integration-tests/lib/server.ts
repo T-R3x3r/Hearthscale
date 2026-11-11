@@ -617,10 +617,11 @@ export class Server {
     }
   }
 
-  /** Waits for the Server's first question about models to end, once its
-   *  runtimes settled: a test reads the rows of its answer. A Server still
-   *  installing its runtimes asks later, and a test that starts one reads that
-   *  for itself. */
+  /** Waits for the Server's first answer about models, kept once its text
+   *  engine is in and the first install's chat rows are checked: a test
+   *  reads the rows of that answer, while other chat rows may still be
+   *  checked. A Server still installing its runtimes may ask later, and a
+   *  test that starts one reads that for itself. */
   private async answered(child: ChildProcess, end: number): Promise<void> {
     while (child.exitCode === null && Date.now() < end) {
       const document = (await (
