@@ -77,15 +77,14 @@ at font.hearthscale.com: one page in English, rendered by the build like
 the site's pages (`src/font/`), with the typeface's four weights whole in
 `src/font/fonts/` and the two shirt photos in `src/font/pictures/`, made
 with OpenAI's image generation from renders of the lockup. Every other
-surface is drawn on a
-canvas: the racks of the first screen (`wall.ts`), the poster, rack door,
-shutter and sticker (`places.ts`), from the shared materials of
-`paint.ts`. The build renders `FontSite` to HTML, so the canvases and
-every other measurement start in effects, and nothing reads `window` or
-`document` while it renders. The api's Content Security Policy allows no
-`blob:` picture, so the tester's saved image passes through a `data:`
-address. `glyphs.ts` holds what the page reads from the font files: the
-character set, the private-use codes of the alternates, the metrics and
+surface is drawn on a canvas: the racks of the first screen (`wall.ts`),
+the poster, rack door, shutter and sticker (`places.ts`), from the shared
+materials of `paint.ts`. The build renders `FontSite` to HTML, so the
+canvases and every other measurement start in effects, and nothing reads
+`window` or `document` while it renders. The api's Content Security Policy
+allows no `blob:` picture, so the tester's saved image passes through a
+`data:` address. `glyphs.ts` holds what the page reads from the font files:
+the character set, the private-use codes of the alternates, the metrics and
 two lines as HarfBuzz shapes them. The download,
 `public/downloads/hearthscale-rebellion.zip`, holds the four weights under
 CC BY-NC 4.0, as Simon Ole Wagenfuehrer publishes them. `pnpm dev` shows it
