@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "account"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "authority",
  "axum",
@@ -201,7 +201,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 
 [[package]]
 name = "api"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "authority",
  "axum",
@@ -231,7 +231,7 @@ dependencies = [
 
 [[package]]
 name = "apps"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "authority",
  "axum",
@@ -442,7 +442,7 @@ dependencies = [
 
 [[package]]
 name = "authority"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "axum",
  "contract",
@@ -956,7 +956,7 @@ dependencies = [
 
 [[package]]
 name = "consent"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "async-trait",
  "authority",
@@ -991,7 +991,7 @@ checksum = "3d52eff69cd5e647efe296129160853a42795992097e8af39800e1060caeea9b"
 
 [[package]]
 name = "contract"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "indexmap 2.14.2",
  "schemars 1.2.2",
@@ -1769,7 +1769,7 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "fence"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "authority",
  "base64 0.22.1",
@@ -1818,7 +1818,7 @@ dependencies = [
 
 [[package]]
 name = "files"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "authority",
  "axum",
@@ -2186,7 +2186,7 @@ dependencies = [
 
 [[package]]
 name = "harness"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "chrono",
  "fancy-regex",
@@ -2240,7 +2240,7 @@ dependencies = [
 
 [[package]]
 name = "hearthp"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "account",
  "api",
@@ -2719,7 +2719,7 @@ dependencies = [
 
 [[package]]
 name = "index"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "contract",
  "models",
@@ -3171,7 +3171,7 @@ dependencies = [
 
 [[package]]
 name = "jshost"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "apps",
  "authority",
@@ -3203,7 +3203,7 @@ dependencies = [
 
 [[package]]
 name = "jshost-worker"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "base64 0.22.1",
  "deno_core",
@@ -3491,7 +3491,7 @@ checksum = "47e1ffaa40ddd1f3ed91f717a33c8c0ee23fff369e3aa8772b9605cc1d22f4c3"
 
 [[package]]
 name = "mcp"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "apps",
  "authority",
@@ -3611,7 +3611,7 @@ dependencies = [
 
 [[package]]
 name = "models"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "authority",
  "axum",
@@ -3762,7 +3762,7 @@ checksum = "27b02d87554356db9e9a873add8782d4ea6e3e58ea071a9adb9a2e8ddb884a8b"
 
 [[package]]
 name = "net"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "bytes",
  "fence",
@@ -4395,7 +4395,7 @@ checksum = "57c0d7b74b563b49d38dae00a0c37d4d6de9b432382b2892f0574ddcae73fd0a"
 
 [[package]]
 name = "peers"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "apps",
  "authority",
@@ -4599,7 +4599,7 @@ dependencies = [
 
 [[package]]
 name = "ports"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "async-trait",
  "contract",
@@ -4843,7 +4843,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "remote"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "authority",
  "axum",
@@ -5249,7 +5249,7 @@ checksum = "cd0b0ec5f1c1ca621c432a25813d8d60c88abe6d3e08a3eb9cf37d97a0fe3d73"
 
 [[package]]
 name = "sensors"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "authority",
  "axum",
@@ -5442,7 +5442,7 @@ dependencies = [
 
 [[package]]
 name = "sessions"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "apps",
  "authority",
@@ -5695,7 +5695,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "store"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "chrono",
  "contract",
@@ -5996,7 +5996,7 @@ dependencies = [
 
 [[package]]
 name = "terminals"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "apps",
  "authority",
@@ -6263,7 +6263,7 @@ checksum = "06bdbd8cfc056b8d2e2e85f29b56a3bdbecb527cef81eb39e3e7b98af4652770"
 
 [[package]]
 name = "toolkit"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "dunce",
  "fancy-regex",
@@ -6661,7 +6661,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "views"
-version = "0.3.2"
+version = "0.3.3"
 dependencies = [
  "apps",
  "authority",

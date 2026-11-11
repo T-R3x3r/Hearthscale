@@ -4,7 +4,7 @@
 
 [package]
 name = "hearthscale-helper"
-version = "0.3.2"
+version = "0.3.3"
 edition = "2024"
 publish = false
 description = "The Hearthscale client's native helper: the system hooks of the apps' triggers and the sound of one program"

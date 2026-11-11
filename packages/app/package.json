@@ -1,6 +1,6 @@
 {
   "name": "@hearthscale/app",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "The types a Hearthscale app's backend and views import: the backend's exports and context, the view's host methods, extensions and slots; and the typed call of a view's requests.",
   "license": "MIT",
   "type": "module",
