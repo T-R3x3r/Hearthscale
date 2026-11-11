@@ -48,7 +48,8 @@
   -webkit-font-smoothing: antialiased;
 }
 
-.rb a {
+/* Links read in the colour of their text; a button keeps its own. */
+.rb a:not(.hs-button) {
   color: inherit;
 }
 
