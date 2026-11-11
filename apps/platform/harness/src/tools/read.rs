@@ -1,20 +1,20 @@
 //! The `read` tool: a file's lines, each prefixed with its number, under a
 //! cap that scales to the window; a folder's entries; a PDF, a Word
-//! document, a workbook or a presentation page by page; an attachment by
-//! its asset id. A NUL anywhere marks any other file as binary, checked
-//! after the PDF magic, because a document can carry pages of ASCII before
-//! its first stream.
+//! document, a workbook or a presentation page by page; a picture as an
+//! asset the model sees; an attachment by its asset id. A NUL anywhere
+//! marks any other file as binary, checked after the PDF magic, because a
+//! document can carry pages of ASCII before its first stream.
 
 use std::path::Path;
 
 use extract::Format;
 use ports::async_trait;
-use ports::contract::session::SessionRoot;
+use ports::contract::session::{Content, SessionRoot};
 use ports::policy::Target;
 use serde_json::json;
 use toolkit::files::node_words;
 use toolkit::js;
-use toolkit::kinds::extension_of;
+use toolkit::kinds::{extension_of, is_image, media_type_of};
 use toolkit::paths::{is_inside, is_inside_any};
 
 use crate::dispatch::ToolRun;
@@ -32,6 +32,12 @@ const PDF_MAGIC: &[u8] = b"%PDF-";
 /// runtime's tool-call grammar needs both fields required, so an
 /// attachment is read through the same two fields.
 const ASSET_ROOT: &str = "asset";
+
+/// The largest picture shown, in bytes, which a phone photo fits under. A
+/// picture travels whole, as a base64 data URL, in every request while it
+/// is in view, and three of this size fit the 50 MiB chat body the Server
+/// reads.
+const PICTURE_CAP: usize = 10_000_000;
 
 /// Lines as the model sees them: `N|text`, unpadded.
 pub fn numbered(lines: &[String], first: usize) -> String {
@@ -227,6 +233,26 @@ fn read_bytes(bytes: &[u8], name: &str, args: &Args, cap: usize) -> Result<Strin
     read_lines(bytes, args, cap)
 }
 
+/// Refuses a picture over the cap.
+fn picture_fits(size: usize, name: &str) -> Result<(), String> {
+    if size <= PICTURE_CAP {
+        return Ok(());
+    }
+    Err(format!(
+        "{name} is a picture of {:.1} MB, and read shows pictures of up to {} MB",
+        size as f64 / 1e6,
+        PICTURE_CAP / 1_000_000
+    ))
+}
+
+/// An answer that shows a picture.
+fn shows(picture: Content) -> Answer {
+    Answer {
+        content: vec![picture],
+        ..Answer::default()
+    }
+}
+
 /// The lines of a text, under the cap.
 fn read_lines(bytes: &[u8], args: &Args, cap: usize) -> Result<String, String> {
     let decoded = String::from_utf8_lossy(bytes);
@@ -310,17 +336,21 @@ impl Body for Read {
         let cap = output_cap(run.room);
         if args.get("root").and_then(|r| r.as_str()) == Some(ASSET_ROOT) {
             let id = string_arg(args, "path", true)?;
-            let Some((bytes, _, name)) = run.read_asset(&id) else {
+            let Some((bytes, media_type, name)) = run.read_asset(&id) else {
                 return Err(
                     format!("this session holds no attachment with the asset id {id}").into(),
                 );
             };
-            return Ok(Answer::text(read_bytes(
-                &bytes,
-                name.as_deref().unwrap_or(&id),
-                args,
-                cap,
-            )?));
+            let named = name.clone().unwrap_or_else(|| id.clone());
+            if is_image(&media_type) {
+                picture_fits(bytes.len(), &named)?;
+                return Ok(shows(Content::Asset {
+                    asset: id,
+                    media_type,
+                    name,
+                }));
+            }
+            return Ok(Answer::text(read_bytes(&bytes, &named, args, cap)?));
         }
         let asked = string_arg(args, "path", false)?;
         let (root, target) =
@@ -368,14 +398,19 @@ impl Body for Read {
         let bytes = std::fs::read(path).map_err(|e| node_words(&e, "open", path))?;
         run.mark_read(&target);
         let extension = extension_of(&target);
-        if extension != ".pdf" {
-            let name = path
-                .file_name()
-                .map(|n| n.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            if let Some(text) = run.convert(&extension, &name, &bytes).await? {
-                return Ok(Answer::text(read_lines(text.as_bytes(), args, cap)?));
-            }
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if extension != ".pdf"
+            && let Some(text) = run.convert(&extension, &name, &bytes).await?
+        {
+            return Ok(Answer::text(read_lines(text.as_bytes(), args, cap)?));
+        }
+        let media_type = media_type_of(&target);
+        if is_image(media_type) {
+            picture_fits(bytes.len(), &target)?;
+            return Ok(shows(run.spill(&bytes, &name, media_type)?));
         }
         Ok(Answer::text(read_bytes(&bytes, &target, args, cap)?))
     }
@@ -385,7 +420,7 @@ pub fn read_tool() -> Tool {
     Tool::core(
         definition(
             "read",
-            "Reads a file as numbered lines (N|text), reads a PDF, Word (.docx), Excel (.xlsx, .xls, .ods) or PowerPoint (.pptx) file page by page as text, lists a folder, or reads an attachment (root \"asset\", path its asset id). A sheet or a slide is a page, and a sheet names each cell. Output stops at a cap and says how to continue with offset, or with pages=\"3-5\" for a paged file. Use find or grep to locate a file first.",
+            "Reads a file as numbered lines (N|text), reads a PDF, Word (.docx), Excel (.xlsx, .xls, .ods) or PowerPoint (.pptx) file page by page as text, shows a PNG, JPEG, GIF or WebP file as a picture, lists a folder, or reads an attachment (root \"asset\", path its asset id). A sheet or a slide is a page, and a sheet names each cell. Output stops at a cap and says how to continue with offset, or with pages=\"3-5\" for a paged file. Use find or grep to locate a file first.",
             json!({
                 "type": "object",
                 "properties": {
