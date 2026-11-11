@@ -2,6 +2,17 @@
    Every colour, radius, blur and face is read from `.hs-shell`; this sheet
    only places things and sets the display sizes a marketing page needs. */
 
+/* Hearthscale Rebellion, the brush face of the wordmark and the home page's
+   headline, cut to the Latin letters. A painted word waits for it, so the
+   face never swaps in under the brush. */
+@font-face {
+  font-family: 'Hearthscale Rebellion';
+  font-style: normal;
+  font-weight: 400;
+  font-display: block;
+  src: url('./fonts/hearthscale-rebellion-latin.woff2') format('woff2');
+}
+
 /* The page is drawn at 1.2 times its written sizes, including the ui
    package's own controls. The navigation keeps that scale at every width;
    the content, the footer and the colour field drop to 1 on a narrow
@@ -361,6 +372,34 @@
   color: var(--text);
 }
 
+/* The lockup's name in Hearthscale Rebellion. A painted one stands over the
+   name in the interface face, in one cell, and the brush's edge wipes that
+   name away as it paints. Both names fill the cell, so one edge crosses
+   both at once; the padding holds the strokes that reach past the
+   letters' box, which the mask would cut. */
+.site-wordmark {
+  display: grid;
+  align-items: center;
+}
+
+.site-wordmark > * {
+  grid-area: 1 / 1;
+  padding: 6px 8px;
+  margin: -6px -8px;
+}
+
+.site-wordmark-brush {
+  font-family: 'Hearthscale Rebellion', var(--font-app);
+  font-size: 25px;
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.site-wordmark-plain {
+  visibility: hidden;
+}
+
 /* The site draws the lockup at its zoom, where the word's drop of a pixel
    sets it lower beside the mark than the apps' title bars show it; half the
    drop places it as they do. */
@@ -535,6 +574,18 @@
   font-weight: var(--fw-semi);
   letter-spacing: -0.04em;
   text-wrap: balance;
+}
+
+/* The padding holds the strokes that reach past the letters' box, which a
+   painting mask would cut; the margin takes the room back. */
+.site-h1-brush {
+  padding: 0.14em 0.3em;
+  margin: -0.14em -0.3em;
+  font-family: 'Hearthscale Rebellion', var(--font-app);
+  font-size: clamp(60px, calc(8.8vw / var(--z)), 116px);
+  font-weight: 400;
+  line-height: 1.1;
+  letter-spacing: 0;
 }
 
 .site-lead {
@@ -2956,6 +3007,34 @@ button.site-glass-link:disabled {
   /* A page opened at an anchor shows everything in place at once. */
   .js.site-still .site-reveal .site-reveal-item {
     transition: none;
+  }
+
+  /* A brush paints a word in from the left: the mask is the frayed edge of
+     a dry brush, three times the word's width, drawn across it once the
+     brush face has loaded, which the root marks. The name it paints over
+     goes under the same edge. */
+  .js:not(.site-still) .site-paint {
+    mask: url('./brush-edge.svg') 100% 0 / 300% 100% no-repeat;
+  }
+  .js:not(.site-still) .site-wordmark-plain {
+    visibility: visible;
+    mask:
+      linear-gradient(#000 0 0),
+      url('./brush-edge.svg') 100% 0 / 300% 100% no-repeat;
+    mask-composite: exclude;
+  }
+  .js[data-brush='ready']:not(.site-still) .site-h1-brush {
+    animation: site-paint 1s cubic-bezier(0.3, 0.7, 0.2, 1) 0.1s both;
+  }
+  .js[data-brush='ready']:not(.site-still) .site-wordmark-brush,
+  .js[data-brush='ready']:not(.site-still) .site-wordmark-plain {
+    animation: site-paint 0.6s cubic-bezier(0.3, 0.7, 0.2, 1) 1.2s both;
+  }
+}
+
+@keyframes site-paint {
+  to {
+    mask-position: 0 0;
   }
 }
 

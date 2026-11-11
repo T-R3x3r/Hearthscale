@@ -18,7 +18,6 @@ import {
   DocsUpdated,
   ChevronDownGlyph,
   IconButton,
-  Lockup,
   Mark,
   MenuSurface,
   MItem,
@@ -35,6 +34,7 @@ import {
 import { markdownTwin } from '@hearthscale/ui/docs';
 import { pages, roots } from 'virtual:hearthscale-docs';
 import { setDrawer } from '../menus.ts';
+import { Wordmark } from '../Wordmark.tsx';
 import type { DocsNode, DocsPage, DocsRoot } from './model.ts';
 import { pictureSources } from './picture-sources.ts';
 
@@ -219,7 +219,7 @@ export function Docs({
           <DocsIcon name="align-left" size={15} />
         </IconButton>
         <a href="/" className="docs-brand" aria-label="Hearthscale">
-          <Lockup />
+          <Wordmark />
         </a>
         <IconButton size="sm" aria-label="Search" onClick={() => setSearching(true)}>
           <SearchGlyph size={15} />
@@ -237,7 +237,7 @@ export function Docs({
           <div className="docs-sidebar-head">
             <div className="docs-sidebar-brand">
               <a href="/" className="docs-brand" aria-label="Hearthscale">
-                <Lockup />
+                <Wordmark />
               </a>
               <IconButton
                 size="lg"

@@ -27,7 +27,6 @@ import {
   DeviceGlyph,
   DocsCode,
   LockClosedGlyph,
-  Lockup,
   MenuGlyph,
   MailGlyph,
   Mark,
@@ -56,6 +55,7 @@ import {
 } from './legal.tsx';
 import { GrainGradient, MeshGradient, StaticMeshGradient, Warp } from '@hearthscale/ui/shaders';
 import { NotFound } from './NotFound.tsx';
+import { Wordmark } from './Wordmark.tsx';
 import { LOCALES, LocaleContext, fill, useLocale, type Locale, type Messages } from './locales.ts';
 import { en } from './messages/en.ts';
 import { headOf, isLanding, localPath, pageIn, type Page } from './pages.ts';
@@ -407,7 +407,7 @@ function Nav({
     >
       <div className="site-nav-bar">
         <a href={to('/')} className="site-nav-brand" aria-label="Hearthscale">
-          <Lockup />
+          <Wordmark paint={page === 'home'} />
         </a>
         <button
           type="button"
@@ -528,24 +528,35 @@ const SLIDES: Slide[] = [
   },
 ];
 
+/** The locales whose script Hearthscale Rebellion covers. */
+const BRUSH_LOCALES: ReadonlySet<Locale> = new Set(['en', 'de', 'fr', 'es', 'it', 'pt-br']);
+
+/** The top of a page. A `brush` headline is painted in Hearthscale
+ *  Rebellion where the face covers the locale's script. */
 function Hero({
   scheme,
   os,
   h1,
   lead,
+  brush = false,
 }: {
   scheme: Scheme;
   os: Os | null;
   h1: string;
   lead: readonly string[];
+  brush?: boolean;
 }) {
-  const { m } = useLocale();
+  const { locale, m } = useLocale();
   const [shown, setShown] = useState(0);
   const slide = SLIDES[shown]!;
   return (
     <section className="site-hero site-reveal">
       <div className="site-wrap site-hero-copy">
-        <h1 className="site-h1 site-reveal-item">{h1}</h1>
+        {brush && BRUSH_LOCALES.has(locale) ? (
+          <h1 className="site-h1 site-h1-brush site-paint">{h1}</h1>
+        ) : (
+          <h1 className="site-h1 site-reveal-item">{h1}</h1>
+        )}
         <p
           className="site-lead site-reveal-item"
           style={{ '--delay': '0.1s' } as React.CSSProperties}
@@ -883,7 +894,7 @@ function Footer({
     <footer className="site-footer">
       <div className="site-wrap site-footer-grid">
         <div className="site-footer-brand">
-          <Lockup />
+          <Wordmark />
         </div>
         <div className="site-footer-col">
           <strong>{m.footer.product}</strong>
@@ -1711,7 +1722,7 @@ function App({
       <div className="site-grain" aria-hidden="true" />
       {ALONE.includes(page) ? (
         <a href={to('/')} className="site-signin-brand" aria-label="Hearthscale">
-          <Lockup />
+          <Wordmark />
         </a>
       ) : (
         <Nav page={page} joined={joined} ink={ink} bar={nav} />
@@ -1719,7 +1730,7 @@ function App({
       <main className={PERSONAL.includes(page) ? 'ph-no-capture' : undefined}>
         {page === 'home' && (
           <>
-            <Hero scheme={scheme} os={os} h1={m.home.h1} lead={m.home.lead} />
+            <Hero scheme={scheme} os={os} h1={m.home.h1} lead={m.home.lead} brush />
             <Statement />
             <Rows scheme={scheme} />
             <Faq note={m.home.faqNote} questions={m.home.faq} />
