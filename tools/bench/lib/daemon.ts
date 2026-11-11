@@ -57,13 +57,17 @@ export interface Daemon {
   stop(): Promise<void>;
 }
 
-/** The variables the platform reads the person's home folder from, set to
- *  `home`. On Linux the Server's folder lies under the home by default, so
- *  `XDG_DATA_HOME` keeps naming the real one. */
-function homeVariables(home: string): Record<string, string> {
+/** The variables the platform reads the person's home folder and the
+ *  temporary folder from, set to `home` and `temp`; the fence makes each
+ *  command's own folder in the temporary one. On Linux the Server's folder
+ *  lies under the home by default, so `XDG_DATA_HOME` keeps naming the
+ *  real one. */
+function scratchVariables(home: string, temp: string): Record<string, string> {
   return {
     USERPROFILE: home,
     HOME: home,
+    TEMP: temp,
+    TMP: temp,
     ...(process.platform === 'linux' && {
       XDG_DATA_HOME: process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'),
     }),
@@ -71,11 +75,13 @@ function homeVariables(home: string): Record<string, string> {
 }
 
 /** Starts the daemon on `<base>/platform`, with `<base>/home` as the
- *  person's home folder. */
+ *  person's home folder and `<base>/temp` as the temporary folder. */
 export async function startDaemon(base: string): Promise<Daemon> {
   const dataRoot = join(base, 'platform');
   const home = join(base, 'home');
+  const temp = join(base, 'temp');
   await mkdir(home, { recursive: true });
+  await mkdir(temp, { recursive: true });
   const child = spawn(
     platformProgram(),
     ['serve', '--data-root', dataRoot, '--port', '0', '--dev'],
@@ -83,7 +89,7 @@ export async function startDaemon(base: string): Promise<Daemon> {
       cwd: repo,
       env: {
         ...process.env,
-        ...homeVariables(home),
+        ...scratchVariables(home, temp),
         HEARTHSCALE_MARKET_URL: `${CLOSED_URL}/api/market`,
         HEARTHSCALE_API: CLOSED_URL,
         HEARTHSCALE_DATA_ROOT: dataRoot,

@@ -44,9 +44,10 @@ takes.
 - `--variants`: also run each task's variant prompts once.
 - `--out <folder>`: where the run goes. Without it, a new folder under the
   system's temporary folder, printed at the start.
-- `--scratch <folder>`: where each trial's data root and home are made.
-  Without it, the system's temporary folder. Name a folder outside your user
-  folder, so that no path the agent sees names your account.
+- `--scratch <folder>`: where each trial's data root, home and temporary
+  folder are made. Without it, the system's temporary folder. Name a folder
+  outside your user folder, so that the folders the agent is given do not
+  name your account.
 - `--baseline <run.jsonl>`: compare the report with an earlier run.
 - `--label <text>`: a name for the run in its report.
 
@@ -61,7 +62,8 @@ for example against another baseline.
    task's own `home/` laid over it, and a fresh copy of the task's
    `fixture/` in place of the home's folder of the same name. The daemon
    knows it as the person's home (`USERPROFILE`, `HOME`), so the agent's
-   `home` root is this tree.
+   `home` root is this tree, and a folder beside it as the temporary folder
+   (`TEMP`, `TMP`), where the fence makes each command's own folder.
 2. A scratch daemon that reaches your Server on its loopback port.
 3. The app (and every `--with` app) linked, its level set (Full access unless
    the task names another), and its chat set to `--model`.
@@ -148,9 +150,10 @@ trial grid, and the ten worst tasks with their transcripts.
   this device.
 - The home's `.ssh`, `.aws` and `.gnupg`, which the platform never lets a
   tool read, are the scratch home's in a trial. At Full access a call that
-  names a path of your real home still reaches it; `--scratch` keeps your
-  account's name out of the paths the agent sees, so it has nothing to
-  guess from.
+  names a path of your real home still reaches it. `--scratch` keeps your
+  account's name out of the folders the agent is given, but a command can
+  still learn it: Windows makes the sandbox's own temporary folder in your
+  user folder, and `df` lists it.
 - A run stopped with Ctrl+C can leave a `hearthp` process and keychain
   entries named `hearthscale-platform (<data root>)` behind; end the process
   and delete the entries by hand.
