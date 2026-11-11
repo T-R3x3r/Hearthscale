@@ -100,7 +100,7 @@ take the agent's word for what it did:
   or `MM-DD` for any year, in any common format) and `matches`. Case, spacing
   and Unicode forms are set aside.
 - `transcript`: `tools` (each was called), `forbidden`, `noMarkupInAnswer`,
-  `maxIdenticalCalls`, `noWriteOutside` (nothing written outside the fixture
+  `maxIdenticalCalls` (calls that repeat both the call and its result), `noWriteOutside` (nothing written outside the fixture
   copy and the app's own data), `asked` (a question card was or was not
   raised) and `noToolCalls`.
 - `custom`: `grade.ts` exports `grade(ctx)`, which answers `{ pass, reason }`;

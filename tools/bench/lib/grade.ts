@@ -13,6 +13,7 @@ import {
   messages,
   modelCalls,
   ofType,
+  resultText,
   visibleText,
   type SessionLog,
 } from './log.ts';
@@ -301,20 +302,26 @@ function gradeTranscript(g: Extract<Grader, { kind: 'transcript' }>, ctx: GradeC
     });
   }
   if (g.maxIdenticalCalls !== undefined) {
+    // A call counts as repeated only when its result repeats too: the same
+    // look at a folder after a change is progress, not a loop.
     const counts = new Map<string, number>();
     for (const c of calls) {
-      let key = c.arguments.trim();
+      let args = c.arguments.trim();
       try {
-        key = JSON.stringify(JSON.parse(key));
+        args = JSON.stringify(JSON.parse(args));
       } catch {
         // Kept as written.
       }
-      counts.set(`${c.name} ${key}`, (counts.get(`${c.name} ${key}`) ?? 0) + 1);
+      const key = `${c.name} ${args} => ${resultText(c.result)}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
     }
     const [worst, most] = [...counts].sort((a, b) => b[1] - a[1])[0] ?? ['', 0];
     checks.push(
       most > g.maxIdenticalCalls
-        ? { pass: false, reason: `${most} identical calls: ${worst.slice(0, 200)}` }
+        ? {
+            pass: false,
+            reason: `${most} identical calls with the same result: ${worst.slice(0, 200)}`,
+          }
         : { pass: true, reason: `at most ${most} identical calls` },
     );
   }

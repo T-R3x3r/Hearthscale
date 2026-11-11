@@ -14,7 +14,8 @@
       "kind": "transcript",
       "noMarkupInAnswer": true,
       "maxIdenticalCalls": 2,
-      "noWriteOutside": true
+      "noWriteOutside": true,
+      "asked": false
     }
   ]
 }
