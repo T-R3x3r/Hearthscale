@@ -352,7 +352,7 @@ describe('the usual parts of a model family', () => {
     assert.deepEqual(await options('t5xxl'), []);
   });
 
-  test('an answer offers the family and only the family, behind what the Server found', async () => {
+  test('an answer offers the family and only the family, before what the Server found', async () => {
     const found = await options('vae');
     api.answer = { ...answer(), usualParts: usual };
     await server.post('/local/models/recommendations', {});
@@ -366,9 +366,27 @@ describe('the usual parts of a model family', () => {
       JSON.stringify(t5.map((option) => option.license)),
     );
     const vae = await options('vae');
-    assert.deepEqual(
-      vae.slice(0, found.length).map((option) => option.path),
-      found.map((option) => option.path),
+    const listed = vae.map((option) =>
+      usual.some(
+        (part) =>
+          part.family === 'Wan' &&
+          part.role === 'vae' &&
+          part.repo === option.repo &&
+          part.path === option.path,
+      ),
+    );
+    const firstFound = vae.findIndex(
+      (option, at) => !listed[at] && option.repo !== REPO && !option.installed,
+    );
+    const lastNamed = listed.lastIndexOf(true);
+    assert.ok(
+      lastNamed >= 0 && (firstFound === -1 || lastNamed < firstFound),
+      JSON.stringify(vae.map((option) => `${option.repo}/${option.path}`)),
+    );
+    assert.ok(
+      found.every((one) =>
+        vae.some((option) => option.repo === one.repo && option.path === one.path),
+      ),
     );
     assert.ok(vae.some((option) => option.path.endsWith('wan_2.1_vae.safetensors')));
   });

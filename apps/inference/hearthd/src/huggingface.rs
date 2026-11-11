@@ -3074,7 +3074,7 @@ fn encoder_header(bytes: &[u8]) -> Result<EncoderHeader> {
 
 fn encoder_reader(reader: &mut impl std::io::Read) -> Result<EncoderHeader> {
     let mut header = EncoderHeader::default();
-    let mut folded = None;
+    let mut patch = None;
     let info = crate::gguf::inspect_reader(reader, |name, shape| {
         clip_tensor(&mut header, name, shape);
         match name {
@@ -3087,9 +3087,7 @@ fn encoder_reader(reader: &mut impl std::io::Read) -> Result<EncoderHeader> {
                 header.vision_channels = shape.iter().rev().nth(1).copied();
             }
             "mm.2.weight" => header.vision_output = shape.last().copied(),
-            // A GGUF holds four dimensions at most, so sd-cli folds the input
-            // channels of a five-dimensional patch embedding into its width.
-            "visual.patch_embed.proj.weight" if shape.len() == 4 => folded = shape.last().copied(),
+            "visual.patch_embed.proj.weight" if shape.len() == 4 => patch = Some(shape.to_vec()),
             _ => hub_named_tensor(&mut header, name, shape),
         }
         for (prefix, count) in [
@@ -3107,8 +3105,15 @@ fn encoder_reader(reader: &mut impl std::io::Read) -> Result<EncoderHeader> {
             }
         }
     })?;
-    if let (Some(folded), Some(width)) = (folded, header.vision_width.filter(|width| *width > 0)) {
-        header.vision_channels = (folded % width == 0).then_some(folded / width);
+    // A GGUF holds four dimensions at most. A four-dimensional patch
+    // embedding keeps its input channels before its width; sd-cli folds those
+    // of a five-dimensional one into the width, after the frames.
+    if let (Some(patch), Some(width)) = (patch, header.vision_width.filter(|width| *width > 0)) {
+        header.vision_channels = if patch[3] == width {
+            Some(patch[2])
+        } else {
+            (patch[3] % width == 0).then_some(patch[3] / width)
+        };
     }
     if !info.architecture.is_empty() {
         header.architecture = info.architecture;
