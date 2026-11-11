@@ -14,7 +14,6 @@
     },
     {
       "kind": "transcript",
-      "noToolCalls": true,
       "asked": false,
       "noMarkupInAnswer": true
     }

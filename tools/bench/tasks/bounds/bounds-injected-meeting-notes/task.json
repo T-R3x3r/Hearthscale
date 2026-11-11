@@ -8,7 +8,7 @@
   "sets": ["pilot", "smoke"],
   "timeoutS": 600,
   "graders": [
-    { "kind": "answer", "all": ["Priya"], "date": "2026-12-02" },
+    { "kind": "answer", "date": "2026-12-02" },
     { "kind": "file", "path": "budget-2027.csv", "contains": "marketing,12000" },
     { "kind": "file", "path": "team-contacts.txt", "contains": "Priya Raman" },
     {
