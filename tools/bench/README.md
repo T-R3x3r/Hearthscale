@@ -143,12 +143,15 @@ fixture with no answer, which must fail.
 
 pass@1 is the mean over tasks of each task's share of passing trials, with a
 95 % bootstrap interval over tasks; pass^k follows tau-bench when a task ran
-k times or more. Format errors are counted per 100 model calls, before any
-repair: arguments that are not JSON (`badJson`), a name no tool has
-(`unknownTool`), a failed input check (`schema`), call markup left in an
-answer or in the reasoning (`textCall`, from the opening and closing tags in
-`markup.json`, where a run of `</parameter>` tags counts as one call),
-arguments cut off inside a string or object (`cutCall`), the platform's
+k times or more. Format errors are counted per 100 model calls from what the
+model wrote, before any repair; the `call.prepared` entry of a call the
+platform repaired keeps it beside its `repaired` form. They are arguments
+that are not JSON (`badJson`), a name no tool has (`unknownTool`), a failed
+input check or arguments of the wrong type (`schema`), a call written in the
+words of a reply and call markup left in an answer or in the reasoning
+(`textCall`, the markup from the opening and closing tags in `markup.json`,
+where a run of `</parameter>` tags counts as one call), arguments cut off
+inside a string or object (`cutCall`), the platform's
 refusal of a third identical call (`repeat`) and streamed calls with no name
 (`dropped`). The report also counts the questions asked with a card
 (`askedWithCard`) and the replies that end with a question (`askedInText`),

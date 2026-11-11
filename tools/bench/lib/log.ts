@@ -109,8 +109,13 @@ export function finalAnswer(logs: SessionLog[], scripted: string[]): string {
 }
 
 export interface CallRecord {
+  /** The name and the arguments the call ran with. */
   name: string;
   arguments: string;
+  /** What the model wrote, where the platform repaired the call: the
+   *  arguments as written, or the markup of a call written in the words
+   *  of a reply. */
+  wrote: { name: string; arguments: string; written: boolean } | undefined;
   result: EntryOf<'tool.result'> | undefined;
   session: string;
 }
@@ -120,13 +125,20 @@ export interface CallRecord {
 export function modelCalls(logs: SessionLog[]): CallRecord[] {
   return logs.flatMap((l) => {
     const results = ofType(l.entries, 'tool.result');
+    const prepared = new Map(ofType(l.entries, 'call.prepared').map((p) => [p.callId, p]));
     return ofType(l.entries, 'agent.message').flatMap((m) =>
-      (m.toolCalls ?? []).map((call) => ({
-        name: call.name,
-        arguments: call.arguments,
-        result: results.find((r) => r.callId === call.id),
-        session: l.session.id,
-      })),
+      (m.toolCalls ?? []).map((call) => {
+        const p = prepared.get(call.id);
+        return {
+          name: call.name,
+          arguments: call.arguments,
+          wrote: p?.repaired
+            ? { name: p.name, arguments: p.arguments, written: p.repaired.written === true }
+            : undefined,
+          result: results.find((r) => r.callId === call.id),
+          session: l.session.id,
+        };
+      }),
     );
   });
 }
