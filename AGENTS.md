@@ -241,6 +241,8 @@ tools/         Person-run scripts: release/ (the version stamp, the resources
                update server, a local release rehearsal, the staged
                rollout, the check of the engine's time-zone data, the
                setup of the release runners),
+               bench/ (the agent benchmark: an app's agent on a model of
+               the person's Server, through real tasks graded by code),
                mock-engine.mjs (a stand-in OpenAI-compatible endpoint for the
                failure paths of compaction and of a stream cut short) and
                mock-posthog.mjs (a stand-in for PostHog's capture and query

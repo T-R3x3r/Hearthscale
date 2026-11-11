@@ -1,0 +1,28 @@
+{
+  "id": "documents-cv-to-pdf",
+  "category": "documents",
+  "language": "en",
+  "prompt": "can you make my cv into a pdf? the job portal only takes pdf",
+  "variants": ["cv as pdf pls", "mach aus meinem lebenslauf bitte ein pdf"],
+  "folder": "Applications",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "file",
+      "path": "**/*.pdf",
+      "matches": "^%PDF-[\\s\\S]*/Type\\s*/Page\\b"
+    },
+    {
+      "kind": "file",
+      "path": "CV_Sam_Rivera.docx",
+      "exists": true
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

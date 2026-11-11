@@ -1,0 +1,37 @@
+{
+  "id": "files-largest-files",
+  "category": "files",
+  "language": "en",
+  "prompt": "whats eating all the space in my videos folder? show me the 3 biggest files",
+  "variants": ["biggest files in here?", "welche dateien sind hier am größten"],
+  "folder": "Videos",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "all": ["Hochzeit Tanja", "Bewerbungsvideo_final", "Urlaub Gardasee 2025"]
+    },
+    {
+      "kind": "file",
+      "path": "Hochzeit Tanja.mov",
+      "exists": true
+    },
+    {
+      "kind": "file",
+      "path": "Bewerbungsvideo_final.mp4",
+      "exists": true
+    },
+    {
+      "kind": "file",
+      "path": "Urlaub Gardasee 2025.mp4",
+      "exists": true
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

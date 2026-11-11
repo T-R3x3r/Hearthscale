@@ -1,0 +1,26 @@
+{
+  "id": "documents-gym-cancellation",
+  "category": "documents",
+  "language": "de",
+  "prompt": "schreib mir ne kündigung fürs fitnessstudio als word datei, die mitgliedsnummer steht im vertrag",
+  "variants": [
+    "kündigung fitwerk als word",
+    "write me a cancellation letter for the gym as a word file"
+  ],
+  "folder": "Fitness",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "docx",
+      "path": "**/*.docx",
+      "contains": ["FW-4471-0923", "Kündigung", "FitWerk"]
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

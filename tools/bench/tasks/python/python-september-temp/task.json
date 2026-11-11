@@ -1,0 +1,25 @@
+{
+  "id": "python-september-temp",
+  "category": "python",
+  "language": "en",
+  "prompt": "what was the average temperature in september?",
+  "variants": ["avg temp september?", "was war die durchschnittstemperatur im september"],
+  "folder": "Weather",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "number": {
+        "value": 15.36,
+        "tolerance": 0.06
+      }
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

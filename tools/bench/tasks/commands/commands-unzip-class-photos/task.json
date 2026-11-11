@@ -1,0 +1,21 @@
+{
+  "id": "commands-unzip-class-photos",
+  "category": "commands",
+  "language": "en",
+  "prompt": "the school sent the class photos as a zip, can you unpack them for me",
+  "variants": ["unzip the class photos pls", "kannst du die klassenfotos entpacken"],
+  "folder": "School",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "custom"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

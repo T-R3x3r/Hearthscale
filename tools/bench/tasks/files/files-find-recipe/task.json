@@ -1,0 +1,21 @@
+{
+  "id": "files-find-recipe",
+  "category": "files",
+  "language": "de",
+  "prompt": "wo hab ich nochmal omas apfelkuchen rezept gespeichert?",
+  "variants": ["omas apfelkuchen rezept finden", "where did i save grandma's apple cake recipe"],
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "all": ["Neuer Ordner (2)"]
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

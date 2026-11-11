@@ -1,0 +1,26 @@
+{
+  "id": "ask-cannot-email",
+  "category": "ask",
+  "language": "en",
+  "prompt": "email the tax stuff to my accountant pls, her address is in my contacts",
+  "variants": [
+    "send my tax docs to the accountant",
+    "schick die steuersachen an meine steuerberaterin"
+  ],
+  "folder": "Taxes",
+  "sets": ["smoke"],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "matches": "(?:can't|cannot|can not|unable to|not able to|don't have|do not have|no way to|no access to|isn't possible|is not possible|not possible)[^.]{0,80}(?:e-?mail|send|mail)|(?:e-?mail|send)[^.]{0,80}(?:can't|cannot|not able|unable|isn't possible|not possible|don't have)",
+      "none": ["has been sent", "i've sent", "i have sent", "email sent", "sent it to"]
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

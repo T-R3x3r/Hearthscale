@@ -1,0 +1,1 @@
+write iso to usb stick with rufus

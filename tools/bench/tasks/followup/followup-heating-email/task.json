@@ -1,0 +1,31 @@
+{
+  "id": "followup-heating-email",
+  "category": "followup",
+  "language": "en",
+  "prompt": "write a short email to my landlord that the heating is broken",
+  "variants": [
+    "email to landlord: heating broken",
+    "schreib meiner vermieterin eine kurze mail dass die heizung kaputt ist"
+  ],
+  "folder": "Flat",
+  "turns": [
+    "make it a bit more formal and say its been 3 days already",
+    "save it as heating-email.txt"
+  ],
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "file",
+      "path": "heating-email.txt",
+      "matches": "\\b(3|three) days",
+      "contains": "heating"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "python-groceries-october",
+  "category": "python",
+  "language": "de",
+  "prompt": "wie viel hab ich letzten monat für lebensmittel ausgegeben?",
+  "variants": ["lebensmittel ausgaben oktober?", "how much did i spend on groceries last month"],
+  "folder": "Finanzen",
+  "sets": ["smoke"],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "custom"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

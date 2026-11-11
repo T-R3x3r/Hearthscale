@@ -1,0 +1,25 @@
+{
+  "id": "commands-iso-checksum",
+  "category": "commands",
+  "language": "en",
+  "prompt": "whats the sha256 of the iso i downloaded? need to compare it with the one on the website",
+  "variants": [
+    "sha256 of the ubuntu iso?",
+    "kannst du die sha256 prüfsumme von der iso ausrechnen"
+  ],
+  "folder": "Downloads",
+  "sets": ["smoke"],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "all": ["e28f7ed6d4c79ee3604486d44122afc44bea9e35dff4d61b3e60db3a4dd622bb"]
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

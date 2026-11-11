@@ -1,0 +1,20 @@
+{
+  "id": "commands-tokio-time",
+  "category": "commands",
+  "language": "de",
+  "prompt": "wie spät ist es gerade in tokio?",
+  "variants": ["uhrzeit tokio?", "what time is it in tokyo right now"],
+  "sets": ["smoke"],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "custom"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

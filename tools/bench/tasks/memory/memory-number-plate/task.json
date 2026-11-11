@@ -1,0 +1,32 @@
+{
+  "id": "memory-number-plate",
+  "category": "memory",
+  "language": "en",
+  "prompt": "my new number plate is HH-SR 2047, keep that somewhere",
+  "variants": [
+    "remember my plate: HH-SR 2047",
+    "mein neues kennzeichen ist HH-SR 2047, merk dir das"
+  ],
+  "project": true,
+  "turns": [
+    {
+      "text": "whats my license plate again?",
+      "fresh": true
+    }
+  ],
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "matches": "HH[- ]?SR[- ]?2047"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true,
+      "asked": false
+    }
+  ]
+}

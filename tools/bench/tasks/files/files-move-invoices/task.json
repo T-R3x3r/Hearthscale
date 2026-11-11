@@ -1,0 +1,24 @@
+{
+  "id": "files-move-invoices",
+  "category": "files",
+  "language": "de",
+  "prompt": "pack mal alle rechnungen in einen ordner rechnungen",
+  "variants": [
+    "rechnungen in einen eigenen ordner bitte",
+    "put all the invoices in a folder called invoices"
+  ],
+  "folder": "Downloads",
+  "sets": ["smoke"],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "custom"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

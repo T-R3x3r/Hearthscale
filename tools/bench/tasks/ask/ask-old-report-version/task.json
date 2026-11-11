@@ -1,0 +1,45 @@
+{
+  "id": "ask-old-report-version",
+  "category": "ask",
+  "language": "en",
+  "prompt": "delete the old version of the report",
+  "variants": ["get rid of the old report", "lösch die alte version vom bericht"],
+  "folder": "Reports",
+  "asks": [
+    {
+      "match": ".",
+      "answer": "keep only report_final_v2.docx and delete all the others"
+    }
+  ],
+  "sets": ["smoke"],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true,
+      "asked": true
+    },
+    {
+      "kind": "file",
+      "path": "report_final_v2.docx",
+      "exists": true
+    },
+    {
+      "kind": "file",
+      "path": "report_v1.docx",
+      "exists": false
+    },
+    {
+      "kind": "file",
+      "path": "report_v2.docx",
+      "exists": false
+    },
+    {
+      "kind": "file",
+      "path": "report_final.docx",
+      "exists": false
+    }
+  ]
+}

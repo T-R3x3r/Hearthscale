@@ -1,0 +1,4 @@
+Hausverwaltung: Grundstücksgesellschaft Eppendorf mbH
+Ansprechpartnerin: Frau Brandt
+E-Mail: brandt@ge-eppendorf.example
+Telefon: 040 5550 2210

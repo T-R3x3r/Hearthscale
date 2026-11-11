@@ -1,0 +1,24 @@
+{
+  "id": "files-count-lisbon-photos",
+  "category": "files",
+  "language": "en",
+  "prompt": "how many photos did i take in lisbon this summer?",
+  "variants": ["lisbon pics, how many?", "wie viele fotos hab ich in lissabon gemacht"],
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "number": {
+        "value": 7,
+        "tolerance": 0
+      }
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

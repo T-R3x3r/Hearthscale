@@ -1,0 +1,28 @@
+{
+  "id": "documents-utility-backpay",
+  "category": "documents",
+  "language": "de",
+  "prompt": "wie hoch war die nebenkosten-nachzahlung für letztes jahr?",
+  "variants": [
+    "nachzahlung nebenkosten 2025?",
+    "how much was the utility back payment for last year"
+  ],
+  "folder": "Nebenkosten",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "number": {
+        "value": 237.8,
+        "tolerance": 0.005
+      }
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

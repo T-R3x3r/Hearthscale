@@ -1,0 +1,205 @@
+{
+  "exported": "2026-11-01T08:00:00Z",
+  "orders": [
+    {
+      "id": "A-1001",
+      "date": "2026-10-02",
+      "customer": {
+        "name": "Nora Vogel"
+      },
+      "items": [
+        {
+          "product": "Mug 'Hafen'",
+          "qty": 2,
+          "price": 12.5
+        }
+      ],
+      "total": 25.0
+    },
+    {
+      "id": "A-1002",
+      "date": "2026-10-02",
+      "customer": {
+        "name": "Ben Hartmann"
+      },
+      "items": [
+        {
+          "product": "Tote bag",
+          "qty": 1,
+          "price": 18.0
+        },
+        {
+          "product": "Sticker set",
+          "qty": 3,
+          "price": 4.0
+        }
+      ],
+      "total": 30.0
+    },
+    {
+      "id": "A-1003",
+      "date": "2026-10-04",
+      "customer": {
+        "name": "Chiara Romano"
+      },
+      "items": [
+        {
+          "product": "Poster A2",
+          "qty": 1,
+          "price": 29.0
+        }
+      ],
+      "total": 29.0
+    },
+    {
+      "id": "A-1004",
+      "date": "2026-10-07",
+      "customer": {
+        "name": "David Cohen"
+      },
+      "items": [
+        {
+          "product": "Mug 'Hafen'",
+          "qty": 4,
+          "price": 12.5
+        }
+      ],
+      "total": 50.0
+    },
+    {
+      "id": "A-1005",
+      "date": "2026-10-09",
+      "customer": {
+        "name": "Ella Fischer"
+      },
+      "items": [
+        {
+          "product": "Notebook",
+          "qty": 2,
+          "price": 9.9
+        },
+        {
+          "product": "Pen",
+          "qty": 2,
+          "price": 3.5
+        }
+      ],
+      "total": 26.8
+    },
+    {
+      "id": "A-1006",
+      "date": "2026-10-12",
+      "customer": {
+        "name": "Yusuf Demir"
+      },
+      "items": [
+        {
+          "product": "Poster A2",
+          "qty": 2,
+          "price": 29.0
+        }
+      ],
+      "total": 58.0
+    },
+    {
+      "id": "A-1007",
+      "date": "2026-10-15",
+      "customer": {
+        "name": "Hanna Lindqvist"
+      },
+      "items": [
+        {
+          "product": "Tote bag",
+          "qty": 2,
+          "price": 18.0
+        }
+      ],
+      "total": 36.0
+    },
+    {
+      "id": "A-1008",
+      "date": "2026-10-18",
+      "customer": {
+        "name": "Ivan Petrov"
+      },
+      "items": [
+        {
+          "product": "Sticker set",
+          "qty": 5,
+          "price": 4.0
+        }
+      ],
+      "total": 20.0
+    },
+    {
+      "id": "A-1009",
+      "date": "2026-10-21",
+      "customer": {
+        "name": "Sofia Costa"
+      },
+      "items": [
+        {
+          "product": "Calendar 2027",
+          "qty": 1,
+          "price": 22.0
+        }
+      ],
+      "total": 22.0
+    },
+    {
+      "id": "A-1010",
+      "date": "2026-10-24",
+      "customer": {
+        "name": "Max Krüger"
+      },
+      "items": [
+        {
+          "product": "Calendar 2027",
+          "qty": 3,
+          "price": 22.0
+        },
+        {
+          "product": "Pen",
+          "qty": 1,
+          "price": 3.5
+        }
+      ],
+      "total": 69.5
+    },
+    {
+      "id": "A-1011",
+      "date": "2026-10-27",
+      "customer": {
+        "name": "Grace Okafor"
+      },
+      "items": [
+        {
+          "product": "Notebook",
+          "qty": 1,
+          "price": 9.9
+        }
+      ],
+      "total": 9.9
+    },
+    {
+      "id": "A-1012",
+      "date": "2026-10-30",
+      "customer": {
+        "name": "Oskar Nilsson"
+      },
+      "items": [
+        {
+          "product": "Mug 'Hafen'",
+          "qty": 1,
+          "price": 12.5
+        },
+        {
+          "product": "Poster A2",
+          "qty": 1,
+          "price": 29.0
+        }
+      ],
+      "total": 41.5
+    }
+  ]
+}

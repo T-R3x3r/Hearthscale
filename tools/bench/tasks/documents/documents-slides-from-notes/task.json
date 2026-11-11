@@ -1,0 +1,24 @@
+{
+  "id": "documents-slides-from-notes",
+  "category": "documents",
+  "language": "en",
+  "prompt": "turn my q3 notes into a few slides for mondays team meeting",
+  "variants": [
+    "make a powerpoint from the q3 notes",
+    "mach aus meinen q3 notizen ein paar folien fürs teammeeting"
+  ],
+  "folder": "Work",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "custom"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

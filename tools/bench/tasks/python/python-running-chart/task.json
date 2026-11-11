@@ -1,0 +1,24 @@
+{
+  "id": "python-running-chart",
+  "category": "python",
+  "language": "en",
+  "prompt": "can you make me a chart of how many km i ran each month this year",
+  "variants": [
+    "chart my running per month",
+    "mach mir ein diagramm wie viele km ich pro monat gelaufen bin"
+  ],
+  "folder": "Running",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "custom"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

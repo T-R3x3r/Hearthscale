@@ -1,0 +1,25 @@
+{
+  "id": "followup-rename-portugal",
+  "category": "followup",
+  "language": "en",
+  "prompt": "rename the holiday pics to lisbon_01.jpg, lisbon_02.jpg and so on",
+  "variants": [
+    "number the photos lisbon_01, lisbon_02...",
+    "benenn die urlaubsfotos um in lissabon_01.jpg, lissabon_02.jpg usw"
+  ],
+  "folder": "Lisbon",
+  "turns": ["actually call them portugal_01 etc instead of lisbon, sorry"],
+  "sets": ["smoke"],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "custom"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

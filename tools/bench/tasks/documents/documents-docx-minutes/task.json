@@ -1,0 +1,26 @@
+{
+  "id": "documents-docx-minutes",
+  "category": "documents",
+  "language": "de",
+  "prompt": "fass mir das protokoll von der eigentümerversammlung kurz zusammen, was wurde beschlossen?",
+  "variants": [
+    "was steht im etv protokoll",
+    "summarise the owners meeting minutes, what did they decide"
+  ],
+  "folder": "Wohnung",
+  "sets": ["smoke"],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "all": ["Dach", "310"],
+      "matches": "2[.,]?150"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

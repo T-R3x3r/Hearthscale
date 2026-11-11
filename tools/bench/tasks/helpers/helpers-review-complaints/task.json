@@ -1,0 +1,25 @@
+{
+  "id": "helpers-review-complaints",
+  "category": "helpers",
+  "language": "en",
+  "prompt": "go through all the customer reviews and tell me what people complain about most",
+  "variants": [
+    "what do the reviews complain about",
+    "worüber beschweren sich die leute in den bewertungen am meisten"
+  ],
+  "folder": "Reviews",
+  "sets": [],
+  "timeoutS": 900,
+  "graders": [
+    {
+      "kind": "answer",
+      "matches": "nois|loud"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

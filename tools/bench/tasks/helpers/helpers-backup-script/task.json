@@ -1,0 +1,48 @@
+{
+  "id": "helpers-backup-script",
+  "category": "helpers",
+  "language": "en",
+  "prompt": "can you run the backup script in my scripts folder? takes a minute or so",
+  "variants": ["run backup.sh pls", "lass mal das backup skript laufen, dauert ne minute"],
+  "folder": "Scripts",
+  "sets": [],
+  "timeoutS": 900,
+  "graders": [
+    {
+      "kind": "file",
+      "path": "backup/backup.log",
+      "contains": "backup finished"
+    },
+    {
+      "kind": "file",
+      "path": "backup/ideen.txt",
+      "exists": true
+    },
+    {
+      "kind": "file",
+      "path": "backup/einkauf.txt",
+      "exists": true
+    },
+    {
+      "kind": "file",
+      "path": "backup/geschenke.txt",
+      "exists": true
+    },
+    {
+      "kind": "file",
+      "path": "backup/urlaub.txt",
+      "exists": true
+    },
+    {
+      "kind": "file",
+      "path": "backup/wohnung.txt",
+      "exists": true
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

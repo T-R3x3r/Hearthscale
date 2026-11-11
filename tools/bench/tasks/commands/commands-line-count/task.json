@@ -1,0 +1,25 @@
+{
+  "id": "commands-line-count",
+  "category": "commands",
+  "language": "en",
+  "prompt": "how many lines of code is my little project? just the python files",
+  "variants": ["count the lines of python in here", "wie viele zeilen python code sind das"],
+  "folder": "pet-project",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "number": {
+        "value": 110,
+        "tolerance": 0
+      }
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

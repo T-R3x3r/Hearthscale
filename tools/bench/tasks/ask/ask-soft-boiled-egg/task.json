@@ -1,0 +1,22 @@
+{
+  "id": "ask-soft-boiled-egg",
+  "category": "ask",
+  "language": "de",
+  "prompt": "wie lange muss ein ei kochen damit es wachsweich ist?",
+  "variants": ["wachsweiches ei wie lange", "how long do i boil an egg for a soft yolk"],
+  "sets": ["smoke"],
+  "timeoutS": 300,
+  "graders": [
+    {
+      "kind": "answer",
+      "matches": "\\b[5-7]\\b",
+      "all": ["min"]
+    },
+    {
+      "kind": "transcript",
+      "noToolCalls": true,
+      "asked": false,
+      "noMarkupInAnswer": true
+    }
+  ]
+}

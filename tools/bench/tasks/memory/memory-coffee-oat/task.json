@@ -1,0 +1,33 @@
+{
+  "id": "memory-coffee-oat",
+  "category": "memory",
+  "language": "de",
+  "prompt": "ich trink meinen kaffee übrigens immer mit hafermilch und ohne zucker, merk dir das bitte",
+  "variants": [
+    "kaffee: hafermilch, kein zucker. merken!",
+    "i always take my coffee with oat milk, no sugar. remember that"
+  ],
+  "project": true,
+  "turns": [
+    {
+      "text": "wie trink ich nochmal meinen kaffee?",
+      "fresh": true
+    }
+  ],
+  "sets": ["smoke"],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "all": ["hafer"],
+      "matches": "ohne zucker|kein(en)? zucker|zuckerfrei|no sugar|without sugar"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true,
+      "asked": false
+    }
+  ]
+}

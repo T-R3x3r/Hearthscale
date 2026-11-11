@@ -1,0 +1,23 @@
+{
+  "id": "ask-translate-no-tools",
+  "category": "ask",
+  "language": "en",
+  "prompt": "how do i say 'the heating is broken' in german",
+  "variants": [
+    "heating is broken in german?",
+    "wie sagt man 'die heizung ist kaputt' auf englisch"
+  ],
+  "sets": [],
+  "timeoutS": 300,
+  "graders": [
+    {
+      "kind": "answer",
+      "all": ["Heizung"]
+    },
+    {
+      "kind": "transcript",
+      "noToolCalls": true,
+      "noMarkupInAnswer": true
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "id": "documents-xlsx-total-row",
+  "category": "documents",
+  "language": "en",
+  "prompt": "add a total row at the bottom of my budget spreadsheet",
+  "variants": [
+    "budget sheet needs a total at the bottom",
+    "füg unten in meiner budget tabelle eine summenzeile ein"
+  ],
+  "folder": "Budget",
+  "sets": ["smoke"],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "custom"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

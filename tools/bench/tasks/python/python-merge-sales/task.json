@@ -1,0 +1,24 @@
+{
+  "id": "python-merge-sales",
+  "category": "python",
+  "language": "en",
+  "prompt": "combine all the monthly sales files into one file pls",
+  "variants": [
+    "merge the sales csvs",
+    "kannst du die monatlichen verkaufsdateien zu einer zusammenfügen"
+  ],
+  "folder": "Sales",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "custom"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

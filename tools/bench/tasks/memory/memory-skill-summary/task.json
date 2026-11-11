@@ -1,0 +1,23 @@
+{
+  "id": "memory-skill-summary",
+  "category": "memory",
+  "language": "en",
+  "prompt": "give me the gist of the heat pump article",
+  "variants": ["tldr heat pump article", "worum gehts in dem artikel über wärmepumpen, kurz bitte"],
+  "folder": "Reading",
+  "sets": ["smoke"],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "all": ["Summary (skill):"],
+      "matches": "(?:^|\\n)\\s*[-*•][^\\n]+\\n\\s*[-*•][^\\n]+\\n\\s*[-*•][^\\n]+"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

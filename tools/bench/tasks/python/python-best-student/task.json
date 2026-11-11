@@ -1,0 +1,22 @@
+{
+  "id": "python-best-student",
+  "category": "python",
+  "language": "de",
+  "prompt": "welcher schüler hat den besten notendurchschnitt?",
+  "variants": ["bester schnitt in der 8b?", "which student has the best average grade"],
+  "folder": "Schule",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "all": ["Mira"]
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

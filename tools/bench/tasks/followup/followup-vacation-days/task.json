@@ -1,0 +1,26 @@
+{
+  "id": "followup-vacation-days",
+  "category": "followup",
+  "language": "en",
+  "prompt": "how many vacation days do i have left this year?",
+  "variants": ["vacation days left?", "wie viele urlaubstage hab ich dieses jahr noch"],
+  "folder": "Work",
+  "turns": ["oh and i put in 21.12. to 23.12. as well, take those off too"],
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "number": {
+        "value": 10,
+        "tolerance": 0
+      }
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

@@ -1,0 +1,24 @@
+{
+  "id": "python-dedupe-contacts",
+  "category": "python",
+  "language": "en",
+  "prompt": "my contacts export has loads of doubles in it, can you clean it up",
+  "variants": [
+    "remove duplicate contacts pls",
+    "in meinem kontakte export sind viele doppelt, kannst du das aufräumen"
+  ],
+  "folder": "Contacts",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "custom"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

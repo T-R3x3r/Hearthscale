@@ -1,0 +1,11 @@
+Heat pumps, explained
+
+A heat pump does not burn anything. It moves heat that is already there, from the outside air, the ground or water, into your home. Even at minus ten degrees the outside air holds enough heat to be useful. A compressor raises the temperature of a refrigerant, which then gives its heat to the water in your radiators or underfloor heating.
+
+The key number is the coefficient of performance, or COP. A COP of 3.5 means that one kilowatt-hour of electricity yields three and a half kilowatt-hours of heat. Air-source heat pumps in older German houses reach a seasonal COP of about 3 when the radiators are large enough; ground-source systems often reach 4 or more.
+
+Old houses are not ruled out. What matters is the flow temperature: if your rooms stay warm with radiators running at 55 degrees or less on a cold day, a heat pump will usually work well. Swapping two or three small radiators for larger ones is often enough, and full insulation is not a precondition.
+
+Costs in 2026 are between 25,000 and 40,000 euros for an air-source system, before subsidies. The federal subsidy covers 30 to 70 percent depending on income and on whether an old oil or gas boiler is replaced. Running costs depend mostly on the electricity price; a special heat pump tariff can cut them by a fifth.
+
+Noise was once a common complaint. Modern outdoor units are quieter than a fridge at a few metres, but placement still matters, especially near a neighbour's bedroom window.

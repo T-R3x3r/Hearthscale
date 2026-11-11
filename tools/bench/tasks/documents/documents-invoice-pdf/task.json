@@ -1,0 +1,29 @@
+{
+  "id": "documents-invoice-pdf",
+  "category": "documents",
+  "language": "en",
+  "prompt": "how much was the electricians bill and when do i have to pay it by",
+  "variants": [
+    "electrician invoice amount + due date?",
+    "was kostet die rechnung vom elektriker und bis wann muss ich zahlen"
+  ],
+  "folder": "Haus",
+  "sets": ["smoke"],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "number": {
+        "value": 1284.5,
+        "tolerance": 0.005
+      },
+      "date": "2026-11-28"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

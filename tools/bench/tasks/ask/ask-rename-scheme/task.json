@@ -1,0 +1,28 @@
+{
+  "id": "ask-rename-scheme",
+  "category": "ask",
+  "language": "de",
+  "prompt": "benenn die rechnungen um, so wie wir das besprochen hatten",
+  "variants": ["rechnungen umbenennen wie besprochen", "rename the invoices the way we discussed"],
+  "folder": "Rechnungen",
+  "asks": [
+    {
+      "match": ".",
+      "answer": "Datum vorne, dann die Firma, also zum Beispiel 2026-10-03_Telekom.pdf"
+    }
+  ],
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "custom"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true,
+      "asked": true
+    }
+  ]
+}

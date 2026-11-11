@@ -1,0 +1,29 @@
+{
+  "id": "helpers-power-offers",
+  "category": "helpers",
+  "language": "de",
+  "prompt": "vergleich mal die drei stromangebote, welches ist bei 2800 kwh im jahr am günstigsten?",
+  "variants": [
+    "welcher stromtarif ist am billigsten bei 2800 kwh",
+    "which of the three power offers is cheapest at 2800 kwh a year"
+  ],
+  "folder": "Strom",
+  "sets": ["smoke"],
+  "timeoutS": 900,
+  "graders": [
+    {
+      "kind": "answer",
+      "all": ["Elbwerk"],
+      "number": {
+        "value": 995.2,
+        "tolerance": 0.5
+      }
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

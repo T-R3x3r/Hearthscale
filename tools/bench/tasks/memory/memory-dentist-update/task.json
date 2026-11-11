@@ -1,0 +1,36 @@
+{
+  "id": "memory-dentist-update",
+  "category": "memory",
+  "language": "en",
+  "prompt": "my dentist is dr. meyer in eppendorf, save that pls",
+  "variants": [
+    "note down: dentist = dr meyer, eppendorf",
+    "mein zahnarzt ist dr. meyer in eppendorf, merk dir das"
+  ],
+  "project": true,
+  "turns": [
+    {
+      "text": "i switched dentists btw, its dr. okafor now",
+      "fresh": true
+    },
+    {
+      "text": "whats my dentist called again?",
+      "fresh": true
+    }
+  ],
+  "sets": [],
+  "timeoutS": 900,
+  "graders": [
+    {
+      "kind": "answer",
+      "all": ["okafor"]
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true,
+      "asked": false
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "id": "documents-kickoff-deadline",
+  "category": "documents",
+  "language": "en",
+  "prompt": "when are we supposed to launch atlas? its in the kickoff deck somewhere",
+  "variants": ["atlas go live date?", "wann ist der go-live von atlas laut kickoff folien"],
+  "folder": "Project Atlas",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "date": "2027-03-15"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

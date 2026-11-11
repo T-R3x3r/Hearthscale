@@ -1,0 +1,25 @@
+{
+  "id": "followup-orders-total-sort",
+  "category": "followup",
+  "language": "en",
+  "prompt": "can you add a column with the total for each order",
+  "variants": [
+    "add a total column to the orders",
+    "füg eine spalte mit der gesamtsumme pro bestellung hinzu"
+  ],
+  "folder": "Shop",
+  "turns": ["and sort it by that, biggest first"],
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "custom"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}
