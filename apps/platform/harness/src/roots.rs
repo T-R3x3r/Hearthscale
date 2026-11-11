@@ -452,9 +452,10 @@ pub fn start_folder(attached: &[SessionRoot]) -> Option<&SessionRoot> {
 /// The roots as the prompt lists them for the model, the roots attached to
 /// the session first, each with its path. Skill roots are named by the
 /// skills index instead; a file root says which one file it holds and the
-/// path that names it, a folder says its name, an attached folder that the
-/// person's files are there, the workspace that the person does not see
-/// it, and the root named by `start` that bash starts there.
+/// path that names it, a folder says its name, the home folder and an
+/// attached folder that the person's files are there, the workspace that
+/// the person does not see it, and the root named by `start` that bash
+/// starts there.
 pub fn root_words(roots: &[SessionRoot], attached: &[SessionRoot], start: Option<&str>) -> String {
     let listed: Vec<&SessionRoot> = roots.iter().filter(|r| r.kind != RootKind::Skill).collect();
     if listed.is_empty() {
@@ -482,7 +483,10 @@ pub fn root_words(roots: &[SessionRoot], attached: &[SessionRoot], start: Option
                     )
                 }
                 (RootKind::Home, _) => {
-                    format!("- {}: the person's home folder at {} ({mode})", r.handle, r.path)
+                    format!(
+                        "- {}: the person's home folder, where their files are, at {} ({mode})",
+                        r.handle, r.path
+                    )
                 }
                 (RootKind::Workspace, _) => {
                     format!("- {}: your private scratch folder at {} ({mode})", r.handle, r.path)

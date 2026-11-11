@@ -21,7 +21,7 @@ use std::time::Duration;
 
 use ports::async_trait;
 use ports::contract::authority::PermissionLevel;
-use ports::contract::session::{Content, DecisionBy, MountMode, SessionRoot};
+use ports::contract::session::{Content, DecisionBy, MountMode, RootKind, SessionRoot};
 use ports::policy::{Kept, Policy};
 use ports::sandbox::{EveryHost, Folders, RunPolicy, Sandbox, Wrap, made_words};
 use serde_json::{Value, json};
@@ -107,27 +107,36 @@ fn shell_words(command: &str) -> Vec<String> {
     words
 }
 
-/// One line for each root handle a command names as a path word, with the
-/// path the handle stands for: written bare, after `./` or after `/`, alone
-/// or before a separator, and naming nothing that exists from the folder
-/// the command starts in. The words do not depend on the exit, because a
-/// command that hides its errors still named a path that is not there.
+/// One line for each root handle a command names as a path, with the path
+/// the handle stands for: a handle that starts a path word, bare, after
+/// `./` or after `/`, where nothing of that name exists from the folder the
+/// command starts in; and a folder's or a file's handle anywhere in a path
+/// word that names nothing existing, since no real folder bears such a
+/// name. The words do not depend on the exit, because a command that hides
+/// its errors still named a path that is not there.
 fn handle_words(command: &str, roots: &[SessionRoot], cwd: &std::path::Path) -> String {
     let mut named: Vec<&SessionRoot> = Vec::new();
     for word in shell_words(command) {
-        let word = word.as_str();
-        let bare = word
+        let top = word
             .strip_prefix("./")
             .or_else(|| word.strip_prefix('/'))
-            .unwrap_or(word);
-        let first = bare.split(['/', '\\']).next().unwrap_or_default();
-        let Some(root) = roots.iter().find(|r| r.handle == first) else {
-            continue;
-        };
-        if !named.iter().any(|r| r.handle == root.handle) && !cwd.join(word).exists() {
-            named.push(root);
+            .unwrap_or(&word);
+        let first = top.split(['/', '\\']).next().unwrap_or_default();
+        let lead = &word[..word.len() - top.len() + first.len()];
+        if !cwd.join(lead).exists() {
+            named.extend(roots.iter().find(|r| r.handle == first));
+        }
+        if !cwd.join(&word).exists() {
+            named.extend(word.split(['/', '\\']).filter_map(|part| {
+                roots.iter().find(|r| {
+                    r.handle == part
+                        && matches!(r.kind, RootKind::Folder | RootKind::File | RootKind::Skill)
+                })
+            }));
         }
     }
+    let mut seen = std::collections::HashSet::new();
+    named.retain(|r| seen.insert(r.handle.as_str()));
     named
         .iter()
         .map(|r| {
