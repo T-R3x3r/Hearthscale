@@ -76,7 +76,7 @@ struct Slide {
     title: bool,
     shown: bool,
     paragraph: Option<(String, usize)>,
-    tables: Vec<Table>,
+    table: Option<Table>,
     in_text: bool,
 }
 
@@ -89,7 +89,7 @@ impl Slide {
             title: false,
             shown: !notes,
             paragraph: None,
-            tables: Vec::new(),
+            table: None,
             in_text: false,
         }
     }
@@ -126,9 +126,9 @@ impl Visit for Slide {
                     text.push('\n');
                 }
             }
-            "tbl" => self.tables.push(Table::default()),
+            "tbl" => self.table = Some(Table::default()),
             "tc" => {
-                if let Some(table) = self.tables.last_mut() {
+                if let Some(table) = &mut self.table {
                     table.open_cell();
                     if let Some(cell) = &mut table.cell {
                         cell.merged = is_merge(element, "hMerge") || is_merge(element, "vMerge");
@@ -147,7 +147,7 @@ impl Visit for Slide {
                 let Some((text, level)) = self.paragraph.take() else {
                     return;
                 };
-                if let Some(cell) = self.tables.last_mut().and_then(|t| t.cell.as_mut()) {
+                if let Some(cell) = self.table.as_mut().and_then(|t| t.cell.as_mut()) {
                     cell.lines.extend(lines_of("", &text));
                 } else if self.shown {
                     let prefix = if self.title {
@@ -163,22 +163,18 @@ impl Visit for Slide {
                 self.shown = !self.notes;
             }
             "tc" => {
-                if let Some(table) = self.tables.last_mut() {
+                if let Some(table) = &mut self.table {
                     table.close_cell();
                 }
             }
             "tr" => {
-                if let Some(table) = self.tables.last_mut() {
+                if let Some(table) = &mut self.table {
                     table.close_row();
                 }
             }
             "tbl" => {
-                if let Some(mut table) = self.tables.pop() {
-                    let lines = table.take_lines();
-                    match self.tables.last_mut().and_then(|t| t.cell.as_mut()) {
-                        Some(cell) => cell.lines.extend(lines),
-                        None => self.lines.extend(lines),
-                    }
+                if let Some(mut table) = self.table.take() {
+                    self.lines.extend(table.take_lines());
                 }
             }
             _ => {}

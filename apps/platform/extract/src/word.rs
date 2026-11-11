@@ -411,14 +411,16 @@ impl Body<'_> {
         }
     }
 
-    /// The heading marks and the list marker of the open paragraph, from
-    /// its own properties or its style's; a list's counters move on.
+    /// The heading marks, outside a table, and the list marker of the open
+    /// paragraph, from its own properties or its style's; a list's counters
+    /// move on.
     fn prefix(&mut self) -> String {
         let Some(paragraph) = self.paragraphs.last() else {
             return String::new();
         };
         let style = paragraph.style.as_deref();
         let heading = match paragraph.outline {
+            _ if self.tables.last().is_some_and(|t| t.cell.is_some()) => None,
             Some(level) => Some(level).filter(|l| *l > 0),
             None => style.and_then(|s| self.styles.heading(s)),
         };
@@ -558,7 +560,14 @@ impl Visit for Body<'_> {
             }
             "tbl" => {
                 if let Some(mut table) = self.tables.pop() {
-                    let lines = table.take_lines();
+                    let lines = if self.tables.is_empty() {
+                        table.take_lines()
+                    } else {
+                        Some(table.take_text())
+                            .filter(|text| !text.is_empty())
+                            .into_iter()
+                            .collect()
+                    };
                     self.put(lines);
                 }
             }

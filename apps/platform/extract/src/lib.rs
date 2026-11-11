@@ -179,4 +179,20 @@ impl Table {
             })
             .collect()
     }
+
+    /// The rows as the text of the cell a table stands in: the cells of a
+    /// row joined by `; `, the rows by `<br>`.
+    fn take_text(&mut self) -> String {
+        std::mem::take(&mut self.rows)
+            .into_iter()
+            .map(|row| {
+                row.into_iter()
+                    .filter(|cell| !cell.is_empty())
+                    .collect::<Vec<_>>()
+                    .join("; ")
+            })
+            .filter(|row| !row.is_empty())
+            .collect::<Vec<_>>()
+            .join("<br>")
+    }
 }
