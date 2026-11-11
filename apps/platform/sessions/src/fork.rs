@@ -301,6 +301,23 @@ pub fn fork_session(
             )
             .map_err(words)?;
     }
+    let results: HashSet<&str> = source
+        .path
+        .iter()
+        .filter_map(|e| match &e.body {
+            EntryBody::ToolResult { call_id, .. } => Some(call_id.as_str()),
+            _ => None,
+        })
+        .collect();
+    for clipped in &source.entries {
+        if let EntryBody::CompactionClipped { call_id, .. } = &clipped.body
+            && results.contains(call_id.as_str())
+        {
+            store
+                .append(&forked, clipped.body.clone(), as_was(clipped))
+                .map_err(words)?;
+        }
+    }
     let source_owner = AssetOwner {
         kind: AssetOwnerKind::Session,
         id: id.to_string(),

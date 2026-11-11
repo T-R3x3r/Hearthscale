@@ -307,7 +307,7 @@ impl Body for Read {
     }
 
     async fn run(&self, args: &Args, run: &ToolRun) -> Outcome {
-        let cap = output_cap(run.context_tokens);
+        let cap = output_cap(run.room);
         if args.get("root").and_then(|r| r.as_str()) == Some(ASSET_ROOT) {
             let id = string_arg(args, "path", true)?;
             let Some((bytes, _, name)) = run.read_asset(&id) else {

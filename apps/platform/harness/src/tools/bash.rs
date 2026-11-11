@@ -214,13 +214,9 @@ async fn wait_and_reply(
     let decided = Decided::default();
     let got = run
         .harness()
-        .answer_deciding(
-            proc,
-            yield_for,
-            &run.signal,
-            output_cap(run.context_tokens),
-            |host| decide_host(run, &proc.command, host, &decided),
-        )
+        .answer_deciding(proc, yield_for, &run.signal, output_cap(run.room), |host| {
+            decide_host(run, &proc.command, host, &decided)
+        })
         .await;
     let decided = decided.into_inner().unwrap_or_else(|e| e.into_inner());
     reply(proc, got, run, decided, note).await

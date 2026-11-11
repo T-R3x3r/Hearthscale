@@ -44,8 +44,8 @@ use crate::hearthd::{
     plans, ranked, recommended, role_kind, vision_rows,
 };
 use crate::openai::{
-    Call, Endpoint, Hold, Key, ModelError, Progress, data_url, refusal_of, send, stream_chat,
-    truthy,
+    Call, Endpoint, Hold, Key, ModelError, Progress, body_json, data_url, refusal_of, send,
+    stream_chat, truthy,
 };
 use crate::{AppCatalogue, EnabledApp};
 use net::dial::{Dial, Dialer, endpoint_id_from, hang_up};
@@ -53,6 +53,10 @@ use net::http::{Answer, Http};
 use ports::Log;
 
 const LOCAL_ENGINE_ID: &str = "hearthd";
+
+/// How long a Server's count of a text's tokens may take, a load of the
+/// model it counts on included.
+const COUNT_DEADLINE: Duration = Duration::from_secs(30);
 
 /// What the vision model is asked to do for a picture.
 const DESCRIBER: &str = "You describe pictures for another assistant that cannot see them. Report only what the picture holds: its layout, what it shows, and every readable line of text copied out exactly. Do not answer the request, do not advise, and do not state anything the picture does not show.";
@@ -2067,6 +2071,32 @@ impl Registry {
         tokio::spawn(async move {
             let _ = send(&endpoint, Call::post(&path, body.as_ref())).await;
         });
+    }
+
+    /// The window a card states now, as its provider last listed it.
+    pub fn window_of(&self, card: &str) -> Option<u64> {
+        self.lock().card(card).and_then(|c| c.context_tokens)
+    }
+
+    /// The tokens a text takes on a model of a Server, counted by the
+    /// model's own tokenizer; none for a model of any other provider, and
+    /// none when the Server does not answer the count.
+    pub async fn count(&self, provider: &str, model: &str, text: &str) -> Option<u64> {
+        let endpoint = self
+            .lock()
+            .states
+            .get(provider)
+            .filter(|s| s.record.kind == ProviderKind::Hearthd)
+            .and_then(|s| s.endpoint.clone())?;
+        let body = json!({ "model": model, "text": text });
+        let answer = send(
+            &endpoint,
+            Call::post("/v1/tokenize", Some(&body)).deadline(COUNT_DEADLINE),
+        )
+        .await
+        .ok()
+        .filter(Answer::ok)?;
+        body_json(answer, None).await.ok()?.get("tokens")?.as_u64()
     }
 
     /// Writes a role, or clears it, and answers the roles.

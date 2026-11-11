@@ -43,7 +43,7 @@ use ports::contract::session::{
     ReplyDraft, Retry, RetryReason, RootKind, SessionRoot, StopReason, Structured, ToolCall,
     ToolOutcome, TurnBlock, Usage, UserPart, WarmRequest,
 };
-use ports::models::{Card, Frame};
+use ports::models::{Card, Frame, Overflow};
 use ports::policy::Target;
 use ports::sessions::{AppendOptions, Created, KeptMessage, SessionState};
 use ports::{CancellationToken, LogLevel};
@@ -60,6 +60,7 @@ use crate::compaction::{
     window_for,
 };
 use crate::dispatch::{CallSession, Invocation, TurnScope, context_of, failed, path_key, skipped};
+use crate::estimate::tokens_of;
 use crate::projection::{FoldMark, in_view};
 use crate::prompt::{Prefix, PrefixInput, build_prefix, now_fact, sha256, turn_block, unwrapped};
 use crate::recovery::Resumed;
@@ -107,9 +108,14 @@ const SHOWN_TOOLS_SHARE: f64 = 0.03;
 /// How a turn block's named tools are used, said beside them.
 const SHOWN_TOOLS_USE: &str = "The tools the workspace block names read and act on what their apps show the person now; for a question about something the person has open, use them. The tool tool_call runs any of them by its name, with no tool_search first.";
 
-/// How many overflows one turn recovers from before it ends: a clearing,
-/// then a forced fold, then the retry itself.
-const OVERFLOW_STEPS: u32 = 2;
+/// How many overflows one turn recovers from before it ends. Each sets the
+/// window and the request's size the runtime stated, and the next request
+/// makes room by them: the clearing of every round but the newest, a fold
+/// that keeps only the newest round, then the clipping of its largest
+/// results.
+const OVERFLOW_STEPS: u32 = 3;
+/// The least room one call's result gets, however full the window is.
+const LEAST_RESULT_TOKENS: u64 = 1_000;
 /// The tokens short of the window at which a `length` stop counts as a
 /// full window.
 const FULL_WINDOW_SLACK: u64 = 16;
@@ -346,6 +352,8 @@ struct RoundOutcome {
     error: Option<String>,
     /// The runtime refused the request as larger than its window.
     overflow: bool,
+    /// The sizes the runtime stated when it refused the request.
+    sizes: Option<Overflow>,
     first_token: Option<Duration>,
     /// The streamed calls that named no tool.
     dropped: u64,
@@ -361,6 +369,7 @@ impl RoundOutcome {
             stop,
             error: None,
             overflow: false,
+            sizes: None,
             first_token: None,
             dropped: 0,
         }
@@ -1367,7 +1376,7 @@ impl Harness {
     ) -> Result<(Vec<Entry>, Vec<ChatMessage>, u64), String> {
         let path = self.ports.sessions.leaf_path(session)?;
         let fold = fold_of(state);
-        let projection = self.project(state, fold.as_ref(), &path, t.usable);
+        let projection = self.project(state, fold.as_ref(), &path);
         let descriptions = descriptions_of(state);
         let blocks = blocks_of(&state.entries);
         let messages = messages_of(
@@ -1793,6 +1802,19 @@ impl Harness {
         Ok((card, held))
     }
 
+    /// The window a turn plans its next request with: the window the
+    /// card's provider states now, which a Server states as the window the
+    /// runtime allocated once the model is loaded; and on a provider that
+    /// loads the context a request states, at least that context.
+    fn planned(&self, card: &Card, held: &HeldPrefix) -> u64 {
+        let now = self
+            .ports
+            .models
+            .window(card)
+            .unwrap_or(card.context_tokens);
+        asked_context(card, held).map_or(now, |asked| now.max(asked))
+    }
+
     /// The prefix for a definition, rebuilt when the revision, the card,
     /// its window or the roots differ from the one the running turn holds.
     /// A turn keeps what it builds until it ends; a look at the prefix from
@@ -2211,6 +2233,7 @@ impl Harness {
                         revision: held.revision.clone(),
                         shown: shown.filter(|_| block.is_some()),
                         block,
+                        window: Some(card.context_tokens),
                     },
                     core_options(origin, true),
                 )?;
@@ -2228,7 +2251,7 @@ impl Harness {
         let scope = Arc::new(TurnScope::new(
             turn_id.clone(),
             origin,
-            card.context_tokens,
+            card.clone(),
             held.roots.clone(),
             held.start.clone(),
             state.read_paths.clone(),
@@ -2240,6 +2263,9 @@ impl Harness {
         let mut reminded = false;
         let mut recent: Vec<String> = Vec::new();
         let mut overflows = 0;
+        // The window the runtime stated when it refused a request as too
+        // large, which this turn plans with from then on.
+        let mut stated: Option<u64> = None;
         let mut retries: Vec<Retry> = Vec::new();
         // A fold that failed is not tried again in the same turn: tier 1
         // stays in force and the card stays on screen.
@@ -2298,7 +2324,8 @@ impl Harness {
                 // first threshold old output is cleared, past the second the
                 // span that leaves the view is folded, and the view is built
                 // again.
-                let t = thresholds_of(card.context_tokens, held.prefix.tokens());
+                let window = stated.unwrap_or_else(|| self.planned(&card, &held));
+                let t = thresholds_of(window, held.prefix.tokens());
                 let fresh = |s: &str| -> Result<SessionState, String> {
                     self.ports
                         .sessions
@@ -2326,6 +2353,40 @@ impl Harness {
                     built = self.view_of(session, &state, &card, &held, &t, "")?;
                 }
                 if self.clear_if_due(session, &state, &built.0, built.2, &t)? {
+                    state = fresh(session)?;
+                    built = self.view_of(session, &state, &card, &held, &t, "")?;
+                }
+                // A history that leaves the reply less than its reserve keeps
+                // only the newest round's output, then only the newest round,
+                // then the newest round's largest results lose their middles.
+                if built.2 > t.usable && self.would_clear_more(&state, &built.0, 1) {
+                    self.clear_at(session, &built.0, 1)?;
+                    state = fresh(session)?;
+                    built = self.view_of(session, &state, &card, &held, &t, "")?;
+                }
+                if built.2 > t.usable && !fold_failed {
+                    let result = self
+                        .fold(
+                            session,
+                            &card,
+                            &t,
+                            &signal,
+                            FoldOptions {
+                                minimum: true,
+                                focus: fold_focus(&agent.agent, None),
+                                history: built.2,
+                            },
+                        )
+                        .await?;
+                    fold_failed = !result.folded();
+                    if result.folded() {
+                        state = fresh(session)?;
+                        built = self.view_of(session, &state, &card, &held, &t, "")?;
+                    }
+                }
+                if built.2 > t.usable
+                    && self.clip_newest(session, &state, &built.0, built.2 - t.usable)?
+                {
                     state = fresh(session)?;
                     built = self.view_of(session, &state, &card, &held, &t, "")?;
                 }
@@ -2408,33 +2469,36 @@ impl Harness {
                 // overflow too.
                 let filled = outcome.stop == AgentStop::Length
                     && outcome.usage.as_ref().is_some_and(|u| {
-                        u.estimated.is_none()
-                            && u.input + u.output + FULL_WINDOW_SLACK >= card.context_tokens
+                        u.estimated.is_none() && u.input + u.output + FULL_WINDOW_SLACK >= window
                     });
                 if (outcome.overflow || filled) && overflows < OVERFLOW_STEPS {
-                    // The runtime's window is smaller than the estimate
-                    // said: first the clearing keeps only the newest round's
-                    // output, then a forced fold keeps only the newest round,
-                    // then the retry, whose words replace this round's.
+                    // The request took more of the window than the estimate
+                    // said: the window and the request's size the runtime
+                    // stated become the measure the retry makes room by,
+                    // and the retry's words replace this round's.
                     self.drop_reply(session);
                     overflows += 1;
                     retries.push(retry(RetryReason::Overflow));
-                    if overflows == 1 {
-                        self.clear_at(session, &path, 1)?;
-                    } else {
-                        self.fold(
-                            session,
-                            &card,
-                            &t,
-                            &signal,
-                            FoldOptions {
-                                minimum: true,
-                                focus: fold_focus(&agent.agent, None),
-                                history,
-                            },
-                        )
-                        .await?;
-                    }
+                    let state = fresh(session)?;
+                    let measure = match outcome.sizes {
+                        Some(sizes) => {
+                            stated = Some(sizes.window);
+                            Some(Usage {
+                                input: sizes.request,
+                                output: 0,
+                                reasoning: None,
+                                estimated: None,
+                            })
+                        }
+                        None if filled => outcome.usage.clone(),
+                        None => Some(Usage {
+                            input: window,
+                            output: 0,
+                            reasoning: None,
+                            estimated: None,
+                        }),
+                    };
+                    self.measured(session, &state, request_leaf_seq, measure.as_ref());
                     continue;
                 }
                 let state = fresh(session)?;
@@ -2506,6 +2570,18 @@ impl Harness {
                     _ => {}
                 }
                 if !expanded.is_empty() {
+                    // The calls share the room the reply left in the window
+                    // above the next reply's reserve.
+                    let used = outcome
+                        .usage
+                        .as_ref()
+                        .filter(|u| u.estimated.is_none())
+                        .map_or(t.prompt + history + tokens_of(&outcome.text), |u| {
+                            u.input + u.output
+                        });
+                    let room = window.saturating_sub(t.reserve).saturating_sub(used)
+                        / expanded.len() as u64;
+                    scope.set_room(room.max(LEAST_RESULT_TOKENS));
                     batch = Some(
                         self.prepare(
                             session,
@@ -3220,6 +3296,7 @@ impl Harness {
                     return RoundOutcome {
                         error: Some(error),
                         overflow: e.code.as_deref() == Some("context_overflow"),
+                        sizes: e.overflow,
                         ..RoundOutcome::ended(text, reasoning, AgentStop::Error)
                     };
                 }
@@ -3266,6 +3343,7 @@ impl Harness {
                 stop,
                 error: None,
                 overflow: false,
+                sizes: None,
                 first_token: finished.first_token,
                 text,
                 reasoning,

@@ -78,7 +78,7 @@ impl Body for Grep {
             .unwrap_or(DEFAULT_LIMIT)
             .floor()
             .clamp(1.0, MAX_LIMIT) as usize;
-        let cap = output_cap(run.context_tokens);
+        let cap = output_cap(run.room);
 
         let walk = walk_root(start, &deny_below(run, start));
         let single = !std::fs::metadata(start)

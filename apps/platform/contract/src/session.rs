@@ -838,6 +838,9 @@ pub enum EntryBody {
         /// A hash of the apps the window showed and of their tools, when the
         /// block named them.
         shown: Option<String>,
+        /// The context window, in tokens, the turn planned its first
+        /// request with.
+        window: Option<u64>,
     },
     #[serde(rename = "turn.finished")]
     TurnFinished {
@@ -1012,6 +1015,11 @@ pub enum EntryBody {
     /// to the model as a one-line placeholder.
     #[serde(rename = "compaction.cleared")]
     CompactionCleared { watermark: String, rounds: u64 },
+    /// From this entry on, the model reads the result of `callId` with
+    /// only its first and its last `chars` characters: the newest round's
+    /// result that left the next request no room in the window.
+    #[serde(rename = "compaction.clipped")]
+    CompactionClipped { call_id: String, chars: u64 },
     /// Tier 2: the entries before `tailStart` that are not `kept` verbatim
     /// are replaced by the summary in the model's view.
     #[serde(rename = "compaction.folded")]

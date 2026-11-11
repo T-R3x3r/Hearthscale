@@ -78,6 +78,15 @@ impl ports::models::Models for Models {
         self.registry.warm(&card.provider, model, context);
     }
 
+    fn window(&self, card: &Card) -> Option<u64> {
+        self.registry.window_of(&card.id)
+    }
+
+    async fn count(&self, card: &Card, text: &str) -> Option<u64> {
+        let model = card.id.get(card.provider.len() + 1..).unwrap_or("");
+        self.registry.count(&card.provider, model, text).await
+    }
+
     async fn describe(
         &self,
         target: &VisionTarget,
@@ -104,6 +113,7 @@ impl ports::models::Models for Models {
             message: e.to_string(),
             code: None,
             transient: false,
+            overflow: None,
         })?;
         let model = card.id.get(card.provider.len() + 1..).unwrap_or("");
         let (tx, mut rx) = mpsc::channel(64);
@@ -155,11 +165,13 @@ impl ports::models::Models for Models {
                 message,
                 code: None,
                 transient: false,
+                overflow: None,
             }),
             Err(Failed::Model(e)) => Err(ModelFailure {
                 message: e.message,
                 code: Some(e.code.to_string()),
                 transient: e.transient,
+                overflow: e.overflow,
             }),
             Ok(first_token) => done
                 .map(|(tool_calls, usage, stop)| Finished {
@@ -172,6 +184,7 @@ impl ports::models::Models for Models {
                     message: "the stream ended before its end".into(),
                     code: None,
                     transient: false,
+                    overflow: None,
                 }),
         }
     }

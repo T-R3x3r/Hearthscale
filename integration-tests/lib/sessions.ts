@@ -109,9 +109,22 @@ export function pathHash(path: string): string {
   return createHash('sha256').update(resolve(path)).digest('hex').slice(0, 8);
 }
 
-/** The estimator every layer and meter of the daemon counts with. */
+/** The estimator every layer and meter of the daemon counts with: a digit,
+ *  and a character beside a digit that is not a letter, one token each;
+ *  the rest four UTF-16 units to a token. */
 export function tokensOf(text: string): number {
-  return Math.ceil(text.length / 4);
+  const chars = [...text];
+  const digit = (c: string | undefined) => c !== undefined && c >= '0' && c <= '9';
+  let tight = 0;
+  let loose = 0;
+  chars.forEach((c, i) => {
+    if (digit(c) || (!/\p{Alphabetic}/u.test(c) && (digit(chars[i - 1]) || digit(chars[i + 1])))) {
+      tight += 1;
+    } else {
+      loose += c.length;
+    }
+  });
+  return tight + Math.ceil(loose / 4);
 }
 
 /** Polls until the predicate holds; fails with what was seen last. */

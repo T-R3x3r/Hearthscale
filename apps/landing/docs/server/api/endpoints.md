@@ -10,6 +10,7 @@ description: The routes of the local API, and the options for chat, embeddings a
 | `POST /v1/chat/completions`                    | Chat, streamed or in one answer.                                        |
 | `POST /v1/embeddings`                          | Vectors from an embedding model.                                        |
 | `POST /v1/rerank`                              | Score documents against a query.                                        |
+| `POST /v1/tokenize`                            | Count the tokens a text takes on a language model.                      |
 | `POST /v1/images/generations`                  | Start an image job.                                                     |
 | `POST /v1/videos/generations`                  | Start a video job.                                                      |
 | `POST /control/uploads`                        | Send a file a media job reads.                                          |
@@ -57,3 +58,7 @@ Send `model` and `input`: a string, a list of strings, or token ids. `encoding_f
 ## Reranking {#rerank}
 
 Send `model`, `query` and a list of `documents`. `top_n` limits the results, and `return_documents` includes each document's text. Every result has the document's `index` and its `relevance_score`.
+
+## Token counts {#tokenize}
+
+Send `model` and `text`. The answer's `tokens` is the number of tokens the text takes on that model, counted by its runtime's own tokenizer, so you can size what you send to the model's context window. The Server loads the model first if it is not loaded.

@@ -70,7 +70,7 @@ const SUMMARY_SHARE_OF_WINDOW: f64 = 0.08;
 const SUMMARY_FLOOR_TOKENS: u64 = 500;
 
 /// The characters kept at each end of a tool result in the summariser's
-/// input, and in a tail round too large for the tail budget.
+/// input, and the least a clipping keeps at each end of a result.
 const CLIP_CHARS: usize = 600;
 
 /// The tokens one picture costs a vision card, as the estimator counts.
@@ -161,6 +161,17 @@ fn cleared_of(state: &SessionState) -> Option<(String, u64)> {
         EntryBody::CompactionCleared { watermark, rounds } => Some((watermark.clone(), *rounds)),
         _ => None,
     }
+}
+
+/// The characters kept at each end of every result a clipping names, by
+/// call.
+fn clips_of(log: &[Entry]) -> HashMap<&str, u64> {
+    log.iter()
+        .filter_map(|e| match &e.body {
+            EntryBody::CompactionClipped { call_id, chars } => Some((call_id.as_str(), *chars)),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The model's view of a branch after both tiers.
@@ -389,19 +400,58 @@ fn model_sections(sections: &IndexMap<String, String>) -> String {
 }
 
 /// The engine's last prompt count per session, with the projection it
-/// counted, so the estimate adds only what was appended since.
+/// counted, so the estimate adds only what was appended since; and the
+/// provider's count of each tool result's text, by session and call, with
+/// the length of the text it counted.
 #[derive(Default)]
 pub struct Compaction {
     measures: Mutex<HashMap<String, (String, u64, u64)>>,
+    counted: Mutex<HashMap<String, Counted>>,
 }
+
+/// Each result's counted tokens by call, with the length of the text
+/// counted.
+type Counted = HashMap<String, (usize, u64)>;
 
 impl Compaction {
     fn held(&self) -> std::sync::MutexGuard<'_, HashMap<String, (String, u64, u64)>> {
         self.measures.lock().unwrap_or_else(|e| e.into_inner())
     }
 
+    fn counts(&self) -> std::sync::MutexGuard<'_, HashMap<String, Counted>> {
+        self.counted.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
     pub fn forget(&self, session: &str) {
         self.held().remove(session);
+        self.counts().remove(session);
+    }
+
+    /// Drops the engine's last count, which a new projection no longer
+    /// matches.
+    fn unmeasure(&self, session: &str) {
+        self.held().remove(session);
+    }
+
+    /// Records the tokens a call's result text takes.
+    pub(crate) fn count_result(&self, session: &str, call: &str, text: &str, tokens: u64) {
+        self.counts()
+            .entry(session.to_string())
+            .or_default()
+            .insert(call.to_string(), (js::length(text), tokens));
+    }
+
+    /// The tokens an entry's text takes: the recorded count of a result
+    /// whose text is the one counted, else the estimator's.
+    fn cost(&self, session: &str, entry: &Entry, described: &HashMap<String, String>) -> u64 {
+        let text = entry_text(entry, described);
+        if let EntryBody::ToolResult { call_id, .. } = &entry.body
+            && let Some(&(length, tokens)) = self.counts().get(session).and_then(|c| c.get(call_id))
+            && length == js::length(&text)
+        {
+            return tokens;
+        }
+        tokens_of(&text)
     }
 }
 
@@ -448,6 +498,18 @@ pub struct Completed {
 }
 
 impl Harness {
+    /// The tokens a text takes on a card: its provider's own count where
+    /// the provider counts, else the estimator's.
+    pub(crate) async fn count(&self, card: &Card, text: &str) -> u64 {
+        if text.is_empty() {
+            return 0;
+        }
+        match self.ports.models.count(card, text).await {
+            Some(tokens) => tokens,
+            None => tokens_of(text),
+        }
+    }
+
     /// One completion collected to its text, as a summary and a title read
     /// it.
     pub(crate) async fn complete_text(
@@ -477,14 +539,13 @@ impl Harness {
     }
 
     /// The projection of a branch of a session under a fold: the fold's
-    /// verbatim set and tail, then tier 1's placeholders, then the clipping
-    /// of a tail round that is over the tail budget.
+    /// verbatim set and tail, then tier 1's placeholders, then the results
+    /// a clipping names, clipped.
     pub(crate) fn project(
         &self,
         state: &SessionState,
         fold: Option<&Fold>,
         path: &[Entry],
-        usable: u64,
     ) -> Projection {
         let cleared = cleared_of(state);
         let fold_mark = fold.map(|f| FoldMark {
@@ -502,6 +563,7 @@ impl Harness {
             clear_mark.as_ref(),
         );
         let prepared = prepared_calls(&state.entries);
+        let clips = clips_of(&state.entries);
         let shown: Vec<Entry> = entries
             .into_iter()
             .map(|entry| {
@@ -509,7 +571,10 @@ impl Harness {
                     return entry;
                 };
                 if !cleared.contains(call_id) {
-                    return entry;
+                    return match clips.get(call_id.as_str()) {
+                        Some(&chars) => clipped(&entry, chars as usize),
+                        None => entry,
+                    };
                 }
                 let text = format!(
                     "[tool output cleared: {}, {} chars; run it again to see it]",
@@ -525,8 +590,79 @@ impl Harness {
             .collect();
         Projection {
             summary: fold.filter(|_| folded).map(|f| f.summary.clone()),
-            path: clip_tail(shown, usable),
+            path: shown,
         }
+    }
+
+    /// Clips the largest results of the newest round, the results of the
+    /// newest reply's calls on a branch, until `excess` tokens are gone or
+    /// each keeps only the least at each end. Answers whether it clipped
+    /// any.
+    pub(crate) fn clip_newest(
+        &self,
+        session: &str,
+        state: &SessionState,
+        path: &[Entry],
+        excess: u64,
+    ) -> Result<bool, String> {
+        let Some(newest) = path
+            .iter()
+            .rposition(|e| matches!(e.body, EntryBody::AgentMessage { .. }))
+        else {
+            return Ok(false);
+        };
+        let held = clips_of(&state.entries);
+        let empty = HashMap::new();
+        // Each result with the tokens and the characters it takes now:
+        // whole, or as a clipping on record leaves it.
+        let mut results: Vec<(&str, f64, usize, usize)> = path[newest..]
+            .iter()
+            .filter_map(|e| {
+                let EntryBody::ToolResult { call_id, .. } = &e.body else {
+                    return None;
+                };
+                let tokens = self.compaction.cost(session, e, &empty) as f64;
+                let length = js::length(&entry_result_text(e));
+                let shown = held
+                    .get(call_id.as_str())
+                    .map_or(length, |&chars| length.min(chars as usize * 2));
+                Some((call_id.as_str(), tokens, length, shown))
+            })
+            .filter(|&(_, tokens, length, shown)| {
+                tokens > 0.0 && shown > CLIP_CHARS * 2 && length > 0
+            })
+            .collect();
+        results.sort_by(|a, b| {
+            (b.1 * b.3 as f64 / b.2 as f64).total_cmp(&(a.1 * a.3 as f64 / a.2 as f64))
+        });
+        let mut left = excess as f64;
+        let mut any = false;
+        for (call, tokens, length, shown) in results {
+            if left <= 0.0 {
+                break;
+            }
+            let rate = tokens / length as f64;
+            let keep = (shown as f64 - left / rate).max(0.0);
+            let chars = ((keep / 2.0).floor() as usize).max(CLIP_CHARS);
+            if chars * 2 >= shown {
+                continue;
+            }
+            left -= (shown - chars * 2) as f64 * rate;
+            let entry = self.ports.sessions.append(
+                session,
+                EntryBody::CompactionClipped {
+                    call_id: call.to_string(),
+                    chars: chars as u64,
+                },
+                user_core(),
+            )?;
+            self.emit_entry(entry);
+            any = true;
+        }
+        if any {
+            self.compaction.unmeasure(session);
+        }
+        Ok(any)
     }
 
     /// The tokens the next request's history takes: the engine's last
@@ -552,7 +688,7 @@ impl Harness {
                     .path
                     .iter()
                     .filter(|e| e.seq > seq)
-                    .map(|e| tokens_of(&entry_text(e, &empty)))
+                    .map(|e| self.compaction.cost(session, e, &empty))
                     .sum();
                 tokens.saturating_sub(prompt) + since
             }
@@ -578,7 +714,12 @@ impl Harness {
 
     /// Whether a new watermark at the leaf would clear more than the one on
     /// record.
-    fn would_clear_more(&self, state: &SessionState, path: &[Entry], rounds: u64) -> bool {
+    pub(crate) fn would_clear_more(
+        &self,
+        state: &SessionState,
+        path: &[Entry],
+        rounds: u64,
+    ) -> bool {
         let Some(leaf) = path.last() else {
             return false;
         };
@@ -663,14 +804,13 @@ impl Harness {
             &state,
             held_fold.as_ref(),
             &self.ports.sessions.leaf_path(session)?,
-            t.usable,
         );
         let view = &projection.path;
         let described: HashMap<String, String> = crate::view::descriptions_of(&state)
             .into_iter()
             .filter_map(|(asset, d)| d.text.map(|text| (asset, text)))
             .collect();
-        let cost = |e: &Entry| tokens_of(&entry_text(e, &described));
+        let cost = |e: &Entry| self.compaction.cost(session, e, &described);
 
         // The tail: the newest round at least, then as much before it as
         // the tail budget holds, starting on a user or agent entry. A
@@ -881,7 +1021,6 @@ impl Harness {
                     summary: summary.clone(),
                 }),
                 &self.ports.sessions.leaf_path(session)?,
-                t.usable,
             );
             let tokens_after = tokens_of(&summary) + next.path.iter().map(cost).sum::<u64>();
             let entry = self.ports.sessions.append(
@@ -901,7 +1040,7 @@ impl Harness {
                 user_core(),
             )?;
             self.emit_entry(entry);
-            self.compaction.forget(session);
+            self.compaction.unmeasure(session);
             self.log(
                 "compaction",
                 LogLevel::Info,
@@ -950,36 +1089,6 @@ fn user_core() -> AppendOptions {
         origin: Origin::User,
         fsync: false,
     }
-}
-
-/// When the newest round alone is over the tail budget, its results are
-/// clipped at head and tail instead of a fold giving up.
-fn clip_tail(path: Vec<Entry>, usable: u64) -> Vec<Entry> {
-    let budget = tail_budget(usable);
-    let Some(start) = path
-        .iter()
-        .rposition(|e| matches!(e.body, EntryBody::UserMessage { .. }))
-    else {
-        return path;
-    };
-    let empty = HashMap::new();
-    let cost: u64 = path[start..]
-        .iter()
-        .map(|e| tokens_of(&entry_text(e, &empty)))
-        .sum();
-    if cost <= budget {
-        return path;
-    }
-    path.iter()
-        .enumerate()
-        .map(|(i, e)| {
-            if i >= start && matches!(e.body, EntryBody::ToolResult { .. }) {
-                clipped(e, CLIP_CHARS)
-            } else {
-                e.clone()
-            }
-        })
-        .collect()
 }
 
 /// One entry as the summariser reads it.

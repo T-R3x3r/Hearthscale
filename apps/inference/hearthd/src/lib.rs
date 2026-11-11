@@ -66,6 +66,7 @@ pub mod streams;
 pub mod supervise;
 pub mod telemetry;
 pub mod token;
+pub mod tokens;
 pub mod transcribe_host;
 pub mod turns;
 pub mod updates;
