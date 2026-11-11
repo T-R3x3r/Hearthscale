@@ -2,7 +2,8 @@
 //! exists keeps its byte-order mark and its line ending, and is
 //! overwritten only when the session has read it, so a model never
 //! replaces what it has not seen. A written picture is also kept as an
-//! asset, so the chat renders it.
+//! asset, so the chat renders it. Text never goes into a PDF or an office
+//! file, which it would leave unreadable.
 
 use std::path::Path;
 
@@ -12,7 +13,7 @@ use ports::policy::Target;
 use serde_json::json;
 use toolkit::edit_match::{detect_line_ending, restore_line_endings, strip_bom};
 use toolkit::files::{atomic_write, node_words};
-use toolkit::kinds::media_type_of;
+use toolkit::kinds::{extension_of, media_type_of};
 
 use crate::dispatch::ToolRun;
 use crate::roots::{resolve_for_body, resolve_in, write_refusal};
@@ -45,6 +46,13 @@ impl Body for Write {
         )?;
         if let Some(refusal) = write_refusal(&root) {
             return Err(refusal.into());
+        }
+        let extension = extension_of(&target);
+        if extension == ".pdf" || extract::Format::of(&target).is_some() {
+            return Err(format!(
+                "write saves plain text, which cannot be a {extension} file: copy a file with bash (cp), and make a {extension} file with a program that writes the format"
+            )
+            .into());
         }
         let path = Path::new(&target);
         let content = string_arg(args, "content", true)?;
