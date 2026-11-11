@@ -391,6 +391,8 @@ def main():
         '  time: number;\n  strokes: readonly BrushStroke[];\n}\n\n'
         f'export const BRUSH_WORDS: Readonly<Record<string, BrushWord>> = {json.dumps(data, ensure_ascii=False)};\n',
         encoding='utf-8',
+        newline='
+',
     )
     print(f'{len(words)} words, {len(cache)} glyphs, {OUT.stat().st_size // 1024} kB')
 
