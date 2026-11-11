@@ -19,3 +19,7 @@ apps/api/src/routes/market.components.json
 # The bundled colourways, written by `colourway.ts` from one accent per
 # scheme. Formatting them would fork them from the generator's output.
 apps/desktop/resources/themes/
+
+# The brush strokes of the site's Hearthscale Rebellion words, written by
+# `scripts/brush-strokes.py` in `apps/landing`.
+apps/landing/src/brush-strokes.ts

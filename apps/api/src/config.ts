@@ -9,6 +9,8 @@ const publicUrl = (process.env.PUBLIC_URL ?? 'http://localhost:3001').replace(/\
 const siteDomain = (process.env.SITE_DOMAIN ?? '').replace(/^\./, '').trim();
 const dashboardUrl = new URL(publicUrl);
 dashboardUrl.hostname = `admin.${dashboardUrl.hostname}`;
+const fontUrl = new URL(publicUrl);
+fontUrl.hostname = `font.${fontUrl.hostname}`;
 
 export const config = {
   port,
@@ -29,6 +31,10 @@ export const config = {
    *  (`https://admin.hearthscale.com`). The api serves the dashboard to
    *  every request for that host, and the site's sign-in returns there. */
   dashboardOrigin: dashboardUrl.origin,
+  /** The origin of the specimen of Hearthscale Rebellion: the site's, under
+   *  `font.` (`https://font.hearthscale.com`), which the api serves from
+   *  the built site. */
+  fontOrigin: fontUrl.origin,
   // Trimmed: these are pasted by hand into secret stores, and a stray
   // leading space in a client id reaches the provider as a different client
   // ("invalid_client"), which is expensive to diagnose from the outside. A

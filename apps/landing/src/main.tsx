@@ -16,6 +16,11 @@ markScrolled();
 addEventListener('scroll', markScrolled, { passive: true });
 startMenus();
 
+// A painted word starts once the brush face is in, or has failed to load.
+void document.fonts.load("1em 'Hearthscale Rebellion'").finally(() => {
+  document.documentElement.dataset.brush = 'ready';
+});
+
 /** Resolves once the page has loaded: its pictures and fonts are in. */
 function loaded(): Promise<void> {
   if (document.readyState === 'complete') return Promise.resolve();

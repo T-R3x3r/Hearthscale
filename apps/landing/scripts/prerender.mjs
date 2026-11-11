@@ -29,6 +29,7 @@ const dist = new URL('../dist/', import.meta.url);
 
 const {
   render,
+  renderFont,
   structuredData,
   title,
   headOf,
@@ -348,8 +349,27 @@ writeFileSync(
   ),
 );
 
+// The specimen of Hearthscale Rebellion, which the api serves at a host of
+// its own. It loads the Regular weight at once, which the painted words wait
+// for.
+const brush = readdirSync(new URL('assets/', dist)).find((file) =>
+  /^hearthscale-rebellion-regular-[\w-]+\.woff2$/.test(file),
+);
+if (!brush) throw new Error('the build holds no Regular file of Hearthscale Rebellion');
+const specimen = readFileSync(new URL('font.html', dist), 'utf8');
+if (!specimen.includes(mount)) throw new Error('font.html has no empty root to fill');
+writeFileSync(
+  new URL('font.html', dist),
+  specimen
+    .replace(
+      '</head>',
+      `  <link rel="preload" href="/assets/${brush}" as="font" type="font/woff2" crossorigin />\n  </head>`,
+    )
+    .replace(mount, `<div id="root">${await renderFont()}</div>`),
+);
+
 console.log(
-  `prerendered ${served.length} pages in ${locales.length} locales, ${docsPages.length} docs pages, 404, sitemap.xml, llms.txt, llms-full.txt and the agent skills index`,
+  `prerendered ${served.length} pages in ${locales.length} locales, ${docsPages.length} docs pages, 404, sitemap.xml, llms.txt, llms-full.txt, the agent skills index and the typeface's specimen`,
 );
 
 // The link check: every link and picture of the Markdown files and of
