@@ -551,8 +551,10 @@ Jobs submitted in another app's conversation belong to that conversation.
 The submitting app also holds their assets until `ctx.assets.release`.
 
 Agents can use the core `generate` tool without a `models` block or `uses`
-entry. Its definition names the kinds and the input of each model the
-agent's app can run now, and a call may name the model. Its result gives
+entry. Its definition names the kinds the agent's app can run now, each
+with its models and the fields of its input in short, and a call may name
+the model. An input the model does not take is refused with the model's
+whole input, its limits and defaults included. Its result gives
 the model the job's `data`, such as the seeds of its pictures or the
 segments of a transcript, as text beside the outputs.
 
