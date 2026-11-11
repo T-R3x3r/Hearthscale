@@ -1,11 +1,13 @@
 //! The `read` tool: a file's lines, each prefixed with its number, under a
-//! cap that scales to the window; a folder's entries; a PDF page by page;
-//! an attachment by its asset id. A NUL anywhere marks a file as binary,
-//! checked after the PDF magic, because a document can carry pages of
-//! ASCII before its first stream.
+//! cap that scales to the window; a folder's entries; a PDF, a Word
+//! document, a workbook or a presentation page by page; an attachment by
+//! its asset id. A NUL anywhere marks any other file as binary, checked
+//! after the PDF magic, because a document can carry pages of ASCII before
+//! its first stream.
 
 use std::path::Path;
 
+use extract::Format;
 use ports::async_trait;
 use ports::contract::session::SessionRoot;
 use ports::policy::Target;
@@ -41,16 +43,11 @@ pub fn numbered(lines: &[String], first: usize) -> String {
         .join("\n")
 }
 
-/// The pages of a PDF as text, from the page or the range `pages` names,
-/// under the cap.
-fn read_pdf(bytes: &[u8], pages: Option<&str>, cap: usize) -> Result<String, String> {
-    let document = lopdf::Document::load_mem(bytes).map_err(|e| e.to_string())?;
-    let numbers: Vec<u32> = document.get_pages().keys().copied().collect();
-    let total = numbers.len();
-    if total == 0 {
-        return Ok("[This PDF has 0 pages and no extractable text layer. It is likely a scan; no OCR is done here.]".into());
-    }
-    let range = pages.and_then(|p| {
+/// The first and the last page the `pages` argument names, a page or a
+/// range such as "3-5"; every page when it names none.
+fn page_range(args: &Args, total: usize) -> (usize, usize) {
+    let pages = args.get("pages").map(|p| js_string(Some(p)));
+    let range = pages.as_deref().and_then(|p| {
         let (first, last) = p.split_once('-').map_or((p, None), |(a, b)| (a, Some(b)));
         let first: usize = first
             .parse()
@@ -66,58 +63,172 @@ fn read_pdf(bytes: &[u8], pages: Option<&str>, cap: usize) -> Result<String, Str
         Some((first, last.unwrap_or(first)))
     });
     let first = range.map_or(1, |(f, _)| f.max(1).min(total.max(1)));
-    let last = range.map_or(total, |(_, l)| l.min(total));
+    let last = range
+        .map_or(total, |(_, l)| l.min(total))
+        .max(first.min(total));
+    (first, last)
+}
+
+/// The pages of a document, each under its `[page N]` mark, from the range
+/// `pages` names and from line `offset` of its first page, until the cap.
+/// A first page over the cap shows the lines that fit and says how to go
+/// on. Answers the text and whether any page shown holds text.
+fn show_pages(
+    total: usize,
+    args: &Args,
+    cap: usize,
+    mut page: impl FnMut(usize) -> (Option<String>, String),
+) -> Result<(String, bool), String> {
+    let (first, last) = page_range(args, total);
+    let offset = number_arg(args, "offset")?;
+    let skip = match offset {
+        Some(o) if o != 0.0 => (o.floor() - 1.0).max(0.0) as usize,
+        _ => 0,
+    };
     let mut out = String::new();
-    let mut page = first;
-    while page <= last {
+    let mut any_text = false;
+    let mut number = first;
+    while number <= last {
+        let (label, text) = page(number);
+        any_text |= !js::trim(&text).is_empty();
+        let lines: Vec<&str> = if text.is_empty() {
+            Vec::new()
+        } else {
+            text.split('\n').collect()
+        };
+        let from = if number == first { skip } else { 0 };
+        if from > 0 && from >= lines.len() {
+            let shown = offset.map_or_else(|| "undefined".into(), number_text);
+            return Err(format!(
+                "offset {shown} is beyond the end of page {number} ({} lines)",
+                lines.len()
+            ));
+        }
+        let mut mark = match label {
+            Some(label) => format!("[page {number}: {label}"),
+            None => format!("[page {number}"),
+        };
+        if from > 0 {
+            mark.push_str(&format!(", from line {}", from + 1));
+        }
+        mark.push(']');
+        let body = if lines.is_empty() {
+            "(no text)".to_string()
+        } else {
+            lines[from..].join("\n")
+        };
+        let separator = if out.is_empty() { 0 } else { 2 };
+        if out.len() + separator + mark.len() + 1 + body.len() <= cap {
+            if !out.is_empty() {
+                out.push_str("\n\n");
+            }
+            out.push_str(&format!("{mark}\n{body}"));
+            number += 1;
+            continue;
+        }
+        if !out.is_empty() {
+            break;
+        }
+        let mut size = mark.len();
+        let mut end = from;
+        while end < lines.len() {
+            let next = size + 1 + lines[end].len();
+            if next > cap && end > from {
+                break;
+            }
+            size = next;
+            end += 1;
+        }
+        out = format!("{mark}\n{}", lines[from..end].join("\n"));
+        if end < lines.len() {
+            return Ok((
+                format!(
+                    "{out}\n\n[Showing lines {}-{end} of {} on page {number} of {total}. Use pages=\"{number}-{total}\" offset={} to continue.]",
+                    from + 1,
+                    lines.len(),
+                    end + 1
+                ),
+                any_text,
+            ));
+        }
+        number += 1;
+        break;
+    }
+    let shown_to = (number - 1).min(last);
+    if shown_to < total {
+        out.push_str(&format!(
+            "\n\n[Showing pages {first}-{shown_to} of {total}. Use pages=\"{}-{total}\" to continue.]",
+            shown_to + 1
+        ));
+    }
+    Ok((out, any_text))
+}
+
+/// A PDF's pages as text, its white space collapsed.
+fn read_pdf(bytes: &[u8], args: &Args, cap: usize) -> Result<String, String> {
+    let document = lopdf::Document::load_mem(bytes).map_err(|e| e.to_string())?;
+    let numbers: Vec<u32> = document.get_pages().keys().copied().collect();
+    let total = numbers.len();
+    if total == 0 {
+        return Ok("[This PDF has 0 pages and no extractable text layer. It is likely a scan; no OCR is done here.]".into());
+    }
+    let (shown, any_text) = show_pages(total, args, cap, |page| {
         let words = document
             .extract_text(&[numbers[page - 1]])
             .unwrap_or_default()
             .split_whitespace()
             .collect::<Vec<_>>()
             .join(" ");
-        let page_text = format!("[page {page}]\n{words}");
-        let next = if out.is_empty() {
-            page_text
-        } else {
-            format!("{out}\n\n{page_text}")
-        };
-        if next.len() > cap && !out.is_empty() {
-            break;
-        }
-        out = next;
-        page += 1;
-    }
-    let bare: String = out
-        .split('\n')
-        .filter(|l| !(l.starts_with("[page ") && l.ends_with(']')))
-        .collect();
-    if js::trim(&bare).is_empty() {
+        (None, words)
+    })?;
+    if !any_text {
         let plural = if total == 1 { "" } else { "s" };
         return Ok(format!(
             "[This PDF has {total} page{plural} and no extractable text layer. It is likely a scan; no OCR is done here.]"
         ));
     }
-    let shown_to = (page - 1).min(last);
-    if shown_to < total {
-        return Ok(format!(
-            "{out}\n\n[Showing pages {first}-{shown_to} of {total}. Use pages=\"{}-{total}\" to continue.]",
-            shown_to + 1
-        ));
-    }
-    Ok(out)
+    Ok(shown)
 }
 
-/// The lines of a file's bytes, or its pages for a PDF, under the cap.
+/// A Word document, a workbook or a presentation, page by page.
+fn read_document(
+    format: Format,
+    bytes: &[u8],
+    name: &str,
+    args: &Args,
+    cap: usize,
+) -> Result<String, String> {
+    let mut pages = format
+        .pages(bytes)
+        .map_err(|e| format!("{name} cannot be read: {e}"))?;
+    if pages.is_empty() {
+        return Ok("[This file has no pages.]".into());
+    }
+    let total = pages.len();
+    let (shown, _) = show_pages(total, args, cap, |number| {
+        let page = &mut pages[number - 1];
+        (page.label.take(), std::mem::take(&mut page.text))
+    })?;
+    Ok(shown)
+}
+
+/// A file's bytes as pages for a PDF or an office document, else as lines.
 fn read_bytes(bytes: &[u8], name: &str, args: &Args, cap: usize) -> Result<String, String> {
     let head = &bytes[..bytes.len().min(1024)];
     if extension_of(name) == ".pdf" || head.windows(PDF_MAGIC.len()).any(|w| w == PDF_MAGIC) {
-        let pages = args.get("pages").map(|p| js_string(Some(p)));
-        return read_pdf(bytes, pages.as_deref(), cap);
+        return read_pdf(bytes, args, cap);
+    }
+    if let Some(format) = Format::of(name) {
+        return read_document(format, bytes, name, args, cap);
     }
     if bytes.contains(&0) {
         return Err(format!("{name} is a binary file"));
     }
+    read_lines(bytes, args, cap)
+}
+
+/// The lines of a text, under the cap.
+fn read_lines(bytes: &[u8], args: &Args, cap: usize) -> Result<String, String> {
     let decoded = String::from_utf8_lossy(bytes);
     let decoded = decoded.strip_prefix('\u{FEFF}').unwrap_or(&decoded);
     let mut lines: Vec<&str> = decoded.split('\n').collect();
@@ -263,12 +374,7 @@ impl Body for Read {
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
             if let Some(text) = run.convert(&extension, &name, &bytes).await? {
-                return Ok(Answer::text(read_bytes(
-                    text.as_bytes(),
-                    &target,
-                    args,
-                    cap,
-                )?));
+                return Ok(Answer::text(read_lines(text.as_bytes(), args, cap)?));
             }
         }
         Ok(Answer::text(read_bytes(&bytes, &target, args, cap)?))
@@ -279,7 +385,7 @@ pub fn read_tool() -> Tool {
     Tool::core(
         definition(
             "read",
-            "Reads a file as numbered lines (N|text), or lists a folder, or reads an attachment (root \"asset\", path its asset id). Output stops at a cap and says how to continue with offset; a PDF is read page by page with pages=\"3-5\". Use find or grep to locate a file first.",
+            "Reads a file as numbered lines (N|text), reads a PDF, Word (.docx), Excel (.xlsx, .xls, .ods) or PowerPoint (.pptx) file page by page as text, lists a folder, or reads an attachment (root \"asset\", path its asset id). A sheet or a slide is a page, and a sheet names each cell. Output stops at a cap and says how to continue with offset, or with pages=\"3-5\" for a paged file. Use find or grep to locate a file first.",
             json!({
                 "type": "object",
                 "properties": {
@@ -291,9 +397,9 @@ pub fn read_tool() -> Tool {
                         "type": "string",
                         "description": "The path inside the root (\"\" for the root itself), an absolute path, or the attachment’s asset id",
                     },
-                    "offset": { "type": "number", "description": "The first line to read (1-based)" },
+                    "offset": { "type": "number", "description": "The first line to read (1-based); in a paged file, a line of its first page" },
                     "limit": { "type": "number", "description": "How many lines to read" },
-                    "pages": { "type": "string", "description": "For a PDF: a page or a range, such as \"2-4\"" },
+                    "pages": { "type": "string", "description": "For a PDF, Word, Excel or PowerPoint file: a page or a range, such as \"2-4\"" },
                 },
                 "required": ["root", "path"],
             }),

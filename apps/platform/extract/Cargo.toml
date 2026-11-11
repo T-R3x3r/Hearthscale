@@ -1,0 +1,10 @@
+[package]
+name = "extract"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+calamine = "0.38.0"
+quick-xml = "0.42.0"
+zip = { version = "9.5.1", default-features = false, features = ["deflate-flate2"] }
