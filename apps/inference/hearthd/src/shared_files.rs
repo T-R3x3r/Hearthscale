@@ -146,9 +146,13 @@ fn records() -> Result<Vec<ModelRecord>> {
             let record: ModelRecord = serde_json::from_slice(&bytes)
                 .with_context(|| format!("reading {}", record_path.display()))?;
             library::validate(&record)?;
+            // On a case-insensitive file system an id may differ in case from
+            // the folder it lives in, so the check compares the files themselves.
+            let declared = std::fs::canonicalize(library::record_file(&record.id)).ok();
             anyhow::ensure!(
-                library::record_file(&record.id) == record_path,
-                "Model record is outside its declared directory"
+                declared.is_some() && declared == std::fs::canonicalize(&record_path).ok(),
+                "Model record {} is outside its declared directory",
+                record_path.display()
             );
             records.push(record);
         }
