@@ -140,18 +140,45 @@ fn handle_words(command: &str, roots: &[SessionRoot], cwd: &std::path::Path) -> 
     named
         .iter()
         .map(|r| {
-            let path = if cfg!(windows) {
-                r.path.replace('\\', "/")
-            } else {
-                r.path.clone()
-            };
             format!(
-                "\"{}\" is a root handle, not a path: in bash, use its path \"{path}\".",
-                r.handle
+                "\"{}\" is a root handle, not a path: in bash, use its path \"{}\".",
+                r.handle,
+                bash_path(&r.path)
             )
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// A path as a bash command names it.
+fn bash_path(path: &str) -> String {
+    if cfg!(windows) {
+        path.replace('\\', "/")
+    } else {
+        path.to_string()
+    }
+}
+
+/// The line for a fenced command that names `~` or `$HOME`, which in the
+/// fence are a new folder of the command alone: what they are, and the
+/// path of the person's home folder where the session reaches it.
+fn home_words(command: &str, roots: &[SessionRoot]) -> Option<String> {
+    let named = command.contains("$HOME")
+        || command.contains("${HOME}")
+        || shell_words(command)
+            .iter()
+            .any(|w| w == "~" || w.starts_with("~/"));
+    if !named {
+        return None;
+    }
+    let here = "In this sandbox, ~ and $HOME are a new folder of this command alone, not the person's home folder.";
+    Some(match roots.iter().find(|r| r.kind == RootKind::Home) {
+        Some(home) => format!(
+            "{here} The person's home folder is \"{}\".",
+            bash_path(&home.path)
+        ),
+        None => here.to_string(),
+    })
 }
 
 /// What became of a host the fence held a running command from, in words.
@@ -422,8 +449,9 @@ impl Body for Bash {
         let harness = run.harness().clone();
         let sandbox = harness.ports.sandbox.clone();
         let asks = HostAsks::new();
+        let unfenced = !sandbox.enforced() || run.level() == PermissionLevel::Bypass;
         let build = async {
-            let spec = if !sandbox.enforced() || run.level() == PermissionLevel::Bypass {
+            let spec = if unfenced {
                 // Git Bash on Windows names the command's process group,
                 // which the Windows tree loses once a process it started
                 // outlives its parent.
@@ -487,7 +515,15 @@ impl Body for Bash {
             Ok(spec)
         };
         let proc = harness.start_command(run, build).await?;
-        let note = handle_words(&command, &run.roots, &run.cwd);
+        let home = (!unfenced)
+            .then(|| home_words(&command, &run.roots))
+            .flatten();
+        let note = [Some(handle_words(&command, &run.roots, &run.cwd)), home]
+            .into_iter()
+            .flatten()
+            .filter(|line| !line.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
         wait_and_reply(&proc, wait_of(args, YIELD_MAX_S)?, run, &note).await
     }
 }
