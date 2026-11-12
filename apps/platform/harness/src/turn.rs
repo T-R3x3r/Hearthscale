@@ -69,14 +69,16 @@ use crate::estimate::tokens_of;
 use crate::projection::{FoldMark, in_view};
 use crate::prompt::{Prefix, PrefixInput, build_prefix, now_fact, sha256, turn_block, unwrapped};
 use crate::recovery::Resumed;
-use crate::repair::{Wrote, call_markup, repaired, written_calls};
+use crate::repair::{Wrote, own_markup, repaired, written_calls};
 use crate::roots::{
     file_root, folder_root, listing_words, project_root, resolved, root_words, start_folder,
     writable_holder,
 };
 use crate::skills::{SkillOrigin, merge_skills, scan_skills, skill_roots, skills_index};
 use crate::tools::{Args, Tool};
-use crate::view::{ViewOptions, appended, descriptions_of, messages_of, pixel_entries, reply_text};
+use crate::view::{
+    ViewOptions, appended, descriptions_of, messages_of, pixel_entries, reply_text, words_of,
+};
 
 /// How often and how much streamed text accrues before the session's
 /// reply file is written again.
@@ -114,9 +116,13 @@ const ANNOUNCED: &str = "Your last reply was set aside: it announced a next step
 /// What the model is asked of the end of a reply that made no call.
 const ANNOUNCED_ASK: &str = "You read the end of a reply that an assistant wrote to a person, in any language, after which it made no tool call. Say whether it announces a step the assistant is about to take now, such as reading, searching, running or writing something, rather than giving a result, an answer or a question to the person.";
 
-/// The most characters of a reply's last paragraph the model is asked
-/// about, from its end.
-const ANNOUNCED_CHARS: usize = 600;
+/// The length in characters from which a reply's last paragraph gives a
+/// result rather than announcing a step, and is not asked about.
+const ANNOUNCED_CHARS: usize = 300;
+
+/// The marks that end a question in the scripts that write one at its
+/// end.
+const QUESTION_MARKS: [char; 3] = ['?', '？', '؟'];
 
 /// How long the question about a reply may take before the reply stands.
 const ANNOUNCED_DEADLINE: Duration = Duration::from_secs(20);
@@ -2261,7 +2267,7 @@ impl Harness {
                         revision: held.revision.clone(),
                         shown: shown.filter(|_| block.is_some()),
                         block,
-                        window: Some(card.context_tokens),
+                        window: Some(self.planned(&card, &held)),
                     },
                     core_options(origin, true),
                 )?;
@@ -2285,6 +2291,12 @@ impl Harness {
             state.read_paths.clone(),
             turn.stop_with.clone(),
         ));
+        if let Some(pending) = batch.as_ref().filter(|b| !b.is_empty()) {
+            let window = self.planned(&card, &held);
+            let t = thresholds_of(window, held.prefix.tokens());
+            let history = self.view_of(session, &state, &card, &held, &t, "")?.2;
+            scope.set_room(room_of(window, &t, t.prompt + history, pending.len()));
+        }
         self.enter_turn(session, scope.clone());
         let asked = result_asked(&state, &agent.agent).is_some();
         let mut stop = StopReason::EndTurn;
@@ -2552,7 +2564,9 @@ impl Harness {
                     unwrapped(&outcome.text, block)
                 });
                 // Calls written in the words are read from a reply that
-                // ended, never from one cancelled or failed part way.
+                // ended, never from one cancelled or failed part way, and
+                // never from markup the request's own messages hold.
+                let view = words_of(&request.messages);
                 let (answer, calls) = if !outcome.tool_calls.is_empty() {
                     let calls = outcome
                         .tool_calls
@@ -2561,7 +2575,7 @@ impl Harness {
                         .collect();
                     (answer.to_string(), calls)
                 } else if matches!(outcome.stop, AgentStop::EndTurn | AgentStop::Length) {
-                    written_calls(answer, &held.tools)
+                    written_calls(answer, &held.tools, &view)
                 } else {
                     (answer.to_string(), Vec::new())
                 };
@@ -2571,7 +2585,7 @@ impl Harness {
                     && !held.tools.is_empty()
                     && turn.queue().is_empty()
                     && self
-                        .announces(&card, &answer, &outcome.reasoning, &signal)
+                        .announces(&card, &answer, &outcome.reasoning, &view, &signal)
                         .await
                 {
                     announced = true;
@@ -2658,9 +2672,7 @@ impl Harness {
                         .map_or(t.prompt + history + tokens_of(&outcome.text), |u| {
                             u.input + u.output
                         });
-                    let room = window.saturating_sub(t.reserve).saturating_sub(used)
-                        / expanded.len() as u64;
-                    scope.set_room(room.max(LEAST_RESULT_TOKENS));
+                    scope.set_room(room_of(window, &t, used, expanded.len()));
                     batch = Some(
                         self.prepare(
                             session,
@@ -2879,7 +2891,7 @@ impl Harness {
                             name,
                             arguments,
                             deferred,
-                            wrote: None,
+                            wrote: own.wrote.clone(),
                         });
                     }
                 }
@@ -3208,19 +3220,26 @@ impl Harness {
     }
 
     /// Whether a reply that made no call announced a step: its words, or
-    /// its reasoning, hold the markup of a call, or the model reads the
-    /// last paragraph of its words, or of its reasoning where it has no
-    /// words, as one. A question the model does not answer leaves the
-    /// reply standing.
+    /// its reasoning, hold the markup of a call that the request's messages
+    /// in `view` do not hold, or the model reads the last paragraph of its
+    /// words, or of its reasoning where it has no words, as one. The model
+    /// is asked only about a short paragraph that does not end with a
+    /// question, and only where a request can turn its reasoning off. A
+    /// question the model does not answer in time leaves the reply
+    /// standing.
     async fn announces(
         &self,
         card: &Card,
         answer: &str,
         reasoning: &str,
+        view: &[&str],
         signal: &CancellationToken,
     ) -> bool {
-        if call_markup(answer) || call_markup(reasoning) {
+        if own_markup(answer, view) || own_markup(reasoning, view) {
             return true;
+        }
+        if card.reasoning && !card.reasoning_levels.contains(&Reasoning::None) {
+            return false;
         }
         let words = if js::trim(answer).is_empty() {
             reasoning
@@ -3235,7 +3254,9 @@ impl Harness {
         else {
             return false;
         };
-        let last = js::slice_last(last, ANNOUNCED_CHARS);
+        if last.chars().count() >= ANNOUNCED_CHARS || asks(last) {
+            return false;
+        }
         let schema = json!({
             "type": "object",
             "properties": { "announces": { "type": "boolean" } },
@@ -3252,7 +3273,7 @@ impl Harness {
         let request = CompletionRequest {
             messages: vec![
                 message(ChatRole::System, ANNOUNCED_ASK.into()),
-                message(ChatRole::User, fenced("the end of the reply", &last)),
+                message(ChatRole::User, fenced("the end of the reply", last)),
             ],
             tools: None,
             format: Some(CompletionFormat {
@@ -3270,18 +3291,15 @@ impl Harness {
             model: None,
             options: None,
         };
-        let asked = signal.child_token();
-        let deadline = asked.clone();
-        let timer = tokio::spawn(async move {
-            tokio::time::sleep(ANNOUNCED_DEADLINE).await;
-            deadline.cancel();
-        });
-        let completed = self.complete_text(card, &request, &asked).await;
-        timer.abort();
-        completed
-            .ok()
-            .and_then(|c| serde_json::from_str::<Value>(js::trim(&c.text)).ok())
-            .and_then(|v| v.get("announces").and_then(Value::as_bool))
+        tokio::time::timeout(
+            ANNOUNCED_DEADLINE,
+            self.complete_text(card, &request, signal),
+        )
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .and_then(|c| serde_json::from_str::<Value>(js::trim(&c.text)).ok())
+        .and_then(|v| v.get("announces").and_then(Value::as_bool))
             == Some(true)
     }
 
@@ -3547,6 +3565,24 @@ fn turn_facts(state: &SessionState, visible: &HashSet<&str>, deny: &[PathBuf]) -
         }
     }
     facts
+}
+
+/// The tokens each result of a round of `calls` calls may take: an even
+/// share of the room the window leaves above the next reply's reserve once
+/// `used` tokens are taken.
+fn room_of(window: u64, t: &Thresholds, used: u64, calls: usize) -> u64 {
+    let room = window.saturating_sub(t.reserve).saturating_sub(used) / calls.max(1) as u64;
+    room.max(LEAST_RESULT_TOKENS)
+}
+
+/// Whether a paragraph ends with a question: the last of its letters,
+/// digits and question marks is a question mark.
+fn asks(paragraph: &str) -> bool {
+    paragraph
+        .chars()
+        .rev()
+        .find(|c| c.is_alphanumeric() || QUESTION_MARKS.contains(c))
+        .is_some_and(|c| QUESTION_MARKS.contains(&c))
 }
 
 /// The entries of a branch the model still sees under the session's

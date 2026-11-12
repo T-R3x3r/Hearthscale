@@ -30,6 +30,8 @@ impl Models {
             location: card.location,
             context_tokens,
             vision: card.vision == Some(true),
+            reasoning: card.reasoning == Some(true),
+            reasoning_levels: card.reasoning_levels.unwrap_or_default(),
         })
     }
 }

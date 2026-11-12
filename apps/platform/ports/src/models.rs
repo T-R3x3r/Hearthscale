@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
-use contract::app::{AgentDefinition, JsonSchemaObject, ModelKind};
+use contract::app::{AgentDefinition, JsonSchemaObject, ModelKind, Reasoning};
 use contract::harness::CompletionRequest;
 use contract::models::CompletionStop;
 use contract::session::{ModelLocation, ToolCall, Usage};
@@ -25,6 +25,12 @@ pub struct Card {
     pub context_tokens: u64,
     /// Whether the model reads a picture's pixels.
     pub vision: bool,
+    /// Whether the model reasons before it answers, as its provider
+    /// states it.
+    pub reasoning: bool,
+    /// The levels a request may set the model's reasoning to, least first,
+    /// as its provider states them.
+    pub reasoning_levels: Vec<Reasoning>,
     /// Whether the provider loads the model with at least the context a
     /// request states: a Hearthscale Server does, so the window grows to
     /// what a turn needs.
