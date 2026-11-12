@@ -18,6 +18,8 @@ pub struct Package<'a> {
     zip: ZipArchive<Cursor<&'a [u8]>>,
     /// Part names are case-insensitive.
     names: HashMap<String, usize>,
+    /// The bytes unpacked so far; a part read twice counts twice.
+    unpacked: u64,
 }
 
 pub struct Relationship {
@@ -66,7 +68,11 @@ impl<'a> Package<'a> {
         if total > TOTAL_LIMIT {
             return Err(Error::TooLarge);
         }
-        Ok(Package { zip, names })
+        Ok(Package {
+            zip,
+            names,
+            unpacked: 0,
+        })
     }
 
     /// A part's text, or none when the package has no such part.
@@ -74,15 +80,18 @@ impl<'a> Package<'a> {
         let Some(&index) = self.names.get(&name.to_lowercase()) else {
             return Ok(None);
         };
+        let most = PART_LIMIT.min(TOTAL_LIMIT - self.unpacked);
         let entry = self.zip.by_index(index).map_err(damaged)?;
-        let mut text = String::new();
+        let mut bytes = Vec::new();
         entry
-            .take(PART_LIMIT + 1)
-            .read_to_string(&mut text)
+            .take(most + 1)
+            .read_to_end(&mut bytes)
             .map_err(damaged)?;
-        if text.len() as u64 > PART_LIMIT {
+        if bytes.len() as u64 > most {
             return Err(Error::TooLarge);
         }
+        self.unpacked += bytes.len() as u64;
+        let text = String::from_utf8(bytes).map_err(damaged)?;
         Ok(Some(match text.strip_prefix('\u{FEFF}') {
             Some(rest) => rest.to_string(),
             None => text,

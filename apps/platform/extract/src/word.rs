@@ -52,6 +52,12 @@ pub fn pages(bytes: &[u8]) -> Result<Vec<(Option<String>, String)>, Error> {
         .collect())
 }
 
+/// The most grid columns a table has in Word.
+const COLUMNS: usize = 63;
+
+/// The highest value Word starts a list's counter at.
+const START: usize = 32_767;
+
 fn number(element: &BytesStart) -> Option<usize> {
     number_attr(element, "val")
 }
@@ -190,7 +196,7 @@ impl Visit for Lists {
                     match name {
                         "numFmt" => level.format = attr(element, "val").unwrap_or_default(),
                         "lvlText" => level.text = attr(element, "val").unwrap_or_default(),
-                        _ => level.start = number(element).unwrap_or(1),
+                        _ => level.start = number(element).unwrap_or(1).min(START),
                     }
                 }
             }
@@ -218,7 +224,7 @@ impl Visit for Lists {
                     self.overridden,
                     number(element),
                 ) {
-                    list.starts.insert(level, start);
+                    list.starts.insert(level, start.min(START));
                 }
             }
             _ => {}
@@ -311,6 +317,10 @@ struct Paragraph {
     shown: bool,
     /// Whether a section ends with it.
     section_end: bool,
+    /// How many tables are open around it.
+    tables: usize,
+    /// The lines of the text boxes that stand in it, shown after its text.
+    boxes: Vec<String>,
 }
 
 /// Whether each section, in the document's order, starts on a new page.
@@ -371,8 +381,14 @@ impl Body<'_> {
         }
     }
 
-    /// Lines into the innermost open table cell, else onto the page.
+    /// Lines into what holds them: the open paragraph whose text box they
+    /// stand in, else the innermost open table cell, else the page.
     fn put(&mut self, lines: Vec<String>) {
+        let tables = self.tables.len();
+        if let Some(paragraph) = self.paragraphs.last_mut().filter(|p| p.tables == tables) {
+            paragraph.boxes.extend(lines);
+            return;
+        }
         match self.tables.last_mut().and_then(|t| t.cell.as_mut()) {
             Some(cell) => cell.lines.extend(lines),
             None => self.page().extend(lines),
@@ -396,8 +412,9 @@ impl Body<'_> {
                 } else {
                     &paragraph.prefix
                 };
-                let lines = lines_of(prefix, &std::mem::take(&mut paragraph.text));
+                let mut lines = lines_of(prefix, &std::mem::take(&mut paragraph.text));
                 paragraph.shown |= !lines.is_empty();
+                lines.append(&mut paragraph.boxes);
                 self.page().extend(lines);
             }
             (1, 1) => {
@@ -461,9 +478,13 @@ impl Body<'_> {
             _ => {
                 let mut marker = definition.text.clone();
                 for (l, count) in counts.iter().enumerate().rev() {
+                    let token = format!("%{}", l + 1);
+                    if !marker.contains(&token) {
+                        continue;
+                    }
                     let format = levels.get(&l).map_or("decimal", |d| d.format.as_str());
                     let value = count.unwrap_or_else(|| start(l));
-                    marker = marker.replace(&format!("%{}", l + 1), &counter(format, value));
+                    marker = marker.replace(&token, &counter(format, value));
                 }
                 Some(marker).filter(|m| !m.trim().is_empty())
             }
@@ -478,7 +499,10 @@ impl Visit for Body<'_> {
         }
         let in_properties = self.properties > 0;
         match name {
-            "p" => self.paragraphs.push(Paragraph::default()),
+            "p" => self.paragraphs.push(Paragraph {
+                tables: self.tables.len(),
+                ..Paragraph::default()
+            }),
             "pPr" => self.properties += 1,
             "tbl" => self.tables.push(Table::default()),
             "tc" => {
@@ -489,7 +513,7 @@ impl Visit for Body<'_> {
             "gridSpan" | "vMerge" => {
                 if let Some(cell) = self.tables.last_mut().and_then(|t| t.cell.as_mut()) {
                     if name == "gridSpan" {
-                        cell.span = number(element).unwrap_or(1).max(1);
+                        cell.span = number(element).unwrap_or(1).clamp(1, COLUMNS);
                     } else {
                         cell.merged = attr(element, "val").as_deref() != Some("restart");
                     }
@@ -535,7 +559,7 @@ impl Visit for Body<'_> {
             }
             "t" => self.in_text = false,
             "p" => {
-                let Some(paragraph) = self.paragraphs.pop() else {
+                let Some(mut paragraph) = self.paragraphs.pop() else {
                     return;
                 };
                 let prefix = if paragraph.shown {
@@ -543,7 +567,9 @@ impl Visit for Body<'_> {
                 } else {
                     &paragraph.prefix
                 };
-                self.put(lines_of(prefix, &paragraph.text));
+                let mut lines = lines_of(prefix, &paragraph.text);
+                lines.append(&mut paragraph.boxes);
+                self.put(lines);
                 if paragraph.section_end && self.sections.next() == Some(true) {
                     self.page_break();
                 }

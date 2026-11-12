@@ -197,7 +197,7 @@ fn read_pdf(bytes: &[u8], args: &Args, cap: usize) -> Result<String, String> {
 }
 
 /// A Word document, a workbook or a presentation, page by page.
-fn read_document(
+async fn read_document(
     format: Format,
     bytes: &[u8],
     name: &str,
@@ -206,6 +206,7 @@ fn read_document(
 ) -> Result<String, String> {
     let mut pages = format
         .pages(bytes)
+        .await
         .map_err(|e| format!("{name} cannot be read: {e}"))?;
     if pages.is_empty() {
         return Ok("[This file has no pages.]".into());
@@ -219,13 +220,13 @@ fn read_document(
 }
 
 /// A file's bytes as pages for a PDF or an office document, else as lines.
-fn read_bytes(bytes: &[u8], name: &str, args: &Args, cap: usize) -> Result<String, String> {
+async fn read_bytes(bytes: &[u8], name: &str, args: &Args, cap: usize) -> Result<String, String> {
     let head = &bytes[..bytes.len().min(1024)];
     if extension_of(name) == ".pdf" || head.windows(PDF_MAGIC.len()).any(|w| w == PDF_MAGIC) {
         return read_pdf(bytes, args, cap);
     }
     if let Some(format) = Format::of(name) {
-        return read_document(format, bytes, name, args, cap);
+        return read_document(format, bytes, name, args, cap).await;
     }
     if bytes.contains(&0) {
         return Err(format!("{name} is a binary file"));
@@ -366,7 +367,7 @@ impl Body for Read {
                     name,
                 }));
             }
-            return Ok(Answer::text(read_bytes(&bytes, &named, args, cap)?));
+            return Ok(Answer::text(read_bytes(&bytes, &named, args, cap).await?));
         }
         let asked = string_arg(args, "path", false)?;
         let (root, target) =
@@ -432,7 +433,7 @@ impl Body for Read {
             picture_fits(bytes.len(), &target)?;
             return Ok(shows(run.spill(&bytes, &name, media_type)?));
         }
-        Ok(Answer::text(read_bytes(&bytes, &target, args, cap)?))
+        Ok(Answer::text(read_bytes(&bytes, &target, args, cap).await?))
     }
 }
 

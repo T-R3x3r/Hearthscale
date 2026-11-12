@@ -24,6 +24,7 @@ apps.workspace = true
 consent.workspace = true
 fence.workspace = true
 harness.workspace = true
+extract.workspace = true
 sessions.workspace = true
 jshost.workspace = true
 mcp.workspace = true
@@ -46,7 +47,7 @@ esbuild_client = "0.7.2"
 notify = "8.2.0"
 http-body-util = "0.1.5"
 hyper = "1.11.1"
-zip = { version = "8.6.0", default-features = false, features = ["deflate-flate2"] }
+zip = { version = "9.5.1", default-features = false, features = ["deflate-flate2"] }
 flate2 = "1.1.10"
 tar = "0.4.46"
 

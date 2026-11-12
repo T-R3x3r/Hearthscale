@@ -24,8 +24,10 @@ toolkit/     the helpers the tools and the platform share: atomic writes
 extract/     the text of Word documents, workbooks (calamine) and
              presentations as numbered pages with labels: the pages Word
              broke when it saved the file, each sheet with its cells named,
-             each slide with its notes; a password, a damaged file or one
-             that unpacks past its limits is an error in words
+             each slide with its notes, read in a child process of the
+             running program with its memory and time bounded; a
+             password, a damaged file or one that unpacks or reads past
+             its limits is an error in words
 harness/     the agent loop behind the ports only: turns, the dispatcher
              every tool call takes with its consent check, the prompt and
              its fences, compaction, budgets, skills with the ones apps
