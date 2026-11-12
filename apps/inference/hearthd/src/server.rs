@@ -1076,9 +1076,10 @@ async fn v1_models(State(state): State<SharedState>) -> Response {
 /// `context_overflow`. A runtime that stops before it answers fails in
 /// words a person reads, and an event stream it ends part way closes with
 /// that failure as its last event. `reasoning_effort` names a thinking
-/// level, which runs at the nearest level the model has, over the model's
-/// thinking settings; an `enable_thinking` in the request's own template
-/// parameters and a budget of its own still win.
+/// level in Hearthscale's words or OpenAI's, which runs at the nearest
+/// level the model has, over the model's thinking settings; an
+/// `enable_thinking` in the request's own template parameters and a budget
+/// of its own still win.
 async fn chat(
     State(state): State<SharedState>,
     peer: Option<axum::Extension<Peer>>,
@@ -1115,16 +1116,13 @@ async fn chat(
         .remove("context_tokens")
         .and_then(|tokens| tokens.as_u64())
         .map(|tokens| u32::try_from(tokens).unwrap_or(u32::MAX));
-    if let Some(level) = request.remove("reasoning_effort") {
-        let Some(level) = level
-            .as_str()
-            .filter(|level| crate::thinking::LEVELS.contains(level))
-        else {
+    if let Some(word) = request.remove("reasoning_effort") {
+        let Some(level) = word.as_str().and_then(crate::thinking::level_of) else {
             return error(
                 StatusCode::BAD_REQUEST,
                 fail(
                     "invalid_request",
-                    "reasoning_effort is none, low, medium, high or max",
+                    "reasoning_effort is none, minimal, low, medium, high, xhigh or max",
                 ),
             );
         };

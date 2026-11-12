@@ -12,17 +12,18 @@ use serde_json::{json, Map};
 
 use crate::model_settings::{ModelSettings, PromptConfig};
 
-/// The levels a request names, least first.
-pub const LEVELS: [&str; 5] = ["none", "low", "medium", "high", "max"];
+/// The levels, least first.
+const LEVELS: [&str; 5] = ["none", "low", "medium", "high", "max"];
 
 /// The thinking tokens a level allows on a model whose template takes no
 /// level of its own; `max` allows any number.
 const BUDGETS: [(&str, i32); 3] = [("low", 256), ("medium", 1024), ("high", 4096)];
 
-/// The `reasoning_effort` words of each level, the first the template
-/// takes standing for it.
+/// The `reasoning_effort` words of each level above `none`: a request may
+/// name the level by any of them, and the first the template takes stands
+/// for it. OpenAI's `minimal` is low and its `xhigh` is max.
 const WORDS: [(&str, &[&str]); 4] = [
-    ("low", &["low"]),
+    ("low", &["low", "minimal"]),
     ("medium", &["medium"]),
     ("high", &["high"]),
     ("max", &["max", "xhigh"]),
@@ -149,6 +150,17 @@ pub fn levels(thinks: bool, thinking: &Thinking, budgets: bool) -> Vec<&'static 
         .collect()
 }
 
+/// The level a request's `reasoning_effort` word names.
+pub fn level_of(word: &str) -> Option<&'static str> {
+    if word == "none" {
+        return Some("none");
+    }
+    WORDS
+        .iter()
+        .find(|(_, words)| words.contains(&word))
+        .map(|(level, _)| *level)
+}
+
 /// The level of `levels` that a request naming `wanted` runs at: that
 /// level, else the nearest, the higher of two as near.
 pub fn nearest(levels: &[&'static str], wanted: &str) -> Option<&'static str> {
@@ -182,16 +194,13 @@ pub fn default_level(
                 .map(|(level, _)| *level)?,
         }
     } else {
-        let word = prompt
+        prompt
             .chat_template_kwargs
             .as_ref()
             .and_then(|kwargs| kwargs.get("reasoning_effort"))
             .and_then(serde_json::Value::as_str)
-            .or(thinking.effort)?;
-        WORDS
-            .iter()
-            .find(|(_, words)| words.contains(&word))
-            .map(|(level, _)| *level)?
+            .or(thinking.effort)
+            .and_then(level_of)?
     };
     levels.contains(&level).then_some(level)
 }

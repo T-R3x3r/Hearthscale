@@ -40,12 +40,12 @@ Pictures for a model that reads them go in the request as base64 `image_url` par
 | `logprobs`             | Token probabilities; `top_logprobs` adds alternatives.                                                                                                   |
 | `logit_bias`           | Makes chosen token ids more or less likely.                                                                                                              |
 | `chat_template_kwargs` | Chat template values, such as `enable_thinking`.                                                                                                         |
-| `reasoning_effort`     | How much a model that reasons thinks: `"none"`, `"low"`, `"medium"`, `"high"` or `"max"`. See below.                                                     |
+| `reasoning_effort`     | How much a model that reasons thinks: `"none"`, `"low"`, `"medium"`, `"high"` or `"max"`, or OpenAI's `"minimal"` and `"xhigh"`. See below.              |
 | `context_tokens`       | The minimum context length, in tokens, to load for the request.                                                                                          |
 | `priority`             | `"batch"` for a request no person waits on. See below.                                                                                                   |
 | `lora`                 | The weight of each of the model's LoRA adapters, in load order, as `[{ "id": 0, "scale": 0.5 }]`. Leave it out to use the weights the model loaded with. |
 
-With `reasoning_effort`, the Server reads the model's chat template. `"none"` turns thinking off where the template has a switch for it. A template trained at levels of effort gets the level by its name, with `"max"` as `xhigh` where the template has no `max`. Any other model thinks within a budget of 256, 1,024 or 4,096 thinking tokens at `"low"`, `"medium"` and `"high"`, and without a budget at `"max"`. A model that lacks the level thinks at the nearest one it has, the higher of two as near.
+With `reasoning_effort`, the Server reads the model's chat template. `"none"` turns thinking off where the template has a switch for it. OpenAI's `"minimal"` is `"low"`, and `"xhigh"` is `"max"`. A template trained at levels of effort gets the level by its name, with `"low"` as `minimal` where the template has no `low`, and `"max"` as `xhigh` where it has no `max`. Any other model thinks within a budget of 256, 1,024 or 4,096 thinking tokens at `"low"`, `"medium"` and `"high"`, and without a budget at `"max"`. A model that lacks the level thinks at the nearest one it has, the higher of two as near.
 
 A `"batch"` request waits until no request without it runs on the model, and batch requests run one at a time on each model. A request without it starts at once, also while a batch request runs. Use it for work your application does on its own, so a person's request never waits for it.
 
