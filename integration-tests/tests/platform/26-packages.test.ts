@@ -242,7 +242,7 @@ test('an archive past a limit, or whose entry unpacks to another length than it 
     [
       'understated',
       declaring(appZip('understated', { 'assets/big.txt': plenty }), 'assets/big.txt', 10),
-      'market.artifact: understated: "assets/big.txt" unpacks to more than the 10 bytes it declares',
+      'market.artifact: understated: "assets/big.txt": File is larger than its declared uncompressed size',
     ],
     [
       'overstated',

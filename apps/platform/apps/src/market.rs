@@ -18,7 +18,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use std::time::Duration;
@@ -871,9 +871,10 @@ impl Market {
 /// One pass over an artifact, its limits checked entry by entry before
 /// any is unpacked: past them, a stored entry whose length is not the one
 /// it declares, one file named twice where case is ignored, or a name that
-/// is not a plain path abandons the pass. Each entry is then read only up
-/// to the length it declares, and one that unpacks to another length is
-/// refused, so the limits hold for the bytes written.
+/// is not a plain path abandons the pass. The zip reader then stops each
+/// entry at the length it declares and refuses one that unpacks to more;
+/// one that unpacks to less is refused here, so the limits hold for the
+/// bytes written.
 fn unpack(id: &str, part: &Path, unpacked: &Path) -> Result<(), String> {
     let file = fs::File::open(part).map_err(|e| e.to_string())?;
     let mut archive =
@@ -940,13 +941,8 @@ fn unpack(id: &str, part: &Path, unpacked: &Path) -> Result<(), String> {
         }
         let declared = entry.size();
         let mut out = fs::File::create(&path).map_err(storage_error)?;
-        let read = std::io::copy(&mut (&mut entry).take(declared + 1), &mut out)
-            .map_err(|e| format!("market.artifact: {id}: {e}"))?;
-        if read > declared {
-            return Err(format!(
-                "market.artifact: {id}: \"{name}\" unpacks to more than the {declared} bytes it declares"
-            ));
-        }
+        let read = std::io::copy(&mut entry, &mut out)
+            .map_err(|e| format!("market.artifact: {id}: \"{name}\": {e}"))?;
         if read < declared {
             return Err(format!(
                 "market.artifact: {id}: \"{name}\" unpacks to {read} bytes and declares {declared}"
