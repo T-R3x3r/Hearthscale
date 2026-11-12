@@ -147,7 +147,7 @@ pub struct Endpoint {
 
 /// What a provider's model may refuse of a request, as the words of its 400 name
 /// it: a field, or a structured answer without `strict`.
-const REFUSABLE: [&str; 3] = ["temperature", "top_p", ".strict"];
+const REFUSABLE: [&str; 4] = ["temperature", "top_p", "reasoning_effort", ".strict"];
 const JSON_SCHEMA: &str = "/response_format/json_schema";
 
 impl Endpoint {
@@ -815,7 +815,9 @@ const OPTION_FIELDS: [(&str, &str); 7] = [
 /// image parts already carry their URLs. A repeatable request takes a
 /// fixed seed, the request's own where it names one, and on a Hearthscale
 /// Server no prompt cache, since an engine that reads part of a prompt from
-/// its cache may compute other numbers.
+/// its cache may compute other numbers. The thinking level goes to a
+/// Hearthscale Server by Hearthscale's word, and to any other provider by
+/// OpenAI's, which names Max `xhigh`.
 fn to_wire(request: &Value, model: &str, hearthd: bool, priority: Priority) -> Value {
     let mut out = Map::new();
     out.insert("model".into(), json!(model));
@@ -854,7 +856,14 @@ fn to_wire(request: &Value, model: &str, hearthd: bool, priority: Priority) -> V
         sampling.and_then(|s| s.get("temperature")),
     );
     carry(&mut out, "top_p", sampling.and_then(|s| s.get("topP")));
-    carry(&mut out, "reasoning_effort", request.get("reasoning"));
+    if let Some(level) = request.get("reasoning").and_then(Value::as_str) {
+        let word = if !hearthd && level == "max" {
+            "xhigh"
+        } else {
+            level
+        };
+        out.insert("reasoning_effort".into(), json!(word));
+    }
     if let Some(format) = request.get("format").filter(|f| truthy(Some(f))) {
         let name = format
             .get("name")
