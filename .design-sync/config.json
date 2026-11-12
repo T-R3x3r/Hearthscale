@@ -163,6 +163,7 @@
     "TextField": "src/TextField.tsx",
     "TextInput": "src/TextInput.tsx",
     "ThemeRoot": "src/ThemeRoot.tsx",
+    "ThinkingControl": "src/ThinkingControl.tsx",
     "ThreadMark": "src/ThreadMark.tsx",
     "Tip": "src/ShellMenu.tsx",
     "Toggle": "src/Toggle.tsx",

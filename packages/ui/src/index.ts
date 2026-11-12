@@ -221,6 +221,7 @@ export {
   type ModelPickerProps,
   type ModelSuggestion,
 } from './ModelPicker.js';
+export { ThinkingControl, type ThinkingControlProps } from './ThinkingControl.js';
 export { ProviderMark } from './ProviderMark.js';
 export { Badged } from './Badged.js';
 export { SystemIcon, type FileIconSource } from './fileIcons.js';

@@ -1,9 +1,11 @@
 /**
  * What the window keeps of each conversation its tabs show: the
- * composer's draft and shelf, and the model a new conversation runs on;
- * read from and written to the window's records (`records.ts`).
+ * composer's draft and shelf, and the model a new conversation runs on and
+ * the level it thinks at; read from and written to the window's records
+ * (`records.ts`).
  */
 import { useCallback, useRef, useState } from 'react';
+import type { Reasoning } from '@hearthscale/contract';
 import { shelfKey, type ChatDraft, type ShelfItem } from '@hearthscale/ui';
 import { client } from '../platform.ts';
 import { dropKey, type PlatformState } from './platform.ts';
@@ -22,6 +24,9 @@ interface SessionMemory {
   shelf?: ShelfItem[];
   /** The card the next message runs on, chosen before the session exists. */
   model?: string;
+  /** The level the next message thinks at, chosen before the session
+   *  exists. */
+  reasoning?: Reasoning;
 }
 
 /** The key a tab's conversation is kept under: the session, or the new
@@ -110,13 +115,19 @@ export function useMemory({
   );
 
   /** A new conversation of an app, made with its first message: the
-   *  draft and the shelf ride that message, the card picked for it is set
-   *  on it, and the new conversation's record goes. */
+   *  draft and the shelf ride that message, the card and the thinking
+   *  level picked for it are set on it, and the new conversation's record
+   *  goes. */
   const createSession = async (app: string, project?: string): Promise<string> => {
     const s = await client.sessions.create({ app, ...(project && { project }) });
     const unsaved = keyOf({ app, session: null });
     const chosen = pickedFor(app);
-    if (chosen) await client.sessions.patch(s.id, { model: chosen }).catch(() => {});
+    const reasoning = memoryRef.current[unsaved]?.reasoning;
+    if (chosen || reasoning) {
+      await client.sessions
+        .patch(s.id, { ...(chosen && { model: chosen }), ...(reasoning && { reasoning }) })
+        .catch(() => {});
+    }
     await refreshSessions();
     dropRecord(unsaved);
     setMemory((m) => ({ ...dropKey(m, unsaved), [s.id]: { draft: null, shelf: [] } }));
