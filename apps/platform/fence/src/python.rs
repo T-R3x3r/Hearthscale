@@ -1,0 +1,209 @@
+//! The Python an app's commands find: the interpreter that ships beside this
+//! program, with its packages, and over it one lasting environment in the
+//! app's data folder, which keeps what the app installs, with its caches
+//! beside it.
+
+use std::path::{Path, PathBuf};
+
+use tokio::process::Command;
+use tokio::sync::{Mutex, OnceCell};
+
+/// What a command's Python adds: the folders that go first on its path, the
+/// folder it reads, and its variables.
+#[derive(Default)]
+pub(crate) struct Python {
+    pub path: Vec<PathBuf>,
+    pub read: Vec<PathBuf>,
+    pub env: Vec<(String, String)>,
+}
+
+/// Text in UTF-8, charts drawn into files, none of the person's own
+/// packages, and no interpreter that uv fetches.
+const SETTINGS: [(&str, &str); 4] = [
+    ("PYTHONUTF8", "1"),
+    ("MPLBACKEND", "Agg"),
+    ("PYTHONNOUSERSITE", "1"),
+    ("UV_PYTHON_DOWNLOADS", "never"),
+];
+
+#[cfg(windows)]
+const BIN: &str = "";
+#[cfg(not(windows))]
+const BIN: &str = "bin";
+
+#[cfg(windows)]
+const INTERPRETER: &str = "python.exe";
+#[cfg(not(windows))]
+const INTERPRETER: &str = "python3";
+
+#[cfg(windows)]
+const UV: &str = "uv.exe";
+#[cfg(not(windows))]
+const UV: &str = "uv";
+
+/// The folder of an environment's programs.
+#[cfg(windows)]
+const PROGRAMS: &str = "Scripts";
+#[cfg(not(windows))]
+const PROGRAMS: &str = "bin";
+
+/// One environment is made at a time.
+static MAKING: Mutex<()> = Mutex::const_new(());
+
+/// The `major.minor` of the Python that ships.
+static VERSION: OnceCell<String> = OnceCell::const_new();
+
+/// The Python that ships beside this program, or why it is missing.
+fn shipped() -> Result<PathBuf, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let root = crate::dirname(&exe).join("python");
+    if root.join(BIN).join(INTERPRETER).is_file() {
+        Ok(root)
+    } else {
+        Err(format!(
+            "the Python that ships with Hearthscale is missing: {}",
+            root.display()
+        ))
+    }
+}
+
+/// A program run outside the fence to its end; its error output when it fails.
+async fn output(program: &Path, args: &[&std::ffi::OsStr]) -> Result<String, String> {
+    let mut command = Command::new(program);
+    command.args(args).stdin(std::process::Stdio::null());
+    #[cfg(windows)]
+    command.creation_flags(0x0800_0000);
+    let out = command
+        .output()
+        .await
+        .map_err(|e| format!("{}: {e}", program.display()))?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
+async fn version(bin: &Path) -> Result<&'static String, String> {
+    let interpreter = bin.join(INTERPRETER);
+    VERSION
+        .get_or_try_init(|| async move {
+            output(
+                &interpreter,
+                &[
+                    "-I".as_ref(),
+                    "-c".as_ref(),
+                    "import sys; print('%d.%d' % sys.version_info[:2])".as_ref(),
+                ],
+            )
+            .await
+        })
+        .await
+}
+
+/// Whether an environment was made over this interpreter folder and this
+/// version of it.
+fn current(environment: &Path, bin: &Path, version: &str) -> bool {
+    let Ok(config) = std::fs::read_to_string(environment.join("pyvenv.cfg")) else {
+        return false;
+    };
+    let value = |key: &str| {
+        config.lines().find_map(|line| {
+            let (k, v) = line.split_once('=')?;
+            (k.trim() == key).then(|| v.trim().to_string())
+        })
+    };
+    let same_home = value("home")
+        .is_some_and(|home| std::fs::canonicalize(home).ok() == std::fs::canonicalize(bin).ok());
+    let same_version = value("version_info")
+        .is_some_and(|v| v == version || v.starts_with(&format!("{version}.")));
+    same_home && same_version
+}
+
+/// Makes an app's environment where it is missing or was made over another
+/// Python, with pip, from the wheel the Python that ships carries.
+async fn make(root: &Path, environment: &Path, cache: &Path) -> Result<(), String> {
+    let _making = MAKING.lock().await;
+    let bin = root.join(BIN);
+    let version = version(&bin).await?;
+    if current(environment, &bin, version) {
+        return Ok(());
+    }
+    if environment.exists() {
+        std::fs::remove_dir_all(environment)
+            .map_err(|e| format!("{}: {e}", environment.display()))?;
+    }
+    let stdlib = if cfg!(windows) {
+        root.join("Lib")
+    } else {
+        root.join("lib").join(format!("python{version}"))
+    };
+    let wheels = stdlib.join("ensurepip").join("_bundled");
+    let uv_cache = cache.join("uv");
+    output(
+        &bin.join(UV),
+        &[
+            "venv".as_ref(),
+            "--quiet".as_ref(),
+            "--no-config".as_ref(),
+            "--system-site-packages".as_ref(),
+            "--seed".as_ref(),
+            "--offline".as_ref(),
+            "--no-index".as_ref(),
+            "--find-links".as_ref(),
+            wheels.as_os_str(),
+            "--cache-dir".as_ref(),
+            uv_cache.as_os_str(),
+            "--python".as_ref(),
+            bin.join(INTERPRETER).as_os_str(),
+            environment.as_os_str(),
+        ],
+    )
+    .await
+    .map_err(|why| {
+        format!(
+            "the Python environment {} was not made: {why}",
+            environment.display()
+        )
+    })?;
+    // An environment on Windows has no `python3` of its own.
+    #[cfg(windows)]
+    {
+        let programs = environment.join(PROGRAMS);
+        std::fs::copy(programs.join("python.exe"), programs.join("python3.exe"))
+            .map_err(|e| format!("{}: {e}", programs.display()))?;
+    }
+    Ok(())
+}
+
+/// The Python of a command whose app keeps its data in `app`: the app's
+/// environment, made where it is missing, then the Python that ships. No
+/// Python ships for macOS.
+pub(crate) async fn ready(app: Option<&Path>) -> Result<Python, String> {
+    let Some(app) = app.filter(|_| !cfg!(target_os = "macos")) else {
+        return Ok(Python::default());
+    };
+    let root = shipped()?;
+    let environment = app.join("python");
+    let cache = app.join("python-cache");
+    make(&root, &environment, &cache).await?;
+    let text = |path: &Path| crate::text(path);
+    let mut env: Vec<(String, String)> = SETTINGS
+        .iter()
+        .map(|(k, v)| ((*k).to_string(), (*v).to_string()))
+        .collect();
+    env.extend([
+        ("VIRTUAL_ENV".to_string(), text(&environment)),
+        ("PIP_CACHE_DIR".to_string(), text(&cache.join("pip"))),
+        ("UV_CACHE_DIR".to_string(), text(&cache.join("uv"))),
+        ("MPLCONFIGDIR".to_string(), text(&cache.join("matplotlib"))),
+    ]);
+    // A Windows container makes no hard link.
+    #[cfg(windows)]
+    env.push(("UV_LINK_MODE".to_string(), "copy".to_string()));
+    Ok(Python {
+        path: vec![environment.join(PROGRAMS), root.join(BIN)],
+        read: vec![root],
+        env,
+    })
+}

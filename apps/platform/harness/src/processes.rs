@@ -896,7 +896,7 @@ impl Harness {
         if group.is_empty() || !group.chars().all(|c| c.is_ascii_digit()) {
             return;
         }
-        let Ok(shell) = self.ports.sandbox.unfenced() else {
+        let Ok(shell) = self.ports.sandbox.unfenced(None).await else {
             return;
         };
         let mut kill = Command::new(shell.bash);

@@ -464,7 +464,9 @@ impl Body for Bash {
                 } else {
                     String::new()
                 };
-                let shell = sandbox.unfenced()?;
+                let shell = sandbox
+                    .unfenced(Some(sandbox.app_data_dir().join(&run.app)))
+                    .await?;
                 let mut env = shell.env;
                 env.extend(SHELL_ENV.iter().map(|(k, v)| ((*k).into(), (*v).into())));
                 Spec {
@@ -500,6 +502,7 @@ impl Body for Bash {
                                 .iter()
                                 .map(|(k, v)| (k.to_string(), v.to_string()))
                                 .collect(),
+                            python: Some(sandbox.app_data_dir().join(&run.app)),
                         },
                     )
                     .await?;

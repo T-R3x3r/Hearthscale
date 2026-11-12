@@ -70,6 +70,10 @@ pub struct Wrap {
     /// refused at once.
     pub ask_host: Option<AskHost>,
     pub env: Vec<(String, String)>,
+    /// The app's own data folder, which holds the lasting Python environment
+    /// the command's `python` and `pip` are, over the Python that ships with
+    /// Hearthscale; without it the command finds neither.
+    pub python: Option<PathBuf>,
 }
 
 /// The words that tell an agent which new paths an allowed violation made,
@@ -120,8 +124,10 @@ pub trait Sandbox: Send + Sync {
     fn approve(&self, scope: &str, paths: &[String], hosts: &[String]) -> Vec<String>;
     /// The argv and environment that run a command inside the fence.
     async fn wrap(&self, command: &str, wrap: Wrap) -> Result<Wrapped, String>;
-    /// The bash a command runs in outside the fence, with its environment.
-    fn unfenced(&self) -> Result<Shell, String>;
+    /// The bash a command runs in outside the fence, with its environment,
+    /// and the Python of the app's data folder `python` names, as `Wrap`
+    /// gives it.
+    async fn unfenced(&self, python: Option<PathBuf>) -> Result<Shell, String>;
     /// Ends a process with every process under it.
     fn kill_tree(&self, pid: u32);
     /// When a process started, as the operating system reports it; none

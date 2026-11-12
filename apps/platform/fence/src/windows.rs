@@ -15,7 +15,7 @@ use indexmap::IndexMap;
 use crate::contained::Job;
 use crate::proxy::{FenceProxy, ProxyPass};
 use crate::reach::reach;
-use crate::runs::{RunOutcome, find_bash, shell_path, shell_root};
+use crate::runs::{RunOutcome, before, find_bash, shell_path, shell_root};
 use crate::{Floor, RunPolicy, Wrapped, text};
 
 /// The name of the fence's temp folder, inside the user's own temp.
@@ -124,7 +124,8 @@ impl Sandbox {
         Ok("a Windows container")
     }
 
-    /// One command under a policy, with the run's own folder as its home.
+    /// One command under a policy, with the run's own folder as its home and
+    /// `first` before the shell on its path.
     /// The program starts in the folder its own process starts in, so the
     /// working folder reaches it through the spawn.
     pub async fn wrap(
@@ -134,6 +135,7 @@ impl Sandbox {
         policy: &RunPolicy,
         pass: &ProxyPass,
         env: &[(String, String)],
+        first: &[PathBuf],
     ) -> Result<Wrapped, String> {
         // Schannel checks a certificate's revocation over a connection of
         // its own, which ignores the proxy and meets the container: curl,
@@ -155,7 +157,7 @@ impl Sandbox {
             .collect();
         all.extend(env.iter().cloned());
         for (key, value) in [
-            ("PATH", shell_path(&shell, &path)),
+            ("PATH", before(first, shell_path(&shell, &path))),
             ("HOME", text(own)),
             ("USERPROFILE", text(own)),
             (

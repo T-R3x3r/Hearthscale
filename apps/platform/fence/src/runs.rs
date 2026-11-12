@@ -3,7 +3,7 @@
 //! tree killed when the wall ends it.
 
 use std::collections::VecDeque;
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -82,21 +82,47 @@ pub(crate) fn shell_path(shell: &Path, path: &str) -> String {
     )
 }
 
+/// Folders put before a path.
+pub(crate) fn before(first: &[PathBuf], path: String) -> String {
+    let separator = if cfg!(windows) { ";" } else { ":" };
+    first
+        .iter()
+        .map(|folder| crate::text(folder))
+        .chain([path])
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(separator)
+}
+
+/// Whether two names of variables name one variable.
+fn same_variable(a: &OsStr, b: &str) -> bool {
+    if cfg!(windows) {
+        a.eq_ignore_ascii_case(b)
+    } else {
+        a == b
+    }
+}
+
 /// The bash a command runs in outside the fence, with the daemon's own
-/// environment, where on Windows the shell's programs come first on the path.
-pub fn unfenced() -> Result<Shell, String> {
+/// environment: first on the path the Python of the app whose data folder
+/// `python` names, then on Windows the shell's programs.
+pub async fn unfenced(python: Option<&Path>) -> Result<Shell, String> {
     let bash = find_bash()?;
+    let python = crate::python::ready(python).await?;
+    let path = std::env::var_os("PATH")
+        .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned();
     #[cfg(windows)]
-    let env = {
-        let path = std::env::var_os("PATH").unwrap_or_default();
-        let path = shell_path(&shell_root()?, &path.to_string_lossy());
-        std::env::vars_os()
-            .filter(|(key, _)| !key.eq_ignore_ascii_case("PATH"))
-            .chain([("PATH".into(), path.into())])
-            .collect()
-    };
-    #[cfg(not(windows))]
-    let env = std::env::vars_os().collect();
+    let path = shell_path(&shell_root()?, &path);
+    let path = before(&python.path, path);
+    let mut env: Vec<(OsString, OsString)> = std::env::vars_os()
+        .filter(|(key, _)| {
+            !same_variable(key, "PATH") && !python.env.iter().any(|(k, _)| same_variable(key, k))
+        })
+        .collect();
+    env.extend(python.env.into_iter().map(|(k, v)| (k.into(), v.into())));
+    env.push(("PATH".into(), path.into()));
     Ok(Shell { bash, env })
 }
 

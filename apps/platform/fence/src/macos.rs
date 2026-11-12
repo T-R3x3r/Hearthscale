@@ -45,7 +45,7 @@ impl Sandbox {
     }
 
     /// One command under a policy, with the run's own folder as its home
-    /// and its temp.
+    /// and its temp, and `first` first on its path.
     pub async fn wrap(
         &self,
         command: &str,
@@ -53,6 +53,7 @@ impl Sandbox {
         policy: &RunPolicy,
         pass: &ProxyPass,
         env: &[(String, String)],
+        first: &[PathBuf],
     ) -> Result<Wrapped, String> {
         let reach = reach(&self.floor, policy);
         let people: Vec<PathBuf> = PEOPLE.iter().map(PathBuf::from).collect();
@@ -73,7 +74,7 @@ impl Sandbox {
                 "-c".into(),
                 command.into(),
             ],
-            env: posix::environment(own, pass, env),
+            env: posix::environment(own, pass, env, first),
         })
     }
 }

@@ -322,6 +322,14 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   The shell's `usr\bin\bash.exe` finds `ls`, `grep` or `git` only on the
   path, so a run outside the fence starts from `fence::runs::unfenced`,
   which puts the shell's two folders first.
+- An app's commands, through `bash` and an app's programs, find the Python
+  that `tools/release/python.mjs` places in `target/release/python`, and
+  over it the app's own environment, `<data>/app-data/<app>/python`, which
+  `fence/src/python.rs` makes with the shipped uv when it is missing or was
+  made over another Python. pip installs into it; uv installs the base
+  packages into it again, because it does not read the packages of the
+  Python under it. The bytecode of the shipped Python checks no source:
+  an install does not keep the files' times.
 - A Windows container cannot enter a folder it only reads, and `git` enters
   its work tree, so a fenced git read for a view writes the repository's
   top. Every git read therefore turns off what the repository's config can

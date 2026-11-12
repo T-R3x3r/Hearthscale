@@ -9,7 +9,7 @@
 //! access. A deleted conversation and the end of the backend stop its
 //! programs.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -58,13 +58,15 @@ struct Start {
 }
 
 /// A program of an app at Bypass all permissions: through bash, in the
-/// daemon's own environment, with nothing kept from it.
+/// daemon's own environment with the Python of the app's data folder
+/// `data`, with nothing kept from it.
 async fn unfenced(
     command: &str,
     start: &Start,
+    data: &Path,
     on_output: &(dyn Fn(String) + Send + Sync),
 ) -> Value {
-    let shell = match fence::runs::unfenced() {
+    let shell = match fence::runs::unfenced(Some(data)).await {
         Ok(shell) => shell,
         Err(e) => return json!({ "exitCode": -1, "output": e }),
     };
@@ -177,16 +179,16 @@ impl Hosts {
             .map(|a| shell_quote(a))
             .collect::<Vec<_>>()
             .join(" ");
+        let data = self.options.app_data_dir.join(&start.app);
         if deps.levels.level_for(&start.app) == PermissionLevel::Bypass {
-            return unfenced(&command, &start, &on_output).await;
+            return unfenced(&command, &start, &data, &on_output).await;
         }
         let approved = deps.fence.approved_in(&start.scope);
         let mut hosts = approved.hosts;
         if start.outbound {
             hosts.extend(self.network_of(&start.app));
         }
-        let data = self.options.app_data_dir.join(&start.app);
-        let mut write = vec![data];
+        let mut write = vec![data.clone()];
         write.extend(
             running
                 .mounts
@@ -224,6 +226,7 @@ impl Hosts {
                     policy,
                     ask_host: None,
                     env: Vec::new(),
+                    python: Some(data),
                 },
             )
             .await;

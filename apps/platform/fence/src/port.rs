@@ -50,8 +50,8 @@ impl Sandbox for Fence {
         })
     }
 
-    fn unfenced(&self) -> Result<Shell, String> {
-        unfenced()
+    async fn unfenced(&self, python: Option<PathBuf>) -> Result<Shell, String> {
+        unfenced(python.as_deref()).await
     }
 
     fn kill_tree(&self, pid: u32) {
