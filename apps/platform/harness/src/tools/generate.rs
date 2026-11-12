@@ -2,21 +2,24 @@
 //! names or else the card the calling app runs that kind on, waited for,
 //! with every output as an asset the chat renders and what the job states
 //! beside them, such as seeds or a transcript's segments, as text for the
-//! model, fenced because a runtime wrote it. Its definition names
-//! the kinds and the input each takes on the cards the app can use; the
-//! job refuses a kind, a card or an input that does not fit, in words.
-//! Generation writes only into the session's own assets, so it is a silent
-//! read-class action.
+//! model, fenced because a runtime wrote it. Its definition names each
+//! kind with its cards and the fields of each input in short; an input its
+//! card does not take is refused with that card's whole input, and the job
+//! refuses a kind or a card that does not fit, in words. Generation writes
+//! only into the session's own assets, so it is a silent read-class
+//! action.
 
 use ports::async_trait;
 use ports::contract::app::{JsonSchemaObject, ModelKind};
 use ports::contract::session::Content;
 use ports::models::{Generation, JobCard};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::dispatch::ToolRun;
 use crate::tools::{Answer, Args, Body, Outcome, Tool, definition, text};
 use toolkit::fence::fenced;
+use toolkit::schema_text::block_of;
+use toolkit::schemas::schema_problem;
 
 struct Generate;
 
@@ -38,8 +41,25 @@ impl Body for Generate {
             Some(Value::String(model)) => Some(model.as_str()),
             Some(_) => return Err("\"model\" is the id of a model".into()),
         };
-        let generated = run
-            .harness()
+        let harness = run.harness();
+        if let Some(card) = harness
+            .ports
+            .models
+            .job_cards(&run.app)
+            .into_iter()
+            .find(|card| card.kind == kind && model.map_or(card.chosen, |id| card.id == id))
+            && let Some(problem) =
+                schema_problem(&card.input, &Value::Object(input.clone()), "the input")
+        {
+            return Err(format!(
+                "{problem}. The input of {} on {}:\n{}",
+                kind.as_str(),
+                card.id,
+                block_of(&card.input)
+            )
+            .into());
+        }
+        let generated = harness
             .ports
             .models
             .generate(
@@ -94,85 +114,144 @@ impl Body for Generate {
     }
 }
 
-/// One input shape per kind and input among the cards, titled with the
-/// kind, naming the cards that take it and the one the kind runs on when
-/// a call names none.
-fn shapes(cards: &[JobCard]) -> Vec<Value> {
-    let mut groups: Vec<(&ModelKind, &JsonSchemaObject, Vec<&JobCard>)> = Vec::new();
+/// A field's type in short: `asset` for the id of an asset, an array as
+/// its item's type with `[]`, and the JSON type of anything else, with
+/// its choices, limits and inner fields left out.
+fn short_type(field: &Map<String, Value>) -> String {
+    if field.get("format").and_then(Value::as_str) == Some("asset") {
+        return "asset".into();
+    }
+    match field.get("type") {
+        Some(Value::String(kind)) if kind == "array" => format!(
+            "{}[]",
+            field
+                .get("items")
+                .and_then(Value::as_object)
+                .map_or_else(|| "unknown".into(), short_type)
+        ),
+        Some(Value::String(kind)) => kind.clone(),
+        _ => match field
+            .get("enum")
+            .and_then(Value::as_array)
+            .and_then(|e| e.first())
+        {
+            Some(Value::String(_)) => "string".into(),
+            Some(Value::Number(_)) => "number".into(),
+            Some(Value::Bool(_)) => "boolean".into(),
+            _ => "unknown".into(),
+        },
+    }
+}
+
+/// An input's fields in short, the required ones first, an optional one
+/// marked `?`.
+fn brief(input: &JsonSchemaObject) -> String {
+    let required: Vec<&str> = input
+        .get("required")
+        .and_then(Value::as_array)
+        .map(|r| r.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default();
+    let fields: Vec<(&String, &Map<String, Value>)> = input
+        .get("properties")
+        .and_then(Value::as_object)
+        .map(|p| {
+            p.iter()
+                .filter_map(|(name, field)| Some((name, field.as_object()?)))
+                .collect()
+        })
+        .unwrap_or_default();
+    let (needed, optional): (Vec<_>, Vec<_>) = fields
+        .into_iter()
+        .partition(|(name, _)| required.contains(&name.as_str()));
+    let written: Vec<String> = needed
+        .into_iter()
+        .map(|(name, field)| format!("{name}: {}", short_type(field)))
+        .chain(
+            optional
+                .into_iter()
+                .map(|(name, field)| format!("{name}?: {}", short_type(field))),
+        )
+        .collect();
+    format!("{{ {} }}", written.join("; "))
+}
+
+/// One line per kind and input in short among the cards, naming the
+/// cards that take it, the one the kind runs on when a call names none
+/// marked.
+fn kinds_of(cards: &[JobCard]) -> Vec<String> {
+    let mut groups: Vec<(&ModelKind, String, Vec<&JobCard>)> = Vec::new();
     for card in cards {
+        let short = brief(&card.input);
         match groups
             .iter_mut()
-            .find(|(kind, input, _)| **kind == card.kind && **input == card.input)
+            .find(|(kind, input, _)| **kind == card.kind && *input == short)
         {
             Some((_, _, held)) => held.push(card),
-            None => groups.push((&card.kind, &card.input, vec![card])),
+            None => groups.push((&card.kind, short, vec![card])),
         }
     }
     groups
         .into_iter()
         .map(|(kind, input, held)| {
-            let ids: Vec<&str> = held.iter().map(|card| card.id.as_str()).collect();
-            let mut words = format!("The input of {} on {}", kind.as_str(), ids.join(", "));
-            if let Some(chosen) = held.iter().find(|card| card.chosen) {
-                words.push_str(&format!(
-                    "; {} runs {} when no model is named",
-                    chosen.id,
-                    kind.as_str()
-                ));
-            }
-            let mut shape = input.clone();
-            shape.insert("title".into(), json!(kind.as_str()));
-            shape.insert("description".into(), json!(words));
-            Value::Object(shape)
+            let ids: Vec<String> = held
+                .iter()
+                .map(|card| {
+                    if card.chosen {
+                        format!("{} (default)", card.id)
+                    } else {
+                        card.id.clone()
+                    }
+                })
+                .collect();
+            format!("- {} on {}: {input}", kind.as_str(), ids.join(", "))
         })
         .collect()
 }
 
 /// The tool, described for the cards a job of the calling app can run on.
 pub fn generate_tool(cards: &[JobCard]) -> Tool {
-    let mut kinds: Vec<&str> = Vec::new();
-    for card in cards {
-        if !kinds.contains(&card.kind.as_str()) {
-            kinds.push(card.kind.as_str());
-        }
-    }
-    let parameters = if cards.is_empty() {
-        json!({
-            "type": "object",
-            "properties": {
-                "kind": {
-                    "type": "string",
-                    "description": "What to make, as a kind word such as image, video, music, speech or transcription. No model on this computer makes one now; a call says what the person can do about it.",
+    let (description, parameters) = if cards.is_empty() {
+        (
+            "Makes an image, a video, music, speech, a transcription or another kind of output that a model of this device runs as a job. No model on this device makes one now; a call says what the person can do about it.".to_string(),
+            json!({
+                "type": "object",
+                "properties": {
+                    "kind": { "type": "string", "description": "A kind word, such as image, video, music, speech or transcription." },
+                    "input": { "type": "object" },
                 },
-                "input": { "type": "object", "description": "The input of the kind" },
-            },
-            "required": ["kind", "input"],
-        })
+                "required": ["kind", "input"],
+            }),
+        )
     } else {
-        let ids: Vec<&str> = cards.iter().map(|card| card.id.as_str()).collect();
-        json!({
-            "type": "object",
-            "properties": {
-                "kind": { "type": "string", "enum": kinds, "description": "What to make." },
-                "model": {
-                    "type": "string",
-                    "enum": ids,
-                    "description": "The model to run on; absent, the one set for the kind.",
+        let mut kinds: Vec<&str> = Vec::new();
+        for card in cards {
+            if !kinds.contains(&card.kind.as_str()) {
+                kinds.push(card.kind.as_str());
+            }
+        }
+        let mut lines = vec![
+            "Makes an image, a video, music, speech, a transcription or another kind of output that a model of this device runs as a job, on the kind's default model or the one named. The person sees the result in the chat.".to_string(),
+            "Each kind on its models, with the fields of its input; an asset field takes the id of an asset of this conversation, such as an attached file, never a path:".into(),
+        ];
+        lines.extend(kinds_of(cards));
+        lines.push(
+            "An input its model does not take is refused with the model's whole input.".into(),
+        );
+        (
+            lines.join("\n"),
+            json!({
+                "type": "object",
+                "properties": {
+                    "kind": { "type": "string", "enum": kinds },
+                    "model": { "type": "string", "description": "The model to run on; absent, the kind's default." },
+                    "input": { "type": "object" },
                 },
-                "input": {
-                    "description": "The input of the kind on the model, in the shape the kind's entry names. A field of format \"asset\", and each item of an array of them, takes the id of an asset of this conversation.",
-                    "oneOf": shapes(cards),
-                },
-            },
-            "required": ["kind", "input"],
-        })
+                "required": ["kind", "input"],
+            }),
+        )
     };
     Tool::core(
-        definition(
-            "generate",
-            "Makes an image, a video, music, speech, a transcription or any other kind of output a model of this computer runs as a job, with the model set for that kind or the one named. The result is kept as a file the person sees in the chat.",
-            parameters,
-        ),
+        definition("generate", &description, parameters),
         "Generate media",
         false,
         false,

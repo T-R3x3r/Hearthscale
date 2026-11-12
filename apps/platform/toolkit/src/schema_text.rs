@@ -198,7 +198,7 @@ fn note_of(schema: &Schema) -> String {
 
 /// An object schema one property to a line, each under its note; any other
 /// schema its type.
-fn block_of(schema: &Schema) -> String {
+pub fn block_of(schema: &Schema) -> String {
     let fields = fields_of(schema);
     if fields.is_empty()
         || schema
