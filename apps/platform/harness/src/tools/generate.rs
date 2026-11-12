@@ -231,7 +231,7 @@ pub fn generate_tool(cards: &[JobCard]) -> Tool {
         }
         let mut lines = vec![
             "Makes an image, a video, music, speech, a transcription or another kind of output that a model of this device runs as a job, on the kind's default model or the one named. The person sees the result in the chat.".to_string(),
-            "Each kind on its models, with the fields of its input; an asset field takes the id of an asset of this conversation:".into(),
+            "Each kind on its models, with the fields of its input; an asset field takes the id of an asset of this conversation, such as an attached file, never a path:".into(),
         ];
         lines.extend(kinds_of(cards));
         lines.push(
