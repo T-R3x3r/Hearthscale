@@ -5,11 +5,12 @@
  */
 import { existsSync } from 'node:fs';
 import { appendFile, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { join, parse, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import type { Reasoning } from '../../packages/contract/src/index.ts';
 import { REASONING_LABELS } from '../../packages/contract/src/session.ts';
+import { inside } from './lib/grade.ts';
 import { readHeader } from './lib/header.ts';
 import { writeReport } from './lib/report.ts';
 import { selectTasks } from './lib/tasks.ts';
@@ -51,7 +52,13 @@ const tasks = selectTasks(set, values.tasks);
 const present = new Set(await Promise.all(apps.map(appIdOf)));
 
 const out = values.out ? resolve(values.out) : await mkdtemp(join(tmpdir(), 'hs-bench-run-'));
-const scratch = values.scratch ? resolve(values.scratch) : tmpdir();
+// A command at Full access reaches whatever lies around a trial's home, so
+// the trials lie outside the person's home.
+const scratch = values.scratch
+  ? resolve(values.scratch)
+  : inside(tmpdir(), homedir())
+    ? join(parse(homedir()).root, 'hs-bench')
+    : tmpdir();
 await mkdir(scratch, { recursive: true });
 await mkdir(out, { recursive: true });
 const jsonl = join(out, 'run.jsonl');
@@ -122,7 +129,7 @@ for (const { task, variant, trial } of plans) {
     }
     const failed = record.graders.find((g) => !g.pass);
     console.log(
-      `${tag}  ${record.pass ? 'pass' : `fail: ${failed ? `${failed.kind}: ${failed.reason}` : record.error}`}${time}`,
+      `${tag}  ${record.pass ? 'pass' : `fail: ${failed ? `${failed.kind}: ${failed.reason}` : record.error?.split('\n')[0]}`}${time}`,
     );
     break;
   }

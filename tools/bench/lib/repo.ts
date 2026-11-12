@@ -36,12 +36,25 @@ export function requireFrom(pkg: string): NodeJS.Require {
   return createRequire(join(repo, pkg, 'package.json'));
 }
 
+function git(folder: string, args: string[]): string {
+  const answer = spawnSync('git', args, { cwd: folder, encoding: 'utf8' });
+  if (answer.status !== 0)
+    throw new Error(`git ${args.join(' ')} failed in ${folder}: ${answer.stderr}`);
+  return answer.stdout;
+}
+
 /** The commit a folder's checkout is at. */
 export function commitOf(folder: string): string {
-  const answer = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: folder, encoding: 'utf8' });
-  if (answer.status !== 0)
-    throw new Error(`git rev-parse HEAD failed in ${folder}: ${answer.stderr}`);
-  return answer.stdout.trim();
+  return git(folder, ['rev-parse', 'HEAD']).trim();
+}
+
+/** The paths of a folder's checkout that differ from its commit, as
+ *  `git status --porcelain` lists them; none for a clean tree. */
+export function changesOf(folder: string): string[] {
+  return git(folder, ['status', '--porcelain'])
+    .split('\n')
+    .filter((l) => l.trim())
+    .map((l) => l.trim());
 }
 
 /** Removes a temporary folder, trying again while a process that just

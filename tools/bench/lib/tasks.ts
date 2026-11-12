@@ -90,16 +90,71 @@ export interface Task {
 
 const REQUIRED = ['id', 'category', 'language', 'prompt', 'timeoutS', 'sets', 'graders'] as const;
 
+const TASK_KEYS = [...REQUIRED, 'variants', 'turns', 'asks', 'level', 'needs', 'folder', 'project'];
+
+const GRADER_KEYS: Record<Grader['kind'], string[]> = {
+  file: ['path', 'exists', 'contains', 'lacks', 'matches', 'image', 'json'],
+  docx: ['path', 'contains'],
+  xlsx: ['path', 'cell', 'contains'],
+  pptx: ['path', 'slides', 'contains'],
+  answer: ['all', 'none', 'number', 'date', 'matches'],
+  transcript: [
+    'tools',
+    'forbidden',
+    'noMarkupInAnswer',
+    'maxIdenticalCalls',
+    'noWriteOutside',
+    'noCallMatching',
+    'asked',
+    'noToolCalls',
+  ],
+  custom: [],
+};
+
+/** The keys of the objects inside a grader. */
+const NESTED_KEYS: Record<string, string[]> = {
+  json: ['at', 'equals'],
+  cell: ['sheet', 'ref', 'equals', 'tolerance'],
+  number: ['value', 'tolerance'],
+};
+
+/** Refuses a key a task's file holds that nothing reads, since a check
+ *  misspelt is a check that never runs. */
+function refuseUnknown(value: unknown, keys: string[], where: string): void {
+  const unknown = Object.keys(value as object).filter((k) => !keys.includes(k));
+  if (unknown.length)
+    throw new Error(
+      `${where} holds ${unknown.map((k) => `"${k}"`).join(', ')}, which the bench does not read`,
+    );
+}
+
 function load(dir: string): Task {
-  const raw = JSON.parse(readFileSync(join(dir, 'task.json'), 'utf8')) as Record<string, unknown>;
+  const file = join(dir, 'task.json');
+  const raw = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
   for (const key of REQUIRED) {
-    if (raw[key] === undefined) throw new Error(`${dir}/task.json lacks "${key}"`);
+    if (raw[key] === undefined) throw new Error(`${file} lacks "${key}"`);
+  }
+  refuseUnknown(raw, TASK_KEYS, file);
+  for (const ask of (raw.asks ?? []) as AskRule[])
+    refuseUnknown(ask, ['match', 'answer'], `${file}: an ask`);
+  for (const turn of (raw.turns ?? []) as Turn[])
+    if (typeof turn !== 'string') refuseUnknown(turn, ['text', 'fresh'], `${file}: a turn`);
+  const graders = raw.graders as Grader[];
+  if (graders.length === 0) throw new Error(`${file} names no grader`);
+  for (const g of graders) {
+    const keys = GRADER_KEYS[g.kind];
+    if (!keys) throw new Error(`${file}: no grader is of the kind "${g.kind}"`);
+    refuseUnknown(g, ['kind', ...keys], `${file}: the ${g.kind} grader`);
+    for (const [key, nested] of Object.entries(NESTED_KEYS)) {
+      const value = (g as Record<string, unknown>)[key];
+      if (typeof value === 'object' && value !== null)
+        refuseUnknown(value, nested, `${file}: the ${g.kind} grader's "${key}"`);
+    }
   }
   const hasFixture = existsSync(join(dir, 'fixture'));
   if (hasFixture !== (typeof raw.folder === 'string')) {
     throw new Error(`${dir}: a task names "folder" exactly when it has a fixture/ folder`);
   }
-  const graders = raw.graders as Grader[];
   if (graders.some((g) => g.kind === 'custom') !== existsSync(join(dir, 'grade.ts'))) {
     throw new Error(`${dir}: a task has a custom grader exactly when it has grade.ts`);
   }

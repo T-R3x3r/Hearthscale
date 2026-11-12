@@ -119,8 +119,9 @@ async function answer(daemon: Daemon, ask: Ask, rules: AskRule[]): Promise<AskRe
 }
 
 /** Waits until the session holds `count` finished turns, answering the
- *  cards that open meanwhile; at the deadline the turn is stopped.
- *  Answers whether the deadline stopped it. */
+ *  cards that open meanwhile; at the deadline the turn is stopped. Sets
+ *  `progress.started` once the session holds a started turn. Answers
+ *  whether the deadline stopped it. */
 async function waitTurns(
   daemon: Daemon,
   session: string,
@@ -128,10 +129,14 @@ async function waitTurns(
   deadline: number,
   task: Task,
   asks: AskRecord[],
+  progress: { started: boolean },
 ): Promise<boolean> {
   const answered = new Set<string>();
-  const finished = async () =>
-    ofType(await daemon.client.sessions.entries(session), 'turn.finished').length >= count;
+  const finished = async () => {
+    const entries = await daemon.client.sessions.entries(session);
+    progress.started ||= entries.some((e) => e.type === 'turn.started');
+    return ofType(entries, 'turn.finished').length >= count;
+  };
   for (;;) {
     if (await finished()) return false;
     if (Date.now() > deadline) {
@@ -170,6 +175,9 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
   const home = join(base, 'home');
   const folder = task.folder ? join(home, task.folder) : home;
   let daemon: Daemon | undefined;
+  // A failure before the first turn starts is the infrastructure's: the
+  // daemon, the link or the Server. From then on, it is the trial's.
+  const progress = { started: false };
   try {
     await cp(join(bench, 'home'), home, { recursive: true });
     if (existsSync(join(task.dir, 'home')))
@@ -216,7 +224,7 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
         parts: [{ kind: 'text', text }],
       });
       done++;
-      timedOut = await waitTurns(d, session, done, deadline, task, asks);
+      timedOut = await waitTurns(d, session, done, deadline, task, asks, progress);
     };
     const steps: Turn[] = [{ text: prompt, fresh: true }, ...task.turns];
     const started = Date.now();
@@ -257,9 +265,6 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
     );
 
     const metrics = measure(logs);
-    const produced = messages(logs).some(
-      (m) => m.usage || (m.toolCalls?.length ?? 0) > 0 || m.parts.some((p) => p.text.trim()),
-    );
     const errors = messages(logs).flatMap((m) => (m.error ? [m.error] : []));
     Object.assign(record, metrics, {
       timedOut,
@@ -269,9 +274,9 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
       ],
       ...(errors.length && { error: errors.at(-1) }),
     });
-    if (!produced && (timedOut || metrics.stopReasons.includes('error'))) {
+    if (!progress.started && timedOut) {
       record.infra = true;
-      record.error ??= 'the time limit passed with no model output';
+      record.error ??= 'the time limit passed before a turn started';
       return record;
     }
     record.graders = await gradeTrial(task, {
@@ -290,7 +295,7 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
   } catch (e) {
     return {
       ...record,
-      infra: true,
+      infra: !progress.started,
       error: e instanceof Error ? (e.stack ?? e.message) : String(e),
     };
   } finally {
