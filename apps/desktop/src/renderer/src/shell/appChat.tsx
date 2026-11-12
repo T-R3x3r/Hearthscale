@@ -144,6 +144,7 @@ export function AppChat({
                 <ThinkingControl
                   levels={chosen.thinking.levels}
                   level={chosen.thinking.level}
+                  picked={chosen.thinking.picked}
                   onChange={chosen.thinking.pick}
                 />
               )}
