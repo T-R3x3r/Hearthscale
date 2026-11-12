@@ -56,6 +56,11 @@ repository.
   work tree, so an agent's fail there with "must be run in a work tree".
 - **Python's `asyncio` on Windows.** It hangs in a container until a Windows
   update fixes microsoft/mxc#1261.
+- **`mkdir -p` in a fenced command.** In a Windows container, `mkdir -p` with
+  an absolute path fails on an existing ancestor folder that the container
+  cannot read.
+- **`convert`, `zip` and `7z` in a fenced command.** On Windows, `convert`
+  resolves to System32's `convert.exe`, and `zip` and `7z` are missing.
 - **Vulkan job runtimes with no device.** The survey of NeMo-Speech.cpp and
   audio.cpp runs only `--help`, so where `vulkan-1.dll` loads but no Vulkan
   device answers, their Vulkan build stays selected and fails at its first
@@ -90,6 +95,17 @@ repository.
   on the processor even where it would fit on the card.
 - **A chat model repeats a tool.** A model can call a tool in a loop when the
   tool it needs is not attached.
+- **Tiles beside another model.** stable-diffusion.cpp exits with code 1 when
+  it draws in tiles while another model holds the graphics card.
+- **Max on a template that takes any effort word.** A chat template that
+  writes any `reasoning_effort` word into the prompt, as gpt-oss's does, shows
+  Max as a level the model was trained at.
+- **The model's own thinking level.** The thinking control shows the level a
+  conversation runs at, and not whether it is the model's default.
+- **Pictures that `read` shows.** A picture goes to a vision model at its full
+  size and without its EXIF rotation.
+- **Page ranges of one document.** `read` extracts the whole document again
+  for each page range it reads.
 
 ## Foundations
 
