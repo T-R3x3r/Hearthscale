@@ -196,7 +196,7 @@ first. Each entry holds `seq`, `id`, `at`, `session`, `by` (who wrote it),
 | `session.created`                                                | The conversation began: its `app`, `agent`, `project` and the conversation it was forked or spawned from. |
 | `session.title`                                                  | A new `title`.                                                                                            |
 | `session.filing`                                                 | Its `project`, `pinned`, `archived` and `rank`.                                                           |
-| `session.settings`                                               | The `model` the user chose for it.                                                                        |
+| `session.settings`                                               | The `model` and the thinking level (`reasoning`) the user chose for it.                                   |
 | `session.leaf`                                                   | The entry the conversation goes on from (`to`), after an edit or a retry.                                 |
 | `session.roots`                                                  | The folders and files attached to it.                                                                     |
 | `session.level`                                                  | Its permission `level`.                                                                                   |
