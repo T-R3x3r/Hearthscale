@@ -909,7 +909,9 @@ async function start(): Promise<void> {
   answer('hs:browser-input', async (_event, id: unknown, op: unknown, args: unknown) => {
     const contents = browserPage(id);
     if (!contents) return 'the page is gone';
-    return sendPageInput(contents, op, args);
+    return sendPageInput(contents, op, args).catch((e: unknown) =>
+      e instanceof Error ? e.message : String(e),
+    );
   });
   // The machine's free memory, and what one surface that loads again
   // holds: the memory of the processes that hold the window's views, each
