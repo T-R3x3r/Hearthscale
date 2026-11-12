@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 calamine = "0.38.0"
+lopdf = "0.45.0"
 quick-xml = "0.42.0"
 zip = { version = "9.5.1", default-features = false, features = ["deflate-flate2"] }
 serde.workspace = true

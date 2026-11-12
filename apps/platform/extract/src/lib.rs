@@ -1,8 +1,9 @@
-//! The text of office documents, page by page: a Word document's pages as
-//! its page breaks mark them, each sheet of a workbook, each slide of a
-//! presentation. Text is compact and Markdown-like: headings as `#`, list
-//! items with their markers, table rows as `| a | b |`, and each cell of a
-//! sheet after its name (`B4: 12.5`).
+//! The text of PDFs and office documents, page by page: a PDF's pages, a
+//! Word document's pages as its page breaks mark them, each sheet of a
+//! workbook, each slide of a presentation. Office text is compact and
+//! Markdown-like: headings as `#`, list items with their markers, table
+//! rows as `| a | b |`, and each cell of a sheet after its name
+//! (`B4: 12.5`).
 //!
 //! A file is read in a child process of the running program, whose memory
 //! and time are bounded; the program starts [`child`] when its first
@@ -10,6 +11,7 @@
 
 mod child;
 mod package;
+mod pdf;
 mod sheets;
 mod slides;
 mod word;
@@ -80,6 +82,7 @@ impl std::error::Error for Error {}
 /// A format this crate reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Format {
+    Pdf,
     Word,
     Slides,
     Workbook(Workbook),
@@ -99,6 +102,7 @@ impl Format {
     pub fn of(name: &str) -> Option<Format> {
         let extension = name.rsplit_once('.')?.1.to_ascii_lowercase();
         Some(match extension.as_str() {
+            "pdf" => Format::Pdf,
             "docx" | "docm" | "dotx" | "dotm" => Format::Word,
             "pptx" | "pptm" | "ppsx" | "ppsm" | "potx" | "potm" => Format::Slides,
             "xlsx" | "xlsm" | "xltx" | "xltm" | "xlam" => Format::Workbook(Workbook::Xlsx),
@@ -112,6 +116,7 @@ impl Format {
     /// The extension that names this format to the child.
     fn word(self) -> &'static str {
         match self {
+            Format::Pdf => "pdf",
             Format::Word => "docx",
             Format::Slides => "pptx",
             Format::Workbook(Workbook::Xlsx) => "xlsx",
@@ -129,6 +134,7 @@ impl Format {
     /// The pages of a file of this format, read in this process.
     fn read(self, bytes: &[u8]) -> Result<Vec<Page>, Error> {
         let pages = match self {
+            Format::Pdf => pdf::pages(bytes)?,
             Format::Word => word::pages(bytes)?,
             Format::Slides => slides::pages(bytes)?,
             Format::Workbook(workbook) => sheets::pages(workbook, bytes)?,

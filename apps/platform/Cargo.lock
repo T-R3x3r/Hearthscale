@@ -1795,6 +1795,7 @@ version = "0.3.3"
 dependencies = [
  "calamine",
  "libc",
+ "lopdf",
  "quick-xml",
  "serde",
  "serde_json",
@@ -2266,7 +2267,6 @@ dependencies = [
  "getrandom 0.4.3",
  "iana-time-zone",
  "indexmap 2.14.2",
- "lopdf",
  "ports",
  "serde",
  "serde_json",

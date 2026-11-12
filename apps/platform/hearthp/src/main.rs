@@ -4,8 +4,8 @@
 //! with an endpoint id run alone; every other command is a client of the
 //! running daemon, found through the discovery file of the data root. On
 //! Linux the fence also starts this program inside its sandbox, ahead of
-//! each fenced command; `read` starts it to take the text out of an
-//! office document.
+//! each fenced command; `read` starts it to take the text out of a PDF
+//! or an office document.
 
 mod boot;
 mod cli;

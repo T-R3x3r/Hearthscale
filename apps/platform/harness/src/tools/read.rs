@@ -174,33 +174,15 @@ fn show_pages(
     Ok((out, any_text))
 }
 
-/// A PDF's pages as text, its white space collapsed.
-fn read_pdf(bytes: &[u8], args: &Args, room: u64) -> Result<String, String> {
-    let document = lopdf::Document::load_mem(bytes).map_err(|e| e.to_string())?;
-    let numbers: Vec<u32> = document.get_pages().keys().copied().collect();
-    let total = numbers.len();
-    if total == 0 {
-        return Ok("[This PDF has 0 pages and no extractable text layer. It is likely a scan; no OCR is done here.]".into());
-    }
-    let (shown, any_text) = show_pages(total, args, room, |page| {
-        let words = document
-            .extract_text(&[numbers[page - 1]])
-            .unwrap_or_default()
-            .split_whitespace()
-            .collect::<Vec<_>>()
-            .join(" ");
-        (None, words)
-    })?;
-    if !any_text {
-        let plural = if total == 1 { "" } else { "s" };
-        return Ok(format!(
-            "[This PDF has {total} page{plural} and no extractable text layer. It is likely a scan; no OCR is done here.]"
-        ));
-    }
-    Ok(shown)
+/// What a PDF shows when the pages read hold no text.
+fn scan_note(total: usize) -> String {
+    let plural = if total == 1 { "" } else { "s" };
+    format!(
+        "[This PDF has {total} page{plural} and no extractable text layer. It is likely a scan; no OCR is done here.]"
+    )
 }
 
-/// A Word document, a workbook or a presentation, page by page.
+/// A PDF, a Word document, a workbook or a presentation, page by page.
 async fn read_document(
     format: Format,
     bytes: &[u8],
@@ -212,24 +194,34 @@ async fn read_document(
         .pages(bytes)
         .await
         .map_err(|e| format!("{name} cannot be read: {e}"))?;
+    let pdf = format == Format::Pdf;
     if pages.is_empty() {
-        return Ok("[This file has no pages.]".into());
+        return Ok(if pdf {
+            scan_note(0)
+        } else {
+            "[This file has no pages.]".into()
+        });
     }
     let total = pages.len();
-    let (shown, _) = show_pages(total, args, room, |number| {
+    let (shown, any_text) = show_pages(total, args, room, |number| {
         let page = &mut pages[number - 1];
         (page.label.take(), std::mem::take(&mut page.text))
     })?;
+    if pdf && !any_text {
+        return Ok(scan_note(total));
+    }
     Ok(shown)
 }
 
 /// A file's bytes as pages for a PDF or an office document, else as lines.
 async fn read_bytes(bytes: &[u8], name: &str, args: &Args, room: u64) -> Result<String, String> {
     let head = &bytes[..bytes.len().min(1024)];
-    if extension_of(name) == ".pdf" || head.windows(PDF_MAGIC.len()).any(|w| w == PDF_MAGIC) {
-        return read_pdf(bytes, args, room);
-    }
-    if let Some(format) = Format::of(name) {
+    let format = if head.windows(PDF_MAGIC.len()).any(|w| w == PDF_MAGIC) {
+        Some(Format::Pdf)
+    } else {
+        Format::of(name)
+    };
+    if let Some(format) = format {
         return read_document(format, bytes, name, args, room).await;
     }
     if bytes.contains(&0) {
