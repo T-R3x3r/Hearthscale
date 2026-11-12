@@ -230,8 +230,9 @@ a folder the user granted it needs `roots`; `ctx.net` follows
 
 Users can share a reader with other apps under **File readers** in settings.
 Hearthscale handles PDF itself and ignores `.pdf` claims. It also reads Word,
-Excel, OpenDocument spreadsheet and PowerPoint files; a reader you register for
-one of their extensions takes its place.
+Excel, OpenDocument spreadsheet and PowerPoint files, and shows PNG, JPEG, GIF
+and WebP files to the model as pictures; a reader you register for one of their
+extensions takes its place.
 
 ## Recommended packages and introduction cards {#other-packages}
 
