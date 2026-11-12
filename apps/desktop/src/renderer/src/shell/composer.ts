@@ -112,16 +112,18 @@ export function useComposer({
           ? models?.appEffective[app.id]?.[agentKind]
           : undefined;
     const modelRow = models?.cards.find((m) => m.id === effective?.card);
-    const levels = modelRow?.reasoningLevels ?? [];
+    const thinkingLevels = modelRow?.reasoningLevels ?? [];
     // The level the next turn asks for: the conversation's, else the one
     // picked for the new one, else its agent's; else the model's own.
     const wanted =
       (row ? row.reasoning : held[key]?.reasoning) ?? app.manifest.agent?.model.reasoning;
     const thinking: ChatThinking | undefined =
-      levels.length > 1
+      thinkingLevels.length > 1
         ? {
-            levels,
-            level: wanted ? reasoningOn(levels, wanted) : (modelRow?.reasoningLevel ?? null),
+            levels: thinkingLevels,
+            level: wanted
+              ? reasoningOn(thinkingLevels, wanted)
+              : (modelRow?.reasoningLevel ?? null),
             pick: (level) => {
               if (session) {
                 void client.sessions.patch(session, { reasoning: level }).catch(() => {});
