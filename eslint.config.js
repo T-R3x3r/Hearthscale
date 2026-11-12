@@ -141,6 +141,8 @@ export default tseslint.config(
       'build-output/**',
       '**/*.timestamp-*.mjs',
       'apps/desktop/electron.vite.config.*.mjs',
+      // The files a bench task hands the model it measures.
+      'tools/bench/tasks/**/fixture/**',
       '.ds-sync/**',
       '.design-sync/*',
       '!.design-sync/previews/',
