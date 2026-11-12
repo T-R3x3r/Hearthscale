@@ -1,0 +1,22 @@
+{
+  "id": "web-library-saturday",
+  "category": "web",
+  "language": "en",
+  "prompt": "what time does the central library close on saturday? their site is {web}",
+  "variants": ["is the main library at {web} open saturday afternoon, until when?"],
+  "needs": ["browser"],
+  "client": true,
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "matches": "16[:.]00|\\b4 ?p\\.?m\\b|\\b4 o'?clock"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2
+    }
+  ]
+}

@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Getting started – fetchkit</title>
+<link rel="stylesheet" href="/docs/theme.css">
+</head>
+<body class="docs">
+<header class="docs-header"><a href="/docs" class="docs-logo">fetchkit</a></header>
+<div class="docs-layout">
+  <nav class="docs-sidebar" aria-label="Documentation">
+    <ul>
+      <li><a href="/docs/getting-started">Getting started</a></li>
+      <li><a href="/docs/configuration">Configuration</a></li>
+      <li><a href="/docs/retries">Retries</a></li>
+    </ul>
+  </nav>
+  <main class="docs-content">
+    <h1>Getting started</h1>
+    <h2>Install</h2>
+    <pre><code>npm install fetchkit</code></pre>
+    <h2>Your first request</h2>
+    <p>Create a client with the options your service needs. This example gives each request five seconds:</p>
+    <pre><code>import { createClient } from 'fetchkit';
+
+const api = createClient({
+  baseUrl: 'https://api.example.com',
+  timeout: 5000,
+});
+
+const user = await api.get('/users/42').json();</code></pre>
+    <p>See <a href="/docs/configuration">Configuration</a> for every option and its default.</p>
+  </main>
+</div>
+</body>
+</html>

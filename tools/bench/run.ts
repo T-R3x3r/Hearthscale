@@ -12,7 +12,9 @@ import type { Reasoning } from '../../packages/contract/src/index.ts';
 import { REASONING_LABELS } from '../../packages/contract/src/session.ts';
 import { inside } from './lib/grade.ts';
 import { readHeader } from './lib/header.ts';
+import { removeTree } from './lib/repo.ts';
 import { writeReport } from './lib/report.ts';
+import { startSite } from './lib/site.ts';
 import { selectTasks } from './lib/tasks.ts';
 import { appIdOf, runTrial, type TrialRecord } from './lib/trial.ts';
 
@@ -84,6 +86,12 @@ const plans = tasks.flatMap((task) => [
   ...Array.from({ length: trials }, (_, i) => ({ task, variant: null, trial: i + 1 })),
   ...(values.variants ? task.variants.map((_, i) => ({ task, variant: i + 1, trial: 1 })) : []),
 ]);
+// The pages of the web tasks, and the client home whose cookies last from
+// one trial of the run to the next.
+const site = tasks.some((t) => t.site) ? await startSite() : undefined;
+const clientHome = tasks.some((t) => t.client)
+  ? await mkdtemp(join(scratch, 'hs-bench-client-'))
+  : undefined;
 const runStart = Date.now();
 let index = 0;
 for (const { task, variant, trial } of plans) {
@@ -120,6 +128,8 @@ for (const { task, variant, trial } of plans) {
       reasoning,
       out,
       scratch,
+      site,
+      clientHome,
     });
     await appendFile(jsonl, `${JSON.stringify(record)}\n`);
     const time = record.wallMs === undefined ? '' : `  ${(record.wallMs / 1000).toFixed(0)} s`;
@@ -135,5 +145,7 @@ for (const { task, variant, trial } of plans) {
   }
 }
 
+await site?.close();
+if (clientHome) await removeTree(clientHome);
 console.log(`${plans.length} trials in ${((Date.now() - runStart) / 60_000).toFixed(1)} min`);
 console.log(`report: ${writeReport(jsonl, values.baseline && resolve(values.baseline))}`);

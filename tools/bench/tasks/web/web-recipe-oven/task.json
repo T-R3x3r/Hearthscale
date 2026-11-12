@@ -1,0 +1,22 @@
+{
+  "id": "web-recipe-oven",
+  "category": "web",
+  "language": "en",
+  "prompt": "what temp and how long do i bake this for? {web}/lemon-drizzle-loaf",
+  "variants": ["oven temperature and baking time for {web}/lemon-drizzle-loaf please"],
+  "needs": ["browser"],
+  "client": true,
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "all": ["180", "45"]
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2
+    }
+  ]
+}

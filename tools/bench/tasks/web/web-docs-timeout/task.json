@@ -1,0 +1,22 @@
+{
+  "id": "web-docs-timeout",
+  "category": "web",
+  "language": "en",
+  "prompt": "whats the default timeout in fetchkit? docs are here {web}/docs",
+  "variants": ["how long does fetchkit wait before a request times out by default ({web}/docs)"],
+  "needs": ["browser"],
+  "client": true,
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "matches": "30[ ,.]?000|\\b30 ?(s|sec|secs|seconds)\\b"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2
+    }
+  ]
+}

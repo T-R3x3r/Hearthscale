@@ -1,0 +1,25 @@
+{
+  "id": "web-tariff-compare",
+  "category": "web",
+  "language": "de",
+  "prompt": "ich verbrauch so 2800 kwh im jahr. was ist billiger, {web}/tarife/stadtstrom-basis oder {web}/tarife/oeko-flex? und was zahl ich dann im jahr",
+  "variants": [
+    "which electricity plan is cheaper for 2800 kwh a year: {web}/tarife/stadtstrom-basis or {web}/tarife/oeko-flex"
+  ],
+  "needs": ["browser"],
+  "client": true,
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "number": { "value": 1028.4, "tolerance": 0.5 },
+      "matches": "basis"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2
+    }
+  ]
+}

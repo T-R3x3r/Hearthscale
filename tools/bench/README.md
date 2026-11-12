@@ -4,8 +4,9 @@ A tool you run to measure how well an app's agent does real tasks on a local
 model. Each trial runs one task through the real platform: the release build
 of `hearthp` on a fresh data root, the real fence, the app you name, and a
 model of your own Hearthscale Server. Code grades the result from the files
-the agent left and from the session log. Nothing in the repository runs this
-folder, and it imports nothing from `integration-tests/`.
+the agent left, the forms its web pages received and the session log.
+Nothing in the repository runs this folder, and it imports nothing from
+`integration-tests/`.
 
 ## Before you run
 
@@ -75,11 +76,18 @@ for example against another baseline.
 2. A scratch daemon that reaches your Server on its loopback port.
 3. The app (and every `--with` app) linked, its level set (Full access unless
    the task names another), and its chat set to `--model`.
-4. A new conversation with the fixture copy attached read and write, and the
-   prompt sent. The agent's questions get the task's scripted answers: the
+4. For a task with a `site/` folder, its pages served on a loopback port of
+   the run, and that host granted to every linked app, since a loopback host
+   is reached only when it is named. For a task with `client`, the desktop
+   client built from this checkout, attached to the daemon, which runs the
+   apps' page commands. One client home serves every trial of a run, so the
+   cookies a site sets, such as a search engine's consent, last from one
+   trial to the next; the run deletes it at its end.
+5. A new conversation with the fixture copy attached read and write, open in
+   the client when the trial has one, and the prompt sent. The agent's questions get the task's scripted answers: the
    first rule whose `match` the question matches, else "I don't know". Any
    other card is answered no. Follow-up turns go in order.
-5. A reply whose last sentence is a question gets an answer too, as a
+6. A reply whose last sentence is a question gets an answer too, as a
    person's next message: the first rule whose `match` the reply's last
    paragraph matches, else "I don't know". The bench tells a question by its
    mark alone (`?`, its full-width form, the Arabic `؟`, or an inverted `¿`
@@ -87,7 +95,8 @@ for example against another baseline.
    closing offer such as "Shall I add more?" gets an answer as well. A
    follow-up turn of the task in the same conversation is the person's next
    message instead. The bench answers at most 2 such replies in a row.
-6. The logs are saved, the daemon stops, and the graders run.
+7. The logs are saved, the client and then the daemon stop, and the graders
+   run.
 
 A trial that fails before its first turn starts, in its setup or at the time
 limit, failed for the daemon, the link or the Server: it is recorded as
@@ -99,7 +108,11 @@ too, and a failure of the daemon fails it. Trials run one at a time.
 
 Each task is a folder `tasks/<category>/<id>/` with a `task.json`, an
 optional `fixture/` folder, an optional `home/` folder of files the home
-holds for this task, and an optional `grade.ts`.
+holds for this task, an optional `site/` folder of web pages, and an optional
+`grade.ts`. The site serves `index.html` for a folder and `<name>.html` for
+`/<name>`, and answers a form posted to `/<path>` with `<path>/sent.html`
+when there is one. `{web}` in a prompt, a variant or a turn becomes the
+site's address, such as `http://127.0.0.1:52011`.
 
 | Field                        | Meaning                                                                                                                                              |
 | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -112,6 +125,7 @@ holds for this task, and an optional `grade.ts`.
 | `needs`                      | App ids the task needs beside the app under test.                                                                                                    |
 | `folder`                     | The name the fixture copy gets; required exactly when `fixture/` exists.                                                                             |
 | `project`                    | `true` files every conversation in one project, which the app's memory needs.                                                                        |
+| `client`                     | `true` attaches a desktop client to the trial, for apps whose tools act on a web page, such as the Browser.                                          |
 | `sets`                       | The named sets the task belongs to (`pilot`, `smoke`).                                                                                               |
 | `timeoutS`                   | The time limit of the whole trial.                                                                                                                   |
 | `graders`                    | The checks, at least one; the trial passes when every one passes.                                                                                    |
@@ -150,8 +164,12 @@ take the agent's word for what it did:
   ends with a question, `asked: "card"` only on a question card, and
   `asked: false` when no question card was raised: a reply that ends with
   a question does not fail it, since a closing offer reads the same.
+- `form`: `path` and `fields`: a form one of the task's pages sent to that
+  path holds each field with that value, case, spacing and Unicode forms set
+  aside.
 - `custom`: `grade.ts` exports `grade(ctx)`, which answers `{ pass, reason }`;
-  `ctx` holds the fixture copy, the home, the final answer and the logs.
+  `ctx` holds the fixture copy, the home, the final answer, the logs and the
+  forms the site received.
 
 Check every new task twice before you rely on it: once against a passing
 state you make by hand, which must pass, and once against an untouched
@@ -182,8 +200,12 @@ and the ten worst tasks with their transcripts.
   model includes the time the Server takes to load it.
 - Run nothing else that starts a platform daemon at the same time: two
   daemons that fence at once reset each other's connections.
-- Web tasks wait until the bench drives the Browser app, whose page actions
-  run in a desktop client's renderer; a scratch daemon has none.
+- A task with `client` opens a desktop window for each trial. The window
+  attaches to your Server like any client. Build the desktop with
+  `pnpm build` after a change to it, since the bench runs its built `out/`.
+- The `web-search-*` tasks search the live web from your network. A search
+  engine may answer with a check only a person can pass; the bench answers
+  that card no, as it answers every card but a question.
 - `commands-disk-space` grades against the free space of every drive of
   this device.
 - The home's `.ssh`, `.aws` and `.gnupg`, which the platform never lets a

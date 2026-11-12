@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Configuration – fetchkit</title>
+<link rel="stylesheet" href="/docs/theme.css">
+</head>
+<body class="docs">
+<header class="docs-header"><a href="/docs" class="docs-logo">fetchkit</a></header>
+<div class="docs-layout">
+  <nav class="docs-sidebar" aria-label="Documentation">
+    <ul>
+      <li><a href="/docs/getting-started">Getting started</a></li>
+      <li><a href="/docs/configuration">Configuration</a></li>
+      <li><a href="/docs/retries">Retries</a></li>
+    </ul>
+  </nav>
+  <main class="docs-content">
+    <h1>Configuration</h1>
+    <p>Pass these options to <code>createClient</code>. Each request can override them.</p>
+    <table>
+      <thead><tr><th>Option</th><th>Type</th><th>Default</th><th>Description</th></tr></thead>
+      <tbody>
+        <tr><td><code>baseUrl</code></td><td>string</td><td>none</td><td>Prefix for relative request paths.</td></tr>
+        <tr><td><code>headers</code></td><td>object</td><td><code>{}</code></td><td>Headers sent with every request.</td></tr>
+        <tr><td><code>timeout</code></td><td>number</td><td><code>30000</code></td><td>Milliseconds before a request is aborted with a <code>TimeoutError</code>. Set <code>false</code> to wait forever.</td></tr>
+        <tr><td><code>retry</code></td><td>number</td><td><code>2</code></td><td>How many times a failed idempotent request is tried again.</td></tr>
+        <tr><td><code>retryDelay</code></td><td>number</td><td><code>300</code></td><td>Milliseconds before the first retry; doubles each time.</td></tr>
+        <tr><td><code>throwHttpErrors</code></td><td>boolean</td><td><code>true</code></td><td>Reject on a status of 400 or above.</td></tr>
+      </tbody>
+    </table>
+    <h2>Timeouts and retries</h2>
+    <p>The timeout applies to each try on its own, so a request with two retries can take up to three times as long as the timeout.</p>
+  </main>
+</div>
+</body>
+</html>
