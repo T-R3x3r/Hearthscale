@@ -8,7 +8,7 @@
 import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { Ask } from '../../../packages/contract/src/index.ts';
+import type { Ask, Reasoning } from '../../../packages/contract/src/index.ts';
 import { startDaemon, type Daemon } from './daemon.ts';
 import { gradeTrial, homeFiles, normalise, type GraderResult } from './grade.ts';
 import { asksInText, finalAnswer, messages, ofType, turnReplies, type SessionLog } from './log.ts';
@@ -27,6 +27,9 @@ export interface TrialPlan {
   /** The app under test, then the apps `--with` names. */
   apps: string[];
   model: string;
+  /** The thinking level each conversation is set to; none leaves the
+   *  model's own. */
+  reasoning: Reasoning | undefined;
   out: string;
   /** The folder each trial's data root and home are made in. */
   scratch: string;
@@ -204,6 +207,7 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
     const say = async (text: string, fresh: boolean) => {
       if (fresh) {
         session = (await d.client.sessions.create({ app, ...(project && { project }) })).id;
+        if (plan.reasoning) await d.client.sessions.patch(session, { reasoning: plan.reasoning });
         if (task.folder) await d.client.sessions.attachRoot(session, folder, 'read-write');
         done = 0;
       }

@@ -7,6 +7,7 @@ import { mkdtemp, readFile } from 'node:fs/promises';
 import { arch, cpus, release, tmpdir, type } from 'node:os';
 import { join } from 'node:path';
 import { startDaemon, type Daemon } from './daemon.ts';
+import type { Reasoning } from '../../../packages/contract/src/index.ts';
 import { commitOf, removeTree, repo } from './repo.ts';
 import { serverChatCards, serverHost } from './server.ts';
 
@@ -18,6 +19,8 @@ export interface Header {
   tasks: string[];
   trials: number;
   variants: boolean;
+  /** The thinking level each conversation was set to. */
+  reasoning?: Reasoning;
   platformCommit: string;
   app: { id: string; version: string; folder: string };
   with: { id: string; version: string; folder: string }[];
@@ -28,6 +31,8 @@ export interface Header {
     vision?: boolean;
     tools?: boolean;
     reasoning?: boolean;
+    reasoningLevels?: Reasoning[];
+    reasoningLevel?: Reasoning;
     params?: number;
     sizeBytes?: number;
     quantisation: string | null;
@@ -70,6 +75,7 @@ export async function readHeader(options: {
   trials: number;
   variants: boolean;
   label?: string;
+  reasoning: Reasoning | undefined;
 }): Promise<Header> {
   const host = await serverHost();
   const [app, ...extra] = await Promise.all(options.apps.map(appFacts));
@@ -96,6 +102,8 @@ export async function readHeader(options: {
       vision: card.vision,
       tools: card.tools,
       reasoning: card.reasoning,
+      reasoningLevels: card.reasoningLevels,
+      reasoningLevel: card.reasoningLevel,
       params: card.params,
       sizeBytes: card.sizeBytes,
       quantisation:
@@ -112,6 +120,7 @@ export async function readHeader(options: {
     tasks: options.tasks,
     trials: options.trials,
     variants: options.variants,
+    ...(options.reasoning !== undefined && { reasoning: options.reasoning }),
     platformCommit: commitOf(repo),
     app: app!,
     with: extra,

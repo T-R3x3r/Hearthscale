@@ -209,6 +209,12 @@ export function writeReport(jsonl: string, baselinePath?: string): string {
         .join(', ') || '—',
     ],
     [
+      'Thinking',
+      header.reasoning
+        ? `${header.reasoning}, of ${header.model.reasoningLevels?.join(', ') ?? 'levels the Server does not state'}`
+        : `the model's own${header.model.reasoningLevel ? ` (${header.model.reasoningLevel})` : ''}`,
+    ],
+    [
       'Server settings',
       header.model.settings ? `<code>${escape(JSON.stringify(header.model.settings))}</code>` : '—',
     ],
