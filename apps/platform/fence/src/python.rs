@@ -67,10 +67,16 @@ fn shipped() -> Result<PathBuf, String> {
     }
 }
 
-/// A program run outside the fence to its end; its error output when it fails.
+/// A program run outside the fence to its end, with none of the person's own
+/// Python settings; its error output when it fails.
 async fn output(program: &Path, args: &[&std::ffi::OsStr]) -> Result<String, String> {
     let mut command = Command::new(program);
-    command.args(args).stdin(std::process::Stdio::null());
+    command
+        .args(args)
+        .env_remove("PYTHONHOME")
+        .env_remove("PYTHONPATH")
+        .env_remove("VIRTUAL_ENV")
+        .stdin(std::process::Stdio::null());
     #[cfg(windows)]
     command.creation_flags(0x0800_0000);
     let out = command
