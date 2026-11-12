@@ -1,6 +1,8 @@
 //! A workbook: one page for each sheet, in the workbook's order, with one
 //! line for each row that holds a value, each cell after its name. A merged
 //! cell is named by its range; a formula with no value saved shows itself.
+//! An xlsx or xlsb sheet is read cell by cell; calamine reads an xls or ods
+//! sheet only as the whole grid between its first and last cells.
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::Cursor;
@@ -13,6 +15,9 @@ use calamine::{
 use crate::package::Package;
 use crate::{Error, Workbook, tidy};
 
+/// A sheet's cells that show text, by row and column.
+type Cells = BTreeMap<(u32, u32), String>;
+
 pub fn pages(workbook: Workbook, bytes: &[u8]) -> Result<Vec<(Option<String>, String)>, Error> {
     if workbook != Workbook::Xls {
         Package::open(bytes)?;
@@ -21,21 +26,98 @@ pub fn pages(workbook: Workbook, bytes: &[u8]) -> Result<Vec<(Option<String>, St
     match workbook {
         Workbook::Xlsx => {
             let mut book: Xlsx<_> = Xlsx::new(cursor).map_err(|e| unreadable(e.into()))?;
-            sheets(&mut book, |book, name| book.merge_cells_by_sheet_name(name))
-        }
-        Workbook::Xls => {
-            let mut book: Xls<_> = Xls::new(cursor).map_err(|e| unreadable(e.into()))?;
-            sheets(&mut book, |book, name| book.merge_cells_by_sheet_name(name))
+            sheets(&mut book, |book, name| -> Result<_, XlsxError> {
+                let mut cells = Cells::new();
+                let mut reader = match book.worksheet_cells_reader(name) {
+                    Err(XlsxError::NotAWorksheet(_)) => return Ok((cells, Vec::new())),
+                    reader => reader?,
+                };
+                while let Some(cell) = reader.next_cell_with_formula()? {
+                    put(
+                        &mut cells,
+                        cell.pos,
+                        &cell.value.into(),
+                        cell.formula.as_deref(),
+                    );
+                }
+                drop(reader);
+                Ok((cells, book.merge_cells_by_sheet_name(name)?))
+            })
         }
         Workbook::Xlsb => {
             let mut book: Xlsb<_> = Xlsb::new(cursor).map_err(|e| unreadable(e.into()))?;
-            sheets(&mut book, |_, _| Ok::<_, XlsbError>(Vec::new()))
+            sheets(&mut book, |book, name| -> Result<_, XlsbError> {
+                let mut cells = Cells::new();
+                let mut reader = book.worksheet_cells_reader(name)?;
+                while let Some(cell) = reader.next_cell()? {
+                    let data = Data::from(cell.get_value().clone());
+                    put(&mut cells, cell.get_position(), &data, None);
+                }
+                drop(reader);
+                let mut reader = book.worksheet_cells_reader(name)?;
+                while let Some(cell) = reader.next_formula()? {
+                    put(
+                        &mut cells,
+                        cell.get_position(),
+                        &Data::Empty,
+                        Some(cell.get_value()),
+                    );
+                }
+                Ok((cells, Vec::new()))
+            })
+        }
+        Workbook::Xls => {
+            let mut book: Xls<_> = Xls::new(cursor).map_err(|e| unreadable(e.into()))?;
+            sheets(&mut book, |book, name| -> Result<_, XlsError> {
+                let cells = grid(&book.worksheet_range(name)?, &book.worksheet_formula(name)?);
+                Ok((cells, book.merge_cells_by_sheet_name(name)?))
+            })
         }
         Workbook::Ods => {
             let mut book: Ods<_> = Ods::new(cursor).map_err(|e| unreadable(e.into()))?;
-            sheets(&mut book, |_, _| Ok::<_, OdsError>(Vec::new()))
+            sheets(&mut book, |book, name| -> Result<_, OdsError> {
+                let cells = grid(&book.worksheet_range(name)?, &book.worksheet_formula(name)?);
+                Ok((cells, Vec::new()))
+            })
         }
     }
+}
+
+/// A cell into a sheet's cells: its value, else its formula.
+fn put(cells: &mut Cells, (row, column): (u32, u32), data: &Data, formula: Option<&str>) {
+    if let Some(text) = value(data) {
+        cells.insert((row, column), text);
+    } else if let Some(formula) = formula.filter(|f| !f.trim().is_empty()) {
+        cells
+            .entry((row, column))
+            .or_insert_with(|| format!("={}", formula.trim_start_matches('=')));
+    }
+}
+
+/// The cells of a sheet's grid of values and grid of formulas.
+fn grid(values: &Range<Data>, formulas: &Range<String>) -> Cells {
+    let mut cells = Cells::new();
+    if let Some((top, left)) = values.start() {
+        for (row, column, data) in values.used_cells() {
+            put(
+                &mut cells,
+                (top + row as u32, left + column as u32),
+                data,
+                None,
+            );
+        }
+    }
+    if let Some((top, left)) = formulas.start() {
+        for (row, column, formula) in formulas.used_cells() {
+            put(
+                &mut cells,
+                (top + row as u32, left + column as u32),
+                &Data::Empty,
+                Some(formula),
+            );
+        }
+    }
+    cells
 }
 
 fn unreadable(error: calamine::Error) -> Error {
@@ -48,13 +130,14 @@ fn unreadable(error: calamine::Error) -> Error {
     }
 }
 
+/// Each sheet's page, its cells and merged ranges read by `read`.
 fn sheets<'a, R, E>(
     book: &mut R,
-    merges: impl Fn(&mut R, &str) -> Result<Vec<Dimensions>, E>,
+    read: impl Fn(&mut R, &str) -> Result<(Cells, Vec<Dimensions>), E>,
 ) -> Result<Vec<(Option<String>, String)>, Error>
 where
     R: Reader<Cursor<&'a [u8]>>,
-    calamine::Error: From<R::Error> + From<E>,
+    calamine::Error: From<E>,
 {
     let mut pages = Vec::new();
     for sheet in book.sheets_metadata().to_vec() {
@@ -63,14 +146,8 @@ where
             label.push_str(", hidden");
         }
         let text = if sheet.typ == SheetType::WorkSheet {
-            let values = book
-                .worksheet_range(&sheet.name)
-                .map_err(|e| unreadable(e.into()))?;
-            let formulas = book
-                .worksheet_formula(&sheet.name)
-                .map_err(|e| unreadable(e.into()))?;
-            let merged = merges(book, &sheet.name).map_err(|e| unreadable(e.into()))?;
-            rows(&values, &formulas, &merged)
+            let (cells, merged) = read(book, &sheet.name).map_err(|e| unreadable(e.into()))?;
+            rows(cells, &merged)
         } else {
             String::new()
         };
@@ -79,24 +156,7 @@ where
     Ok(pages)
 }
 
-fn rows(values: &Range<Data>, formulas: &Range<String>, merged: &[Dimensions]) -> String {
-    let mut cells: BTreeMap<(u32, u32), String> = BTreeMap::new();
-    if let Some((top, left)) = values.start() {
-        for (row, column, data) in values.used_cells() {
-            if let Some(text) = value(data) {
-                cells.insert((top + row as u32, left + column as u32), text);
-            }
-        }
-    }
-    if let Some((top, left)) = formulas.start() {
-        for (row, column, formula) in formulas.used_cells() {
-            if !formula.trim().is_empty() {
-                cells
-                    .entry((top + row as u32, left + column as u32))
-                    .or_insert_with(|| format!("={}", formula.trim_start_matches('=')));
-            }
-        }
-    }
+fn rows(cells: Cells, merged: &[Dimensions]) -> String {
     let ends: HashMap<(u32, u32), (u32, u32)> = merged.iter().map(|d| (d.start, d.end)).collect();
     let mut lines: Vec<String> = Vec::new();
     let mut line: Vec<String> = Vec::new();

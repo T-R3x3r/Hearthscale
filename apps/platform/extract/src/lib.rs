@@ -3,7 +3,12 @@
 //! presentation. Text is compact and Markdown-like: headings as `#`, list
 //! items with their markers, table rows as `| a | b |`, and each cell of a
 //! sheet after its name (`B4: 12.5`).
+//!
+//! A file is read in a child process of the running program, whose memory
+//! and time are bounded; the program starts [`child`] when its first
+//! argument is [`CHILD`].
 
+mod child;
 mod package;
 mod sheets;
 mod slides;
@@ -11,8 +16,12 @@ mod word;
 
 use std::fmt;
 
+use serde::{Deserialize, Serialize};
+
+pub use child::{CHILD, child};
+
 /// One page of a document.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Page {
     /// Counts from 1, in the document's order.
     pub number: usize,
@@ -23,19 +32,23 @@ pub struct Page {
 }
 
 /// Why a file yields no pages.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Error {
     /// The file is encrypted with a password.
     Locked,
-    /// The file unpacks to more than [`PART_LIMIT`] in one part or
-    /// [`TOTAL_LIMIT`] in all.
+    /// The file unpacks to more than `PART_LIMIT` in one part, or its
+    /// parts are read to more than `TOTAL_LIMIT` in all.
     TooLarge,
+    /// Reading the file asks for more memory than the child is given.
+    OutOfMemory,
+    /// Reading the file takes longer than the child is given.
+    OutOfTime,
     /// The file is not a well-formed file of its format; the words say why.
     Unreadable(String),
 }
 
-pub const PART_LIMIT: u64 = 128 << 20;
-pub const TOTAL_LIMIT: u64 = 512 << 20;
+pub(crate) const PART_LIMIT: u64 = 128 << 20;
+pub(crate) const TOTAL_LIMIT: u64 = 512 << 20;
 
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -46,6 +59,16 @@ impl fmt::Display for Error {
                 "the file unpacks to more than {} MiB in one part or {} MiB in all",
                 PART_LIMIT >> 20,
                 TOTAL_LIMIT >> 20
+            ),
+            Error::OutOfMemory => write!(
+                f,
+                "the file needs more than {} GiB of memory to read",
+                child::MEMORY_LIMIT >> 30
+            ),
+            Error::OutOfTime => write!(
+                f,
+                "the file takes longer than {} seconds to read",
+                child::TIME_LIMIT.as_secs()
             ),
             Error::Unreadable(why) => f.write_str(why),
         }
@@ -86,8 +109,25 @@ impl Format {
         })
     }
 
-    /// The pages of a file of this format.
-    pub fn pages(self, bytes: &[u8]) -> Result<Vec<Page>, Error> {
+    /// The extension that names this format to the child.
+    fn word(self) -> &'static str {
+        match self {
+            Format::Word => "docx",
+            Format::Slides => "pptx",
+            Format::Workbook(Workbook::Xlsx) => "xlsx",
+            Format::Workbook(Workbook::Xlsb) => "xlsb",
+            Format::Workbook(Workbook::Xls) => "xls",
+            Format::Workbook(Workbook::Ods) => "ods",
+        }
+    }
+
+    /// The pages of a file of this format, read in a child process.
+    pub async fn pages(self, bytes: &[u8]) -> Result<Vec<Page>, Error> {
+        child::pages(self, bytes).await
+    }
+
+    /// The pages of a file of this format, read in this process.
+    fn read(self, bytes: &[u8]) -> Result<Vec<Page>, Error> {
         let pages = match self {
             Format::Word => word::pages(bytes)?,
             Format::Slides => slides::pages(bytes)?,
@@ -134,8 +174,9 @@ struct Table {
     cell: Option<Cell>,
 }
 
-/// A cell being read: its lines, the grid columns it spans, and whether it
-/// continues a cell merged from the row above or the column before.
+/// A cell being read: its lines, the grid columns it spans (at least one),
+/// and whether it continues a cell merged from the row above or the column
+/// before.
 struct Cell {
     lines: Vec<String>,
     span: usize,
@@ -159,7 +200,7 @@ impl Table {
                 cell.lines.join("<br>")
             });
             self.row
-                .extend(std::iter::repeat_n(String::new(), cell.span.max(1) - 1));
+                .extend(std::iter::repeat_n(String::new(), cell.span - 1));
         }
     }
 

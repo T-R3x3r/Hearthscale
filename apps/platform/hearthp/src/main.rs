@@ -4,7 +4,8 @@
 //! with an endpoint id run alone; every other command is a client of the
 //! running daemon, found through the discovery file of the data root. On
 //! Linux the fence also starts this program inside its sandbox, ahead of
-//! each fenced command.
+//! each fenced command; `read` starts it to take the text out of an
+//! office document.
 
 mod boot;
 mod cli;
@@ -23,6 +24,12 @@ fn main() -> ExitCode {
         .is_some_and(|word| word == fence::INSIDE)
     {
         return fence::inside(std::env::args_os().skip(2));
+    }
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|word| word == extract::CHILD)
+    {
+        return extract::child(std::env::args_os().skip(2));
     }
     let argv: Vec<String> = std::env::args_os()
         .skip(1)
