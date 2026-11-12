@@ -8,6 +8,8 @@ import { appendFile, mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
+import type { Reasoning } from '../../packages/contract/src/index.ts';
+import { REASONING_LABELS } from '../../packages/contract/src/session.ts';
 import { readHeader } from './lib/header.ts';
 import { writeReport } from './lib/report.ts';
 import { selectTasks } from './lib/tasks.ts';
@@ -26,11 +28,12 @@ const { values } = parseArgs({
     scratch: { type: 'string' },
     baseline: { type: 'string' },
     label: { type: 'string' },
+    reasoning: { type: 'string' },
   },
 });
 if (!values.app || !values.model) {
   throw new Error(
-    'usage: run.ts --app <app folder> --model <card id> [--with <app folder>]... [--set pilot|smoke|full] [--tasks <glob>] [--trials N] [--variants] [--out <folder>] [--scratch <folder>] [--baseline <run.jsonl>] [--label <text>]',
+    'usage: run.ts --app <app folder> --model <card id> [--with <app folder>]... [--set pilot|smoke|full] [--tasks <glob>] [--trials N] [--variants] [--out <folder>] [--scratch <folder>] [--baseline <run.jsonl>] [--label <text>] [--reasoning none|low|medium|high|max]',
   );
 }
 const apps = [values.app, ...(values.with ?? [])].map((a) => resolve(a));
@@ -40,6 +43,10 @@ const set = values.set ?? 'full';
 const trials = Number(values.trials ?? '1');
 if (!Number.isInteger(trials) || trials < 1)
   throw new Error(`--trials ${values.trials} is not a whole number from 1`);
+const levels = Object.keys(REASONING_LABELS);
+if (values.reasoning !== undefined && !levels.includes(values.reasoning))
+  throw new Error(`--reasoning ${values.reasoning} is not one of ${levels.join(', ')}`);
+const reasoning = values.reasoning as Reasoning | undefined;
 const tasks = selectTasks(set, values.tasks);
 const present = new Set(await Promise.all(apps.map(appIdOf)));
 
@@ -59,6 +66,7 @@ const header = await readHeader({
   trials,
   variants: values.variants === true,
   label: values.label,
+  reasoning,
 });
 await writeFile(jsonl, `${JSON.stringify(header)}\n`);
 console.log(
@@ -102,6 +110,7 @@ for (const { task, variant, trial } of plans) {
       attempt,
       apps,
       model: values.model,
+      reasoning,
       out,
       scratch,
     });

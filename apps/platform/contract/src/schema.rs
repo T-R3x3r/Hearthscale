@@ -201,6 +201,12 @@ fn absent_is_not_null(schema: &mut Schema) {
             .is_some_and(|v| v == Value::Bool(true));
         if !nullable {
             strip_null(property);
+        } else if property.get("tsType").is_some() {
+            // A type named from the inference half stands for its values
+            // alone, so the null is a branch beside it.
+            let mut named = property.take();
+            strip_null(&mut named);
+            *property = serde_json::json!({ "anyOf": [named, { "type": "null" }] });
         }
     }
 }

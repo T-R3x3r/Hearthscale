@@ -378,9 +378,9 @@ export interface HostSlot {
   session?: string | null;
   project?: string;
   /** On a `chat` or `composer` slot: false draws the composer with no
-   *  model picker, for an app whose models are chosen only on its page in
-   *  Settings; the rest of the composer's footer keeps its place. Absent,
-   *  the composer shows the picker. */
+   *  model picker and no thinking level, for an app whose models are
+   *  chosen only on its page in Settings; the rest of the composer's
+   *  footer keeps its place. Absent, the composer shows both. */
   modelPicker?: boolean;
   /** On a `terminal` slot: the folder its shell starts in, inside a folder
    *  the person gave the view's app. The slot's id, letters, digits, `-`

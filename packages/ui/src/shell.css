@@ -536,7 +536,8 @@
   min-width: 0;
 }
 
-/* The header's models: one trigger per kind the app runs. */
+/* The header's models: one trigger per kind the app runs, and the
+   thinking level of the conversation's model beside them. */
 .hs-model-picker {
   display: flex;
   align-items: center;
@@ -544,7 +545,8 @@
   min-width: 0;
 }
 
-.hs-model-trigger {
+.hs-model-trigger,
+.hs-thinking-trigger {
   position: relative;
   display: flex;
   align-items: center;
@@ -562,7 +564,8 @@
   user-select: none;
 }
 
-.hs-model-trigger-chevron {
+.hs-model-trigger-chevron,
+.hs-thinking-chevron {
   flex: none;
   color: var(--dim);
 }
@@ -1396,12 +1399,13 @@
 }
 
 /* A narrow composer keeps its presses whole: the model's name gives way,
-   and the level shows its mark alone. */
+   and the permission level and the thinking level show their marks alone. */
 .hs-composer[data-narrow='true'] .hs-composer-footer > :not(.hs-composer-fill, .hs-model-picker) {
   flex: none;
 }
 
-.hs-composer[data-narrow='true'] .hs-level-name {
+.hs-composer[data-narrow='true'] .hs-level-name,
+.hs-composer[data-narrow='true'] .hs-thinking-name {
   display: none;
 }
 

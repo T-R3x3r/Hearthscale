@@ -1,17 +1,19 @@
 /**
  * What each chat on screen runs on and at: the model of each kind its app
- * uses, the picker's choices for its conversation, the words of a model
- * still loading, and the app's permission level with a change the
- * platform refused; and the app's own model of a kind, which a view's
- * model slot chooses.
+ * uses, the picker's choices for its conversation, the thinking level of
+ * its model, the words of a model still loading, and the app's permission
+ * level with a change the platform refused; and the app's own model of a
+ * kind, which a view's model slot chooses.
  */
 import { useEffect, useState } from 'react';
 import {
   loadingWords,
+  reasoningOn,
   type AppRecord,
   type EffectiveModel,
   type ModelKind,
   type PermissionLevel,
+  type Reasoning,
 } from '@hearthscale/contract';
 import type { ModelPickerKind } from '@hearthscale/ui';
 import { client } from '../platform.ts';
@@ -25,13 +27,24 @@ import type { SessionsState } from './sessions.tsx';
 /** What one chat's composer shows of its models: one picker entry per
  *  kind, the pick, the download of a card this computer's Server has not
  *  downloaded or the ask of a paired Server for a card it has not, the
- *  cards asked for, and the words of the model its next turn waits on. */
+ *  cards asked for, the thinking level of the model its next turn runs
+ *  on, and the words of the model its next turn waits on. */
 export interface ChatModels {
   kinds: ModelPickerKind[];
   pick(kind: ModelKind, card: string): void;
   download(card: string): void;
   asked: string[];
+  thinking?: ChatThinking;
   waiting?: string;
+}
+
+/** The levels a conversation's model thinks at, the one its next turn
+ *  thinks at, null where its provider names none of them, and the pick;
+ *  only for a model with two levels or more. */
+export interface ChatThinking {
+  levels: Reasoning[];
+  level: Reasoning | null;
+  pick(level: Reasoning): void;
 }
 
 export function useComposer({
@@ -99,6 +112,25 @@ export function useComposer({
           ? models?.appEffective[app.id]?.[agentKind]
           : undefined;
     const modelRow = models?.cards.find((m) => m.id === effective?.card);
+    const levels = modelRow?.reasoningLevels ?? [];
+    // The level the next turn asks for: the conversation's, else the one
+    // picked for the new one, else its agent's; else the model's own.
+    const wanted =
+      (row ? row.reasoning : held[key]?.reasoning) ?? app.manifest.agent?.model.reasoning;
+    const thinking: ChatThinking | undefined =
+      levels.length > 1
+        ? {
+            levels,
+            level: wanted ? reasoningOn(levels, wanted) : (modelRow?.reasoningLevel ?? null),
+            pick: (level) => {
+              if (session) {
+                void client.sessions.patch(session, { reasoning: level }).catch(() => {});
+              } else {
+                setMemory((m) => ({ ...m, [key]: { ...m[key], reasoning: level } }));
+              }
+            },
+          }
+        : undefined;
     const load = modelRow ? loads[modelRow.id] : undefined;
     const waiting =
       modelRow && load !== undefined
@@ -122,6 +154,7 @@ export function useComposer({
       pick,
       download,
       asked,
+      ...(thinking && { thinking }),
       ...(waiting && { waiting }),
     };
   };

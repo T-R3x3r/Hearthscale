@@ -65,6 +65,7 @@ pub mod state;
 pub mod streams;
 pub mod supervise;
 pub mod telemetry;
+pub mod thinking;
 pub mod token;
 pub mod tokens;
 pub mod transcribe_host;

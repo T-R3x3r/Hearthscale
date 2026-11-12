@@ -24,7 +24,10 @@ explicitly selected model that cannot run produces an error.
 - `vision: true` declares picture support. Users can attach pictures either
   way; non-vision models receive descriptions when a local vision model is available.
 - `sampling` accepts `temperature` (0–2), `topP` (0–1) and positive `maxTokens`.
-- `reasoning` accepts `none`, `auto` or `high` for supporting models.
+- `reasoning` sets how much the model thinks before it answers: `none` (Off),
+  `low`, `medium`, `high` or `max`. A level the user picks beside the model
+  picker goes over it. A model that lacks the level thinks at the nearest one
+  it has, and a model that does not think ignores it.
 
 ## Write the agent's instructions {#instructions}
 

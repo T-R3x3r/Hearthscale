@@ -7,6 +7,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use contract::app::Reasoning;
 use contract::harness::SpentTokens;
 use contract::principal::PrincipalRef;
 use contract::session::{LastTurn, SessionCell, SessionProcess, SessionRoot};
@@ -16,7 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Result;
 
-const FORMAT: i64 = 7;
+const FORMAT: i64 = 8;
 
 /// One session's row: the derived facts the list and the boot recovery
 /// read without opening the log.
@@ -29,6 +30,7 @@ pub struct SessionRow {
     pub title: String,
     pub preview: String,
     pub model: Option<String>,
+    pub reasoning: Option<Reasoning>,
     pub created_at: String,
     pub updated_at: String,
     pub entries: u64,
@@ -107,6 +109,7 @@ CREATE TABLE session (
   title TEXT NOT NULL,
   preview TEXT NOT NULL,
   model TEXT,
+  reasoning TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   entries INTEGER NOT NULL,
@@ -142,14 +145,15 @@ CREATE INDEX entry_session ON entry (session);
 
 const PRAGMAS: &str = "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;";
 
-const UPSERT: &str = "INSERT INTO session (id, app, app_version, agent, title, preview, model, created_at, updated_at,
+const UPSERT: &str = "INSERT INTO session (id, app, app_version, agent, title, preview, model, reasoning, created_at, updated_at,
    entries, bytes, leaf, forked_from, spawned_by, spawned_by_call, authority_session,
    started_by, project, pinned, archived, rank, open_turn, waiting, last_turn, spent,
    roots, cells, processes)
- VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
  ON CONFLICT(id) DO UPDATE SET
    app = excluded.app, app_version = excluded.app_version, agent = excluded.agent,
    title = excluded.title, preview = excluded.preview, model = excluded.model,
+   reasoning = excluded.reasoning,
    updated_at = excluded.updated_at, entries = excluded.entries, bytes = excluded.bytes,
    leaf = excluded.leaf, forked_from = excluded.forked_from,
    spawned_by = excluded.spawned_by, spawned_by_call = excluded.spawned_by_call,
@@ -329,6 +333,7 @@ fn upsert(db: &Connection, row: &SessionRow) -> Result<()> {
             row.title,
             row.preview,
             row.model,
+            row.reasoning.as_ref().map(json),
             row.created_at,
             row.updated_at,
             row.entries as i64,
@@ -381,6 +386,7 @@ fn to_row(row: &Row) -> rusqlite::Result<SessionRow> {
         title: row.get("title")?,
         preview: row.get("preview")?,
         model: row.get("model")?,
+        reasoning: parsed_opt(row, "reasoning")?,
         created_at: row.get("created_at")?,
         updated_at: row.get("updated_at")?,
         entries: row.get::<_, i64>("entries")? as u64,

@@ -2057,6 +2057,7 @@ impl Hosts {
                     &id,
                     EntryBody::SessionSettings {
                         model: Some(Some(model.to_string())),
+                        reasoning: None,
                     },
                     as_app(),
                 )

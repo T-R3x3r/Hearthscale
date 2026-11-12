@@ -50,6 +50,10 @@ takes.
   name your account.
 - `--baseline <run.jsonl>`: compare the report with an earlier run.
 - `--label <text>`: a name for the run in its report.
+- `--reasoning none|low|medium|high|max`: the thinking level each
+  conversation is set to, as the person sets it beside the model picker.
+  Without it, the model thinks at its own level. The report names the level
+  and the levels the Server states for the model.
 
 The run folder holds `run.jsonl` (a header line, then one line per trial),
 `logs/` (each trial's session logs, helpers included), `transcripts/` (each

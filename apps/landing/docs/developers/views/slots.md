@@ -107,7 +107,8 @@ following a click or key press in your view.
 
 The composer of a chat or composer slot shows your app's model picker: your
 agent's model first, then the other kinds of model your manifest declares.
-If your app's models are chosen only on the app's page in **Settings → Apps**, set
+Beside it, a model that thinks shows its thinking level. If your app's models
+are chosen only on the app's page in **Settings → Apps**, set
 `modelPicker: false` on the slot:
 
 ```javascript
@@ -124,9 +125,9 @@ await call('hearthscale/ui/slots', {
 });
 ```
 
-The composer then draws no model picker, and its other controls keep their
-places. Leave `modelPicker` out to show the picker. Only `chat` and
-`composer` slots take it.
+The composer then draws no model picker and no thinking level, and its other
+controls keep their places. Leave `modelPicker` out to show them. Only `chat`
+and `composer` slots take it.
 
 ## Show approval cards (`cards`) {#cards}
 

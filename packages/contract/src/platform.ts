@@ -11,6 +11,7 @@ import type {
   MemoryPlan,
   ModelIdentity,
   PlanState,
+  Reasoning,
   SpeechFacts,
 } from './control.ts';
 
@@ -59,6 +60,7 @@ export type Entry = {
     }
   | {
       model?: string | null;
+      reasoning?: Reasoning | null;
       type: 'session.settings';
     }
   | {
@@ -1149,7 +1151,6 @@ export type NetworkEntry = string;
  */
 export type ListenPort = number;
 export type Lifetime = 'service';
-export type Reasoning = 'none' | 'auto' | 'high';
 /**
  * A relative path inside the package, forward slashes, never leaving it.
  */
@@ -3002,6 +3003,10 @@ export interface ModelRequirement {
    */
   recommend?: string[];
   sampling?: Sampling;
+  /**
+   * The level the agent's turns think at; a level the person picks for
+   * a conversation goes over it.
+   */
   reasoning?: Reasoning;
 }
 export interface Sampling {
@@ -3562,6 +3567,21 @@ export interface ModelCard {
    */
   reasoning?: boolean;
   /**
+   * The levels the model thinks at, least first, where its provider
+   * states them.
+   *
+   * Items: How much a model thinks before it answers, least first: `none` is Off and
+   * `max` thinks with no limit. A model that lacks a level runs at the
+   * nearest one it has, the higher of two as near. The inference contract's
+   * `Reasoning`: a Server's `reasoning_effort` takes the same words.
+   */
+  reasoningLevels?: Reasoning[];
+  /**
+   * The level the model thinks at when a request names none, where its
+   * provider states it.
+   */
+  reasoningLevel?: Reasoning;
+  /**
    * The job kinds the card runs, by kind word, each with the input it
    * takes.
    */
@@ -3859,6 +3879,12 @@ export interface CompletionRequest {
    */
   format?: CompletionFormat;
   sampling?: Sampling;
+  /**
+   * How much a model thinks before it answers, least first: `none` is Off and
+   * `max` thinks with no limit. A model that lacks a level runs at the
+   * nearest one it has, the higher of two as near. The inference contract's
+   * `Reasoning`: a Server's `reasoning_effort` takes the same words.
+   */
   reasoning?: Reasoning;
   /**
    * Asks for the same answer to the same request as far as the runtime
@@ -4945,6 +4971,10 @@ export interface Session {
    * The card the next turn uses, when a person chose one.
    */
   model?: string;
+  /**
+   * The level the next turn thinks at, when a person chose one.
+   */
+  reasoning?: Reasoning;
   createdAt: string;
   updatedAt: string;
   status: SessionStatus;

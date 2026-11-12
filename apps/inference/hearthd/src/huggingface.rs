@@ -639,6 +639,7 @@ pub async fn record(
                 tools,
                 reasoning: reasoning.then(|| "on".to_owned()),
                 speech: (role == "transcription").then(|| speech_of(&metadata.hub.card_data)),
+                ..Capabilities::default()
             }
         },
         defaults: Defaults::default(),
@@ -4935,6 +4936,8 @@ pub async fn candidates(
             vision,
             tools,
             reasoning,
+            reasoning_levels: Vec::new(),
+            reasoning_level: None,
             speech: None,
         },
         model,

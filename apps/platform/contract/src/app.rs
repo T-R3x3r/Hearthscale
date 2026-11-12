@@ -337,12 +337,19 @@ impl JsonSchema for ModelKind {
     }
 }
 
+/// How much a model thinks before it answers, least first: `none` is Off and
+/// `max` thinks with no limit. A model that lacks a level runs at the
+/// nearest one it has, the higher of two as near. The inference contract's
+/// `Reasoning`: a Server's `reasoning_effort` takes the same words.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
+#[schemars(inline, extend("tsType" = "Reasoning"))]
 pub enum Reasoning {
     None,
-    Auto,
+    Low,
+    Medium,
     High,
+    Max,
 }
 
 #[skip_serializing_none]
@@ -369,6 +376,8 @@ pub struct ModelRequirement {
     #[schemars(inner(length(min = 1)))]
     pub recommend: Option<Vec<String>>,
     pub sampling: Option<Sampling>,
+    /// The level the agent's turns think at; a level the person picks for
+    /// a conversation goes over it.
     pub reasoning: Option<Reasoning>,
 }
 

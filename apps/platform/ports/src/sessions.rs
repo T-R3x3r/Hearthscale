@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use contract::app::Reasoning;
 use contract::authority::PermissionLevel;
 use contract::harness::SpentTokens;
 use contract::principal::{Origin, PrincipalRef};
@@ -67,6 +68,8 @@ pub struct SessionState {
     pub titled: bool,
     /// The model the person chose for the session.
     pub model: Option<String>,
+    /// The level the person chose for the session's turns to think at.
+    pub reasoning: Option<Reasoning>,
     /// The project the session is filed in now.
     pub project: Option<String>,
     pub open_turn: Option<String>,

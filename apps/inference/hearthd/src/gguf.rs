@@ -25,6 +25,8 @@ pub struct GgufInfo {
     pub rope_frequency_base: Option<f64>,
     pub tools: bool,
     pub reasoning: bool,
+    /// The default chat template, which a request's thinking is read from.
+    pub chat_template: Option<String>,
     /// The model's transformer blocks, which `--n-gpu-layers` counts.
     pub block_count: Option<u32>,
     /// The experts of a mixture-of-experts model; none for a dense one.
@@ -134,6 +136,7 @@ pub fn inspect_files(paths: &[PathBuf]) -> Result<GgufInfo> {
         combined.has_token_embeddings |= shard.has_token_embeddings;
         combined.tools |= shard.tools;
         combined.reasoning |= shard.reasoning;
+        combined.chat_template = combined.chat_template.or(shard.chat_template);
         combined.markov_head |= shard.markov_head;
         combined.tensor_blocks.extend(shard.tensor_blocks);
         combined.nextn_blocks.extend(shard.nextn_blocks);
@@ -221,6 +224,7 @@ pub(crate) fn inspect_reader(
     let mut rope_frequency_base = None;
     let mut tools = false;
     let mut reasoning = false;
+    let mut chat_template = None;
     let mut block_count = None;
     let mut expert_count = None;
     let mut pooling_type = None;
@@ -247,6 +251,9 @@ pub(crate) fn inspect_reader(
                 let features = template_capabilities(template);
                 tools |= features.0;
                 reasoning |= features.1;
+                if key == "tokenizer.chat_template" {
+                    chat_template = Some(template.clone());
+                }
             }
         } else if key == "general.architecture" {
             if let Value::Str(s) = &value {
@@ -411,6 +418,7 @@ pub(crate) fn inspect_reader(
         rope_frequency_base,
         tools,
         reasoning,
+        chat_template,
         block_count,
         expert_count,
         pooling_type,

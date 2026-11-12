@@ -342,6 +342,8 @@ fn card(
         vision: None,
         tools: None,
         reasoning: None,
+        reasoning_levels: None,
+        reasoning_level: None,
         jobs: (kind == EMBEDDING)
             .then(|| IndexMap::from([(EMBEDDING.to_string(), crate::jobs::embedding_spec())])),
         options: (kind == CHAT).then(|| options_of(record.kind)),

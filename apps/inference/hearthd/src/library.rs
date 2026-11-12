@@ -51,6 +51,10 @@ pub struct Capabilities {
     /// over it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub speech: Option<crate::contract::SpeechFacts>,
+    /// What a present GGUF's chat template does with a request's thinking,
+    /// read again at each load of the library.
+    #[serde(skip)]
+    pub thinking: crate::thinking::Thinking,
 }
 
 impl Capabilities {
@@ -830,6 +834,14 @@ fn enrich_capabilities(record: &mut ModelRecord, info: &crate::gguf::GgufInfo) {
     record.capabilities.tools |= info.tools;
     if info.reasoning {
         record.capabilities.reasoning = Some("on".to_owned());
+    }
+    if let Some(template) = &info.chat_template {
+        match crate::thinking::Thinking::of(template) {
+            Ok(thinking) => record.capabilities.thinking = thinking,
+            Err(error) => {
+                tracing::warn!(model = %record.id, "Reading the chat template's thinking: {error:#}")
+            }
+        }
     }
 }
 

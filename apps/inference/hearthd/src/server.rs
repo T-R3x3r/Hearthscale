@@ -1075,9 +1075,10 @@ async fn v1_models(State(state): State<SharedState>) -> Response {
 /// drops when the stream ends. The engine's own overflow answer becomes
 /// `context_overflow`. A runtime that stops before it answers fails in
 /// words a person reads, and an event stream it ends part way closes with
-/// that failure as its last event. `reasoning_effort: "none"` turns a
-/// thinking template's thinking off over the model's thinking setting; an
-/// `enable_thinking` in the request's own template parameters still wins.
+/// that failure as its last event. `reasoning_effort` names a thinking
+/// level, which runs at the nearest level the model has, over the model's
+/// thinking settings; an `enable_thinking` in the request's own template
+/// parameters and a budget of its own still win.
 async fn chat(
     State(state): State<SharedState>,
     peer: Option<axum::Extension<Peer>>,
@@ -1114,10 +1115,27 @@ async fn chat(
         .remove("context_tokens")
         .and_then(|tokens| tokens.as_u64())
         .map(|tokens| u32::try_from(tokens).unwrap_or(u32::MAX));
-    if record.capabilities.thinks()
-        && request.get("reasoning_effort").and_then(|e| e.as_str()) == Some("none")
-    {
-        settings.prompt.enable_thinking = Some(false);
+    if let Some(level) = request.remove("reasoning_effort") {
+        let Some(level) = level
+            .as_str()
+            .filter(|level| crate::thinking::LEVELS.contains(level))
+        else {
+            return error(
+                StatusCode::BAD_REQUEST,
+                fail(
+                    "invalid_request",
+                    "reasoning_effort is none, low, medium, high or max",
+                ),
+            );
+        };
+        let (levels, _) = state.reasoning_of(&record);
+        if let Some(at) = crate::thinking::nearest(&levels, level) {
+            if let Err(e) =
+                crate::thinking::apply(at, &record.capabilities.thinking, &mut settings, request)
+            {
+                return error(StatusCode::BAD_REQUEST, e);
+            }
+        }
     }
     settings.generation.apply(request);
     if let Err(e) = settings.prompt.apply(request) {
