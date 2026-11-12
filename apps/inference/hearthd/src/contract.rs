@@ -247,6 +247,14 @@ pub struct CatalogCapabilities {
     pub vision: bool,
     pub tools: bool,
     pub reasoning: bool,
+    /// The levels a request's `reasoning_effort` names that the model
+    /// thinks at, least first; empty for a model that does not think.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub reasoning_levels: Vec<String>,
+    /// The level a request that names none runs at, where the model's
+    /// settings run it at one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reasoning_level: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub speech: Option<SpeechFacts>,
 }

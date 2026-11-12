@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use serde_with::skip_serializing_none;
 
-use crate::app::DeviceFamily;
+use crate::app::{DeviceFamily, Reasoning};
 use crate::authority::{Grant, PermissionLevel, Right};
 use crate::harness::SpentTokens;
 use crate::manifest::ChatIconRole;
@@ -807,11 +807,16 @@ pub enum EntryBody {
         archived: bool,
         rank: JsNumber,
     },
+    /// What the person chose for the session's next turns; a field the
+    /// entry leaves out keeps its value, and null clears it.
     #[serde(rename = "session.settings")]
     SessionSettings {
         #[serde(default, with = "::serde_with::rust::double_option")]
         #[schemars(with = "Option<String>", extend("x-nullable" = true))]
         model: Option<Option<String>>,
+        #[serde(default, with = "::serde_with::rust::double_option")]
+        #[schemars(with = "Option<Reasoning>", extend("x-nullable" = true))]
+        reasoning: Option<Option<Reasoning>>,
     },
     #[serde(rename = "session.leaf")]
     SessionLeaf {
@@ -1098,6 +1103,8 @@ pub struct SessionRecord {
     pub preview: String,
     /// The card the next turn uses, when a person chose one.
     pub model: Option<String>,
+    /// The level the next turn thinks at, when a person chose one.
+    pub reasoning: Option<Reasoning>,
     pub created_at: String,
     pub updated_at: String,
     pub status: SessionStatus,

@@ -30,6 +30,7 @@ impl SessionLog for SessionStore {
             leaf: state.leaf.clone(),
             titled: state.titled,
             model: state.model.clone(),
+            reasoning: state.reasoning,
             project: filed_project(state),
             open_turn: state.open_turn.clone(),
             last_turn: state.last_turn.clone(),

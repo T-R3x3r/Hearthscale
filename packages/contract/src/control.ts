@@ -92,6 +92,12 @@ export type CatalogModelState =
  *  them, or all of them. */
 export type GpuOffload = number | 'off' | 'max';
 
+/** How much a model thinks before it answers, least first, as a chat
+ *  request's `reasoning_effort` names it: `none` is Off and `max` thinks
+ *  with no limit. A model that lacks a level runs at the nearest one it
+ *  has, the higher of two as near. */
+export type Reasoning = 'none' | 'low' | 'medium' | 'high' | 'max';
+
 /** What the engine allocated for a loaded model, and the load settings it
  *  was asked for; present only while it is loaded. `contextLength` here is
  *  the effective window, which `--fit` may have made smaller than the plan;
@@ -173,6 +179,12 @@ export interface CatalogModel {
     vision: boolean;
     tools: boolean;
     reasoning: boolean;
+    /** The levels a request's `reasoning_effort` names that the model
+     *  thinks at, least first; absent for a model that does not think. */
+    reasoningLevels?: Reasoning[];
+    /** The level a request that names none runs at, where the model's
+     *  settings run it at one. */
+    reasoningLevel?: Reasoning;
     tasks: string[];
     speech?: SpeechFacts;
   };

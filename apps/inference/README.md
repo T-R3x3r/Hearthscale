@@ -668,6 +668,20 @@ sd-cli's tag takes no drive letter, and refuses a prompt that holds
 and says so in its output: a LoRA whose names it converts only in part
 applies only in part.
 
+A chat model's thinking levels come from its GGUF's default chat
+template, which `thinking.rs` renders as llama.cpp's own check does
+(minijinja with Python's string methods): with `enable_thinking` true and
+false, and with each `reasoning_effort` word. A template that renders
+otherwise with `enable_thinking` false has `none`. One that renders the
+words otherwise than each other has the levels of its words, `xhigh`
+standing for `max` where it has no `max`. Any other model thinks at `low`,
+`medium` and `high` within a budget of thinking tokens where its runtime
+publishes `--reasoning-budget`, and at `max` with none. The catalogue row
+lists the levels and the one a request without `reasoning_effort` gets
+under the model's settings; a request's level runs at the nearest one the
+model has. A template the renderer refuses has no `none` and no words, and
+the library's load logs it with the model's id.
+
 The Server marks a runtime **Unused** when it is installed,
 recommended by no default row and named by no model record and no plan.
 

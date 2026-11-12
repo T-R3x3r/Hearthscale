@@ -11,6 +11,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use contract::app::Reasoning;
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::principal::{Origin, PrincipalRef};
 use contract::session::{Content, Entry, EntryBody, ForkPoint, SessionRoot, UserPart};
@@ -73,6 +74,7 @@ struct Source {
     leaf: Option<String>,
     known: HashSet<String>,
     model: Option<String>,
+    reasoning: Option<Reasoning>,
     roots: Vec<SessionRoot>,
     path: Vec<Entry>,
     entries: Vec<Entry>,
@@ -102,6 +104,7 @@ pub fn fork_session(
                 leaf: leaf_id,
                 known: state.by_id.keys().cloned().collect(),
                 model: state.model.clone(),
+                reasoning: state.reasoning,
                 roots: state.roots.clone(),
                 entries: state.entries.clone(),
                 described: described
@@ -145,12 +148,13 @@ pub fn fork_session(
         origin: Origin::User,
         fsync: false,
     };
-    if let Some(model) = &source.model {
+    if source.model.is_some() || source.reasoning.is_some() {
         store
             .append(
                 &forked,
                 EntryBody::SessionSettings {
-                    model: Some(Some(model.clone())),
+                    model: source.model.clone().map(Some),
+                    reasoning: source.reasoning.map(Some),
                 },
                 as_user(),
             )

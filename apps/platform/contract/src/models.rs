@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use serde_with::skip_serializing_none;
 
-use crate::app::{JsonSchemaObject, ModelKind};
+use crate::app::{JsonSchemaObject, ModelKind, Reasoning};
 use crate::backend::MountPath;
 use crate::schema::{JsNumber, True};
 use crate::session::{ModelLocation, ToolCall, Usage};
@@ -132,6 +132,12 @@ pub struct ModelCard {
     /// Whether the model reasons before it answers, where its provider
     /// states it.
     pub reasoning: Option<bool>,
+    /// The levels the model thinks at, least first, where its provider
+    /// states them.
+    pub reasoning_levels: Option<Vec<Reasoning>>,
+    /// The level the model thinks at when a request names none, where its
+    /// provider states it.
+    pub reasoning_level: Option<Reasoning>,
     /// The job kinds the card runs, by kind word, each with the input it
     /// takes.
     pub jobs: Option<IndexMap<String, JobSpec>>,

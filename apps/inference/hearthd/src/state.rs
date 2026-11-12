@@ -802,6 +802,24 @@ impl AppState {
         model.defaults.with(&user)
     }
 
+    /// The levels a model thinks at, and the one a request that names none
+    /// runs at, as its chat template, its selected runtime and its settings
+    /// make them.
+    pub fn reasoning_of(&self, model: &ModelRecord) -> (Vec<&'static str>, Option<&'static str>) {
+        let budgets = crate::load::supports(
+            &self.engines.lock().unwrap().selected_options(&model.engine),
+            "reasoning-budget",
+        );
+        let thinking = &model.capabilities.thinking;
+        let levels = crate::thinking::levels(model.capabilities.thinks(), thinking, budgets);
+        let level = crate::thinking::default_level(
+            &levels,
+            thinking,
+            &self.resolved_settings(model).prompt,
+        );
+        (levels, level)
+    }
+
     pub fn resolved_config(&self, model: &ModelRecord, request: &LoadConfig) -> LoadConfig {
         self.resolved_settings(model).load.with(request)
     }
@@ -1744,6 +1762,7 @@ impl AppState {
                     });
                 // The window one request gets: the loaded pool over its
                 // slots while resident, the planned per-slot window before.
+                let (reasoning_levels, reasoning_level) = self.reasoning_of(&m);
                 let context_tokens = instance
                     .as_ref()
                     .and_then(|i| i.context_length)
@@ -1782,6 +1801,11 @@ impl AppState {
                         vision: m.capabilities.vision,
                         tools: m.capabilities.tools,
                         reasoning: m.capabilities.thinks(),
+                        reasoning_levels: reasoning_levels
+                            .iter()
+                            .map(|l| (*l).to_owned())
+                            .collect(),
+                        reasoning_level: reasoning_level.map(str::to_owned),
                         speech: m.capabilities.speech.clone(),
                     },
                     location: "device".into(),

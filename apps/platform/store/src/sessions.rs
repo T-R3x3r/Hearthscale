@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use contract::app::Reasoning;
 use contract::authority::PermissionLevel;
 use contract::harness::SpentTokens;
 use contract::schema::JsNumber;
@@ -65,6 +66,7 @@ pub struct Loaded {
     pub titled: bool,
     pub preview: String,
     pub model: Option<String>,
+    pub reasoning: Option<Reasoning>,
     pub filing: Option<Filing>,
     pub open_turn: Option<String>,
     /// The asks of the open turn without an answer.
@@ -771,6 +773,7 @@ fn row_of(index: &SessionIndex, id: &str, state: &Loaded) -> Result<SessionRow> 
         title: title_of(index, state)?,
         preview: state.preview.clone(),
         model: state.model.clone(),
+        reasoning: state.reasoning,
         created_at: created.at.clone(),
         updated_at: state
             .entries
@@ -854,6 +857,7 @@ fn build_state(entries: Vec<Entry>, bytes: u64) -> Result<Loaded> {
         titled: false,
         preview: String::new(),
         model: None,
+        reasoning: None,
         filing: None,
         open_turn: None,
         open_asks: HashSet::new(),
@@ -914,7 +918,14 @@ fn apply_entry(state: &mut Loaded, at: usize) {
                 rank: rank.0,
             });
         }
-        EntryBody::SessionSettings { model: Some(model) } => state.model = model.clone(),
+        EntryBody::SessionSettings { model, reasoning } => {
+            if let Some(model) = model {
+                state.model = model.clone();
+            }
+            if let Some(reasoning) = reasoning {
+                state.reasoning = *reasoning;
+            }
+        }
         EntryBody::SessionRoots { attached } => state.roots = attached.clone(),
         EntryBody::SessionLevel { level } => state.level = Some(*level),
         EntryBody::TurnStarted { turn, .. } => {
@@ -1087,6 +1098,7 @@ fn to_session(row: &SessionRow, inner: &Inner) -> SessionRecord {
         title: row.title.clone(),
         preview: row.preview.clone(),
         model: row.model.clone().filter(|m| !m.is_empty()),
+        reasoning: row.reasoning,
         created_at: row.created_at.clone(),
         updated_at: row.updated_at.clone(),
         status: match &row.open_turn {

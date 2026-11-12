@@ -100,6 +100,7 @@ import type {
   ProviderPatch,
   ProviderSummary,
   ReaderClaim,
+  Reasoning,
   RemoteServer,
   RemoteState,
   ReplyDraft,
@@ -155,6 +156,7 @@ type TriggerFireData = HotkeyFire | InUseFire | ProgramFire | DeviceFire | Syste
 export interface SessionPatch {
   title?: string;
   model?: string | null;
+  reasoning?: Reasoning | null;
   project?: string | null;
   pinned?: boolean;
   archived?: boolean;

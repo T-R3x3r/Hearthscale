@@ -496,7 +496,7 @@ const modelSchema = z.strictObject({
       maxTokens: z.number().int().positive().exactOptional(),
     })
     .exactOptional(),
-  reasoning: z.enum(['none', 'auto', 'high']).exactOptional(),
+  reasoning: z.enum(['none', 'low', 'medium', 'high', 'max']).exactOptional(),
 });
 
 const budgetSchema = z.strictObject({

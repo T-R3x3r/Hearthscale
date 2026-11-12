@@ -1,12 +1,14 @@
 /**
  * The values and words of the session API beside its types, which
  * `platform.ts` holds: the API major, the bound on a daemon's close, the
- * names of the permission levels, the words a surface shows for a load, a
- * read and the bypass warning, and the Discover task of a kind of model.
+ * names of the permission levels and of the thinking levels, the level a
+ * model thinks at, the words a surface shows for a load, a read and the
+ * bypass warning, and the Discover task of a kind of model.
  *
  * This file stays free of Node imports: browser renderers import it
  * directly.
  */
+import type { Reasoning } from './control.ts';
 import type { DiscoverTask, Entry, ModelKind, PermissionLevel } from './platform.ts';
 
 /** The session API major. */
@@ -26,6 +28,32 @@ export const PERMISSION_LEVEL_LABELS: Record<PermissionLevel, string> = {
   skip: 'Full access',
   bypass: 'Bypass all permissions',
 };
+
+/** The name of each thinking level as every surface shows it, least
+ *  first. */
+export const REASONING_LABELS: Record<Reasoning, string> = {
+  none: 'Off',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  max: 'Max',
+};
+
+const REASONING_ORDER = Object.keys(REASONING_LABELS) as Reasoning[];
+
+/** The level a model with `levels`, at least one, thinks at when `wanted`
+ *  is asked: that level where the model has it, else the nearest it has,
+ *  the higher of two as near. */
+export function reasoningOn(levels: readonly Reasoning[], wanted: Reasoning): Reasoning {
+  const rank = (level: Reasoning) => REASONING_ORDER.indexOf(level);
+  const distance = (level: Reasoning) => Math.abs(rank(level) - rank(wanted));
+  return levels.reduce((best, level) =>
+    distance(level) < distance(best) ||
+    (distance(level) === distance(best) && rank(level) > rank(best))
+      ? level
+      : best,
+  );
+}
 
 /** A model loading into memory, in the chat's and the CLI's words, with
  *  the share done where the Server reports it. */

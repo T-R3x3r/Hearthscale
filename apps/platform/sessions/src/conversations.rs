@@ -15,6 +15,7 @@ use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
+use contract::app::Reasoning;
 use contract::asset::{AssetOwner, AssetOwnerKind};
 use contract::authority::AuthorityAct;
 use contract::events::PlatformEvent;
@@ -1199,7 +1200,8 @@ async fn leaf(
 }
 
 // A title appends a title entry; any filing field appends one complete
-// filing entry over the current values; a model appends a settings entry.
+// filing entry over the current values; a model or a level appends one
+// settings entry.
 async fn patch(
     State(s): State<Shared>,
     Extension(caller): Extension<Caller>,
@@ -1209,10 +1211,10 @@ async fn patch(
     let route = "PATCH /sessions";
     let summary = s.own_for(&caller, &id)?;
     let body = body_of(&body);
-    if body.get("model").is_some() && caller.view.is_some() {
+    if (body.get("model").is_some() || body.get("reasoning").is_some()) && caller.view.is_some() {
         return Err(Error::refused(
             ErrorCode::Scope,
-            "a surface alone sets the model of a conversation",
+            "a surface alone sets the model and the thinking level of a conversation",
         ));
     }
     let filing = ["project", "pinned", "archived", "rank"]
@@ -1220,7 +1222,8 @@ async fn patch(
         .any(|k| body.get(*k).is_some());
     let title = body.get("title");
     let model = body.get("model");
-    if title.is_none() && model.is_none() && !filing {
+    let reasoning = body.get("reasoning");
+    if title.is_none() && model.is_none() && reasoning.is_none() && !filing {
         return Err(Error::refused(ErrorCode::Invalid, "nothing to change"));
     }
     // Every field is checked before any is written, so a refused patch
@@ -1245,6 +1248,19 @@ async fn patch(
                 format!("no model \"{}\" in the catalogue", js::string_of(other)),
             ));
         }
+    };
+    let reasoning = match reasoning {
+        None => None,
+        Some(Value::Null) => Some(None),
+        Some(level) => match serde_json::from_value::<Reasoning>(level.clone()) {
+            Ok(level) => Some(Some(level)),
+            Err(_) => {
+                return Err(Error::refused(
+                    ErrorCode::Invalid,
+                    "reasoning is none, low, medium, high or max",
+                ));
+            }
+        },
     };
     let mut filed = None;
     if filing {
@@ -1304,12 +1320,12 @@ async fn patch(
             entry: Box::new(entry),
         });
     }
-    if let Some(model) = model {
+    if model.is_some() || reasoning.is_some() {
         let entry = s
             .store
             .append(
                 &id,
-                EntryBody::SessionSettings { model: Some(model) },
+                EntryBody::SessionSettings { model, reasoning },
                 by_caller(&caller),
             )
             .map_err(|e| s.fault(route, e))?;

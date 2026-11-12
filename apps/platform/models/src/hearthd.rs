@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use authority::secrets::KeychainStore;
-use contract::app::ModelKind;
+use contract::app::{ModelKind, Reasoning};
 use contract::models::{
     ADAPTER, CHAT, CardState, CatalogModelState, DownloadProgressBytes, EMBEDDING, JobSpec,
     MemoryPlan, ModelCard, ModelIdentity, PlanState, ProviderKind, RERANK, SpeechFacts,
@@ -80,10 +80,17 @@ pub fn read_inference_token(inference_root: &Path) -> Result<String, String> {
 }
 
 #[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Capabilities {
     pub vision: bool,
     pub tools: bool,
     pub reasoning: bool,
+    /// The levels the model thinks at, least first; none from a Server
+    /// that states none.
+    #[serde(default)]
+    pub reasoning_levels: Vec<Reasoning>,
+    /// The level a request that names none runs at.
+    pub reasoning_level: Option<Reasoning>,
     /// The model's Hugging Face task words.
     pub tasks: Vec<String>,
     /// What a speech model's card and file state about it.
@@ -246,6 +253,9 @@ pub fn cards_of(provider: &str, location: ModelLocation, catalog: &ModelCatalog)
             vision: Some(row.capabilities.vision),
             tools: Some(row.capabilities.tools),
             reasoning: Some(row.capabilities.reasoning),
+            reasoning_levels: (!row.capabilities.reasoning_levels.is_empty())
+                .then(|| row.capabilities.reasoning_levels.clone()),
+            reasoning_level: row.capabilities.reasoning_level,
             location,
             state: match row.state {
                 CatalogModelState::Absent => CardState::Absent,

@@ -402,7 +402,16 @@
           "$ref": "#/definitions/Sampling"
         },
         "reasoning": {
-          "$ref": "#/definitions/Reasoning"
+          "description": "The level the agent's turns think at; a level the person picks for\na conversation goes over it.",
+          "type": "string",
+          "enum": [
+            "none",
+            "low",
+            "medium",
+            "high",
+            "max"
+          ],
+          "tsType": "Reasoning"
         }
       },
       "additionalProperties": false,
@@ -438,14 +447,6 @@
         }
       },
       "additionalProperties": false
-    },
-    "Reasoning": {
-      "type": "string",
-      "enum": [
-        "none",
-        "auto",
-        "high"
-      ]
     },
     "PackagePath": {
       "description": "A relative path inside the package, forward slashes, never leaving it.",
