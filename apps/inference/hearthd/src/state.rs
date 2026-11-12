@@ -2125,11 +2125,16 @@ impl AppState {
             match kept {
                 Some((requested, loaded, own, held_back)) => {
                     let due = held_back.filter(HeldBack::due);
-                    let regains = match due {
-                        Some(held_back) => self.regains(model, &requested, least, held_back).await,
+                    // The survey's estimate rules a larger load out at no
+                    // cost; one the survey has not read under these
+                    // settings is weighed by the exact plan below.
+                    let weighs = match due {
+                        Some(held_back) => {
+                            self.regains(model, &requested, least, held_back).await != Some(false)
+                        }
                         None => false,
                     };
-                    if !regains {
+                    if !weighs {
                         if due.is_some() {
                             self.weighed(id);
                         }
@@ -2191,15 +2196,7 @@ impl AppState {
             )
         })?;
         let holders = self.memory_holders().await;
-        let LoadPlan {
-            planned,
-            limited,
-            held_back,
-            snapshot,
-            shape,
-            contexts,
-            base_mib,
-        } = self
+        let load_plan = self
             .plan_load(
                 model,
                 &config,
@@ -2210,9 +2207,12 @@ impl AppState {
                 spacing,
                 None,
             )
-            .await?;
+            .await;
         if let Some((regained, loaded)) = regain {
-            if !regained.outgrown_by(&planned, held_back.is_some()) {
+            let larger = load_plan
+                .as_ref()
+                .is_ok_and(|plan| regained.outgrown_by(&plan.planned, plan.held_back.is_some()));
+            if !larger {
                 self.weighed(id);
                 let lease = self.lease(id);
                 return Ok(Attempt::Loaded(Box::new((
@@ -2224,6 +2224,15 @@ impl AppState {
                 "Loading {label} again with the memory other models held when it loaded."
             ));
         }
+        let LoadPlan {
+            planned,
+            limited,
+            held_back,
+            snapshot,
+            shape,
+            contexts,
+            base_mib,
+        } = load_plan?;
         let context = |device: &str| contexts.get(device).copied().unwrap_or(0);
         let (budget, evict, shrunk, room_mib) = match planned.decision {
             Decision::Load {
@@ -3262,16 +3271,17 @@ impl AppState {
     /// memory, or, held back by none of them now, with a longer context. The
     /// plan reads the survey's estimate, as the catalogue does, against the
     /// memory as it stands once the instance has let go of its own; the
-    /// load reads the exact one.
+    /// load reads the exact one. None where the survey has not read the
+    /// model under `config`.
     async fn regains(
         &self,
         model: &ModelRecord,
         config: &LoadConfig,
         least: Option<u32>,
         held_back: HeldBack,
-    ) -> bool {
+    ) -> Option<bool> {
         if self.active(&model.id) > 0 {
-            return false;
+            return Some(false);
         }
         let estimate = {
             let builds = crate::reads::builds(&self.engines.lock().unwrap(), &model.engine);
@@ -3279,10 +3289,7 @@ impl AppState {
             builds
                 .zip(args)
                 .and_then(|(builds, args)| self.reads.surveyed(&model.id, &builds, &args))
-        };
-        let Some(estimate) = estimate else {
-            return false;
-        };
+        }?;
         let holders = self.memory_holders().await;
         let (snapshot, holders) = crate::memory::without(
             &crate::memory::probe::snapshot(&estimate.listed),
@@ -3292,10 +3299,12 @@ impl AppState {
         let settings = self.settings.read().unwrap().clone();
         let (config, settings) = floored(config, &settings, least);
         let label = self.label(model);
-        self.planned(
-            model, &config, &estimate, &snapshot, &holders, &settings, &label, true,
+        Some(
+            self.planned(
+                model, &config, &estimate, &snapshot, &holders, &settings, &label, true,
+            )
+            .is_some_and(|weighed| held_back.outgrown_by(&weighed.planned, weighed.held_back)),
         )
-        .is_some_and(|weighed| held_back.outgrown_by(&weighed.planned, weighed.held_back))
     }
 
     /// Records that a plan has just weighed whether a held-back instance

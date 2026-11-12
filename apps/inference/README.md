@@ -363,11 +363,13 @@ and jobs that are not kept loaded hold to a shorter context or to less of
 the card than it takes without them does not stay that way: once a model
 or a job has let go of memory since, or two minutes after the load last
 weighed it, a request that finds no other request streaming through it
-plans the load again from the survey's estimate, as if the resident
-instance had let go, and, where every layer then goes on the card or, held
-back by none of them, the context is longer, plans it again from the fit
-tool's exact read, then unloads the instance and loads it again under the
-settings it ran with, its pin kept. Every other request, and a token count,
+plans the load again as if the resident instance had let go: from the
+survey's estimate where the survey read the model under the settings the
+instance runs with, and, where every layer then goes on the card or, held
+back by none of them, the context is longer, or where the survey has no
+such estimate, from the fit tool's exact read. Where that plan loads it
+larger, the instance unloads and loads again under the settings it ran
+with, its pin kept. Every other request, and a token count,
 takes the resident instance as it is. Any reload of a resident instance
 unloads it only once the plan that counts its memory as free loads. The
 sweeper unloads an idle model whose process lost graphics
