@@ -19,7 +19,7 @@ use ports::contract::harness::{
 };
 use ports::contract::principal::{Origin, PrincipalRef};
 use ports::contract::schema::{JsNumber, True};
-use ports::contract::session::{Content, Decision, Entry, EntryBody, Usage, UserPart};
+use ports::contract::session::{AgentPart, Content, Decision, Entry, EntryBody, Usage, UserPart};
 use ports::models::{Card, Frame, ModelFailure};
 use ports::sessions::{AppendOptions, SessionState};
 use ports::{CancellationToken, LogLevel};
@@ -222,8 +222,9 @@ fn context_text(
     format!("(context from the {app} app{title}) {body}")
 }
 
-/// The text of one tree entry as the model reads it, for the estimator.
-fn entry_text(entry: &Entry, described: &HashMap<String, String>) -> String {
+/// The text of one tree entry as the model reads it, for the estimator: a
+/// reply of the open turn `open` with its reasoning, as the view sends it.
+fn entry_text(entry: &Entry, described: &HashMap<String, String>, open: Option<&str>) -> String {
     match &entry.body {
         EntryBody::UserMessage { parts, .. } => parts
             .iter()
@@ -245,13 +246,24 @@ fn entry_text(entry: &Entry, described: &HashMap<String, String>) -> String {
             .collect::<Vec<_>>()
             .join("\n"),
         EntryBody::AgentMessage {
-            parts, tool_calls, ..
+            parts,
+            tool_calls,
+            turn,
+            ..
         } => {
             let calls = match tool_calls {
                 Some(calls) => js::stringify(&serde_json::to_value(calls).unwrap_or_default()),
                 None => "\"\"".into(),
             };
-            format!("{}{calls}", reply_text(parts))
+            let reasoning: String = parts
+                .iter()
+                .filter(|_| open == Some(turn.as_str()))
+                .filter_map(|p| match p {
+                    AgentPart::Reasoning { text } => Some(text.as_str()),
+                    AgentPart::Text { .. } => None,
+                })
+                .collect();
+            format!("{}{calls}{reasoning}", reply_text(parts))
         }
         EntryBody::ToolResult { .. } => entry_result_text(entry),
         EntryBody::AppEntry { context, .. } => context.clone().unwrap_or_default(),
@@ -441,10 +453,17 @@ impl Compaction {
             .insert(call.to_string(), (js::length(text), tokens));
     }
 
-    /// The tokens an entry's text takes: the recorded count of a result
-    /// whose text is the one counted, else the estimator's.
-    fn cost(&self, session: &str, entry: &Entry, described: &HashMap<String, String>) -> u64 {
-        let text = entry_text(entry, described);
+    /// The tokens an entry's text takes while `open` is the session's open
+    /// turn: the recorded count of a result whose text is the one counted,
+    /// else the estimator's.
+    fn cost(
+        &self,
+        session: &str,
+        open: Option<&str>,
+        entry: &Entry,
+        described: &HashMap<String, String>,
+    ) -> u64 {
+        let text = entry_text(entry, described, open);
         if let EntryBody::ToolResult { call_id, .. } = &entry.body
             && let Some(&(length, tokens)) = self.counts().get(session).and_then(|c| c.get(call_id))
             && length == js::length(&text)
@@ -621,7 +640,10 @@ impl Harness {
                 let EntryBody::ToolResult { call_id, .. } = &e.body else {
                     return None;
                 };
-                let tokens = self.compaction.cost(session, e, &empty) as f64;
+                let tokens = self
+                    .compaction
+                    .cost(session, state.open_turn.as_deref(), e, &empty)
+                    as f64;
                 let length = js::length(&entry_result_text(e));
                 let shown = held
                     .get(call_id.as_str())
@@ -688,7 +710,10 @@ impl Harness {
                     .path
                     .iter()
                     .filter(|e| e.seq > seq)
-                    .map(|e| self.compaction.cost(session, e, &empty))
+                    .map(|e| {
+                        self.compaction
+                            .cost(session, state.open_turn.as_deref(), e, &empty)
+                    })
                     .sum();
                 tokens.saturating_sub(prompt) + since
             }
@@ -810,7 +835,10 @@ impl Harness {
             .into_iter()
             .filter_map(|(asset, d)| d.text.map(|text| (asset, text)))
             .collect();
-        let cost = |e: &Entry| self.compaction.cost(session, e, &described);
+        let cost = |e: &Entry| {
+            self.compaction
+                .cost(session, state.open_turn.as_deref(), e, &described)
+        };
 
         // The tail: the newest round at least, then as much before it as
         // the tail budget holds, starting on a user or agent entry. A
