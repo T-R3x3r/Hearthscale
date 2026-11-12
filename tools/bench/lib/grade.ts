@@ -158,7 +158,7 @@ export function sha256(path: string): string {
   return createHash('sha256').update(readFileSync(path)).digest('hex');
 }
 
-function inside(path: string, folder: string): boolean {
+export function inside(path: string, folder: string): boolean {
   const rel = relative(resolve(folder), resolve(path));
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
 }
@@ -451,7 +451,9 @@ function officeChecks(
     if (g.cell) {
       const { sheet, ref, equals, tolerance } = g.cell;
       const cells = sheet === undefined ? [...sheets.values()][0] : sheets.get(sheet);
-      const value = cells?.get(ref) ?? '';
+      if (!cells) return { pass: false, reason: `${name} has no sheet ${sheet ?? ''}`.trim() };
+      const value = cells.get(ref);
+      if (!value?.trim()) return { pass: false, reason: `${name} ${ref} is empty` };
       const same =
         typeof equals === 'number'
           ? Math.abs(Number(value) - equals) <= (tolerance ?? 0)

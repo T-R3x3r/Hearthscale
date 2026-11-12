@@ -1,14 +1,16 @@
 /**
- * The facts a run is read against: the platform's commit, the app and its
+ * The facts a run is read against: the platform's commit, the checkout's
+ * uncommitted changes and when `hearthp` was built, the app and its
  * version, the model card and what the platform and the Server know of it,
  * the Server's version and the machine.
  */
+import { statSync } from 'node:fs';
 import { mkdtemp, readFile } from 'node:fs/promises';
 import { arch, cpus, release, tmpdir, type } from 'node:os';
 import { join } from 'node:path';
 import { startDaemon, type Daemon } from './daemon.ts';
 import type { Reasoning } from '../../../packages/contract/src/index.ts';
-import { commitOf, removeTree, repo } from './repo.ts';
+import { changesOf, commitOf, platformProgram, removeTree, repo } from './repo.ts';
 import { serverChatCards, serverHost } from './server.ts';
 
 export interface Header {
@@ -22,6 +24,11 @@ export interface Header {
   /** The thinking level each conversation was set to. */
   reasoning?: Reasoning;
   platformCommit: string;
+  /** The checkout's uncommitted changes, as `git status --porcelain`
+   *  lists them. */
+  platformChanges?: string[];
+  /** When `hearthp` was last built. */
+  platformBuilt?: string;
   app: { id: string; version: string; folder: string };
   with: { id: string; version: string; folder: string }[];
   model: {
@@ -122,6 +129,8 @@ export async function readHeader(options: {
     variants: options.variants,
     ...(options.reasoning !== undefined && { reasoning: options.reasoning }),
     platformCommit: commitOf(repo),
+    platformChanges: changesOf(repo),
+    platformBuilt: statSync(platformProgram()).mtime.toISOString(),
     app: app!,
     with: extra,
     model,

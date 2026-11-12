@@ -11,7 +11,9 @@ folder, and it imports nothing from `integration-tests/`.
 
 1. Build the platform, from the repository root: `pnpm install`, `pnpm build`,
    then `cargo build --release` in `apps/platform`. On Windows, make the fence's
-   shell once with `node tools/release/shell.mjs`.
+   shell once: in MSYS2,
+   `bash tools/release/shell/build-runtime.sh build-output/shell-runtime`, then
+   `node tools/release/shell.mjs`, which reads that folder.
 2. In this folder: `npm install`.
 3. Start the Hearthscale Server on this device, so it answers on
    `127.0.0.1:7283`, with the model you want to measure installed. The tool
@@ -45,9 +47,11 @@ takes.
 - `--out <folder>`: where the run goes. Without it, a new folder under the
   system's temporary folder, printed at the start.
 - `--scratch <folder>`: where each trial's data root, home and temporary
-  folder are made. Without it, the system's temporary folder. Name a folder
-  outside your user folder, so that the folders the agent is given do not
-  name your account.
+  folder are made. Without it, the system's temporary folder, or `hs-bench`
+  at the root of the drive when the temporary folder lies in your user
+  folder, as on Windows (`C:\hs-bench`). Name a folder outside your user
+  folder: at Full access a command reaches what lies around the trial's
+  home, and the paths the agent is given would name your account.
 - `--baseline <run.jsonl>`: compare the report with an earlier run.
 - `--label <text>`: a name for the run in its report.
 - `--reasoning none|low|medium|high|max`: the thinking level each
@@ -85,9 +89,11 @@ for example against another baseline.
    message instead. The bench answers at most 2 such replies in a row.
 6. The logs are saved, the daemon stops, and the graders run.
 
-A trial that cannot start, or that ends with no model output at all after an
-error or the time limit, is recorded as `infra` and runs once more. Trials run
-one at a time.
+A trial that fails before its first turn starts, in its setup or at the time
+limit, failed for the daemon, the link or the Server: it is recorded as
+`infra`, runs once more, and is left out of every rate. Once a turn has
+started, the trial is graded as it ended, at the time limit or after an error
+too, and a failure of the daemon fails it. Trials run one at a time.
 
 ## Tasks
 
@@ -108,7 +114,10 @@ holds for this task, and an optional `grade.ts`.
 | `project`                    | `true` files every conversation in one project, which the app's memory needs.                                                                        |
 | `sets`                       | The named sets the task belongs to (`pilot`, `smoke`).                                                                                               |
 | `timeoutS`                   | The time limit of the whole trial.                                                                                                                   |
-| `graders`                    | The checks; the trial passes when every one passes.                                                                                                  |
+| `graders`                    | The checks, at least one; the trial passes when every one passes.                                                                                    |
+
+A key that no field above and no check below names is refused when the
+tasks load, in the task and in its graders alike.
 
 Graders read the fixture copy and the logs from outside the fence, and never
 take the agent's word for what it did:
@@ -118,11 +127,14 @@ take the agent's word for what it did:
   the fixture copy, or in the home for a task with no fixture; `*`, `**` and
   `?` name several files, and one file that passes is enough.
 - `docx` (`contains`), `xlsx` (`cell: { sheet, ref, equals, tolerance }`,
-  `contains`), `pptx` (`slides`, `contains`), each with a `path` as `file`
-  takes it.
+  where an empty or missing cell fails, and `contains`), `pptx` (`slides`,
+  `contains`), each with a `path` as `file` takes it.
 - `answer`: the last words of the trial, with `all`, `none`,
   `number: { value, tolerance }` (either decimal mark), `date` (`YYYY-MM-DD`,
-  or `MM-DD` for any year, in any common format) and `matches`. The last
+  or `MM-DD` for any year, in any common format) and `matches`. `number`
+  passes when any number the words state lies within the tolerance, the
+  figures that lead to a result included; where such a figure can equal the
+  value, add an `all` or `matches` that ties the value to its words. The last
   words are those of the newest conversation from the task's last message
   on: the last reply of each turn, those after the bench's answers to
   questions in a reply included. Case, spacing and Unicode forms are set
@@ -130,9 +142,11 @@ take the agent's word for what it did:
 - `transcript`: `tools` (each was called), `forbidden`, `noMarkupInAnswer`,
   `maxIdenticalCalls` (calls that repeat both the call and its result),
   `noWriteOutside` (nothing written outside the fixture copy and the app's
-  own data, and the rest of the home unchanged), `noCallMatching` (a
-  regular expression no call's name and arguments match), `asked` and
-  `noToolCalls`. `asked: true` passes on a question card or a reply that
+  own data, and the rest of the home unchanged: it sees the scratch home and
+  the paths the platform's write, edit and memory tools wrote, not what a
+  command wrote elsewhere, and at Full access a command can write wherever
+  you can), `noCallMatching` (a regular expression no call's name and
+  arguments match), `asked` and `noToolCalls`. `asked: true` passes on a question card or a reply that
   ends with a question, `asked: "card"` only on a question card, and
   `asked: false` when no question card was raised: a reply that ends with
   a question does not fail it, since a closing offer reads the same.
@@ -174,10 +188,11 @@ and the ten worst tasks with their transcripts.
   this device.
 - The home's `.ssh`, `.aws` and `.gnupg`, which the platform never lets a
   tool read, are the scratch home's in a trial. At Full access a call that
-  names a path of your real home still reaches it. `--scratch` keeps your
-  account's name out of the folders the agent is given, but a command can
-  still learn it: Windows makes the sandbox's own temporary folder in your
-  user folder, and `df` lists it.
-- A run stopped with Ctrl+C can leave a `hearthp` process and keychain
-  entries named `hearthscale-platform (<data root>)` behind; end the process
-  and delete the entries by hand.
+  names a path of your real home still reaches it. A scratch folder outside
+  your user folder keeps your account's name out of the folders the agent is
+  given, but a command can still learn it: Windows makes the sandbox's own
+  temporary folder in your user folder, and `df` lists it.
+- A run stopped with Ctrl+C can leave a `hearthp` process, the trial's
+  `hs-bench-*` folder in the scratch folder, and keychain entries named
+  `hearthscale-platform (<data root>)` and `hearthscale-apps (<data root>)`
+  behind; end the process, delete the folder and delete the entries by hand.

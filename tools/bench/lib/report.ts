@@ -186,6 +186,11 @@ export function writeReport(jsonl: string, baselinePath?: string): string {
     ['Label', header.label ?? '—'],
     ['Date', header.date],
     ['Platform commit', header.platformCommit],
+    [
+      'Uncommitted changes',
+      header.platformChanges === undefined ? '—' : header.platformChanges.join(', ') || 'none',
+    ],
+    ['Platform build', header.platformBuilt ?? '—'],
     ['App', `${header.app.id} ${header.app.version}`],
     ...(header.with.length
       ? [['With', header.with.map((a) => `${a.id} ${a.version}`).join(', ')] as [string, string]]
