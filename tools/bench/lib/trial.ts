@@ -319,7 +319,7 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
         steps.map((t) => (typeof t === 'string' ? t : t.text)),
       ),
       logs,
-      received: site?.received() ?? [],
+      received: task.site ? site!.received() : [],
     });
     record.pass = record.graders.every((g) => g.pass);
     return record;
