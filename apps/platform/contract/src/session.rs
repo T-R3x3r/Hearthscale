@@ -1136,7 +1136,8 @@ pub struct SessionRecord {
     pub preview: String,
     /// The card the next turn uses, when a person chose one.
     pub model: Option<String>,
-    /// The level the next turn thinks at, when a person chose one.
+    /// The level the next turn thinks at, when a person chose one and the
+    /// model lists two or more levels.
     pub reasoning: Option<Reasoning>,
     pub created_at: String,
     pub updated_at: String,

@@ -2473,7 +2473,10 @@ impl Harness {
                         .then(|| held.tools.iter().map(|t| t.definition.clone()).collect()),
                     format: None,
                     sampling,
-                    reasoning: state.reasoning.or(agent.agent.model.reasoning),
+                    reasoning: state
+                        .reasoning
+                        .filter(|_| card.levels)
+                        .or(agent.agent.model.reasoning),
                     repeatable: None,
                     context: asked_context(&card, &held),
                     model: None,

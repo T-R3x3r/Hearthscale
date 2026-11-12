@@ -402,7 +402,7 @@
           "$ref": "#/definitions/Sampling"
         },
         "reasoning": {
-          "description": "The level the agent's turns think at; a level the person picks for\na conversation goes over it.",
+          "description": "The level the agent's turns think at; a level the person picks for\na conversation goes over it on a model that lists two or more\nlevels.",
           "type": "string",
           "enum": [
             "none",

@@ -54,8 +54,7 @@ use ports::Log;
 
 const LOCAL_ENGINE_ID: &str = "hearthd";
 
-/// How long a Server's count of a text's tokens may take, a load of the
-/// model it counts on included.
+/// How long a Server's count of a text's tokens may take.
 const COUNT_DEADLINE: Duration = Duration::from_secs(30);
 
 /// What the vision model is asked to do for a picture.
@@ -473,6 +472,9 @@ struct State {
     endpoint_id: Option<String>,
     /// The id a Server named in its last greeting.
     server_id: Option<String>,
+    /// The Server has no route for token counts; it is asked again once it
+    /// greets again.
+    uncounted: bool,
     /// The hold a provider's requests wait under: held while its Server
     /// reports a load, and kept by the frames its streams receive.
     hold: Arc<Hold>,
@@ -1602,6 +1604,7 @@ impl Registry {
             refused_since: None,
             endpoint_id: record.remote.as_ref().map(|r| r.endpoint_id.clone()),
             server_id: None,
+            uncounted: false,
             hold: Arc::new(Hold::default()),
             vision_model: None,
             vision_rows: Vec::new(),
@@ -2079,14 +2082,15 @@ impl Registry {
     }
 
     /// The tokens a text takes on a model of a Server, counted by the
-    /// model's own tokenizer; none for a model of any other provider, and
-    /// none when the Server does not answer the count.
+    /// model's own tokenizer; none for a model of any other provider, for a
+    /// model the Server does not hold loaded, and when the Server does not
+    /// answer the count.
     pub async fn count(&self, provider: &str, model: &str, text: &str) -> Option<u64> {
         let endpoint = self
             .lock()
             .states
             .get(provider)
-            .filter(|s| s.record.kind == ProviderKind::Hearthd)
+            .filter(|s| s.record.kind == ProviderKind::Hearthd && !s.uncounted)
             .and_then(|s| s.endpoint.clone())?;
         let body = json!({ "model": model, "text": text });
         let answer = send(
@@ -2094,9 +2098,21 @@ impl Registry {
             Call::post("/v1/tokenize", Some(&body)).deadline(COUNT_DEADLINE),
         )
         .await
-        .ok()
-        .filter(Answer::ok)?;
-        body_json(answer, None).await.ok()?.get("tokens")?.as_u64()
+        .ok()?;
+        if answer.ok() {
+            return body_json(answer, None).await.ok()?.get("tokens")?.as_u64();
+        }
+        // A refusal of the Server's own names its code; a 404 without one
+        // is a route the Server does not have.
+        if answer.status == 404
+            && body_json(answer, None)
+                .await
+                .is_ok_and(|refusal| refusal.pointer("/error/code").is_none())
+            && let Some(state) = self.lock().states.get_mut(provider)
+        {
+            state.uncounted = true;
+        }
+        None
     }
 
     /// Writes a role, or clears it, and answers the roles.
@@ -3904,6 +3920,7 @@ impl LinkEvents for Sink {
         let moved = registry.with_state(&self.id, self.serial, |s| {
             let before = s.seen();
             s.server_id = Some(server_id);
+            s.uncounted = false;
             s.seen() != before
         });
         if moved == Some(true) {
