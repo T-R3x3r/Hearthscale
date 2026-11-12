@@ -18,10 +18,10 @@ use toolkit::kinds::{extension_of, is_image, media_type_of};
 use toolkit::paths::{is_inside, is_inside_any};
 
 use crate::dispatch::ToolRun;
+use crate::estimate::tokens_of;
 use crate::roots::{nothing_at, resolve_for_body, resolve_in};
 use crate::tools::{
-    Answer, Args, Body, Outcome, Tool, definition, js_string, number_arg, number_text, output_cap,
-    string_arg,
+    Answer, Args, Body, Outcome, Tool, definition, js_string, number_arg, number_text, string_arg,
 };
 
 /// A single line longer than this is cut inside the line.
@@ -76,13 +76,14 @@ fn page_range(args: &Args, total: usize) -> (usize, usize) {
 }
 
 /// The pages of a document, each under its `[page N]` mark, from the range
-/// `pages` names and from line `offset` of its first page, until the cap.
-/// A first page over the cap shows the lines that fit and says how to go
-/// on. Answers the text and whether any page shown holds text.
+/// `pages` names and from line `offset` of its first page, until they take
+/// the room's tokens. A first page over the room shows the lines that fit
+/// and says how to go on. Answers the text and whether any page shown
+/// holds text.
 fn show_pages(
     total: usize,
     args: &Args,
-    cap: usize,
+    room: u64,
     mut page: impl FnMut(usize) -> (Option<String>, String),
 ) -> Result<(String, bool), String> {
     let (first, last) = page_range(args, total);
@@ -92,6 +93,7 @@ fn show_pages(
         _ => 0,
     };
     let mut out = String::new();
+    let mut used = 0;
     let mut any_text = false;
     let mut number = first;
     while number <= last {
@@ -123,23 +125,25 @@ fn show_pages(
         } else {
             lines[from..].join("\n")
         };
-        let separator = if out.is_empty() { 0 } else { 2 };
-        if out.len() + separator + mark.len() + 1 + body.len() <= cap {
+        let shown = format!("{mark}\n{body}");
+        let cost = tokens_of(&shown) + u64::from(!out.is_empty());
+        if used + cost <= room {
             if !out.is_empty() {
                 out.push_str("\n\n");
             }
-            out.push_str(&format!("{mark}\n{body}"));
+            out.push_str(&shown);
+            used += cost;
             number += 1;
             continue;
         }
         if !out.is_empty() {
             break;
         }
-        let mut size = mark.len();
+        let mut size = tokens_of(&mark);
         let mut end = from;
         while end < lines.len() {
-            let next = size + 1 + lines[end].len();
-            if next > cap && end > from {
+            let next = size + 1 + tokens_of(lines[end]);
+            if next > room && end > from {
                 break;
             }
             size = next;
@@ -171,14 +175,14 @@ fn show_pages(
 }
 
 /// A PDF's pages as text, its white space collapsed.
-fn read_pdf(bytes: &[u8], args: &Args, cap: usize) -> Result<String, String> {
+fn read_pdf(bytes: &[u8], args: &Args, room: u64) -> Result<String, String> {
     let document = lopdf::Document::load_mem(bytes).map_err(|e| e.to_string())?;
     let numbers: Vec<u32> = document.get_pages().keys().copied().collect();
     let total = numbers.len();
     if total == 0 {
         return Ok("[This PDF has 0 pages and no extractable text layer. It is likely a scan; no OCR is done here.]".into());
     }
-    let (shown, any_text) = show_pages(total, args, cap, |page| {
+    let (shown, any_text) = show_pages(total, args, room, |page| {
         let words = document
             .extract_text(&[numbers[page - 1]])
             .unwrap_or_default()
@@ -202,7 +206,7 @@ fn read_document(
     bytes: &[u8],
     name: &str,
     args: &Args,
-    cap: usize,
+    room: u64,
 ) -> Result<String, String> {
     let mut pages = format
         .pages(bytes)
@@ -211,7 +215,7 @@ fn read_document(
         return Ok("[This file has no pages.]".into());
     }
     let total = pages.len();
-    let (shown, _) = show_pages(total, args, cap, |number| {
+    let (shown, _) = show_pages(total, args, room, |number| {
         let page = &mut pages[number - 1];
         (page.label.take(), std::mem::take(&mut page.text))
     })?;
@@ -219,18 +223,18 @@ fn read_document(
 }
 
 /// A file's bytes as pages for a PDF or an office document, else as lines.
-fn read_bytes(bytes: &[u8], name: &str, args: &Args, cap: usize) -> Result<String, String> {
+fn read_bytes(bytes: &[u8], name: &str, args: &Args, room: u64) -> Result<String, String> {
     let head = &bytes[..bytes.len().min(1024)];
     if extension_of(name) == ".pdf" || head.windows(PDF_MAGIC.len()).any(|w| w == PDF_MAGIC) {
-        return read_pdf(bytes, args, cap);
+        return read_pdf(bytes, args, room);
     }
     if let Some(format) = Format::of(name) {
-        return read_document(format, bytes, name, args, cap);
+        return read_document(format, bytes, name, args, room);
     }
     if bytes.contains(&0) {
         return Err(format!("{name} is a binary file"));
     }
-    read_lines(bytes, args, cap)
+    read_lines(bytes, args, room)
 }
 
 /// The media type a picture's bytes start as; none for bytes that are no
@@ -269,8 +273,8 @@ fn shows(picture: Content) -> Answer {
     }
 }
 
-/// The lines of a text, under the cap.
-fn read_lines(bytes: &[u8], args: &Args, cap: usize) -> Result<String, String> {
+/// The lines of a text, as many as take the room's tokens.
+fn read_lines(bytes: &[u8], args: &Args, room: u64) -> Result<String, String> {
     let decoded = String::from_utf8_lossy(bytes);
     let decoded = decoded.strip_prefix('\u{FEFF}').unwrap_or(&decoded);
     let mut lines: Vec<&str> = decoded.split('\n').collect();
@@ -312,8 +316,8 @@ fn read_lines(bytes: &[u8], args: &Args, cap: usize) -> Result<String, String> {
                 length - LINE_CAP
             );
         }
-        size += line.len() + (end + 1).to_string().len() + 2;
-        if size > cap && !shown.is_empty() {
+        size += tokens_of(&format!("{}|{line}", end + 1)) + 1;
+        if size > room && !shown.is_empty() {
             break;
         }
         shown.push(line);
@@ -349,7 +353,6 @@ impl Body for Read {
     }
 
     async fn run(&self, args: &Args, run: &ToolRun) -> Outcome {
-        let cap = output_cap(run.room);
         if args.get("root").and_then(|r| r.as_str()) == Some(ASSET_ROOT) {
             let id = string_arg(args, "path", true)?;
             let Some((bytes, media_type, name)) = run.read_asset(&id) else {
@@ -366,7 +369,7 @@ impl Body for Read {
                     name,
                 }));
             }
-            return Ok(Answer::text(read_bytes(&bytes, &named, args, cap)?));
+            return Ok(Answer::text(read_bytes(&bytes, &named, args, run.room)?));
         }
         let asked = string_arg(args, "path", false)?;
         let (root, target) =
@@ -421,7 +424,7 @@ impl Body for Read {
         if extension != ".pdf"
             && let Some(text) = run.convert(&extension, &name, &bytes).await?
         {
-            return Ok(Answer::text(read_lines(text.as_bytes(), args, cap)?));
+            return Ok(Answer::text(read_lines(text.as_bytes(), args, run.room)?));
         }
         if is_image(media_type_of(&target)) {
             let Some(media_type) = picture_type(&bytes) else {
@@ -432,7 +435,7 @@ impl Body for Read {
             picture_fits(bytes.len(), &target)?;
             return Ok(shows(run.spill(&bytes, &name, media_type)?));
         }
-        Ok(Answer::text(read_bytes(&bytes, &target, args, cap)?))
+        Ok(Answer::text(read_bytes(&bytes, &target, args, run.room)?))
     }
 }
 
