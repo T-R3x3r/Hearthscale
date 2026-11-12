@@ -23,7 +23,7 @@ export const keyring = requireFrom('apps/desktop')('@napi-rs/keyring') as {
 
 /** A loopback port nothing listens on: the catalogue and the account
  *  service a scratch daemon would otherwise reach on the network. */
-const CLOSED_URL = 'http://127.0.0.1:9';
+export const CLOSED_URL = 'http://127.0.0.1:9';
 
 const LISTENING = /hearthp listening on 127\.0\.0\.1:(\d+)/;
 const DATA_ROOT = /data root (.+)$/m;
