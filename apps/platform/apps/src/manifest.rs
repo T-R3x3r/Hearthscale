@@ -29,7 +29,7 @@ use toolkit::js::{as_parsed, number_words};
 use toolkit::schemas::{schema_error, schema_problem};
 
 /// The core tools an agent names in `tools` to get them.
-pub const CORE_TOOL_NAMES: [&str; 18] = [
+pub const CORE_TOOL_NAMES: [&str; 19] = [
     "read",
     "write",
     "edit",
@@ -47,6 +47,7 @@ pub const CORE_TOOL_NAMES: [&str; 18] = [
     "exec",
     "exec_wait",
     "bash_wait",
+    "python",
     "workspace_open",
 ];
 

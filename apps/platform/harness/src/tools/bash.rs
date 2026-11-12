@@ -1,4 +1,6 @@
-//! `bash` and `bash_wait`. `bash` runs a shell command in the session's
+//! `bash`, `bash_wait` and `python`. `python` runs a piece of Python code as
+//! `bash` runs a command, the code read from a quoted here-document that no
+//! shell expands. `bash` runs a shell command in the session's
 //! working folder, always mutating; a command still running after its
 //! yield answers its output so far and its process number, and runs on in
 //! the background, where `bash_wait` reads it, writes to its input and
@@ -446,79 +448,8 @@ impl Body for Bash {
         let timeout = number_arg(args, "timeout")?
             .filter(|t| *t > 0.0)
             .and_then(|t| Duration::try_from_secs_f64(t).ok());
-        let harness = run.harness().clone();
-        let sandbox = harness.ports.sandbox.clone();
-        let asks = HostAsks::new();
-        let unfenced = !sandbox.enforced() || run.level() == PermissionLevel::Bypass;
-        let build = async {
-            let spec = if unfenced {
-                // Git Bash on Windows names the command's process group,
-                // which the Windows tree loses once a process it started
-                // outlives its parent.
-                let group = if cfg!(windows) {
-                    let file = harness.group_file(&run.session, &run.call);
-                    format!(
-                        "printf '%s' \"$$\" > {}\n",
-                        shell_quote(&file.to_string_lossy().replace('\\', "/"))
-                    )
-                } else {
-                    String::new()
-                };
-                let shell = sandbox
-                    .unfenced(Some(sandbox.app_data_dir().join(&run.app)))
-                    .await?;
-                let mut env = shell.env;
-                env.extend(SHELL_ENV.iter().map(|(k, v)| ((*k).into(), (*v).into())));
-                Spec {
-                    argv: vec![
-                        shell.bash.to_string_lossy().into_owned(),
-                        "-c".into(),
-                        format!("{group}{command}"),
-                    ],
-                    env,
-                    command: command.clone(),
-                    timeout,
-                    fenced: None,
-                    asks: None,
-                }
-            } else {
-                let policy: Arc<dyn Policy> = harness.ports.policy.clone();
-                let app = run.app.clone();
-                let every_host: EveryHost = Arc::new(move || policy.level(&app).at_full_access());
-                let wrapped = sandbox
-                    .wrap(
-                        &command,
-                        Wrap {
-                            cwd: run.cwd.clone(),
-                            policy: command_policy(
-                                &*sandbox,
-                                &run.app,
-                                &run.authority_session,
-                                &run.roots,
-                                every_host,
-                            ),
-                            ask_host: Some(asks.ask_host()),
-                            env: SHELL_ENV
-                                .iter()
-                                .map(|(k, v)| (k.to_string(), v.to_string()))
-                                .collect(),
-                            python: Some(sandbox.app_data_dir().join(&run.app)),
-                        },
-                    )
-                    .await?;
-                Spec {
-                    argv: wrapped.argv,
-                    env: wrapped.env,
-                    command: command.clone(),
-                    timeout,
-                    fenced: Some(wrapped.run),
-                    asks: Some(asks.clone()),
-                }
-            };
-            Ok(spec)
-        };
-        let proc = harness.start_command(run, build).await?;
-        let home = (!unfenced)
+        let proc = start(&command, timeout, run).await?;
+        let home = (!unfenced(run))
             .then(|| home_words(&command, &run.roots))
             .flatten();
         let note = [Some(handle_words(&command, &run.roots, &run.cwd)), home]
@@ -528,6 +459,108 @@ impl Body for Bash {
             .collect::<Vec<_>>()
             .join("\n");
         wait_and_reply(&proc, wait_of(args, YIELD_MAX_S)?, run, &note).await
+    }
+}
+
+/// Whether a command of this call runs with the person's own access.
+fn unfenced(run: &ToolRun) -> bool {
+    !run.harness().ports.sandbox.enforced() || run.level() == PermissionLevel::Bypass
+}
+
+/// Starts a command of this call: fenced, or with the person's own access.
+async fn start(
+    command: &str,
+    timeout: Option<Duration>,
+    run: &ToolRun,
+) -> Result<Arc<Proc>, String> {
+    let command = command.to_string();
+    let harness = run.harness().clone();
+    let sandbox = harness.ports.sandbox.clone();
+    let asks = HostAsks::new();
+    let unfenced = unfenced(run);
+    let build = async {
+        let spec = if unfenced {
+            // Git Bash on Windows names the command's process group,
+            // which the Windows tree loses once a process it started
+            // outlives its parent.
+            let group = if cfg!(windows) {
+                let file = harness.group_file(&run.session, &run.call);
+                format!(
+                    "printf '%s' \"$$\" > {}\n",
+                    shell_quote(&file.to_string_lossy().replace('\\', "/"))
+                )
+            } else {
+                String::new()
+            };
+            let shell = sandbox
+                .unfenced(Some(sandbox.app_data_dir().join(&run.app)))
+                .await?;
+            let mut env = shell.env;
+            env.extend(SHELL_ENV.iter().map(|(k, v)| ((*k).into(), (*v).into())));
+            Spec {
+                argv: vec![
+                    shell.bash.to_string_lossy().into_owned(),
+                    "-c".into(),
+                    format!("{group}{command}"),
+                ],
+                env,
+                command: command.clone(),
+                timeout,
+                fenced: None,
+                asks: None,
+            }
+        } else {
+            let policy: Arc<dyn Policy> = harness.ports.policy.clone();
+            let app = run.app.clone();
+            let every_host: EveryHost = Arc::new(move || policy.level(&app).at_full_access());
+            let wrapped = sandbox
+                .wrap(
+                    &command,
+                    Wrap {
+                        cwd: run.cwd.clone(),
+                        policy: command_policy(
+                            &*sandbox,
+                            &run.app,
+                            &run.authority_session,
+                            &run.roots,
+                            every_host,
+                        ),
+                        ask_host: Some(asks.ask_host()),
+                        env: SHELL_ENV
+                            .iter()
+                            .map(|(k, v)| (k.to_string(), v.to_string()))
+                            .collect(),
+                        python: Some(sandbox.app_data_dir().join(&run.app)),
+                    },
+                )
+                .await?;
+            Spec {
+                argv: wrapped.argv,
+                env: wrapped.env,
+                command: command.clone(),
+                timeout,
+                fenced: Some(wrapped.run),
+                asks: Some(asks.clone()),
+            }
+        };
+        Ok(spec)
+    };
+    harness.start_command(run, build).await
+}
+
+struct Python;
+
+#[async_trait]
+impl Body for Python {
+    async fn run(&self, args: &Args, run: &ToolRun) -> Outcome {
+        let code = string_arg(args, "code", true)?;
+        let mut end = format!("PYTHON_{}", toolkit::ids::random_hex(4));
+        while code.lines().any(|line| line == end) {
+            end = format!("PYTHON_{}", toolkit::ids::random_hex(4));
+        }
+        let command = format!("python - <<'{end}'\n{code}\n{end}");
+        let proc = start(&command, None, run).await?;
+        wait_and_reply(&proc, Duration::from_secs_f64(YIELD_DEFAULT_S), run, "").await
     }
 }
 
@@ -634,6 +667,25 @@ pub fn bash_tools() -> Vec<Tool> {
             false,
             false,
             BashWait,
+        ),
+        Tool::core(
+            definition(
+                "python",
+                &format!(
+                    "Runs Python code in a new process and answers what it prints with the exit code. It starts in the folder where the roots list says your bash commands start: save the files you make there, and print the results you need. Nothing is kept from one call to the next. numpy, pandas, matplotlib, pillow, openpyxl, xlsxwriter, python-docx, python-pptx, pypdf, pdfplumber, requests and beautifulsoup4 are installed; install another package with pip through bash. Code still running after {YIELD_DEFAULT_S} seconds keeps running in the background and answers its process number; bash_wait then reads it or stops it."
+                ),
+                json!({
+                    "type": "object",
+                    "properties": {
+                        "code": { "type": "string", "description": "The Python code" },
+                    },
+                    "required": ["code"],
+                }),
+            ),
+            "Run Python",
+            true,
+            true,
+            Python,
         ),
     ]
 }

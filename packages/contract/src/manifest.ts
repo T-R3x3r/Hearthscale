@@ -100,6 +100,7 @@ const CORE_TOOL_NAMES = [
   'exec',
   'exec_wait',
   'bash_wait',
+  'python',
   'workspace_open',
 ] as const;
 
