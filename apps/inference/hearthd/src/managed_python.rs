@@ -12,7 +12,7 @@ use crate::engines::{Asset, Cpu, EngineSpec, Gpu};
 
 pub const WORKER: &str = include_str!("../runtimes/diffusers.py");
 const PYTHON: &str = "3.12.12";
-const UV: &str = "0.12.17";
+const UV: &str = "0.13.7";
 /// The repository the pinned uv is released from.
 pub const REPO: &str = "astral-sh/uv";
 
@@ -47,14 +47,14 @@ const ARCHIVES: [(&str, &str, &str, u64); 2] = [
     (
         "win32",
         "uv-x86_64-pc-windows-msvc.zip",
-        "a252121d5b59398fcb137c6ea448176459a44010f33f67e0072305a637119ca7",
-        17_906_210,
+        "0cdc5b38fe5a8168ed6a25814f5ba43c21d313dd3187314fccb37b7cec46e021",
+        15_236_317,
     ),
     (
         "linux",
         "uv-x86_64-unknown-linux-gnu.tar.gz",
-        "fa82fd8dde8e8eefdecada6aa0889666556cfceb690d06e0c3bca49eb3070a63",
-        19_755_224,
+        "c5221ff41b7892bfc223543883600125f6a47fe845093e0f5bdff4f359196d83",
+        16_671_812,
     ),
 ];
 
