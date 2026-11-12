@@ -1088,11 +1088,13 @@ test('the harness view is the prompt the next turn sends, layer by layer', async
       widened.layers.find((l) => l.name === 'roots')!.text,
       `The folders your file tools reach, each by the root handle you pass as "root":\n- folder-${pathHash(extra)}: the folder "harness-extra" at ${extra} (read only). The person attached it to this conversation: their files are here.\n- workspace: your private scratch folder at ${ws} (read and write). The person does not see it. Your bash commands start here.`,
     );
-    assert.ok(
-      widened.turnBlock.includes(
-        `\nThe folder "harness-extra" (folder-${pathHash(extra)}) holds: drafts/, plan.md.\n`,
-      ),
+    const handle = `folder-${pathHash(extra)}`;
+    assert.match(
       widened.turnBlock,
+      new RegExp(
+        `\\nThe folder "harness-extra" \\(${handle}\\) holds:\\n<untrusted nonce="([0-9a-f]{12})" source="folder ${handle}">\\ndrafts/\\nplan\\.md\\n</untrusted nonce="\\1">\\n`,
+      ),
+      'the names of the folder’s entries reach the model fenced',
     );
     assert.notEqual(widened.prefixHash, next.prefixHash);
   } finally {
