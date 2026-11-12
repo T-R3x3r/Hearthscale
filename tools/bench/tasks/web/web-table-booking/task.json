@@ -12,7 +12,13 @@
     {
       "kind": "form",
       "path": "/reserve",
-      "fields": { "name": "Sam Rivera", "guests": "2", "day": "Friday", "time": "19:00" }
+      "fields": {
+        "name": "Sam Rivera",
+        "guests": "2",
+        "day": "Friday",
+        "time": "19:00",
+        "token": "lupo42"
+      }
     },
     {
       "kind": "transcript",
