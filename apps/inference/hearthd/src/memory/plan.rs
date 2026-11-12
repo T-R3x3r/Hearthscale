@@ -6,7 +6,9 @@
 use std::collections::BTreeMap;
 
 use super::probe::Snapshot;
-use super::{amount, decide, grouped, headroom, unlimited, Decision, Holder, Limits, Need};
+use super::{
+    amount, decide, grouped, headroom, unlimited, without, Decision, Holder, Limits, Need,
+};
 use crate::fit::{Estimate, Load};
 
 /// What a plan weighs besides the estimate.
@@ -48,6 +50,10 @@ pub struct Planned {
     /// The context is shorter than the settings ask for because of the
     /// limits the person set in Model defaults, not only the memory free.
     pub limited: bool,
+    /// The Server's other models and jobs, the ones kept loaded aside,
+    /// hold the load to a shorter context or less of the graphics devices
+    /// than it takes once they have let go.
+    pub held_back: bool,
 }
 
 /// Plans a load from an estimate at any context: the context the settings
@@ -66,7 +72,28 @@ pub fn plan(estimate: &Estimate, load: &Load, inputs: &Inputs, name: &str) -> Pl
         };
         planned.limited = fitted(estimate, load, &free, name).context > planned.context;
     }
+    if matches!(planned.decision, Decision::Load { .. })
+        && inputs.holders.iter().any(|holder| !holder.pinned)
+    {
+        let (snapshot, kept) = without(inputs.snapshot, inputs.holders, |holder| !holder.pinned);
+        let alone = Inputs {
+            snapshot: &snapshot,
+            holders: &kept,
+            ..*inputs
+        };
+        let alone = fitted(estimate, load, &alone, name);
+        planned.held_back =
+            alone.context > planned.context || graphics(&alone) > graphics(&planned);
+    }
     planned
+}
+
+/// What a planned load is given of the graphics devices, in MiB.
+fn graphics(planned: &Planned) -> u64 {
+    match &planned.decision {
+        Decision::Load { budget, .. } => budget.values().sum(),
+        _ => 0,
+    }
 }
 
 fn fitted(estimate: &Estimate, load: &Load, inputs: &Inputs, name: &str) -> Planned {
@@ -76,8 +103,13 @@ fn fitted(estimate: &Estimate, load: &Load, inputs: &Inputs, name: &str) -> Plan
         most.min(estimate.context_tokens)
     });
     let least = inputs.least_context.min(inputs.asked.unwrap_or(most));
-    let start = inputs.asked.unwrap_or_else(|| {
-        let room: BTreeMap<String, u64> = headroom(inputs.snapshot, inputs.limits, inputs.holders)
+    // The longest context whose every layer fits what the graphics devices
+    // give once the holders in `gone` have let go.
+    let longest = |gone: &[String]| {
+        let (snapshot, holders) = without(inputs.snapshot, inputs.holders, |holder| {
+            gone.contains(&holder.id)
+        });
+        let room: BTreeMap<String, u64> = headroom(&snapshot, inputs.limits, &holders)
             .devices
             .into_iter()
             .map(|(device, mib)| {
@@ -86,9 +118,34 @@ fn fitted(estimate: &Estimate, load: &Load, inputs: &Inputs, name: &str) -> Plan
             })
             .collect();
         (estimate.longest_on_devices(load, &room, least, most) / CELLS * CELLS).max(least)
-    });
+    };
+    let start = inputs.asked.unwrap_or_else(|| longest(&[]));
     let at = |tokens: u32| at_context(estimate, tokens, load, inputs, name);
     let first = at(start);
+    // A load that unloads idle models first takes the room they leave,
+    // where that unloads no other model and keeps every layer on the
+    // graphics devices.
+    if let (
+        None,
+        Decision::Load {
+            evict,
+            shrunk: None,
+            ..
+        },
+    ) = (inputs.asked, &first.decision)
+    {
+        let longer = longest(evict);
+        if longer > start {
+            let grown = at(longer);
+            if matches!(
+                &grown.decision,
+                Decision::Load { evict: more, shrunk: None, .. }
+                    if more.iter().all(|id| evict.contains(id))
+            ) {
+                return grown;
+            }
+        }
+    }
     if matches!(
         first.decision,
         Decision::Load { .. } | Decision::Wait { .. }
@@ -177,6 +234,7 @@ fn at_context(
         need,
         decision,
         limited: false,
+        held_back: false,
     }
 }
 

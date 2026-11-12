@@ -57,6 +57,9 @@ pub struct Runtime {
     pub resident_at_load: Option<u64>,
     /// The context the engine allocated for the resident instance.
     pub context_length: Option<u32>,
+    /// How the Server's other models and jobs held the resident instance
+    /// back as it loaded, where they did.
+    pub held_back: Option<HeldBack>,
     /// Kept resident past the keep-alive and the resident count, until it
     /// leaves memory.
     pub pinned: bool,
@@ -100,12 +103,23 @@ pub fn floored(
     )
 }
 
+/// How the Server's other models and jobs held a load back: the context
+/// its plan gave it, and whether it left part of its layers in system
+/// memory for want of room on the graphics devices.
+#[derive(Clone, Copy)]
+pub struct HeldBack {
+    context: u32,
+    spilled: bool,
+}
+
 /// The plan of one load, with the memory facts it was weighed against: the
-/// first plan's `limited`, and what a runtime's process takes of its own on
-/// each device and in system memory beside the buffers the fit tool counts.
+/// first plan's `limited` and `held_back`, and what a runtime's process
+/// takes of its own on each device and in system memory beside the buffers
+/// the fit tool counts.
 pub struct LoadPlan {
     pub planned: crate::memory::plan::Planned,
     pub limited: bool,
+    pub held_back: Option<HeldBack>,
     pub snapshot: crate::memory::probe::Snapshot,
     pub shape: crate::fit::Load,
     pub contexts: BTreeMap<String, u64>,
@@ -123,6 +137,7 @@ impl Runtime {
         self.claim = None;
         self.resident_at_load = None;
         self.context_length = None;
+        self.held_back = None;
         self.pinned = false;
     }
 }
@@ -1877,7 +1892,9 @@ impl AppState {
     /// it. The count starts when the load is decided, so a load under way
     /// is a running turn to every eviction, sweep, runtime change and
     /// render. A model already resident under other settings is reloaded
-    /// under these. The memory broker decides each load: it loads, unloads
+    /// under these, and one the Server's other models and jobs held back as
+    /// it loaded is reloaded where it loads larger now that its last
+    /// request has ended. The memory broker decides each load: it loads, unloads
     /// idle models first, gives it less of the graphics card, refuses it,
     /// or has it wait for busy models, and the wait shows on the model's
     /// residency frames until memory comes free. A load that names a draft
@@ -2049,24 +2066,43 @@ impl AppState {
                         && r.loaded_prompt.as_ref() == Some(&prompt)
                         && least.is_none_or(|least| r.context_length.is_some_and(|n| n >= least))
                 })
-                .and_then(|r| r.loaded_config.clone());
-            if let Some(loaded) = loaded {
-                let lease = self.lease(id);
-                return Ok(Attempt::Loaded(Box::new((
-                    self.resident_under(id, &router, loaded, prompt),
-                    lease,
-                ))));
+                .and_then(|r| Some((r.loaded_config.clone()?, r.held_back)));
+            if let Some((loaded, held_back)) = loaded {
+                let regains = match held_back {
+                    Some(held_back) => self.regains(model, &config, least, held_back).await,
+                    None => false,
+                };
+                if !regains {
+                    let lease = self.lease(id);
+                    return Ok(Attempt::Loaded(Box::new((
+                        self.resident_under(id, &router, loaded, prompt),
+                        lease,
+                    ))));
+                }
+                self.journal.note(format!(
+                    "Loading {label} again with the memory other models held when it loaded."
+                ));
+            } else {
+                // A request streaming through the resident instance would
+                // die with it.
+                if self.active(id) > 0 {
+                    return Ok(Attempt::Wait(format!(
+                        "Waiting for {label} to finish under its other settings"
+                    )));
+                }
+                tracing::info!("{id} loads again under other settings");
             }
-            // A request streaming through the resident instance would die
-            // with it.
-            if self.active(id) > 0 {
-                return Ok(Attempt::Wait(format!(
-                    "Waiting for {label} to finish under its other settings"
-                )));
-            }
-            tracing::info!("{id} loads again under other settings");
+            let resident: Vec<Holder> = self
+                .memory_holders()
+                .await
+                .into_iter()
+                .filter(|holder| holder.id == id)
+                .collect();
+            let before = crate::memory::probe::snapshot(&self.engines.lock().unwrap().devices);
             router.unload(id).await?;
             self.touch(id, Runtime::unloaded);
+            self.settle(&before, &resident.iter().collect::<Vec<_>>())
+                .await;
         }
         let began = Instant::now();
         let (server, build, spacing) = {
@@ -2089,6 +2125,7 @@ impl AppState {
         let LoadPlan {
             planned,
             limited,
+            held_back,
             snapshot,
             shape,
             contexts,
@@ -2234,6 +2271,7 @@ impl AppState {
             r.cache_ram_mib = Some(fitted.cache_ram_mib);
             r.fit_target = Some(fitted.fit_target.clone());
             r.claim = Some(claim.clone());
+            r.held_back = held_back;
         });
         drop(plan);
         let before = self.devices_now();
@@ -2990,33 +3028,13 @@ impl AppState {
         holders: &[Holder],
         settings: &crate::settings::Settings,
     ) -> Option<MemoryPlan> {
-        use crate::memory::plan::{Inputs, Takes};
+        use crate::memory::plan::Takes;
         // The words stand beside the model's own name wherever they show.
         const SUBJECT: &str = "It";
-        let (build, spacing) = {
-            let engines = self.engines.lock().unwrap();
-            (
-                engines.selected.get(&model.engine).cloned()?,
-                engines.checkpoint_spacing(&model.engine)?,
-            )
-        };
-        let shape = shape(model, config, &self.models.read().unwrap());
-        let contexts = self.contexts.lock().unwrap().clone();
-        let base_mib = self.base(&build, &model.id);
+        let (planned, shape, contexts, base_mib) = self.planned(
+            model, config, estimate, snapshot, holders, settings, SUBJECT,
+        )?;
         let limits = crate::memory::limits(settings);
-        let inputs = Inputs {
-            snapshot,
-            limits: &limits,
-            holders,
-            contexts: &contexts,
-            base_mib,
-            checkpoints: config.context_checkpoints,
-            spacing,
-            least_context: settings.fit_min_context,
-            most_context: model.max_context_length,
-            asked: config.context_length,
-        };
-        let planned = crate::memory::plan::plan(estimate, &shape, &inputs, SUBJECT);
         let need = &planned.need;
         let (graphics_mib, system_mib) = crate::memory::alone(snapshot, &limits, need);
         let whole = Takes {
@@ -3073,6 +3091,102 @@ impl AppState {
         })
     }
 
+    /// The plan of a model's load under a config, from an estimate of it,
+    /// beside `holders` in `snapshot`, with the shape of the load and what
+    /// the runtime takes of its own on each device and in system memory.
+    /// `name` names the model in the plan's words. None where the model's
+    /// family has no usable build selected.
+    #[allow(clippy::too_many_arguments)]
+    fn planned(
+        &self,
+        model: &ModelRecord,
+        config: &LoadConfig,
+        estimate: &crate::fit::Estimate,
+        snapshot: &crate::memory::probe::Snapshot,
+        holders: &[Holder],
+        settings: &crate::settings::Settings,
+        name: &str,
+    ) -> Option<(
+        crate::memory::plan::Planned,
+        crate::fit::Load,
+        BTreeMap<String, u64>,
+        u64,
+    )> {
+        let (build, spacing) = {
+            let engines = self.engines.lock().unwrap();
+            (
+                engines.selected.get(&model.engine).cloned()?,
+                engines.checkpoint_spacing(&model.engine)?,
+            )
+        };
+        let shape = shape(model, config, &self.models.read().unwrap());
+        let contexts = self.contexts.lock().unwrap().clone();
+        let base_mib = self.base(&build, &model.id);
+        let limits = crate::memory::limits(settings);
+        let inputs = crate::memory::plan::Inputs {
+            snapshot,
+            limits: &limits,
+            holders,
+            contexts: &contexts,
+            base_mib,
+            checkpoints: config.context_checkpoints,
+            spacing,
+            least_context: settings.fit_min_context,
+            most_context: model.max_context_length,
+            asked: config.context_length,
+        };
+        let planned = crate::memory::plan::plan(estimate, &shape, &inputs, name);
+        Some((planned, shape, contexts, base_mib))
+    }
+
+    /// Whether a resident instance the Server's other models and jobs held
+    /// back as it loaded loads larger now that its last request has ended:
+    /// with every layer on the graphics devices where it left some in system
+    /// memory, or, held back by none of them now, with a longer context. The
+    /// plan reads the survey's estimate, as the catalogue does, against the
+    /// memory as it stands once the instance has let go of its own.
+    async fn regains(
+        &self,
+        model: &ModelRecord,
+        config: &LoadConfig,
+        least: Option<u32>,
+        held_back: HeldBack,
+    ) -> bool {
+        if self.active(&model.id) > 0 {
+            return false;
+        }
+        let estimate = {
+            let builds = crate::reads::builds(&self.engines.lock().unwrap(), &model.engine);
+            let args = load::estimate_args(config, model, &self.models()).ok();
+            builds
+                .zip(args)
+                .and_then(|(builds, args)| self.reads.surveyed(&model.id, &builds, &args))
+        };
+        let Some(estimate) = estimate else {
+            return false;
+        };
+        let holders = self.memory_holders().await;
+        let (snapshot, holders) = crate::memory::without(
+            &crate::memory::probe::snapshot(&estimate.listed),
+            &holders,
+            |holder| holder.id == model.id,
+        );
+        let settings = self.settings.read().unwrap().clone();
+        let (config, settings) = floored(config, &settings, least);
+        let label = self.label(model);
+        let Some((planned, ..)) = self.planned(
+            model, &config, &estimate, &snapshot, &holders, &settings, &label,
+        ) else {
+            return false;
+        };
+        matches!(
+            planned.decision,
+            Decision::Load { shrunk, .. }
+                if (held_back.spilled && shrunk.is_none())
+                    || (!planned.held_back && planned.context > held_back.context)
+        )
+    }
+
     /// The plan of a load of `model` under `config`, at least `least` tokens
     /// long, beside `holders`, from the selected build's fit tool, read again
     /// at the planned context where the plan weighed another length, so the
@@ -3120,6 +3234,16 @@ impl AppState {
         let mut planned =
             crate::memory::plan::plan(&estimated, &shape, &inputs(floor.context_length), &label);
         let limited = planned.limited;
+        let held_back = planned.held_back.then_some(HeldBack {
+            context: planned.context,
+            spilled: matches!(
+                planned.decision,
+                Decision::Load {
+                    shrunk: Some(_),
+                    ..
+                }
+            ),
+        });
         for _ in 0..3 {
             if planned.context == estimated.context_tokens {
                 break;
@@ -3139,6 +3263,7 @@ impl AppState {
         Ok(LoadPlan {
             planned,
             limited,
+            held_back,
             snapshot,
             shape,
             contexts,
@@ -3235,11 +3360,15 @@ impl AppState {
             // The router reports a load done before the plan has checked
             // it and recorded it resident.
             // A resident instance serves a request whose context it holds,
-            // on a router whose process still runs.
+            // on a router whose process still runs. One the Server's other
+            // models and jobs held back as it loaded goes through the load,
+            // which loads it again where it loads larger now.
+            let jit = self.settings.read().unwrap().jit;
             let recorded = self.runtime.lock().unwrap().get(id).is_some_and(|r| {
                 r.loaded_at.is_some()
                     && r.least_context
                         .is_none_or(|least| r.context_length.is_some_and(|n| n >= least))
+                    && (r.held_back.is_none() || !jit)
             });
             let loaded = self
                 .routers

@@ -626,6 +626,44 @@ pub fn headroom(snapshot: &Snapshot, limits: &Limits, holders: &[Holder]) -> Hea
     }
 }
 
+/// The memory as it stands once the holders `gone` picks have let go, and
+/// the holders that stay: what those held is free again on each device, in
+/// system memory and in what the system can still commit, as `decide`
+/// counts a holder it unloads.
+pub fn without(
+    snapshot: &Snapshot,
+    holders: &[Holder],
+    gone: impl Fn(&Holder) -> bool,
+) -> (Snapshot, Vec<Holder>) {
+    let mut freed = snapshot.clone();
+    let mut staying = Vec::new();
+    for holder in holders {
+        if !gone(holder) {
+            staying.push(holder.clone());
+            continue;
+        }
+        let (mut unified, mut dedicated) = (0, 0);
+        for (id, mib) in &holder.claim.devices {
+            match freed.devices.iter_mut().find(|device| device.id == *id) {
+                Some(device) => {
+                    device.free_mib += mib;
+                    if device.unified {
+                        unified += mib;
+                    } else {
+                        dedicated += mib;
+                    }
+                }
+                None => dedicated += mib,
+            }
+        }
+        freed.system.available_mib += holder.held() + unified;
+        if let Some(commit) = freed.system.commit_mib.as_mut() {
+            *commit += holder.held() + dedicated;
+        }
+    }
+    (freed, staying)
+}
+
 /// The ceiling a media job runs under: its plan's part of system memory
 /// and of the commit, under a budget on the graphics devices; the share of
 /// system memory models may take that the other models and jobs leave;

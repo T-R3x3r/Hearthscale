@@ -328,7 +328,9 @@ model with recurrent or sliding-window state (the Server sets
 three a task adds). The claim holds what the process holds once loaded and
 what it may still fill; the measured claim takes the system's figure for
 the process. With no context set, the plan takes the longest whose every
-layer fits the graphics cards, as the runtime's own fit would.
+layer fits the graphics cards, as the runtime's own fit would; a load that
+unloads idle models first takes the room they leave, where that unloads no
+other model and keeps every layer on the cards.
 
 A resident engine claims its plan at least, raised to the most its process
 is read to hold whenever the broker weighs it: NeMo-Speech.cpp reads its
@@ -356,8 +358,16 @@ row's `ready` changes, as the memory other programs hold moves. The budget reach
 stated in the build's view of free memory. A smaller model does not push
 out a larger one used within two minutes where it can load beside it, in
 part in system memory; where it cannot, the larger one unloads and the
-smaller takes what the card then gives. The sweeper unloads an idle model
-whose process lost graphics memory to the driver since it loaded: Windows
+smaller takes what the card then gives. A load the Server's other models
+and jobs hold to a shorter context or to less of the card than it takes
+without them (models the person keeps loaded aside) does not stay that way:
+each later request that finds no other request streaming through it plans
+the load again from the survey's estimate, as if the resident instance had
+let go, and loads it again where every layer then goes on the card or, held
+back by none of them, the context is longer: once the larger model it was
+squeezed beside is idle past the two minutes, or once what held it has
+unloaded. The sweeper unloads an idle model whose process lost graphics
+memory to the driver since it loaded: Windows
 moves memory off a full card without an error, and the model then runs
 several times slower. `GET /local/memory` is the dashboard's Memory view.
 
