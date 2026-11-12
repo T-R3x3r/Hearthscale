@@ -16,7 +16,7 @@ import { subscribe, unsubscribe } from 'node:diagnostics_channel';
 import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { _electron, type ElectronApplication } from 'playwright-core';
+import { _electron, type ElectronApplication, type Page } from 'playwright-core';
 import { endTree, repo, requireFrom } from './repo.ts';
 
 /** The Electron executable the desktop package installs. */
@@ -30,8 +30,8 @@ const CLOSED_URL = 'http://127.0.0.1:9';
 
 export interface Desktop {
   /** Opens a conversation in the window, which then runs its page
-   *  commands. */
-  open(session: string): Promise<void>;
+   *  commands, and waits until the window shows `words` of its messages. */
+  open(session: string, words: string): Promise<void>;
   /** Quits the way the tray's Quit does; ends the process tree when it
    *  outlasts the bound. */
   close(): Promise<void>;
@@ -93,6 +93,7 @@ export async function launchDesktop(home: string, dataRoot: string): Promise<Des
     });
   };
   let app: ElectronApplication | undefined;
+  let page: Page;
   subscribe('child_process', onSpawn);
   try {
     app = await _electron.launch({
@@ -112,7 +113,7 @@ export async function launchDesktop(home: string, dataRoot: string): Promise<Des
       cwd: repo,
       timeout: 90_000,
     });
-    await app.firstWindow({ timeout: 90_000 });
+    page = await app.firstWindow({ timeout: 90_000 });
   } catch (e) {
     const child = app?.process() ?? spawned.child;
     if (child) await endTree(child);
@@ -123,14 +124,25 @@ export async function launchDesktop(home: string, dataRoot: string): Promise<Des
   const launched = app;
   const child = launched.process();
 
-  const open = async (session: string) => {
-    await launched.evaluate(({ BrowserWindow }, id) => {
-      const shell = BrowserWindow.getAllWindows().find((w) =>
-        w.webContents.getURL().includes('/renderer/index.html'),
-      );
-      if (!shell) throw new Error('the client shows no window');
-      shell.webContents.send('hs:open-session', id);
-    }, session);
+  // A window whose page has not mounted yet drops the message, so it goes
+  // again until the conversation shows.
+  const open = async (session: string, words: string) => {
+    const mark = words.trim().slice(0, 40);
+    const end = Date.now() + 60_000;
+    for (;;) {
+      await launched.evaluate(({ BrowserWindow }, id) => {
+        const shell = BrowserWindow.getAllWindows().find((w) =>
+          w.webContents.getURL().includes('/renderer/index.html'),
+        );
+        shell?.webContents.send('hs:open-session', id);
+      }, session);
+      await new Promise((r) => setTimeout(r, 1000));
+      const shown = await page
+        .evaluate((m) => document.body.innerText.includes(m), mark)
+        .catch(() => false);
+      if (shown) return;
+      if (Date.now() > end) throw new Error(`the client did not show conversation ${session}`);
+    }
   };
 
   const close = async () => {

@@ -240,13 +240,13 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
         session = (await d.client.sessions.create({ app, ...(project && { project }) })).id;
         if (plan.reasoning) await d.client.sessions.patch(session, { reasoning: plan.reasoning });
         if (task.folder) await d.client.sessions.attachRoot(session, folder, 'read-write');
-        await desktop?.open(session);
         done = 0;
       }
       await d.client.sessions.post(session, {
         type: 'user.message',
         parts: [{ kind: 'text', text }],
       });
+      if (fresh) await desktop?.open(session, text);
       done++;
       timedOut = await waitTurns(d, session, done, deadline, task, asks, progress);
     };
