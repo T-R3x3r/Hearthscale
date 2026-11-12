@@ -35,7 +35,7 @@ use toolkit::schema_text::{arguments_of, declaration_of, sample_arguments, signa
 use crate::catalogue::Catalogue;
 use crate::market::Market;
 use crate::mcp::Mcp;
-use crate::stem::{SearchRow, rank};
+use crate::stem::{SearchRow, rank, rank_message};
 
 /// The most words one search or listing line carries of a description.
 const LINE_CHARS: usize = 60;
@@ -107,6 +107,43 @@ fn is_callable(entry: &CapabilityEntry) -> bool {
         && entry.attached
         && entry.parameters.is_some()
         && entry.pin.is_some()
+}
+
+/// What the search scores an entry by.
+fn search_row(entry: &CapabilityEntry) -> SearchRow {
+    SearchRow {
+        name: entry.name.clone(),
+        source: entry.source_name.clone(),
+        description: entry.description.clone(),
+        parameters: entry
+            .parameters
+            .as_ref()
+            .and_then(|p| p.get("properties"))
+            .and_then(Value::as_object)
+            .map(|p| {
+                js::ordered(p.iter().map(|(k, v)| (k.clone(), v)))
+                    .into_iter()
+                    .map(|(k, _)| k)
+                    .collect()
+            })
+            .unwrap_or_default(),
+    }
+}
+
+/// A callable tool as one line of words: its name, the first sentence of
+/// its description and its arguments, never written as a call.
+fn named_line(entry: &CapabilityEntry) -> String {
+    let sentence = sentence_of(&entry.description);
+    let end = if sentence.ends_with(['.', '!', '?']) {
+        ""
+    } else {
+        "."
+    };
+    format!(
+        "- {}: {sentence}{end} It takes {}.",
+        entry.name,
+        arguments_of(entry.parameters.as_ref())
+    )
 }
 
 /// One call of a tool in words: its name and its arguments.
@@ -620,19 +657,6 @@ impl CapabilityIndex for Capabilities {
         if by_app.is_empty() {
             return None;
         }
-        let line = |entry: &CapabilityEntry| {
-            let sentence = sentence_of(&entry.description);
-            let end = if sentence.ends_with(['.', '!', '?']) {
-                ""
-            } else {
-                "."
-            };
-            format!(
-                "- {}: {sentence}{end} It takes {}.",
-                entry.name,
-                arguments_of(entry.parameters.as_ref())
-            )
-        };
         // Each app's first tool, then each app's second, and so on, so
         // every app keeps its first tools under the ceiling.
         let mut shown = vec![0; by_app.len()];
@@ -648,7 +672,7 @@ impl CapabilityIndex for Capabilities {
                 } else {
                     0
                 };
-                let cost = tokens_of(&line(entry)) + head;
+                let cost = tokens_of(&named_line(entry)) + head;
                 if spent + cost > ceiling {
                     break 'rounds;
                 }
@@ -661,7 +685,7 @@ impl CapabilityIndex for Capabilities {
         for (rows, &count) in by_app.iter().zip(&shown) {
             if count > 0 {
                 lines.push(format!("{}:", rows[0].source_name));
-                lines.extend(rows[..count].iter().map(|e| line(e)));
+                lines.extend(rows[..count].iter().map(|e| named_line(e)));
             }
             rest.extend(rows[count..].iter().map(|e| e.name.as_str()));
         }
@@ -686,26 +710,7 @@ impl CapabilityIndex for Capabilities {
             .filter(|e| matches!(e.kind, CapabilityKind::Tool | CapabilityKind::Event))
             .collect();
         let cap = limit.unwrap_or(SEARCH_DEFAULT).clamp(1.0, SEARCH_MAX) as usize;
-        let rows: Vec<SearchRow> = entries
-            .iter()
-            .map(|e| SearchRow {
-                name: e.name.clone(),
-                source: e.source_name.clone(),
-                description: e.description.clone(),
-                parameters: e
-                    .parameters
-                    .as_ref()
-                    .and_then(|p| p.get("properties"))
-                    .and_then(Value::as_object)
-                    .map(|p| {
-                        js::ordered(p.iter().map(|(k, v)| (k.clone(), v)))
-                            .into_iter()
-                            .map(|(k, _)| k)
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-            })
-            .collect();
+        let rows: Vec<SearchRow> = entries.iter().map(search_row).collect();
         let mut hits: Vec<usize> = Vec::new();
         let mut packages: Vec<(String, String)> = Vec::new();
         for query in queries {
@@ -767,5 +772,22 @@ impl CapabilityIndex for Capabilities {
             found,
             suggest: packages,
         }
+    }
+
+    fn hints(&self, caller: &str, message: &str, own: &[&str]) -> Option<String> {
+        let entries: Vec<CapabilityEntry> = self
+            .entries_for(caller)
+            .into_iter()
+            .filter(|e| matches!(e.kind, CapabilityKind::Tool | CapabilityKind::Event))
+            .collect();
+        let rows: Vec<SearchRow> = entries.iter().map(search_row).collect();
+        let lines: Vec<String> = rank_message(&rows, message, rows.len())
+            .into_iter()
+            .map(|i| &entries[i])
+            .filter(|e| is_callable(e) && !own.contains(&e.name.as_str()))
+            .take(SEARCH_DEFAULT as usize)
+            .map(named_line)
+            .collect();
+        (!lines.is_empty()).then(|| lines.join("\n"))
     }
 }

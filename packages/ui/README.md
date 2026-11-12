@@ -495,8 +495,9 @@ and that labeled detail presentation.
 models** last where `onExplore` is given and `discoverTask` gives the kind
 a task, and `ModelMemory` the
 memory a model takes. `ThinkingControl` sits beside the picker: the
-thinking level in force and a menu of the levels the model's card lists,
-the names from `REASONING_LABELS`. `UsageData` is the Share usage data switch and the
+thinking level in force and a menu of **Default**, with the level it
+stands for, and the levels the model's card lists, the names from
+`REASONING_LABELS`. `UsageData` is the Share usage data switch and the
 dialog of what each sender sends: its queued and sent events exactly as
 they leave, and a Server's weekly performance reports.
 

@@ -18,6 +18,7 @@ export function EveryLevel() {
       <ThinkingControl
         levels={['none', 'low', 'medium', 'high', 'max']}
         level="medium"
+        byDefault="none"
         picked
         onChange={() => {}}
       />
@@ -25,13 +26,14 @@ export function EveryLevel() {
   );
 }
 
-/** A conversation that thinks at its agent's level: Default is checked. */
+/** A conversation at the default, Off: Default is checked. */
 export function DefaultLevel() {
   return (
     <div className="hs-shell" style={row}>
       <ThinkingControl
         levels={['none', 'low', 'medium', 'high', 'max']}
-        level="high"
+        level="none"
+        byDefault="none"
         picked={false}
         onChange={() => {}}
       />
@@ -43,16 +45,29 @@ export function DefaultLevel() {
 export function TrainedLevels() {
   return (
     <div className="hs-shell" style={row}>
-      <ThinkingControl levels={['low', 'medium', 'high']} level="high" picked onChange={() => {}} />
+      <ThinkingControl
+        levels={['low', 'medium', 'high']}
+        level="high"
+        byDefault="medium"
+        picked
+        onChange={() => {}}
+      />
     </div>
   );
 }
 
-/** A model whose own settings think at none of its levels: the mark alone. */
+/** A model with no Off whose own settings think at none of its levels:
+ *  the mark alone. */
 export function OwnSettings() {
   return (
     <div className="hs-shell" style={row}>
-      <ThinkingControl levels={['none', 'max']} level={null} picked={false} onChange={() => {}} />
+      <ThinkingControl
+        levels={['low', 'medium', 'high']}
+        level={null}
+        byDefault={null}
+        picked={false}
+        onChange={() => {}}
+      />
     </div>
   );
 }

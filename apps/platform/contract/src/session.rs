@@ -328,6 +328,8 @@ pub enum StopReason {
     Interrupted,
     /// A session asked for a result ended its turn twice without one.
     NoResult,
+    /// The model's replies in a row made only calls refused as repeats.
+    Repeated,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

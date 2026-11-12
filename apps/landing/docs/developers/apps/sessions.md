@@ -70,6 +70,8 @@ in the target app with your app as `startedBy`.
 
 Typed-result agents finish through `finish`; ending without it gets one
 reminder, then `no_result`. Length limits return `length` without a reminder.
+A turn ends with `repeated` after three replies in a row whose calls are all
+refused, at least one as a repeat of the same call three times in a row.
 Listen for `finished`, then read with `open(id)` or `wait(id)`.
 Your app cannot read unrelated target conversations.
 

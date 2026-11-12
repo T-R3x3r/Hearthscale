@@ -25,8 +25,10 @@ explicitly selected model that cannot run produces an error.
   way; non-vision models receive descriptions when a local vision model is available.
 - `sampling` accepts `temperature` (0–2), `topP` (0–1) and positive `maxTokens`.
 - `reasoning` sets how much the model thinks before it answers: `none` (Off),
-  `low`, `medium`, `high` or `max`. On a model with two or more levels, a level
-  the user picks beside the model picker goes over it, and **Default** in that
+  `low`, `medium`, `high` or `max`. Without it, a conversation runs with
+  thinking Off on a model that can turn thinking off, and at the model's own
+  level on one that cannot. On a model with two or more levels, a level the
+  user picks beside the model picker goes over it, and **Default** in that
   menu returns the conversation to it. A model that lacks the level thinks at
   the nearest one it has, and a model that does not think ignores it.
 

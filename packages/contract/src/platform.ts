@@ -396,7 +396,8 @@ export type StopReason =
       | 'app_update'
       | 'interrupted'
     )
-  | 'no_result';
+  | 'no_result'
+  | 'repeated';
 /**
  * A part of a user message.
  */

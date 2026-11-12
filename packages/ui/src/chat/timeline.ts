@@ -7,7 +7,7 @@
  * row that names what runs now. What a call made for the person, its
  * pictures, sounds and views, and the helpers it started, never folds.
  */
-import type { Entry, PermissionLevel, UserPart } from '@hearthscale/contract';
+import type { Entry, PermissionLevel, StopReason, UserPart } from '@hearthscale/contract';
 import { changedOf, mediaOf, settledTurns, type MediaItem, type WorkEntry } from './work.js';
 import { formatDuration } from './tool-words.js';
 
@@ -173,6 +173,13 @@ const ENDINGS: Partial<Record<Extract<Entry, { type: 'agent.message' }>['stop'],
   length: 'The reply reached the model’s length limit.',
 };
 
+/** The words a turn's ending says after its last reply, where the reply
+ *  itself does not say why the turn ended. */
+const TURN_ENDINGS: Partial<Record<StopReason, string>> = {
+  repeated:
+    'The reply stopped because the same step was repeated again and again. Send a message to continue, or choose another model.',
+};
+
 /** The words of a reply that reached its length limit before any answer. */
 const UNANSWERED =
   'The whole reply was used for thinking, and no answer was written. Ask again, or ask for a shorter answer.';
@@ -190,10 +197,17 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
   // pictures and sounds wait for the final answer, the rest follow their
   // call.
   const finalAnswer = new Map<string, string>();
+  const lastReply = new Map<string, string>();
   for (const entry of path) {
     if (entry.type !== 'agent.message') continue;
+    lastReply.set(entry.turn, entry.id);
     if (entry.parts.some((p) => p.kind === 'text' && p.text.trim()))
       finalAnswer.set(entry.turn, entry.id);
+  }
+  const turnEnding = new Map<string, string>();
+  for (const entry of all) {
+    const words = entry.type === 'turn.finished' && TURN_ENDINGS[entry.stopReason];
+    if (words) turnEnding.set(entry.turn, words);
   }
   const waitingMedia = new Map<string, Extract<TimelineEntry, { kind: 'media' }>[]>();
   const changed = new Map<string, Set<string>>();
@@ -357,6 +371,16 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
             turn: entry.turn,
             tone: 'warn',
             text: ending,
+          });
+        }
+        const turnWords = lastReply.get(entry.turn) === entry.id && turnEnding.get(entry.turn);
+        if (turnWords) {
+          out.push({
+            kind: 'notice',
+            id: `${entry.id}:turn-ending`,
+            turn: entry.turn,
+            tone: 'warn',
+            text: turnWords,
           });
         }
         break;

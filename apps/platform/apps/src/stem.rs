@@ -228,37 +228,10 @@ pub fn rank(rows: &[SearchRow], query: &str, limit: usize) -> Vec<usize> {
         .filter(|&i| rows[i].name == query_name)
         .collect();
     let documents: Vec<Vec<String>> = rows.iter().map(terms).collect();
-    let average =
-        documents.iter().map(Vec::len).sum::<usize>() as f64 / documents.len().max(1) as f64;
-    let mut frequency: HashMap<&str, usize> = HashMap::new();
-    for document in &documents {
-        for term in document.iter().map(String::as_str).collect::<HashSet<_>>() {
-            *frequency.entry(term).or_default() += 1;
-        }
-    }
-    let query_terms = words(query);
-    let mut scored: Vec<(usize, f64)> = documents
-        .iter()
-        .enumerate()
-        .map(|(i, document)| {
-            let mut score = 0.0;
-            for term in &query_terms {
-                let count = document.iter().filter(|t| *t == term).count() as f64;
-                if count == 0.0 {
-                    continue;
-                }
-                let df = frequency.get(term.as_str()).copied().unwrap_or(0) as f64;
-                let idf = (1.0 + (rows.len() as f64 - df + 0.5) / (df + 0.5)).ln();
-                score += (idf * count * (K1 + 1.0))
-                    / (count + K1 * (1.0 - B + (B * document.len() as f64) / average));
-            }
-            (i, score)
-        })
-        .filter(|(_, score)| *score > 0.0)
-        .collect();
-    scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    let frequency = frequency_of(&documents);
+    let scored = scored(&documents, &frequency, &words(query));
     let mut out: Vec<usize> = Vec::new();
-    for i in exact.into_iter().chain(scored.into_iter().map(|(i, _)| i)) {
+    for i in exact.into_iter().chain(scored) {
         if out.contains(&i) {
             continue;
         }
@@ -268,4 +241,66 @@ pub fn rank(rows: &[SearchRow], query: &str, limit: usize) -> Vec<usize> {
         }
     }
     out
+}
+
+/// The rows in rank order for a person's message, by their index: only
+/// its terms that at most half of the rows hold count, so the words that
+/// most rows share match none.
+pub fn rank_message(rows: &[SearchRow], message: &str, limit: usize) -> Vec<usize> {
+    let documents: Vec<Vec<String>> = rows.iter().map(terms).collect();
+    let frequency = frequency_of(&documents);
+    let distinct: Vec<String> = words(message)
+        .into_iter()
+        .filter(|term| {
+            frequency
+                .get(term.as_str())
+                .is_some_and(|df| df * 2 <= rows.len())
+        })
+        .collect();
+    let mut out = scored(&documents, &frequency, &distinct);
+    out.truncate(limit);
+    out
+}
+
+/// How many documents hold each term.
+fn frequency_of(documents: &[Vec<String>]) -> HashMap<&str, usize> {
+    let mut frequency: HashMap<&str, usize> = HashMap::new();
+    for document in documents {
+        for term in document.iter().map(String::as_str).collect::<HashSet<_>>() {
+            *frequency.entry(term).or_default() += 1;
+        }
+    }
+    frequency
+}
+
+/// The documents that share a term with `query_terms`, best first, by
+/// BM25.
+fn scored(
+    documents: &[Vec<String>],
+    frequency: &HashMap<&str, usize>,
+    query_terms: &[String],
+) -> Vec<usize> {
+    let average =
+        documents.iter().map(Vec::len).sum::<usize>() as f64 / documents.len().max(1) as f64;
+    let mut scored: Vec<(usize, f64)> = documents
+        .iter()
+        .enumerate()
+        .map(|(i, document)| {
+            let mut score = 0.0;
+            for term in query_terms {
+                let count = document.iter().filter(|t| *t == term).count() as f64;
+                if count == 0.0 {
+                    continue;
+                }
+                let df = frequency.get(term.as_str()).copied().unwrap_or(0) as f64;
+                let idf = (1.0 + (documents.len() as f64 - df + 0.5) / (df + 0.5)).ln();
+                score += (idf * count * (K1 + 1.0))
+                    / (count + K1 * (1.0 - B + (B * document.len() as f64) / average));
+            }
+            (i, score)
+        })
+        .filter(|(_, score)| *score > 0.0)
+        .collect();
+    scored.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+    scored.into_iter().map(|(i, _)| i).collect()
 }

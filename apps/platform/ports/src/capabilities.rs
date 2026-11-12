@@ -47,4 +47,10 @@ pub trait CapabilityIndex: Send + Sync {
     fn named(&self, caller: &str, apps: &[String], ceiling: u64) -> Option<String>;
     /// The matches of one or more queries, `limit` of them at most.
     fn search(&self, caller: &str, queries: &[String], limit: Option<f64>) -> Search;
+    /// The tools the caller can call now that best match a person's
+    /// message, as many as a search answers by default, each one line
+    /// with its name, the first sentence of its description and its
+    /// arguments in words, leaving out the tools named in `own`; none when
+    /// no tool matches.
+    fn hints(&self, caller: &str, message: &str, own: &[&str]) -> Option<String>;
 }

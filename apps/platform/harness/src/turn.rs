@@ -97,6 +97,10 @@ const MAX_RETRIES: u32 = 3;
 /// The same call this many times in a row is refused.
 const LOOP_LIMIT: usize = 3;
 
+/// The replies in a row whose calls were all refused, one or more as a
+/// repeat, that end a turn.
+const STUCK_REPLIES: usize = 3;
+
 /// What a turn that the model's runtime failed says to the person; the
 /// runtime's own words go to the log.
 const RUNTIME_FAILED: &str =
@@ -133,6 +137,10 @@ const SHOWN_TOOLS_SHARE: f64 = 0.03;
 
 /// How a turn block's named tools are used, said beside them.
 const SHOWN_TOOLS_USE: &str = "The tools the workspace block names read and act on what their apps show the person now; for a question about something the person has open, use them. The tool tool_call runs any of them by its name, with no tool_search first.";
+
+/// How the tools the turn block finds for the person's message are used,
+/// said beside them.
+const HINTED_TOOLS_USE: &str = "The tool search block names the tools beyond your own list that best match the person's message. If one fits the request, the tool tool_call runs it by its name, with no tool_search first.";
 
 /// How many overflows one turn recovers from before it ends. Each sets the
 /// window and the request's size the runtime stated, and the next request
@@ -472,6 +480,24 @@ fn fold_focus(agent: &AgentDefinition, person: Option<&str>) -> Option<String> {
     (!focus.is_empty()).then_some(focus)
 }
 
+/// The level a turn's requests think at: the conversation's own on a card
+/// with two levels or more, else the agent's, else Off where the card has
+/// it, else none, which leaves the model's own.
+fn reasoning_of(
+    card: &Card,
+    conversation: Option<Reasoning>,
+    agent: Option<Reasoning>,
+) -> Option<Reasoning> {
+    conversation
+        .filter(|_| card.reasoning_levels.len() > 1)
+        .or(agent)
+        .or_else(|| {
+            card.reasoning_levels
+                .contains(&Reasoning::None)
+                .then_some(Reasoning::None)
+        })
+}
+
 /// How a helper's turn ended, in the words its parent reads.
 fn helper_end(reason: StopReason) -> Option<&'static str> {
     match reason {
@@ -479,6 +505,7 @@ fn helper_end(reason: StopReason) -> Option<&'static str> {
         StopReason::Cancelled => Some("was stopped"),
         StopReason::Error => Some("failed"),
         StopReason::Budget => Some("reached its budget"),
+        StopReason::Repeated => Some("stopped after repeating a refused call"),
         _ => None,
     }
 }
@@ -2101,6 +2128,36 @@ impl Harness {
         )
     }
 
+    /// The tools beyond the agent's own list that best match the newest
+    /// message of the person, fenced, since they name tools in their apps'
+    /// own words, and how to call them; nothing for an agent with no
+    /// bridge, or a message that no tool matches.
+    fn hinted_facts(&self, app: &str, held: &HeldPrefix, path: &[Entry]) -> Vec<String> {
+        if held.tool("tool_call").is_none() {
+            return Vec::new();
+        }
+        let Some(message) = path.iter().rev().find_map(|e| match &e.body {
+            EntryBody::UserMessage { parts, .. } => Some(
+                parts
+                    .iter()
+                    .filter_map(|p| match p {
+                        UserPart::Text { text } => Some(text.as_str()),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            ),
+            _ => None,
+        }) else {
+            return Vec::new();
+        };
+        let own: Vec<&str> = held.tools.iter().map(|t| t.name()).collect();
+        match self.ports.capabilities.hints(app, &message, &own) {
+            Some(lines) => vec![fenced("tool search", &lines), HINTED_TOOLS_USE.into()],
+            None => Vec::new(),
+        }
+    }
+
     /// One line per helper that ended while its parent had no turn running,
     /// since the parent's previous turn ended.
     fn helper_ends(&self, session: &str, state: &SessionState) -> Vec<String> {
@@ -2207,6 +2264,7 @@ impl Harness {
             &visible,
         );
         facts.extend(window_facts);
+        facts.extend(self.hinted_facts(&app, &held, &path));
         if let Some(before) = &before {
             if before.memory_key != held.seen.memory_key {
                 facts.push("Your memory index changed since your previous turn.".into());
@@ -2306,6 +2364,7 @@ impl Harness {
         let mut announced = false;
         let mut nudge = false;
         let mut recent: Vec<String> = Vec::new();
+        let mut stuck = 0;
         let mut overflows = 0;
         // The window the runtime stated when it refused a request as too
         // large, which this turn plans with from then on.
@@ -2485,10 +2544,7 @@ impl Harness {
                         .then(|| held.tools.iter().map(|t| t.definition.clone()).collect()),
                     format: None,
                     sampling,
-                    reasoning: state
-                        .reasoning
-                        .filter(|_| card.reasoning_levels.len() > 1)
-                        .or(agent.agent.model.reasoning),
+                    reasoning: reasoning_of(&card, state.reasoning, agent.agent.model.reasoning),
                     repeatable: None,
                     context: asked_context(&card, &held),
                     model: None,
@@ -2676,8 +2732,8 @@ impl Harness {
                             u.input + u.output
                         });
                     scope.set_room(room_of(window, &t, used, expanded.len()));
-                    batch = Some(
-                        self.prepare(
+                    let (prepared, repeated) = self
+                        .prepare(
                             session,
                             &turn_id,
                             origin,
@@ -2688,11 +2744,21 @@ impl Harness {
                             &mut recent,
                             &signal,
                         )
-                        .await?,
-                    );
+                        .await?;
+                    if !prepared.is_empty() {
+                        stuck = 0;
+                    } else if repeated {
+                        stuck += 1;
+                    }
+                    if stuck >= STUCK_REPLIES {
+                        stop = StopReason::Repeated;
+                        return Ok(());
+                    }
+                    batch = Some(prepared);
                     continue;
                 }
                 recent.clear();
+                stuck = 0;
                 if signal.is_cancelled() {
                     return Ok(());
                 }
@@ -2907,7 +2973,8 @@ impl Harness {
     /// Every prepared call is durable before any runs. A call that repeats
     /// an earlier call of the same message is a model loop inside one reply
     /// and never runs. A refused call is answered right after it is
-    /// prepared, so a resumed turn finds its result.
+    /// prepared, so a resumed turn finds its result. Answers the calls to
+    /// run, and whether any was refused as a repeat.
     #[allow(clippy::too_many_arguments)]
     async fn prepare(
         &self,
@@ -2920,8 +2987,9 @@ impl Harness {
         expanded: Vec<Proposed>,
         recent: &mut Vec<String>,
         signal: &CancellationToken,
-    ) -> Result<Vec<Pending>, String> {
+    ) -> Result<(Vec<Pending>, bool), String> {
         let mut batch = Vec::new();
+        let mut repeated = false;
         let mut seen = HashSet::new();
         for call in expanded {
             let key = format!("{}\0{}", call.name, call.arguments);
@@ -2989,6 +3057,7 @@ impl Harness {
                 core_options(origin, true),
             )?;
             self.emit_entry(entry);
+            repeated |= looping;
             let refusal = if looping {
                 Some(format!(
                     "refused: the same call {LOOP_LIMIT} times in a row"
@@ -3017,7 +3086,7 @@ impl Harness {
                 deferred: call.deferred,
             });
         }
-        Ok(batch)
+        Ok((batch, repeated))
     }
 
     /// The root calls of a resumed turn that still need a result, with the
