@@ -37,7 +37,7 @@ import {
   until,
 } from '../../lib/extensions.ts';
 import { openAsk } from '../../lib/consent.ts';
-import { ofType, refused } from '../../lib/sessions.ts';
+import { contentOf, ofType, refused, unfenced } from '../../lib/sessions.ts';
 import { hostView, isRefusal, lastUser, systemOf } from '../../lib/workspace.ts';
 import { authoritySince } from '../../lib/attach.ts';
 import type {
@@ -619,9 +619,7 @@ test('a turn calls connector tools through tool_call and by their own names, and
   }
   const toolMessages = turnRequests[1]!.messages.filter((m) => m.role === 'tool');
   assert.deepEqual(
-    toolMessages.map((m) =>
-      typeof m.content === 'string' ? m.content : JSON.stringify(m.content),
-    ),
+    toolMessages.map((m) => unfenced(contentOf(m))),
     ['echo: hello bridge', `ECHO_TOKEN=${SECRET}`],
   );
 });

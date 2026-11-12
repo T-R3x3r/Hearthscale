@@ -15,6 +15,7 @@ mod programs;
 mod projection;
 mod prompt;
 mod recovery;
+mod repair;
 mod roots;
 mod skills;
 mod titles;

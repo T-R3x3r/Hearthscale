@@ -1446,6 +1446,7 @@ impl Harness {
                 context: context_of(invocation, chain),
                 pin: tool.and_then(|t| t.capability.as_ref().map(|c| c.pin.clone())),
                 label: tool.and_then(|t| t.label.clone()),
+                repaired: None,
             },
             CORE,
             true,

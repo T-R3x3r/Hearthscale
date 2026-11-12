@@ -524,8 +524,22 @@ pub struct Structured(pub Map<String, Value>);
 pub struct ToolCall {
     pub id: String,
     pub name: String,
-    /// JSON-encoded arguments exactly as the model emitted them.
+    /// JSON-encoded arguments. A reply the log keeps holds each call as it
+    /// runs; its `call.prepared` keeps what the model wrote.
     pub arguments: String,
+}
+
+/// A call the model wrote out of form, as it runs: the tool's name where
+/// the model wrote it in another case or with `-` for `_`, and the
+/// arguments read as a JSON object of the types the tool's schema names.
+/// `written` marks a call written in the words of the reply.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+pub struct Repaired {
+    pub name: String,
+    /// JSON-encoded.
+    pub arguments: String,
+    pub written: Option<True>,
 }
 
 /// Token counts as the runtime reported them, or as the shared estimator
@@ -565,14 +579,16 @@ pub struct Retry {
 }
 
 /// Why an attempt was sent again: its reply held no words and no call, the
-/// provider failed in a way that passes before any token, or the request
-/// did not fit the runtime's window.
+/// provider failed in a way that passes before any token, the request did
+/// not fit the runtime's window, or the reply announced a step and made no
+/// call, and the attempt sent again carried a reminder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum RetryReason {
     Empty,
     Transient,
     Overflow,
+    Announced,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -773,6 +789,19 @@ impl Entry {
             _ => None,
         }
     }
+
+    /// The name and the arguments a prepared call runs with.
+    pub fn call_run(&self) -> Option<(&str, &str)> {
+        match &self.body {
+            EntryBody::CallPrepared {
+                repaired: Some(r), ..
+            } => Some((&r.name, &r.arguments)),
+            EntryBody::CallPrepared {
+                name, arguments, ..
+            } => Some((name, arguments)),
+            _ => None,
+        }
+    }
 }
 
 #[skip_serializing_none]
@@ -885,13 +914,17 @@ pub enum EntryBody {
         turn: String,
         /// The call this one runs under; absent for a call of the turn.
         under: Option<String>,
+        /// The name as the model wrote it.
         name: String,
-        /// JSON-encoded, as the model emitted them.
+        /// The arguments as the model wrote them: JSON-encoded, or the
+        /// markup of a call written in the words of the reply.
         arguments: String,
         context: CallContext,
         pin: Option<String>,
         /// Absent for a core tool, and for a name that named no tool.
         label: Option<CallLabel>,
+        /// How the call runs, where the model wrote it out of form.
+        repaired: Option<Repaired>,
     },
     #[serde(rename = "call.dispatched")]
     CallDispatched {

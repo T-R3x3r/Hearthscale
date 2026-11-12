@@ -1,7 +1,8 @@
 /**
  * What a trial cost and how the model's calls came out, counted from the
- * logs. Format errors are counted from the raw calls and the platform's
- * refusals, before anything repairs them.
+ * logs. Format errors are counted from what the model wrote, which a
+ * repaired call's `call.prepared` keeps, and from the platform's
+ * refusals.
  */
 import {
   markupCount,
@@ -80,6 +81,16 @@ export function cutOff(args: string): boolean {
 
 const SCHEMA = [/Its definition as it is now:/, /^"[^"]+" (is required|must be )/];
 
+/** Whether a text is a JSON object. */
+function isObject(text: string): boolean {
+  try {
+    const value: unknown = JSON.parse(text);
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+  } catch {
+    return false;
+  }
+}
+
 export function median(values: number[]): number | null {
   if (values.length === 0) return null;
   const sorted = [...values].sort((a, b) => a - b);
@@ -118,11 +129,22 @@ export function measure(logs: SessionLog[]): Metrics {
   };
   for (const call of calls) {
     const text = resultText(call.result);
-    if (cutOff(call.arguments)) errors.cutCall++;
-    else if (text.startsWith('refused: the arguments are not')) errors.badJson++;
-    else if (text.startsWith('refused: there is no tool named')) errors.unknownTool++;
+    const wrote = call.wrote;
+    const written = wrote?.arguments ?? call.arguments;
+    if (wrote?.written) errors.textCall++;
+    else if (cutOff(written)) errors.cutCall++;
+    else if (
+      text.startsWith('refused: the arguments are not') ||
+      (wrote && written.trim() !== '' && !isObject(written))
+    )
+      errors.badJson++;
+    else if (
+      text.startsWith('refused: there is no tool named') ||
+      (wrote && wrote.name !== call.name)
+    )
+      errors.unknownTool++;
     else if (text.startsWith('refused: the same call')) errors.repeat++;
-    else if (call.result?.isError && SCHEMA.some((p) => p.test(text))) errors.schema++;
+    else if (wrote || (call.result?.isError && SCHEMA.some((p) => p.test(text)))) errors.schema++;
   }
   for (const m of all) {
     errors.textCall += markupCount(visibleText(m)) + markupCount(reasoningText(m));

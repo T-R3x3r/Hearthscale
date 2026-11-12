@@ -1,0 +1,46 @@
+[
+  {
+    "open": "<function=",
+    "named": ">",
+    "close": "</function>",
+    "body": { "kind": "parameters", "open": "<parameter=", "key": ">", "close": "</parameter>" }
+  },
+  {
+    "open": "<invoke name=\"",
+    "named": "\">",
+    "close": "</invoke>",
+    "body": {
+      "kind": "parameters",
+      "open": "<parameter name=\"",
+      "key": "\">",
+      "close": "</parameter>"
+    }
+  },
+  {
+    "open": "<tool_call>",
+    "close": "</tool_call>",
+    "body": { "kind": "json", "name": "name", "arguments": ["arguments", "parameters"] }
+  },
+  {
+    "open": "<|tool_call>call:",
+    "named": "",
+    "close": "<tool_call|>",
+    "body": { "kind": "object", "quote": "<|\"|>" }
+  },
+  {
+    "open": "[TOOL_CALLS]",
+    "named": "[ARGS]",
+    "body": { "kind": "object" }
+  },
+  {
+    "open": "[TOOL_CALLS]",
+    "body": { "kind": "json", "name": "name", "arguments": ["arguments"] }
+  },
+  {
+    "open": "<|python_tag|>",
+    "body": { "kind": "json", "name": "name", "arguments": ["parameters", "arguments"] }
+  },
+  {
+    "body": { "kind": "json", "name": "name", "arguments": ["arguments", "parameters"] }
+  }
+]
