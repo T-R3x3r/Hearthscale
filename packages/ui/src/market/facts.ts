@@ -132,6 +132,7 @@ const CORE_TOOL_WORDS: Record<CoreToolName, string> = {
   exec: 'Runs code that calls tools',
   exec_wait: 'Waits for or stops programs started in the sandbox',
   bash_wait: 'Reads and answers commands that run in the background',
+  python: 'Runs Python code in a sandbox',
   generate: 'Makes pictures, sound and more with your models',
   spawn_agent: 'Starts helper conversations',
   message_agent: 'Messages helper conversations',
