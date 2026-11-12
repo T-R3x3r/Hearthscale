@@ -233,6 +233,22 @@ fn read_bytes(bytes: &[u8], name: &str, args: &Args, cap: usize) -> Result<Strin
     read_lines(bytes, args, cap)
 }
 
+/// The media type a picture's bytes start as; none for bytes that are no
+/// PNG, JPEG, GIF or WebP picture.
+fn picture_type(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
+        Some("image/png")
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else if bytes.starts_with(b"GIF87a") || bytes.starts_with(b"GIF89a") {
+        Some("image/gif")
+    } else if bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP" {
+        Some("image/webp")
+    } else {
+        None
+    }
+}
+
 /// Refuses a picture over the cap.
 fn picture_fits(size: usize, name: &str) -> Result<(), String> {
     if size <= PICTURE_CAP {
@@ -407,8 +423,12 @@ impl Body for Read {
         {
             return Ok(Answer::text(read_lines(text.as_bytes(), args, cap)?));
         }
-        let media_type = media_type_of(&target);
-        if is_image(media_type) {
+        if is_image(media_type_of(&target)) {
+            let Some(media_type) = picture_type(&bytes) else {
+                return Err(
+                    format!("{target} does not hold a PNG, JPEG, GIF or WebP picture").into(),
+                );
+            };
             picture_fits(bytes.len(), &target)?;
             return Ok(shows(run.spill(&bytes, &name, media_type)?));
         }
