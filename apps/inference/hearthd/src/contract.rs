@@ -33,6 +33,25 @@ pub struct TokenCount {
     pub tokens: u64,
 }
 
+/// Every error body the Server answers.
+#[derive(Serialize)]
+pub struct InferenceError {
+    pub error: InferenceErrorBody,
+}
+
+/// A `context_overflow` states the tokens the request takes and the window
+/// the model loaded with, where the runtime counts them.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InferenceErrorBody {
+    pub code: &'static str,
+    pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request_tokens: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub context_tokens: Option<u64>,
+}
+
 /// `POST /v1/audio/transcriptions/streams` opens a transcription stream on
 /// a transcription model; the answer names the stream. `pauses` says
 /// whether a pause in the sound ends a segment; else one segment runs

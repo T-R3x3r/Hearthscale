@@ -377,7 +377,8 @@ pub struct ModelRequirement {
     pub recommend: Option<Vec<String>>,
     pub sampling: Option<Sampling>,
     /// The level the agent's turns think at; a level the person picks for
-    /// a conversation goes over it.
+    /// a conversation goes over it on a model that lists two or more
+    /// levels.
     pub reasoning: Option<Reasoning>,
 }
 

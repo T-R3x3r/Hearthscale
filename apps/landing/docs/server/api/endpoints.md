@@ -45,7 +45,7 @@ Pictures for a model that reads them go in the request as base64 `image_url` par
 | `priority`             | `"batch"` for a request no person waits on. See below.                                                                                                   |
 | `lora`                 | The weight of each of the model's LoRA adapters, in load order, as `[{ "id": 0, "scale": 0.5 }]`. Leave it out to use the weights the model loaded with. |
 
-With `reasoning_effort`, the Server reads the model's chat template. `"none"` turns thinking off where the template has a switch for it. OpenAI's `"minimal"` is `"low"`, and `"xhigh"` is `"max"`. A template trained at levels of effort gets the level by its name, with `"low"` as `minimal` where the template has no `low`, and `"max"` as `xhigh` where it has no `max`. Any other model thinks within a budget of 256, 1,024 or 4,096 thinking tokens at `"low"`, `"medium"` and `"high"`, and without a budget at `"max"`. A model that lacks the level thinks at the nearest one it has, the higher of two as near.
+With `reasoning_effort`, the Server reads the model's chat template. `"none"` turns thinking off where the template has a switch for it. OpenAI's `"minimal"` is `"low"`, and `"xhigh"` is `"max"`. A template trained at levels of effort gets the level by its name, with `"low"` as `minimal` where the template has no `low`, and `"max"` as `xhigh` where it has no `max`. Any other model thinks without a budget at `"max"`, and, where its runtime takes a budget of thinking tokens, within a budget of 256, 1,024 or 4,096 thinking tokens at `"low"`, `"medium"` and `"high"`. A model that lacks the level thinks at the nearest one it has, the higher of two as near. A `null` value is the same as leaving the option out.
 
 A `"batch"` request waits until no request without it runs on the model, and batch requests run one at a time on each model. A request without it starts at once, also while a batch request runs. Use it for work your application does on its own, so a person's request never waits for it.
 
@@ -63,4 +63,4 @@ Send `model`, `query` and a list of `documents`. `top_n` limits the results, and
 
 ## Token counts {#tokenize}
 
-Send `model` and `text`. The answer's `tokens` is the number of tokens the text takes on that model, counted by its runtime's own tokenizer, so you can size what you send to the model's context window. The Server loads the model first if it is not loaded.
+Send `model` and `text`. The answer's `tokens` is the number of tokens the text takes on that model, counted by its runtime's own tokenizer, so you can size what you send to the model's context window. The model must be loaded: the Server does not load a model to count on it, and answers 409 `model_unavailable` for a model that is not loaded.

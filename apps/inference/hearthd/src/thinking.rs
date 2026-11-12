@@ -4,8 +4,6 @@
 //! becomes what the template takes: its switch for `none`, its own word
 //! for a level it was trained at, else a budget of thinking tokens.
 
-use std::collections::HashSet;
-
 use anyhow::Context as _;
 use minijinja::{context, Environment, Error, ErrorKind, Value};
 use serde_json::{json, Map};
@@ -34,8 +32,8 @@ const WORDS: [(&str, &[&str]); 4] = [
 pub struct Thinking {
     /// It renders otherwise with `enable_thinking` false.
     pub switch: bool,
-    /// The `reasoning_effort` words it renders, where it renders them
-    /// otherwise than each other.
+    /// The `reasoning_effort` word of each level it renders otherwise than
+    /// every lower level, where it renders two levels otherwise.
     pub efforts: Vec<&'static str>,
     /// The word it renders when a request names none.
     pub effort: Option<&'static str>,
@@ -75,16 +73,20 @@ impl Thinking {
         };
         let on = render(true, None)?;
         let switch = render(false, None).is_ok_and(|off| off != on);
-        let rendered: Vec<(&'static str, String)> = WORDS
-            .iter()
-            .flat_map(|(_, words)| words.iter().copied())
-            .filter_map(|word| render(true, Some(word)).ok().map(|text| (word, text)))
-            .collect();
-        let distinct = rendered
-            .iter()
-            .map(|(_, text)| text)
-            .collect::<HashSet<_>>();
-        if distinct.len() < 2 {
+        // Each level's first word the template renders, least first; a
+        // level that renders as a lower one does is that level.
+        let mut rendered: Vec<(&'static str, String)> = Vec::new();
+        for (_, words) in WORDS {
+            let first = words
+                .iter()
+                .find_map(|word| render(true, Some(word)).ok().map(|text| (*word, text)));
+            if let Some((word, text)) =
+                first.filter(|(_, text)| rendered.iter().all(|(_, lower)| lower != text))
+            {
+                rendered.push((word, text));
+            }
+        }
+        if rendered.len() < 2 {
             return Ok(Thinking {
                 switch,
                 ..Thinking::default()
@@ -92,12 +94,26 @@ impl Thinking {
         }
         Ok(Thinking {
             switch,
-            efforts: rendered.iter().map(|(word, _)| *word).collect(),
             effort: rendered
                 .iter()
                 .find(|(_, text)| *text == on)
                 .map(|(word, _)| *word),
+            efforts: rendered.into_iter().map(|(word, _)| word).collect(),
         })
+    }
+
+    /// What the chat template a model runs under `prompt` does: the one the
+    /// prompt settings set, else `own`, the one its file holds. A template
+    /// that does not render steers nothing.
+    pub fn running(own: &Thinking, prompt: &PromptConfig) -> Thinking {
+        prompt
+            .chat_template
+            .as_deref()
+            .filter(|template| !template.is_empty())
+            .map_or_else(
+                || own.clone(),
+                |template| Thinking::of(template).unwrap_or_default(),
+            )
     }
 
     /// The word of `level` the template takes.

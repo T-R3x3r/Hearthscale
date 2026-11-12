@@ -7,7 +7,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
-use serde_json::{json, Value};
+use serde_json::json;
 
 use crate::contract::{TokenCount, TokenizeRequest};
 use crate::fail::fail;
@@ -18,8 +18,14 @@ pub fn router() -> Router<SharedState> {
     Router::new().route("/v1/tokenize", post(tokenize))
 }
 
-/// Counts a text on a model its language runtime serves, loading the
-/// model first where it is not loaded, as a chat request does.
+/// The runtime's answer to a count.
+#[derive(serde::Deserialize)]
+struct Tokens {
+    tokens: Vec<u32>,
+}
+
+/// Counts a text on a model its language runtime holds loaded; a model
+/// that is not loaded is refused, not loaded for the count.
 async fn tokenize(
     State(state): State<SharedState>,
     Json(request): Json<TokenizeRequest>,
@@ -36,7 +42,7 @@ async fn tokenize(
             format!("{} does not read text", request.model),
         ));
     }
-    let lease = match state.serve(&model.id, None).await {
+    let lease = match state.lease_resident(&model.id).await {
         Ok(lease) => lease,
         Err(reason) => return refuse(reason),
     };
@@ -59,19 +65,14 @@ async fn tokenize(
         let message = response.text().await.unwrap_or_default();
         return refuse(fail("engine_failed", message));
     }
-    let answer = response.json::<Value>().await;
+    let answer = response.json::<Tokens>().await;
     drop(lease);
-    match answer
-        .ok()
-        .as_ref()
-        .and_then(|a| a.get("tokens"))
-        .and_then(Value::as_array)
-    {
-        Some(tokens) => Json(TokenCount {
-            tokens: tokens.len() as u64,
+    match answer {
+        Ok(answer) => Json(TokenCount {
+            tokens: answer.tokens.len() as u64,
         })
         .into_response(),
-        None => refuse(fail(
+        Err(_) => refuse(fail(
             "engine_failed",
             "The runtime answered no tokens for the text",
         )),

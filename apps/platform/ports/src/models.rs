@@ -29,6 +29,9 @@ pub struct Card {
     /// request states: a Hearthscale Server does, so the window grows to
     /// what a turn needs.
     pub sized: bool,
+    /// Whether the provider lists two or more levels the model thinks at,
+    /// which a conversation picks among.
+    pub levels: bool,
 }
 
 /// How far the engine has read a request's prompt, in tokens: `cache` of

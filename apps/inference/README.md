@@ -359,14 +359,20 @@ stated in the build's view of free memory. A smaller model does not push
 out a larger one used within two minutes where it can load beside it, in
 part in system memory; where it cannot, the larger one unloads and the
 smaller takes what the card then gives. A load the Server's other models
-and jobs hold to a shorter context or to less of the card than it takes
-without them (models the person keeps loaded aside) does not stay that way:
-each later request that finds no other request streaming through it plans
-the load again from the survey's estimate, as if the resident instance had
-let go, and loads it again where every layer then goes on the card or, held
-back by none of them, the context is longer: once the larger model it was
-squeezed beside is idle past the two minutes, or once what held it has
-unloaded. The sweeper unloads an idle model whose process lost graphics
+and jobs that are not kept loaded hold to a shorter context or to less of
+the card than it takes without them does not stay that way: once a model
+or a job has let go of memory since, or two minutes after the load last
+weighed it, a request that finds no other request streaming through it
+plans the load again as if the resident instance had let go: from the
+survey's estimate where the survey read the model under the settings the
+instance runs with, and, where every layer then goes on the card or, held
+back by none of them, the context is longer, or where the survey has no
+such estimate, from the fit tool's exact read. Where that plan loads it
+larger, the instance unloads and loads again under the settings it ran
+with, its pin kept. Every other request, and a token count,
+takes the resident instance as it is. Any reload of a resident instance
+unloads it only once the plan that counts its memory as free loads. The
+sweeper unloads an idle model whose process lost graphics
 memory to the driver since it loaded: Windows
 moves memory off a full card without an error, and the model then runs
 several times slower. `GET /local/memory` is the dashboard's Memory view.
@@ -678,14 +684,15 @@ sd-cli's tag takes no drive letter, and refuses a prompt that holds
 and says so in its output: a LoRA whose names it converts only in part
 applies only in part.
 
-A chat model's thinking levels come from its GGUF's default chat
-template, which `thinking.rs` renders as llama.cpp's own check does
-(minijinja with Python's string methods): with `enable_thinking` true and
-false, and with each `reasoning_effort` word. A template that renders
-otherwise with `enable_thinking` false has `none`. One that renders the
-words otherwise than each other has the levels of its words, `minimal`
-standing for `low` where it has no `low` and `xhigh` for `max` where it has
-no `max`. Any other model thinks at `low`, `medium` and `high` within a
+A chat model's thinking levels come from the chat template it runs, the
+one its prompt settings set, else its GGUF's default, which `thinking.rs`
+renders as llama.cpp's own check does (minijinja with Python's string
+methods): with `enable_thinking` true and false, and with each
+`reasoning_effort` word. A template that renders otherwise with
+`enable_thinking` false has `none`. One that renders two levels' words
+otherwise than each other has each level whose word renders otherwise than
+every lower level's, `minimal` standing for `low` where it has no `low` and
+`xhigh` for `max` where it has no `max`. Any other model thinks at `low`, `medium` and `high` within a
 budget of thinking tokens where its runtime publishes `--reasoning-budget`,
 and at `max` with none. The catalogue row lists the levels and the one a
 request without `reasoning_effort` gets under the model's settings. A

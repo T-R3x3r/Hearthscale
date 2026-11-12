@@ -39,12 +39,14 @@ export interface ChatModels {
 }
 
 /** The levels a conversation's model thinks at, the one its next turn
- *  thinks at, null where its provider names none of them, and the pick;
- *  only for a model with two levels or more. */
+ *  thinks at, null where its provider names none of them, whether the
+ *  conversation picked a level of its own, and the pick, null for the
+ *  default; only for a model with two levels or more. */
 export interface ChatThinking {
   levels: Reasoning[];
   level: Reasoning | null;
-  pick(level: Reasoning): void;
+  picked: boolean;
+  pick(level: Reasoning | null): void;
 }
 
 export function useComposer({
@@ -115,8 +117,8 @@ export function useComposer({
     const thinkingLevels = modelRow?.reasoningLevels ?? [];
     // The level the next turn asks for: the conversation's, else the one
     // picked for the new one, else its agent's; else the model's own.
-    const wanted =
-      (row ? row.reasoning : held[key]?.reasoning) ?? app.manifest.agent?.model.reasoning;
+    const own = row ? row.reasoning : held[key]?.reasoning;
+    const wanted = own ?? app.manifest.agent?.model.reasoning;
     const thinking: ChatThinking | undefined =
       thinkingLevels.length > 1
         ? {
@@ -124,11 +126,12 @@ export function useComposer({
             level: wanted
               ? reasoningOn(thinkingLevels, wanted)
               : (modelRow?.reasoningLevel ?? null),
+            picked: own !== undefined,
             pick: (level) => {
               if (session) {
                 void client.sessions.patch(session, { reasoning: level }).catch(() => {});
               } else {
-                setMemory((m) => ({ ...m, [key]: { ...m[key], reasoning: level } }));
+                setMemory((m) => ({ ...m, [key]: { ...m[key], reasoning: level ?? undefined } }));
               }
             },
           }

@@ -1,7 +1,7 @@
 import { ThinkingControl } from '@hearthscale/ui';
 
-// The control is the thinking mark with the level in force; the menu of the
-// model's levels opens under it on a click.
+// The control is the thinking mark with the level in force; the menu of
+// Default and the model's levels opens under it on a click.
 
 const row: React.CSSProperties = {
   position: 'relative',
@@ -18,6 +18,21 @@ export function EveryLevel() {
       <ThinkingControl
         levels={['none', 'low', 'medium', 'high', 'max']}
         level="medium"
+        picked
+        onChange={() => {}}
+      />
+    </div>
+  );
+}
+
+/** A conversation that thinks at its agent's level: Default is checked. */
+export function DefaultLevel() {
+  return (
+    <div className="hs-shell" style={row}>
+      <ThinkingControl
+        levels={['none', 'low', 'medium', 'high', 'max']}
+        level="high"
+        picked={false}
         onChange={() => {}}
       />
     </div>
@@ -28,7 +43,7 @@ export function EveryLevel() {
 export function TrainedLevels() {
   return (
     <div className="hs-shell" style={row}>
-      <ThinkingControl levels={['low', 'medium', 'high']} level="high" onChange={() => {}} />
+      <ThinkingControl levels={['low', 'medium', 'high']} level="high" picked onChange={() => {}} />
     </div>
   );
 }
@@ -37,7 +52,7 @@ export function TrainedLevels() {
 export function OwnSettings() {
   return (
     <div className="hs-shell" style={row}>
-      <ThinkingControl levels={['none', 'max']} level={null} onChange={() => {}} />
+      <ThinkingControl levels={['none', 'max']} level={null} picked={false} onChange={() => {}} />
     </div>
   );
 }

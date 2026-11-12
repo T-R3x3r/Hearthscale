@@ -24,6 +24,7 @@ impl Models {
         let context_tokens = card.context_tokens.ok_or("it states no context window")?;
         Ok(Card {
             sized: self.registry.sizes_context(&card.provider),
+            levels: card.reasoning_levels.is_some_and(|levels| levels.len() > 1),
             id: card.id,
             provider: card.provider,
             label: card.label,

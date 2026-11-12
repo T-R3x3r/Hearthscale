@@ -19,7 +19,9 @@ use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use serde_json::json;
 
-use crate::contract::{ControlEvent, HelloRequest, HelloResponse, CONTRACT_VERSION};
+use crate::contract::{
+    ControlEvent, HelloRequest, HelloResponse, InferenceError, InferenceErrorBody, CONTRACT_VERSION,
+};
 use crate::events::LocalEvent;
 use crate::fail::fail;
 use crate::huggingface::Reach;
@@ -697,7 +699,7 @@ async fn local_models_load(
     State(state): State<SharedState>,
     Json(req): Json<LoadRequest>,
 ) -> Response {
-    match state.ensure_loaded(&req.id, &req.config).await {
+    match state.ensure_loaded(&req.id, Some(&req.config)).await {
         Ok((resolved, lease)) => {
             let _plan = state.residency.lock().await;
             let pinned = state.set_pinned(&req.id, true);
@@ -1073,7 +1075,7 @@ async fn v1_models(State(state): State<SharedState>) -> Response {
 /// needed. The engine's response streams through untouched, except that
 /// its final timings are read for the catalogue; the model's active count
 /// drops when the stream ends. The engine's own overflow answer becomes
-/// `context_overflow`. A runtime that stops before it answers fails in
+/// `context_overflow`, with the sizes the engine states. A runtime that stops before it answers fails in
 /// words a person reads, and an event stream it ends part way closes with
 /// that failure as its last event. `reasoning_effort` names a thinking
 /// level in Hearthscale's words or OpenAI's, which runs at the nearest
@@ -1116,7 +1118,10 @@ async fn chat(
         .remove("context_tokens")
         .and_then(|tokens| tokens.as_u64())
         .map(|tokens| u32::try_from(tokens).unwrap_or(u32::MAX));
-    if let Some(word) = request.remove("reasoning_effort") {
+    if let Some(word) = request
+        .remove("reasoning_effort")
+        .filter(|word| !word.is_null())
+    {
         let Some(level) = word.as_str().and_then(crate::thinking::level_of) else {
             return error(
                 StatusCode::BAD_REQUEST,
@@ -1126,11 +1131,9 @@ async fn chat(
                 ),
             );
         };
-        let (levels, _) = state.reasoning_of(&record);
+        let (thinking, levels, _) = state.reasoning_of(&record, &settings.prompt);
         if let Some(at) = crate::thinking::nearest(&levels, level) {
-            if let Err(e) =
-                crate::thinking::apply(at, &record.capabilities.thinking, &mut settings, request)
-            {
+            if let Err(e) = crate::thinking::apply(at, &thinking, &mut settings, request) {
                 return error(StatusCode::BAD_REQUEST, e);
             }
         }
@@ -1204,7 +1207,7 @@ async fn chat(
             .unwrap_or(&text)
             .to_string();
         return if kind == "exceed_context_size_error" {
-            error(StatusCode::BAD_REQUEST, fail("context_overflow", message))
+            overflow(&engine, message)
         } else if status.is_server_error()
             && state
                 .model_ended(&record.engine, &model, ENDED_WITHIN)
@@ -3385,7 +3388,38 @@ pub(crate) fn error(status: StatusCode, e: anyhow::Error) -> Response {
     };
     (
         status,
-        Json(json!({ "error": { "code": code, "message": message } })),
+        Json(InferenceError {
+            error: InferenceErrorBody {
+                code,
+                message,
+                request_tokens: None,
+                context_tokens: None,
+            },
+        }),
+    )
+        .into_response()
+}
+
+/// The answer to a request longer than the window its model loaded with:
+/// `context_overflow`, with the runtime's words and the sizes its own
+/// error states, `n_prompt_tokens` and `n_ctx` in llama.cpp's.
+fn overflow(engine: &serde_json::Value, message: String) -> Response {
+    let size = |key: &str| {
+        engine
+            .get("error")
+            .and_then(|error| error.get(key))
+            .and_then(serde_json::Value::as_u64)
+    };
+    (
+        StatusCode::BAD_REQUEST,
+        Json(InferenceError {
+            error: InferenceErrorBody {
+                code: "context_overflow",
+                message,
+                request_tokens: size("n_prompt_tokens"),
+                context_tokens: size("n_ctx"),
+            },
+        }),
     )
         .into_response()
 }

@@ -493,30 +493,22 @@ async fn refusal(answer: Answer, provider: &str, sent_tools: bool) -> ModelError
         s if s >= 500 => "upstream_unavailable",
         _ => "engine_failed",
     });
+    let size = |key: &str| {
+        parsed
+            .get("error")
+            .and_then(|error| error.get(key))
+            .and_then(Value::as_u64)
+    };
     ModelError {
         overflow: (code == "context_overflow")
-            .then(|| overflow_of(&message))
+            .then(|| {
+                Some(Overflow {
+                    request: size("requestTokens")?,
+                    window: size("contextTokens")?,
+                })
+            })
             .flatten(),
         ..failure(code, message, provider)
-    }
-}
-
-/// The sizes a runtime's overflow words state: the request's tokens, then
-/// the window's, each a number followed by "tokens", as llama.cpp writes
-/// "request (16998 tokens) exceeds the available context size (16128
-/// tokens)".
-fn overflow_of(words: &str) -> Option<Overflow> {
-    let sizes: Vec<u64> = words
-        .match_indices(" tokens")
-        .filter_map(|(at, _)| {
-            let before = &words[..at];
-            let digits = before.len() - before.trim_end_matches(|c: char| c.is_ascii_digit()).len();
-            before[at - digits..].parse().ok()
-        })
-        .collect();
-    match sizes[..] {
-        [request, window] => Some(Overflow { request, window }),
-        _ => None,
     }
 }
 

@@ -346,9 +346,16 @@ export const INFERENCE_ERROR_CODES = [
 
 export type InferenceErrorCode = (typeof INFERENCE_ERROR_CODES)[number];
 
-/** Every error body the Server answers. */
+/** Every error body the Server answers. A `context_overflow` states the
+ *  tokens the request takes and the window the model loaded with, where
+ *  the runtime counts them. */
 export interface InferenceError {
-  error: { code: InferenceErrorCode; message: string };
+  error: {
+    code: InferenceErrorCode;
+    message: string;
+    requestTokens?: number;
+    contextTokens?: number;
+  };
 }
 
 /** The frames on `GET /control/events`. */

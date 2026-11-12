@@ -138,6 +138,43 @@ impl Holder {
     fn uncommitted(&self) -> u64 {
         self.uncommitted_mib.unwrap_or_else(|| self.unfilled())
     }
+
+    /// What the holder frees on `device` as it lets go.
+    fn frees_on(&self, device: &str) -> u64 {
+        self.claim.devices.get(device).copied().unwrap_or(0)
+    }
+
+    /// What the holder frees of system memory as it lets go: what it holds
+    /// there, and its memory on unified devices.
+    fn frees_system(&self, snapshot: &Snapshot) -> u64 {
+        self.held() + unified(snapshot, &self.claim.devices)
+    }
+
+    /// What the holder frees of what Windows can still commit as it lets
+    /// go: what it holds in system memory and on graphics devices of their
+    /// own.
+    fn frees_commit(&self, snapshot: &Snapshot) -> u64 {
+        self.held() + on_devices(snapshot, &self.claim.devices)
+    }
+}
+
+/// Memory on unified devices, which the system counts as its own.
+fn unified(snapshot: &Snapshot, devices: &BTreeMap<String, u64>) -> u64 {
+    devices
+        .iter()
+        .filter(|(device, _)| snapshot.device(device).is_some_and(|d| d.unified))
+        .map(|(_, mib)| mib)
+        .sum()
+}
+
+/// Memory on graphics devices of their own, which Windows also charges to
+/// the commit.
+fn on_devices(snapshot: &Snapshot, devices: &BTreeMap<String, u64>) -> u64 {
+    devices
+        .iter()
+        .filter(|(device, _)| !snapshot.device(device).is_some_and(|d| d.unified))
+        .map(|(_, mib)| mib)
+        .sum()
 }
 
 /// What a load needs: on each device, all the runtime would put there
@@ -279,7 +316,7 @@ const SETTLE_SECONDS: u64 = 60;
 /// A model used within this long is likely to be used again at once, as a
 /// chat model is between the steps of one turn: a smaller load puts its
 /// layers in system memory rather than unload it.
-const RECENT_SECONDS: u64 = 120;
+pub(crate) const RECENT_SECONDS: u64 = 120;
 
 /// A shrunk load keeps at least this share of the graphics memory it would
 /// have on an empty computer, else it waits for the memory to come free.
@@ -423,7 +460,7 @@ pub fn decide(
     // system memory and the commit, the one it lacks more of is named.
     let system = pools.system_need(need, &budget);
     let free = pools.system_free(&gone);
-    let graphics = pools.on_devices(&budget);
+    let graphics = on_devices(snapshot, &budget);
     let held = system - need.growth_mib;
     let mut crowded =
         (system > free && system <= pools.system_available(&gone)).then_some(Crowded {
@@ -592,7 +629,7 @@ pub fn alone(snapshot: &Snapshot, limits: &Limits, need: &Need) -> (u64, u64) {
     };
     let best = pools.best(need);
     (
-        pools.on_devices(&best),
+        on_devices(snapshot, &best),
         pools.system_need(need, &best) - need.growth_mib,
     )
 }
@@ -635,33 +672,26 @@ pub fn without(
     holders: &[Holder],
     gone: impl Fn(&Holder) -> bool,
 ) -> (Snapshot, Vec<Holder>) {
-    let mut freed = snapshot.clone();
-    let mut staying = Vec::new();
-    for holder in holders {
-        if !gone(holder) {
-            staying.push(holder.clone());
-            continue;
-        }
-        let (mut unified, mut dedicated) = (0, 0);
-        for (id, mib) in &holder.claim.devices {
-            match freed.devices.iter_mut().find(|device| device.id == *id) {
-                Some(device) => {
-                    device.free_mib += mib;
-                    if device.unified {
-                        unified += mib;
-                    } else {
-                        dedicated += mib;
-                    }
-                }
-                None => dedicated += mib,
-            }
-        }
-        freed.system.available_mib += holder.held() + unified;
-        if let Some(commit) = freed.system.commit_mib.as_mut() {
-            *commit += holder.held() + dedicated;
-        }
+    let (left, staying): (Vec<&Holder>, Vec<&Holder>) =
+        holders.iter().partition(|holder| gone(holder));
+    let mut after = snapshot.clone();
+    for device in &mut after.devices {
+        device.free_mib += left
+            .iter()
+            .map(|holder| holder.frees_on(&device.id))
+            .sum::<u64>();
     }
-    (freed, staying)
+    after.system.available_mib += left
+        .iter()
+        .map(|holder| holder.frees_system(snapshot))
+        .sum::<u64>();
+    if let Some(commit) = after.system.commit_mib.as_mut() {
+        *commit += left
+            .iter()
+            .map(|holder| holder.frees_commit(snapshot))
+            .sum::<u64>();
+    }
+    (after, staying.into_iter().cloned().collect())
 }
 
 /// The ceiling a media job runs under: its plan's part of system memory
@@ -779,9 +809,7 @@ impl Pools<'_> {
         let Some(memory) = self.snapshot.device(device) else {
             return 0;
         };
-        let (freed, held) = self.split(gone, |holder| {
-            holder.claim.devices.get(device).copied().unwrap_or(0)
-        });
+        let (freed, held) = self.split(gone, |holder| holder.frees_on(device));
         let reserve = if memory.unified {
             0
         } else {
@@ -832,7 +860,7 @@ impl Pools<'_> {
     /// unloaded, less what stays free and what the models that stay may
     /// still fill.
     fn system_free(&self, gone: &BTreeSet<&str>) -> u64 {
-        let (freed, _) = self.split(gone, |holder| holder.held() + self.unified_share(holder));
+        let (freed, _) = self.split(gone, |holder| holder.frees_system(self.snapshot));
         let (_, unfilled) = self.split(gone, Holder::unfilled);
         (self.snapshot.system.available_mib + freed)
             .saturating_sub(self.limits.system_reserve_mib + unfilled)
@@ -844,9 +872,7 @@ impl Pools<'_> {
     /// commit as well; other systems state no commit, and answer none.
     fn commit_free(&self, gone: &BTreeSet<&str>) -> Option<u64> {
         let commit = self.snapshot.system.commit_mib?;
-        let (freed, _) = self.split(gone, |holder| {
-            holder.held() + self.on_devices(&holder.claim.devices)
-        });
+        let (freed, _) = self.split(gone, |holder| holder.frees_commit(self.snapshot));
         let (_, uncommitted) = self.split(gone, Holder::uncommitted);
         Some((commit + freed).saturating_sub(self.limits.commit_reserve_mib + uncommitted))
     }
@@ -861,36 +887,7 @@ impl Pools<'_> {
 
     /// What a claim takes of system memory, its unified devices included.
     fn system_share(&self, claim: &Claim) -> u64 {
-        claim.host_mib
-            + claim.growth_mib
-            + claim
-                .devices
-                .iter()
-                .filter(|(device, _)| self.snapshot.device(device).is_some_and(|d| d.unified))
-                .map(|(_, mib)| mib)
-                .sum::<u64>()
-    }
-
-    /// A holder's memory on unified devices, which the system counts as its
-    /// own.
-    fn unified_share(&self, holder: &Holder) -> u64 {
-        holder
-            .claim
-            .devices
-            .iter()
-            .filter(|(device, _)| self.snapshot.device(device).is_some_and(|d| d.unified))
-            .map(|(_, mib)| mib)
-            .sum()
-    }
-
-    /// Memory on graphics devices of their own, which Windows also charges
-    /// to the commit.
-    fn on_devices(&self, devices: &BTreeMap<String, u64>) -> u64 {
-        devices
-            .iter()
-            .filter(|(device, _)| !self.snapshot.device(device).is_some_and(|d| d.unified))
-            .map(|(_, mib)| mib)
-            .sum()
+        claim.host_mib + claim.growth_mib + unified(self.snapshot, &claim.devices)
     }
 
     /// The part of the holders in `gone`, and the part of the rest.
@@ -930,7 +927,7 @@ impl Pools<'_> {
     /// holds in system memory and on the graphics devices, or what its
     /// process was measured to commit where that is more.
     fn commit_need(&self, need: &Need, budget: &BTreeMap<String, u64>) -> u64 {
-        let held = self.system_need(need, budget) + self.on_devices(budget);
+        let held = self.system_need(need, budget) + on_devices(self.snapshot, budget);
         need.commit_mib.map_or(held, |commit| commit.max(held))
     }
 

@@ -3029,7 +3029,8 @@ export interface ModelRequirement {
   sampling?: Sampling;
   /**
    * The level the agent's turns think at; a level the person picks for
-   * a conversation goes over it.
+   * a conversation goes over it on a model that lists two or more
+   * levels.
    */
   reasoning?: Reasoning;
 }
@@ -5000,7 +5001,8 @@ export interface Session {
    */
   model?: string;
   /**
-   * The level the next turn thinks at, when a person chose one.
+   * The level the next turn thinks at, when a person chose one and the
+   * model lists two or more levels.
    */
   reasoning?: Reasoning;
   createdAt: string;
