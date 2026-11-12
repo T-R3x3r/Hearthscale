@@ -22,7 +22,7 @@ import { PAGE_SURFACE, chatApp, linkApp, writeApp } from '../../lib/fixtures.ts'
 import { platformProgram } from '../../lib/repo.ts';
 import { attach, authorityMark, authoritySince, openStream } from '../../lib/attach.ts';
 import { BRIDGE, until } from '../../lib/extensions.ts';
-import { ofType } from '../../lib/sessions.ts';
+import { contentOf, ofType, unfenced } from '../../lib/sessions.ts';
 import { hostView } from '../../lib/workspace.ts';
 import { ClientError } from '../../../packages/client/src/index.ts';
 import type { Ask, Content, Entry } from '../../../packages/contract/src/index.ts';
@@ -539,7 +539,7 @@ module.exports = {
   const followUp = model.turnRequests[asked + 1]!;
   const toolMessage = followUp.messages.find((m) => m.role === 'tool');
   assert.deepEqual(
-    { content: toolMessage?.content, id: toolMessage?.tool_call_id },
+    { content: toolMessage && unfenced(contentOf(toolMessage)), id: toolMessage?.tool_call_id },
     { content: 'Hello, Morgan!', id: prepared[0]!.callId },
     'the model reads the result on its next request',
   );

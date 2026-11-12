@@ -51,6 +51,14 @@ export function contentOf(message: ChatRequest['messages'][number]): string {
     .join('\n');
 }
 
+/** A tool message's text as the tool gave it: the platform sends a tool's
+ *  text fenced as untrusted, with the tool's name as its source; a text
+ *  of the platform's own, such as "(no output)", has no fence. */
+export function unfenced(text: string): string {
+  const fence = /^<untrusted nonce="([0-9a-f]+)" source="tool [^"]*">\n([\s\S]*)\n<\/untrusted nonce="\1">$/;
+  return fence.exec(text)?.[2] ?? text;
+}
+
 /** Waits until the session's log holds `count` finished turns. */
 export async function turnsDone(
   daemon: Daemon,

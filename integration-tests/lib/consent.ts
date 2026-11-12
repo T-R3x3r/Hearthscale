@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import type { Ask, Content, Entry } from '../../packages/contract/src/index.ts';
 import { addScriptedProvider, type Daemon } from './daemon.ts';
 import { ScriptedModel, type ChatRequest, type Responder, type ToolCallReply } from './model.ts';
-import { ofType, turnsDone, type EntryOf } from './sessions.ts';
+import { contentOf, ofType, turnsDone, unfenced, type EntryOf } from './sessions.ts';
 
 /** The reviewer's structured output carries this schema name. */
 export const VERDICT = 'verdict';
@@ -188,11 +188,9 @@ export async function utilityDown(daemon: Daemon): Promise<{
 }
 
 /** The text of the tool message the model got for a call's result in the
- *  round after it. */
+ *  round after it, without its fence. */
 export function toolMessages(model: ScriptedModel): string[] {
   const last = model.turnRequests.at(-1);
   assert.ok(last, 'the model was called');
-  return last.messages
-    .filter((m) => m.role === 'tool')
-    .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)));
+  return last.messages.filter((m) => m.role === 'tool').map((m) => unfenced(contentOf(m)));
 }

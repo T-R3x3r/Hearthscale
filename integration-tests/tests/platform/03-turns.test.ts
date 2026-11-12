@@ -34,6 +34,7 @@ import {
   tokensOf,
   turnsDone,
   types,
+  unfenced,
   until,
   type EntryOf,
 } from '../../lib/sessions.ts';
@@ -417,7 +418,11 @@ test('every core tool runs through the model with its exact result and its effec
       },
     ]);
     assert.deepEqual(
-      { role: tail[1]!.role, tool_call_id: tail[1]!.tool_call_id, content: tail[1]!.content },
+      {
+        role: tail[1]!.role,
+        tool_call_id: tail[1]!.tool_call_id,
+        content: unfenced(contentOf(tail[1]!)),
+      },
       { role: 'tool', tool_call_id: proposed.id, content: want.text },
     );
   });
@@ -494,8 +499,15 @@ test('bad calls are answered with their refusal and the turn goes on', async () 
   const [, next] = requestsWith(model, 'Make some bad calls.');
   const tools = next!.messages.filter((m) => m.role === 'tool');
   assert.deepEqual(
-    tools.map((m) => [m.tool_call_id, m.content]),
+    tools.map((m) => [m.tool_call_id, unfenced(contentOf(m))]),
     proposed.map((call, i) => [call.id, want[i]!.text]),
+  );
+  tools.forEach((m, i) =>
+    assert.match(
+      contentOf(m),
+      new RegExp(`^<untrusted nonce="[0-9a-f]{12}" source="tool ${calls[i]!.name}">\\n`),
+      'a tool result reaches the model fenced as untrusted text from its tool',
+    ),
   );
   assert.equal(textOf(ofType(entries, 'agent.message')[1]!), 'I saw the refusals.');
   assert.equal(only(entries, 'turn.finished').stopReason, 'end_turn');
@@ -544,7 +556,9 @@ test('several calls in one reply are all prepared before any runs, and the resul
   });
   const [, next] = requestsWith(model, 'Read the pair at once.');
   assert.deepEqual(
-    next!.messages.filter((m) => m.role === 'tool').map((m) => [m.tool_call_id, m.content]),
+    next!.messages
+      .filter((m) => m.role === 'tool')
+      .map((m) => [m.tool_call_id, unfenced(contentOf(m))]),
     ids.map((id, i) => [id, texts[i]]),
   );
 });

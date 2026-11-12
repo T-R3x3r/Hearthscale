@@ -18,7 +18,8 @@
 //! from its app. A call whose arguments are no JSON object, such as one
 //! cut at the length limit, goes back with an empty object, because a
 //! runtime that renders its template refuses the whole request over it;
-//! its result says what was wrong with the arguments. The replies of the
+//! its result says what was wrong with the arguments. Every tool result
+//! reaches the model fenced as untrusted text from its tool. The replies of the
 //! turn a request continues carry their reasoning, as the chat templates
 //! keep it for the turn they render; an earlier turn's is left out. A
 //! result a tool gives the third time in one turn says that calling it
@@ -548,7 +549,7 @@ pub fn messages_of(path: &[Entry], pending_block: &str, options: &ViewOptions) -
                             let text = if text.is_empty() {
                                 "(no output)".to_string()
                             } else {
-                                text
+                                fenced(&format!("tool {}", call.name), &text)
                             };
                             let times = given
                                 .entry((turn.as_str(), call.name.as_str(), text.clone()))
