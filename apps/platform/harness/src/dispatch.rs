@@ -1390,8 +1390,10 @@ impl Harness {
             Ok(answer) => {
                 let content = self.whole_structured(invocation, &tool, &answer, &run);
                 let content = match scope.as_deref() {
-                    Some(scope) => self.fitted(content, &answer, scope, &run).await,
-                    None => content,
+                    Some(scope) if invocation.under.is_none() => {
+                        self.fitted(content, &answer, scope, &run).await
+                    }
+                    _ => content,
                 };
                 let settled = self.answered(invocation, &tool, Answer { content, ..answer });
                 if !settled.is_error {
@@ -1505,10 +1507,13 @@ impl Harness {
         settled
     }
 
-    /// A turn's result within the call's room: a text the card's provider,
-    /// or else the estimator, counts over the room loses the lines in its
-    /// middle, and the whole output is kept as an asset where the answer
-    /// keeps none. Records the tokens the result's text takes.
+    /// The result of a call a turn's reply made, within the call's room: a
+    /// text the card's provider, or else the estimator, counts over the
+    /// room loses the lines in its middle, and the whole output is kept as
+    /// an asset where the answer keeps none. Records the tokens the
+    /// result's text takes. A call under another is not fitted: it answers
+    /// the body that made it, such as a program, which reads its text as
+    /// data.
     async fn fitted(
         &self,
         mut content: Vec<Content>,
@@ -1713,18 +1718,27 @@ fn charge(run: &ToolRun, usage: &Usage) {
 /// end at a line break near the cut, and a line that says how much is gone
 /// and, where the whole was kept as an asset, how to read it.
 fn middle_cut(text: &str, tokens: u64, kept: Option<&str>) -> String {
-    let length = js::length(text);
+    let length = text.chars().count();
     let rate = length as f64 / tokens_of(text).max(1) as f64;
     let each = ((tokens as f64 * rate / 2.0).floor() as usize).min(length / 2);
-    let mut head = js::slice(text, 0, each);
-    let mut tail = js::slice_last(text, each);
-    if let Some(at) = head.rfind('\n').filter(|&at| at >= head.len() * 3 / 4) {
-        head.truncate(at + 1);
+    let mut cut = text
+        .char_indices()
+        .nth(each)
+        .map_or(text.len(), |(at, _)| at);
+    let mut rest = text
+        .char_indices()
+        .nth(length - each)
+        .map_or(text.len(), |(at, _)| at);
+    if let Some(at) = text[..cut].rfind('\n').filter(|&at| at >= cut * 3 / 4) {
+        cut = at + 1;
     }
-    if let Some(at) = tail.find('\n').filter(|&at| at < tail.len() / 4) {
-        tail.drain(..=at);
+    if let Some(at) = text[rest..]
+        .find('\n')
+        .filter(|&at| at < (text.len() - rest) / 4)
+    {
+        rest += at + 1;
     }
-    let gone = &text[head.len()..text.len() - tail.len()];
+    let (head, gone, tail) = (&text[..cut], &text[cut..rest], &text[rest..]);
     let lines = gone.matches('\n').count();
     let what = if lines > 1 {
         format!("{lines} lines")

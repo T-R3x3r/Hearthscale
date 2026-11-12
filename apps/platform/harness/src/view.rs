@@ -26,6 +26,7 @@
 //! again will not change it.
 
 use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
 
 use ports::contract::harness::{ChatContent, ChatContentPart, ChatMessage, ChatRole, SkillRow};
 use ports::contract::session::{
@@ -122,6 +123,25 @@ pub fn reply_text(parts: &[AgentPart]) -> String {
         .filter_map(|p| match p {
             AgentPart::Text { text, .. } => Some(text.as_str()),
             AgentPart::Reasoning { .. } => None,
+        })
+        .collect()
+}
+
+/// The texts of messages, each message's text parts apart.
+pub(crate) fn words_of(messages: &[ChatMessage]) -> Vec<&str> {
+    messages
+        .iter()
+        .flat_map(|m| match &m.content {
+            ChatContent::Text(text) => vec![text.as_str()],
+            ChatContent::Parts(parts) => parts
+                .iter()
+                .filter_map(|p| match p {
+                    ChatContentPart::Text { text } | ChatContentPart::Untrusted { text, .. } => {
+                        Some(text.as_str())
+                    }
+                    ChatContentPart::Image { .. } => None,
+                })
+                .collect(),
         })
         .collect()
 }
@@ -415,7 +435,7 @@ pub fn messages_of(path: &[Entry], pending_block: &str, options: &ViewOptions) -
     let mut messages: Vec<ChatMessage> = Vec::new();
     let mut newest_user: Option<usize> = None;
     let mut results = HashMap::new();
-    let mut given: HashMap<(&str, &str, String), usize> = HashMap::new();
+    let mut given: HashMap<(&str, &str, u64), usize> = HashMap::new();
     for entry in path {
         if let EntryBody::ToolResult { call_id, .. } = &entry.body {
             results.insert(call_id.as_str(), entry);
@@ -551,8 +571,10 @@ pub fn messages_of(path: &[Entry], pending_block: &str, options: &ViewOptions) -
                             } else {
                                 fenced(&format!("tool {}", call.name), &text)
                             };
+                            let mut hasher = DefaultHasher::new();
+                            text.hash(&mut hasher);
                             let times = given
-                                .entry((turn.as_str(), call.name.as_str(), text.clone()))
+                                .entry((turn.as_str(), call.name.as_str(), hasher.finish()))
                                 .or_default();
                             *times += 1;
                             if *times >= 3 && !COLLECTING.contains(&call.name.as_str()) {

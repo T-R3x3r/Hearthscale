@@ -47,8 +47,9 @@ const STORE_BYTES: usize = 1024 * 1024;
 const TAIL_CHARS: usize = 2_000;
 /// How often a waiting answer looks at the cell's clock.
 const TICK: Duration = Duration::from_millis(250);
-/// What a program that does not parse is told beside the error, so that a
-/// model that wrote Python learns where Python runs.
+/// What a program that does not parse is told beside the error where the
+/// agent holds bash, so that a model that wrote Python learns where Python
+/// runs.
 const NOT_PYTHON: &str = "\nexec runs JavaScript. To run Python, use bash.";
 
 /// The tools a program never calls: itself, its collection, the question
@@ -762,7 +763,7 @@ impl Harness {
             ),
             Some(_) => {
                 let error = state.error.as_deref().unwrap_or("it failed");
-                let hint = if error.starts_with("SyntaxError") {
+                let hint = if error.starts_with("SyntaxError") && cell.tools.contains_key("bash") {
                     NOT_PYTHON
                 } else {
                     ""

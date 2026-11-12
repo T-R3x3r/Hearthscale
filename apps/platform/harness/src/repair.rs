@@ -1,13 +1,14 @@
 //! Calls a model wrote out of form, read as the calls it meant. A call
 //! written in the words of a reply is read by the syntaxes of
-//! `call_syntaxes.json`; one written with no marker runs only for a core
-//! tool that changes nothing, reaches nothing and runs no code or other
-//! tool. Arguments are read as JSON with single quotes, bare keys, trailing
-//! commas, Python's literals, raw line breaks and a second encoding, then
-//! set to the types the tool's schema names; a JSON string goes to a tool's
-//! only string argument. A name is matched across letter case and `-`/`_`
-//! when one tool matches. Arguments that end before they close were cut
-//! off, and are never repaired.
+//! `call_syntaxes.json`, and runs only as the reply's own call: markup that
+//! ends the reply, outside a fenced code block, and that no message the
+//! model was sent holds. One written with no marker runs only for a core
+//! tool that reads. Arguments are read as JSON with single quotes, bare
+//! keys, trailing commas, Python's literals, raw line breaks and a second
+//! encoding, then set to the types the tool's schema names; a JSON string
+//! goes to a tool's only string argument. A name is matched across letter
+//! case and `-`/`_` when one tool matches. Arguments that end before they
+//! close were cut off, and are never repaired.
 
 use std::sync::{Arc, LazyLock};
 
@@ -19,9 +20,11 @@ use toolkit::js;
 
 use crate::tools::Tool;
 
-/// The tools that run code or other tools, which a call with no marker
-/// never reaches.
-const RUN_OTHERS: [&str; 4] = ["exec", "exec_wait", "bash_wait", "tool_call"];
+/// The core tools a call with no marker may reach: those that only read.
+const READ_ONLY: [&str; 4] = ["read", "find", "grep", "tool_search"];
+
+/// The deepest nesting of lists and objects the relaxed reader takes.
+const MAX_DEPTH: usize = 64;
 
 /// The names and the arguments of the calls one markup holds.
 type Found = Vec<(String, Value)>;
@@ -62,6 +65,7 @@ static SYNTAXES: LazyLock<Vec<Syntax>> = LazyLock::new(|| {
 });
 
 /// What the model wrote of a call that runs in another form.
+#[derive(Clone)]
 pub(crate) struct Wrote {
     pub name: String,
     /// The arguments as written, or the markup of a call written in the
@@ -70,25 +74,136 @@ pub(crate) struct Wrote {
     pub written: bool,
 }
 
+/// The markers the call syntaxes open, close and end an argument with.
+static MARKERS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+    SYNTAXES
+        .iter()
+        .flat_map(|s| {
+            let parameter = match &s.body {
+                Body::Parameters { close, .. } => Some(close.as_str()),
+                _ => None,
+            };
+            [s.open.as_deref(), s.close.as_deref(), parameter]
+                .into_iter()
+                .flatten()
+        })
+        .collect()
+});
+
 /// Whether a text holds a marker of a call syntax.
-pub(crate) fn call_markup(text: &str) -> bool {
-    SYNTAXES.iter().any(|s| {
-        let parameter = match &s.body {
-            Body::Parameters { close, .. } => Some(close),
-            _ => None,
+fn has_marker(text: &str) -> bool {
+    MARKERS.iter().any(|marker| text.contains(marker))
+}
+
+/// Whether a text holds nothing but white space and the markers of call
+/// syntaxes.
+fn blank(text: &str) -> bool {
+    let rest = MARKERS
+        .iter()
+        .fold(text.to_string(), |rest, marker| rest.replace(marker, ""));
+    js::trim(&rest).is_empty()
+}
+
+/// Whether a text holds a marker of a call syntax on a line that `view`,
+/// the texts of the messages the model was sent, does not hold.
+pub(crate) fn own_markup(text: &str, view: &[&str]) -> bool {
+    text.lines()
+        .any(|line| has_marker(line) && !view.iter().any(|t| holds(t, &forms(line))))
+}
+
+/// Whether calls a reply wrote are copied from what the model read: one
+/// text of `view` holds every line of their markup, or holds the marker of
+/// a call syntax with the name of each call and every line of every value
+/// of its arguments, however the copy lays them out.
+fn quoted(markup: &str, calls: &[(String, Value)], view: &[&str]) -> bool {
+    let written = forms(markup);
+    let mut said = Vec::new();
+    for (name, arguments) in calls {
+        said.push(name.clone());
+        values_of(arguments, &mut said);
+    }
+    let said: Vec<(String, String)> = said.iter().flat_map(|value| forms(value)).collect();
+    view.iter()
+        .any(|text| holds(text, &written) || (has_marker(text) && holds(text, &said)))
+}
+
+/// Whether a text holds every one of the lines, each as it stands or as a
+/// JSON string writes it.
+fn holds(text: &str, lines: &[(String, String)]) -> bool {
+    lines
+        .iter()
+        .all(|(line, json)| text.contains(line.as_str()) || text.contains(json.as_str()))
+}
+
+/// The lines of a text that hold more than white space, trimmed, each with
+/// the form a JSON string writes it in.
+fn forms(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .map(js::trim)
+        .filter(|line| !line.is_empty())
+        .map(|line| {
+            let json = js::stringify(&Value::String(line.to_string()));
+            (line.to_string(), json[1..json.len() - 1].to_string())
+        })
+        .collect()
+}
+
+/// Every string, number and truth value a JSON value holds, as text.
+fn values_of(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::String(text) => out.push(text.clone()),
+        Value::Number(number) => out.push(number.to_string()),
+        Value::Bool(truth) => out.push(truth.to_string()),
+        Value::Array(items) => items.iter().for_each(|item| values_of(item, out)),
+        Value::Object(map) => map.values().for_each(|item| values_of(item, out)),
+        Value::Null => {}
+    }
+}
+
+/// The byte ranges of a text's fenced code blocks, each from its opening
+/// fence to the end of its closing one, or to the end of the text.
+fn code_blocks(text: &str) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut open: Option<(usize, char, usize)> = None;
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        let start = at;
+        at += line.len();
+        let body = line.trim_start_matches(' ');
+        let Some(mark) = body.chars().next().filter(|c| *c == '`' || *c == '~') else {
+            continue;
         };
-        [s.open.as_ref(), s.close.as_ref(), parameter]
-            .into_iter()
-            .flatten()
-            .any(|marker| text.contains(marker.as_str()))
-    })
+        let run = body.chars().take_while(|c| *c == mark).count();
+        if run < 3 {
+            continue;
+        }
+        match open {
+            None => open = Some((start, mark, run)),
+            Some((from, held, length))
+                if held == mark && run >= length && js::trim(&body[run..]).is_empty() =>
+            {
+                out.push((from, at));
+                open = None;
+            }
+            Some(_) => {}
+        }
+    }
+    if let Some((from, ..)) = open {
+        out.push((from, text.len()));
+    }
+    out
 }
 
 /// The calls a reply wrote in its words, each as it runs with what the
-/// model wrote, and the words without the markup of those calls.
+/// model wrote, and the words before those calls. A call runs only where
+/// its markup ends the reply, with nothing but white space and stray
+/// markers after it or between it and the next call that runs, outside a
+/// fenced code block, and where no text of `view` holds it; any other
+/// markup stays in the words.
 pub(crate) fn written_calls(
     text: &str,
     tools: &[Arc<Tool>],
+    view: &[&str],
 ) -> (String, Vec<(ToolCall, Option<Wrote>)>) {
     let mut spans: Vec<(usize, usize, Found)> = Vec::new();
     for syntax in SYNTAXES.iter() {
@@ -110,26 +225,42 @@ pub(crate) fn written_calls(
         }
     }
     if spans.is_empty() {
-        return bare(text, tools);
+        return bare(text, tools, view);
     }
     spans.sort_by_key(|(start, ..)| *start);
-    let mut words = String::new();
-    let mut calls = Vec::new();
-    let mut from = 0;
+    let mut whole: Vec<(usize, usize, Found)> = Vec::new();
     for (start, end, found) in spans {
         let (start, end) = wrapped(text, start, end);
-        if start < from {
-            continue;
+        if whole.last().is_none_or(|(_, last, _)| start >= *last) {
+            whole.push((start, end, found));
         }
-        words.push_str(&text[from..start]);
-        let markup = &text[start..end];
-        for (name, arguments) in found {
-            calls.push(ran(&name, arguments, markup, tools));
-        }
-        from = end;
     }
-    words.push_str(&text[from..]);
-    (js::trim(&words).to_string(), calls)
+    let blocks = code_blocks(text);
+    let mut first = whole.len();
+    let mut tail = text.len();
+    for (at, (start, end, found)) in whole.iter().enumerate().rev() {
+        let own = blank(&text[*end..tail])
+            && !blocks.iter().any(|(from, to)| start >= from && start < to)
+            && !quoted(&text[*start..*end], found, view);
+        if !own {
+            break;
+        }
+        first = at;
+        tail = *start;
+    }
+    let Some(&(from, ..)) = whole.get(first) else {
+        return (text.to_string(), Vec::new());
+    };
+    let calls = whole
+        .drain(first..)
+        .flat_map(|(start, end, found)| {
+            let markup = &text[start..end];
+            found
+                .into_iter()
+                .map(move |(name, arguments)| ran(&name, arguments, markup, tools))
+        })
+        .collect();
+    (js::trim(&text[..from]).to_string(), calls)
 }
 
 /// A call of one syntax whose opening marker ends at `at`: where it ends,
@@ -199,9 +330,13 @@ fn wrapped(text: &str, start: usize, end: usize) -> (usize, usize) {
 }
 
 /// A reply whose whole words, or a fenced block that is all of them, are
-/// calls as bare JSON: the calls, where each names a tool that a call with
-/// no marker may reach.
-fn bare(text: &str, tools: &[Arc<Tool>]) -> (String, Vec<(ToolCall, Option<Wrote>)>) {
+/// calls as bare JSON that no text of `view` holds: the calls, where each
+/// names a tool that a call with no marker may reach.
+fn bare(
+    text: &str,
+    tools: &[Arc<Tool>],
+    view: &[&str],
+) -> (String, Vec<(ToolCall, Option<Wrote>)>) {
     let none = || (text.to_string(), Vec::new());
     let mut body = js::trim(text);
     if let Some(fenced) = body.strip_prefix("```") {
@@ -223,15 +358,9 @@ fn bare(text: &str, tools: &[Arc<Tool>]) -> (String, Vec<(ToolCall, Option<Wrote
         return none();
     };
     let reachable = found.iter().all(|(name, _)| {
-        tool_named(name, tools).is_some_and(|t| {
-            !t.mutating
-                && !t.outbound
-                && t.capability.is_none()
-                && t.source.is_none()
-                && !RUN_OTHERS.contains(&t.name())
-        })
+        tool_named(name, tools).is_some_and(|t| t.source.is_none() && READ_ONLY.contains(&t.name()))
     });
-    if !reachable {
+    if !reachable || quoted(text, &found, view) {
         return none();
     }
     let calls = found
@@ -484,6 +613,7 @@ pub(crate) fn relaxed(text: &str) -> Option<Value> {
     let mut reader = Relaxed {
         chars: text.chars().collect(),
         at: 0,
+        depth: 0,
     };
     let value = reader.value()?;
     reader.space();
@@ -506,6 +636,8 @@ fn unwrapped(value: Value) -> Value {
 struct Relaxed {
     chars: Vec<char>,
     at: usize,
+    /// How many lists and objects the reader is inside.
+    depth: usize,
 }
 
 impl Relaxed {
@@ -528,8 +660,9 @@ impl Relaxed {
     fn value(&mut self) -> Option<Value> {
         self.space();
         match self.peek()? {
-            '{' => self.object(),
-            '[' => self.list(),
+            '{' | '[' if self.depth == MAX_DEPTH => None,
+            '{' => self.nested(Self::object),
+            '[' => self.nested(Self::list),
             '"' | '\'' => self.string().map(Value::String),
             c if c == '-' || c == '+' || c == '.' || c.is_ascii_digit() => self.number(),
             _ => match self.word().as_str() {
@@ -539,6 +672,13 @@ impl Relaxed {
                 _ => None,
             },
         }
+    }
+
+    fn nested(&mut self, read: fn(&mut Self) -> Option<Value>) -> Option<Value> {
+        self.depth += 1;
+        let value = read(self);
+        self.depth -= 1;
+        value
     }
 
     fn object(&mut self) -> Option<Value> {

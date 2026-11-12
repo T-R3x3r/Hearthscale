@@ -11,6 +11,7 @@ use ports::contract::app::{AgentDefinition, AgentRoot};
 use ports::contract::authority::{Grant, Right};
 use ports::contract::session::{MountMode, RootKind, SessionRoot};
 use ports::policy::Target;
+use toolkit::fence::fenced;
 use toolkit::paths::{
     in_one_file, is_inside, is_inside_any, is_one_file, real, resolve, same_path,
 };
@@ -394,9 +395,9 @@ pub fn write_refusal(root: &SessionRoot) -> Option<String> {
 const LISTED_ENTRIES: usize = 20;
 
 /// The first entries of a folder in name order, folders with a trailing
-/// slash, as one line of the turn block, or none for a folder that cannot
-/// be read. Names that start with a dot and the deny-read set are left
-/// out.
+/// slash, for the turn block: their names fenced as untrusted, one to a
+/// line; none for a folder that cannot be read. Names that start with a
+/// dot and the deny-read set are left out.
 pub fn listing_words(root: &SessionRoot, deny: &[PathBuf]) -> Option<String> {
     let folder = Path::new(&root.path);
     let mut entries: Vec<(String, bool)> = std::fs::read_dir(folder)
@@ -429,11 +430,14 @@ pub fn listing_words(root: &SessionRoot, deny: &[PathBuf]) -> Option<String> {
             }
         })
         .collect();
-    let more = entries.len().saturating_sub(LISTED_ENTRIES);
-    Some(if more == 0 {
-        format!("{named} holds: {}.", shown.join(", "))
+    let names = fenced(&format!("folder {}", root.handle), &shown.join("\n"));
+    Some(if entries.len() > LISTED_ENTRIES {
+        format!(
+            "{named} holds {} entries, the first {LISTED_ENTRIES} by name:\n{names}",
+            entries.len()
+        )
     } else {
-        format!("{named} holds: {} and {more} more.", shown.join(", "))
+        format!("{named} holds:\n{names}")
     })
 }
 
