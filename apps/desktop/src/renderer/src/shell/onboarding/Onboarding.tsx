@@ -808,8 +808,8 @@ export function ClientOnboarding({
   const taken = Object.values(library?.recommended ?? {});
   const rows = (library?.models ?? []).filter((m) => offered.includes(m.id));
   const takenRows = rows.filter((m) => taken.includes(m.id));
-  // The Server asks the api once its runtimes are in, and until the answer
-  // or the words of its failure arrive it ranks nothing.
+  // The Server asks the api once its text engine is in, and until the
+  // answer or the words of its failure arrive it ranks nothing.
   const asking =
     library?.recommendations !== undefined &&
     library.recommendations.problem === undefined &&

@@ -104,6 +104,13 @@ impl Kept {
         kind != CHAT || self.checks.get(&row.id).is_some_and(|check| check.holds)
     }
 
+    /// Every offered row, each kind's best first.
+    fn offers(&self) -> Vec<ModelRecord> {
+        self.rows()
+            .flat_map(|(_, rows)| rows.into_iter().cloned())
+            .collect()
+    }
+
     /// Each kind's offered rows, best first.
     fn rows(&self) -> impl Iterator<Item = (&String, Vec<&ModelRecord>)> {
         self.kinds.iter().map(|(kind, rows)| {
@@ -134,6 +141,15 @@ impl Kept {
             .collect()
     }
 
+    /// Whether each chat row the first install names holds on this computer.
+    fn first_install_holds(&self) -> bool {
+        let chat = self.kinds.get(CHAT).map(Vec::as_slice).unwrap_or_default();
+        self.first_install
+            .iter()
+            .filter(|offer| chat.iter().any(|row| row.id == offer.id))
+            .all(|offer| self.checks.get(&offer.id).is_some_and(|check| check.holds))
+    }
+
     /// Whether a chat row has no check yet: one that could not be read.
     fn unchecked(&self) -> bool {
         self.kinds
@@ -153,8 +169,30 @@ pub struct Recommender {
     heard: Mutex<u32>,
     /// When the last question got no answer.
     failed_at: Mutex<Option<Instant>>,
-    /// One question at a time.
+    /// One question, and one change of the kept answer, at a time.
     turn: tokio::sync::Mutex<()>,
+    /// The checks under way, by key, each with its result once it ends:
+    /// whether the row holds, none where it could not be read. No other
+    /// check repeats one.
+    checking: Mutex<BTreeMap<String, tokio::sync::watch::Receiver<Option<Option<bool>>>>>,
+    /// Whether the first install of a question has settled since the Server
+    /// started, or an answer was on disk.
+    asked: tokio::sync::watch::Sender<bool>,
+}
+
+/// The keys a check holds in `Recommender::checking` until it ends.
+struct Checking<'a> {
+    recommender: &'a Recommender,
+    keys: Vec<String>,
+}
+
+impl Drop for Checking<'_> {
+    fn drop(&mut self) {
+        let mut checking = self.recommender.checking.lock().unwrap();
+        for key in &self.keys {
+            checking.remove(key);
+        }
+    }
 }
 
 /// Hearthscale's api, unless `HEARTHSCALE_MODELS_API` names one that answers
@@ -186,10 +224,17 @@ impl Recommender {
             .and_then(|bytes| serde_json::from_slice::<u32>(&bytes).ok())
             .unwrap_or(0);
         Self {
+            asked: tokio::sync::watch::Sender::new(kept.is_some()),
             kept: RwLock::new(kept),
             heard: Mutex::new(heard),
             ..Default::default()
         }
+    }
+
+    /// Returns once the first install of a question has settled since the
+    /// Server started, at once where an answer was on disk.
+    pub async fn asked(&self) {
+        let _ = self.asked.subscribe().wait_for(|asked| *asked).await;
     }
 
     /// Every offered row of the answer, each kind's best first.
@@ -197,13 +242,8 @@ impl Recommender {
         self.kept
             .read()
             .unwrap()
-            .iter()
-            .flat_map(|kept| {
-                kept.rows()
-                    .flat_map(|(_, rows)| rows.into_iter().cloned())
-                    .collect::<Vec<_>>()
-            })
-            .collect()
+            .as_ref()
+            .map_or_else(Vec::new, Kept::offers)
     }
 
     pub fn ids(&self) -> Vec<String> {
@@ -385,48 +425,84 @@ fn check_key(row: &ModelRecord, context: u32, build: &str, computer: &Computer) 
     )
 }
 
-/// Whether this computer holds `row` at `context` tokens by the rule of
-/// `memory::holds_load`, whatever is free now and whatever limits the person
-/// set. The selected build's fit tool reads the row's weights from their
-/// headers, each file's rest a hole, and the broker's plan at that context
-/// states what the load takes.
-async fn holds(state: &SharedState, row: &ModelRecord, context: u32) -> Result<bool> {
-    let (server, build, spacing) = {
-        let engines = state.engines.lock().unwrap();
-        (
-            engines.selected_binary(&row.engine)?,
-            engines
-                .selected
-                .get(&row.engine)
-                .cloned()
-                .unwrap_or_default(),
-            engines
-                .checkpoint_spacing(&row.engine)
-                .context("the selected build publishes no spacing of its context checkpoints")?,
-        )
-    };
+/// A row's weights as the fit tool reads them: each file's header from the
+/// Hub, the rest of the file a hole, in a folder that goes with this value.
+struct Headers {
+    _folder: tempfile::TempDir,
+    /// The first weights file, which names the others.
+    weights: PathBuf,
+}
+
+/// Reads the headers of all of a row's weights files at once.
+async fn headers(state: &SharedState, row: &ModelRecord) -> Result<Headers> {
     let folder = tempfile::tempdir_in(crate::paths::data_dir())?;
-    let mut weights = None;
-    for file in row
+    let files = row
         .files
         .iter()
         .filter(|file| matches!(file.part.as_str(), "weights" | "shard"))
-    {
-        let source = file.source.as_ref().unwrap_or(&row.source);
-        let name = file.path.rsplit('/').next().unwrap_or(&file.path);
-        let into = folder.path().join(name);
-        crate::huggingface::header_file(
-            &state.http,
-            &source.repo,
-            &source.revision,
-            &file.path,
-            file.size_bytes,
-            &into,
-        )
-        .await?;
-        weights.get_or_insert(into);
-    }
-    let weights = weights.context("the row names no weights")?;
+        .map(|file| {
+            let source = file.source.as_ref().unwrap_or(&row.source);
+            let name = file.path.rsplit('/').next().unwrap_or(&file.path);
+            let into = folder.path().join(name);
+            async move {
+                crate::huggingface::header_file(
+                    &state.http,
+                    &source.repo,
+                    &source.revision,
+                    &file.path,
+                    file.size_bytes,
+                    &into,
+                )
+                .await
+                .map(|()| into)
+            }
+        });
+    let weights = futures_util::future::try_join_all(files)
+        .await?
+        .into_iter()
+        .next()
+        .context("the row names no weights")?;
+    Ok(Headers {
+        _folder: folder,
+        weights,
+    })
+}
+
+/// The selected build that plans a row's load: its server, whose fit tool
+/// lies beside it, its selection and the spacing of its context checkpoints.
+struct FitTool {
+    server: PathBuf,
+    build: String,
+    spacing: u32,
+}
+
+/// The build that plans `row`, where one is installed and runs here.
+fn fit_tool(state: &SharedState, row: &ModelRecord) -> Result<FitTool> {
+    let engines = state.engines.lock().unwrap();
+    Ok(FitTool {
+        server: engines.selected_binary(&row.engine)?,
+        build: engines
+            .selected
+            .get(&row.engine)
+            .cloned()
+            .unwrap_or_default(),
+        spacing: engines
+            .checkpoint_spacing(&row.engine)
+            .context("the selected build publishes no spacing of its context checkpoints")?,
+    })
+}
+
+/// Whether this computer holds `row` at `context` tokens by the rule of
+/// `memory::holds_load`, whatever is free now and whatever limits the person
+/// set. The build's fit tool reads the row's weights from their headers, and
+/// the broker's plan at that context states what the load takes.
+async fn holds(
+    state: &SharedState,
+    row: &ModelRecord,
+    context: u32,
+    tool: &FitTool,
+    weights: &std::path::Path,
+) -> Result<bool> {
     let config = crate::load::LoadConfig {
         context_length: Some(context),
         ..state.resolved_settings(row).load
@@ -438,9 +514,9 @@ async fn holds(state: &SharedState, row: &ModelRecord, context: u32) -> Result<b
             Some(context),
             &[],
             None,
-            &build,
-            spacing,
-            Some((&server, &weights)),
+            &tool.build,
+            tool.spacing,
+            Some((&tool.server, weights)),
         )
         .await?;
     let limits = crate::memory::unlimited(&crate::memory::limits(&state.settings.read().unwrap()));
@@ -453,11 +529,23 @@ async fn holds(state: &SharedState, row: &ModelRecord, context: u32) -> Result<b
 
 /// Checks each chat row of `kept` against the context the shell's turns ask,
 /// taking a check of the same row from `earlier` or `kept` where it weighed
-/// the same. A row that could not be read is left unchecked.
-async fn check(state: &SharedState, kept: &mut Kept, earlier: Option<&Kept>) {
-    let context = kept
-        .context_tokens
-        .max(*state.recommended.heard.lock().unwrap());
+/// the same, and the result of a check under way elsewhere once it ends. The
+/// rows' headers come from the Hub all at once, and then the fit tools run
+/// all at once under the load lock, as model reads do, so no load meets them
+/// on the devices. A row that could not be read is left unchecked, and so is
+/// a row `this` leaves out.
+async fn check(
+    state: &SharedState,
+    kept: &mut Kept,
+    earlier: Option<&Kept>,
+    this: impl Fn(&ModelRecord) -> bool,
+) {
+    let recommender = &state.recommended;
+    let context = kept.context_tokens.max(*recommender.heard.lock().unwrap());
+    let mut claimed = Checking {
+        recommender,
+        keys: Vec::new(),
+    };
     let known: Vec<Check> = kept
         .checks
         .values()
@@ -469,6 +557,8 @@ async fn check(state: &SharedState, kept: &mut Kept, earlier: Option<&Kept>) {
         .cloned()
         .collect();
     let mut checks = BTreeMap::new();
+    let mut mine = Vec::new();
+    let mut theirs = Vec::new();
     for row in kept.kinds.get(CHAT).into_iter().flatten() {
         let build = state
             .engines
@@ -479,29 +569,62 @@ async fn check(state: &SharedState, kept: &mut Kept, earlier: Option<&Kept>) {
             .cloned()
             .unwrap_or_default();
         let key = check_key(row, context, &build, &kept.computer);
-        let found = known
-            .iter()
-            .find(|check| check.key == key)
-            .map(|check| check.holds);
-        let holds = match found {
-            Some(holds) => Some(holds),
-            None => match holds(state, row, context).await {
-                Ok(holds) => {
-                    tracing::info!(
-                        "{} {} {} tokens of context on this computer",
-                        row.id,
-                        if holds { "holds" } else { "does not hold" },
-                        context
-                    );
-                    Some(holds)
-                }
-                Err(error) => {
-                    tracing::warn!("Checking {} on this computer: {error:#}", row.id);
-                    None
-                }
-            },
+        if let Some(check) = known.iter().find(|check| check.key == key) {
+            checks.insert(row.id.clone(), check.clone());
+            continue;
+        }
+        if !this(row) {
+            continue;
+        }
+        let mut checking = recommender.checking.lock().unwrap();
+        match checking.get(&key) {
+            Some(under_way) => theirs.push((row, key, under_way.clone())),
+            None => {
+                let (result, under_way) = tokio::sync::watch::channel(None);
+                checking.insert(key.clone(), under_way);
+                claimed.keys.push(key.clone());
+                mine.push((row, key, result));
+            }
+        }
+    }
+    if !mine.is_empty() {
+        // A row whose build cannot plan its load reads nothing from the Hub.
+        let read = futures_util::future::join_all(mine.iter().map(|(row, _, _)| async move {
+            let tool = fit_tool(state, row)?;
+            let headers = headers(state, row).await?;
+            anyhow::Ok((tool, headers))
+        }))
+        .await;
+        let planned = {
+            let _load = state.loads.lock().await;
+            futures_util::future::join_all(mine.iter().zip(read).map(
+                |((row, _, _), read)| async move {
+                    let (tool, headers) = read?;
+                    holds(state, row, context, &tool, &headers.weights).await
+                },
+            ))
+            .await
         };
-        if let Some(holds) = holds {
+        for ((row, key, result), holds) in mine.into_iter().zip(planned) {
+            match &holds {
+                Ok(holds) => tracing::info!(
+                    "{} {} {} tokens of context on this computer",
+                    row.id,
+                    if *holds { "holds" } else { "does not hold" },
+                    context
+                ),
+                Err(error) => tracing::warn!("Checking {} on this computer: {error:#}", row.id),
+            }
+            let holds = holds.ok();
+            result.send_replace(Some(holds));
+            if let Some(holds) = holds {
+                checks.insert(row.id.clone(), Check { key, holds });
+            }
+        }
+    }
+    for (row, key, mut under_way) in theirs {
+        let ended = under_way.wait_for(Option::is_some).await;
+        if let Some(holds) = ended.ok().and_then(|ended| (*ended).flatten()) {
             checks.insert(row.id.clone(), Check { key, holds });
         }
     }
@@ -516,33 +639,77 @@ fn keep(state: &SharedState, kept: Kept) {
         tracing::warn!("Keeping the recommended models on disk: {error:#}");
     }
     let unchecked = kept.unchecked();
+    // The library takes the answer's rows before the answer is kept, so a
+    // document that states the answer lists its rows.
+    tokio::task::block_in_place(|| state.load_library(&kept.offers()));
     *recommender.kept.write().unwrap() = Some(kept);
     *recommender.failed_at.lock().unwrap() = unchecked.then(Instant::now);
-    tokio::task::block_in_place(|| state.reload_library());
     state.events.control(ControlEvent::CatalogChanged);
 }
 
+/// Asks now, and returns once the first install of the answer has settled;
+/// the rest of its checks go on behind.
+pub async fn ask(state: &SharedState) {
+    let (sender, mut settled) = tokio::sync::watch::channel(false);
+    let state = state.clone();
+    tokio::spawn(async move {
+        // `pass` logs its own failure, and the document states it in words.
+        let _ = pass(&state, &sender).await;
+        sender.send_replace(true);
+        state.recommended.asked.send_replace(true);
+    });
+    let _ = settled.wait_for(|settled| *settled).await;
+}
+
 /// Asks the api, checks the chat rows of the answer on this computer and
-/// keeps it. No answer leaves the last one in place, with the words of why
-/// beside it.
-pub async fn ask(state: &SharedState) -> Result<()> {
+/// keeps it. The first install's chat rows are checked in the turn, and the
+/// answer is kept at once; where they hold, `settled` turns true, so an offer
+/// waits for no other row. The other rows are checked outside the turn, so a
+/// question asked meanwhile waits for none of them, and their checks are
+/// merged into the answer kept by then. No answer leaves the last one in
+/// place, with the words of why beside it.
+async fn pass(state: &SharedState, settled: &tokio::sync::watch::Sender<bool>) -> Result<()> {
     let recommender = &state.recommended;
-    let _turn = recommender.turn.lock().await;
-    let computer = computer_of(state);
-    let answer = question(state, &computer).await;
-    let mut kept = match answer {
-        Ok(kept) => kept,
-        Err(error) => {
-            tracing::warn!("Asking for the recommended models: {error:#}");
-            *recommender.failed_at.lock().unwrap() = Some(Instant::now());
-            *recommender.problem.lock().unwrap() = Some(NO_ANSWER.to_owned());
-            state.events.control(ControlEvent::CatalogChanged);
-            return Err(error);
+    let (mut rest, earlier, first) = {
+        let _turn = recommender.turn.lock().await;
+        let computer = computer_of(state);
+        let mut kept = match question(state, &computer).await {
+            Ok(kept) => kept,
+            Err(error) => {
+                tracing::warn!("Asking for the recommended models: {error:#}");
+                *recommender.failed_at.lock().unwrap() = Some(Instant::now());
+                *recommender.problem.lock().unwrap() = Some(NO_ANSWER.to_owned());
+                state.events.control(ControlEvent::CatalogChanged);
+                return Err(error);
+            }
+        };
+        let earlier = recommender.kept.read().unwrap().clone();
+        *recommender.problem.lock().unwrap() = None;
+        let first: Vec<String> = kept
+            .first_install
+            .iter()
+            .map(|offer| offer.id.clone())
+            .collect();
+        check(state, &mut kept, earlier.as_ref(), |row| {
+            first.contains(&row.id)
+        })
+        .await;
+        keep(state, kept.clone());
+        if kept.first_install_holds() {
+            settled.send_replace(true);
+            recommender.asked.send_replace(true);
         }
+        (kept, earlier, first)
     };
-    let earlier = recommender.kept.read().unwrap().clone();
-    check(state, &mut kept, earlier.as_ref()).await;
-    *recommender.problem.lock().unwrap() = None;
+    check(state, &mut rest, earlier.as_ref(), |row| {
+        !first.contains(&row.id)
+    })
+    .await;
+    let _turn = recommender.turn.lock().await;
+    let Some(mut kept) = recommender.kept.read().unwrap().clone() else {
+        return Ok(());
+    };
+    check(state, &mut kept, Some(&rest), |_| false).await;
     keep(state, kept);
     Ok(())
 }
@@ -555,20 +722,36 @@ async fn recheck(state: &SharedState) {
     let Some(mut kept) = recommender.kept.read().unwrap().clone() else {
         return;
     };
-    check(state, &mut kept, None).await;
+    check(state, &mut kept, None, |_| true).await;
     keep(state, kept);
 }
 
-/// Asks once the runtimes settled, and again when the answer is old, the
-/// computer changed or a chat row could not be checked.
+/// Asks once the text engine's build is on disk, whose devices the question
+/// states, and again when the answer is old, the computer changed or a chat
+/// row could not be checked. A change of the runtimes wakes the look at
+/// once.
 pub async fn watch(state: SharedState) {
+    let mut changes = state.events.control.subscribe();
     loop {
-        let installing = state.engines.lock().unwrap().installing();
-        if !installing && state.recommended.due(&computer_of(&state)) {
-            // `ask` logs its own failure, and the next look tries again.
-            let _ = ask(&state).await;
+        let arriving = state.engines.lock().unwrap().arriving("llama.cpp");
+        if !arriving && state.recommended.due(&computer_of(&state)) {
+            // A failed question is logged, and the next look tries again.
+            ask(&state).await;
         }
         let answered = state.recommended.kept.read().unwrap().is_some();
-        tokio::time::sleep(if answered { LOOK_WITH } else { LOOK_WITHOUT }).await;
+        let look = if answered { LOOK_WITH } else { LOOK_WITHOUT };
+        let _ = tokio::time::timeout(look, runtimes_change(&mut changes)).await;
+    }
+}
+
+/// Returns at the next change of the runtimes.
+async fn runtimes_change(changes: &mut tokio::sync::broadcast::Receiver<ControlEvent>) {
+    use tokio::sync::broadcast::error::RecvError;
+    loop {
+        match changes.recv().await {
+            Ok(ControlEvent::EngineState { .. }) | Err(RecvError::Lagged(_)) => return,
+            Ok(_) => {}
+            Err(RecvError::Closed) => std::future::pending().await,
+        }
     }
 }

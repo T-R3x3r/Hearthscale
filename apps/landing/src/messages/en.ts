@@ -72,7 +72,7 @@ export const en = {
     more: 'More platforms',
   },
   home: {
-    h1: 'Own your intelligence.',
+    h1: 'Own your Intelligence.',
     lead: [
       'The local AI platform, built for everyone, not just developers.',
       'Text, voice, image, video and music models. Free, private, no setup needed.',

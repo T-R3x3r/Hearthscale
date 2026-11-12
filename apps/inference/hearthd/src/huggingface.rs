@@ -2143,6 +2143,7 @@ async fn header_prefix<T>(
             "The model host returned an unexpected byte range"
         );
         let mut stream = response.bytes_stream();
+        let mut next = start + HEADER_TRY;
         while let Some(chunk) = stream.next().await {
             let chunk = chunk?;
             anyhow::ensure!(
@@ -2150,28 +2151,48 @@ async fn header_prefix<T>(
                 "The header response exceeds its requested range"
             );
             prefix.extend_from_slice(&chunk);
+            if prefix.len() >= next && prefix.len() < target {
+                if let Some(found) = header_in(read, &prefix)? {
+                    return Ok(found);
+                }
+                next = prefix.len() + HEADER_TRY;
+            }
         }
         anyhow::ensure!(prefix.len() == target, "Incomplete header response");
-        match read(&prefix) {
-            Ok(found) => return Ok(found),
-            Err(error)
-                if error.chain().any(|cause| {
-                    cause
-                        .downcast_ref::<std::io::Error>()
-                        .is_some_and(|error| error.kind() == std::io::ErrorKind::UnexpectedEof)
-                }) =>
-            {
-                if target >= limit {
-                    return Err(anyhow::anyhow!(
-                        "The file's header is incomplete or exceeds the {} MiB inspection limit",
-                        most >> 20
-                    )
-                    .context(InvalidHeader));
-                }
-                target = (target * if target < 4 * 1024 * 1024 { 4 } else { 2 }).min(limit);
-            }
-            Err(error) => return Err(error.context(InvalidHeader)),
+        if let Some(found) = header_in(read, &prefix)? {
+            return Ok(found);
         }
+        if target >= limit {
+            return Err(anyhow::anyhow!(
+                "The file's header is incomplete or exceeds the {} MiB inspection limit",
+                most >> 20
+            )
+            .context(InvalidHeader));
+        }
+        target = (target * if target < 4 * 1024 * 1024 { 4 } else { 2 }).min(limit);
+    }
+}
+
+/// The bytes a header read takes of a range before it reads the header
+/// again: a range is read as it arrives, and the read ends once the header
+/// is whole.
+const HEADER_TRY: usize = 1 << 20;
+
+/// What `read` finds in the bytes so far: none where they end before the
+/// header does.
+fn header_in<T>(read: fn(&[u8]) -> Result<T>, prefix: &[u8]) -> Result<Option<T>> {
+    match read(prefix) {
+        Ok(found) => Ok(Some(found)),
+        Err(error)
+            if error.chain().any(|cause| {
+                cause
+                    .downcast_ref::<std::io::Error>()
+                    .is_some_and(|error| error.kind() == std::io::ErrorKind::UnexpectedEof)
+            }) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error.context(InvalidHeader)),
     }
 }
 

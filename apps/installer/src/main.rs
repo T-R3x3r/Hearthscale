@@ -157,6 +157,11 @@ enum Step {
     Pulling {
         models: Vec<setup::Pull>,
     },
+    /// The Server fetching the other families' runtimes, which went on
+    /// behind the offer.
+    Runtimes {
+        fetch: Option<Fetch>,
+    },
     Starting,
     /// The run stopped: the sentence that names why, the stage it was at,
     /// and whether starting again could end differently.
@@ -182,6 +187,7 @@ impl Step {
             Step::Moving { .. } => "moving",
             Step::Pack { .. } => "pack",
             Step::Pulling { .. } => "pulling",
+            Step::Runtimes { .. } => "runtimes",
             Step::Starting => "starting",
             Step::Failed { at, .. } => at,
         }
@@ -665,6 +671,20 @@ fn run(app: &AppHandle, _directory: &Path) -> Result<(), Fail> {
             pause(120);
         }
     }
+    let runtime = 48_213_504;
+    for n in 0..=10 {
+        show(
+            app,
+            Step::Runtimes {
+                fetch: Some(Fetch {
+                    name: "audio.cpp".to_string(),
+                    received: runtime * n / 10,
+                    total: runtime,
+                }),
+            },
+        );
+        pause(100);
+    }
     show(app, Step::Starting);
     pause(3000);
     Err(Fail {
@@ -871,6 +891,7 @@ fn set_up(app: &AppHandle, directory: &Path) -> Result<(), Fail> {
             show(app, Step::Pulling { models })
         })?;
     }
+    setup::wait_runtimes(&daemon, |fetch| show(app, Step::Runtimes { fetch }))?;
 
     show(app, Step::Starting);
     release(&daemon);

@@ -384,12 +384,16 @@ word of the broker names the model by it. No client builds it again.
 Hearthscale's api recommends the models (`recommend.rs`). The Server asks
 `POST /api/models/recommend` with the device's memory, its graphics memory,
 whether the two are shared, and the runtimes its own system has builds of
-(`engines::ensure_host`), once the runtimes settled, every day after, and
-whenever one of these changes. It keeps the last answer in memory and in
-`recommended-models.json` beside its other records; a file it cannot write
-leaves the answer in memory, and the next question waits its usual time.
-Reports and usage events name every model by its public source, whatever the
-answer ranks.
+(`engines::ensure_host`), as soon as the text engine's build is on disk, whose
+devices the question states, every day after, and whenever one of these
+changes. A first boot fetches the other runtimes once the first install of
+that question has settled, so a person chooses models while they download.
+`POST /local/models/recommendations` asks again and answers once the first
+install has settled. The Server keeps the
+last answer in memory and in `recommended-models.json` beside its other
+records; a file it cannot write leaves the answer in memory, and the next
+question waits its usual time. Reports and usage events name every model by
+its public source, whatever the answer ranks.
 
 The api ranks by the files' sizes alone, so the Server checks each chat row of
 an answer on this device before it offers the row. The selected build's fit
@@ -399,8 +403,17 @@ at the answer's `contextTokens` or at the most context any request has asked
 of this Server, kept in `asked-context.json`. What the load then takes, less
 what the graphics devices give models, must leave half of the system's memory
 free (`memory::holds_load`). Free memory plays no part, so the result is the
-same at every start. A row that fails is not offered, and in the first install
-the best chat row that holds takes its place. A check is
+same at every start. The first install's chat rows are checked first and the
+answer is kept at once; the other rows are checked after, outside the turn of
+questions, and merged into the answer kept by then, by their checks' keys. A
+check under way is not repeated: another check of the same row takes its
+result, and a first-install row that could not be read is not read again in
+the same question. A row whose build cannot plan its load reads nothing from
+the Hub. The rows of each step are checked
+together: their headers come from the Hub at once, each read ending when the
+header is whole, then their fit tools run at once under the load lock, as
+model reads do. A row that fails is not offered, and in the
+first install the best chat row that holds takes its place. A check is
 kept with the answer, by the row's files, the context, the build and the
 device; a row that could not be read is checked again 5 minutes later, and a
 request that asks more context than any before checks every row again. The

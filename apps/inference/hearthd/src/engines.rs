@@ -848,6 +848,15 @@ impl Engines {
         })
     }
 
+    /// Whether a family's selected build is still to arrive: one that
+    /// installs now, or one absent from disk whose install has not failed.
+    pub fn arriving(&self, kind: &str) -> bool {
+        self.selected_row(kind).is_some_and(|row| {
+            row.installing.is_some()
+                || (!row.installed && row.install_error.is_none() && ensure_host(&row.spec).is_ok())
+        })
+    }
+
     pub fn selected_row(&self, kind: &str) -> Option<&EngineRow> {
         let name = self.selected.get(kind)?;
         self.rows.iter().find(|r| selection_name(&r.spec) == *name)

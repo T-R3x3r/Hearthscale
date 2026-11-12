@@ -1,0 +1,12 @@
+/* The lockup's name in Hearthscale Rebellion (Wordmark.tsx) rides high
+   beside the mark, so that its tails end above the mark's foot. */
+.site-wordmark {
+  position: relative;
+  top: -0.2em;
+  font-family: 'Hearthscale Rebellion', var(--font-app);
+  font-size: 17px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: nowrap;
+}

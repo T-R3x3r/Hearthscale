@@ -2,6 +2,7 @@ import { prerender } from 'react-dom/static';
 import { DOWNLOAD, Site } from './App.tsx';
 import { postAt } from './Blog.tsx';
 import { docsPageAt, docsTitle } from './docs/Docs.tsx';
+import { FontSite } from './font/FontSite.tsx';
 import { CONTACT_URL } from './legal.tsx';
 import { LOCALES, messages, type Locale, type Messages } from './locales.ts';
 import { headOf, isLanding, localPath, PAGES, type Page } from './pages.ts';
@@ -31,6 +32,15 @@ function faqPage(questions: readonly { question: string; answer: string }[], lan
 export async function render(page: Page, path: string, locale: Locale): Promise<string> {
   const m = await messages(locale);
   const { prelude } = await prerender(<Site page={page} path={path} locale={locale} m={m} />, {
+    progressiveChunkSize: Number.POSITIVE_INFINITY,
+  });
+  return new Response(prelude).text();
+}
+
+/** The specimen of Hearthscale Rebellion as HTML, for the build to write
+ *  into `font.html`. */
+export async function renderFont(): Promise<string> {
+  const { prelude } = await prerender(<FontSite />, {
     progressiveChunkSize: Number.POSITIVE_INFINITY,
   });
   return new Response(prelude).text();
