@@ -74,44 +74,90 @@ pub(crate) struct Wrote {
     pub written: bool,
 }
 
-/// Whether a line holds a marker of a call syntax.
-fn has_marker(line: &str) -> bool {
-    SYNTAXES.iter().any(|s| {
-        let parameter = match &s.body {
-            Body::Parameters { close, .. } => Some(close),
-            _ => None,
-        };
-        [s.open.as_ref(), s.close.as_ref(), parameter]
-            .into_iter()
-            .flatten()
-            .any(|marker| line.contains(marker.as_str()))
-    })
+/// The markers the call syntaxes open, close and end an argument with.
+static MARKERS: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
+    SYNTAXES
+        .iter()
+        .flat_map(|s| {
+            let parameter = match &s.body {
+                Body::Parameters { close, .. } => Some(close.as_str()),
+                _ => None,
+            };
+            [s.open.as_deref(), s.close.as_deref(), parameter]
+                .into_iter()
+                .flatten()
+        })
+        .collect()
+});
+
+/// Whether a text holds a marker of a call syntax.
+fn has_marker(text: &str) -> bool {
+    MARKERS.iter().any(|marker| text.contains(marker))
+}
+
+/// Whether a text holds nothing but white space and the markers of call
+/// syntaxes.
+fn blank(text: &str) -> bool {
+    let rest = MARKERS
+        .iter()
+        .fold(text.to_string(), |rest, marker| rest.replace(marker, ""));
+    js::trim(&rest).is_empty()
 }
 
 /// Whether a text holds a marker of a call syntax on a line that `view`,
 /// the texts of the messages the model was sent, does not hold.
 pub(crate) fn own_markup(text: &str, view: &[&str]) -> bool {
     text.lines()
-        .any(|line| has_marker(line) && !quoted(line, view))
+        .any(|line| has_marker(line) && !view.iter().any(|t| holds(t, &forms(line))))
 }
 
-/// Whether one text of `view` holds every line of a markup, each as it
-/// stands or as a JSON string writes it.
-fn quoted(markup: &str, view: &[&str]) -> bool {
-    let lines: Vec<(&str, String)> = markup
-        .lines()
+/// Whether calls a reply wrote are copied from what the model read: one
+/// text of `view` holds every line of their markup, or holds the marker of
+/// a call syntax with the name of each call and every line of every value
+/// of its arguments, however the copy lays them out.
+fn quoted(markup: &str, calls: &[(String, Value)], view: &[&str]) -> bool {
+    let written = forms(markup);
+    let mut said = Vec::new();
+    for (name, arguments) in calls {
+        said.push(name.clone());
+        values_of(arguments, &mut said);
+    }
+    let said: Vec<(String, String)> = said.iter().flat_map(|value| forms(value)).collect();
+    view.iter()
+        .any(|text| holds(text, &written) || (has_marker(text) && holds(text, &said)))
+}
+
+/// Whether a text holds every one of the lines, each as it stands or as a
+/// JSON string writes it.
+fn holds(text: &str, lines: &[(String, String)]) -> bool {
+    lines
+        .iter()
+        .all(|(line, json)| text.contains(line.as_str()) || text.contains(json.as_str()))
+}
+
+/// The lines of a text that hold more than white space, trimmed, each with
+/// the form a JSON string writes it in.
+fn forms(text: &str) -> Vec<(String, String)> {
+    text.lines()
         .map(js::trim)
         .filter(|line| !line.is_empty())
         .map(|line| {
             let json = js::stringify(&Value::String(line.to_string()));
-            (line, json[1..json.len() - 1].to_string())
+            (line.to_string(), json[1..json.len() - 1].to_string())
         })
-        .collect();
-    view.iter().any(|text| {
-        lines
-            .iter()
-            .all(|(line, json)| text.contains(line) || text.contains(json.as_str()))
-    })
+        .collect()
+}
+
+/// Every string, number and truth value a JSON value holds, as text.
+fn values_of(value: &Value, out: &mut Vec<String>) {
+    match value {
+        Value::String(text) => out.push(text.clone()),
+        Value::Number(number) => out.push(number.to_string()),
+        Value::Bool(truth) => out.push(truth.to_string()),
+        Value::Array(items) => items.iter().for_each(|item| values_of(item, out)),
+        Value::Object(map) => map.values().for_each(|item| values_of(item, out)),
+        Value::Null => {}
+    }
 }
 
 /// The byte ranges of a text's fenced code blocks, each from its opening
@@ -149,11 +195,11 @@ fn code_blocks(text: &str) -> Vec<(usize, usize)> {
 }
 
 /// The calls a reply wrote in its words, each as it runs with what the
-/// model wrote, and the words without the markup of those calls. A call
-/// runs only where its markup ends the reply, with nothing but white space
-/// after it or between it and the next call that runs, outside a fenced
-/// code block, and where no text of `view` holds it; any other markup
-/// stays in the words.
+/// model wrote, and the words before those calls. A call runs only where
+/// its markup ends the reply, with nothing but white space and stray
+/// markers after it or between it and the next call that runs, outside a
+/// fenced code block, and where no text of `view` holds it; any other
+/// markup stays in the words.
 pub(crate) fn written_calls(
     text: &str,
     tools: &[Arc<Tool>],
@@ -192,10 +238,10 @@ pub(crate) fn written_calls(
     let blocks = code_blocks(text);
     let mut first = whole.len();
     let mut tail = text.len();
-    for (at, (start, end, _)) in whole.iter().enumerate().rev() {
-        let own = js::trim(&text[*end..tail]).is_empty()
+    for (at, (start, end, found)) in whole.iter().enumerate().rev() {
+        let own = blank(&text[*end..tail])
             && !blocks.iter().any(|(from, to)| start >= from && start < to)
-            && !quoted(&text[*start..*end], view);
+            && !quoted(&text[*start..*end], found, view);
         if !own {
             break;
         }
@@ -292,9 +338,6 @@ fn bare(
     view: &[&str],
 ) -> (String, Vec<(ToolCall, Option<Wrote>)>) {
     let none = || (text.to_string(), Vec::new());
-    if quoted(text, view) {
-        return none();
-    }
     let mut body = js::trim(text);
     if let Some(fenced) = body.strip_prefix("```") {
         let Some(inner) = fenced.split_once('\n').map(|(_, rest)| rest) else {
@@ -317,7 +360,7 @@ fn bare(
     let reachable = found.iter().all(|(name, _)| {
         tool_named(name, tools).is_some_and(|t| t.source.is_none() && READ_ONLY.contains(&t.name()))
     });
-    if !reachable {
+    if !reachable || quoted(text, &found, view) {
         return none();
     }
     let calls = found
