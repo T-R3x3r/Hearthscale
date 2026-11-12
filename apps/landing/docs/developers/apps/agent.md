@@ -45,6 +45,8 @@ workspace `AGENTS.md` and the memory index supply conversation context.
 Prompt files and the skills list are reread each turn. Each turn appends the
 date and the time. The first entries of each attached folder and workspace
 changes are appended when they change; unchanged information is not repeated.
+An agent with `tool_call` also gets up to five tools beyond its own list that
+match the user's message, found by the same search as `tool_search`.
 `compaction.focus` specifies what summaries of long conversations must preserve.
 
 ## Give the agent tools {#tools}
