@@ -317,6 +317,11 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): {
         // landed on; the app reads that afresh.
         if (args.settle === true) await settle(page, ACTION_SETTLE_MS);
         extra = { result: clip(String(result ?? 'undefined'), RESULT_CAP) };
+      } else if (op === 'click' || op === 'type' || op === 'press') {
+        const refused = await window.hearthscale.browserInput(page.getWebContentsId(), op, args);
+        if (refused) throw new Error(refused);
+        // A click or a key may start a navigation.
+        await settle(page, ACTION_SETTLE_MS);
       } else if (op === 'screenshot') {
         const dataBase64 = await window.hearthscale.browserCapture(page.getWebContentsId());
         if (!dataBase64) throw new Error('the page could not be captured');

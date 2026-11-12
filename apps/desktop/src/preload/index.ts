@@ -359,6 +359,14 @@ const bridge = {
    *  process so occlusion cannot blank it. */
   browserCapture: (webContentsId: number): Promise<string | null> =>
     ipcRenderer.invoke('hs:browser-capture', webContentsId),
+  /** Sends a driven tab's page a click, typed text or a key press as the
+   *  person's own input; answers null once the page took it, or the words
+   *  of the refusal. */
+  browserInput: (
+    webContentsId: number,
+    op: 'click' | 'type' | 'press',
+    args: Record<string, unknown>,
+  ): Promise<string | null> => ipcRenderer.invoke('hs:browser-input', webContentsId, op, args),
   /** The machine's free memory and what one view frame or web page holds
    *  on average, in bytes; null when the window cannot say. */
   surfaceMemory: (): Promise<{ free: number; footprint: number | null } | null> =>

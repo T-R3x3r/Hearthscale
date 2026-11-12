@@ -3,7 +3,7 @@ title: Surface commands
 description: Control your app's web page from a tool function.
 ---
 
-Use surface commands to control your app's web page from a tool: navigate to a URL, run a script, take a screenshot, show the page or close it. The desktop window associated with the conversation executes each command and returns its result.
+Use surface commands to control your app's web page from a tool: navigate to a URL, run a script, click, type and press keys, take a screenshot, show the page or close it. The desktop window associated with the conversation executes each command and returns its result.
 
 ## Requirements
 
@@ -30,11 +30,16 @@ return [{ kind: 'text', text: JSON.parse(String(text.result)) }];
 | ------------ | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `navigate`   | `{ url }`         | Loads an `http://` or `https://` address whose host the app declares, and waits for the page to load, for up to 20 seconds. An address the page already shows does not load again.                                                                                                                                                     |
 | `evaluate`   | `{ js, settle? }` | Evaluates the JavaScript expression `js` in the page and awaits promises. Returns the value as JSON text in `result`, truncated at 20,000 characters with a note of the full length. Your tool parses that text. Set `settle` for scripts that may navigate; the command waits up to 8 seconds for loading to settle after the script. |
+| `click`      | `{ x, y }`        | Presses and releases the left button at a point of the page's viewport, in CSS pixels, as `getBoundingClientRect` measures them in the page's main frame. The command waits up to 8 seconds for a navigation the click starts.                                                                                                         |
+| `type`       | `{ text }`        | Types the text into the element that has focus, one key at a time; a line break presses Enter.                                                                                                                                                                                                                                         |
+| `press`      | `{ key }`         | Presses a key, such as `Enter`, `Tab`, `Escape`, `ArrowDown`, `Space` or one character, or a combination such as `Control+a` or `Shift+Tab`. The command waits up to 8 seconds for a navigation the key starts.                                                                                                                        |
 | `screenshot` | none              | A screenshot stored in the conversation, with its asset ID in `asset`.                                                                                                                                                                                                                                                                 |
 | `show`       | none              | Brings the loaded page to the front without reloading it. A discarded tab must load again.                                                                                                                                                                                                                                             |
 | `close`      | none              | Closes the conversation's page and returns an empty object.                                                                                                                                                                                                                                                                            |
 
 Every result except `close` includes `url` and `title` after the command, plus `shown` to indicate whether the page is shown.
+
+The page receives `click`, `type` and `press` as the browser's own input: its events are trusted, they run their default actions, such as focusing a field or submitting a form, and they work while the page is hidden and the window does not have focus. Use them for pages that ignore events a script dispatches, such as menus that open when the pointer goes down. To click an element, scroll it into view with `evaluate`, take the middle of its box and send `click` with that point.
 
 ## Page selection {#which-page-a-command-drives}
 

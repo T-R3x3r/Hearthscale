@@ -34,7 +34,16 @@ use crate::hosts::RunningCall;
 const COMMAND_MS: u64 = 120_000;
 
 /// The tab commands a tool body may send, in the words a refusal lists.
-const OPS: [&str; 5] = ["navigate", "evaluate", "screenshot", "show", "close"];
+const OPS: [&str; 8] = [
+    "navigate",
+    "evaluate",
+    "click",
+    "type",
+    "press",
+    "screenshot",
+    "show",
+    "close",
+];
 
 /// How a command ended without its answer.
 pub enum Unanswered {
@@ -71,6 +80,9 @@ fn op_of(op: &str) -> Option<SurfaceOp> {
     Some(match op {
         "navigate" => SurfaceOp::Navigate,
         "evaluate" => SurfaceOp::Evaluate,
+        "click" => SurfaceOp::Click,
+        "type" => SurfaceOp::Type,
+        "press" => SurfaceOp::Press,
         "screenshot" => SurfaceOp::Screenshot,
         "show" => SurfaceOp::Show,
         "close" => SurfaceOp::Close,
