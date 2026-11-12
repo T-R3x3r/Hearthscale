@@ -283,6 +283,11 @@ jobs:
         if: runner.os == 'Windows'
         run: node tools/release/shell.mjs build-output/shell-runtime
 
+      # The Python every command finds, with its packages, for the leg's
+      # target.
+      - name: The Python
+        run: node tools/release/python.mjs
+
       # The client's native helper, which the client starts from its
       # resources.
       - name: The native helper
@@ -378,12 +383,14 @@ jobs:
             Windows)
               own=(tray.ico tray-sensing.ico inference/hearthd.exe 'inference/Hearthscale Server.exe'
                    ../bin/hearthscale.cmd ../bin/hearthd.cmd hearthp/hearthp.exe hearthp/hearthscale-jshost.exe
-                   hearthp/esbuild.exe hearthp/hearthscale-fence.exe hearthp/srt-win.exe hearthp/shell/usr/bin/bash.exe helper/hearthscale-helper.exe)
+                   hearthp/esbuild.exe hearthp/hearthscale-fence.exe hearthp/srt-win.exe hearthp/shell/usr/bin/bash.exe
+                   hearthp/python/python.exe hearthp/python/python3.exe hearthp/python/uv.exe helper/hearthscale-helper.exe)
               programs=()
               ;;
             Linux)
               own=(tray.png tray@2x.png tray-sensing.png tray-sensing@2x.png)
               programs=(bin/hearthscale bin/hearthd hearthp/hearthp hearthp/hearthscale-jshost hearthp/hearthscale-fence hearthp/esbuild
+                        hearthp/python/bin/python3 hearthp/python/bin/uv
                         inference/hearthd inference/hearthscale-server helper/hearthscale-helper)
               ;;
           esac
@@ -506,6 +513,13 @@ jobs:
           $report = & "$env:LOCALAPPDATA\Programs\Hearthscale\resources\hearthp\hearthp.exe" sandbox status | Out-String
           $report
           if ($report -notmatch 'Enforced through') { throw 'the fence is not enforced on Windows on Arm' }
+
+      # The packages of the Arm Python are staged on an x64 computer.
+      - name: The Python runs on Windows on Arm
+        shell: pwsh
+        run: |
+          & "$env:LOCALAPPDATA\Programs\Hearthscale\resources\hearthp\python\python.exe" -I -c "import pandas, matplotlib.pyplot, docx, pptx, openpyxl, pdfplumber, cryptography, PIL, lxml; print('the Python runs')"
+          if ($LASTEXITCODE -ne 0) { throw 'the Python does not run on Windows on Arm' }
 
   # The site and the api go out once the release is public, so the download
   # page never links a file the latest release does not hold. A Server that
