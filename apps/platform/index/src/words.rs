@@ -8,6 +8,7 @@
 //! that went are removed.
 
 use std::sync::Weak;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, UNIX_EPOCH};
 
 use extract::Format;
@@ -26,6 +27,9 @@ const READERS: usize = 2;
 const PICK: usize = 16;
 /// How long the queue waits for work before it looks again.
 const IDLE: Duration = Duration::from_secs(60);
+/// How long the queue waits when every file it took changed while it was
+/// read.
+const CHANGING: Duration = Duration::from_secs(5);
 /// The largest document the index reads.
 const MOST_DOCUMENT: u64 = 200 << 20;
 /// The largest plain-text file the index reads.
@@ -74,18 +78,26 @@ pub(crate) async fn run(index: Weak<Index>) {
             let _ = tokio::time::timeout(IDLE, me.words.notified()).await;
             continue;
         }
+        let settled = AtomicUsize::new(0);
         futures_util::stream::iter(waiting)
             .for_each_concurrent(READERS, |file| {
                 let me = me.clone();
+                let settled = &settled;
                 async move {
                     me.live().reading = Some(file.path());
                     let outcome = me.read_file(&file).await;
+                    if !matches!(outcome, Read::Changed { .. }) {
+                        settled.fetch_add(1, Ordering::Relaxed);
+                    }
                     me.settle(&file, outcome);
                 }
             })
             .await;
         me.meanings.notify_one();
         me.changed_now();
+        if settled.load(Ordering::Relaxed) == 0 {
+            tokio::time::sleep(CHANGING).await;
+        }
     }
 }
 
