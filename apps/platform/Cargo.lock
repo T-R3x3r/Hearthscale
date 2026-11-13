@@ -1793,6 +1793,7 @@ dependencies = [
 name = "extract"
 version = "0.3.3"
 dependencies = [
+ "base64 0.22.1",
  "calamine",
  "libc",
  "lopdf",
