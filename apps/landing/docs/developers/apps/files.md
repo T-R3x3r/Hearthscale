@@ -215,7 +215,7 @@ A click opens the file in the app whose surface `shows` `file`, as a changed
 file outside a repository opens, with `&page=<n>` after the path:
 `/?path=<encoded absolute path>&page=4`. Show the file from that page. With
 no such app, the file opens by the [file-handler rules](#opens), from its
-start. The core `search` tool links each hit this way.
+start. The core `file_search` tool links each hit this way.
 
 ## Open web links in a browser app {#web-links}
 

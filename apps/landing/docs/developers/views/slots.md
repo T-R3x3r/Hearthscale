@@ -134,11 +134,11 @@ it.
 
 When the file index holds places, the attach menu (**+**) of every chat and
 composer slot lists them under **Search in**. Choosing one keeps your agent's
-[`search`](/docs/developers/apps/agent) to that place for the conversation,
-and the composer shows it as a chip; removing the chip searches every place
-again. Like the model and the thinking level, the place is a setting of the
-conversation. A folder that none of the conversation's roots holds is
-attached to it read-only when the user chooses it.
+[`file_search`](/docs/developers/apps/agent) to that place for the
+conversation, and the composer shows it as a chip; removing the chip searches
+every place again. Like the model and the thinking level, the place is a
+setting of the conversation. A folder that none of the conversation's roots
+holds is attached to it read-only when the user chooses it.
 
 ## Show approval cards (`cards`) {#cards}
 
