@@ -688,8 +688,8 @@ export interface AppContext {
      *  the platform again. */
     on(event: 'closed', fn: (closed: { overlay: string; reason: string }) => void): () => void;
   };
-  /** With `index` in `uses`: the shared index, where the app finds again
-   *  what it put and the text files of the places it watches. */
+  /** With `index` in `uses`: the device's index, where the app finds
+   *  again what it put and the files of every place it may read. */
   index: {
     /** Puts a document in place of what was put under its source;
      *  answers how many passages it holds. */
@@ -697,14 +697,15 @@ export interface AppContext {
     /** Answers whether there was a document under the source. */
     remove(source: string): Promise<boolean>;
     /** The passages that best answer the query, best first; ten unless
-     *  a limit is named. */
+     *  a limit is named. A passage of a file has the file's absolute path
+     *  as its source. */
     search(query: string, limit?: number): Promise<IndexHit[]>;
-    /** Indexes every text file at or under a path of a mount, under the
-     *  source `file:<mount>/<path>`, and again whenever one changes, also
-     *  after a restart while the app may read the path. */
+    /** Asks for a folder of a mount as a place of the device's index:
+     *  the person sees it among the places, and every app that may read
+     *  it finds its files. The place stays while the app may read it. */
     watch(path: MountPath): Promise<void>;
-    /** Stops a watch and removes what it indexed; answers whether there
-     *  was one. */
+    /** Lets go of a place the app asked for; answers whether it had
+     *  asked. The place goes once nobody holds it. */
     unwatch(path: MountPath): Promise<boolean>;
   };
   /** With `notifications` in `uses`: a system notification. A press

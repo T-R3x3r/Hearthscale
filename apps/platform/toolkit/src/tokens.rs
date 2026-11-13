@@ -1,5 +1,5 @@
 //! The one token estimator, shared by every layer ceiling, the context
-//! meter and the harness view, applied to the text the model sees. Many
+//! meter, the harness view and the index's passages. Many
 //! tokenizers give each digit a token of its own, and the commas, points,
 //! dashes and colons between digits too, so a digit and any character
 //! beside a digit that is not a letter count one token each; the rest

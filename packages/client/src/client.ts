@@ -36,6 +36,12 @@ import type {
   Content,
   ContextChip,
   ConversationImport,
+  IndexPlace,
+  IndexPlaceAdd,
+  IndexSearch,
+  IndexSearchRequest,
+  IndexStatus,
+  IndexUnread,
   DbChange,
   DbParams,
   ControllerChange,
@@ -523,6 +529,20 @@ export interface Client {
     ): Promise<Job>;
     get(id: string): Promise<Job>;
     cancel(id: string): Promise<Job>;
+  };
+  /** The device's index of the places the person keeps. */
+  index: {
+    places(): Promise<IndexPlace[]>;
+    /** Adds a folder by its absolute path, or the device. */
+    add(place: IndexPlaceAdd): Promise<IndexPlace>;
+    remove(id: string): Promise<void>;
+    status(): Promise<IndexStatus>;
+    /** The files of a place the index could not read, or read in part. */
+    unread(id: string): Promise<IndexUnread[]>;
+    /** Has the vision model read the pages with no text of a place, also
+     *  those it tried before. */
+    readPages(id: string): Promise<void>;
+    search(request: IndexSearchRequest): Promise<IndexSearch>;
   };
   account: {
     state(): Promise<AccountState>;
@@ -1086,6 +1106,15 @@ export function connect(
       submit: (body) => call('POST', '/models/jobs', body),
       get: (id) => call('GET', `/models/jobs/${id}`),
       cancel: (id) => call('POST', `/models/jobs/${id}/cancel`),
+    },
+    index: {
+      places: () => call('GET', '/index/places'),
+      add: (place) => call('POST', '/index/places', place),
+      remove: (id) => act('DELETE', `/index/places/${encodeURIComponent(id)}`),
+      status: () => call('GET', '/index/status'),
+      unread: (id) => call('GET', `/index/places/${encodeURIComponent(id)}/unread`),
+      readPages: (id) => act('POST', `/index/places/${encodeURIComponent(id)}/pages`),
+      search: (request) => call('POST', '/index/search', request),
     },
     account: {
       state: () => call('GET', '/account'),

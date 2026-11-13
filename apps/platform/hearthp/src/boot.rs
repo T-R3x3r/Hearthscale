@@ -58,7 +58,7 @@ use fence::relay::Relay;
 use fence::{Fence, FenceOptions};
 use files::Files;
 use harness::{Config, Harness};
-use index::{Index, Standing};
+use index::{Index, IndexOptions};
 use jshost::channel::Deps;
 use jshost::hosts::{Hosts, HostsOptions};
 use jshost::servers::Servers;
@@ -81,7 +81,6 @@ use terminals::Terminals;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use toolkit::ids::random_hex;
-use toolkit::paths::is_inside;
 use uuid::Uuid;
 use views::{OpenedFiles, ViewContexts, Views, Workspaces};
 
@@ -545,33 +544,36 @@ async fn boot(
     .map_err(BootError::Failed)?;
     started.models = Some(models.clone());
     let readable = grants.clone();
-    let app_data = data_root.join("app-data");
     let standing = catalogue.clone();
-    let index = Index::open(
-        &data_root.join("search.db"),
-        models.clone(),
-        log.clone(),
-        Arc::new(move |app, place| {
-            is_inside(place, &app_data.join(app))
-                || readable.covers(
-                    &PrincipalRef::App { id: app.into() },
-                    Right::FsRead,
-                    &place.to_string_lossy(),
-                    None,
-                )
+    let emit = events.clone();
+    let started_harness: Arc<OnceLock<Arc<Harness>>> = Arc::new(OnceLock::new());
+    let turning = started_harness.clone();
+    let index = Index::open(IndexOptions {
+        data_root: data_root.to_path_buf(),
+        models: models.clone(),
+        log: log.clone(),
+        reach: Arc::new(move |app, place| {
+            readable.covers(
+                &PrincipalRef::App { id: app.into() },
+                Right::FsRead,
+                &place.to_string_lossy(),
+                None,
+            )
         }),
-        Arc::new(move |app| {
-            let indexes = standing
+        uses: Arc::new(move |app| {
+            standing
                 .manifest(app)
                 .and_then(|manifest| manifest.uses)
-                .is_some_and(|uses| uses.contains(&Uses::Index));
-            match (indexes, standing.runnable(app)) {
-                (false, _) => Standing::Gone,
-                (true, None) => Standing::Runs,
-                (true, Some(_)) => Standing::Rests,
-            }
+                .is_some_and(|uses| uses.contains(&Uses::Index))
         }),
-    )
+        busy: Arc::new(move || {
+            turning
+                .get()
+                .is_some_and(|harness| !harness.running().is_empty())
+        }),
+        emit: Arc::new(move || emit.emit(PlatformEvent::IndexChanged)),
+        deny_read: deny_read.clone(),
+    })
     .map_err(BootError::Failed)?;
     let _ = late_index.set(index.clone());
     index.refresh();
@@ -720,7 +722,6 @@ async fn boot(
             })
         },
     }));
-    let started_harness: Arc<OnceLock<Arc<Harness>>> = Arc::new(OnceLock::new());
     let emit = events.clone();
     let surface = surface
         .get_or_init(|| {
@@ -989,7 +990,8 @@ async fn boot(
         .merge(sensors::routes(sensors))
         .merge(apps::triggers::routes(triggers))
         .merge(apps::notices::routes(notices, hosts.clone()))
-        .merge(mcp::routes(mcp.clone(), hosts.clone()));
+        .merge(mcp::routes(mcp.clone(), hosts.clone()))
+        .merge(index::routes(index.clone()));
 
     let (closing, closed) = watch::channel(false);
     let (shutdown, asked) = mpsc::channel(1);
@@ -1092,8 +1094,8 @@ fn enabled_apps(catalogue: &Catalogue) -> Vec<String> {
 /// and a change of an app's model of a kind reaches that app's backend
 /// where it names `models`; a conversation an app started tells that app
 /// when a turn of it ends; a change of a grant or an app brings the
-/// index's watches in line, and a change of a provider or a role indexes
-/// again what a new embedding card covers; a change of an app settles the
+/// index's places and documents in line, and a change of a provider or a
+/// role lets the index look for a new embedding model; a change of an app settles the
 /// models waiting to become an app's own; a change of the triggers or the
 /// apps tells each backend whose hotkeys moved their keys now. The work
 /// runs on tasks of its own, because a store emits while it holds its lock.

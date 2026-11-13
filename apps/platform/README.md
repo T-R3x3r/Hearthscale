@@ -151,13 +151,22 @@ remote/      the platform's API over iroh for paired devices, while the
              `remotes.json`. The key is this device's endpoint id on
              both sides: the command line dials the devices it drives
              with it
-index/       the shared index in `search.db`: each app's documents cut
-             into passages, their words in FTS5 and their vectors from
-             the app's embedding card on a Hearthscale Server, the search
-             that fuses the two and lets the app's rerank card order them,
-             and the watches of mount paths, armed while their app runs
-             and may read them, at the start and at each change of a grant,
-             an app or an embedding card
+index/       the device's index: the places in `places.json` (folders the
+             person added or an app asked for, or every fixed drive, with
+             the exclusions of `exclusions.json`); `files.db`, derived
+             from them and rebuilt when its format changes, with every
+             file's name, the words of the files it reads as passages in
+             FTS5, and their vectors from the device's embedding model on
+             a Hearthscale Server; `search.db`, the documents apps put;
+             the words, meanings and pages queues (the last has the vision
+             model read pages with no text, in the background on a
+             graphics card, else for a place the person asks for), which
+             pause for a turn and for battery saver; the watches, the 30-minute sweep and the walk
+             after a resume; the meanings in memory as int8, or bits with
+             a rescore below 10 GB; the search that fuses both stores,
+             filtered by what its asker may read now; the routes under
+             /index. `HEARTHSCALE_DRIVES` names folders that stand for the
+             device's drives, for a scratch daemon
 sensors/     the broker of the person's sensors and actions: the
              device the last window reported, each request it sends that
              window, the uses that run now, the log in `sensors.jsonl`,

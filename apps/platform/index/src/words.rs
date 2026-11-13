@@ -1,0 +1,327 @@
+//! The words queue: each file that waits is read, two at a time. Its
+//! content is hashed first: the same content as before keeps its
+//! passages, and the content of a file that went makes it that file's
+//! rename. Other files are read in a child process (documents) or decoded
+//! here (plain text), cut into passages and kept with their headers. A
+//! file that cannot be read keeps the reason, and a page with no text is
+//! noted for the status. Once nothing waits and no walk runs, the files
+//! that went are removed.
+
+use std::sync::Weak;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::{Duration, UNIX_EPOCH};
+
+use extract::Format;
+use futures_util::StreamExt;
+use sha2::{Digest, Sha256};
+
+use crate::Index;
+use crate::files::{RenamedPassage, Waiting};
+use crate::matrix::Key;
+use crate::passages::{self, PageText, Passage};
+use crate::text;
+
+/// The files read at once.
+const READERS: usize = 2;
+/// The files one pick of the queue takes.
+const PICK: usize = 16;
+/// How long the queue waits for work before it looks again.
+const IDLE: Duration = Duration::from_secs(60);
+/// How long the queue waits when every file it took changed while it was
+/// read.
+const CHANGING: Duration = Duration::from_secs(5);
+/// The largest document the index reads.
+const MOST_DOCUMENT: u64 = 200 << 20;
+/// The largest plain-text file the index reads.
+const MOST_TEXT: u64 = 20 << 20;
+/// A page with fewer characters holds no text.
+const BLANK: usize = 16;
+/// The bytes of a passage's hash.
+const HASH: usize = 16;
+
+/// How one file's reading ended.
+enum Read {
+    Done,
+    Changed {
+        size: u64,
+        modified: i64,
+    },
+    Unread {
+        hash: Option<Vec<u8>>,
+        reason: String,
+    },
+    Missing,
+}
+
+pub(crate) async fn run(index: Weak<Index>) {
+    loop {
+        let Some(me) = index.upgrade() else {
+            return;
+        };
+        me.unpaused().await;
+        let waiting = match me.files.waiting(PICK) {
+            Ok(waiting) => waiting,
+            Err(e) => {
+                me.warn(&e);
+                Vec::new()
+            }
+        };
+        if waiting.is_empty() {
+            me.live().reading = None;
+            if me.live().scanning.is_empty() {
+                match me.files.purge() {
+                    Ok(lost) => me.matrix_remove(lost.into_iter().map(Key::Passage)),
+                    Err(e) => me.warn(&e),
+                }
+            }
+            me.changed_now();
+            let _ = tokio::time::timeout(IDLE, me.words.notified()).await;
+            continue;
+        }
+        let settled = AtomicUsize::new(0);
+        futures_util::stream::iter(waiting)
+            .for_each_concurrent(READERS, |file| {
+                let me = me.clone();
+                let settled = &settled;
+                async move {
+                    me.live().reading = Some(file.path());
+                    let outcome = me.read_file(&file).await;
+                    if !matches!(outcome, Read::Changed { .. }) {
+                        settled.fetch_add(1, Ordering::Relaxed);
+                    }
+                    me.settle(&file, outcome);
+                }
+            })
+            .await;
+        me.meanings.notify_one();
+        me.scans.notify_one();
+        me.changed_now();
+        if settled.load(Ordering::Relaxed) == 0 {
+            tokio::time::sleep(CHANGING).await;
+        }
+    }
+}
+
+fn modified_ms(meta: &std::fs::Metadata) -> i64 {
+    meta.modified()
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |since| since.as_millis() as i64)
+}
+
+/// A reason as a sentence.
+fn sentence(words: &str) -> String {
+    let mut chars = words.trim().chars();
+    let Some(first) = chars.next() else {
+        return String::new();
+    };
+    let mut out: String = first.to_uppercase().chain(chars).collect();
+    if !out.ends_with(['.', '!', '?']) {
+        out.push('.');
+    }
+    out
+}
+
+/// The header of a passage: the file's title, its folder and the one
+/// above, the headings above the passage and its page's label.
+pub(crate) fn header_of(name: &str, folder: &str, heading: &str, label: Option<&str>) -> String {
+    let title = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+    let folders: Vec<&str> = std::path::Path::new(folder)
+        .iter()
+        .rev()
+        .take(2)
+        .filter_map(|part| part.to_str())
+        .filter(|part| !part.ends_with(['\\', '/']) && !part.ends_with(':'))
+        .collect();
+    let folder: Vec<&str> = folders.into_iter().rev().collect();
+    [title, &folder.join("/"), heading, label.unwrap_or_default()]
+        .into_iter()
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join(" | ")
+}
+
+pub(crate) fn passage_hash(header: &str, text: &str) -> Vec<u8> {
+    let mut digest = Sha256::new();
+    digest.update(header.as_bytes());
+    digest.update(b"\n");
+    digest.update(text.as_bytes());
+    digest.finalize()[..HASH].to_vec()
+}
+
+impl Index {
+    async fn read_file(&self, file: &Waiting) -> Read {
+        let path = file.path();
+        let limit = if text::is_text_kind(&extension(&file.name)) {
+            MOST_TEXT
+        } else {
+            MOST_DOCUMENT
+        };
+        if file.size > limit {
+            return Read::Unread {
+                hash: None,
+                reason: format!("The file is larger than {} MB.", limit >> 20),
+            };
+        }
+        let bytes = match tokio::fs::read(&path).await {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Read::Missing,
+            Err(e) => {
+                return Read::Unread {
+                    hash: None,
+                    reason: sentence(&format!("the file could not be opened: {e}")),
+                };
+            }
+        };
+        if let Ok(meta) = tokio::fs::metadata(&path).await {
+            let (size, modified) = (meta.len(), modified_ms(&meta));
+            if size != file.size || modified != file.modified {
+                return Read::Changed { size, modified };
+            }
+        }
+        let hash = Sha256::digest(&bytes).to_vec();
+        if file.hash.as_deref() == Some(hash.as_slice()) {
+            return match self.files.unchanged(file.id) {
+                Ok(()) => Read::Done,
+                Err(e) => Read::Unread {
+                    hash: Some(hash),
+                    reason: e,
+                },
+            };
+        }
+        match self.files.gone_with(&hash, file.size) {
+            Ok(Some(gone)) => return self.rename(file, gone),
+            Ok(None) => {}
+            Err(e) => self.warn(&e),
+        }
+        let pages = match Format::of(&file.name) {
+            Some(format) => match format.pages(&bytes).await {
+                Ok(pages) => pages,
+                Err(e) => {
+                    return Read::Unread {
+                        hash: Some(hash),
+                        reason: sentence(&e.to_string()),
+                    };
+                }
+            },
+            None => match text::decode(&bytes) {
+                Some(text) => vec![extract::Page {
+                    number: 1,
+                    label: None,
+                    text,
+                }],
+                None => {
+                    return Read::Unread {
+                        hash: Some(hash),
+                        reason: "The file holds no text.".into(),
+                    };
+                }
+            },
+        };
+        let paged = matches!(Format::of(&file.name), Some(Format::Pdf | Format::Slides));
+        let blank: Vec<String> = if paged {
+            pages
+                .iter()
+                .filter(|page| page.text.trim().chars().count() < BLANK)
+                .map(|page| page.number.to_string())
+                .collect()
+        } else {
+            Vec::new()
+        };
+        let numbered = Format::of(&file.name).is_some();
+        let texts: Vec<PageText<'_>> = pages
+            .iter()
+            .map(|page| PageText {
+                number: numbered.then_some(page.number as u32),
+                label: page.label.as_deref(),
+                text: &page.text,
+            })
+            .collect();
+        let cut = passages::cut(&texts);
+        let kept: Vec<(Passage, String, Vec<u8>)> = cut
+            .into_iter()
+            .map(|passage| {
+                let header = header_of(
+                    &file.name,
+                    &file.folder,
+                    &passage.heading,
+                    passage.label.as_deref(),
+                );
+                let hash = passage_hash(&header, &passage.text);
+                (passage, header, hash)
+            })
+            .collect();
+        let blank = (!blank.is_empty()).then(|| blank.join(","));
+        match self.files.read(file.id, &hash, blank.as_deref(), &kept) {
+            Ok(lost) => {
+                self.matrix_remove(lost.into_iter().map(Key::Passage));
+                Read::Done
+            }
+            Err(e) => Read::Unread {
+                hash: Some(hash),
+                reason: e,
+            },
+        }
+    }
+
+    /// A new file takes over a gone file with its content: the gone file's
+    /// passages stay, with headers written for the new name and folder.
+    fn rename(&self, file: &Waiting, gone: i64) -> Read {
+        let moved: Vec<RenamedPassage> = match self.files.take_over(file, gone) {
+            Ok(moved) => moved,
+            Err(e) => {
+                return Read::Unread {
+                    hash: None,
+                    reason: e,
+                };
+            }
+        };
+        let mut lost = Vec::with_capacity(moved.len());
+        for passage in moved {
+            let header = header_of(
+                &file.name,
+                &file.folder,
+                &passage.heading,
+                passage.label.as_deref(),
+            );
+            let text = match self.files.text_of(passage.id) {
+                Ok(text) => text,
+                Err(e) => {
+                    self.warn(&e);
+                    continue;
+                }
+            };
+            if let Err(e) = self
+                .files
+                .rehead(passage.id, &header, &passage_hash(&header, &text))
+            {
+                self.warn(&e);
+            }
+            lost.push(Key::Passage(passage.id));
+        }
+        self.matrix_remove(lost);
+        Read::Done
+    }
+
+    /// Keeps how a file's reading ended.
+    fn settle(&self, file: &Waiting, outcome: Read) {
+        let done = match outcome {
+            Read::Done => Ok(()),
+            Read::Changed { size, modified } => self.files.restamp(file.id, size, modified),
+            Read::Unread { hash, reason } => self
+                .files
+                .unread(file.id, hash.as_deref(), &reason)
+                .map(|lost| self.matrix_remove(lost.into_iter().map(Key::Passage))),
+            Read::Missing => self.files.lose_path(&file.folder, &file.name),
+        };
+        if let Err(e) = done {
+            self.warn(&e);
+        }
+    }
+}
+
+fn extension(name: &str) -> String {
+    name.rsplit_once('.')
+        .map(|(_, extension)| extension.to_ascii_lowercase())
+        .unwrap_or_default()
+}

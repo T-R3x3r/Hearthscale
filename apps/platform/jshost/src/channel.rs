@@ -1093,10 +1093,7 @@ impl Hosts {
                 let document: IndexDocument =
                     serde_json::from_value(params.get("document").cloned().unwrap_or(Value::Null))
                         .map_err(|e| format!("\"document\": {e}"))?;
-                let passages = deps
-                    .index
-                    .put(app, &document, &signal_of(running, call))
-                    .await?;
+                let passages = deps.index.put(app, &document)?;
                 Ok(json!({ "passages": passages }))
             }
             "index.remove" => {
@@ -1110,21 +1107,19 @@ impl Hosts {
                 let limit = params.get("limit").and_then(Value::as_u64).unwrap_or(10) as usize;
                 let hits = deps
                     .index
-                    .search(
+                    .search_for(
                         app,
                         str_of(&params, "query")?,
                         limit,
                         &signal_of(running, call),
                     )
-                    .await?;
+                    .await;
                 serde_json::to_value(hits).map_err(|e| e.to_string())
             }
             "index.watch" => {
                 needs(manifest, Uses::Index)?;
                 let place = self.mounted(running, &params, false)?;
-                let path = params.get("path").and_then(Value::as_str).unwrap_or("");
-                deps.index
-                    .watch(app, str_of(&params, "root")?, path, &place)?;
+                deps.index.watch(app, &place)?;
                 Ok(Value::Null)
             }
             "index.unwatch" => {

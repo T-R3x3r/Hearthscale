@@ -65,7 +65,6 @@ use crate::compaction::{
     window_for,
 };
 use crate::dispatch::{CallSession, Invocation, TurnScope, context_of, failed, path_key, skipped};
-use crate::estimate::tokens_of;
 use crate::projection::{FoldMark, in_view};
 use crate::prompt::{Prefix, PrefixInput, build_prefix, now_fact, sha256, turn_block, unwrapped};
 use crate::recovery::Resumed;
@@ -79,6 +78,7 @@ use crate::tools::{Args, Tool};
 use crate::view::{
     ViewOptions, appended, descriptions_of, messages_of, pixel_entries, reply_text, words_of,
 };
+use toolkit::tokens::tokens_of;
 
 /// How often and how much streamed text accrues before the session's
 /// reply file is written again.

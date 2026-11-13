@@ -7,7 +7,6 @@ mod app_skills;
 mod budget;
 mod compaction;
 mod dispatch;
-mod estimate;
 mod helpers;
 mod memory;
 mod processes;

@@ -18,11 +18,11 @@ use toolkit::kinds::{extension_of, is_image, media_type_of};
 use toolkit::paths::{is_inside, is_inside_any};
 
 use crate::dispatch::ToolRun;
-use crate::estimate::tokens_of;
 use crate::roots::{nothing_at, resolve_for_body, resolve_in};
 use crate::tools::{
     Answer, Args, Body, Outcome, Tool, definition, js_string, number_arg, number_text, string_arg,
 };
+use toolkit::tokens::tokens_of;
 
 /// A single line longer than this is cut inside the line.
 const LINE_CAP: usize = 2_000;

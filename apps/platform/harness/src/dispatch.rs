@@ -49,9 +49,9 @@ use toolkit::schema_text::declaration_of;
 use toolkit::schemas::schema_problem;
 
 use crate::Harness;
-use crate::estimate::tokens_of;
 use crate::projection::{STRUCTURED_CHARS, tool_result_text};
 use crate::tools::{Answer, Args, Executor, Failure, Tool};
+use toolkit::tokens::tokens_of;
 
 const CORE: PrincipalRef = PrincipalRef::Core;
 

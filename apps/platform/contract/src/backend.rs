@@ -162,13 +162,24 @@ pub struct IndexPage {
 }
 
 /// One answer of a search of the shared index: the passage, the document
-/// it came from and its page, and how well it answers the query.
+/// it came from and its page, and how well it answers the query. A
+/// passage of a file in a place has the file's absolute path as its
+/// source and the place's id; a file that answers by its name alone has
+/// a line of its name, folder, size and date as its text.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct IndexHit {
+    /// Names the passage while it is in the index.
+    pub id: String,
     pub source: String,
     pub title: Option<String>,
     pub page: Option<u32>,
+    /// What a person calls the page, such as `Slide 4` or a sheet's name.
+    pub label: Option<String>,
+    /// The first and the last line of the passage on its page, from 1.
+    pub start: Option<u32>,
+    pub end: Option<u32>,
+    pub place: Option<String>,
     pub text: String,
     pub score: JsNumber,
 }
