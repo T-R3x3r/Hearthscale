@@ -27,6 +27,7 @@ import {
   StatusWord,
   ThisDeviceGlyph,
   TrashGlyph,
+  useFloatingTips,
   type MenuAnchor,
   type StatusTone,
 } from '@hearthscale/ui';
@@ -45,11 +46,31 @@ function within(place: { path?: string }, path: string): string {
   return root && path.startsWith(root) ? path.slice(root.length + 1) : path;
 }
 
-function Word({ tone, live, children }: { tone: StatusTone; live?: boolean; children: string }) {
-  return (
+/** A state in a few words, with its reason in a tooltip where it has one. */
+function Word({
+  tone,
+  live,
+  tip,
+  children,
+}: {
+  tone: StatusTone;
+  live?: boolean;
+  tip?: string;
+  children: string;
+}) {
+  const { hover, tip: shown } = useFloatingTips()('word', tip);
+  const word = (
     <StatusWord tone={tone} live={live === true}>
       {children}
     </StatusWord>
+  );
+  return tip ? (
+    <span tabIndex={0} aria-label={`${children}: ${tip}`} {...hover}>
+      {word}
+      {shown}
+    </span>
+  ) : (
+    word
   );
 }
 
@@ -66,12 +87,15 @@ function nowWords(status: IndexStatus): ReactNode {
       </Word>
     );
   }
-  const working = status.places.some(
-    (s) =>
-      s.scanning ||
-      s.waiting > 0 ||
-      (status.meanings.unavailable === undefined && s.meanings < s.passages),
-  );
+  const { unavailable } = status.meanings;
+  if (unavailable !== undefined && status.places.some((s) => s.meanings < s.passages)) {
+    return (
+      <Word tone="warn" tip={unavailable}>
+        Waiting for the meanings model
+      </Word>
+    );
+  }
+  const working = status.places.some((s) => s.scanning || s.waiting > 0 || s.meanings < s.passages);
   return working ? (
     <Word tone="info" live>
       Working
@@ -84,7 +108,13 @@ function nowWords(status: IndexStatus): ReactNode {
 /** The model the meanings come from, or why none is made. */
 function meaningsWords(status: IndexStatus): ReactNode {
   const { model, unavailable } = status.meanings;
-  if (unavailable !== undefined) return <Word tone="warn">{unavailable}</Word>;
+  if (unavailable !== undefined) {
+    return (
+      <Word tone="warn" tip={unavailable}>
+        Waiting
+      </Word>
+    );
+  }
   return model ?? <Word tone="dim">None yet</Word>;
 }
 
@@ -113,7 +143,13 @@ function meaningWords(s: IndexPlaceStatus, status: IndexStatus): ReactNode {
   if (s.passages === 0) return <Word tone="dim">Waiting for the words</Word>;
   if (s.meanings >= s.passages) return <Word tone="ok">Ready</Word>;
   const share = `${s.meanings.toLocaleString()} of ${counted(s.passages, 'passage')}`;
-  if (status.meanings.unavailable !== undefined) return <Word tone="warn">{share}</Word>;
+  if (status.meanings.unavailable !== undefined) {
+    return (
+      <Word tone="warn" tip={status.meanings.unavailable}>
+        {share}
+      </Word>
+    );
+  }
   return (
     <Word tone="info" live={status.paused === undefined}>
       {share}
