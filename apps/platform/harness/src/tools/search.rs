@@ -1,4 +1,4 @@
-//! The `search` tool: the person's files in the places of the file index,
+//! The `file_search` tool: the person's files in the places of the file index,
 //! by their words and their meaning, as far as the conversation may read
 //! them without a card: inside its roots, and at Full access and Bypass
 //! all permissions wherever a read reaches. The conversation's place, when
@@ -251,7 +251,7 @@ pub(crate) fn places_fact(
     reads: &Reads,
 ) -> Option<String> {
     const USE: &str =
-        "Use search to find what the person's files there say; find matches file names only.";
+        "Use file_search to find what the person's files there say; find matches file names only.";
     if let Some(id) = chosen {
         let place = places.iter().find(|place| place.id == id)?;
         return Some(format!(
@@ -384,7 +384,7 @@ fn pages_text(pages: &[Page]) -> String {
 pub fn search_tool() -> Tool {
     Tool::core(
         definition(
-            "search",
+            "file_search",
             "Finds what the person's documents say: searches the text of every file in the places of the file index this conversation may read, by words and meaning, and answers the best passages with their file and page. Use it first for a question about the content of the person's files, such as an amount on a bill or a date in a letter; find matches file names only. Write each query as the words a passage would hold, several key terms, names and numbers together, in the language of the files, such as \"Fahrrad Diebstahl Entschädigung\"; add a second query only for another wording or language of the question, never one word per query. Read a hit's page with read for more; a short file comes whole. Set phrase for exact words in a row.",
             json!({
                 "type": "object",

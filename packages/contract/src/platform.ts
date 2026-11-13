@@ -62,7 +62,7 @@ export type Entry = {
       model?: string | null;
       reasoning?: Reasoning | null;
       /**
-       * The id of the index's place the agent's `search` reads in; with
+       * The id of the index's place the agent's `file_search` reads in; with
        * none it reads every place the app may read.
        */
       place?: string | null;
@@ -5077,7 +5077,7 @@ export interface Session {
    */
   reasoning?: Reasoning;
   /**
-   * The id of the index's place the agent's `search` reads in, when a
+   * The id of the index's place the agent's `file_search` reads in, when a
    * person chose one.
    */
   place?: string;

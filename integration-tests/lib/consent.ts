@@ -34,7 +34,7 @@ export async function folderWith(
 }
 
 export function textOf(content: Content[]): string {
-  return content.map((c) => (c.kind === 'text' ? c.text : '')).join('\n');
+  return content.flatMap((c) => (c.kind === 'text' ? [c.text] : [])).join('\n');
 }
 
 /** Starts a session of `app` whose first round asks for `calls`; the

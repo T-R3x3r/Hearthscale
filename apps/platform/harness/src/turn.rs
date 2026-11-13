@@ -2143,7 +2143,7 @@ impl Harness {
     }
 
     /// The places of the file index the conversation's search reads, for
-    /// an agent that holds search, unless a block the model still sees
+    /// an agent that holds file_search, unless a block the model still sees
     /// names the same.
     fn index_facts(
         &self,
@@ -2151,7 +2151,7 @@ impl Harness {
         held: &HeldPrefix,
         visible: &HashSet<&str>,
     ) -> Vec<String> {
-        if held.tool("search").is_none() {
+        if held.tool("file_search").is_none() {
             return Vec::new();
         }
         let reads = search::reach(

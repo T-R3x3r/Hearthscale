@@ -556,13 +556,15 @@ test('several calls in one reply are all prepared before any runs, and the resul
   );
   const texts = ['1|alpha', '1|beta', 'b.txt\n1: beta', 'refused: the same call 3 times in a row'];
   const read = [join(ws, 'pair', 'a.txt'), join(ws, 'pair', 'b.txt')];
-  ids.forEach((id, i) => {
+  const links = ids.map((_, i) => {
     const file = read[i];
+    return file && { uri: pathToFileURL(file).href, name: basename(file) };
+  });
+  ids.forEach((id, i) => {
+    const link = links[i];
     assert.deepEqual(resultOf(entries, id).content, [
       { kind: 'text', text: texts[i] },
-      ...(file
-        ? [{ kind: 'resource_link', uri: pathToFileURL(file).href, name: basename(file) }]
-        : []),
+      ...(link ? [{ kind: 'resource_link', ...link }] : []),
     ]);
   });
   assert.equal(resultOf(entries, ids[3]!).isError, true, 'a call repeated in one reply never runs');
@@ -575,7 +577,10 @@ test('several calls in one reply are all prepared before any runs, and the resul
     next!.messages
       .filter((m) => m.role === 'tool')
       .map((m) => [m.tool_call_id, unfenced(contentOf(m))]),
-    ids.map((id, i) => [id, texts[i]]),
+    ids.map((id, i) => {
+      const link = links[i];
+      return [id, link ? `${texts[i]}\n[link ${link.uri} ${link.name}]` : texts[i]];
+    }),
   );
 });
 

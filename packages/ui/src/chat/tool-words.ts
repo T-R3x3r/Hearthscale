@@ -34,7 +34,7 @@ const VERBS: Record<string, Verb> = {
   edit: { running: 'Editing', done: 'Edited', action: 'edit', role: 'pen' },
   find: { running: 'Finding', done: 'Found', action: 'find', role: 'search' },
   grep: { running: 'Searching for', done: 'Searched for', action: 'search for', role: 'search' },
-  search: {
+  file_search: {
     running: 'Searching your files for',
     done: 'Searched your files for',
     action: 'search your files for',
@@ -281,7 +281,7 @@ function subjectOf(name: string, args: Record<string, unknown>, ctx: WordContext
         PROMPT_CHARS,
       );
     }
-    case 'search':
+    case 'file_search':
     case 'tool_search': {
       const queries = args.queries;
       if (typeof queries === 'string') return queries;
@@ -401,7 +401,7 @@ function actionOf(entry: WorkEntry): { action: Action; source?: string } {
   if (name === 'exec' || name === 'python') return { action: 'program' };
   if (name === 'generate') return { action: 'media' };
   if (name === 'memory') return { action: 'note' };
-  if (name === 'find' || name === 'grep' || name === 'search' || name === 'tool_search') {
+  if (name === 'find' || name === 'grep' || name === 'file_search' || name === 'tool_search') {
     return { action: 'search' };
   }
   if (name === 'spawn_agent') return { action: 'handoff' };

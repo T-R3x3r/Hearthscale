@@ -59,7 +59,7 @@ List every tool explicitly, including companion wait tools:
 | Tools                                                       | Purpose                                                                                                                     |
 | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `read`, `write`, `edit`, `find`, `grep`                     | Files in the agent's roots.                                                                                                 |
-| `search`                                                    | Passages of the files in the index's places that the conversation can read, by words and meaning, with a link to each page. |
+| `file_search`                                               | Passages of the files in the index's places that the conversation can read, by words and meaning, with a link to each page. |
 | `bash`, `bash_wait`                                         | Sandboxed commands, including background input and output.                                                                  |
 | `python`                                                    | Python code, each call in a new sandboxed process, with the [Python that ships](/docs/developers/apps/environment#python).  |
 | `exec`, `exec_wait`                                         | JavaScript programs that call tools.                                                                                        |

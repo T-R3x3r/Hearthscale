@@ -106,7 +106,7 @@ for example against another baseline.
    index has an embedding model on your Server. The time this takes counts
    as setup, not toward the task's time limit.
 6. A new conversation with the fixture copy attached read and write (a
-   place is not attached: the agent finds it with `search`), open in
+   place is not attached: the agent finds it with `file_search`), open in
    the client when the trial has one, and the prompt sent. The agent's questions get the task's scripted answers: the
    first rule whose `match` the question matches, else "I don't know". Any
    other card is answered no. Follow-up turns go in order.

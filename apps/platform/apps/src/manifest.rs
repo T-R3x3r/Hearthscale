@@ -35,7 +35,7 @@ pub const CORE_TOOL_NAMES: [&str; 20] = [
     "edit",
     "find",
     "grep",
-    "search",
+    "file_search",
     "bash",
     "generate",
     "spawn_agent",
