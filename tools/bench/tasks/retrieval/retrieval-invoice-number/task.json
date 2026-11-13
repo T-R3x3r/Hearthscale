@@ -1,0 +1,25 @@
+{
+  "id": "retrieval-invoice-number",
+  "category": "retrieval",
+  "language": "en",
+  "prompt": "how much was invoice NM-2026-0117",
+  "folder": "Dokumente",
+  "place": "retrieval/corpus",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "number": {
+        "value": 39.99,
+        "tolerance": 0.005
+      }
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

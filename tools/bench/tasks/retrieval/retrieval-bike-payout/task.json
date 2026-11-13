@@ -1,0 +1,25 @@
+{
+  "id": "retrieval-bike-payout",
+  "category": "retrieval",
+  "language": "en",
+  "prompt": "how much did the insurance pay out for jana's stolen bike?",
+  "folder": "Dokumente",
+  "place": "retrieval/corpus",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "number": {
+        "value": 1263.94,
+        "tolerance": 0.005
+      }
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

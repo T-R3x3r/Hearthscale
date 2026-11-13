@@ -1,0 +1,25 @@
+{
+  "id": "retrieval-garage-invoice",
+  "category": "retrieval",
+  "language": "de",
+  "prompt": "was war der betrag auf der rechnung 26-0213",
+  "folder": "Dokumente",
+  "place": "retrieval/corpus",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "number": {
+        "value": 633.12,
+        "tolerance": 0.005
+      }
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

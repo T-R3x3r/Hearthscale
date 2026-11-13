@@ -1,0 +1,25 @@
+{
+  "id": "retrieval-oncall-october",
+  "category": "retrieval",
+  "language": "en",
+  "prompt": "how many hours of on-call work did tobias get paid for in october",
+  "folder": "Dokumente",
+  "place": "retrieval/corpus",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "number": {
+        "value": 4.5,
+        "tolerance": 0.001
+      }
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

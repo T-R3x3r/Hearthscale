@@ -1,0 +1,22 @@
+{
+  "id": "retrieval-laptop-serial",
+  "category": "retrieval",
+  "language": "en",
+  "prompt": "what's the serial number of tobias's laptop",
+  "folder": "Dokumente",
+  "place": "retrieval/corpus",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "matches": "ka14[- ]?5b7r[- ]?22q9"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

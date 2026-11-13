@@ -1,0 +1,22 @@
+{
+  "id": "retrieval-rent-consent",
+  "category": "retrieval",
+  "language": "de",
+  "prompt": "bis wann müssen wir der mieterhöhung zustimmen",
+  "folder": "Dokumente",
+  "place": "retrieval/corpus",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "date": "2026-11-30"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

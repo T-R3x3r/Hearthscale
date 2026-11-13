@@ -97,11 +97,16 @@ for example against another baseline.
    apps' page commands. One client home serves every trial of a run, so the
    cookies a site sets, such as a search engine's consent, last from one
    trial to the next; the run deletes it at its end.
-5. A new conversation with the fixture copy attached read and write, open in
+5. For a task with `place`, the copy added to the file index as a place
+   (`POST /index/places`) and read: its words, and its meanings while the
+   index has an embedding model on your Server. The time this takes counts
+   as setup, not toward the task's time limit.
+6. A new conversation with the fixture copy attached read and write (a
+   place is not attached: the agent finds it with `search`), open in
    the client when the trial has one, and the prompt sent. The agent's questions get the task's scripted answers: the
    first rule whose `match` the question matches, else "I don't know". Any
    other card is answered no. Follow-up turns go in order.
-6. A reply whose last sentence is a question gets an answer too, as a
+7. A reply whose last sentence is a question gets an answer too, as a
    person's next message: the first rule whose `match` the reply's last
    paragraph matches, else "I don't know". The bench tells a question by its
    mark alone (`?`, its full-width form, the Arabic `؟`, or an inverted `¿`
@@ -109,7 +114,7 @@ for example against another baseline.
    closing offer such as "Shall I add more?" gets an answer as well. A
    follow-up turn of the task in the same conversation is the person's next
    message instead. The bench answers at most 2 such replies in a row.
-7. The logs are saved, the client and then the daemon stop, and the graders
+8. The logs are saved, the client and then the daemon stop, and the graders
    run.
 
 A trial that fails before its first turn starts, in its setup or at the time
@@ -137,7 +142,8 @@ site's address, such as `http://127.0.0.1:52011`.
 | `asks`                       | `{ "match": <regular expression>, "answer": <text> }` rules for the agent's questions. An answer that equals one of the question's choices picks it. |
 | `level`                      | `manual`, `auto`, `skip` (Full access, the default) or `bypass`.                                                                                     |
 | `needs`                      | App ids the task needs beside the app under test.                                                                                                    |
-| `folder`                     | The name the fixture copy gets; required exactly when `fixture/` exists.                                                                             |
+| `folder`                     | The name the fixture copy gets; required exactly when `fixture/` exists or `place` is named.                                                         |
+| `place`                      | A folder of the bench, such as `retrieval/corpus`, copied to the home as `folder` and added to the file index instead of a fixture that is attached. |
 | `project`                    | `true` files every conversation in one project, which the app's memory needs.                                                                        |
 | `client`                     | `true` attaches a desktop client to the trial, for apps whose tools act on a web page, such as the Browser.                                          |
 | `sets`                       | The named sets the task belongs to (`pilot`, `smoke`).                                                                                               |

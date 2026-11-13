@@ -1,0 +1,22 @@
+{
+  "id": "retrieval-hotel-manchester",
+  "category": "retrieval",
+  "language": "en",
+  "prompt": "how much did i claim for the hotel in manchester",
+  "folder": "Dokumente",
+  "place": "retrieval/corpus",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "matches": "414|485[.,]21"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

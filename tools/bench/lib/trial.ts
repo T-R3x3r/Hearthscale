@@ -1,6 +1,8 @@
 /**
  * One trial: a fresh data root and a scratch home folder with a fresh copy
- * of the task's fixture in it, a scratch daemon on the person's Server,
+ * of the task's fixture in it, attached to each conversation, or of the
+ * task's place, added to the file index and read before the first message;
+ * a scratch daemon on the person's Server,
  * the app linked at the task's level on the model under test, the task's
  * web pages served with their host granted to the trial's apps, and for a
  * task that asks for one, a desktop client attached to run the apps' page
@@ -17,6 +19,7 @@ import { gradeTrial, homeFiles, normalise, type GraderResult } from './grade.ts'
 import { asksInText, finalAnswer, messages, ofType, turnReplies, type SessionLog } from './log.ts';
 import { measure, type Metrics } from './metrics.ts';
 import { bench, removeTree } from './repo.ts';
+import { load } from './retrieval/index-api.ts';
 import { serverChatCards, serverHost } from './server.ts';
 import type { Site } from './site.ts';
 import { WEB, type AskRule, type Task, type Turn } from './tasks.ts';
@@ -194,7 +197,9 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
       await cp(join(task.dir, 'home'), home, { recursive: true });
     if (task.folder) {
       await rm(folder, { recursive: true, force: true });
-      await cp(join(task.dir, 'fixture'), folder, { recursive: true });
+      await cp(task.place ? join(bench, task.place) : join(task.dir, 'fixture'), folder, {
+        recursive: true,
+      });
     }
     const homeBefore = homeFiles(home, folder);
     const setupStart = Date.now();
@@ -224,6 +229,7 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
       }
       await daemon.client.models.setAppCard(app, 'chat', plan.model);
       project = task.project ? (await daemon.client.projects.create(app, 'Bench')).id : undefined;
+      if (task.place) await load(daemon, { name: task.id, folder }, 'made');
     } catch (e) {
       return { ...record, infra: true, error: e instanceof Error ? e.message : String(e) };
     }
@@ -239,7 +245,8 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
       if (fresh) {
         session = (await d.client.sessions.create({ app, ...(project && { project }) })).id;
         if (plan.reasoning) await d.client.sessions.patch(session, { reasoning: plan.reasoning });
-        if (task.folder) await d.client.sessions.attachRoot(session, folder, 'read-write');
+        if (task.folder && !task.place)
+          await d.client.sessions.attachRoot(session, folder, 'read-write');
         done = 0;
       }
       await d.client.sessions.post(session, {

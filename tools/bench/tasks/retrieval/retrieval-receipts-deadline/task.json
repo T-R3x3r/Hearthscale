@@ -1,0 +1,22 @@
+{
+  "id": "retrieval-receipts-deadline",
+  "category": "retrieval",
+  "language": "en",
+  "prompt": "how long do i have to hand in my expense receipts after a work trip",
+  "folder": "Dokumente",
+  "place": "retrieval/corpus",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "matches": "\\b30\\b[^\\d]{0,20}day"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

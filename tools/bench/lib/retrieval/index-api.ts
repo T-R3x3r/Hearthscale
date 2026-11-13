@@ -53,12 +53,14 @@ const STALLED_MS = 15 * 60_000;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Adds the set's folder as a place and waits until its words are
- *  searchable, and with `meanings` until every passage's meaning is. */
+/** Adds a folder as a place and waits until its words are searchable;
+ *  then with `meanings` true until every passage's meaning is, and with
+ *  `'made'` the same while the index has an embedding model, which the
+ *  status names once the index tried one. */
 export async function load(
   daemon: Daemon,
-  set: RetrievalSet,
-  meanings: boolean,
+  set: Pick<RetrievalSet, 'name' | 'folder'>,
+  meanings: boolean | 'made',
 ): Promise<LoadFacts> {
   const start = Date.now();
   const place = await daemon.client.index.add({ kind: 'folder', path: set.folder });
@@ -76,7 +78,9 @@ export async function load(
     if (line !== said) console.log(`  ${set.name}: ${line}`);
     said = line;
     if (now.meanings !== moved.meanings) moved = { meanings: now.meanings, at: Date.now() };
-    if (wordsMs !== null && (!meanings || meaningsDone)) {
+    const tried = Boolean(status.meanings.model ?? status.meanings.unavailable);
+    const wanted = meanings === true || (meanings === 'made' && Boolean(status.meanings.model));
+    if (wordsMs !== null && (meanings !== 'made' || tried) && (!wanted || meaningsDone)) {
       return {
         files: now.files,
         read: now.read,
@@ -85,7 +89,7 @@ export async function load(
         passages: now.passages,
         meanings: now.meanings,
         wordsMs,
-        meaningsMs: meanings ? Date.now() - start : null,
+        meaningsMs: wanted ? Date.now() - start : null,
         model: status.meanings.model ?? null,
       };
     }
