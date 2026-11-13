@@ -4,9 +4,10 @@
 //! all permissions wherever a read reaches. The conversation's place, when
 //! the person chose one, narrows it. Each hit names its file, its page and
 //! lines, and the root and path `read` opens it by, and comes with a link
-//! to the file at that page. The best hit's file comes whole when its text
-//! takes at most 45 % of the call's room in the window. The answer's first
-//! line says which way the search answered.
+//! to the file at that page. A search that points at one file, whose file
+//! holds the two best hits or the only one, gives that file whole when its
+//! text takes at most 45 % of the call's room in the window. The answer's
+//! first line says which way the search answered.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -110,7 +111,11 @@ impl Body for Search {
         let room = run.room * FILL / 100;
         let whole_room = run.room * WHOLE / 100;
         let first = &found.hits[0];
-        let whole = if first.id.starts_with(['p', 'f']) {
+        let pointed = found
+            .hits
+            .get(1)
+            .is_none_or(|second| second.source == first.source);
+        let whole = if pointed && first.id.starts_with(['p', 'f']) {
             index
                 .pages(&first.id, whole_room as usize * 4)?
                 .map(|pages| pages_text(&pages))
@@ -173,10 +178,10 @@ impl Body for Search {
             0,
             match (&whole, shown.is_empty()) {
                 (Some(_), true) => format!(
-                    "Read whole: {first_name}, because it fits in the window. Searched {scope}."
+                    "Searched {scope}. Read whole: {first_name}, which the best hits lie in and which fits in the window."
                 ),
                 (Some(_), false) => format!(
-                    "Read whole: {first_name}, because it fits in the window. Searched {scope}: {passages} more."
+                    "Searched {scope}. Read whole: {first_name}, which the best hits lie in and which fits in the window; then {passages} of other files."
                 ),
                 (None, _) => format!("Searched {scope}: {passages}."),
             },
@@ -380,14 +385,14 @@ pub fn search_tool() -> Tool {
     Tool::core(
         definition(
             "search",
-            "Finds what the person's documents say: searches the text of every file in the places of the file index this conversation may read, by words and meaning, and answers the best passages with their file and page. Use it first for a question about the content of the person's files, such as an amount on a bill or a date in a letter; find matches file names only. Write each query with the key terms, names and numbers the text would hold, in the language of the files; several queries in one call find more, such as one question in German and in English. Read a hit's page with read for more; a short file comes whole. Set phrase for exact words in a row.",
+            "Finds what the person's documents say: searches the text of every file in the places of the file index this conversation may read, by words and meaning, and answers the best passages with their file and page. Use it first for a question about the content of the person's files, such as an amount on a bill or a date in a letter; find matches file names only. Write each query as the words a passage would hold, several key terms, names and numbers together, in the language of the files, such as \"Fahrrad Diebstahl Entschädigung\"; add a second query only for another wording or language of the question, never one word per query. Read a hit's page with read for more; a short file comes whole. Set phrase for exact words in a row.",
             json!({
                 "type": "object",
                 "properties": {
                     "queries": {
                         "type": "array",
                         "items": { "type": "string" },
-                        "description": "What to find; one or more queries",
+                        "description": "Each query holds the key words of one question; give a second one for another wording or language",
                     },
                     "phrase": {
                         "type": "boolean",
