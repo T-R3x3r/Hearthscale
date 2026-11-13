@@ -3187,10 +3187,16 @@
 }
 
 .hs-changed-files,
-.hs-cited-files {
+.hs-cited-file {
   display: flex;
   flex-wrap: wrap;
   gap: calc(var(--space) * 1.25);
+}
+
+.hs-cited-files {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space) * 1.5);
 }
 
 .hs-diff-count {

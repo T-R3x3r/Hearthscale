@@ -19,6 +19,7 @@ import { Markdown } from './markdown.js';
 import { useAppIcon, WorkLabel } from './ActivityRows.js';
 import { useChat, useWebLinks, type ChangedFile } from './source.js';
 import type { TimelineRow } from './timeline.js';
+import type { Cited } from './work.js';
 import { baseName, formatDuration } from './tool-words.js';
 
 /** The live turn's age, written straight into the span once a second so
@@ -230,44 +231,68 @@ export const AppEntryRow = memo(function AppEntryRow({
   );
 });
 
-/** The files a turn's calls link to, each at its page, with their system
- *  icons; a press on one opens it where its tooltip says. */
+/** What a link calls its page: its name after the file's, else the page's
+ *  number. */
+function pageWords(cited: Cited): string {
+  const lead = `${baseName(cited.path)}, `;
+  return cited.name.startsWith(lead) ? cited.name.slice(lead.length) : `page ${cited.page}`;
+}
+
+/** The files a turn's calls link to, a row for each with its system icon,
+ *  and the pages linked in it; a press on the file, where a link names it
+ *  whole, or on a page opens it where its tooltip says. */
 export const CitationsCard = memo(function CitationsCard({
   row,
 }: {
   row: Extract<TimelineRow, { kind: 'citations' }>;
 }) {
   const { source, session } = useChat();
-  const open = source.openCited;
+  const files = new Map<string, Cited[]>();
+  for (const cited of row.cited) files.set(cited.path, [...(files.get(cited.path) ?? []), cited]);
+  const press = (cited: Cited | undefined, opens: string | null) => {
+    const open = source.openCited;
+    return session !== null && cited && opens !== null && open
+      ? {
+          onClick: (e: MouseEvent<HTMLElement>) =>
+            open(session, cited.path, cited.page, e.currentTarget),
+        }
+      : {};
+  };
   return (
     <div className="hs-cited">
       <div className="hs-cited-head">
         <span className="hs-cited-title">Sources</span>
       </div>
       <div className="hs-cited-files">
-        {row.cited.map((cited) => {
-          const opens = source.citedOpens?.(cited.path) ?? null;
+        {[...files].map(([path, links]) => {
+          const opens = source.citedOpens?.(path) ?? null;
+          const tip = (where: string) => (opens === null ? where : `${opens}\n${where}`);
+          const whole = links.find((cited) => cited.page === null);
           return (
-            <Chip
-              key={cited.uri}
-              title={opens === null ? cited.path : `${opens}\n${cited.path}`}
-              {...(session !== null &&
-                opens !== null &&
-                open && {
-                  onClick: (e: MouseEvent<HTMLElement>) =>
-                    open(session, cited.path, cited.page, e.currentTarget),
-                })}
-              icon={
-                <SystemIcon
-                  path={cited.path}
-                  size={14}
-                  source={source.fileIcon}
-                  fallback={<DocGlyph size={13} />}
-                />
-              }
-            >
-              {cited.name}
-            </Chip>
+            <div key={path} className="hs-cited-file">
+              <Chip
+                title={tip(path)}
+                {...press(whole, opens)}
+                icon={
+                  <SystemIcon
+                    path={path}
+                    size={14}
+                    source={source.fileIcon}
+                    fallback={<DocGlyph size={13} />}
+                  />
+                }
+              >
+                {baseName(path)}
+              </Chip>
+              {links
+                .filter((cited) => cited.page !== null)
+                .sort((a, b) => a.page! - b.page!)
+                .map((cited) => (
+                  <Chip key={cited.uri} title={tip(cited.name)} {...press(cited, opens)}>
+                    {pageWords(cited)}
+                  </Chip>
+                ))}
+            </div>
           );
         })}
       </div>
