@@ -5,10 +5,25 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+authority.workspace = true
+axum.workspace = true
+chrono.workspace = true
 contract.workspace = true
+dunce.workspace = true
+encoding_rs = "0.8.42"
+extract.workspace = true
+futures-util.workspace = true
 models.workspace = true
 ports.workspace = true
-toolkit.workspace = true
 rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+sysinfo = { version = "0.39.6", default-features = false, features = ["disk", "system"] }
+toolkit.workspace = true
 tokio.workspace = true
 notify = "8.2.0"
+unicode-normalization = "0.1.25"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_System_Power"] }

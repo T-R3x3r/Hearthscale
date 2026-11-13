@@ -23,7 +23,7 @@ use toolkit::files::node_words;
 use toolkit::ids::hex;
 use toolkit::js;
 
-use crate::estimate::tokens_of;
+use toolkit::tokens::tokens_of;
 
 /// The core rules every agent runs under, ahead of anything an app says.
 static CORE_RULES: LazyLock<String> = LazyLock::new(|| {

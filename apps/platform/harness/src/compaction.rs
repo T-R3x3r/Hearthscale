@@ -26,12 +26,12 @@ use ports::{CancellationToken, LogLevel};
 use toolkit::js;
 
 use crate::Harness;
-use crate::estimate::tokens_of;
 use crate::projection::{
     ClearMark, FoldMark, call_file_path, call_of, compacted_view, entry_result_text,
     prepared_calls, tool_result_text,
 };
 use crate::view::reply_text;
+use toolkit::tokens::tokens_of;
 
 /// Tier 1 keeps the newest rounds' output whole.
 const CLEAR_ROUNDS: u64 = 3;

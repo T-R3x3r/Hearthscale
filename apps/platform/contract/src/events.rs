@@ -387,6 +387,11 @@ pub enum PlatformEvent {
     /// the triggers again.
     #[serde(rename = "triggers.changed")]
     TriggersChanged,
+    /// The places of the file index or how far it read them changed: the
+    /// windows read `GET /index/status` again. It comes at most once in
+    /// two seconds.
+    #[serde(rename = "index.changed")]
+    IndexChanged,
     /// An app opened or joined a room, or a member came to it or left it.
     #[serde(rename = "peers.changed")]
     PeersChanged { room: Room },

@@ -15,6 +15,7 @@ pub mod db;
 pub mod events;
 pub mod files;
 pub mod harness;
+pub mod index;
 pub mod manifest;
 pub mod models;
 pub mod names;

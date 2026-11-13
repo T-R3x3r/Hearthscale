@@ -1,10 +1,11 @@
 ---
 title: Search what your app keeps
-description: Put documents in the shared index, keep a folder in it, and search by meaning and by words.
+description: Put documents in the device's index, ask for a folder, and search by meaning and by words.
 ---
 
-The shared index keeps text for every app in one place on the device. An
-app finds only what it put there itself.
+Each device keeps one index. It holds the folders the user added, or the
+whole device, and the documents apps put there. Your app searches the
+documents it put and the files of every place it may read.
 
 ```json title="app.json"
 "uses": ["index"]
@@ -24,50 +25,61 @@ The source names the document for your app. A second `put` with the same
 source replaces the first. Give `page` on each page when the document has
 page numbers, and a search answers it with each passage.
 
-The index cuts each page into passages of about 1,200 characters at
-paragraph ends. `ctx.index.remove(source)` removes a document and returns
-`true` when there was one.
+The index cuts each page into passages of about 350 tokens, at headings
+first, then at paragraph ends. A passage never spans two pages.
+`ctx.index.remove(source)` removes a document and returns `true` when there
+was one. Only your app finds what it put.
 
 ## Search {#search}
 
 ```javascript
 const hits = await ctx.index.search('when do the beans go in', 5);
-// [{ source: 'note:42', title: 'Garden plan', text: '…', score: 0.03 }]
+// [{ id: 'a17', source: 'note:42', title: 'Garden plan', text: '…', score: 0.03 }]
 ```
 
-A search ranks passages by their words and, when an embedding model serves
-your app, by their meaning, and joins the two orders. When a rerank model
-serves your app, it puts the best of them in order. Your app's model of a kind
-is the one the user picked for it, else the one of that kind's role, else
-the recommended one. The default limit is 10. Each hit gives the passage,
-its source, title, page and score; a higher score is a better answer.
+A search ranks passages by their words and by their meaning, and joins the
+two orders. Where the user's Server has a graphics card, a rerank model
+puts the best of them in order. The default limit is 10, and a search
+answers at most three passages of one file.
 
-The index sends text only to models on a Hearthscale Server, this
-device's or a paired one, so what an app keeps in it never goes to a
-cloud provider. When the app's embedding or rerank model is on another
-provider, the index works as if there were none.
+Each hit gives the passage and its score; a higher score is a better
+answer. A passage of a document your app put gives its source, title and
+page. A passage of a file gives the file's absolute path as `source`, the
+file's name as `title`, its `page` and the page's `label`, such as
+`Slide 4`, the first and the last line of the passage on its page as
+`start` and `end`, and the `place` it lies in. A file that matches by its
+name alone, such as a photo, answers with a line of its name, folder, size
+and date.
 
-A document keeps the vectors of the embedding model that served your app
-when it was put. Without one, the index keeps only its words. After that
-model changes, put the document again; watched files are read again with
-the new model at once. While the Server is stopped, a watched file that did
-not change keeps its vectors.
+A search reaches only the files your app may read at that moment. When the
+user takes a folder away from your app, its files leave your results at
+once.
 
-## Keep a folder in the index {#watch}
+The index makes meanings with the device's embedding model on a Hearthscale
+Server, this device's or a paired one, so what it reads never goes to a
+cloud provider. Words are searchable as soon as a document is put or a
+file is read; meanings follow. While the Server does not answer, a search
+uses words alone.
+
+## Ask for a folder {#watch}
 
 ```javascript
 await ctx.index.watch({ root: 'data', path: 'notes' });
 ```
 
-`watch` takes a path in one of the app's mounts. The index reads every text
-file at or under it, under the source `file:<mount>/<path>`, and reads a
-file again when it changes. A text file is UTF-8 with no NUL and at most
-1 MiB; names that start with a dot, links and junctions are left out. The
-watch continues after a restart while the app may still read the path. It
-rests while the app is disabled or waits for a review, and it ends, with
-the documents it read, when the user takes the folder away.
+`watch` takes a folder in one of your app's mounts and makes it a place of
+the device's index. The user sees it among the places, with your app's
+name, and can remove it. Every app that may read the folder finds its
+files. The index reads PDF, Word, Excel, PowerPoint, OpenDocument
+spreadsheets and plain text, and keeps every other file by its name. It
+reads a file again when its content changes, and leaves out hidden files
+and folders, links and junctions, `node_modules`, `.git` and other build
+folders.
 
-`ctx.index.unwatch({ root, path })` stops the watch and removes what it put.
+The place stays while your app may read the folder. It goes when the user
+takes the folder away from your app or removes the place.
+`ctx.index.unwatch({ root, path })` lets go of it; the place stays while the
+user or another app still holds it.
 
-Removing the app, or an update of the app that drops `index` from `uses`,
-removes all of its documents and watches.
+Removing your app, or an update that drops `index` from `uses`, removes the
+documents it put and lets go of the places it asked for.

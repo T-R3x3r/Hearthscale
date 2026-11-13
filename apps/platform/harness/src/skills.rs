@@ -20,9 +20,9 @@ use serde_json::{Value, json};
 use toolkit::files::atomic_write;
 use toolkit::js;
 
-use crate::estimate::tokens_of;
 use crate::prompt::sha256;
 use crate::roots::resolved;
+use toolkit::tokens::tokens_of;
 
 /// Whose folder is being scanned.
 pub enum SkillOrigin {

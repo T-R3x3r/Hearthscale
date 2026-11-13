@@ -950,6 +950,9 @@ export type PlatformEvent =
       type: 'triggers.changed';
     }
   | {
+      type: 'index.changed';
+    }
+  | {
       room: Room;
       type: 'peers.changed';
     }
@@ -2003,6 +2006,31 @@ export type VcsScope = 'working' | 'staged' | 'branch' | 'commit';
  * The kinds of provider a person adds by hand.
  */
 export type NewProviderKind = 'openai-compatible' | 'hearthd';
+/**
+ * The body of `POST /index/places`: a folder by its absolute path, or
+ * every fixed drive of the device.
+ */
+export type IndexPlaceAdd =
+  | {
+      path: string;
+      kind: 'folder';
+    }
+  | {
+      kind: 'device';
+    };
+/**
+ * A place the index reads: a folder, or every fixed drive of the device.
+ */
+export type IndexPlaceKind = 'folder' | 'device';
+/**
+ * Why the index waits.
+ */
+export type IndexPause = 'battery-saver' | 'chat';
+/**
+ * The parts of a search: the words of the passages and the names of the
+ * files, the meanings, and the rerank model's order of the best.
+ */
+export type IndexLeg = 'words' | 'vectors' | 'rerank';
 /**
  * What a transcription stream tells an app's backend: the open
  * segment's text so far, a segment's final text with its start and end in
@@ -5451,14 +5479,172 @@ export interface IndexPage {
 }
 /**
  * One answer of a search of the shared index: the passage, the document
- * it came from and its page, and how well it answers the query.
+ * it came from and its page, and how well it answers the query. A
+ * passage of a file in a place has the file's absolute path as its
+ * source and the place's id; a file that answers by its name alone has
+ * a line of its name, folder, size and date as its text.
  */
 export interface IndexHit {
+  /**
+   * Names the passage while it is in the index.
+   */
+  id: string;
   source: string;
   title?: string;
   page?: number;
+  /**
+   * What a person calls the page, such as `Slide 4` or a sheet's name.
+   */
+  label?: string;
+  /**
+   * The first and the last line of the passage on its page, from 1.
+   */
+  start?: number;
+  end?: number;
+  place?: string;
   text: string;
   score: number;
+}
+/**
+ * The answer of `GET /index/status`.
+ */
+export interface IndexStatus {
+  places: IndexPlaceStatus[];
+  /**
+   * The file whose words are read now.
+   */
+  reading?: string;
+  paused?: IndexPause;
+  meanings: IndexMeanings;
+}
+/**
+ * How far the index has read one place.
+ */
+export interface IndexPlaceStatus {
+  place: IndexPlace;
+  /**
+   * The index walks the place now.
+   */
+  scanning: boolean;
+  /**
+   * Every file it found, by name.
+   */
+  files: number;
+  /**
+   * The files whose words are searchable.
+   */
+  read: number;
+  /**
+   * The files whose words wait to be read.
+   */
+  waiting: number;
+  /**
+   * The files it could not read.
+   */
+  unread: number;
+  /**
+   * The files kept only in the cloud, which are not downloaded.
+   */
+  cloud: number;
+  /**
+   * The pages that hold no text, such as scans.
+   */
+  blank: number;
+  passages: number;
+  /**
+   * The passages whose meaning is searchable.
+   */
+  meanings: number;
+}
+/**
+ * One place of the index. The person added it, or an app that may read
+ * it asked for it with `ctx.index.watch`, or both; it stays while one of
+ * them holds it.
+ */
+export interface IndexPlace {
+  id: string;
+  kind: IndexPlaceKind;
+  /**
+   * The folder's absolute path; a device place has none.
+   */
+  path?: string;
+  /**
+   * When the place was added, as an ISO 8601 time.
+   */
+  added: string;
+  person: boolean;
+  /**
+   * The ids of the apps that asked for the place.
+   */
+  apps: string[];
+}
+/**
+ * The embedding model the meanings come from, and the Server that runs
+ * it.
+ */
+export interface IndexMeanings {
+  model?: string;
+  /**
+   * The name of the device whose Server makes the meanings.
+   */
+  server?: string;
+  /**
+   * Why no meanings are made now.
+   */
+  unavailable?: string;
+  /**
+   * While the embedding model changes: the passages the new model has
+   * covered, of all. Search uses the earlier model's meanings until it
+   * has covered every one.
+   */
+  switching?: IndexSwitch;
+}
+export interface IndexSwitch {
+  model: string;
+  done: number;
+  total: number;
+}
+/**
+ * A file the index could not read, or read only in part.
+ */
+export interface IndexUnread {
+  path: string;
+  reason: string;
+}
+/**
+ * The body of `POST /index/search`: a search of every place, with the
+ * person's reach.
+ */
+export interface IndexSearchRequest {
+  query: string;
+  /**
+   * Ten when none is named.
+   */
+  limit?: number;
+  legs?: IndexLegs;
+}
+/**
+ * The legs a search runs; a search with none named runs each.
+ */
+export interface IndexLegs {
+  words: boolean;
+  vectors: boolean;
+  rerank: boolean;
+}
+/**
+ * The answer of a search: its hits, best first, and each leg it could
+ * not run.
+ */
+export interface IndexSearch {
+  hits: IndexHit[];
+  unavailable: IndexUnavailable[];
+}
+/**
+ * A leg the search was asked to run and could not, with the reason.
+ */
+export interface IndexUnavailable {
+  leg: IndexLeg;
+  reason: string;
 }
 /**
  * One enabled app as `apps.list` lists it.

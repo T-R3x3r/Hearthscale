@@ -40,6 +40,7 @@ use crate::harness::{
     CapabilityEntry, CompactResult, CompletionRequest, HarnessView, MemoryState, SkillDetail,
     SkillIndex,
 };
+use crate::index::{IndexPlaceAdd, IndexSearch, IndexSearchRequest, IndexStatus, IndexUnread};
 use crate::models::{
     AppLanguages, CompletionDelta, DictationOpened, HubSearch, Job, JobRequest, ModelEvent,
     ModelInstall, ModelInstalled, ModelList, ModelServer, ModelsAnswer, NewDictation, NewProvider,
@@ -424,6 +425,11 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<IndexDocument>,
     SchemaGenerator::subschema_for::<IndexPage>,
     SchemaGenerator::subschema_for::<IndexHit>,
+    SchemaGenerator::subschema_for::<IndexPlaceAdd>,
+    SchemaGenerator::subschema_for::<IndexStatus>,
+    SchemaGenerator::subschema_for::<IndexUnread>,
+    SchemaGenerator::subschema_for::<IndexSearchRequest>,
+    SchemaGenerator::subschema_for::<IndexSearch>,
     SchemaGenerator::subschema_for::<ListenEvent>,
     SchemaGenerator::subschema_for::<AppListing>,
     SchemaGenerator::subschema_for::<ModelListing>,

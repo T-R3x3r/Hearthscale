@@ -2794,13 +2794,26 @@ dependencies = [
 name = "index"
 version = "0.3.3"
 dependencies = [
+ "authority",
+ "axum",
+ "chrono",
  "contract",
+ "dunce",
+ "encoding_rs",
+ "extract",
+ "futures-util",
  "models",
  "notify",
  "ports",
  "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "sysinfo",
  "tokio",
  "toolkit",
+ "unicode-normalization",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
