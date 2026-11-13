@@ -364,6 +364,7 @@ impl Worker {
                             },
                             ask_host: None,
                             env: Vec::new(),
+                            python: None,
                         },
                     )
                     .await?,

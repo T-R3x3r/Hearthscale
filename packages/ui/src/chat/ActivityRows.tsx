@@ -120,6 +120,7 @@ function WorkBody({ entry }: { entry: WorkEntry }) {
       );
       break;
     case 'exec':
+    case 'python':
       blocks.push(
         <pre key="code" className="hs-work-command">
           {text(args.code)}

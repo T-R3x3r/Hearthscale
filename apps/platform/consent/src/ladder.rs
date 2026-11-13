@@ -401,7 +401,12 @@ impl Ladder {
         }
         let root = target.map(|(root, _)| root);
         let path = target.map(|(_, path)| path).filter(|p| !p.is_empty());
-        let command = (name == "bash").then(|| match input.args.get("command") {
+        let shell = match name {
+            "bash" => Some(("command", "Shell command")),
+            "python" => Some(("code", "Python code")),
+            _ => None,
+        };
+        let command = shell.map(|(key, _)| match input.args.get(key) {
             None | Some(Value::Null) => String::new(),
             Some(value) => js::string_of(value),
         });
@@ -430,8 +435,9 @@ impl Ladder {
 
         // 3. What the person gave runs at Supervised and Auto alike: a
         // deferred tool the person granted always, pinned as it is now; a
-        // call that neither changes anything nor sends data out; the shell
-        // under an enforced fence, which raises its own violation; a write
+        // call that neither changes anything nor sends data out; a command of
+        // bash or python under an enforced fence, which raises its own
+        // violation; a write
         // under a root the app may write.
         if let Some(pin) = &tool.capability {
             let held = self
@@ -484,7 +490,11 @@ impl Ladder {
                     );
                 }
                 return self
-                    .reviewed(input, Some(command), &format!("Shell command:\n{command}"))
+                    .reviewed(
+                        input,
+                        Some(command),
+                        &format!("{}:\n{command}", shell.map_or("", |(_, what)| what)),
+                    )
                     .await;
             }
             let action = match path {

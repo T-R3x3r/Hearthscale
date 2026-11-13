@@ -2,11 +2,12 @@
 //! variables a program needs to run, so no token of the daemon's environment
 //! reaches it.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use crate::proxy::ProxyPass;
+use crate::runs::before;
 use indexmap::IndexMap;
 
 /// The variables of the daemon's environment a fenced command starts
@@ -36,13 +37,15 @@ pub(crate) fn hold_temp(dir: &Path) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", dir.display()))
 }
 
-/// The variables a fenced command starts with: the daemon's path, locale
-/// and time zone, the caller's, then its own folder as its home and its
-/// temp, and the proxy addresses with its credential.
+/// The variables a fenced command starts with: the daemon's path with
+/// `first` before it, its locale and time zone, the caller's, then its own
+/// folder as its home and its temp, and the proxy addresses with its
+/// credential.
 pub(crate) fn environment(
     own: &Path,
     pass: &ProxyPass,
     env: &[(String, String)],
+    first: &[PathBuf],
 ) -> Vec<(OsString, OsString)> {
     let mut all: IndexMap<OsString, OsString> = std::env::vars_os()
         .filter(|(key, _)| {
@@ -53,6 +56,13 @@ pub(crate) fn environment(
     for (key, value) in env {
         all.insert(key.into(), value.into());
     }
+    let path = all
+        .get(OsStr::new("PATH"))
+        .map(|p| p.to_string_lossy().into_owned());
+    all.insert(
+        "PATH".into(),
+        before(first, path.unwrap_or_default()).into(),
+    );
     for (key, value) in [
         ("HOME", own.as_os_str().to_os_string()),
         ("TMPDIR", own.as_os_str().to_os_string()),

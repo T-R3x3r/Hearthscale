@@ -190,6 +190,7 @@ async fn git_reading(args: &[&str], cwd: &Path, fence: &Fence) -> Result<Outcome
                     ("GIT_OPTIONAL_LOCKS".into(), "0".into()),
                     (NO_LAZY_FETCH.into(), "1".into()),
                 ],
+                python: None,
             },
         )
         .await?;

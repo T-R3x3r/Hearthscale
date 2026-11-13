@@ -33,6 +33,7 @@ mod port;
 #[cfg(unix)]
 mod posix;
 pub mod proxy;
+mod python;
 mod reach;
 pub mod relay;
 pub mod runs;
@@ -461,6 +462,7 @@ impl Fence {
                     policy,
                     ask_host: None,
                     env: Vec::new(),
+                    python: None,
                 },
             )
             .await?;
@@ -487,7 +489,7 @@ impl Fence {
     /// wall ended, or a read the keychain did not answer, proves nothing
     /// either, and the probe says it did not finish.
     async fn prove(&self, name: &str) -> SandboxReport {
-        let shell = match unfenced() {
+        let shell = match unfenced(None).await {
             Ok(shell) => shell,
             Err(why) => return not_enforced(&why),
         };
@@ -698,9 +700,13 @@ impl Fence {
     /// One command under its policy, with a new folder of its own as its home,
     /// which it alone reaches; a working folder outside every folder is read.
     pub async fn wrap(&self, command: &str, options: Wrap) -> Result<Fenced, String> {
+        let python = python::ready(options.python.as_deref()).await?;
         let own = self.runs.join(random_hex(8));
         std::fs::create_dir_all(&own).map_err(|e| format!("{}: {e}", own.display()))?;
         let mut policy = self.whole(options.policy, &options.cwd);
+        policy.folders.read.extend(python.read);
+        let mut env = options.env;
+        env.extend(python.env);
         policy.folders.write.insert(0, own.clone());
         let write: Vec<PathBuf> = policy
             .folders
@@ -717,7 +723,7 @@ impl Fence {
         let pass = self.proxy.open(&policy.hosts, every_host, options.ask_host);
         let wrapped = self
             .sandbox
-            .wrap(command, &own, &policy, &pass, &options.env)
+            .wrap(command, &own, &policy, &pass, &env, &python.path)
             .await?;
         Ok(Fenced {
             argv: wrapped.argv,

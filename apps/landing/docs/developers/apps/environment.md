@@ -49,14 +49,33 @@ The command reports missing enforcement and its reason. The app's
 ## The sandbox on Windows, Linux and macOS
 
 Windows uses a Windows container from Microsoft's MXC, which needs Windows 11
-24H2 with the August 2026 update or later. Python's `asyncio` hangs in it until
-a Windows update fixes that. Linux uses a bubblewrap container from MXC, with
-Landlock and seccomp inside it; macOS uses `sandbox-exec`. Processes can read system folders. Access to home folders,
-temporary folders and other drives is limited to grants.
+24H2 with the August 2026 update or later. Linux uses a bubblewrap container
+from MXC, with Landlock and seccomp inside it; macOS uses `sandbox-exec`.
+Processes can read system folders. Access to home folders, temporary folders
+and other drives is limited to grants.
 
 Without a fence, backends run unfenced. Apps declaring network hosts or
 listening ports and connectors running from folders become unavailable;
 bundled MCP servers do not start.
+
+## Python in commands {#python}
+
+On Windows and Linux, the agent's `bash` commands and `python` tool and the
+programs your backend runs find Python 3.14 first on the path, as `python`
+and `python3`, with uv and these packages: NumPy, pandas, Matplotlib,
+Pillow, openpyxl, XlsxWriter, python-docx, python-pptx, pypdf, pdfplumber,
+Requests, Beautiful Soup and tabulate. Matplotlib draws into files, and text
+is UTF-8.
+
+Each app has one Python environment in its own data folder, over that
+Python. `pip install` adds a package to it, and the package stays for the
+app's later commands. PyPI is a host like any other: `pypi.org` and
+`files.pythonhosted.org` need the person's allowance.
+
+In the Windows sandbox, `asyncio` and the libraries built on it hang until a
+Windows update fixes that, and a program cannot listen on a port, so a
+Jupyter kernel or a local web server does not start. `shutil.disk_usage` of a
+drive's root fails. No Python ships for macOS.
 
 ## Declare network hosts {#network}
 

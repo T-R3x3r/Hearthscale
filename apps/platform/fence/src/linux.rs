@@ -155,7 +155,7 @@ impl Sandbox {
     }
 
     /// One command under a policy, with the run's own folder as its home
-    /// and its temp.
+    /// and its temp, and `first` first on its path.
     pub async fn wrap(
         &self,
         command: &str,
@@ -163,6 +163,7 @@ impl Sandbox {
         policy: &RunPolicy,
         pass: &ProxyPass,
         env: &[(String, String)],
+        first: &[PathBuf],
     ) -> Result<Wrapped, String> {
         let handover = self.handover.get().ok_or("the sandbox is not open")?;
         let reach = reach(&self.floor, policy);
@@ -186,7 +187,7 @@ impl Sandbox {
             command: vec![text(&find_bash()?), "-c".into(), command.into()],
         };
         let call = serde_json::to_string(&call).map_err(|e| e.to_string())?;
-        let environment = posix::environment(own, pass, env);
+        let environment = posix::environment(own, pass, env, first);
         let mut read = bound_folders();
         read.extend(reach.read);
         read.push(dirname(&program));

@@ -1,0 +1,16 @@
+numpy
+pandas
+matplotlib
+pillow
+openpyxl
+xlsxwriter
+python-docx
+python-pptx
+pypdf
+pdfplumber
+requests
+beautifulsoup4
+tabulate
+# cryptography publishes no Windows on Arm wheel after 46.0.3.
+cryptography==46.0.3 ; sys_platform == "win32" and platform_machine == "ARM64"
+cryptography>46.0.3 ; sys_platform != "win32" or platform_machine != "ARM64"

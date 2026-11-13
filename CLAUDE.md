@@ -238,10 +238,10 @@ packages/
                parts, built from `packages/ui`; the view host serves the
                same build.
 tools/         Person-run scripts: release/ (the version stamp, the resources
-               staging, the catalogue staging, the Windows package, the mock
-               update server, a local release rehearsal, the staged
-               rollout, the check of the engine's time-zone data, the
-               setup of the release runners),
+               staging, the Python every command finds, the catalogue
+               staging, the Windows package, the mock update server, a
+               local release rehearsal, the staged rollout, the check of the
+               engine's time-zone data, the setup of the release runners),
                bench/ (the agent benchmark: an app's agent on a model of
                the person's Server, through real tasks graded by code),
                mock-engine.mjs (a stand-in OpenAI-compatible endpoint for the
@@ -298,6 +298,10 @@ cd apps/helper && cargo build --release
 On Windows every fenced command runs through a shell made once:
 `bash tools/release/shell/build-runtime.sh <out>` in MSYS2, then
 `node tools/release/shell.mjs <out>`.
+
+An app's commands find the Python that `node tools/release/python.mjs`
+places beside the platform build, with uv and the packages of
+`tools/release/python/requirements.txt`; run it once on Windows and Linux.
 
 The dev client starts the helper from `apps/helper/target/release`, and its
 `dev` script builds it.

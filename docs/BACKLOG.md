@@ -54,8 +54,17 @@ repository.
 - **Git in a read-only folder on Windows.** A container refuses a read-only
   folder as a current directory, and `git status` and `git diff` enter their
   work tree, so an agent's fail there with "must be run in a work tree".
-- **Python's `asyncio` on Windows.** It hangs in a container until a Windows
-  update fixes microsoft/mxc#1261.
+- **Python's `asyncio` on Windows.** In a container `socket.socketpair()` never
+  connects, so `asyncio.run` and `asyncio.create_subprocess_exec` hang, and with
+  them async HTTP clients, Playwright and Jupyter kernels, until a Windows update
+  fixes microsoft/mxc#1261. MXC 1.0.1 refuses the issue's way around it, an
+  egress rule for 127.0.0.1, beside the fence's proxy: "runtimeConfig.networkProxy
+  requires network.egress.default='deny' with no direct allow or deny rules".
+- **A listener in a Windows container.** A socket bound on 127.0.0.1 fails with
+  "[WinError 10013] An attempt was made to access a socket in a way forbidden by
+  its access permissions", so a command starts no local web server.
+- **A drive's root in a Windows container.** `shutil.disk_usage('C:\\')` fails
+  with "PermissionError: [WinError 5] Access is denied" (microsoft/mxc#1461).
 - **`mkdir -p` in a fenced command.** In a Windows container, `mkdir -p` with
   an absolute path fails on an existing ancestor folder that the container
   cannot read.
@@ -158,8 +167,8 @@ repository.
   registered GitHub App with repository, issue and pull-request permissions.
 - **Windows code signing.** Nothing signs the installers, the client package
   or the Server bundle. It needs an Azure Trusted Signing account.
-- **The macOS release.** `release.yml` has no Mac leg, and nothing has run on
-  a Mac. Its fence moves to MXC's Seatbelt backend as it ships, and
+- **The macOS release.** `release.yml` has no Mac leg, nothing has run on a
+  Mac, and no Python ships for it. Its fence moves to MXC's Seatbelt backend as it ships, and
   `fence/src/macos.rs` and `seatbelt.rs` go, so every system has one sandbox.
 - **Linux on a real desktop.** It is checked under WSL2 and on server images
   of Ubuntu 24.04 and Debian 13: Vulkan, a desktop session, the memory probe's

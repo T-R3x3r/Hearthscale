@@ -41,6 +41,7 @@ const VERBS: Record<string, Verb> = {
     action: 'run a program',
     role: 'code',
   },
+  python: { running: 'Running Python', done: 'Ran Python', action: 'run Python', role: 'code' },
   spawn_agent: {
     running: 'Starting a helper',
     done: 'Started a helper',
@@ -332,7 +333,10 @@ export function workLabel(
       mark: { role: verb.role },
     };
   }
-  const verb = name === 'bash' && entry.process !== undefined ? BACKGROUND : VERBS[name];
+  const verb =
+    (name === 'bash' || name === 'python') && entry.process !== undefined
+      ? BACKGROUND
+      : VERBS[name];
   if (verb) {
     const subject = subjectOf(name, args, ctx);
     return {
@@ -386,7 +390,7 @@ function actionOf(entry: WorkEntry): { action: Action; source?: string } {
   if (name === 'read') return { action: text(entry.args.root) === MEMORY_ROOT ? 'note' : 'read' };
   if (name === 'write' || name === 'edit') return { action: 'change' };
   if (name === 'bash') return { action: 'command' };
-  if (name === 'exec') return { action: 'program' };
+  if (name === 'exec' || name === 'python') return { action: 'program' };
   if (name === 'generate') return { action: 'media' };
   if (name === 'memory') return { action: 'note' };
   if (name === 'find' || name === 'grep' || name === 'tool_search') return { action: 'search' };

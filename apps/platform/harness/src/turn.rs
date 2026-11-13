@@ -1962,7 +1962,7 @@ impl Harness {
         let start = start_folder(&state.roots);
         let start_handle = names
             .iter()
-            .any(|n| n == "bash")
+            .any(|n| n == "bash" || n == "python")
             .then(|| start.map_or("workspace", |r| r.handle.as_str()));
         let listed = root_words(&roots, &state.roots, start_handle);
         let roots_text = match unkept {
