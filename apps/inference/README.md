@@ -426,8 +426,12 @@ family a file's header holds, and a pull takes one at the revision the answer pi
 
 `/control/models` states `recommendations`: each kind's rows best first, and the
 first install's models with the role each fills and whether the offer ticks it.
-`recommended` holds the ticked ones by role, less one whose runtime this device
-has none of. The installer, the Server window's My models page, the setup page and
+`recommended` holds the ticked ones by role, and each kind's best row for a kind
+the first install does not name, less one whose runtime this device has none of;
+`graphics` says whether the device runs models on a graphics device. An
+embedding row states how the answer writes its inputs (`embedding`: query and
+document templates, an untitled form, a length), carried onto the record on
+disk and its catalogue row. The installer, the Server window's My models page, the setup page and
 the client's first-run card read them, and the platform runs a kind on its
 recommended model while no role names one, and utility work on the `utility`
 row where it is ready, else on the chat choice. A row whose files changed states
@@ -788,8 +792,12 @@ read the same with the person's token), and
 `/v1/publishers/{owner}/picture` answers a Hub publisher's picture, which
 `publisher_pictures.rs` reads with no token and keeps under
 `publisher-pictures/`, a found one checked again after seven days and a
-publisher without one after a day; chat, `/v1/embeddings`,
-`/v1/rerank`, and one queue of media jobs (`render.rs`) for images, video, music,
+publisher without one after a day; chat, `/v1/embeddings` and
+`/v1/rerank` (`vectors.rs`: at most 64 texts a request; one whose
+`priority` is `batch`, an index's own work, waits until no request a
+person waits on runs on the Server; an embedding or rerank model unloads
+no other model and reads each input in one physical batch), and one queue
+of media jobs (`render.rs`) for images, video, music,
 speech and transcription, which `/control/renders` submits and follows and the
 OpenAI routes under `/v1/images`, `/v1/videos` and `/v1/audio` also feed. A job kind is
 an adapter of `adapters.rs`: the JSON Schema of its input on each model,
