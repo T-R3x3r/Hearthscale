@@ -6,17 +6,86 @@
 //! `hearthscale-fence` beside this program starts the container, so a process
 //! is one program to its caller, its streams and its exit code the command's.
 
+use std::ffi::{CStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use contract::events::FenceTry;
 use indexmap::IndexMap;
+use windows_sys::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_WRITE_PROTECT};
+use windows_sys::Win32::System::Diagnostics::Debug::{
+    FORMAT_MESSAGE_FROM_SYSTEM, FORMAT_MESSAGE_IGNORE_INSERTS, FormatMessageW,
+};
 
 use crate::contained::Job;
 use crate::proxy::{FenceProxy, ProxyPass};
 use crate::reach::reach;
 use crate::runs::{RunOutcome, before, find_bash, shell_path, shell_root};
-use crate::{Floor, RunPolicy, Wrapped, text};
+use crate::{Floor, RunPolicy, Words, Wrapped, text};
+
+/// The errors Windows gives an access the container refused.
+const REFUSED: [u32; 2] = [ERROR_ACCESS_DENIED, ERROR_WRITE_PROTECT];
+
+/// The language of the user, in which Windows words an error by default.
+const USER_LANGUAGE: u32 = 0;
+
+/// English (United States), the language some programs, Go's among them,
+/// ask Windows to word an error in.
+const ENGLISH: u32 = 0x0409;
+
+/// What Windows says of an error in a language; none where it has no words
+/// in that language.
+fn system_words(code: u32, language: u32) -> Option<String> {
+    let mut words = [0u16; 512];
+    // SAFETY: the buffer outlives the call, which writes at most its length
+    // and takes no inserts.
+    let written = unsafe {
+        FormatMessageW(
+            FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+            std::ptr::null(),
+            code,
+            language,
+            words.as_mut_ptr(),
+            words.len() as u32,
+            std::ptr::null(),
+        )
+    };
+    (written > 0).then(|| String::from_utf16_lossy(&words[..written as usize]))
+}
+
+/// What the C runtime says of an errno, as the shell's programs and Python
+/// print it.
+fn runtime_words(errnum: libc::c_int) -> String {
+    // SAFETY: strerror answers a string of the runtime's own, which stays
+    // valid until the next call on this thread; it is copied at once.
+    unsafe { CStr::from_ptr(libc::strerror(errnum)) }
+        .to_string_lossy()
+        .into_owned()
+}
+
+/// What Windows and its C runtime say of a refused access: Windows' words in
+/// the user's language and in English, the runtime's, and the codes
+/// programs print with them, as `[WinError 5]`, `(os error 5)` or an
+/// HRESULT. The environment does not change the language of either.
+pub(crate) fn refusal_words(_env: &[(OsString, OsString)]) -> Words {
+    let numbers = REFUSED.map(|code| code.to_string()).join("|");
+    let results = REFUSED
+        .map(|code| format!("0x{:08x}", 0x8007_0000 | code))
+        .join("|");
+    let mut refused: Vec<String> = REFUSED
+        .iter()
+        .flat_map(|&code| [USER_LANGUAGE, ENGLISH].map(|language| system_words(code, language)))
+        .flatten()
+        .collect();
+    refused.extend([libc::EACCES, libc::EPERM, libc::EROFS].map(runtime_words));
+    Words {
+        refused,
+        codes: format!(
+            r"\b(?:winerror|os error|winapi error|win32 error)\s*[#=:]?\s*(?:{numbers})\b|\b(?:{results})\b"
+        ),
+        is_directory: vec![runtime_words(libc::EISDIR)],
+    }
+}
 
 /// The name of the fence's temp folder, inside the user's own temp.
 pub fn temp_name() -> String {

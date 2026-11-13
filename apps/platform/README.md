@@ -360,6 +360,14 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   blocked read "Permission denied". The platform needs a Secret Service (GNOME Keyring
   or KWallet) on Linux: WSL has none until `gnome-keyring` is installed
   and running on a session bus (`dbus-run-session`).
+- No sandbox tells the daemon what it refused a command, so the fence reads
+  it from the command's error output, for every program alike: the errno
+  names and numbers and the Windows codes, which no language changes, and
+  the system's own words for a refused access, asked of the system for the
+  command's language (`FormatMessageW` on Windows, `strerror` under the
+  command's locale elsewhere). MXC's `captureDenials` answers 0x80004001
+  from Windows' Learning Mode trace on build 26300, and MXC then starts no
+  container; Landlock's audit records reach only root.
 - The macOS profile is written by `fence/src/seatbelt.rs`, which every
   system compiles; nothing of it has run on a Mac.
 - The keychain crates are the ones `@napi-rs/keyring` 2 links

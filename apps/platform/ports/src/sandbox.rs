@@ -105,8 +105,9 @@ pub struct Wrapped {
 
 #[async_trait]
 pub trait FencedRun: Send + Sync {
-    /// What the error output says the command was kept from.
-    fn violations(&self, stderr: &str) -> Violations;
+    /// What the error output of the command, and whether it failed, say it
+    /// was kept from.
+    fn violations(&self, stderr: &str, failed: bool) -> Violations;
     /// Ends the run's hold on the fence, once its command ended.
     async fn release(self: Box<Self>);
 }

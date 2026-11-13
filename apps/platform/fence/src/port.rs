@@ -14,8 +14,8 @@ struct Run(Fenced);
 
 #[async_trait]
 impl FencedRun for Run {
-    fn violations(&self, stderr: &str) -> Violations {
-        self.0.violations(stderr)
+    fn violations(&self, stderr: &str, failed: bool) -> Violations {
+        self.0.violations(stderr, failed)
     }
 
     async fn release(self: Box<Self>) {

@@ -656,7 +656,7 @@ impl Harness {
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
                 .as_ref()
-                .map(|f| f.violations(&stderr));
+                .map(|f| f.violations(&stderr, code.is_some_and(|c| c != 0)));
             output.end = Some(end.clone());
             end
         };
