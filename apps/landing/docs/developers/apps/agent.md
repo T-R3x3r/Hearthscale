@@ -81,9 +81,10 @@ filesystem access or networking. It exposes callable tools except `exec`,
 `exec_wait`, `ask`, `finish`, `tool_search` and `tool_call`, plus accessible
 tools from other apps.
 
-Tool results contain `{ text, structured, assets }` and structured fields.
-Failures reject. Calls keep the conversation's permissions and appear in the
-transcript. Use `text()` for output, `picture(assetId)` for pictures, and
+Tool results contain `{ text, structured, assets, links }` and structured
+fields; `links` holds each `{ uri, name }` a result links to, such as the
+file `read` read. Failures reject. Calls keep the conversation's
+permissions and appear in the transcript. Use `text()` for output, `picture(assetId)` for pictures, and
 `store(key, value)` / `load(key)` for JSON shared between programs.
 
 After `yield_s`, a running program returns a cell number. Use `exec_wait` for

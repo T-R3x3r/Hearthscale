@@ -158,13 +158,12 @@ impl Programs {
     }
 }
 
-/// The text of a result: its text parts and its links, a line each.
+/// The text of a result: its text parts, a line each.
 fn text_of(content: &[Content]) -> String {
     content
         .iter()
         .filter_map(|c| match c {
             Content::Text { text } => Some(text.as_str()),
-            Content::ResourceLink { uri, .. } => Some(uri.as_str()),
             _ => None,
         })
         .collect::<Vec<_>>()
@@ -172,8 +171,8 @@ fn text_of(content: &[Content]) -> String {
 }
 
 /// What a program reads of a call: its text, the structured object of a
-/// typed result with its fields beside it, and the assets it carries; a
-/// failed call rejects with its words.
+/// typed result with its fields beside it, and the assets and the links it
+/// carries; a failed call rejects with its words.
 fn value_of(name: &str, settled: Settled) -> Result<Value, String> {
     let text = text_of(&settled.content);
     if settled.is_error {
@@ -213,6 +212,22 @@ fn value_of(name: &str, settled: Settled) -> Result<Value, String> {
         })
         .collect();
     value.insert("assets".into(), Value::Array(assets));
+    let links: Vec<Value> = settled
+        .content
+        .iter()
+        .filter_map(|c| match c {
+            Content::ResourceLink { uri, name } => {
+                let mut part = Map::new();
+                part.insert("uri".into(), Value::String(uri.clone()));
+                if let Some(name) = name {
+                    part.insert("name".into(), Value::String(name.clone()));
+                }
+                Some(Value::Object(part))
+            }
+            _ => None,
+        })
+        .collect();
+    value.insert("links".into(), Value::Array(links));
     Ok(Value::Object(value))
 }
 
