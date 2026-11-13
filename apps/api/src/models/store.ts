@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto';
-import { asc, eq } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import type { UsualPart } from '@hearthscale/contract';
 import {
   modelOffer,
   modelPart,
   modelSetting,
+  type Database,
   type ModelRanking,
   type ModelRefreshRecord,
   type ModelSeeded,
@@ -15,8 +16,8 @@ import type { RankedRow } from './rank.js';
 
 /**
  * The data behind the recommendations, held in memory for a minute so a burst
- * of questions reads the database once. Each piece of the first data goes in
- * once, by its own key.
+ * of questions reads the database once. Each piece of the first data goes in by
+ * its own key, again at each newer version.
  */
 
 const HOLD_MS = 60_000;
@@ -53,56 +54,142 @@ export async function readRefresh(): Promise<ModelRefreshRecord | null> {
   return (row?.value ?? null) as ModelRefreshRecord | null;
 }
 
+/** An admin's ranking, which a newer version of the first data leaves as it is. */
 export async function writeRanking(ranking: ModelRanking): Promise<void> {
   await getDb()!
     .insert(modelSetting)
-    .values({ key: 'ranking', value: ranking })
+    .values({ key: 'ranking', value: ranking, edited: true })
     .onConflictDoUpdate({
       target: modelSetting.key,
-      set: { value: ranking, updatedAt: new Date() },
+      set: { value: ranking, edited: true, updatedAt: new Date() },
     });
   forgetLoaded();
 }
 
-const partKey = (part: { family: string; role: string; repo: string; path: string }): string =>
+type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
+type FirstRow = (typeof firstData.rows)[number];
+type FirstPart = (typeof firstData.parts)[number];
+
+export const partKey = (part: { family: string; role: string; repo: string; path: string }) =>
   JSON.stringify([part.family, part.role, part.repo, part.path]);
 
-/** Puts in each piece of the first data the database never took in: each row
- *  by its id, each usual part by its file and the ranking by its key. A piece
- *  an admin deleted is not put in again. */
+async function readSeeded(db: Database | Transaction): Promise<ModelSeeded> {
+  const [held] = await db
+    .select({ value: modelSetting.value })
+    .from(modelSetting)
+    .where(eq(modelSetting.key, 'seeded'));
+  return (held?.value ?? { rows: {}, parts: {}, ranking: 0 }) as ModelSeeded;
+}
+
+/** Whether a piece of the first data goes in at its version: one newer than the
+ *  database took, where no piece an admin changed or deleted stands. */
+const due = (version: number, taken: number, held: { edited: boolean } | undefined): boolean =>
+  version > taken && (held ? !held.edited : taken === 0);
+
+/** Puts in a row as the first data states it. Of a row it replaces, what a
+ *  refresh reads stays until the refresh reads it again: the files of a row with
+ *  a recipe, which keep their revisions while their bytes stay the same, the
+ *  maker and canirun.ai's facts. */
+async function putRow(
+  tx: Transaction,
+  { version: _version, ...row }: FirstRow,
+  held: typeof modelOffer.$inferSelect | undefined,
+): Promise<void> {
+  const stated = row as typeof modelOffer.$inferInsert;
+  if (!held) {
+    await tx.insert(modelOffer).values(stated);
+    return;
+  }
+  await tx.delete(modelOffer).where(eq(modelOffer.id, held.id));
+  await tx.insert(modelOffer).values({
+    ...stated,
+    base: { ...(held.base.identity && { identity: held.base.identity }), ...stated.base },
+    ...(stated.recipe && { variants: held.variants }),
+    quality: held.quality,
+    released: held.released,
+    activeParams: held.activeParams,
+    problem: held.problem,
+  });
+}
+
+async function putPart(
+  tx: Transaction,
+  { version: _version, ...part }: FirstPart,
+  held: typeof modelPart.$inferSelect | undefined,
+): Promise<void> {
+  if (held) await tx.delete(modelPart).where(eq(modelPart.id, held.id));
+  await tx.insert(modelPart).values(part);
+}
+
+/** Puts in each piece of the first data whose version is newer than the one the
+ *  database took in: each row by its id, each usual part by its file and the
+ *  ranking by its key. A piece an admin changed stays as the admin left it, and
+ *  a piece an admin deleted stays out. One seed runs at a time, across every
+ *  process of the api. */
 export async function seedModels(): Promise<void> {
   await getDb()!.transaction(async (tx) => {
-    const [held] = await tx
-      .select({ value: modelSetting.value })
-      .from(modelSetting)
-      .where(eq(modelSetting.key, 'seeded'));
-    const seeded = (held?.value ?? { rows: [], parts: [], ranking: false }) as ModelSeeded;
-    const rows = firstData.rows.filter((row) => !seeded.rows.includes(row.id));
-    const parts = firstData.parts.filter((part) => !seeded.parts.includes(partKey(part)));
-    if (rows.length > 0) {
-      await tx
-        .insert(modelOffer)
-        .values(rows as (typeof modelOffer.$inferInsert)[])
-        .onConflictDoNothing();
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext('hearthscale.model_seed'))`);
+    const seeded = await readSeeded(tx);
+    const rows = new Map((await tx.select().from(modelOffer)).map((row) => [row.id, row]));
+    const parts = new Map((await tx.select().from(modelPart)).map((part) => [partKey(part), part]));
+    const [ranking] = await tx.select().from(modelSetting).where(eq(modelSetting.key, 'ranking'));
+    let took = 0;
+    for (const row of firstData.rows) {
+      const held = rows.get(row.id);
+      if (!due(row.version, seeded.rows[row.id] ?? 0, held)) continue;
+      await putRow(tx, row, held);
+      seeded.rows[row.id] = row.version;
+      took += 1;
     }
-    if (parts.length > 0) await tx.insert(modelPart).values(parts).onConflictDoNothing();
-    if (!seeded.ranking) {
+    for (const part of firstData.parts) {
+      const key = partKey(part);
+      const held = parts.get(key);
+      if (!due(part.version, seeded.parts[key] ?? 0, held)) continue;
+      await putPart(tx, part, held);
+      seeded.parts[key] = part.version;
+      took += 1;
+    }
+    if (due(firstData.ranking.version, seeded.ranking, ranking)) {
+      const { version, ...value } = firstData.ranking;
       await tx
         .insert(modelSetting)
-        .values({ key: 'ranking', value: firstData.ranking })
-        .onConflictDoNothing();
+        .values({ key: 'ranking', value })
+        .onConflictDoUpdate({ target: modelSetting.key, set: { value, updatedAt: new Date() } });
+      seeded.ranking = version;
+      took += 1;
     }
-    const value: ModelSeeded = {
-      rows: [...seeded.rows, ...rows.map((row) => row.id)],
-      parts: [...seeded.parts, ...parts.map(partKey)],
-      ranking: true,
-    };
+    if (took === 0) return;
     await tx
       .insert(modelSetting)
-      .values({ key: 'seeded', value })
-      .onConflictDoUpdate({ target: modelSetting.key, set: { value, updatedAt: new Date() } });
+      .values({ key: 'seeded', value: seeded })
+      .onConflictDoUpdate({
+        target: modelSetting.key,
+        set: { value: seeded, updatedAt: new Date() },
+      });
   });
   forgetLoaded();
+}
+
+/** The pieces of the first data newer than the database holds, each kept out by
+ *  an admin's change: the rows by id, the usual parts by `partKey` and whether
+ *  the ranking. */
+export async function newerFirstData(): Promise<{
+  rows: Set<string>;
+  parts: Set<string>;
+  ranking: boolean;
+}> {
+  const seeded = await readSeeded(getDb()!);
+  return {
+    rows: new Set(
+      firstData.rows.filter((row) => row.version > (seeded.rows[row.id] ?? 0)).map((row) => row.id),
+    ),
+    parts: new Set(
+      firstData.parts
+        .filter((part) => part.version > (seeded.parts[partKey(part)] ?? 0))
+        .map(partKey),
+    ),
+    ranking: firstData.ranking.version > seeded.ranking,
+  };
 }
 
 /** The data of an answer, once a refresh has read the files of the first data;

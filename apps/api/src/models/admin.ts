@@ -1,15 +1,17 @@
 import { createHash } from 'node:crypto';
 import { and, desc, eq, lt, max, min } from 'drizzle-orm';
-import { modelOffer, modelPart } from '@hearthscale/db';
+import { modelOffer, modelPart, modelSetting } from '@hearthscale/db';
 import { getDb } from '../db/client.js';
 import type { Change } from '../market/admin.js';
 import { licenseNameOf, openForCommercialUse } from './license.js';
 import { HUGGING_FACE, hub, readRowFiles, refreshModels } from './refresh.js';
-import { forgetLoaded, readRanking, writeRanking } from './store.js';
+import { forgetLoaded, readRanking, seedModels, writeRanking } from './store.js';
 
 /**
  * What an admin changes on the recommended models from the dashboard. Each
- * answers what happened in the words the dashboard shows.
+ * answers what happened in the words the dashboard shows. A row, a part or the
+ * ranking an admin changed is marked `edited`, which a newer version of the
+ * first data leaves as it is until the admin gives it back.
  */
 
 async function rowOf(id: string) {
@@ -26,7 +28,7 @@ async function setRow(
   if (!row) return { ok: false, words: `There is no model ${id}.` };
   await getDb()!
     .update(modelOffer)
-    .set({ ...change, updatedAt: new Date() })
+    .set({ ...change, edited: true, updatedAt: new Date() })
     .where(eq(modelOffer.id, id));
   forgetLoaded();
   return { ok: true, words: words(row.base.name) };
@@ -106,6 +108,32 @@ export async function setContextTokens(tokens: string): Promise<Change> {
   return { ok: true, words: `A recommended chat model must hold ${value} tokens of context.` };
 }
 
+/** Gives a row back to the first data, whose newer version replaces it. */
+export async function takeFirstRow(id: string): Promise<Change> {
+  const row = await rowOf(id);
+  if (!row) return { ok: false, words: `There is no model ${id}.` };
+  await getDb()!.update(modelOffer).set({ edited: false }).where(eq(modelOffer.id, id));
+  await seedModels();
+  await readRowFiles(id);
+  return { ok: true, words: `${row.base.name} matches the first data.` };
+}
+
+/** Gives a usual part back to the first data, whose newer version replaces it. */
+export async function takeFirstPart(id: string): Promise<Change> {
+  const part = await partOf(id);
+  if (!part) return { ok: false, words: `There is no part ${id}.` };
+  await getDb()!.update(modelPart).set({ edited: false }).where(eq(modelPart.id, part.id));
+  await seedModels();
+  return { ok: true, words: `${part.path} matches the first data.` };
+}
+
+/** Gives the ranking back to the first data, whose newer version replaces it. */
+export async function takeFirstRanking(): Promise<Change> {
+  await getDb()!.update(modelSetting).set({ edited: false }).where(eq(modelSetting.key, 'ranking'));
+  await seedModels();
+  return { ok: true, words: 'The ranking matches the first data.' };
+}
+
 export async function refreshNow(): Promise<Change> {
   const record = await refreshModels();
   return record.failure
@@ -166,6 +194,7 @@ export async function addPart(form: Record<string, unknown>): Promise<Change> {
       sha256,
       licenseName,
       licenseCommercial,
+      edited: true,
     })
     .onConflictDoUpdate({
       target: [modelPart.family, modelPart.role, modelPart.repo, modelPart.path],
@@ -175,6 +204,7 @@ export async function addPart(form: Record<string, unknown>): Promise<Change> {
         sha256,
         licenseName,
         licenseCommercial,
+        edited: true,
         updatedAt: new Date(),
       },
     });
@@ -208,8 +238,14 @@ export async function raisePart(id: string): Promise<Change> {
     .orderBy(desc(modelPart.rank))
     .limit(1);
   if (!above) return { ok: true, words: `${part.path} ranks first already.` };
-  await db.update(modelPart).set({ rank: above.rank }).where(eq(modelPart.id, part.id));
-  await db.update(modelPart).set({ rank: part.rank }).where(eq(modelPart.id, above.id));
+  await db
+    .update(modelPart)
+    .set({ rank: above.rank, edited: true })
+    .where(eq(modelPart.id, part.id));
+  await db
+    .update(modelPart)
+    .set({ rank: part.rank, edited: true })
+    .where(eq(modelPart.id, above.id));
   forgetLoaded();
   return { ok: true, words: `${part.path} ranks above ${above.path}.` };
 }
@@ -220,7 +256,7 @@ export async function flipPartLicense(id: string): Promise<Change> {
   if (!part) return { ok: false, words: `There is no part ${id}.` };
   await getDb()!
     .update(modelPart)
-    .set({ licenseCommercial: !part.licenseCommercial, updatedAt: new Date() })
+    .set({ licenseCommercial: !part.licenseCommercial, edited: true, updatedAt: new Date() })
     .where(eq(modelPart.id, part.id));
   forgetLoaded();
   return {
@@ -287,6 +323,7 @@ export async function addRow(form: Record<string, unknown>): Promise<Change> {
       params: words('params') ? Number(words('params')) : null,
       licenseName: words('licence') || null,
       licenseCommercial: form.limited === undefined,
+      edited: true,
     });
   await readRowFiles(id);
   const added = await rowOf(id);

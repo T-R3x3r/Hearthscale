@@ -51,6 +51,9 @@ import {
   setSpeedFloor,
   setContextTokens,
   show,
+  takeFirstPart,
+  takeFirstRanking,
+  takeFirstRow,
   unpin,
 } from '../models/admin.js';
 import { overview } from '../dashboard/overview.js';
@@ -365,6 +368,7 @@ const MODEL_CHANGES: Record<string, (id: string, form: Record<string, string>) =
     licence: flipLicense,
     delete: deleteRow,
     graphics: (id, form) => setGraphicsFloor(id, form.mib ?? ''),
+    'first-data': takeFirstRow,
   };
 
 /** Makes one change and returns to the page, which says what happened. A post
@@ -398,6 +402,9 @@ dashboardRouter.post('/recommended-models/floor', form, (req, res) =>
 dashboardRouter.post('/recommended-models/context', form, (req, res) =>
   modelChange(req, res, () => setContextTokens(String(req.body.context ?? ''))),
 );
+dashboardRouter.post('/recommended-models/ranking/first-data', (req, res) =>
+  modelChange(req, res, takeFirstRanking),
+);
 dashboardRouter.post('/recommended-models/add', form, (req, res) =>
   modelChange(req, res, () => addRow(req.body as Record<string, unknown>)),
 );
@@ -412,6 +419,9 @@ dashboardRouter.post('/recommended-models/parts/:id/licence', (req, res) =>
 );
 dashboardRouter.post('/recommended-models/parts/:id/delete', (req, res) =>
   modelChange(req, res, () => deletePart(String(req.params.id))),
+);
+dashboardRouter.post('/recommended-models/parts/:id/first-data', (req, res) =>
+  modelChange(req, res, () => takeFirstPart(String(req.params.id))),
 );
 dashboardRouter.post('/recommended-models/:id/:verb', form, (req, res) => {
   const change = MODEL_CHANGES[String(req.params.verb)];

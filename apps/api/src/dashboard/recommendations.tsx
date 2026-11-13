@@ -10,7 +10,7 @@ import {
   type DashboardAction,
 } from '@hearthscale/ui/server';
 import { getDb } from '../db/client.js';
-import { readRanking, readRefresh } from '../models/store.js';
+import { newerFirstData, partKey, readRanking, readRefresh } from '../models/store.js';
 import type { Said } from './marketplace.js';
 import { count, Table, type Page } from './parts.js';
 import { Unread } from './read.js';
@@ -20,8 +20,12 @@ const gigabytes = (mib: number): string => `${(mib / 1024).toFixed(0)} GB`;
 
 const sizeOf = (bytes: number): string => `${(bytes / 1e9).toFixed(1)} GB`;
 
-/** What an admin may change on a row. */
-function actionsOf(row: { id: string; pin: number | null; hidden: boolean; origin: string }) {
+/** What an admin may change on a row, and taking the first data's row where
+ *  that is newer. */
+function actionsOf(
+  row: { id: string; pin: number | null; hidden: boolean; origin: string },
+  newer: boolean,
+) {
   const at = (verb: string) => `/recommended-models/${encodeURIComponent(row.id)}/${verb}`;
   const actions: DashboardAction[] = [
     row.pin === null
@@ -31,6 +35,7 @@ function actionsOf(row: { id: string; pin: number | null; hidden: boolean; origi
     { label: 'Licence', action: at('licence') },
   ];
   if (row.origin === 'data') actions.push({ label: 'Delete', action: at('delete') });
+  if (newer) actions.push({ label: 'Take first data', action: at('first-data') });
   return actions;
 }
 
@@ -38,12 +43,13 @@ function actionsOf(row: { id: string; pin: number | null; hidden: boolean; origi
  * The models a Server may be offered, kind by kind in the order the ranking
  * reads them, and what an admin changes there: a pin, a row hidden, a floor of
  * graphics memory, a licence, the speed floor and a row added by hand. Below them,
- * the usual parts of each model family.
+ * the usual parts of each model family. A row, a part or the ranking an admin
+ * changed shows where the first data holds a newer version of it.
  */
 export async function recommendedModels(said?: Said): Promise<Page> {
   const db = getDb();
   if (!db) throw new Unread(503, 'The api has no database, so it has no models to show.');
-  const [rows, ranking, refresh, parts] = await Promise.all([
+  const [rows, ranking, refresh, parts, newer] = await Promise.all([
     db.select().from(modelOffer).orderBy(asc(modelOffer.kind), asc(modelOffer.id)),
     readRanking(),
     readRefresh(),
@@ -51,6 +57,7 @@ export async function recommendedModels(said?: Said): Promise<Page> {
       .select()
       .from(modelPart)
       .orderBy(asc(modelPart.family), asc(modelPart.role), asc(modelPart.rank)),
+    newerFirstData(),
   ]);
   const kinds = [...new Set(rows.map((row) => row.kind))];
   const ordered = (kind: string) =>
@@ -124,6 +131,17 @@ export async function recommendedModels(said?: Said): Promise<Page> {
                 </label>
                 <Button type="submit">Set</Button>
               </form>
+              {newer.ranking && (
+                <form
+                  method="post"
+                  action="/recommended-models/ranking/first-data"
+                  className="hs-dashboard-setting"
+                >
+                  <Button type="submit" title="The first data holds a newer ranking.">
+                    Take first data
+                  </Button>
+                </form>
+              )}
               <form
                 method="post"
                 action="/recommended-models/refresh"
@@ -198,11 +216,12 @@ export async function recommendedModels(said?: Said): Promise<Page> {
                   [
                     row.pin !== null ? `Pinned ${row.pin}` : '',
                     row.hidden ? 'Hidden' : '',
+                    newer.rows.has(row.id) ? 'Newer in the first data' : '',
                     row.problem ?? '',
                   ]
                     .filter(Boolean)
                     .join(', ') || 'Listed',
-                  <DashboardActions actions={actionsOf(row)} />,
+                  <DashboardActions actions={actionsOf(row, newer.rows.has(row.id))} />,
                 ],
               }))}
               empty="No model"
@@ -307,6 +326,14 @@ export async function recommendedModels(said?: Said): Promise<Page> {
                     { label: 'Up', action: `/recommended-models/parts/${part.id}/up` },
                     { label: 'Licence', action: `/recommended-models/parts/${part.id}/licence` },
                     { label: 'Delete', action: `/recommended-models/parts/${part.id}/delete` },
+                    ...(newer.parts.has(partKey(part))
+                      ? [
+                          {
+                            label: 'Take first data',
+                            action: `/recommended-models/parts/${part.id}/first-data`,
+                          },
+                        ]
+                      : []),
                   ]}
                 />,
               ],

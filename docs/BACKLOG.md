@@ -117,10 +117,6 @@ repository.
   size and without its EXIF rotation.
 - **Page ranges of one document.** `read` extracts the whole document again
   for each page range it reads.
-- **A changed row of the first data.** The api takes each row of
-  `first-data.json` once, by its id, so a change to a row it took, such as the
-  templates and the pin of Qwen3 Embedding 0.6B, reaches a database only by
-  hand.
 
 ## Foundations
 
