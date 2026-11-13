@@ -81,12 +81,11 @@ function nowWords(status: IndexStatus): ReactNode {
   );
 }
 
-/** The model the meanings come from and the Server that runs it, or why
- *  none is made. */
+/** The model the meanings come from, or why none is made. */
 function meaningsWords(status: IndexStatus): ReactNode {
-  const { model, server, unavailable } = status.meanings;
+  const { model, unavailable } = status.meanings;
   if (unavailable !== undefined) return <Word tone="warn">{unavailable}</Word>;
-  return model ? `${model} on ${server ?? 'this device'}` : <Word tone="dim">None yet</Word>;
+  return model ?? <Word tone="dim">None yet</Word>;
 }
 
 function filesWords(s: IndexPlaceStatus): ReactNode {
@@ -208,7 +207,7 @@ function PlaceCard({
         )}
         {showing &&
           unread?.map((file) => (
-            <FactRow key={file.path} label={within(place, file.path)} value={file.reason} />
+            <InfoRow key={file.path} title={within(place, file.path)} value={file.reason} />
           ))}
       </SettingsCard>
     </>
@@ -291,6 +290,7 @@ export function FileSearchPage({ apps }: { apps: AppRecord[] }) {
           <>
             <FactRow label="Status" value={nowWords(status)} />
             <FactRow label="Meanings model" value={meaningsWords(status)} />
+            {status.meanings.server && <FactRow label="Server" value={status.meanings.server} />}
             {status.meanings.switching && (
               <FactRow
                 label="Changing to"
