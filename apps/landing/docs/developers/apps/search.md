@@ -38,9 +38,10 @@ const hits = await ctx.index.search('when do the beans go in', 5);
 ```
 
 A search ranks passages by their words and by their meaning, and joins the
-two orders. Where the user's Server has a graphics card, a rerank model
-puts the best of them in order. The default limit is 10, and a search
-answers at most three passages of one file.
+two orders, with the meaning weighing more. Where the user's Server has a
+graphics card, a rerank model reads the best passages of both orders, and
+they come first. The default limit is 10, and a search answers at most
+three passages of one file.
 
 Each hit gives the passage and its score; a higher score is a better
 answer. A passage of a document your app put gives its source, title and
@@ -58,8 +59,9 @@ once.
 The index makes meanings with the device's embedding model on a Hearthscale
 Server, this device's or a paired one, so what it reads never goes to a
 cloud provider. Words are searchable as soon as a document is put or a
-file is read; meanings follow. While the Server does not answer, a search
-uses words alone.
+file is read; meanings follow. A search waits at most eight seconds for the
+Server's models. When they do not answer in that time, the search answers
+without them: with words alone, or without the rerank model's order.
 
 ## Ask for a folder {#watch}
 
