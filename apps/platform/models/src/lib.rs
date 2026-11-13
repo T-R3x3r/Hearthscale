@@ -3,7 +3,7 @@
 
 mod adapters;
 mod dictation;
-mod embedding;
+mod embedder;
 mod hearthd;
 mod jobs;
 mod listen;
@@ -20,9 +20,8 @@ use std::sync::{Arc, Mutex};
 use authority::secrets::KeychainStore;
 use contract::app::{AgentDefinition, ModelKind, ModelNeed};
 use contract::models::{
-    CHAT, CardState, CompletionDelta, EMBEDDING, EffectiveModel, HubListing, HubRepository,
-    HubSearch, InstallTarget, Job, ModelCard, ModelList, ModelServer, Priority, RERANK,
-    RemoteServer,
+    CHAT, CardState, CompletionDelta, EffectiveModel, HubListing, HubRepository, HubSearch,
+    InstallTarget, Job, ModelCard, ModelList, ModelServer, Priority, RemoteServer,
 };
 use indexmap::IndexMap;
 use ports::{CancellationToken, Log};
@@ -31,7 +30,7 @@ use store::assets::AssetStore;
 use store::sessions::SessionStore;
 use tokio::sync::mpsc;
 
-pub use embedding::{Passage, Vectors};
+pub use embedder::{Embedder, PageReader, Passage};
 pub use hearthd::{INFERENCE_FOLDER, LOOPBACK_PORT, ServerAccount, read_inference_token};
 pub use jobs::{JobOrder, Saved};
 pub use listen::{ListenOptions, Tell};
@@ -41,20 +40,7 @@ pub use registry::InstallCard;
 pub use routes::{completion_of, open_routes, options_refusal, pictures_of, routes};
 
 use crate::jobs::Jobs;
-use crate::registry::{Look, Registry, RegistryOptions};
-
-/// How a vision model is asked to copy out a page.
-const PAGE_READER: &str = "You copy out the text of a scanned page. Write every line of text on the page exactly as it is printed, in reading order and in the page's own language. Keep each printed line on a line of its own and a blank line between blocks; write each row of a table on one line with its cells separated by \" | \". Do not describe, summarise, translate or correct anything, and add nothing the page does not show.";
-
-/// The most tokens a vision model writes for one page.
-const PAGE_TOKENS: u64 = 4096;
-
-/// The vision model that reads pages on this device, by its card, and
-/// whether its computer runs it on a graphics device.
-pub struct PageReader {
-    pub card: String,
-    pub graphics: bool,
-}
+use crate::registry::{Registry, RegistryOptions};
 
 /// The loopback ports of the model programs on this computer that the
 /// platform sends a person's prompts to, the Server's with its token, by
@@ -504,145 +490,6 @@ impl Models {
             .check(&card, &order.kind, &order.input, order.app)
             .map_err(JobRefusal::Invalid)?;
         Ok(self.jobs.submit(order, card))
-    }
-
-    /// The card of a kind the index runs on this device, with its
-    /// endpoint: the card set for the kind, else the one a Server
-    /// recommends, on a Hearthscale Server only, so the text of the index
-    /// goes to no other provider; none while no such card is ready. An
-    /// error says that the card's provider does not answer.
-    fn index_card(&self, kind: &str) -> Result<Option<(ModelCard, openai::Endpoint)>, String> {
-        let Ok(card) = self.registry.card_for(None, kind) else {
-            return Ok(None);
-        };
-        let endpoint = self
-            .registry
-            .endpoint_of(&card.provider)
-            .ok_or_else(|| format!("no provider \"{}\" answers on this device", card.provider))?;
-        Ok(endpoint.hearthd.then_some((card, endpoint)))
-    }
-
-    /// The identity of this device's embedding now; none while no
-    /// embedding card is ready.
-    pub fn embedding(&self) -> Option<String> {
-        self.index_card(EMBEDDING)
-            .ok()
-            .flatten()
-            .map(|(card, _)| embedding::identity(&card))
-    }
-
-    /// The vector of each passage, written as this device's embedding card
-    /// writes a document and asked at the priority; none while no
-    /// embedding card is ready.
-    pub async fn embed_passages(
-        &self,
-        passages: &[Passage<'_>],
-        priority: Priority,
-        cancel: &CancellationToken,
-    ) -> Result<Option<Vectors>, String> {
-        let Some((card, endpoint)) = self.index_card(EMBEDDING)? else {
-            return Ok(None);
-        };
-        let texts: Vec<String> = passages
-            .iter()
-            .map(|passage| embedding::document(card.embedding.as_ref(), passage))
-            .collect();
-        embedding::vectors(&card, &endpoint, &texts, priority, cancel)
-            .await
-            .map(Some)
-    }
-
-    /// The vector of a search's words, written as this device's embedding
-    /// card writes a query; none while no embedding card is ready.
-    pub async fn embed_query(
-        &self,
-        query: &str,
-        cancel: &CancellationToken,
-    ) -> Result<Option<Vectors>, String> {
-        let Some((card, endpoint)) = self.index_card(EMBEDDING)? else {
-            return Ok(None);
-        };
-        let text = embedding::query(card.embedding.as_ref(), query);
-        embedding::vectors(&card, &endpoint, &[text], Priority::Interactive, cancel)
-            .await
-            .map(Some)
-    }
-
-    /// The documents in the order this device's rerank card gives them
-    /// for the query, each index with its score; none while no rerank card
-    /// is ready on a Server whose computer runs models on a graphics
-    /// device.
-    pub async fn rerank(
-        &self,
-        query: &str,
-        documents: &[String],
-        cancel: &CancellationToken,
-    ) -> Result<Option<Vec<(usize, f64)>>, String> {
-        let Some((card, endpoint)) = self.index_card(RERANK)? else {
-            return Ok(None);
-        };
-        if !self.registry.on_graphics(&card.id) {
-            return Ok(None);
-        }
-        let model = registry::model_of(&card);
-        jobs::ranked(
-            &endpoint,
-            model,
-            query,
-            documents,
-            Priority::Interactive,
-            cancel,
-        )
-        .await
-        .map(Some)
-    }
-
-    /// Asks a Hearthscale Server to install the embedding card it
-    /// recommends, and the rerank card it recommends where its computer
-    /// runs models on a graphics device, each where no card of the kind is
-    /// set, ready or on its way; answers the cards asked for.
-    pub async fn install_index_models(&self) -> Result<Vec<String>, String> {
-        let mut asked = Vec::new();
-        asked.extend(self.registry.install_recommended(EMBEDDING, false).await?);
-        asked.extend(self.registry.install_recommended(RERANK, true).await?);
-        Ok(asked)
-    }
-
-    /// The vision model that reads pages on this device, and whether its
-    /// computer runs it on a graphics device, where a page with no text is
-    /// read as soon as it is found rather than when it is asked for; none
-    /// while no vision model answers.
-    pub fn page_reader(&self) -> Option<PageReader> {
-        let (card, _) = self.registry.describer()?;
-        Some(PageReader {
-            graphics: self.registry.on_graphics(&card),
-            card,
-        })
-    }
-
-    /// The text a page's picture shows, as the vision model that reads
-    /// pages on this device copies it out at the priority; none while no
-    /// vision model answers.
-    pub async fn read_page(
-        &self,
-        image: &[u8],
-        media_type: &str,
-        priority: Priority,
-        cancel: &CancellationToken,
-    ) -> Result<Option<String>, String> {
-        let Some(reader) = self.page_reader() else {
-            return Ok(None);
-        };
-        let look = Look {
-            system: PAGE_READER,
-            ask: "Copy out the text of this page.",
-            max_tokens: PAGE_TOKENS,
-            priority,
-        };
-        self.registry
-            .look(&reader.card, image, media_type, look, cancel)
-            .await
-            .map(|(text, _)| Some(text))
     }
 
     pub fn job(&self, id: &str) -> Option<Job> {
