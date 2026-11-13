@@ -15,8 +15,8 @@ export interface ThinkingControlProps {
   levels: Reasoning[];
   /** The level the next turn thinks at; null where it is none of them. */
   level: Reasoning | null;
-  /** The level Default stands for: the agent's, else Off where the model
-   *  has it, else the model's own; null where it is none of them. */
+  /** The level Default stands for: the agent's, else the model's own;
+   *  null where it is none of them. */
   byDefault: Reasoning | null;
   /** Whether the conversation thinks at a level of its own. */
   picked: boolean;

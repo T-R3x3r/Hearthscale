@@ -18,7 +18,7 @@ export function EveryLevel() {
       <ThinkingControl
         levels={['none', 'low', 'medium', 'high', 'max']}
         level="medium"
-        byDefault="none"
+        byDefault="max"
         picked
         onChange={() => {}}
       />
@@ -26,14 +26,14 @@ export function EveryLevel() {
   );
 }
 
-/** A conversation at the default, Off: Default is checked. */
+/** A conversation at the model's own level, Max: Default is checked. */
 export function DefaultLevel() {
   return (
     <div className="hs-shell" style={row}>
       <ThinkingControl
         levels={['none', 'low', 'medium', 'high', 'max']}
-        level="none"
-        byDefault="none"
+        level="max"
+        byDefault="max"
         picked={false}
         onChange={() => {}}
       />
@@ -56,8 +56,8 @@ export function TrainedLevels() {
   );
 }
 
-/** A model with no Off whose own settings think at none of its levels:
- *  the mark alone. */
+/** A model whose own settings think at none of its levels: the mark
+ *  alone. */
 export function OwnSettings() {
   return (
     <div className="hs-shell" style={row}>

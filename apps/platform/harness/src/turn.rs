@@ -480,24 +480,6 @@ fn fold_focus(agent: &AgentDefinition, person: Option<&str>) -> Option<String> {
     (!focus.is_empty()).then_some(focus)
 }
 
-/// The level a turn's requests think at: the conversation's own on a card
-/// with two levels or more, else the agent's, else Off where the card has
-/// it, else none, which leaves the model's own.
-fn reasoning_of(
-    card: &Card,
-    conversation: Option<Reasoning>,
-    agent: Option<Reasoning>,
-) -> Option<Reasoning> {
-    conversation
-        .filter(|_| card.reasoning_levels.len() > 1)
-        .or(agent)
-        .or_else(|| {
-            card.reasoning_levels
-                .contains(&Reasoning::None)
-                .then_some(Reasoning::None)
-        })
-}
-
 /// How a helper's turn ended, in the words its parent reads.
 fn helper_end(reason: StopReason) -> Option<&'static str> {
     match reason {
@@ -2544,7 +2526,10 @@ impl Harness {
                         .then(|| held.tools.iter().map(|t| t.definition.clone()).collect()),
                     format: None,
                     sampling,
-                    reasoning: reasoning_of(&card, state.reasoning, agent.agent.model.reasoning),
+                    reasoning: state
+                        .reasoning
+                        .filter(|_| card.reasoning_levels.len() > 1)
+                        .or(agent.agent.model.reasoning),
                     repeatable: None,
                     context: asked_context(&card, &held),
                     model: None,

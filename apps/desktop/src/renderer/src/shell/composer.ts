@@ -118,16 +118,14 @@ export function useComposer({
     const modelRow = models?.cards.find((m) => m.id === effective?.card);
     const thinkingLevels = modelRow?.reasoningLevels ?? [];
     // The level the next turn asks for: the conversation's, else the one
-    // picked for the new one; else the default, as the platform sends it:
-    // its agent's, else Off where the model has it, else the model's own.
+    // picked for the new one; else the default: its agent's, else the
+    // model's own.
     const own = row ? row.reasoning : held[key]?.reasoning;
     const agentLevel = app.manifest.agent?.model.reasoning;
     const byDefault =
       agentLevel && thinkingLevels.length > 0
         ? reasoningOn(thinkingLevels, agentLevel)
-        : thinkingLevels.includes('none')
-          ? 'none'
-          : (modelRow?.reasoningLevel ?? null);
+        : (modelRow?.reasoningLevel ?? null);
     const thinking: ChatThinking | undefined =
       thinkingLevels.length > 1
         ? {

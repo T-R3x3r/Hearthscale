@@ -60,9 +60,9 @@ takes.
 - `--reasoning none|low|medium|high|max`: the thinking level each
   conversation is set to, as the person sets it beside the model picker.
   A level the model's card does not list is refused before the first trial.
-  Without it, each conversation thinks at the platform's default: the
-  app's level, else Off on a model that has Off, else the model's own. The
-  report names the level and the levels the Server states for the model.
+  Without it, each conversation thinks at the app's level, else at the
+  model's own. The report names the level and the levels the Server states
+  for the model.
 - `--server <folder>`: runs the `hearthd.exe` in that folder, such as
   `apps/inference/target/release`, on `127.0.0.1:7283` for the whole run, in
   place of your Server, which must be quit first: the run refuses to start
