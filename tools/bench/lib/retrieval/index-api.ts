@@ -60,13 +60,15 @@ const SETTLED_MS = 60_000;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Adds the set's folder as a place and waits until its words are
- *  searchable and its pages without text are read where they can be, and
- *  with `meanings` until every passage's meaning is. */
+/** Adds a folder as a place and waits until its words are searchable
+ *  and its pages without text are read where they can be; then with
+ *  `meanings` true until every passage's meaning is, and with `'made'`
+ *  the same while the index has an embedding model, which the status
+ *  names once the index tried one. */
 export async function load(
   daemon: Daemon,
-  set: RetrievalSet,
-  meanings: boolean,
+  set: Pick<RetrievalSet, 'name' | 'folder'>,
+  meanings: boolean | 'made',
 ): Promise<LoadFacts> {
   const start = Date.now();
   const place = await daemon.client.index.add({ kind: 'folder', path: set.folder });
@@ -84,13 +86,15 @@ export async function load(
     if (now.blank !== pages.blank || status.reading) pages = { blank: now.blank, at: Date.now() };
     const pagesDone = wordsMs !== null && (now.blank === 0 || Date.now() - pages.at > SETTLED_MS);
     const meaningsDone = now.passages > 0 && now.meanings >= now.passages;
-    if (meanings && wordsMs !== null && meaningsDone && meaningsMs === null)
+    const tried = Boolean(status.meanings.model ?? status.meanings.unavailable);
+    const wanted = meanings === true || (meanings === 'made' && Boolean(status.meanings.model));
+    if (wanted && wordsMs !== null && meaningsDone && meaningsMs === null)
       meaningsMs = Date.now() - start;
     const line = `${now.read}/${now.files} files read, ${now.blank} pages without text, ${now.meanings}/${now.passages} meanings${status.meanings.unavailable ? ` (${status.meanings.unavailable})` : ''}`;
     if (line !== said) console.log(`  ${set.name}: ${line}`);
     said = line;
     if (now.meanings !== moved.meanings) moved = { meanings: now.meanings, at: Date.now() };
-    if (wordsMs !== null && pagesDone && (!meanings || meaningsDone)) {
+    if (wordsMs !== null && pagesDone && (meanings !== 'made' || tried) && (!wanted || meaningsDone)) {
       return {
         files: now.files,
         read: now.read,

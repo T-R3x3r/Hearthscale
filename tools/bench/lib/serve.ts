@@ -69,13 +69,14 @@ async function assertPortFree(): Promise<void> {
 }
 
 /** A folder as hard links of its files, its `*.json` records as copies of
- *  their own. */
-async function linkTree(from: string, to: string): Promise<void> {
+ *  their own; with `keep`, a file `to` holds already stays as it is. */
+async function linkTree(from: string, to: string, keep = false): Promise<void> {
   await mkdir(to, { recursive: true });
   for (const entry of await readdir(from, { withFileTypes: true })) {
     const source = join(from, entry.name);
     const target = join(to, entry.name);
-    if (entry.isDirectory()) await linkTree(source, target);
+    if (entry.isDirectory()) await linkTree(source, target, keep);
+    else if (keep && existsSync(target)) continue;
     else if (entry.name.endsWith('.json')) await copyFile(source, target);
     else await link(source, target);
   }
@@ -131,8 +132,10 @@ async function seed(person: string, data: string, version: string): Promise<void
 }
 
 /** Starts the Server of `folder` on a scratch root seeded from the
- *  person's Server data, and waits until it answers about its models. */
-export async function startServer(folder: string): Promise<ScratchServer> {
+ *  person's Server data, with the models of another Server data root
+ *  `models` names that the person's lacks, and waits until it answers
+ *  about its models. */
+export async function startServer(folder: string, models?: string): Promise<ScratchServer> {
   if (process.platform !== 'win32') throw new Error('--server runs on Windows');
   const exe = join(folder, 'hearthd.exe');
   if (!existsSync(exe)) throw new Error(`${folder} holds no hearthd.exe`);
@@ -152,6 +155,15 @@ export async function startServer(folder: string): Promise<ScratchServer> {
   const data = join(root, 'Hearthscale', INFERENCE_FOLDER);
   try {
     await seed(person, data, version);
+    if (models) {
+      for (const entry of await readdir(join(models, 'models'), { withFileTypes: true }))
+        if (entry.isDirectory() && entry.name !== '.partial')
+          await linkTree(
+            join(models, 'models', entry.name),
+            join(data, 'models', entry.name),
+            true,
+          );
+    }
   } catch (e) {
     await removeTree(root);
     throw new Error(

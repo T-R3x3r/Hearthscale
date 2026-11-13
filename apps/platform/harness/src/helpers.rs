@@ -224,6 +224,22 @@ impl Spawn {
             },
         )?;
         harness.emit_entry(entry);
+        if let Some(place) = run.search_place() {
+            let entry = harness.ports.sessions.append(
+                &id,
+                EntryBody::SessionSettings {
+                    model: None,
+                    reasoning: None,
+                    place: Some(Some(place.to_string())),
+                },
+                AppendOptions {
+                    by: by.clone(),
+                    origin: Origin::Agent,
+                    fsync: false,
+                },
+            )?;
+            harness.emit_entry(entry);
+        }
         harness.post(
             &id,
             PostedMessage {

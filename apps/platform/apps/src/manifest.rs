@@ -29,12 +29,13 @@ use toolkit::js::{as_parsed, number_words};
 use toolkit::schemas::{schema_error, schema_problem};
 
 /// The core tools an agent names in `tools` to get them.
-pub const CORE_TOOL_NAMES: [&str; 19] = [
+pub const CORE_TOOL_NAMES: [&str; 20] = [
     "read",
     "write",
     "edit",
     "find",
     "grep",
+    "file_search",
     "bash",
     "generate",
     "spawn_agent",

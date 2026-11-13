@@ -823,6 +823,7 @@ async fn boot(
             assets: assets.clone(),
         }),
         workspace: workspaces.clone(),
+        index: index.clone(),
     };
     let harness = Harness::start(
         ports,
@@ -958,10 +959,12 @@ async fn boot(
             surface: surface.clone(),
             hosts: hosts.clone(),
             contexts,
+            index: index.clone(),
             log: log.clone(),
             emit: Arc::new(move |event| emit.emit(event)),
         }))
         .merge(apps::routes(apps))
+        .merge(index::search_routes(index.clone()))
         .nest("/models", models::routes(models));
     let emit = events.clone();
     let remote = Remote::start(RemoteOptions {

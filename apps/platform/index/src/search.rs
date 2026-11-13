@@ -1,16 +1,19 @@
-//! A search: the 50 passages whose words answer best (the headers weigh
-//! three times the text) and the files whose names hold the query's
-//! letters, and the 50 passages nearest the query's meaning, each list
-//! filtered by what the asker may read now, then fused by reciprocal rank,
-//! a list of meanings weighing three times a list of words, with at most
-//! three passages of one file. Where the device's rerank model runs, it
-//! orders the best 5 passages of the words, the best 25 of the meanings
+//! A search: for each of its queries, the 50 passages whose words answer
+//! best (the headers weigh three times the text) and the files whose names
+//! hold the query's letters, and the 50 passages nearest the query's
+//! meaning, each list filtered by what the asker may read now; then every
+//! list of every query fused by reciprocal rank, a list of meanings
+//! weighing three times a list of words, with at most three passages of
+//! one file. Where the device's rerank model runs, it orders the best 5
+//! passages of each list of words, the best 25 of each list of meanings
 //! and the files among the best 30 of the fused order that answer by their
-//! names alone, and its order, fused with the meanings' order, leads the
-//! answer. A file that answers by its name and by a passage adds its
-//! name's share to that passage. A leg that cannot run, or whose model
-//! does not answer within the time a search waits, is named in the answer
-//! with the reason, and the search answers with the legs that ran.
+//! names alone, each by the query it answers best, and its order, fused
+//! with the meanings' order, leads the answer. A file that answers by its
+//! name and by a passage adds its name's share to that passage. A phrase
+//! search reads only the passages that hold a query's words in a row. A
+//! leg that cannot run, or whose model does not answer within the time a
+//! search waits, is named in the answer with the reason, and the search
+//! answers with the legs that ran.
 
 use std::collections::HashMap;
 use std::future::Future;
@@ -22,6 +25,8 @@ use contract::backend::IndexHit;
 use contract::index::{IndexLeg, IndexLegs, IndexSearch, IndexUnavailable};
 use contract::schema::JsNumber;
 use ports::CancellationToken;
+use ports::index::Page;
+pub use ports::index::Reads;
 use tokio::time::Instant;
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
@@ -29,6 +34,7 @@ use unicode_normalization::char::is_combining_mark;
 use crate::Index;
 use crate::matrix::{Key, Row};
 use crate::puts::owner_of;
+use crate::rules::comparable;
 
 /// The candidates each list takes before the lists are fused.
 const CANDIDATES: usize = 50;
@@ -58,9 +64,6 @@ const COMMON_LEAST: u64 = 1000;
 /// included.
 const MODEL_WAIT: Duration = Duration::from_secs(8);
 
-/// Whether the asker may read a path now.
-pub type Reads = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
-
 /// Who searches: an app, whose documents the search reads beside the
 /// files, and what the asker may read now. The person reads every place.
 #[derive(Clone)]
@@ -76,6 +79,16 @@ impl Asker {
             reads: None,
         }
     }
+}
+
+/// What a search asks: its queries, searched together; at most `limit`
+/// hits; the legs it runs; and whether each query is a phrase, which only
+/// the words leg reads.
+pub struct Query {
+    pub queries: Vec<String>,
+    pub limit: usize,
+    pub legs: IndexLegs,
+    pub phrase: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -153,6 +166,18 @@ fn fts_of(words: &[String]) -> Option<String> {
     })
 }
 
+/// Words as an FTS5 query of the text alone: all of them, in a row.
+fn phrase_of(words: &[String]) -> Option<String> {
+    (!words.is_empty()).then(|| format!("text : \"{}\"", words.join(" ")))
+}
+
+/// Names a leg that could not run, once.
+fn missing(unavailable: &mut Vec<IndexUnavailable>, leg: IndexLeg, reason: String) {
+    if !unavailable.iter().any(|held| held.leg == leg) {
+        unavailable.push(IndexUnavailable { leg, reason });
+    }
+}
+
 /// What a call to a model on the Server answers by the search's
 /// deadline. Past it the search goes on without the answer while the call
 /// runs on in its own task, so the model it loads serves the next search.
@@ -188,11 +213,11 @@ fn size_words(bytes: u64) -> String {
 
 /// The lists fused by reciprocal rank, best first: each list of meanings
 /// weighs `MEANINGS`, each of words one. A file that answers by its name
-/// adds its name's share to its best passage, or stands as a hit of its
-/// own.
+/// in a query's list of names adds its name's share to its best passage,
+/// or stands as a hit of its own.
 fn fused(
     lists: &[(IndexLeg, Vec<(Found, Doc)>)],
-    names: &[(Found, Doc)],
+    names: &[Vec<(Found, Doc)>],
 ) -> Vec<(Found, Doc, f64)> {
     let mut fused: HashMap<Found, (f64, Doc)> = HashMap::new();
     for (leg, list) in lists {
@@ -205,7 +230,7 @@ fn fused(
             fused.entry(*found).or_insert((0.0, *doc)).0 += weight / (FUSION + rank as f64 + 1.0);
         }
     }
-    for (rank, (found, doc)) in names.iter().enumerate() {
+    for (rank, (found, doc)) in names.iter().flat_map(|list| list.iter().enumerate()) {
         let share = 1.0 / (FUSION + rank as f64 + 1.0);
         let best_passage = fused
             .iter_mut()
@@ -246,76 +271,110 @@ impl Index {
         limit: usize,
         cancel: &CancellationToken,
     ) -> Vec<IndexHit> {
-        let reach = self.reach.clone();
-        let owner = app.to_string();
-        let asker = Asker {
-            app: Some(app.to_string()),
-            reads: Some(Arc::new(move |path: &Path| reach(&owner, path))),
+        let asker = self.asker_for(app);
+        let query = Query {
+            queries: vec![query.to_string()],
+            limit,
+            legs: IndexLegs::default(),
+            phrase: false,
         };
-        self.search(&asker, query, limit, IndexLegs::default(), cancel)
-            .await
-            .hits
+        self.search(&asker, &query, cancel).await.hits
     }
 
-    /// The passages and files that best answer a query, best first, at
-    /// most `limit`, with each leg that was asked for and could not run.
+    /// An app as it searches from its backend or its views: its own
+    /// documents, and the files it may read now.
+    pub fn asker_for(&self, app: &str) -> Asker {
+        let reach = self.reach.clone();
+        let owner = app.to_string();
+        Asker {
+            app: Some(app.to_string()),
+            reads: Some(Arc::new(move |path: &Path| reach(&owner, path))),
+        }
+    }
+
+    /// The asker narrowed to one place: the files below its roots, and
+    /// none of the documents apps put.
+    pub fn in_place(&self, asker: Asker, place: &str) -> Result<Asker, String> {
+        let held = self
+            .places
+            .get(place)
+            .ok_or_else(|| format!("no place \"{place}\" is in the index"))?;
+        let roots: Vec<String> = self
+            .roots(&held)
+            .iter()
+            .map(|root| comparable(root))
+            .collect();
+        let reads = asker.reads;
+        Ok(Asker {
+            app: None,
+            reads: Some(Arc::new(move |path: &Path| {
+                let at = comparable(path);
+                roots.iter().any(|root| at.starts_with(root))
+                    && reads.as_ref().is_none_or(|reads| reads(path))
+            })),
+        })
+    }
+
+    /// The passages and files that best answer the queries, best first,
+    /// at most `limit`, with each leg that was asked for and could not run.
     pub async fn search(
         &self,
         asker: &Asker,
-        query: &str,
-        limit: usize,
-        legs: IndexLegs,
+        query: &Query,
         cancel: &CancellationToken,
     ) -> IndexSearch {
-        let query = query.trim();
+        let queries: Vec<String> = query
+            .queries
+            .iter()
+            .map(|asked| asked.trim().to_string())
+            .filter(|asked| !asked.is_empty())
+            .collect();
         let until = Instant::now() + MODEL_WAIT;
         let mut unavailable = Vec::new();
-        let mut lists: Vec<(IndexLeg, Vec<(Found, Doc)>)> = Vec::new();
-        let mut names: Vec<(Found, Doc)> = Vec::new();
-        if query.is_empty() {
+        if queries.is_empty() {
             return IndexSearch {
                 hits: Vec::new(),
                 unavailable,
             };
         }
+        let legs = IndexLegs {
+            vectors: query.legs.vectors && !query.phrase,
+            rerank: query.legs.rerank && !query.phrase,
+            ..query.legs
+        };
+        let mut lists: Vec<(IndexLeg, Vec<(Found, Doc)>)> = Vec::new();
+        let mut names: Vec<Vec<(Found, Doc)>> = Vec::new();
         if legs.words {
-            match self.by_words(asker, query) {
-                Ok((words, by_name, put)) => {
-                    lists.push((IndexLeg::Words, words));
-                    lists.push((IndexLeg::Words, put));
-                    names = by_name;
+            for asked in &queries {
+                match self.by_words(asker, asked, query.phrase) {
+                    Ok((words, by_name, put)) => {
+                        lists.push((IndexLeg::Words, words));
+                        lists.push((IndexLeg::Words, put));
+                        names.push(by_name);
+                    }
+                    Err(reason) => missing(&mut unavailable, IndexLeg::Words, reason),
                 }
-                Err(reason) => unavailable.push(IndexUnavailable {
-                    leg: IndexLeg::Words,
-                    reason,
-                }),
             }
         }
         if legs.vectors {
-            match self.by_meaning(asker, query, until, cancel).await {
-                Ok(near) => lists.push((IndexLeg::Vectors, near)),
-                Err(reason) => unavailable.push(IndexUnavailable {
-                    leg: IndexLeg::Vectors,
-                    reason,
-                }),
+            match self.by_meaning(asker, &queries, until, cancel).await {
+                Ok(near) => lists.extend(near.into_iter().map(|list| (IndexLeg::Vectors, list))),
+                Err(reason) => missing(&mut unavailable, IndexLeg::Vectors, reason),
             }
         }
         let mut order = fused(&lists, &names);
         if legs.rerank && !order.is_empty() {
-            match self.reranked(query, &lists, &order, until, cancel).await {
+            match self.reranked(&queries, &lists, &order, until, cancel).await {
                 Ok(first) => {
                     order.retain(|(found, _, _)| !first.iter().any(|held| held.0 == *found));
                     order.splice(0..0, first);
                 }
-                Err(reason) => unavailable.push(IndexUnavailable {
-                    leg: IndexLeg::Rerank,
-                    reason,
-                }),
+                Err(reason) => missing(&mut unavailable, IndexLeg::Rerank, reason),
             }
         }
         let hits: Vec<IndexHit> = capped(order)
             .into_iter()
-            .take(limit)
+            .take(query.limit)
             .filter_map(|(found, _, score)| match self.hit_of(found, score) {
                 Ok(hit) => hit,
                 Err(e) => {
@@ -331,11 +390,11 @@ impl Index {
     /// words and `RERANKED_MEANINGS` of each list of meanings, and the
     /// files that answer by their names alone among as many of the best of
     /// the fused order, best first by the reciprocal-rank fusion of the
-    /// rerank model's order with the meanings' order, each with its fused
-    /// score.
+    /// rerank model's order, each by its best score over the queries, with
+    /// the meanings' order, each with its fused score.
     async fn reranked(
         &self,
-        query: &str,
+        queries: &[String],
         lists: &[(IndexLeg, Vec<(Found, Doc)>)],
         order: &[(Found, Doc, f64)],
         until: Instant,
@@ -374,12 +433,31 @@ impl Index {
         }
         let texts: Vec<String> = read.iter().map(|(_, text)| text.clone()).collect();
         let models = self.models.clone();
-        let (asked, asking) = (query.to_string(), cancel.clone());
+        let (asked, asking) = (queries.to_vec(), cancel.clone());
         let ranked = in_time(until, "rerank model", async move {
-            models.rerank_passages(&asked, &texts, &asking).await
+            let mut best: Vec<Option<f64>> = vec![None; texts.len()];
+            for query in &asked {
+                let ranked = models
+                    .rerank_passages(query, &texts, &asking)
+                    .await?
+                    .ok_or(
+                        "No rerank model is ready on a Server that runs models on a graphics card.",
+                    )?;
+                for (at, score) in ranked {
+                    if let Some(held) = best.get_mut(at) {
+                        *held = Some(held.map_or(score, |held| held.max(score)));
+                    }
+                }
+            }
+            let mut order: Vec<(usize, f64)> = best
+                .into_iter()
+                .enumerate()
+                .filter_map(|(at, score)| score.map(|score| (at, score)))
+                .collect();
+            order.sort_by(|a, b| b.1.total_cmp(&a.1));
+            Ok::<_, String>(order)
         })
-        .await?
-        .ok_or("No rerank model is ready on a Server that runs models on a graphics card.")?;
+        .await?;
         let mut near: HashMap<Found, usize> = HashMap::new();
         for (_, list) in lists.iter().filter(|(leg, _)| *leg == IndexLeg::Vectors) {
             for (rank, (found, _)) in list.iter().enumerate() {
@@ -402,6 +480,38 @@ impl Index {
         Ok(first)
     }
 
+    /// The pages of the file a hit lies in, in order, while their text has
+    /// at most `most` characters; none for a longer file or a hit that is
+    /// no file's.
+    pub fn pages(&self, hit: &str, most: usize) -> Result<Option<Vec<Page>>, String> {
+        let file = match hit.split_at_checked(1) {
+            Some(("p", id)) => match id.parse() {
+                Ok(id) => self.files.file_of(id)?,
+                Err(_) => None,
+            },
+            Some(("f", id)) => id.parse().ok(),
+            _ => None,
+        };
+        let Some(passages) = file
+            .map(|file| self.files.file_pages(file, most))
+            .transpose()?
+            .flatten()
+        else {
+            return Ok(None);
+        };
+        let mut pages: Vec<Page> = Vec::new();
+        for (page, label, text) in passages {
+            match pages.last_mut() {
+                Some(held) if held.page == page => {
+                    held.text.push_str("\n\n");
+                    held.text.push_str(&text);
+                }
+                _ => pages.push(Page { page, label, text }),
+            }
+        }
+        Ok(Some(pages))
+    }
+
     /// The words of a query that the words leg reads: in a large index a
     /// word in more than one passage of twenty adds almost nothing to a
     /// passage's rank and most of the cost of the search, so it is left
@@ -420,13 +530,15 @@ impl Index {
         Ok(counted.into_iter().map(|(word, _)| word).collect())
     }
 
-    /// The words leg: the files' passages, the files' names and the
-    /// asker's own passages, each filtered.
+    /// The words leg of one query: the files' passages, the files' names
+    /// and the asker's own passages, each filtered; for a phrase, the
+    /// passages that hold it.
     #[allow(clippy::type_complexity)]
     fn by_words(
         &self,
         asker: &Asker,
         query: &str,
+        phrase: bool,
     ) -> Result<(Vec<(Found, Doc)>, Vec<(Found, Doc)>, Vec<(Found, Doc)>), String> {
         let read = if asker.reads.is_some() {
             FILTERED
@@ -440,8 +552,13 @@ impl Index {
             files: HashMap::new(),
         };
         let asked = words_of(query, 1);
+        let (passages, own) = if phrase {
+            (phrase_of(&asked), phrase_of(&asked))
+        } else {
+            (fts_of(&self.rarer(asked.clone())?), fts_of(&asked))
+        };
         let mut words = Vec::new();
-        if let Some(fts) = fts_of(&self.rarer(asked.clone())?) {
+        if let Some(fts) = passages {
             for (passage, file, folder) in self.files.by_words(&fts, read)? {
                 if words.len() == CANDIDATES {
                     break;
@@ -452,7 +569,7 @@ impl Index {
             }
         }
         let mut names = Vec::new();
-        if let Some(fts) = fts_of(&words_of(query, 3)) {
+        if !phrase && let Some(fts) = fts_of(&words_of(query, 3)) {
             for (file, folder) in self.files.by_names(&fts, read)? {
                 if names.len() == CANDIDATES {
                     break;
@@ -463,7 +580,7 @@ impl Index {
             }
         }
         let mut put = Vec::new();
-        if let (Some(app), Some(fts)) = (&asker.app, fts_of(&asked)) {
+        if let (Some(app), Some(fts)) = (&asker.app, own) {
             put = self
                 .puts
                 .by_words(app, &fts, CANDIDATES)?
@@ -474,15 +591,15 @@ impl Index {
         Ok((words, names, put))
     }
 
-    /// The meanings leg: the passages nearest the query by the active
-    /// model, filtered.
+    /// The meanings leg: for each query, the passages nearest it by the
+    /// active model, filtered; the queries are embedded in one batch.
     async fn by_meaning(
         &self,
         asker: &Asker,
-        query: &str,
+        queries: &[String],
         until: Instant,
         cancel: &CancellationToken,
-    ) -> Result<Vec<(Found, Doc)>, String> {
+    ) -> Result<Vec<Vec<(Found, Doc)>>, String> {
         let model = {
             let matrix = self.matrix.read().unwrap_or_else(|e| e.into_inner());
             match matrix.as_ref() {
@@ -496,13 +613,14 @@ impl Index {
             }
         };
         let models = self.models.clone();
-        let (identity, asked, asking) = (model.clone(), vec![query.to_string()], cancel.clone());
-        let vector = in_time(until, "embedding model", async move {
+        let (identity, asked, asking) = (model.clone(), queries.to_vec(), cancel.clone());
+        let vectors = in_time(until, "embedding model", async move {
             models.embed_queries(&identity, &asked, &asking).await
         })
-        .await?
-        .pop()
-        .ok_or("the embedding model answered no vector")?;
+        .await?;
+        if vectors.len() != queries.len() {
+            return Err("the embedding model answered no vector".into());
+        }
         let index = self.me.upgrade().ok_or("the index closed")?;
         let asker = asker.clone();
         tokio::task::spawn_blocking(move || {
@@ -517,43 +635,50 @@ impl Index {
             let Some(matrix) = matrix.as_ref().filter(|matrix| matrix.model == model) else {
                 return Err("The embedding model changed during the search.".to_string());
             };
-            let near = matrix.nearest(
-                &vector,
-                CANDIDATES,
-                |row: &Row| match row.key {
-                    Key::Passage(_) => reads.file(row.doc, row.owner),
-                    Key::Chunk(_) => Some(row.owner) == owner,
-                },
-                |keys| {
-                    let passages: Vec<i64> = keys
-                        .iter()
-                        .filter_map(|key| matches!(key, Key::Passage(_)).then_some(key.id()))
-                        .collect();
-                    let chunks: Vec<i64> = keys
-                        .iter()
-                        .filter_map(|key| matches!(key, Key::Chunk(_)).then_some(key.id()))
-                        .collect();
-                    let mut out = HashMap::new();
-                    for (id, vector) in index
-                        .files
-                        .vectors_of(&model, &passages)
-                        .unwrap_or_default()
-                    {
-                        out.insert(Key::Passage(id), vector);
-                    }
-                    for (id, vector) in index.puts.vectors_of(&model, &chunks).unwrap_or_default() {
-                        out.insert(Key::Chunk(id), vector);
-                    }
-                    out
-                },
-            )?;
-            Ok(near
-                .into_iter()
-                .map(|(row, _)| match row.key {
-                    Key::Passage(id) => (Found::Passage(id), Doc::File(row.doc)),
-                    Key::Chunk(id) => (Found::Chunk(id), Doc::Put(row.doc)),
-                })
-                .collect())
+            let mut lists = Vec::with_capacity(vectors.len());
+            for vector in &vectors {
+                let near = matrix.nearest(
+                    vector,
+                    CANDIDATES,
+                    |row: &Row| match row.key {
+                        Key::Passage(_) => reads.file(row.doc, row.owner),
+                        Key::Chunk(_) => Some(row.owner) == owner,
+                    },
+                    |keys| {
+                        let passages: Vec<i64> = keys
+                            .iter()
+                            .filter_map(|key| matches!(key, Key::Passage(_)).then_some(key.id()))
+                            .collect();
+                        let chunks: Vec<i64> = keys
+                            .iter()
+                            .filter_map(|key| matches!(key, Key::Chunk(_)).then_some(key.id()))
+                            .collect();
+                        let mut out = HashMap::new();
+                        for (id, vector) in index
+                            .files
+                            .vectors_of(&model, &passages)
+                            .unwrap_or_default()
+                        {
+                            out.insert(Key::Passage(id), vector);
+                        }
+                        for (id, vector) in
+                            index.puts.vectors_of(&model, &chunks).unwrap_or_default()
+                        {
+                            out.insert(Key::Chunk(id), vector);
+                        }
+                        out
+                    },
+                )?;
+                lists.push(
+                    near.into_iter()
+                        .map(|(row, _)| match row.key {
+                            Key::Passage(id) => (Found::Passage(id), Doc::File(row.doc)),
+                            Key::Chunk(id) => (Found::Chunk(id), Doc::Put(row.doc)),
+                        })
+                        .collect(),
+                );
+            }
+            Ok(lists)
         })
         .await
         .map_err(|e| e.to_string())?

@@ -61,6 +61,11 @@ export type Entry = {
   | {
       model?: string | null;
       reasoning?: Reasoning | null;
+      /**
+       * The id of the index's place the agent's `file_search` reads in; with
+       * none it reads every place the app may read.
+       */
+      place?: string | null;
       type: 'session.settings';
     }
   | {
@@ -5071,6 +5076,11 @@ export interface Session {
    * model lists two or more levels.
    */
   reasoning?: Reasoning;
+  /**
+   * The id of the index's place the agent's `file_search` reads in, when a
+   * person chose one.
+   */
+  place?: string;
   createdAt: string;
   updatedAt: string;
   status: SessionStatus;
@@ -5612,8 +5622,8 @@ export interface IndexUnread {
   reason: string;
 }
 /**
- * The body of `POST /index/search`: a search of every place, with the
- * person's reach.
+ * The body of `POST /index/search`: a search of every place the caller
+ * may read, the person's reach for a window and the app's for a view.
  */
 export interface IndexSearchRequest {
   query: string;
@@ -5622,6 +5632,15 @@ export interface IndexSearchRequest {
    */
   limit?: number;
   legs?: IndexLegs;
+  /**
+   * The id of the one place to search in.
+   */
+  place?: string;
+  /**
+   * The query is a phrase a passage holds word for word; only the words
+   * leg runs.
+   */
+  phrase?: boolean;
 }
 /**
  * The legs a search runs; a search with none named runs each.

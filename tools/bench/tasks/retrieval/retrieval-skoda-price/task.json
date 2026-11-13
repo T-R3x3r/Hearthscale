@@ -1,0 +1,25 @@
+{
+  "id": "retrieval-skoda-price",
+  "category": "retrieval",
+  "language": "en",
+  "prompt": "how much did we pay for the skoda in the end",
+  "folder": "Dokumente",
+  "place": "retrieval/corpus",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "number": {
+        "value": 18900,
+        "tolerance": 0.005
+      }
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

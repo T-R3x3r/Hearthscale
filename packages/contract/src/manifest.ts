@@ -88,6 +88,7 @@ const CORE_TOOL_NAMES = [
   'edit',
   'find',
   'grep',
+  'file_search',
   'bash',
   'generate',
   'spawn_agent',

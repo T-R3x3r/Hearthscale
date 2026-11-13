@@ -34,6 +34,12 @@ const VERBS: Record<string, Verb> = {
   edit: { running: 'Editing', done: 'Edited', action: 'edit', role: 'pen' },
   find: { running: 'Finding', done: 'Found', action: 'find', role: 'search' },
   grep: { running: 'Searching for', done: 'Searched for', action: 'search for', role: 'search' },
+  file_search: {
+    running: 'Searching your files for',
+    done: 'Searched your files for',
+    action: 'search your files for',
+    role: 'search',
+  },
   bash: { running: 'Running', done: 'Ran', action: 'run', role: 'terminal' },
   exec: {
     running: 'Running a program',
@@ -275,8 +281,10 @@ function subjectOf(name: string, args: Record<string, unknown>, ctx: WordContext
         PROMPT_CHARS,
       );
     }
+    case 'file_search':
     case 'tool_search': {
       const queries = args.queries;
+      if (typeof queries === 'string') return queries;
       return Array.isArray(queries) ? queries.filter((q) => typeof q === 'string').join(', ') : '';
     }
     default:
@@ -393,7 +401,9 @@ function actionOf(entry: WorkEntry): { action: Action; source?: string } {
   if (name === 'exec' || name === 'python') return { action: 'program' };
   if (name === 'generate') return { action: 'media' };
   if (name === 'memory') return { action: 'note' };
-  if (name === 'find' || name === 'grep' || name === 'tool_search') return { action: 'search' };
+  if (name === 'find' || name === 'grep' || name === 'file_search' || name === 'tool_search') {
+    return { action: 'search' };
+  }
   if (name === 'spawn_agent') return { action: 'handoff' };
   if (name === 'message_agent' || name === 'wait_agents' || name === 'stop_agent') {
     return { action: 'helper' };

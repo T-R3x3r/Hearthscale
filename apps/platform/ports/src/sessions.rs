@@ -70,6 +70,9 @@ pub struct SessionState {
     pub model: Option<String>,
     /// The level the person chose for the session's turns to think at.
     pub reasoning: Option<Reasoning>,
+    /// The id of the index's place the person chose for the session's
+    /// searches.
+    pub place: Option<String>,
     /// The project the session is filed in now.
     pub project: Option<String>,
     pub open_turn: Option<String>,

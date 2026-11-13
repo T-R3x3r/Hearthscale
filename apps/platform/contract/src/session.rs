@@ -848,6 +848,11 @@ pub enum EntryBody {
         #[serde(default, with = "::serde_with::rust::double_option")]
         #[schemars(with = "Option<Reasoning>", extend("x-nullable" = true))]
         reasoning: Option<Option<Reasoning>>,
+        /// The id of the index's place the agent's `file_search` reads in; with
+        /// none it reads every place the app may read.
+        #[serde(default, with = "::serde_with::rust::double_option")]
+        #[schemars(with = "Option<String>", extend("x-nullable" = true))]
+        place: Option<Option<String>>,
     },
     #[serde(rename = "session.leaf")]
     SessionLeaf {
@@ -1141,6 +1146,9 @@ pub struct SessionRecord {
     /// The level the next turn thinks at, when a person chose one and the
     /// model lists two or more levels.
     pub reasoning: Option<Reasoning>,
+    /// The id of the index's place the agent's `file_search` reads in, when a
+    /// person chose one.
+    pub place: Option<String>,
     pub created_at: String,
     pub updated_at: String,
     pub status: SessionStatus,

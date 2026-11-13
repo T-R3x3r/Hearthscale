@@ -85,7 +85,7 @@ fn description(own: &[Arc<Tool>]) -> String {
         "Runs a JavaScript program that calls your tools; the answer is only what the program passes to text(). Use it for many calls, or for calls that depend on each other.".to_string(),
         "It is JavaScript in a bare engine, not Python and not Node: no import, require, fs, process, console or timers. It reaches files, commands and everything else only through your tools. Top-level await works.".into(),
         format!(
-            "await tools.<name>({{ ...arguments }}) calls a tool with the arguments its definition names: {}, or a tool of the listing or one tool_search found, as tools[\"<its name>\"]. It resolves to {{ text, structured, assets }}; a refused or failed call rejects with the reason.",
+            "await tools.<name>({{ ...arguments }}) calls a tool with the arguments its definition names: {}, or a tool of the listing or one tool_search found, as tools[\"<its name>\"]. It resolves to {{ text, structured, assets, links }}; a refused or failed call rejects with the reason.",
             names.join(", ")
         ),
     ];

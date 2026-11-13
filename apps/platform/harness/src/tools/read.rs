@@ -3,13 +3,15 @@
 //! document, a workbook or a presentation page by page; a picture as an
 //! asset the model sees; an attachment by its asset id. A NUL anywhere
 //! marks any other file as binary, checked after the PDF magic, because a
-//! document can carry pages of ASCII before its first stream.
+//! document can carry pages of ASCII before its first stream. A file read
+//! from disk, other than a note or a skill, comes with a link to it at the
+//! first page shown.
 
 use std::path::Path;
 
 use extract::Format;
 use ports::async_trait;
-use ports::contract::session::{Content, SessionRoot};
+use ports::contract::session::{Content, RootKind, SessionRoot};
 use ports::policy::Target;
 use serde_json::json;
 use toolkit::files::node_words;
@@ -20,7 +22,8 @@ use toolkit::paths::{is_inside, is_inside_any};
 use crate::dispatch::ToolRun;
 use crate::roots::{nothing_at, resolve_for_body, resolve_in};
 use crate::tools::{
-    Answer, Args, Body, Outcome, Tool, definition, js_string, number_arg, number_text, string_arg,
+    Answer, Args, Body, Outcome, Tool, definition, file_link, js_string, number_arg, number_text,
+    string_arg,
 };
 use toolkit::tokens::tokens_of;
 
@@ -182,39 +185,53 @@ fn scan_note(total: usize) -> String {
     )
 }
 
-/// A PDF, a Word document, a workbook or a presentation, page by page.
+/// The first page a read shows, with its label.
+type FirstPage = Option<(u32, Option<String>)>;
+
+/// A PDF, a Word document, a workbook or a presentation, page by page,
+/// with the first page shown.
 async fn read_document(
     format: Format,
     bytes: &[u8],
     name: &str,
     args: &Args,
     room: u64,
-) -> Result<String, String> {
+) -> Result<(String, FirstPage), String> {
     let mut pages = format
         .pages(bytes)
         .await
         .map_err(|e| format!("{name} cannot be read: {e}"))?;
     let pdf = format == Format::Pdf;
     if pages.is_empty() {
-        return Ok(if pdf {
+        let note = if pdf {
             scan_note(0)
         } else {
             "[This file has no pages.]".into()
-        });
+        };
+        return Ok((note, None));
     }
     let total = pages.len();
+    let mut first: FirstPage = None;
     let (shown, any_text) = show_pages(total, args, room, |number| {
         let page = &mut pages[number - 1];
-        (page.label.take(), std::mem::take(&mut page.text))
+        let label = page.label.take();
+        first.get_or_insert((number as u32, label.clone()));
+        (label, std::mem::take(&mut page.text))
     })?;
     if pdf && !any_text {
-        return Ok(scan_note(total));
+        return Ok((scan_note(total), None));
     }
-    Ok(shown)
+    Ok((shown, first))
 }
 
-/// A file's bytes as pages for a PDF or an office document, else as lines.
-async fn read_bytes(bytes: &[u8], name: &str, args: &Args, room: u64) -> Result<String, String> {
+/// A file's bytes as pages for a PDF or an office document, with the first
+/// page shown, else as lines.
+async fn read_bytes(
+    bytes: &[u8],
+    name: &str,
+    args: &Args,
+    room: u64,
+) -> Result<(String, FirstPage), String> {
     let head = &bytes[..bytes.len().min(1024)];
     let format = if head.windows(PDF_MAGIC.len()).any(|w| w == PDF_MAGIC) {
         Some(Format::Pdf)
@@ -227,7 +244,7 @@ async fn read_bytes(bytes: &[u8], name: &str, args: &Args, room: u64) -> Result<
     if bytes.contains(&0) {
         return Err(format!("{name} is a binary file"));
     }
-    read_lines(bytes, args, room)
+    Ok((read_lines(bytes, args, room)?, None))
 }
 
 /// The media type a picture's bytes start as; none for bytes that are no
@@ -363,7 +380,7 @@ impl Body for Read {
                 }));
             }
             return Ok(Answer::text(
-                read_bytes(&bytes, &named, args, run.room).await?,
+                read_bytes(&bytes, &named, args, run.room).await?.0,
             ));
         }
         let asked = string_arg(args, "path", false)?;
@@ -411,6 +428,15 @@ impl Body for Read {
         }
         let bytes = std::fs::read(path).map_err(|e| node_words(&e, "open", path))?;
         run.mark_read(&target);
+        let linked = |mut answer: Answer, first: FirstPage| {
+            if !matches!(root.kind, RootKind::Memory | RootKind::Skill) {
+                let (page, label) = first.map_or((None, None), |(page, label)| (Some(page), label));
+                answer
+                    .content
+                    .extend(file_link(&target, page, label.as_deref()));
+            }
+            answer
+        };
         let extension = extension_of(&target);
         let name = path
             .file_name()
@@ -419,7 +445,10 @@ impl Body for Read {
         if extension != ".pdf"
             && let Some(text) = run.convert(&extension, &name, &bytes).await?
         {
-            return Ok(Answer::text(read_lines(text.as_bytes(), args, run.room)?));
+            return Ok(linked(
+                Answer::text(read_lines(text.as_bytes(), args, run.room)?),
+                None,
+            ));
         }
         if is_image(media_type_of(&target)) {
             let Some(media_type) = picture_type(&bytes) else {
@@ -428,11 +457,10 @@ impl Body for Read {
                 );
             };
             picture_fits(bytes.len(), &target)?;
-            return Ok(shows(run.spill(&bytes, &name, media_type)?));
+            return Ok(linked(shows(run.spill(&bytes, &name, media_type)?), None));
         }
-        Ok(Answer::text(
-            read_bytes(&bytes, &target, args, run.room).await?,
-        ))
+        let (text, first) = read_bytes(&bytes, &target, args, run.room).await?;
+        Ok(linked(Answer::text(text), first))
     }
 }
 

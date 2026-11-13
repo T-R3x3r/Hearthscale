@@ -34,11 +34,12 @@ const { values } = parseArgs({
     label: { type: 'string' },
     reasoning: { type: 'string' },
     server: { type: 'string' },
+    'server-models': { type: 'string' },
   },
 });
 if (!values.app || !values.model) {
   throw new Error(
-    'usage: run.ts --app <app folder> --model <card id> [--with <app folder>]... [--set pilot|smoke|full] [--tasks <glob>] [--trials N] [--variants] [--out <folder>] [--scratch <folder>] [--baseline <run.jsonl>] [--label <text>] [--reasoning none|low|medium|high|max] [--server <folder of a hearthd build>]',
+    'usage: run.ts --app <app folder> --model <card id> [--with <app folder>]... [--set pilot|smoke|full] [--tasks <glob>] [--trials N] [--variants] [--out <folder>] [--scratch <folder>] [--baseline <run.jsonl>] [--label <text>] [--reasoning none|low|medium|high|max] [--server <folder of a hearthd build>] [--server-models <a Server data root>]',
   );
 }
 const apps = [values.app, ...(values.with ?? [])].map((a) => resolve(a));
@@ -69,7 +70,14 @@ const jsonl = join(out, 'run.jsonl');
 if (existsSync(jsonl)) throw new Error(`${jsonl} exists already; name another --out`);
 console.log(`run folder: ${out}`);
 
-const server = values.server ? await startServer(resolve(values.server)) : undefined;
+if (values['server-models'] && !values.server)
+  throw new Error('--server-models names models for the build that --server runs');
+const server = values.server
+  ? await startServer(
+      resolve(values.server),
+      values['server-models'] && resolve(values['server-models']),
+    )
+  : undefined;
 const header = await readHeader({
   apps,
   model: values.model,

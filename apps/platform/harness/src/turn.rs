@@ -74,7 +74,7 @@ use crate::roots::{
     writable_holder,
 };
 use crate::skills::{SkillOrigin, merge_skills, scan_skills, skill_roots, skills_index};
-use crate::tools::{Args, Tool};
+use crate::tools::{Args, Tool, search};
 use crate::view::{
     ViewOptions, appended, descriptions_of, messages_of, pixel_entries, reply_text, words_of,
 };
@@ -297,6 +297,7 @@ fn draft(app: &str, project: Option<String>, model: Option<String>) -> SessionSt
         titled: false,
         model,
         reasoning: None,
+        place: None,
         project,
         open_turn: None,
         last_turn: None,
@@ -1501,6 +1502,7 @@ impl Harness {
         let path = self.ports.sessions.leaf_path(session)?;
         let visible = visible(&state, &path);
         let mut facts = turn_facts(&state, &visible, &self.config.deny_read);
+        facts.extend(self.index_facts(&state, &held, &visible));
         facts.extend(self.helper_ends(session, &state));
         let (window_facts, _) = self.workspace_facts(
             session,
@@ -2140,6 +2142,41 @@ impl Harness {
         }
     }
 
+    /// The places of the file index the conversation's search reads, for
+    /// an agent that holds file_search, unless a block the model still sees
+    /// names the same.
+    fn index_facts(
+        &self,
+        state: &SessionState,
+        held: &HeldPrefix,
+        visible: &HashSet<&str>,
+    ) -> Vec<String> {
+        if held.tool("file_search").is_none() {
+            return Vec::new();
+        }
+        let reads = search::reach(
+            held.roots.clone(),
+            self.ports.policy.level(&state.created.app),
+            &self.config.deny_read,
+        );
+        let Some(fact) = search::places_fact(
+            &self.ports.index.places(),
+            state.place.as_deref(),
+            &held.roots,
+            &reads,
+        ) else {
+            return Vec::new();
+        };
+        let told = state.entries.iter().any(|e| {
+            matches!(
+                &e.body,
+                EntryBody::TurnStarted { block: Some(block), .. }
+                    if visible.contains(block.after.as_str()) && block.text.contains(&fact)
+            )
+        });
+        if told { Vec::new() } else { vec![fact] }
+    }
+
     /// The names of the tools the model of a session calls: those of its
     /// own list, and, where the list holds tool_call, those beyond it that
     /// tool_call runs.
@@ -2258,6 +2295,7 @@ impl Harness {
         let path = self.ports.sessions.leaf_path(session)?;
         let visible = visible(&state, &path);
         let mut facts = turn_facts(&state, &visible, &self.config.deny_read);
+        facts.extend(self.index_facts(&state, &held, &visible));
         facts.extend(self.helper_ends(session, &state));
         let (window_facts, shown) = self.workspace_facts(
             session,
@@ -2344,15 +2382,18 @@ impl Harness {
             Some(_) => batch = Some(self.open_batch(session, &state, &turn_id, &held, &signal)),
         }
 
-        let scope = Arc::new(TurnScope::new(
-            turn_id.clone(),
-            origin,
-            card.clone(),
-            held.roots.clone(),
-            held.start.clone(),
-            state.read_paths.clone(),
-            turn.stop_with.clone(),
-        ));
+        let scope = Arc::new(
+            TurnScope::new(
+                turn_id.clone(),
+                origin,
+                card.clone(),
+                held.roots.clone(),
+                held.start.clone(),
+                state.read_paths.clone(),
+                turn.stop_with.clone(),
+            )
+            .searching(state.place.clone()),
+        );
         if let Some(pending) = batch.as_ref().filter(|b| !b.is_empty()) {
             let window = self.planned(&card, &held);
             let t = thresholds_of(window, held.prefix.tokens());
