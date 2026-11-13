@@ -356,6 +356,7 @@ fn card(
         fits: None,
         triggers: None,
         limiting_license: None,
+        embedding: None,
     }
 }
 

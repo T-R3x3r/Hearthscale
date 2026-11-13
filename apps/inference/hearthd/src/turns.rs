@@ -1,31 +1,72 @@
-//! The order of chat requests on one model. A request a person waits on
-//! runs at once. A `batch` request waits for the model's other batch
-//! request and for every request a person waits on to end, so the work an
-//! app does on its own never takes the model from a person.
+//! The order of requests on the Server. A request a person waits on runs at
+//! once. A `batch` request waits for its model's other batch request and,
+//! as its `Yield` says, for every request a person waits on, on its model
+//! or on any model, to end, so the work an app does on its own never takes
+//! a model, or the Server, from a person.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
 
+/// What a batch request waits for beside its model's other batch request:
+/// the requests a person waits on, on its own model or on any model.
+#[derive(Clone, Copy)]
+pub enum Yield {
+    Model,
+    Server,
+}
+
 #[derive(Default)]
 pub struct Turns {
     models: Mutex<HashMap<String, Arc<Gate>>>,
+    /// The requests a person waits on, on any model.
+    server: Arc<People>,
 }
 
 struct Gate {
-    /// The requests a person waits on that run now.
-    people: Mutex<usize>,
-    /// Told once no request a person waits on runs.
-    idle: Notify,
+    people: Arc<People>,
     batch: Arc<Semaphore>,
 }
 
-/// One running request's place in its model's order, held until the
-/// request's answer ends.
+/// The requests a person waits on that run now.
+#[derive(Default)]
+struct People {
+    running: Mutex<usize>,
+    /// Told once none runs.
+    idle: Notify,
+}
+
+impl People {
+    fn enter(&self) {
+        *self.running.lock().unwrap_or_else(PoisonError::into_inner) += 1;
+    }
+
+    fn leave(&self) {
+        let mut running = self.running.lock().unwrap_or_else(PoisonError::into_inner);
+        *running -= 1;
+        if *running == 0 {
+            self.idle.notify_waiters();
+        }
+    }
+
+    async fn gone(&self) {
+        loop {
+            let idle = self.idle.notified();
+            if *self.running.lock().unwrap_or_else(PoisonError::into_inner) == 0 {
+                return;
+            }
+            idle.await;
+        }
+    }
+}
+
+/// One running request's place in the order, held until the request's
+/// answer ends.
 pub struct Turn {
-    gate: Arc<Gate>,
-    batch: Option<OwnedSemaphorePermit>,
+    /// The counts a request a person waits on stands in.
+    people: Vec<Arc<People>>,
+    _batch: Option<OwnedSemaphorePermit>,
 }
 
 impl Turns {
@@ -36,54 +77,48 @@ impl Turns {
             .entry(model.to_string())
             .or_insert_with(|| {
                 Arc::new(Gate {
-                    people: Mutex::new(0),
-                    idle: Notify::new(),
+                    people: Arc::default(),
                     batch: Arc::new(Semaphore::new(1)),
                 })
             })
             .clone()
     }
 
-    /// The turn of a request on a model, once it may run.
-    pub async fn begin(&self, model: &str, batch: bool) -> Turn {
+    /// The turn of a request on a model, once it may run: a batch request
+    /// names what it yields to, a request a person waits on names nothing.
+    pub async fn begin(&self, model: &str, batch: Option<Yield>) -> Turn {
         let gate = self.gate(model);
-        if !batch {
-            *gate.people.lock().unwrap_or_else(PoisonError::into_inner) += 1;
-            return Turn { gate, batch: None };
-        }
+        let Some(yields) = batch else {
+            let people = vec![gate.people.clone(), self.server.clone()];
+            for count in &people {
+                count.enter();
+            }
+            return Turn {
+                people,
+                _batch: None,
+            };
+        };
         let permit = gate
             .batch
             .clone()
             .acquire_owned()
             .await
             .expect("a model's batch semaphore is never closed");
-        loop {
-            let idle = gate.idle.notified();
-            if *gate.people.lock().unwrap_or_else(PoisonError::into_inner) == 0 {
-                break;
-            }
-            idle.await;
+        match yields {
+            Yield::Model => gate.people.gone().await,
+            Yield::Server => self.server.gone().await,
         }
         Turn {
-            gate,
-            batch: Some(permit),
+            people: Vec::new(),
+            _batch: Some(permit),
         }
     }
 }
 
 impl Drop for Turn {
     fn drop(&mut self) {
-        if self.batch.is_some() {
-            return;
-        }
-        let mut people = self
-            .gate
-            .people
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        *people -= 1;
-        if *people == 0 {
-            self.gate.idle.notify_waiters();
+        for count in &self.people {
+            count.leave();
         }
     }
 }

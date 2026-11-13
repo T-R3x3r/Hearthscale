@@ -3,6 +3,7 @@
  * OpenAI shape cannot express. Served by the Server (`hearthd`) beside the
  * generation routes.
  */
+import type { Embedding } from './platform.ts';
 import type { FirstInstallModel, OfferedLicense } from './recommend.ts';
 
 /** The handshake. Version mismatch is answered, never silently dropped. */
@@ -227,6 +228,8 @@ export interface CatalogModel {
   license?: OfferedLicense;
   /** The bytes of the newer files the recommendation names for this model. */
   newerBytes?: number;
+  /** Embedding models only: how the recommendation writes their inputs. */
+  embedding?: Embedding;
 }
 
 /** A job kind a model runs: the JSON Schema (draft-07) of its input, every
@@ -310,8 +313,12 @@ export interface ModelRecommendations {
  *  request's `context_tokens` does. It answers 202 at once with no body,
  *  and the load shows in `model/residency` frames. */
 export interface ModelCatalog {
-  /** The model the first install takes on this computer for each role. */
+  /** The model the Server recommends on this computer for each role: the
+   *  first install's for each role it names, the recommendation's best for
+   *  each other kind. */
   recommended: Record<string, string>;
+  /** Whether this computer runs models on a graphics device. */
+  graphics: boolean;
   /** The Server still installs a runtime the recommendation and its
    *  models wait on; it settles once every one is in or has failed. */
   runtimesInstalling: boolean;

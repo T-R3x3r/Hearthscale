@@ -157,6 +157,7 @@ pub async fn record(client: &reqwest::Client, id: &str) -> Result<ModelRecord> {
         family: None,
         license: None,
         identity: None,
+        embedding: None,
         newer_bytes: None,
     })
 }

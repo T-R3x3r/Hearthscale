@@ -1144,7 +1144,10 @@ async fn chat(
         return error(StatusCode::BAD_REQUEST, e);
     }
 
-    let turn = state.turns.begin(&model, batch).await;
+    let turn = state
+        .turns
+        .begin(&model, batch.then_some(crate::turns::Yield::Model))
+        .await;
     let lease = match state.serve(&model, least).await {
         Ok(lease) => lease,
         Err(e) => return refuse(e),

@@ -703,9 +703,11 @@ impl AppState {
         library::label(model, &self.models.read().unwrap(), &self.recommended.ids())
     }
 
-    /// The models the first install takes on this computer, by role: what the
-    /// api's answer ticks. A model whose engine kind this computer has no
-    /// engine for is not among them.
+    /// The model the Server recommends on this computer for each role: the
+    /// one the api's answer ticks for each role its first install names, and
+    /// the best it offers for each kind the first install does not name. A
+    /// model whose engine kind this computer has no engine for is not among
+    /// them.
     pub fn recommendation(&self) -> BTreeMap<String, ModelRecord> {
         let kinds: Vec<String> = self
             .engines
@@ -717,15 +719,21 @@ impl AppState {
             .map(|r| r.spec.engine.clone())
             .collect();
         let models = self.models.read().unwrap();
-        self.recommended
-            .first_install()
+        let first = self.recommended.first_install();
+        let named: Vec<String> = first.iter().map(|offer| offer.role.clone()).collect();
+        let best = self
+            .recommended
+            .best()
+            .into_iter()
+            .filter(|(kind, _)| !named.contains(kind));
+        first
             .into_iter()
             .filter(|offer| offer.ticked)
-            .filter_map(|offer| {
-                let model = models.iter().find(|m| m.id == offer.id)?;
-                kinds
-                    .contains(&model.engine)
-                    .then(|| (offer.role, model.clone()))
+            .map(|offer| (offer.role, offer.id))
+            .chain(best)
+            .filter_map(|(role, id)| {
+                let model = models.iter().find(|m| m.id == id)?;
+                kinds.contains(&model.engine).then(|| (role, model.clone()))
             })
             .collect()
     }
@@ -1910,6 +1918,7 @@ impl AppState {
                     triggers: m.triggers.clone(),
                     license: m.license.clone(),
                     newer_bytes: m.newer_bytes,
+                    embedding: m.embedding.clone(),
                 }
             })
             .collect();
@@ -1918,6 +1927,7 @@ impl AppState {
                 .into_iter()
                 .map(|(role, m)| (role, m.id))
                 .collect(),
+            graphics: crate::recommend::graphics_mib(&snapshot) > 0,
             runtimes_installing,
             vision_model,
             models,
@@ -1953,11 +1963,11 @@ impl AppState {
     /// larger now that its last request has ended. A reload unloads the
     /// resident instance only once the plan that counts its memory as free
     /// loads. The memory broker decides each load: it loads, unloads idle
-    /// models first, gives it less of the graphics card, refuses it, or has
-    /// it wait for busy models, and the wait shows on the model's residency
-    /// frames until memory comes free. A load that names a draft the engine
-    /// did not take is undone and refused rather than served without
-    /// speculation.
+    /// models first unless the model embeds or ranks, gives it less of the
+    /// graphics card, refuses it, or has it wait for busy models, and the
+    /// wait shows on the model's residency frames until memory comes free.
+    /// A load that names a draft the engine did not take is undone and
+    /// refused rather than served without speculation.
     pub async fn ensure_loaded(
         self: &Arc<Self>,
         id: &str,
@@ -2198,7 +2208,15 @@ impl AppState {
                 ),
             )
         })?;
-        let holders = self.memory_holders().await;
+        let mut holders = self.memory_holders().await;
+        // An embedding or ranking model unloads no other model: it plans as
+        // though every resident model were kept loaded, and takes what the
+        // graphics devices have left.
+        if matches!(model.role.as_str(), "embedding" | "rerank") {
+            for holder in &mut holders {
+                holder.pinned = true;
+            }
+        }
         let load_plan = self
             .plan_load(
                 model,

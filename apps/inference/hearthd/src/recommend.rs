@@ -255,6 +255,19 @@ impl Recommender {
         self.rows().into_iter().find(|row| row.id == id)
     }
 
+    /// Each kind's best offered row of the answer, by kind.
+    pub fn best(&self) -> Vec<(String, String)> {
+        self.kept
+            .read()
+            .unwrap()
+            .as_ref()
+            .map_or_else(Vec::new, |kept| {
+                kept.rows()
+                    .filter_map(|(kind, rows)| Some((kind.clone(), rows.first()?.id.clone())))
+                    .collect()
+            })
+    }
+
     pub fn first_install(&self) -> Vec<FirstInstall> {
         self.kept
             .read()
@@ -344,24 +357,31 @@ pub fn computer_of(state: &SharedState) -> Computer {
     runtimes.sort();
     runtimes.dedup();
     let snapshot = crate::memory::probe::snapshot(&devices);
-    let shared_memory = cfg!(target_os = "macos");
-    let graphics_mib = if shared_memory {
-        snapshot.system.total_mib
-    } else {
-        snapshot
-            .devices
-            .iter()
-            .filter(|device| !device.unified)
-            .map(|device| device.total_mib)
-            .max()
-            .unwrap_or(0)
-    };
     Computer {
         system_mib: snapshot.system.total_mib,
-        graphics_mib,
-        shared_memory,
+        graphics_mib: graphics_mib(&snapshot),
+        shared_memory: SHARED_MEMORY,
         runtimes,
     }
+}
+
+/// Whether the graphics device shares the system's memory.
+const SHARED_MEMORY: bool = cfg!(target_os = "macos");
+
+/// The memory of this computer's largest graphics device of its own, or
+/// the system's where the graphics device shares it; 0 with no graphics
+/// device.
+pub fn graphics_mib(snapshot: &crate::memory::probe::Snapshot) -> u64 {
+    if SHARED_MEMORY {
+        return snapshot.system.total_mib;
+    }
+    snapshot
+        .devices
+        .iter()
+        .filter(|device| !device.unified)
+        .map(|device| device.total_mib)
+        .max()
+        .unwrap_or(0)
 }
 
 async fn question(state: &SharedState, computer: &Computer) -> Result<Kept> {

@@ -335,6 +335,7 @@ pub fn record(found: &Found) -> Result<ModelRecord> {
         family: None,
         license: None,
         identity: None,
+        embedding: None,
         newer_bytes: None,
     })
 }

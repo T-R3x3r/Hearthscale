@@ -3667,6 +3667,38 @@ export interface ModelCard {
    * recommendation states one.
    */
   limitingLicense?: string;
+  /**
+   * How an embedding card's inputs are written, where its Server's
+   * recommendation states it; a card that states none takes its texts
+   * as they are.
+   */
+  embedding?: Embedding;
+}
+/**
+ * How an embedding model's inputs are written. Each template holds
+ * `{text}` where the text goes, and a document's `{title}` where the
+ * document's title goes; a template ends with the model's end token where
+ * its file's tokenizer adds none.
+ */
+export interface Embedding {
+  /**
+   * A search's words.
+   */
+  query: string;
+  /**
+   * A passage of a document with a title.
+   */
+  document: string;
+  /**
+   * A passage of a document with no title, where it is not `document`
+   * with an empty title.
+   */
+  untitled?: string;
+  /**
+   * The length its vectors are cut to, where it is used shorter than it
+   * embeds.
+   */
+  dimensions?: number;
 }
 /**
  * The card each kind runs on and the utility card the core's own work

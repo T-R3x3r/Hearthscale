@@ -166,7 +166,7 @@ impl Index {
     pub fn models_changed(&self) {
         let apps: HashSet<String> = self.watching().keys().map(|(app, _)| app.clone()).collect();
         for app in apps {
-            let Some(card) = self.models.embedding_card(&app) else {
+            let Some(card) = self.models.embedding() else {
                 self.cards().remove(&app);
                 continue;
             };
@@ -213,7 +213,7 @@ impl Index {
     /// Arms a watch: its first walk brings the place in line with the
     /// app's embedding card, which the index notes for the app.
     fn arm(&self, place: Place) -> Result<(), String> {
-        if let Some(card) = self.models.embedding_card(&place.app) {
+        if let Some(card) = self.models.embedding() {
             self.cards().insert(place.app.clone(), card);
         }
         let (sender, mut changed) = mpsc::unbounded_channel::<PathBuf>();
@@ -315,7 +315,7 @@ impl Index {
         file: &Path,
         cancel: &CancellationToken,
     ) -> Result<(), String> {
-        let card = self.models.embedding_card(app);
+        let card = self.models.embedding();
         let on_disk = stamp_of(file);
         let stamp = on_disk
             .as_ref()

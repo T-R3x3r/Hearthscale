@@ -166,6 +166,30 @@ pub struct ModelCard {
     /// The name of a licence that limits commercial use, where a Server's
     /// recommendation states one.
     pub limiting_license: Option<String>,
+    /// How an embedding card's inputs are written, where its Server's
+    /// recommendation states it; a card that states none takes its texts
+    /// as they are.
+    pub embedding: Option<Embedding>,
+}
+
+/// How an embedding model's inputs are written. Each template holds
+/// `{text}` where the text goes, and a document's `{title}` where the
+/// document's title goes; a template ends with the model's end token where
+/// its file's tokenizer adds none.
+#[skip_serializing_none]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct Embedding {
+    /// A search's words.
+    pub query: String,
+    /// A passage of a document with a title.
+    pub document: String,
+    /// A passage of a document with no title, where it is not `document`
+    /// with an empty title.
+    pub untitled: Option<String>,
+    /// The length its vectors are cut to, where it is used shorter than it
+    /// embeds.
+    pub dimensions: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

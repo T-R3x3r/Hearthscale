@@ -17,8 +17,8 @@ use std::time::Duration;
 use authority::secrets::KeychainStore;
 use contract::app::{ModelKind, Reasoning};
 use contract::models::{
-    ADAPTER, CHAT, CardState, CatalogModelState, DownloadProgressBytes, EMBEDDING, JobSpec,
-    MemoryPlan, ModelCard, ModelIdentity, PlanState, ProviderKind, RERANK, SpeechFacts,
+    ADAPTER, CHAT, CardState, CatalogModelState, DownloadProgressBytes, EMBEDDING, Embedding,
+    JobSpec, MemoryPlan, ModelCard, ModelIdentity, PlanState, ProviderKind, RERANK, SpeechFacts,
     TRANSCRIPTION,
 };
 use contract::schema::JsNumber;
@@ -130,6 +130,8 @@ pub struct CatalogModel {
     pub triggers: Vec<String>,
     #[serde(default)]
     pub license: Option<ModelLicense>,
+    #[serde(default)]
+    pub embedding: Option<Embedding>,
 }
 
 /// A model's licence, as a Server's recommendation states it.
@@ -152,13 +154,17 @@ pub struct Recommendations {
 
 /// `GET /control/models`, as far as the platform reads it: the rows, the
 /// row the engine names as its image describer, the model the Server
-/// recommends for its computer for each role, and each kind's order.
+/// recommends for its computer for each role, whether the computer runs
+/// models on a graphics device, which a Server older than the fact does not
+/// state, and each kind's order.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelCatalog {
     pub models: Vec<CatalogModel>,
     pub vision_model: Option<String>,
     pub recommended: HashMap<String, String>,
+    #[serde(default)]
+    pub graphics: bool,
     #[serde(default)]
     pub recommendations: Recommendations,
 }
@@ -238,6 +244,7 @@ pub fn cards_of(provider: &str, location: ModelLocation, catalog: &ModelCatalog)
         let Some(kind) = card_kind(row) else {
             continue;
         };
+        let embedding = row.embedding.clone().filter(|_| kind == *EMBEDDING);
         cards.push(ModelCard {
             id: format!("{provider}/{}", row.id),
             jobs: jobs_of(row, &kind),
@@ -287,6 +294,7 @@ pub fn cards_of(provider: &str, location: ModelLocation, catalog: &ModelCatalog)
                 .as_ref()
                 .filter(|license| !license.commercial)
                 .map(|license| license.name.clone()),
+            embedding,
         });
     }
     cards
