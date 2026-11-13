@@ -144,6 +144,11 @@ repository.
   On X11 and on GNOME, Electron's read of a clipboard whose program never answers does
   not return, and the client waits with it; a read in the helper with a time limit
   closes it.
+- **The person's own browser.** An agent drives only the Browser app's web view,
+  whose profile is signed in nowhere, so Google answers its searches with a bot
+  check. An extension for Chrome and Edge that connects to the platform would let
+  Ash and any app with the right `uses` drive tabs of the person's own browser,
+  with its sign-ins and under the same site consent, beside the Browser app.
 - **Remote surfaces.** Only the command line drives a paired computer
   (`hearthscale --on`, `hearthscale cards`). A second desktop, a phone or a
   chat channel cannot.
