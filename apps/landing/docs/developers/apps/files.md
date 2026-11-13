@@ -197,8 +197,11 @@ the conversation with `openai/deepLink` set to `/?path=<encoded absolute path>`.
 ## Show a cited page {#cited}
 
 A tool result that links to a file, a `resource_link` whose `uri` is a
-`file:` address, shows under the answer in **Sources**, with the link's
-`name`. Add `#page=<n>` to the address to point at a page, from 1:
+`file:` address, shows under the answer in **Sources**: a row for each
+file, then a chip for each page linked in it. Add `#page=<n>` to the
+address to point at a page, from 1. The page's chip shows what the `name`
+says after the file's name and a comma, such as `page 4` or a sheet's
+name:
 
 ```json
 {
