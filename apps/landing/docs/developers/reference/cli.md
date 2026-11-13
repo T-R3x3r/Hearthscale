@@ -152,7 +152,7 @@ environment process: files true, network true, children true, listen true
 hello-hearthscale@0.1.0: enabled, available
 provider hearthd: hearthd, ready, 20 cards
 chat: recommended (Qwen 3.5 9B)
-embedding: recommended (Qwen3 Embedding 0.6B)
+embedding: recommended (EmbeddingGemma 2)
 …
 utility: recommended (Qwen 3.5 4B)
 engine hearthd 0.2.3: llama.cpp b12024 running, …; log …

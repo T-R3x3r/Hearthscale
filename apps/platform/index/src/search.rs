@@ -1,21 +1,28 @@
 //! A search: the 50 passages whose words answer best (the headers weigh
 //! three times the text) and the files whose names hold the query's
-//! letters, the 50 passages nearest the query's meaning, each list
-//! filtered by what the asker may read now, then fused by reciprocal rank
-//! with at most three passages of one file. The device's rerank model
-//! orders the best 20 where it runs. A file that answers by its name and
-//! by a passage adds its name's share to that passage. A leg that cannot
-//! run is named in the answer with the reason, and the search answers
-//! with the legs that ran.
+//! letters, and the 50 passages nearest the query's meaning, each list
+//! filtered by what the asker may read now, then fused by reciprocal rank,
+//! a list of meanings weighing three times a list of words, with at most
+//! three passages of one file. Where the device's rerank model runs, it
+//! orders the best 5 passages of the words, the best 25 of the meanings
+//! and the files among the best 30 of the fused order that answer by their
+//! names alone, and its order, fused with the meanings' order, leads the
+//! answer. A file that answers by its name and by a passage adds its
+//! name's share to that passage. A leg that cannot run, or whose model
+//! does not answer within the time a search waits, is named in the answer
+//! with the reason, and the search answers with the legs that ran.
 
 use std::collections::HashMap;
+use std::future::Future;
 use std::path::Path;
 use std::sync::Arc;
+use std::time::Duration;
 
 use contract::backend::IndexHit;
 use contract::index::{IndexLeg, IndexLegs, IndexSearch, IndexUnavailable};
 use contract::schema::JsNumber;
 use ports::CancellationToken;
+use tokio::time::Instant;
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
@@ -27,18 +34,29 @@ use crate::puts::owner_of;
 const CANDIDATES: usize = 50;
 /// The rows a filtered list of words reads to find its candidates.
 const FILTERED: usize = 1000;
-/// The fused candidates the rerank model orders.
-const RERANKED: usize = 20;
+/// The best passages of each list of words the rerank model orders.
+const RERANKED_WORDS: usize = 5;
+/// The best passages of each list of meanings the rerank model orders.
+const RERANKED_MEANINGS: usize = 25;
 /// The passages of one file or document a search answers at most.
 const PER_DOCUMENT: usize = 3;
-/// The constant of reciprocal-rank fusion.
-const FUSION: f64 = 60.0;
+/// The constant of the reciprocal-rank fusion of the lists.
+const FUSION: f64 = 5.0;
+/// The weight of a list of meanings in the fusion, a list of words and
+/// the names weighing one.
+const MEANINGS: f64 = 3.0;
+/// The constant of the reciprocal-rank fusion of the rerank model's order
+/// with the meanings' order.
+const RERANK_FUSION: f64 = 10.0;
 /// The words of a query the words leg reads at most.
 const TERMS: usize = 32;
 /// A word in more than one passage of this many is common.
 const COMMON: u64 = 20;
 /// A word in fewer passages than this is never common.
 const COMMON_LEAST: u64 = 1000;
+/// How long a search waits for the models on the Server, their loads
+/// included.
+const MODEL_WAIT: Duration = Duration::from_secs(8);
 
 /// Whether the asker may read a path now.
 pub type Reads = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
@@ -135,6 +153,24 @@ fn fts_of(words: &[String]) -> Option<String> {
     })
 }
 
+/// What a call to a model on the Server answers by the search's
+/// deadline. Past it the search goes on without the answer while the call
+/// runs on in its own task, so the model it loads serves the next search.
+async fn in_time<T: Send + 'static>(
+    until: Instant,
+    model: &str,
+    call: impl Future<Output = Result<T, String>> + Send + 'static,
+) -> Result<T, String> {
+    match tokio::time::timeout_at(until, tokio::spawn(call)).await {
+        Ok(Ok(answer)) => answer,
+        Ok(Err(e)) => Err(e.to_string()),
+        Err(_) => Err(format!(
+            "The {model} did not answer within the {} seconds a search waits.",
+            MODEL_WAIT.as_secs()
+        )),
+    }
+}
+
 /// A size as a person reads it.
 fn size_words(bytes: u64) -> String {
     const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
@@ -148,6 +184,55 @@ fn size_words(bytes: u64) -> String {
         unit += 1;
     }
     format!("{value:.1} {}", UNITS[unit])
+}
+
+/// The lists fused by reciprocal rank, best first: each list of meanings
+/// weighs `MEANINGS`, each of words one. A file that answers by its name
+/// adds its name's share to its best passage, or stands as a hit of its
+/// own.
+fn fused(
+    lists: &[(IndexLeg, Vec<(Found, Doc)>)],
+    names: &[(Found, Doc)],
+) -> Vec<(Found, Doc, f64)> {
+    let mut fused: HashMap<Found, (f64, Doc)> = HashMap::new();
+    for (leg, list) in lists {
+        let weight = if *leg == IndexLeg::Vectors {
+            MEANINGS
+        } else {
+            1.0
+        };
+        for (rank, (found, doc)) in list.iter().enumerate() {
+            fused.entry(*found).or_insert((0.0, *doc)).0 += weight / (FUSION + rank as f64 + 1.0);
+        }
+    }
+    for (rank, (found, doc)) in names.iter().enumerate() {
+        let share = 1.0 / (FUSION + rank as f64 + 1.0);
+        let best_passage = fused
+            .iter_mut()
+            .filter(|(found, (_, held))| matches!(found, Found::Passage(_)) && held == doc)
+            .max_by(|a, b| a.1.0.total_cmp(&b.1.0));
+        match best_passage {
+            Some((_, (score, _))) => *score += share,
+            None => fused.entry(*found).or_insert((0.0, *doc)).0 += share,
+        }
+    }
+    let mut order: Vec<(Found, Doc, f64)> = fused
+        .into_iter()
+        .map(|(found, (score, doc))| (found, doc, score))
+        .collect();
+    order.sort_by(|a, b| b.2.total_cmp(&a.2));
+    order
+}
+
+/// An order with at most `PER_DOCUMENT` passages of one file or document.
+fn capped(mut order: Vec<(Found, Doc, f64)>) -> Vec<(Found, Doc, f64)> {
+    let mut per: HashMap<Doc, usize> = HashMap::new();
+    order.retain(|(_, doc, _)| {
+        let count = per.entry(*doc).or_default();
+        *count += 1;
+        *count <= PER_DOCUMENT
+    });
+    order
 }
 
 impl Index {
@@ -183,8 +268,9 @@ impl Index {
         cancel: &CancellationToken,
     ) -> IndexSearch {
         let query = query.trim();
+        let until = Instant::now() + MODEL_WAIT;
         let mut unavailable = Vec::new();
-        let mut lists: Vec<Vec<(Found, Doc)>> = Vec::new();
+        let mut lists: Vec<(IndexLeg, Vec<(Found, Doc)>)> = Vec::new();
         let mut names: Vec<(Found, Doc)> = Vec::new();
         if query.is_empty() {
             return IndexSearch {
@@ -195,8 +281,8 @@ impl Index {
         if legs.words {
             match self.by_words(asker, query) {
                 Ok((words, by_name, put)) => {
-                    lists.push(words);
-                    lists.push(put);
+                    lists.push((IndexLeg::Words, words));
+                    lists.push((IndexLeg::Words, put));
                     names = by_name;
                 }
                 Err(reason) => unavailable.push(IndexUnavailable {
@@ -206,45 +292,30 @@ impl Index {
             }
         }
         if legs.vectors {
-            match self.by_meaning(asker, query, cancel).await {
-                Ok(near) => lists.push(near),
+            match self.by_meaning(asker, query, until, cancel).await {
+                Ok(near) => lists.push((IndexLeg::Vectors, near)),
                 Err(reason) => unavailable.push(IndexUnavailable {
                     leg: IndexLeg::Vectors,
                     reason,
                 }),
             }
         }
-        let mut fused: HashMap<Found, (f64, Doc)> = HashMap::new();
-        for list in &lists {
-            for (rank, (found, doc)) in list.iter().enumerate() {
-                fused.entry(*found).or_insert((0.0, *doc)).0 += 1.0 / (FUSION + rank as f64 + 1.0);
+        let mut order = fused(&lists, &names);
+        if legs.rerank && !order.is_empty() {
+            match self.reranked(query, &lists, &order, until, cancel).await {
+                Ok(first) => {
+                    order.retain(|(found, _, _)| !first.iter().any(|held| held.0 == *found));
+                    order.splice(0..0, first);
+                }
+                Err(reason) => unavailable.push(IndexUnavailable {
+                    leg: IndexLeg::Rerank,
+                    reason,
+                }),
             }
         }
-        for (rank, (found, doc)) in names.iter().enumerate() {
-            let share = 1.0 / (FUSION + rank as f64 + 1.0);
-            let best_passage = fused
-                .iter_mut()
-                .filter(|(found, (_, held))| matches!(found, Found::Passage(_)) && held == doc)
-                .max_by(|a, b| a.1.0.total_cmp(&b.1.0));
-            match best_passage {
-                Some((_, (score, _))) => *score += share,
-                None => fused.entry(*found).or_insert((0.0, *doc)).0 += share,
-            }
-        }
-        let mut order: Vec<(Found, Doc, f64)> = fused
+        let hits: Vec<IndexHit> = capped(order)
             .into_iter()
-            .map(|(found, (score, doc))| (found, doc, score))
-            .collect();
-        order.sort_by(|a, b| b.2.total_cmp(&a.2));
-        let mut per: HashMap<Doc, usize> = HashMap::new();
-        order.retain(|(_, doc, _)| {
-            let count = per.entry(*doc).or_default();
-            *count += 1;
-            *count <= PER_DOCUMENT
-        });
-        let mut hits: Vec<IndexHit> = order
-            .into_iter()
-            .take(RERANKED.max(limit))
+            .take(limit)
             .filter_map(|(found, _, score)| match self.hit_of(found, score) {
                 Ok(hit) => hit,
                 Err(e) => {
@@ -253,36 +324,82 @@ impl Index {
                 }
             })
             .collect();
-        if legs.rerank && !hits.is_empty() {
-            let top = hits.len().min(RERANKED);
-            let texts: Vec<String> = hits[..top].iter().map(|hit| hit.text.clone()).collect();
-            match self.models.rerank_passages(query, &texts, cancel).await {
-                Ok(None) => unavailable.push(IndexUnavailable {
-                    leg: IndexLeg::Rerank,
-                    reason:
-                        "No rerank model is ready on a Server that runs models on a graphics card."
-                            .into(),
-                }),
-                Ok(Some(ranked)) => {
-                    let mut reordered: Vec<IndexHit> = ranked
-                        .into_iter()
-                        .map(|(at, score)| {
-                            let mut hit = hits[at].clone();
-                            hit.score = JsNumber(score);
-                            hit
-                        })
-                        .collect();
-                    reordered.extend(hits.drain(top..));
-                    hits = reordered;
+        IndexSearch { hits, unavailable }
+    }
+
+    /// The best passages of each list, `RERANKED_WORDS` of each list of
+    /// words and `RERANKED_MEANINGS` of each list of meanings, and the
+    /// files that answer by their names alone among as many of the best of
+    /// the fused order, best first by the reciprocal-rank fusion of the
+    /// rerank model's order with the meanings' order, each with its fused
+    /// score.
+    async fn reranked(
+        &self,
+        query: &str,
+        lists: &[(IndexLeg, Vec<(Found, Doc)>)],
+        order: &[(Found, Doc, f64)],
+        until: Instant,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<(Found, Doc, f64)>, String> {
+        let mut pool: Vec<(Found, Doc)> = Vec::new();
+        for (leg, list) in lists {
+            let most = if *leg == IndexLeg::Vectors {
+                RERANKED_MEANINGS
+            } else {
+                RERANKED_WORDS
+            };
+            for held in list.iter().take(most) {
+                if !pool.contains(held) {
+                    pool.push(*held);
                 }
-                Err(reason) => unavailable.push(IndexUnavailable {
-                    leg: IndexLeg::Rerank,
-                    reason,
-                }),
             }
         }
-        hits.truncate(limit);
-        IndexSearch { hits, unavailable }
+        pool.extend(
+            order
+                .iter()
+                .take(RERANKED_WORDS + RERANKED_MEANINGS)
+                .filter(|(found, _, _)| matches!(found, Found::Name(_)))
+                .map(|(found, doc, _)| (*found, *doc)),
+        );
+        let mut read: Vec<((Found, Doc), String)> = Vec::new();
+        for (found, doc) in pool {
+            match self.hit_of(found, 0.0) {
+                Ok(Some(hit)) => read.push(((found, doc), hit.text)),
+                Ok(None) => {}
+                Err(e) => self.warn(&e),
+            }
+        }
+        if read.is_empty() {
+            return Ok(Vec::new());
+        }
+        let texts: Vec<String> = read.iter().map(|(_, text)| text.clone()).collect();
+        let models = self.models.clone();
+        let (asked, asking) = (query.to_string(), cancel.clone());
+        let ranked = in_time(until, "rerank model", async move {
+            models.rerank_passages(&asked, &texts, &asking).await
+        })
+        .await?
+        .ok_or("No rerank model is ready on a Server that runs models on a graphics card.")?;
+        let mut near: HashMap<Found, usize> = HashMap::new();
+        for (_, list) in lists.iter().filter(|(leg, _)| *leg == IndexLeg::Vectors) {
+            for (rank, (found, _)) in list.iter().enumerate() {
+                let held = near.entry(*found).or_insert(rank);
+                *held = (*held).min(rank);
+            }
+        }
+        let mut first: Vec<(Found, Doc, f64)> = ranked
+            .into_iter()
+            .enumerate()
+            .map(|(rank, (at, _))| {
+                let ((found, doc), _) = read[at];
+                let meaning = near.get(&found).copied().unwrap_or(CANDIDATES);
+                let score = 1.0 / (RERANK_FUSION + rank as f64 + 1.0)
+                    + 1.0 / (RERANK_FUSION + meaning as f64 + 1.0);
+                (found, doc, score)
+            })
+            .collect();
+        first.sort_by(|a, b| b.2.total_cmp(&a.2));
+        Ok(first)
     }
 
     /// The words of a query that the words leg reads: in a large index a
@@ -363,6 +480,7 @@ impl Index {
         &self,
         asker: &Asker,
         query: &str,
+        until: Instant,
         cancel: &CancellationToken,
     ) -> Result<Vec<(Found, Doc)>, String> {
         let model = {
@@ -377,12 +495,14 @@ impl Index {
                 }
             }
         };
-        let vector = self
-            .models
-            .embed_queries(&model, &[query.to_string()], cancel)
-            .await?
-            .pop()
-            .ok_or("the embedding model answered no vector")?;
+        let models = self.models.clone();
+        let (identity, asked, asking) = (model.clone(), vec![query.to_string()], cancel.clone());
+        let vector = in_time(until, "embedding model", async move {
+            models.embed_queries(&identity, &asked, &asking).await
+        })
+        .await?
+        .pop()
+        .ok_or("the embedding model answered no vector")?;
         let index = self.me.upgrade().ok_or("the index closed")?;
         let asker = asker.clone();
         tokio::task::spawn_blocking(move || {

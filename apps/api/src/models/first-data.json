@@ -380,7 +380,7 @@
       ],
       "licenseName": "Apache 2.0",
       "licenseCommercial": true,
-      "pin": 1
+      "pin": 2
     },
     {
       "id": "google/embeddinggemma-2",
@@ -423,7 +423,7 @@
       ],
       "licenseName": "Apache 2.0",
       "licenseCommercial": true,
-      "pin": 2
+      "pin": 1
     },
     {
       "id": "qwen/qwen3-reranker-0.6b",
