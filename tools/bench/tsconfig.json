@@ -17,5 +17,5 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["lib", "tasks", "run.ts", "report.ts", "models.ts"]
+  "include": ["lib", "tasks", "run.ts", "report.ts", "models.ts", "retrieval.ts"]
 }

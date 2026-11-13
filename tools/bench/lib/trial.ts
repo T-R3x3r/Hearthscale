@@ -84,7 +84,7 @@ export async function appIdOf(folder: string): Promise<string> {
 }
 
 /** Links a folder as an app and answers the link card as the person. */
-async function link(daemon: Daemon, folder: string): Promise<void> {
+export async function link(daemon: Daemon, folder: string): Promise<void> {
   const linking = daemon.client.apps.dev(folder);
   const end = Date.now() + 30_000;
   for (;;) {

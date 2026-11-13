@@ -1,0 +1,56 @@
+{
+  "api": 7,
+  "id": "retrieval",
+  "name": "Retrieval bench",
+  "version": "1.0.0",
+  "description": "Puts the documents of a retrieval set in the shared index and searches it, for the retrieval bench.",
+  "environment": { "kind": "process" },
+  "uses": ["index"],
+  "tools": [
+    {
+      "name": "put",
+      "title": "Put",
+      "description": "Puts documents in the shared index; answers the passages they hold.",
+      "input": {
+        "type": "object",
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "source": { "type": "string" },
+                "title": { "type": "string" },
+                "pages": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": { "text": { "type": "string" }, "page": { "type": "number" } },
+                    "required": ["text"]
+                  }
+                }
+              },
+              "required": ["source", "pages"]
+            }
+          }
+        },
+        "required": ["documents"]
+      },
+      "mutating": true,
+      "outbound": false
+    },
+    {
+      "name": "search",
+      "title": "Search",
+      "description": "Searches the shared index; answers each hit's source, page and score, and the time the index took.",
+      "input": {
+        "type": "object",
+        "properties": { "query": { "type": "string" }, "limit": { "type": "number" } },
+        "required": ["query", "limit"]
+      },
+      "mutating": false,
+      "outbound": false
+    }
+  ],
+  "capabilities": { "tools": ["put", "search"] }
+}

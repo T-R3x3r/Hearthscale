@@ -1,0 +1,2343 @@
+[
+  {
+    "id": "h001",
+    "lang": "de",
+    "kinds": ["compound", "number"],
+    "text": "wie hoch war die sicherheit für die miete beim einzug",
+    "unit": "page",
+    "gold": [{ "file": "Wohnung/Mietvertrag Holunderweg 14 unterschrieben.pdf", "pages": [4] }],
+    "evidence": "Kaution in Höhe von 2.940,00 €",
+    "answer": "2.940,00 € Kaution (drei Nettokaltmieten)"
+  },
+  {
+    "id": "h002",
+    "lang": "de",
+    "kinds": ["paraphrase"],
+    "text": "wie lange vorher muss ich die wohnung kündigen",
+    "unit": "page",
+    "gold": [{ "file": "Wohnung/Mietvertrag Holunderweg 14 unterschrieben.pdf", "pages": [7] }],
+    "evidence": "Kündigungsfrist drei Monate",
+    "answer": "drei Monate, bis zum dritten Werktag eines Monats"
+  },
+  {
+    "id": "h003",
+    "lang": "de",
+    "kinds": ["compound", "number"],
+    "text": "abrechnung der betriebskosten 2024 wie viel mussten wir nachzahlen",
+    "unit": "page",
+    "gold": [{ "file": "Wohnung/Nebenkostenabrechnung 2024.pdf", "pages": [1] }],
+    "evidence": "Nachzahlung in Höhe von 315,28 €",
+    "answer": "315,28 €"
+  },
+  {
+    "id": "h004",
+    "lang": "de",
+    "kinds": ["time", "number", "paraphrase"],
+    "text": "die nebenkostenabrechnung von diesem sommer, haben wir da was zurückbekommen?",
+    "unit": "page",
+    "gold": [{ "file": "Wohnung/Nebenkostenabrechnung 2025.pdf", "pages": [1] }],
+    "evidence": "Guthaben in Höhe von 151,77 €",
+    "answer": "ja, ein Guthaben von 151,77 €"
+  },
+  {
+    "id": "h005",
+    "lang": "de",
+    "kinds": ["paraphrase", "typo"],
+    "text": "dürfen wir auf dem balkon grilen",
+    "unit": "page",
+    "gold": [{ "file": "Wohnung/Mietvertrag Holunderweg 14 unterschrieben.pdf", "pages": [8] }],
+    "evidence": "nur mit Elektrogrill",
+    "answer": "nur mit Elektrogrill"
+  },
+  {
+    "id": "h006",
+    "lang": "de",
+    "kinds": ["paraphrase"],
+    "text": "muss ich beim auszug die wände streichen",
+    "unit": "page",
+    "gold": [{ "file": "Wohnung/Mietvertrag Holunderweg 14 unterschrieben.pdf", "pages": [5] }],
+    "evidence": "Renovierung bei Auszug unabhängig vom Zustand",
+    "answer": "nein, keine Pflicht zur Renovierung beim Auszug unabhängig vom Zustand; kräftige Farben überstreichen"
+  },
+  {
+    "id": "h007",
+    "lang": "de",
+    "kinds": ["scan", "number"],
+    "text": "zählerstand strom beim einzug",
+    "unit": "page",
+    "gold": [{ "file": "Scans/Scan_2022-11-05_1131.pdf", "pages": [1] }],
+    "evidence": "23.418,6 kWh",
+    "answer": "23.418,6 kWh am 30.07.2021"
+  },
+  {
+    "id": "h008",
+    "lang": "de",
+    "kinds": ["scan", "vague"],
+    "text": "was war bei der wohnungsübergabe im bad kaputt",
+    "unit": "page",
+    "gold": [{ "file": "Scans/Scan_2022-11-05_1131.pdf", "pages": [2] }],
+    "evidence": "Fliese über dem Waschbecken gesprungen",
+    "answer": "gesprungene Fliese über dem Waschbecken, verfärbte Silikonfuge an der Duschwanne"
+  },
+  {
+    "id": "h009",
+    "lang": "de",
+    "kinds": ["name"],
+    "text": "wie hieß die firma die die heizung repariert hat",
+    "unit": "page",
+    "gold": [{ "file": "Wohnung/Antwort Ramm Heizung 2026-01.pdf", "pages": [1] }],
+    "evidence": "Haustechnik Gröschel GmbH",
+    "answer": "Haustechnik Gröschel GmbH"
+  },
+  {
+    "id": "h010",
+    "lang": "de",
+    "kinds": ["number", "paraphrase"],
+    "text": "wie viel miete durften wir wegen der kaputten heizung abziehen",
+    "unit": "page",
+    "gold": [{ "file": "Wohnung/Antwort Ramm Heizung 2026-01.pdf", "pages": [1] }],
+    "evidence": "entspricht das 82,90 €",
+    "answer": "20 % für 10 Tage = 82,90 €"
+  },
+  {
+    "id": "h011",
+    "lang": "de",
+    "kinds": ["table", "number"],
+    "text": "wie kalt war es im kinderzimmer als die heizung aus war",
+    "unit": "page",
+    "gold": [{ "file": "Wohnung/Brief an Ramm wegen Heizung.docx", "pages": [1] }],
+    "evidence": "14,0 °C",
+    "answer": "bis 14,0 °C (11.01.2026)"
+  },
+  {
+    "id": "h012",
+    "lang": "de",
+    "kinds": ["compound", "number"],
+    "text": "um wie viel geht die kaltmiete bei der erhöhung der miete hoch",
+    "unit": "page",
+    "gold": [{ "file": "Wohnung/Mieterhöhung Ramm Sept 2026.pdf", "pages": [1, 2] }],
+    "evidence": "um 55,00 € von 980,00 € auf 1.035,00 €",
+    "answer": "um 55,00 € auf 1.035,00 € ab 01.12.2026"
+  },
+  {
+    "id": "h013",
+    "lang": "de",
+    "kinds": ["paraphrase"],
+    "text": "bis wann müssen wir der mieterhöhung zustimmen",
+    "unit": "page",
+    "gold": [{ "file": "Wohnung/Mieterhöhung Ramm Sept 2026.pdf", "pages": [2] }],
+    "evidence": "Zustimmung bis zum 30.11.2026",
+    "answer": "bis 30.11.2026"
+  },
+  {
+    "id": "h014",
+    "lang": "de",
+    "kinds": ["which-file", "scan"],
+    "text": "wo ist das übergabeprotokoll vom einzug",
+    "unit": "file",
+    "gold": [{ "file": "Scans/Scan_2022-11-05_1131.pdf", "pages": [] }],
+    "answer": "Scans/Scan_2022-11-05_1131.pdf"
+  },
+  {
+    "id": "h015",
+    "lang": "de",
+    "kinds": ["whole"],
+    "text": "fass mir den mietvertrag kurz zusammen",
+    "unit": "file",
+    "gold": [{ "file": "Wohnung/Mietvertrag Holunderweg 14 unterschrieben.pdf", "pages": [] }],
+    "answer": "Wohnung Holunderweg 14, ab 01.08.2021, 980 € kalt + 305 € Vorauszahlungen, Kaution 2.940 €, Hund Bruno erlaubt, Kündigungsfrist drei Monate"
+  },
+  {
+    "id": "h016",
+    "lang": "de",
+    "kinds": ["number", "exact"],
+    "text": "hausrat versicherungssumme",
+    "unit": "page",
+    "gold": [
+      { "file": "Versicherungen/Elbtal Hausrat Versicherungsschein 2025.pdf", "pages": [1] }
+    ],
+    "evidence": "62.720,00 €",
+    "answer": "62.720,00 €"
+  },
+  {
+    "id": "h017",
+    "lang": "de",
+    "kinds": ["paraphrase"],
+    "text": "zahlt die hausrat auch wenn das rad nachts geklaut wird",
+    "unit": "page",
+    "gold": [
+      { "file": "Versicherungen/Elbtal Hausrat Versicherungsschein 2025.pdf", "pages": [3] }
+    ],
+    "evidence": "keine Nachtzeitklausel",
+    "answer": "ja, Schutz rund um die Uhr, keine Nachtzeitklausel"
+  },
+  {
+    "id": "h018",
+    "lang": "de",
+    "kinds": ["typo", "number"],
+    "text": "selbstbeteilgung hausrat bei überschwemung",
+    "unit": "page",
+    "gold": [
+      { "file": "Versicherungen/Elbtal Hausrat Versicherungsschein 2025.pdf", "pages": [4] }
+    ],
+    "evidence": "(Elementarschäden) 500 € je Versicherungsfall",
+    "answer": "500 € je Versicherungsfall"
+  },
+  {
+    "id": "h019",
+    "lang": "de",
+    "kinds": ["compound", "number"],
+    "text": "was kostet die versicherung für den hausrat im jahr",
+    "unit": "page",
+    "gold": [
+      { "file": "Versicherungen/Elbtal Hausrat Versicherungsschein 2025.pdf", "pages": [1, 4] }
+    ],
+    "evidence": "202,49 €",
+    "answer": "202,49 € Jahresbeitrag"
+  },
+  {
+    "id": "h020",
+    "lang": "de",
+    "kinds": ["typo", "exact"],
+    "text": "privathaftplficht vertrags nummer",
+    "unit": "page",
+    "gold": [
+      { "file": "Versicherungen/Elbtal Privathaftpflicht Versicherungsschein.pdf", "pages": [1, 2] }
+    ],
+    "evidence": "PH-4471-209-11",
+    "answer": "PH-4471-209-11"
+  },
+  {
+    "id": "h021",
+    "lang": "de",
+    "kinds": ["paraphrase"],
+    "text": "sind wir versichert wenn bruno jemanden beißt",
+    "unit": "page",
+    "gold": [
+      { "file": "Versicherungen/Elbtal Privathaftpflicht Versicherungsschein.pdf", "pages": [1] }
+    ],
+    "evidence": "als Halter eines Hundes",
+    "answer": "ja, Hundehalter-Haftpflicht in der Privathaftpflicht, 250 € Selbstbeteiligung"
+  },
+  {
+    "id": "h022",
+    "lang": "de",
+    "kinds": ["compound", "paraphrase"],
+    "text": "zahlt der rechtsschutz bei streit um die mietwohnung",
+    "unit": "page",
+    "gold": [
+      {
+        "file": "Versicherungen/Justitia Rechtsschutz Vertrag und Bedingungen.pdf",
+        "pages": [1, 2]
+      }
+    ],
+    "evidence": "für Streitigkeiten aus Miet- und Pachtverhältnissen",
+    "answer": "ja, Wohnungs- und Grundstücks-Rechtsschutz ist versichert"
+  },
+  {
+    "id": "h023",
+    "lang": "de",
+    "kinds": ["typo", "number"],
+    "text": "wie lange ist die wartezet beim rechtschutz",
+    "unit": "page",
+    "gold": [
+      { "file": "Versicherungen/Justitia Rechtsschutz Vertrag und Bedingungen.pdf", "pages": [4] }
+    ],
+    "evidence": "Wartezeit von drei Monaten",
+    "answer": "drei Monate ab Versicherungsbeginn (für Wohnung, Arbeit, Vertrag, Steuer)"
+  },
+  {
+    "id": "h024",
+    "lang": "de",
+    "kinds": ["number", "paraphrase"],
+    "text": "wie viel eigenanteil hab ich beim rechtsschutz pro fall",
+    "unit": "page",
+    "gold": [
+      {
+        "file": "Versicherungen/Justitia Rechtsschutz Vertrag und Bedingungen.pdf",
+        "pages": [1, 5]
+      }
+    ],
+    "evidence": "je Rechtsschutzfall eine Selbstbeteiligung von 250 €",
+    "answer": "250 €"
+  },
+  {
+    "id": "h025",
+    "lang": "de",
+    "kinds": ["paraphrase"],
+    "text": "wie komm ich aus dem rechtsschutzvertrag wieder raus",
+    "unit": "page",
+    "gold": [
+      { "file": "Versicherungen/Justitia Rechtsschutz Vertrag und Bedingungen.pdf", "pages": [6] }
+    ],
+    "evidence": "spätestens drei Monate vor Ablauf in Textform",
+    "answer": "Kündigung spätestens drei Monate vor Ablauf in Textform"
+  },
+  {
+    "id": "h026",
+    "lang": "de",
+    "kinds": ["time", "number", "table"],
+    "text": "welche sf klasse hatte die vollkasko 2025",
+    "unit": "page",
+    "gold": [
+      { "file": "Versicherungen/Rheinische Kraftfahrt Beitragsrechnung 2025.pdf", "pages": [2] },
+      { "file": "Versicherungen/Rheinische Kraftfahrt Beitragsrechnung 2026.pdf", "pages": [2] }
+    ],
+    "evidence": "SF 6",
+    "answer": "SF 6"
+  },
+  {
+    "id": "h027",
+    "lang": "de",
+    "kinds": ["time", "paraphrase"],
+    "text": "bis wann kann ich die autoversicherung dieses jahr noch kündigen",
+    "unit": "page",
+    "gold": [
+      { "file": "Versicherungen/Rheinische Kraftfahrt Beitragsrechnung 2026.pdf", "pages": [2] }
+    ],
+    "evidence": "also bis zum 30.11.2026",
+    "answer": "bis 30.11.2026 zum 31.12.2026"
+  },
+  {
+    "id": "h028",
+    "lang": "de",
+    "kinds": ["number"],
+    "text": "was kostet die kfz versicherung 2026 insgesamt",
+    "unit": "page",
+    "gold": [
+      { "file": "Versicherungen/Rheinische Kraftfahrt Beitragsrechnung 2026.pdf", "pages": [1] }
+    ],
+    "evidence": "719,74 €",
+    "answer": "719,74 €"
+  },
+  {
+    "id": "h029",
+    "lang": "de",
+    "kinds": ["scan", "number", "paraphrase"],
+    "text": "was hat der tüv gekostet",
+    "unit": "page",
+    "gold": [{ "file": "Scans/Scan_2026-02-17_1846.pdf", "pages": [1] }],
+    "evidence": "146,20 EUR",
+    "answer": "146,20 € für HU mit AU"
+  },
+  {
+    "id": "h030",
+    "lang": "de",
+    "kinds": ["scan", "exact"],
+    "text": "wann muss der octavia wieder zur hu",
+    "unit": "page",
+    "gold": [{ "file": "Scans/Scan_2026-02-17_1846.pdf", "pages": [1] }],
+    "evidence": "Nächste HU: 02/2028",
+    "answer": "Februar 2028"
+  },
+  {
+    "id": "h031",
+    "lang": "de",
+    "kinds": ["number", "exact"],
+    "text": "km stand beim kauf vom octavia",
+    "unit": "page",
+    "gold": [{ "file": "Auto/Kaufvertrag Octavia Autohaus Kretschmar.pdf", "pages": [1] }],
+    "evidence": "68.420 km",
+    "answer": "68.420 km (bei Übergabe 68.441 km)"
+  },
+  {
+    "id": "h032",
+    "lang": "de",
+    "kinds": ["paraphrase"],
+    "text": "hatte das auto schon einen unfall bevor wir es gekauft haben",
+    "unit": "page",
+    "gold": [{ "file": "Auto/Kaufvertrag Octavia Autohaus Kretschmar.pdf", "pages": [2] }],
+    "evidence": "Unfallschaden hinten rechts",
+    "answer": "ja, reparierter Heckschaden hinten rechts von 2021, 2.140 €"
+  },
+  {
+    "id": "h033",
+    "lang": "de",
+    "kinds": ["vague"],
+    "text": "was hat die werkstatt zu den bremsen gesagt",
+    "unit": "page",
+    "gold": [{ "file": "Auto/Rechnung Werkstatt Dittrich Lorenz 02-2026.pdf", "pages": [1] }],
+    "evidence": "Bremsscheiben vorn nahe Verschleißgrenze",
+    "answer": "Bremsscheiben vorn nahe Verschleißgrenze, bei der nächsten Inspektion erneuern"
+  },
+  {
+    "id": "h034",
+    "lang": "de",
+    "kinds": ["exact", "number"],
+    "text": "rechnung 26-0213 betrag",
+    "unit": "page",
+    "gold": [{ "file": "Auto/Rechnung Werkstatt Dittrich Lorenz 02-2026.pdf", "pages": [1] }],
+    "evidence": "633,12 €",
+    "answer": "633,12 €"
+  },
+  {
+    "id": "h035",
+    "lang": "de",
+    "kinds": ["typo", "number"],
+    "text": "wieviel hat die zahnzusatzversicherng für die krone gezahlt",
+    "unit": "page",
+    "gold": [{ "file": "Versicherungen/Lindgrün Leistungsabrechnung Sept 2026.pdf", "pages": [1] }],
+    "evidence": "738,88 €",
+    "answer": "738,88 €"
+  },
+  {
+    "id": "h036",
+    "lang": "de",
+    "kinds": ["number"],
+    "text": "was hat das fahrrad damals gekostet",
+    "unit": "page",
+    "gold": [
+      { "file": "Scans/Scan_2025-09-09_2112.pdf", "pages": [1] },
+      { "file": "Versicherungen/Schadenmeldung Fahrrad final.docx", "pages": [2] }
+    ],
+    "evidence": "1.249,00",
+    "answer": "1.249,00 € (18.04.2023)"
+  },
+  {
+    "id": "h037",
+    "lang": "de",
+    "kinds": ["which-file", "vague", "scan"],
+    "text": "wo ist der kassenzettel vom fahrradladen",
+    "unit": "file",
+    "gold": [{ "file": "Scans/Scan_2025-09-09_2112.pdf", "pages": [] }],
+    "answer": "Scans/Scan_2025-09-09_2112.pdf"
+  },
+  {
+    "id": "h038",
+    "lang": "de",
+    "kinds": ["which-file"],
+    "text": "wo ist der kaufvertrag vom auto",
+    "unit": "file",
+    "gold": [{ "file": "Auto/Kaufvertrag Octavia Autohaus Kretschmar.pdf", "pages": [] }],
+    "answer": "Auto/Kaufvertrag Octavia Autohaus Kretschmar.pdf"
+  },
+  {
+    "id": "h039",
+    "lang": "de",
+    "kinds": ["none"],
+    "text": "rechnung vom schlüsseldienst als wir uns ausgesperrt hatten",
+    "unit": "page",
+    "gold": [],
+    "answer": "nicht vorhanden"
+  },
+  {
+    "id": "h040",
+    "lang": "de",
+    "kinds": ["none", "time"],
+    "text": "was hat der reifenwechsel im herbst 2025 gekostet",
+    "unit": "page",
+    "gold": [],
+    "answer": "nicht vorhanden"
+  },
+  {
+    "id": "h041",
+    "lang": "en",
+    "kinds": ["cross", "paraphrase", "typo"],
+    "text": "whats the excess on the comprehensive car insurence",
+    "unit": "page",
+    "gold": [
+      { "file": "Versicherungen/Rheinische Kraftfahrt Beitragsrechnung 2025.pdf", "pages": [1, 2] },
+      { "file": "Versicherungen/Rheinische Kraftfahrt Beitragsrechnung 2026.pdf", "pages": [1, 2] }
+    ],
+    "evidence": "Vollkasko mit 300 € SB",
+    "answer": "300 € for Vollkasko, 150 € for Teilkasko"
+  },
+  {
+    "id": "h042",
+    "lang": "en",
+    "kinds": ["cross", "number"],
+    "text": "how much did the insurer pay out for the stolen bike",
+    "unit": "page",
+    "gold": [{ "file": "Versicherungen/Elbtal Abrechnung Fahrraddiebstahl.pdf", "pages": [1] }],
+    "evidence": "1.263,94 €",
+    "answer": "1.263,94 € after the 150 € excess"
+  },
+  {
+    "id": "h043",
+    "lang": "en",
+    "kinds": ["cross", "exact"],
+    "text": "what day was jana's bike stolen",
+    "unit": "page",
+    "gold": [
+      { "file": "Versicherungen/Schadenmeldung Fahrrad final.docx", "pages": [1] },
+      { "file": "Versicherungen/Elbtal Abrechnung Fahrraddiebstahl.pdf", "pages": [1] }
+    ],
+    "evidence": "08.09.2025 (Montag)",
+    "answer": "Monday 8 September 2025"
+  },
+  {
+    "id": "h044",
+    "lang": "en",
+    "kinds": ["cross", "exact"],
+    "text": "frame number of the bike that got nicked",
+    "unit": "page",
+    "gold": [
+      { "file": "Versicherungen/Schadenmeldung Fahrrad final.docx", "pages": [2] },
+      { "file": "Scans/Scan_2025-09-09_2112.pdf", "pages": [1] }
+    ],
+    "evidence": "WMH 2291 7743 K",
+    "answer": "WMH 2291 7743 K"
+  },
+  {
+    "id": "h045",
+    "lang": "en",
+    "kinds": ["cross", "whole"],
+    "text": "what does our contents insurance actually cover",
+    "unit": "file",
+    "gold": [{ "file": "Versicherungen/Elbtal Hausrat Versicherungsschein 2025.pdf", "pages": [] }],
+    "answer": "fire, burglary, water, storm; 62,720 € sum; bikes up to 2,500 €; natural hazards; 150 € excess"
+  },
+  {
+    "id": "h046",
+    "lang": "en",
+    "kinds": ["cross", "paraphrase"],
+    "text": "what isn't covered by the legal expenses insurance",
+    "unit": "page",
+    "gold": [
+      { "file": "Versicherungen/Justitia Rechtsschutz Vertrag und Bedingungen.pdf", "pages": [3] }
+    ],
+    "evidence": "Ausgeschlossene Rechtsangelegenheiten",
+    "answer": "war, building projects, investments, family law beyond advice, IP, insolvency, self-employment"
+  },
+  {
+    "id": "h047",
+    "lang": "en",
+    "kinds": ["cross", "number"],
+    "text": "how much did we pay for the skoda",
+    "unit": "page",
+    "gold": [{ "file": "Auto/Kaufvertrag Octavia Autohaus Kretschmar.pdf", "pages": [1] }],
+    "evidence": "18.900,00 €",
+    "answer": "18,900 € including winter wheels and registration"
+  },
+  {
+    "id": "h048",
+    "lang": "en",
+    "kinds": ["cross", "which-file", "scan"],
+    "text": "which file has the meter readings from when we moved in",
+    "unit": "file",
+    "gold": [{ "file": "Scans/Scan_2022-11-05_1131.pdf", "pages": [] }],
+    "answer": "Scans/Scan_2022-11-05_1131.pdf"
+  },
+  {
+    "id": "h049",
+    "lang": "en",
+    "kinds": ["cross", "scan"],
+    "text": "what was wrong with the kitchen when we moved in",
+    "unit": "page",
+    "gold": [{ "file": "Scans/Scan_2022-11-05_1131.pdf", "pages": [2] }],
+    "evidence": "Brandfleck auf der Arbeitsplatte",
+    "answer": "a burn mark on the worktop next to the hob, light scratches on the hob"
+  },
+  {
+    "id": "h050",
+    "lang": "en",
+    "kinds": ["cross", "vague", "time"],
+    "text": "that heating thing in january, did it get fixed in the end",
+    "unit": "page",
+    "gold": [{ "file": "Wohnung/Antwort Ramm Heizung 2026-01.pdf", "pages": [1] }],
+    "evidence": "Am 19.01.2026 wurde die Pumpe ersetzt",
+    "answer": "yes, the circulation pump was replaced on 19 January 2026"
+  },
+  {
+    "id": "h051",
+    "lang": "en",
+    "kinds": ["cross", "paraphrase", "number"],
+    "text": "how much did the dental plan pay back for the teeth cleaning",
+    "unit": "page",
+    "gold": [{ "file": "Versicherungen/Lindgrün Leistungsabrechnung Sept 2026.pdf", "pages": [1] }],
+    "evidence": "96,00 €",
+    "answer": "96,00 € (100 %)"
+  },
+  {
+    "id": "h052",
+    "lang": "en",
+    "kinds": ["cross", "time", "exact"],
+    "text": "what no claims class is the car in this year",
+    "unit": "page",
+    "gold": [
+      { "file": "Versicherungen/Rheinische Kraftfahrt Beitragsrechnung 2026.pdf", "pages": [2] }
+    ],
+    "evidence": "SF 9",
+    "answer": "SF 9 third-party liability, SF 7 comprehensive"
+  },
+  {
+    "id": "h053",
+    "lang": "en",
+    "kinds": ["cross", "scan", "paraphrase"],
+    "text": "what did the MOT guy find wrong with the car",
+    "unit": "page",
+    "gold": [{ "file": "Scans/Scan_2026-02-17_1846.pdf", "pages": [1] }],
+    "evidence": "Kennzeichenleuchte rechts ohne Funktion",
+    "answer": "right number plate light not working, grooved front brake discs (minor defects)"
+  },
+  {
+    "id": "h054",
+    "lang": "en",
+    "kinds": ["cross", "whole"],
+    "text": "sum up the rent increase letter for me",
+    "unit": "file",
+    "gold": [{ "file": "Wohnung/Mieterhöhung Ramm Sept 2026.pdf", "pages": [] }],
+    "answer": "net rent from 980 € to 1,035 € from 1 Dec 2026, based on the Leipzig rent index, consent by 30 Nov 2026"
+  },
+  {
+    "id": "h055",
+    "lang": "en",
+    "kinds": ["none"],
+    "text": "accident report for the octavia from last winter",
+    "unit": "page",
+    "gold": [],
+    "answer": "not in the files"
+  },
+  {
+    "id": "m001",
+    "lang": "de",
+    "kinds": ["exact", "number"],
+    "text": "rechnung NM-2026-0942 betrag",
+    "unit": "page",
+    "gold": [
+      { "file": "Rechnungen/Netzwerk Mitte Rechnung Februar 2026.pdf", "pages": [1] },
+      { "file": "Bank/Konto_1090223145-Auszug_2026_0002.pdf", "pages": [1] }
+    ],
+    "evidence": "NM-2026-0942",
+    "answer": "123,94 €, abgebucht am 09.02.2026"
+  },
+  {
+    "id": "m002",
+    "lang": "en",
+    "kinds": ["exact", "cross"],
+    "text": "invoice NM-2026-0117 how much was it",
+    "unit": "page",
+    "gold": [
+      { "file": "Rechnungen/Netzwerk Mitte Rechnung Januar 2026.pdf", "pages": [1] },
+      { "file": "Bank/Konto_1090223145-Auszug_2026_0001.pdf", "pages": [1] }
+    ],
+    "evidence": "NM-2026-0117",
+    "answer": "39,99 € (Netzwerk Mitte, January 2026)"
+  },
+  {
+    "id": "m003",
+    "lang": "de",
+    "kinds": ["time", "number", "compound"],
+    "text": "wie hoch war die stromnachzahlung für 2024",
+    "unit": "page",
+    "gold": [
+      { "file": "Rechnungen/Stadtwerke Lindenau Jahresabrechnung Strom 2024.pdf", "pages": [1] }
+    ],
+    "evidence": "Nachzahlungsbetrag von 89,01",
+    "answer": "89,01 €, abgebucht am 03.02.2025"
+  },
+  {
+    "id": "m004",
+    "lang": "de",
+    "kinds": ["time", "number"],
+    "text": "nachzahlung strom abrechnung 2025 wann abgebucht",
+    "unit": "page",
+    "gold": [
+      { "file": "Rechnungen/Stadtwerke Lindenau Jahresabrechnung Strom 2025.pdf", "pages": [1] },
+      { "file": "Bank/Konto_1090223145-Auszug_2026_0002.pdf", "pages": [1] }
+    ],
+    "evidence": "Nachzahlungsbetrag von 45,75",
+    "answer": "45,75 € am 02.02.2026"
+  },
+  {
+    "id": "m005",
+    "lang": "en",
+    "kinds": ["table", "cross", "time"],
+    "text": "what was my account balance at the end of january",
+    "unit": "page",
+    "gold": [
+      { "file": "Bank/Konto_1090223145-Auszug_2026_0001.pdf", "pages": [2] },
+      { "file": "Bank/Konto_1090223145-Auszug_2026_0002.pdf", "pages": [1] }
+    ],
+    "evidence": "3.501,66",
+    "answer": "3.501,66 € credit on 30.01.2026"
+  },
+  {
+    "id": "m006",
+    "lang": "de",
+    "kinds": ["table", "number"],
+    "text": "zählerstand strom ende 2024",
+    "unit": "page",
+    "gold": [
+      { "file": "Rechnungen/Stadtwerke Lindenau Jahresabrechnung Strom 2024.pdf", "pages": [2] },
+      { "file": "Rechnungen/Stadtwerke Lindenau Jahresabrechnung Strom 2025.pdf", "pages": [2] }
+    ],
+    "evidence": "43.951",
+    "answer": "43.951 kWh am 31.12.2024"
+  },
+  {
+    "id": "m007",
+    "lang": "en",
+    "kinds": ["table", "cross", "time"],
+    "text": "electricity price per kwh in 2024",
+    "unit": "page",
+    "gold": [
+      { "file": "Rechnungen/Stadtwerke Lindenau Jahresabrechnung Strom 2024.pdf", "pages": [3] }
+    ],
+    "evidence": "Arbeitspreis 36,90 ct/kWh",
+    "answer": "36.90 ct/kWh gross (31.01 ct net), plus 13.49 € a month"
+  },
+  {
+    "id": "m008",
+    "lang": "de",
+    "kinds": ["compound", "time"],
+    "text": "abschlagsänderung strom ab april",
+    "unit": "page",
+    "gold": [
+      { "file": "Rechnungen/Stadtwerke Lindenau Preisänderung April 2026.pdf", "pages": [1] }
+    ],
+    "evidence": "ändert sich ab 15.04.2026",
+    "answer": "Ab 15.04.2026 93,00 € statt 99,00 € im Monat"
+  },
+  {
+    "id": "m009",
+    "lang": "de",
+    "kinds": ["paraphrase"],
+    "text": "wird der strom dieses jahr billiger",
+    "unit": "page",
+    "gold": [
+      { "file": "Rechnungen/Stadtwerke Lindenau Preisänderung April 2026.pdf", "pages": [1] }
+    ],
+    "evidence": "31,95 ct/kWh",
+    "answer": "Ja, ab 01.04.2026 31,95 statt 34,51 ct/kWh; Grundpreis gleich"
+  },
+  {
+    "id": "m010",
+    "lang": "en",
+    "kinds": ["paraphrase", "cross"],
+    "text": "how much do we pay the electricity company every month right now",
+    "unit": "page",
+    "gold": [
+      { "file": "Rechnungen/Stadtwerke Lindenau Preisänderung April 2026.pdf", "pages": [1] }
+    ],
+    "evidence": "auf 93,00",
+    "answer": "93,00 € a month since 15 April 2026"
+  },
+  {
+    "id": "m011",
+    "lang": "de",
+    "kinds": ["which-file"],
+    "text": "wo ist die rechnung vom elektriker",
+    "unit": "file",
+    "gold": [{ "file": "Rechnungen/Elektriker Saalfeld Rechnung Herd Okt 2024.pdf", "pages": [] }],
+    "answer": "Rechnung RE-24-0386 von Elektro Saalfeld GmbH"
+  },
+  {
+    "id": "m012",
+    "lang": "de",
+    "kinds": ["paraphrase", "number"],
+    "text": "wie viel arbeitskosten vom elektriker kann ich von der steuer absetzen",
+    "unit": "page",
+    "gold": [
+      { "file": "Rechnungen/Elektriker Saalfeld Rechnung Herd Okt 2024.pdf", "pages": [1] },
+      { "file": "Steuern/Einkommensteuerbescheid 2024.pdf", "pages": [3] }
+    ],
+    "evidence": "522,41",
+    "answer": "522,41 € Lohn- und Fahrtkosten; 20 % davon = 104,48 € Steuerermäßigung"
+  },
+  {
+    "id": "m013",
+    "lang": "de",
+    "kinds": ["typo", "number"],
+    "text": "elecktriker rechnug herdanschlus wie teuer",
+    "unit": "page",
+    "gold": [{ "file": "Rechnungen/Elektriker Saalfeld Rechnung Herd Okt 2024.pdf", "pages": [1] }],
+    "evidence": "636,41 €",
+    "answer": "636,41 € brutto"
+  },
+  {
+    "id": "m014",
+    "lang": "en",
+    "kinds": ["name", "cross"],
+    "text": "which company connected the cooker in our kitchen",
+    "unit": "page",
+    "gold": [{ "file": "Rechnungen/Elektriker Saalfeld Rechnung Herd Okt 2024.pdf", "pages": [1] }],
+    "evidence": "Elektro Saalfeld GmbH",
+    "answer": "Elektro Saalfeld GmbH, invoice RE-24-0386 of 28.10.2024"
+  },
+  {
+    "id": "m015",
+    "lang": "de",
+    "kinds": ["cross", "number"],
+    "text": "wie viel hat tobias laptop gekostet",
+    "unit": "page",
+    "gold": [
+      { "file": "Rechnungen/Pennine Digital invoice PD-INV-291386.pdf", "pages": [1] },
+      { "file": "Rechnungen/CarePlus certificate laptop.pdf", "pages": [1] }
+    ],
+    "evidence": "1,299.00",
+    "answer": "£1,299.00, nach £60 Rabatt £1,239.00"
+  },
+  {
+    "id": "m016",
+    "lang": "de",
+    "kinds": ["cross", "table"],
+    "text": "mehrwertsteuer auf der laptop rechnung in pfund",
+    "unit": "page",
+    "gold": [{ "file": "Rechnungen/Pennine Digital invoice PD-INV-291386.pdf", "pages": [1] }],
+    "evidence": "225.66",
+    "answer": "£225.66 (20 % UK VAT)"
+  },
+  {
+    "id": "m017",
+    "lang": "en",
+    "kinds": ["exact"],
+    "text": "serial number of tobias's laptop",
+    "unit": "page",
+    "gold": [{ "file": "Rechnungen/CarePlus certificate laptop.pdf", "pages": [1] }],
+    "evidence": "KA14-5B7R-22Q9",
+    "answer": "KA14-5B7R-22Q9"
+  },
+  {
+    "id": "m018",
+    "lang": "en",
+    "kinds": ["paraphrase"],
+    "text": "if the laptop gets stolen does the care plan pay out",
+    "unit": "page",
+    "gold": [{ "file": "Rechnungen/CarePlus certificate laptop.pdf", "pages": [2] }],
+    "evidence": "Theft and loss are not covered",
+    "answer": "No, theft and loss are not covered"
+  },
+  {
+    "id": "m019",
+    "lang": "de",
+    "kinds": ["cross", "paraphrase"],
+    "text": "selbstbeteiligung bei der laptop versicherung",
+    "unit": "page",
+    "gold": [{ "file": "Rechnungen/CarePlus certificate laptop.pdf", "pages": [1] }],
+    "evidence": "£49 per claim",
+    "answer": "£49 pro Schadensfall"
+  },
+  {
+    "id": "m020",
+    "lang": "de",
+    "kinds": ["exact", "number"],
+    "text": "rundfunkbeitrag beitragsnummer",
+    "unit": "page",
+    "gold": [
+      { "file": "Rechnungen/Rundfunkbeitrag 2026.pdf", "pages": [1] },
+      { "file": "Bank/Konto_1090223145-Auszug_2026_0002.pdf", "pages": [2] }
+    ],
+    "evidence": "512 384 907",
+    "answer": "512 384 907"
+  },
+  {
+    "id": "m021",
+    "lang": "de",
+    "kinds": ["paraphrase"],
+    "text": "wann wird die gez abgebucht",
+    "unit": "page",
+    "gold": [{ "file": "Rechnungen/Rundfunkbeitrag 2026.pdf", "pages": [1] }],
+    "evidence": "Sie zahlen vierteljährlich",
+    "answer": "Vierteljährlich 55,08 € am 15.02., 15.05., 15.08. und 15.11."
+  },
+  {
+    "id": "m022",
+    "lang": "de",
+    "kinds": ["table", "time"],
+    "text": "wie viel miete ging im januar vom konto",
+    "unit": "page",
+    "gold": [{ "file": "Bank/Konto_1090223145-Auszug_2026_0001.pdf", "pages": [1] }],
+    "evidence": "Miete 01/2026",
+    "answer": "1.285,00 € an Hausverwaltung Ramm & Söhne am 02.01.2026"
+  },
+  {
+    "id": "m023",
+    "lang": "de",
+    "kinds": ["table", "time", "name"],
+    "text": "was hat tobias im februar überwiesen",
+    "unit": "page",
+    "gold": [{ "file": "Bank/Konto_1090223145-Auszug_2026_0002.pdf", "pages": [1] }],
+    "evidence": "Anteil Miete und Haushalt 02/2026",
+    "answer": "900,00 € am 02.02.2026"
+  },
+  {
+    "id": "m024",
+    "lang": "en",
+    "kinds": ["cross", "number"],
+    "text": "how much is mila's after-school club per month this year",
+    "unit": "page",
+    "gold": [
+      { "file": "Schule Mila/Hort Bescheinigung Elternbeiträge 2025.pdf", "pages": [1] },
+      { "file": "Bank/Konto_1090223145-Auszug_2026_0001.pdf", "pages": [1] },
+      { "file": "Bank/Konto_1090223145-Auszug_2026_0002.pdf", "pages": [1] }
+    ],
+    "evidence": "121,00 € im Monat",
+    "answer": "121,00 € a month from January 2026"
+  },
+  {
+    "id": "m025",
+    "lang": "de",
+    "kinds": ["which-file", "time"],
+    "text": "kontoauszug februar 2026",
+    "unit": "file",
+    "gold": [{ "file": "Bank/Konto_1090223145-Auszug_2026_0002.pdf", "pages": [] }],
+    "answer": "Kontoauszug Nr. 2/2026"
+  },
+  {
+    "id": "m026",
+    "lang": "de",
+    "kinds": ["paraphrase", "time"],
+    "text": "warum hat netzwerk mitte im februar so viel abgebucht",
+    "unit": "page",
+    "gold": [{ "file": "Rechnungen/Netzwerk Mitte Rechnung Februar 2026.pdf", "pages": [1] }],
+    "evidence": "WLAN-Router Mitte Box 6",
+    "answer": "123,94 €: Router 79,00 € und Versand 4,95 € zusätzlich zur Grundgebühr"
+  },
+  {
+    "id": "m027",
+    "lang": "de",
+    "kinds": ["compound", "number"],
+    "text": "einkommensteuererstattung 2024",
+    "unit": "page",
+    "gold": [{ "file": "Steuern/Einkommensteuerbescheid 2024.pdf", "pages": [1] }],
+    "evidence": "Erstattungsbetrag von 989,06",
+    "answer": "989,06 €"
+  },
+  {
+    "id": "m028",
+    "lang": "en",
+    "kinds": ["cross", "paraphrase"],
+    "text": "which work expenses did the tax office refuse for 2024",
+    "unit": "page",
+    "gold": [{ "file": "Steuern/Einkommensteuerbescheid 2024.pdf", "pages": [3] }],
+    "evidence": "Laufschuhe",
+    "answer": "Running shoes (129,00 €), seen as private"
+  },
+  {
+    "id": "m029",
+    "lang": "de",
+    "kinds": ["typo", "number"],
+    "text": "werbungskostn 2024 anerkant",
+    "unit": "page",
+    "gold": [{ "file": "Steuern/Einkommensteuerbescheid 2024.pdf", "pages": [2, 3] }],
+    "evidence": "3.068",
+    "answer": "3.068 €"
+  },
+  {
+    "id": "m030",
+    "lang": "de",
+    "kinds": ["whole"],
+    "text": "fass mir den steuerbescheid 2024 zusammen",
+    "unit": "file",
+    "gold": [{ "file": "Steuern/Einkommensteuerbescheid 2024.pdf", "pages": [] }],
+    "answer": "Erstattung 989,06 €, zvE 22.393 €, Laufschuhe abgelehnt, Handwerkerermäßigung 104,48 €"
+  },
+  {
+    "id": "m031",
+    "lang": "de",
+    "kinds": ["exact", "number"],
+    "text": "meine steuernummer beim finanzamt",
+    "unit": "page",
+    "gold": [
+      { "file": "Steuern/Einkommensteuerbescheid 2024.pdf", "pages": [1] },
+      { "file": "Steuern/ELSTER Übertragungsprotokoll ESt 2025.pdf", "pages": [1] },
+      { "file": "Scans/Scan_2026-09-19_1126.pdf", "pages": [1] }
+    ],
+    "evidence": "232/261/08873",
+    "answer": "232/261/08873"
+  },
+  {
+    "id": "m032",
+    "lang": "de",
+    "kinds": ["scan", "vague"],
+    "text": "was will das finanzamt noch von mir",
+    "unit": "page",
+    "gold": [{ "file": "Scans/Scan_2026-09-19_1126.pdf", "pages": [1] }],
+    "evidence": "benötige ich noch folgende Unterlagen",
+    "answer": "Belege zur Massageliege, zur CMD-Fortbildung, die Spendenquittung und die Hortbescheinigung"
+  },
+  {
+    "id": "m033",
+    "lang": "de",
+    "kinds": ["scan", "exact", "paraphrase"],
+    "text": "bis wann muss ich die belege ans finanzamt schicken",
+    "unit": "page",
+    "gold": [{ "file": "Scans/Scan_2026-09-19_1126.pdf", "pages": [1] }],
+    "evidence": "bis zum 16.10.2026",
+    "answer": "Bis 16.10.2026"
+  },
+  {
+    "id": "m034",
+    "lang": "en",
+    "kinds": ["scan", "cross"],
+    "text": "what did the knee specialist diagnose",
+    "unit": "page",
+    "gold": [{ "file": "Scans/Scan_2026-10-14_1847.pdf", "pages": [1] }],
+    "evidence": "M23.32",
+    "answer": "Tear of the posterior horn of the medial meniscus, right (M23.32), plus chondropathy"
+  },
+  {
+    "id": "m035",
+    "lang": "de",
+    "kinds": ["scan", "paraphrase"],
+    "text": "was soll ich laut orthopäde fürs knie machen",
+    "unit": "page",
+    "gold": [{ "file": "Scans/Scan_2026-10-14_1847.pdf", "pages": [2] }],
+    "evidence": "Krankengymnastik 6 x 25 Min.",
+    "answer": "6 x Krankengymnastik, Ibuprofen 600, kein Hocken/Knien/Joggen, Wiedervorstellung 20.11.2026"
+  },
+  {
+    "id": "m036",
+    "lang": "en",
+    "kinds": ["whole"],
+    "text": "what does the care plan for the laptop cover",
+    "unit": "file",
+    "gold": [{ "file": "Rechnungen/CarePlus certificate laptop.pdf", "pages": [] }],
+    "answer": "Accidental damage and breakdown for 36 months, £49 excess, no theft or loss"
+  },
+  {
+    "id": "m037",
+    "lang": "en",
+    "kinds": ["scan", "cross"],
+    "text": "does mila have any allergies",
+    "unit": "page",
+    "gold": [{ "file": "Scans/Scan_2026-04-19_2041.pdf", "pages": [1] }],
+    "evidence": "Haselnuss (leicht)",
+    "answer": "A mild hazelnut allergy"
+  },
+  {
+    "id": "m038",
+    "lang": "de",
+    "kinds": ["table", "number"],
+    "text": "voraussichtlicher eigenanteil krone",
+    "unit": "page",
+    "gold": [{ "file": "Gesundheit/HKP Zahn 26 Dr Yildiz.pdf", "pages": [1] }],
+    "evidence": "Voraussichtlicher Eigenanteil",
+    "answer": "674,55 €"
+  },
+  {
+    "id": "m039",
+    "lang": "de",
+    "kinds": ["compound", "typo"],
+    "text": "kassenzuschuss zahnkrohne",
+    "unit": "page",
+    "gold": [
+      { "file": "Gesundheit/HKP Zahn 26 Dr Yildiz.pdf", "pages": [1] },
+      { "file": "Gesundheit/Rechnung Zahnarzt Krone 2026-04.pdf", "pages": [1] }
+    ],
+    "evidence": "247,59 €",
+    "answer": "Festzuschuss 247,59 € (70 % Bonus)"
+  },
+  {
+    "id": "m040",
+    "lang": "en",
+    "kinds": ["cross", "number", "time"],
+    "text": "the dentist's final bill for the crown in april, how much do i owe",
+    "unit": "page",
+    "gold": [{ "file": "Gesundheit/Rechnung Zahnarzt Krone 2026-04.pdf", "pages": [1] }],
+    "evidence": "Zu zahlender Betrag",
+    "answer": "689,61 €, due by 14.05.2026"
+  },
+  {
+    "id": "m041",
+    "lang": "de",
+    "kinds": ["table", "number"],
+    "text": "wie hoch war mein ferritin",
+    "unit": "page",
+    "gold": [{ "file": "Gesundheit/Laborbefund 2026-05-07.pdf", "pages": [1] }],
+    "evidence": "Ferritin",
+    "answer": "9 µg/l (Referenz 13–150), zu niedrig"
+  },
+  {
+    "id": "m042",
+    "lang": "en",
+    "kinds": ["cross", "table"],
+    "text": "was my vitamin d low in the blood test",
+    "unit": "page",
+    "gold": [{ "file": "Gesundheit/Laborbefund 2026-05-07.pdf", "pages": [1] }],
+    "evidence": "25-OH-Vitamin D",
+    "answer": "Yes, 18 ng/ml (reference 30–100)"
+  },
+  {
+    "id": "m043",
+    "lang": "de",
+    "kinds": ["typo", "table"],
+    "text": "zuzahlungen apoteke 2025 insgesammt",
+    "unit": "page",
+    "gold": [{ "file": "Gesundheit/Apotheke Jahresaufstellung 2025.pdf", "pages": [1] }],
+    "evidence": "Summe der gesetzlichen Zuzahlungen 2025",
+    "answer": "20,00 €"
+  },
+  {
+    "id": "m044",
+    "lang": "de",
+    "kinds": ["vague", "time"],
+    "text": "das blatt mit den blutwerten vom mai",
+    "unit": "page",
+    "gold": [{ "file": "Gesundheit/Laborbefund 2026-05-07.pdf", "pages": [1] }],
+    "evidence": "Laborbefund",
+    "answer": "Laborbefund vom 07.05.2026"
+  },
+  {
+    "id": "m045",
+    "lang": "de",
+    "kinds": ["whole"],
+    "text": "zusammenfassung lernentwicklungsbericht mila",
+    "unit": "file",
+    "gold": [{ "file": "Schule Mila/Halbjahresinfo 2b Mila 2026.pdf", "pages": [] }],
+    "answer": "Halbjahresinformation 2b: liest sicher, Rechtschreibung (Großschreibung, ie) und Einmaleins 3/4 üben"
+  },
+  {
+    "id": "m046",
+    "lang": "de",
+    "kinds": ["paraphrase"],
+    "text": "kann mila schon das kleine einmaleins",
+    "unit": "page",
+    "gold": [{ "file": "Schule Mila/Halbjahresinfo 2b Mila 2026.pdf", "pages": [1, 2] }],
+    "evidence": "Einmaleinsreihen 2, 5 und 10",
+    "answer": "Die Reihen 2, 5 und 10 auswendig, 3 und 4 noch nicht"
+  },
+  {
+    "id": "m047",
+    "lang": "de",
+    "kinds": ["paraphrase", "number"],
+    "text": "wie viele fehltage hatte mila im 1. halbjahr",
+    "unit": "page",
+    "gold": [{ "file": "Schule Mila/Halbjahresinfo 2b Mila 2026.pdf", "pages": [2] }],
+    "evidence": "Versäumte Unterrichtstage: 4",
+    "answer": "4 Tage, alle entschuldigt"
+  },
+  {
+    "id": "m048",
+    "lang": "en",
+    "kinds": ["cross", "paraphrase"],
+    "text": "what does mila need to pack for the school trip",
+    "unit": "page",
+    "gold": [{ "file": "Schule Mila/Elternbrief Klassenfahrt 2b.pdf", "pages": [2] }],
+    "evidence": "Packliste",
+    "answer": "Bedding, pyjamas, rain jacket, wellies, torch, long trousers, wash kit etc."
+  },
+  {
+    "id": "m049",
+    "lang": "de",
+    "kinds": ["compound", "number"],
+    "text": "klassenfahrtkosten mila",
+    "unit": "page",
+    "gold": [
+      { "file": "Schule Mila/Elternbrief Klassenfahrt 2b.pdf", "pages": [1, 2] },
+      { "file": "Bank/Konto_1090223145-Auszug_2026_0002.pdf", "pages": [2] }
+    ],
+    "evidence": "Gesamt pro Kind",
+    "answer": "106,50 € bis 27.02.2026"
+  },
+  {
+    "id": "m050",
+    "lang": "de",
+    "kinds": ["typo", "time"],
+    "text": "klassenfart 2b wann ist abfahrt",
+    "unit": "page",
+    "gold": [{ "file": "Schule Mila/Elternbrief Klassenfahrt 2b.pdf", "pages": [1] }],
+    "evidence": "8:00 Uhr, Schulhof",
+    "answer": "Mittwoch, 10.06.2026, 8:00 Uhr am Schulhof"
+  },
+  {
+    "id": "m051",
+    "lang": "de",
+    "kinds": ["which-file", "compound"],
+    "text": "wo ist die hortbescheinigung für die steuer",
+    "unit": "file",
+    "gold": [{ "file": "Schule Mila/Hort Bescheinigung Elternbeiträge 2025.pdf", "pages": [] }],
+    "answer": "Bescheinigung der Kinderwelt Leipzig gGmbH über 1.380,00 €"
+  },
+  {
+    "id": "m052",
+    "lang": "de",
+    "kinds": ["none"],
+    "text": "kündigungsbestätigung netzwerk mitte",
+    "unit": "page",
+    "gold": []
+  },
+  {
+    "id": "m053",
+    "lang": "en",
+    "kinds": ["none", "time"],
+    "text": "jana's 2025 tax assessment, how much is the refund",
+    "unit": "page",
+    "gold": []
+  },
+  {
+    "id": "m054",
+    "lang": "de",
+    "kinds": ["none", "time"],
+    "text": "netzwerk mitte rechnung april 2026",
+    "unit": "page",
+    "gold": []
+  },
+  {
+    "id": "m055",
+    "lang": "en",
+    "kinds": ["which-file", "vague", "scan", "cross"],
+    "text": "where's that letter about my knee",
+    "unit": "file",
+    "gold": [{ "file": "Scans/Scan_2026-10-14_1847.pdf", "pages": [] }],
+    "answer": "The orthopaedic letter of 12.10.2026, scanned on 14.10.2026"
+  },
+  {
+    "id": "w001",
+    "lang": "en",
+    "kinds": ["exact", "number"],
+    "text": "how many days holiday do i get at northgate",
+    "unit": "page",
+    "gold": [
+      { "file": "Arbeit Tobias/Employment Contract Northgate Systems - signed.pdf", "pages": [4] },
+      { "file": "Arbeit Tobias/Entgeltabrechnung 09-2026.pdf", "pages": [1] },
+      { "file": "Arbeit Tobias/Entgeltabrechnung 10-2026.pdf", "pages": [1] }
+    ],
+    "evidence": "30 working days of paid holiday",
+    "answer": "30 working days a year"
+  },
+  {
+    "id": "w002",
+    "lang": "de",
+    "kinds": ["cross", "paraphrase"],
+    "text": "wie lange muss tobias kündigen wenn er bei northgate weg will",
+    "unit": "page",
+    "gold": [
+      { "file": "Arbeit Tobias/Employment Contract Northgate Systems - signed.pdf", "pages": [7] }
+    ],
+    "evidence": "to the end of a calendar month",
+    "answer": "Drei Monate zum Ende eines Kalendermonats"
+  },
+  {
+    "id": "w003",
+    "lang": "en",
+    "kinds": ["paraphrase", "number"],
+    "text": "how much extra per hour when i get called out on standby",
+    "unit": "page",
+    "gold": [
+      { "file": "Arbeit Tobias/Employment Contract Northgate Systems - signed.pdf", "pages": [3] },
+      { "file": "Arbeit Tobias/Entgeltabrechnung 10-2026.pdf", "pages": [1] }
+    ],
+    "evidence": "125 per cent of the regular hourly rate",
+    "answer": "125 % of the hourly rate, at least 30 minutes per call-out"
+  },
+  {
+    "id": "w004",
+    "lang": "de",
+    "kinds": ["cross", "typo"],
+    "text": "bis wann muss sich tobias morgens krank meldn",
+    "unit": "page",
+    "gold": [
+      { "file": "Arbeit Tobias/Employment Contract Northgate Systems - signed.pdf", "pages": [5] }
+    ],
+    "evidence": "by 09:00 on the first day of absence",
+    "answer": "Bis 9:00 Uhr am ersten Tag"
+  },
+  {
+    "id": "w005",
+    "lang": "en",
+    "kinds": ["vague"],
+    "text": "that bit about getting christmas eve off",
+    "unit": "page",
+    "gold": [
+      { "file": "Arbeit Tobias/Employment Contract Northgate Systems - signed.pdf", "pages": [4] }
+    ],
+    "evidence": "24 December and 31 December are days off with full pay",
+    "answer": "24 and 31 December are paid days off without using holiday"
+  },
+  {
+    "id": "w006",
+    "lang": "de",
+    "kinds": ["cross", "number"],
+    "text": "zahlt northgate was für eine bildschirmbrille",
+    "unit": "page",
+    "gold": [
+      { "file": "Arbeit Tobias/Employment Contract Northgate Systems - signed.pdf", "pages": [2] }
+    ],
+    "evidence": "EUR 250 towards computer glasses",
+    "answer": "Bis zu 250 € alle drei Jahre nach Sehtest"
+  },
+  {
+    "id": "w007",
+    "lang": "en",
+    "kinds": ["exact", "number"],
+    "text": "new salary after the promotion to senior",
+    "unit": "page",
+    "gold": [{ "file": "Arbeit Tobias/Offer letter Senior IT Support Engineer.pdf", "pages": [1] }],
+    "evidence": "EUR 67,500 gross",
+    "answer": "EUR 67,500 a year from 1 January 2027"
+  },
+  {
+    "id": "w008",
+    "lang": "de",
+    "kinds": ["cross", "time"],
+    "text": "bis wann muss tobias das beförderungsangebot unterschreiben",
+    "unit": "page",
+    "gold": [{ "file": "Arbeit Tobias/Offer letter Senior IT Support Engineer.pdf", "pages": [1] }],
+    "evidence": "20 November 2026",
+    "answer": "Bis 20.11.2026"
+  },
+  {
+    "id": "w009",
+    "lang": "en",
+    "kinds": ["vague", "which-file"],
+    "text": "the letter where they offer me the senior job",
+    "unit": "file",
+    "gold": [{ "file": "Arbeit Tobias/Offer letter Senior IT Support Engineer.pdf", "pages": [] }],
+    "answer": "Offer letter of 3 November 2026"
+  },
+  {
+    "id": "w010",
+    "lang": "en",
+    "kinds": ["table", "number"],
+    "text": "what was my sla percentage in 2025",
+    "unit": "page",
+    "gold": [
+      { "file": "Arbeit Tobias/Annual Performance Review 2025 - Tobias Brenner.docx", "pages": [1] }
+    ],
+    "evidence": "94.6 % within SLA",
+    "answer": "94.6 % of 2,318 tickets"
+  },
+  {
+    "id": "w011",
+    "lang": "en",
+    "kinds": ["paraphrase"],
+    "text": "what did priya say i need to get better at",
+    "unit": "page",
+    "gold": [
+      { "file": "Arbeit Tobias/Annual Performance Review 2025 - Tobias Brenner.docx", "pages": [2] }
+    ],
+    "evidence": "tends to fix things himself",
+    "answer": "Planning larger work, delegating to first level, documentation"
+  },
+  {
+    "id": "w012",
+    "lang": "en",
+    "kinds": ["number", "table"],
+    "text": "how much bonus did i get for 2025",
+    "unit": "page",
+    "gold": [
+      { "file": "Arbeit Tobias/Annual Performance Review 2025 - Tobias Brenner.docx", "pages": [3] }
+    ],
+    "evidence": "EUR 5,107.20",
+    "answer": "EUR 5,107.20, 112 % of target"
+  },
+  {
+    "id": "w013",
+    "lang": "de",
+    "kinds": ["cross", "which-file"],
+    "text": "in welcher datei steht tobias gehaltserhöhung von 2026",
+    "unit": "file",
+    "gold": [
+      { "file": "Arbeit Tobias/Annual Performance Review 2025 - Tobias Brenner.docx", "pages": [3] }
+    ],
+    "answer": "Im Annual Performance Review 2025 (60.500 € ab 01.04.2026)"
+  },
+  {
+    "id": "w014",
+    "lang": "en",
+    "kinds": ["whole"],
+    "text": "summarise my 2025 review",
+    "unit": "file",
+    "gold": [
+      { "file": "Arbeit Tobias/Annual Performance Review 2025 - Tobias Brenner.docx", "pages": [] }
+    ],
+    "answer": "Exceeds expectations; objectives, strengths, development areas, pay outcome"
+  },
+  {
+    "id": "w015",
+    "lang": "de",
+    "kinds": ["time", "number"],
+    "text": "tobias netto oktober",
+    "unit": "page",
+    "gold": [{ "file": "Arbeit Tobias/Entgeltabrechnung 10-2026.pdf", "pages": [1] }],
+    "evidence": "3.307,29",
+    "answer": "3.307,29 €"
+  },
+  {
+    "id": "w016",
+    "lang": "de",
+    "kinds": ["time", "table", "number"],
+    "text": "wie viel lohnsteuer wurde tobias im september abgezogen",
+    "unit": "page",
+    "gold": [{ "file": "Arbeit Tobias/Entgeltabrechnung 09-2026.pdf", "pages": [1] }],
+    "evidence": "978,41",
+    "answer": "978,41 €"
+  },
+  {
+    "id": "w017",
+    "lang": "en",
+    "kinds": ["cross", "time", "number"],
+    "text": "how many hours of on-call work were paid in october",
+    "unit": "page",
+    "gold": [{ "file": "Arbeit Tobias/Entgeltabrechnung 10-2026.pdf", "pages": [1] }],
+    "evidence": "4,50 Std.",
+    "answer": "4.5 hours at 36.36 € = 163.62 €"
+  },
+  {
+    "id": "w018",
+    "lang": "de",
+    "kinds": ["time", "typo"],
+    "text": "resturlaub tobais laut septmber abrechnung",
+    "unit": "page",
+    "gold": [{ "file": "Arbeit Tobias/Entgeltabrechnung 09-2026.pdf", "pages": [1] }],
+    "evidence": "Resturlaub: 9 Tage",
+    "answer": "9 Tage"
+  },
+  {
+    "id": "w019",
+    "lang": "en",
+    "kinds": ["table", "number"],
+    "text": "how much did i claim for the hotel in manchester",
+    "unit": "page",
+    "gold": [{ "file": "Arbeit Tobias/Expense claim Manchester Sept 2026.xlsx", "pages": [1] }],
+    "evidence": "485.21",
+    "answer": "GBP 414.00 = EUR 485.21 for 3 nights"
+  },
+  {
+    "id": "w020",
+    "lang": "de",
+    "kinds": ["cross", "table", "number"],
+    "text": "was hat tobias für die manchester reise insgesamt erstattet bekommen",
+    "unit": "page",
+    "gold": [{ "file": "Arbeit Tobias/Expense claim Manchester Sept 2026.xlsx", "pages": [1] }],
+    "evidence": "764.06",
+    "answer": "764,06 €"
+  },
+  {
+    "id": "w021",
+    "lang": "en",
+    "kinds": ["paraphrase"],
+    "text": "how long have i got to hand in expense receipts",
+    "unit": "page",
+    "gold": [
+      { "file": "Arbeit Tobias/Northgate Travel and Expenses Policy v3.1.pdf", "pages": [4] }
+    ],
+    "evidence": "within 30 days after returning",
+    "answer": "30 days after the trip; never later than 3 months"
+  },
+  {
+    "id": "w022",
+    "lang": "de",
+    "kinds": ["cross", "typo"],
+    "text": "wann darf tobias auf dienstreise ein taxi nehemn",
+    "unit": "page",
+    "gold": [
+      { "file": "Arbeit Tobias/Northgate Travel and Expenses Policy v3.1.pdf", "pages": [2] }
+    ],
+    "evidence": "A taxi may be used when no reasonable public transport",
+    "answer": "Ohne zumutbaren ÖPNV, zwischen 22 und 6 Uhr oder mit schwerem Gepäck"
+  },
+  {
+    "id": "w023",
+    "lang": "de",
+    "kinds": ["none", "cross"],
+    "text": "was zahlt northgate für elternzeit zusätzlich",
+    "unit": "page",
+    "gold": [],
+    "answer": "Nicht in den Unterlagen"
+  },
+  {
+    "id": "w024",
+    "lang": "de",
+    "kinds": ["exact", "number"],
+    "text": "wie viele urlaubstage hat jana",
+    "unit": "page",
+    "gold": [{ "file": "Arbeit Jana/Arbeitsvertrag Physiotherapie am Auwald.pdf", "pages": [3] }],
+    "evidence": "Erholungsurlaub von 23 Arbeitstagen",
+    "answer": "23 Arbeitstage bei vier Tagen pro Woche"
+  },
+  {
+    "id": "w025",
+    "lang": "en",
+    "kinds": ["cross", "paraphrase"],
+    "text": "how many hours a week is jana contracted for",
+    "unit": "page",
+    "gold": [{ "file": "Arbeit Jana/Arbeitsvertrag Physiotherapie am Auwald.pdf", "pages": [2] }],
+    "evidence": "Arbeitszeit beträgt 32 Stunden",
+    "answer": "32 hours, Monday to Thursday"
+  },
+  {
+    "id": "w026",
+    "lang": "en",
+    "kinds": ["cross", "paraphrase"],
+    "text": "what's jana's notice period now",
+    "unit": "page",
+    "gold": [{ "file": "Arbeit Jana/Arbeitsvertrag Physiotherapie am Auwald.pdf", "pages": [5] }],
+    "evidence": "gesetzlichen Kündigungsfristen",
+    "answer": "Statutory periods under § 622 BGB"
+  },
+  {
+    "id": "w027",
+    "lang": "de",
+    "kinds": ["compound"],
+    "text": "kündigungsfrist in der probezeit jana",
+    "unit": "page",
+    "gold": [{ "file": "Arbeit Jana/Arbeitsvertrag Physiotherapie am Auwald.pdf", "pages": [1] }],
+    "evidence": "mit einer Frist von zwei Wochen gekündigt",
+    "answer": "Zwei Wochen"
+  },
+  {
+    "id": "w028",
+    "lang": "de",
+    "kinds": ["compound", "number"],
+    "text": "wie viele fortbildungstage bekommt jana im jahr",
+    "unit": "page",
+    "gold": [
+      { "file": "Arbeit Jana/Arbeitsvertrag Physiotherapie am Auwald.pdf", "pages": [4] },
+      { "file": "Scans/Scan_2026-03-02_0812.pdf", "pages": [1] }
+    ],
+    "evidence": "bis zu drei Arbeitstage im Kalenderjahr",
+    "answer": "Bis zu drei bezahlte Tage"
+  },
+  {
+    "id": "w029",
+    "lang": "de",
+    "kinds": ["compound", "paraphrase"],
+    "text": "kilometergeld bei hausbesuchen mit eigenem auto",
+    "unit": "page",
+    "gold": [{ "file": "Arbeit Jana/Arbeitsvertrag Physiotherapie am Auwald.pdf", "pages": [1] }],
+    "evidence": "0,30 € je gefahrenem Kilometer",
+    "answer": "0,30 € pro Kilometer"
+  },
+  {
+    "id": "w030",
+    "lang": "en",
+    "kinds": ["cross", "vague"],
+    "text": "who washes jana's work clothes",
+    "unit": "page",
+    "gold": [{ "file": "Arbeit Jana/Arbeitsvertrag Physiotherapie am Auwald.pdf", "pages": [4] }],
+    "evidence": "Reinigung der Dienstkleidung",
+    "answer": "The practice pays for cleaning"
+  },
+  {
+    "id": "w031",
+    "lang": "en",
+    "kinds": ["cross", "time", "number"],
+    "text": "jana's net pay in february",
+    "unit": "page",
+    "gold": [
+      { "file": "Arbeit Jana/Gehaltsabrechnung Februar 2026.pdf", "pages": [1] },
+      { "file": "Bank/Konto_1090223145-Auszug_2026_0002.pdf", "pages": [2] }
+    ],
+    "evidence": "1.896,51",
+    "answer": "1.896,51 €"
+  },
+  {
+    "id": "w032",
+    "lang": "de",
+    "kinds": ["time", "table"],
+    "text": "wie viele überstunden wurden jana im februar bezahlt",
+    "unit": "page",
+    "gold": [{ "file": "Arbeit Jana/Gehaltsabrechnung Februar 2026.pdf", "pages": [1] }],
+    "evidence": "9,50 Std.",
+    "answer": "9,5 Stunden zu 19,05 € = 180,98 €"
+  },
+  {
+    "id": "w033",
+    "lang": "de",
+    "kinds": ["typo", "name"],
+    "text": "jana steuerklase und kirchensteur",
+    "unit": "page",
+    "gold": [
+      { "file": "Arbeit Jana/Gehaltsabrechnung Januar 2026.pdf", "pages": [1] },
+      { "file": "Arbeit Jana/Gehaltsabrechnung Februar 2026.pdf", "pages": [1] },
+      { "file": "Arbeit Jana/Gehaltsabrechnung März 2026.pdf", "pages": [1] }
+    ],
+    "evidence": "Steuerklasse I",
+    "answer": "Steuerklasse I, evangelisch"
+  },
+  {
+    "id": "w034",
+    "lang": "en",
+    "kinds": ["cross", "name"],
+    "text": "which health insurance is jana with",
+    "unit": "page",
+    "gold": [
+      { "file": "Arbeit Jana/Gehaltsabrechnung Januar 2026.pdf", "pages": [1] },
+      { "file": "Arbeit Jana/Gehaltsabrechnung Februar 2026.pdf", "pages": [1] },
+      { "file": "Arbeit Jana/Gehaltsabrechnung März 2026.pdf", "pages": [1] },
+      { "file": "Gesundheit/HKP Zahn 26 Dr Yildiz.pdf", "pages": [1] },
+      { "file": "Gesundheit/Rechnung Zahnarzt Krone 2026-04.pdf", "pages": [1] }
+    ],
+    "evidence": "Saale-Elster BKK",
+    "answer": "Saale-Elster BKK"
+  },
+  {
+    "id": "w035",
+    "lang": "en",
+    "kinds": ["cross", "time", "number"],
+    "text": "how much church tax did jana pay in january",
+    "unit": "page",
+    "gold": [{ "file": "Arbeit Jana/Gehaltsabrechnung Januar 2026.pdf", "pages": [1] }],
+    "evidence": "21,50",
+    "answer": "21,50 €"
+  },
+  {
+    "id": "w036",
+    "lang": "de",
+    "kinds": ["none", "time"],
+    "text": "nettogehalt jana april 2026",
+    "unit": "page",
+    "gold": [],
+    "answer": "Keine Abrechnung für April vorhanden"
+  },
+  {
+    "id": "w037",
+    "lang": "de",
+    "kinds": ["whole"],
+    "text": "fass janas arbeitszeugnis zusammen",
+    "unit": "file",
+    "gold": [{ "file": "Arbeit Jana/Arbeitszeugnis Rehaklinik Muldental.pdf", "pages": [] }],
+    "answer": "Physiotherapeutin 2014–2022 in Grimma, stellv. Teamleitung, Note sehr gut"
+  },
+  {
+    "id": "w038",
+    "lang": "en",
+    "kinds": ["cross", "paraphrase"],
+    "text": "what grade did jana's old employer give her",
+    "unit": "page",
+    "gold": [{ "file": "Arbeit Jana/Arbeitszeugnis Rehaklinik Muldental.pdf", "pages": [2] }],
+    "evidence": "stets zu unserer vollsten Zufriedenheit",
+    "answer": "Very good (top grade)"
+  },
+  {
+    "id": "w039",
+    "lang": "en",
+    "kinds": ["cross", "exact"],
+    "text": "when did jana work at the rehab clinic in grimma",
+    "unit": "page",
+    "gold": [{ "file": "Arbeit Jana/Arbeitszeugnis Rehaklinik Muldental.pdf", "pages": [1] }],
+    "evidence": "vom 01.10.2014 bis zum 31.08.2022",
+    "answer": "1 October 2014 to 31 August 2022"
+  },
+  {
+    "id": "w040",
+    "lang": "de",
+    "kinds": ["typo", "number"],
+    "text": "zertifkat manuele therapie wie viele unterrichtseinheiten",
+    "unit": "page",
+    "gold": [{ "file": "Arbeit Jana/Zertifikat Manuelle Therapie 2026.pdf", "pages": [1, 2] }],
+    "evidence": "260 Unterrichtseinheiten",
+    "answer": "260 UE"
+  },
+  {
+    "id": "w041",
+    "lang": "en",
+    "kinds": ["cross", "table"],
+    "text": "when was module MT 4 of jana's course",
+    "unit": "page",
+    "gold": [{ "file": "Arbeit Jana/Zertifikat Manuelle Therapie 2026.pdf", "pages": [2] }],
+    "evidence": "19.02.2025",
+    "answer": "15–19 February 2025"
+  },
+  {
+    "id": "w042",
+    "lang": "en",
+    "kinds": ["scan", "cross", "number"],
+    "text": "how much of the course fees does the practice pay for jana",
+    "unit": "page",
+    "gold": [{ "file": "Scans/Scan_2026-03-02_0812.pdf", "pages": [1] }],
+    "evidence": "also 1.195,00 €",
+    "answer": "Half: EUR 1,195 of EUR 2,390"
+  },
+  {
+    "id": "w043",
+    "lang": "de",
+    "kinds": ["scan", "paraphrase"],
+    "text": "muss jana die fortbildung zurückzahlen wenn sie geht",
+    "unit": "page",
+    "gold": [{ "file": "Scans/Scan_2026-03-02_0812.pdf", "pages": [1] }],
+    "evidence": "vor dem 31.03.2027 auf eigenen Wunsch kündigst",
+    "answer": "Ja, anteilig 1/12 pro fehlendem Monat bei Kündigung vor dem 31.03.2027"
+  },
+  {
+    "id": "w044",
+    "lang": "en",
+    "kinds": ["exact"],
+    "text": "booking reference for our flights to edinburgh",
+    "unit": "page",
+    "gold": [
+      { "file": "Reisen/Schottland 2026/E-Ticket Itinerary K7QX4M.pdf", "pages": [1] },
+      { "file": "Reisen/Schottland 2026/Scotland trip plan.md", "pages": [1] }
+    ],
+    "evidence": "K7QX4M",
+    "answer": "K7QX4M"
+  },
+  {
+    "id": "w045",
+    "lang": "de",
+    "kinds": ["cross", "paraphrase"],
+    "text": "bis wann können wir das hotel in edinburgh kostenlos stornieren",
+    "unit": "page",
+    "gold": [
+      { "file": "Reisen/Schottland 2026/Hotel Edinburgh booking confirmation.pdf", "pages": [2] }
+    ],
+    "evidence": "Free cancellation until 14:00 (UK time) on Saturday 11 July 2026",
+    "answer": "Bis 11.07.2026, 14:00 Uhr britischer Zeit"
+  },
+  {
+    "id": "w046",
+    "lang": "en",
+    "kinds": ["number"],
+    "text": "how much is the excess on the hire car",
+    "unit": "page",
+    "gold": [
+      { "file": "Reisen/Schottland 2026/Car hire voucher TCH-EDI-774215.pdf", "pages": [1, 2] }
+    ],
+    "evidence": "£1,250.00",
+    "answer": "£1,250"
+  },
+  {
+    "id": "w047",
+    "lang": "de",
+    "kinds": ["cross", "paraphrase"],
+    "text": "mietwagen tankregelung",
+    "unit": "page",
+    "gold": [
+      { "file": "Reisen/Schottland 2026/Car hire voucher TCH-EDI-774215.pdf", "pages": [2] },
+      { "file": "Reisen/Schottland 2026/Scotland trip plan.md", "pages": [1] }
+    ],
+    "evidence": "Full to Full",
+    "answer": "Voll übernehmen, voll zurückgeben"
+  },
+  {
+    "id": "w048",
+    "lang": "en",
+    "kinds": ["time", "exact"],
+    "text": "what time does the flight home leave edinburgh",
+    "unit": "page",
+    "gold": [
+      { "file": "Reisen/Schottland 2026/E-Ticket Itinerary K7QX4M.pdf", "pages": [1] },
+      { "file": "Reisen/Schottland 2026/Scotland trip plan.md", "pages": [1] }
+    ],
+    "evidence": "11:05",
+    "answer": "11:05 on 25 July"
+  },
+  {
+    "id": "w049",
+    "lang": "en",
+    "kinds": ["cross", "vague"],
+    "text": "is bruno covered if he gets sick before the holiday",
+    "unit": "page",
+    "gold": [
+      { "file": "Reisen/Schottland 2026/Reiserücktritt Versicherungsbestätigung.pdf", "pages": [1] }
+    ],
+    "evidence": "eines im Haushalt lebenden Hundes",
+    "answer": "Yes, serious illness of a household dog is a covered reason"
+  },
+  {
+    "id": "w050",
+    "lang": "en",
+    "kinds": ["cross", "whole"],
+    "text": "what does our travel insurance cover",
+    "unit": "file",
+    "gold": [
+      { "file": "Reisen/Schottland 2026/Reiserücktritt Versicherungsbestätigung.pdf", "pages": [] }
+    ],
+    "answer": "Cancellation and curtailment for the three of us, up to EUR 4,000"
+  },
+  {
+    "id": "w051",
+    "lang": "de",
+    "kinds": ["which-file", "cross"],
+    "text": "wo ist der voucher für den mietwagen in schottland",
+    "unit": "file",
+    "gold": [{ "file": "Reisen/Schottland 2026/Car hire voucher TCH-EDI-774215.pdf", "pages": [] }],
+    "answer": "Car hire voucher TCH-EDI-774215"
+  },
+  {
+    "id": "w052",
+    "lang": "en",
+    "kinds": ["which-file", "cross", "vague"],
+    "text": "where's the list of stuff to pack for scotland",
+    "unit": "file",
+    "gold": [{ "file": "Reisen/Schottland 2026/Packliste Schottland.md", "pages": [] }],
+    "answer": "Packliste Schottland"
+  },
+  {
+    "id": "w053",
+    "lang": "de",
+    "kinds": ["which-file", "cross"],
+    "text": "wo ist tobias arbeitsvertrag",
+    "unit": "file",
+    "gold": [
+      { "file": "Arbeit Tobias/Employment Contract Northgate Systems - signed.pdf", "pages": [] }
+    ],
+    "answer": "Employment Contract Northgate Systems"
+  },
+  {
+    "id": "w054",
+    "lang": "en",
+    "kinds": ["number", "paraphrase"],
+    "text": "how much is the tourist tax in edinburgh for us",
+    "unit": "page",
+    "gold": [
+      { "file": "Reisen/Schottland 2026/Hotel Edinburgh booking confirmation.pdf", "pages": [1] },
+      { "file": "Reisen/Schottland 2026/Scotland trip plan.md", "pages": [1] }
+    ],
+    "evidence": "10.95",
+    "answer": "£10.95 for the night of 24 July"
+  },
+  {
+    "id": "w055",
+    "lang": "en",
+    "kinds": ["none"],
+    "text": "how much was parking at leipzig airport for the scotland trip",
+    "unit": "page",
+    "gold": [],
+    "answer": "Not in the files; a taxi was booked"
+  },
+  {
+    "id": "l001",
+    "lang": "de",
+    "kinds": ["table", "exact"],
+    "text": "was bedeutet F05 bei der waschmaschine",
+    "unit": "page",
+    "gold": [{ "file": "Handbücher/Gebrauchsanweisung Waschmaschine WT 814.pdf", "pages": [9] }],
+    "evidence": "Wasser wird nicht abgepumpt",
+    "answer": "Das Wasser wird nicht abgepumpt: Laugenpumpenfilter verstopft, Ablaufschlauch geknickt oder Siphon verstopft."
+  },
+  {
+    "id": "l002",
+    "lang": "en",
+    "kinds": ["cross", "paraphrase"],
+    "text": "how often do i need to clean the washing machine pump filter",
+    "unit": "page",
+    "gold": [{ "file": "Handbücher/Gebrauchsanweisung Waschmaschine WT 814.pdf", "pages": [7] }],
+    "evidence": "Reinigen Sie ihn alle drei Monate",
+    "answer": "Every three months, and whenever the machine drains badly."
+  },
+  {
+    "id": "l003",
+    "lang": "de",
+    "kinds": ["table", "number"],
+    "text": "wie viel kilo wäsche darf bei feinwäsche rein",
+    "unit": "page",
+    "gold": [{ "file": "Handbücher/Gebrauchsanweisung Waschmaschine WT 814.pdf", "pages": [4] }],
+    "evidence": "2,5 kg",
+    "answer": "Höchstens 2,5 kg."
+  },
+  {
+    "id": "l004",
+    "lang": "de",
+    "kinds": ["compound", "paraphrase"],
+    "text": "wo sitzt der filter von der laugenpumpe",
+    "unit": "page",
+    "gold": [{ "file": "Handbücher/Gebrauchsanweisung Waschmaschine WT 814.pdf", "pages": [7] }],
+    "evidence": "hinter der Serviceklappe unten rechts",
+    "answer": "Hinter der Serviceklappe unten rechts an der Gerätefront."
+  },
+  {
+    "id": "l005",
+    "lang": "en",
+    "kinds": ["cross", "number"],
+    "text": "how many years warranty on the washing machine if i register it",
+    "unit": "page",
+    "gold": [{ "file": "Handbücher/Gebrauchsanweisung Waschmaschine WT 814.pdf", "pages": [10] }],
+    "evidence": "insgesamt 5 Jahre",
+    "answer": "5 years: 2 years manufacturer's guarantee plus 3 years when registered within 8 weeks."
+  },
+  {
+    "id": "l006",
+    "lang": "de",
+    "kinds": ["typo"],
+    "text": "waschmaschiene entkalken wie oft",
+    "unit": "page",
+    "gold": [{ "file": "Handbücher/Gebrauchsanweisung Waschmaschine WT 814.pdf", "pages": [8] }],
+    "evidence": "alle sechs Monate zu entkalken",
+    "answer": "Bei hartem Wasser (über 14 °dH) alle sechs Monate, sonst meist nicht nötig."
+  },
+  {
+    "id": "l007",
+    "lang": "de",
+    "kinds": ["cross", "vague"],
+    "text": "wo stand nochmal wie man die kaffeemaschine entkalkt",
+    "unit": "page",
+    "gold": [{ "file": "Handbücher/HP-BX40_Barista-One_manual_EN.pdf", "pages": [7] }],
+    "evidence": "The descaling programme takes about 25 minutes",
+    "answer": "Im Handbuch der Barista One, Abschnitt Descaling: 100 ml Entkalker, bis 0,6 l auffüllen, Programm DESCALE, ca. 25 Minuten."
+  },
+  {
+    "id": "l008",
+    "lang": "de",
+    "kinds": ["cross", "table"],
+    "text": "welche mahlgradstufe für dunkle bohnen",
+    "unit": "page",
+    "gold": [{ "file": "Handbücher/HP-BX40_Barista-One_manual_EN.pdf", "pages": [3] }],
+    "evidence": "Dark roast, oily beans",
+    "answer": "Stufe 4–5."
+  },
+  {
+    "id": "l009",
+    "lang": "en",
+    "kinds": ["paraphrase"],
+    "text": "coffee comes out really fast and watery, what do i change",
+    "unit": "page",
+    "gold": [{ "file": "Handbücher/HP-BX40_Barista-One_manual_EN.pdf", "pages": [3, 8] }],
+    "evidence": "Grind is too coarse",
+    "answer": "Turn the grind dial finer (one step if a shot runs under 20 seconds) and choose a higher strength."
+  },
+  {
+    "id": "l010",
+    "lang": "en",
+    "kinds": ["typo"],
+    "text": "milk frohter nozzle blocked how do i clean it",
+    "unit": "page",
+    "gold": [{ "file": "Handbücher/HP-BX40_Barista-One_manual_EN.pdf", "pages": [5] }],
+    "evidence": "soak it in hot water for 10 minutes",
+    "answer": "Unscrew the frothing tip with the tool, soak it in hot water for 10 minutes and clear the air hole with the needle."
+  },
+  {
+    "id": "l011",
+    "lang": "de",
+    "kinds": ["cross", "number"],
+    "text": "wie oft muss der wasserfilter in der espressomaschine gewechselt werden",
+    "unit": "page",
+    "gold": [{ "file": "Handbücher/HP-BX40_Barista-One_manual_EN.pdf", "pages": [6] }],
+    "evidence": "every 2 months or after 50 litres",
+    "answer": "Alle 2 Monate oder nach 50 Litern, je nachdem, was zuerst eintritt."
+  },
+  {
+    "id": "l012",
+    "lang": "en",
+    "kinds": ["table", "exact"],
+    "text": "coffee machine shows E4",
+    "unit": "page",
+    "gold": [{ "file": "Handbücher/HP-BX40_Barista-One_manual_EN.pdf", "pages": [8] }],
+    "evidence": "Grinder blocked",
+    "answer": "Grinder blocked, e.g. by a stone: switch off, empty the hopper, call customer care."
+  },
+  {
+    "id": "l013",
+    "lang": "en",
+    "kinds": ["vague"],
+    "text": "the smoke alarm keeps chirping every so often",
+    "unit": "page",
+    "gold": [{ "file": "Handbücher/Rauchmelder WS-210 Anleitung.pdf", "pages": [2] }],
+    "evidence": "chirps once every 40 seconds",
+    "answer": "One chirp every 40 seconds means the battery is low; replace it within 7 days (two chirps with yellow LED: end of life)."
+  },
+  {
+    "id": "l014",
+    "lang": "de",
+    "kinds": ["cross", "which-file"],
+    "text": "wo ist die anleitung vom rauchmelder",
+    "unit": "file",
+    "gold": [{ "file": "Handbücher/Rauchmelder WS-210 Anleitung.pdf", "pages": [] }],
+    "answer": "Handbücher/Rauchmelder WS-210 Anleitung.pdf"
+  },
+  {
+    "id": "l015",
+    "lang": "en",
+    "kinds": ["vague"],
+    "text": "where do i find the wifi password",
+    "unit": "page",
+    "gold": [
+      { "file": "Handbücher/Linkhaus FX6400 Kurzanleitung.pdf", "pages": [1, 3] },
+      { "file": "Notizen/WLAN und Smart Home.md", "pages": [1] }
+    ],
+    "evidence": "printed on the label on the underside",
+    "answer": "On the label on the underside of the router and on the access card; it was never changed."
+  },
+  {
+    "id": "l016",
+    "lang": "de",
+    "kinds": ["paraphrase"],
+    "text": "router auf werkseinstellungen zurücksetzen wie geht das",
+    "unit": "page",
+    "gold": [{ "file": "Handbücher/Linkhaus FX6400 Kurzanleitung.pdf", "pages": [2, 4] }],
+    "evidence": "aufgebogenen Büroklammer",
+    "answer": "Reset-Taste hinten mit einer Büroklammer 10 Sekunden drücken, bis die Power-LED rot blinkt."
+  },
+  {
+    "id": "l017",
+    "lang": "en",
+    "kinds": ["cross", "whole"],
+    "text": "give me a summary of the slides from the club's annual meeting",
+    "unit": "file",
+    "gold": [{ "file": "Verein/JHV 2026 Präsentation.pptx", "pages": [] }],
+    "answer": "Agenda, members 471, board report, 2025 accounts (105,000 € in, 99,750 € out), fee increase proposal, artificial turf renovation 420,000 €, election of an auditor, dates for 2026."
+  },
+  {
+    "id": "l018",
+    "lang": "de",
+    "kinds": ["table", "exact"],
+    "text": "e-bike display zeigt E-21",
+    "unit": "page",
+    "gold": [
+      { "file": "Handbücher/E-Bike Velomark Trekking E7 – Betriebsanleitung.pdf", "pages": [5] }
+    ],
+    "evidence": "Geschwindigkeitssensor liefert kein Signal",
+    "answer": "Geschwindigkeitssensor ohne Signal: Speichenmagnet ausrichten, Abstand 5 bis 17 mm."
+  },
+  {
+    "id": "l019",
+    "lang": "en",
+    "kinds": ["cross", "paraphrase"],
+    "text": "how should i keep the e-bike battery over the winter",
+    "unit": "page",
+    "gold": [
+      { "file": "Handbücher/E-Bike Velomark Trekking E7 – Betriebsanleitung.pdf", "pages": [2] }
+    ],
+    "evidence": "zwischen 30 und 60 %",
+    "answer": "Removed, dry, at 10–20 °C, charged to 30–60 %, checked every quarter."
+  },
+  {
+    "id": "l020",
+    "lang": "de",
+    "kinds": ["table", "number"],
+    "text": "wie weit komm ich mit dem ebike im eco modus",
+    "unit": "page",
+    "gold": [
+      { "file": "Handbücher/E-Bike Velomark Trekking E7 – Betriebsanleitung.pdf", "pages": [4] }
+    ],
+    "evidence": "bis 160 km",
+    "answer": "Bis zu 160 km unter günstigen Bedingungen."
+  },
+  {
+    "id": "l021",
+    "lang": "de",
+    "kinds": ["typo"],
+    "text": "wan muss das e-bkie zur inspektion",
+    "unit": "page",
+    "gold": [
+      { "file": "Handbücher/E-Bike Velomark Trekking E7 – Betriebsanleitung.pdf", "pages": [6] }
+    ],
+    "evidence": "alle 2.000 km",
+    "answer": "Erste Inspektion nach 200 km oder 3 Monaten, danach alle 2.000 km oder einmal im Jahr."
+  },
+  {
+    "id": "l022",
+    "lang": "de",
+    "kinds": ["cross", "number"],
+    "text": "wie viele bananen brauch ich fürs bananenbrot",
+    "unit": "page",
+    "gold": [{ "file": "Rezepte/banana bread.md", "pages": [1] }],
+    "evidence": "3 very ripe bananas",
+    "answer": "3 sehr reife Bananen (ca. 350 g geschält)."
+  },
+  {
+    "id": "l023",
+    "lang": "de",
+    "kinds": ["cross", "typo"],
+    "text": "chilli rezpet welche gewürze kommen rein",
+    "unit": "page",
+    "gold": [{ "file": "Rezepte/Chilli con carne (Tobias).md", "pages": [1] }],
+    "evidence": "2 tsp ground cumin",
+    "answer": "Kreuzkümmel, geräuchertes Paprikapulver, Chiliflocken, Oregano, eine Zimtstange."
+  },
+  {
+    "id": "l024",
+    "lang": "en",
+    "kinds": ["cross"],
+    "text": "how long does the plum cake need in the oven",
+    "unit": "page",
+    "gold": [{ "file": "Rezepte/Unsere Lieblingsrezepte.docx", "pages": [3] }],
+    "evidence": "35–40 Minuten backen",
+    "answer": "35–40 minutes at 180 °C (160 °C fan)."
+  },
+  {
+    "id": "l025",
+    "lang": "de",
+    "kinds": ["exact", "number"],
+    "text": "linsen dal wie viel kokosmilch",
+    "unit": "page",
+    "gold": [{ "file": "Rezepte/Unsere Lieblingsrezepte.docx", "pages": [2] }],
+    "evidence": "400 ml Kokosmilch",
+    "answer": "400 ml."
+  },
+  {
+    "id": "l026",
+    "lang": "de",
+    "kinds": ["scan", "number"],
+    "text": "wie lange muss omas eierschecke backen",
+    "unit": "page",
+    "gold": [{ "file": "Scans/Scan_2026-01-18_1547.pdf", "pages": [1] }],
+    "evidence": "ca. 60 Min.",
+    "answer": "Etwa 60 Minuten bei 175 Grad Ober-/Unterhitze."
+  },
+  {
+    "id": "l027",
+    "lang": "de",
+    "kinds": ["scan", "compound"],
+    "text": "brauch ich für omas eierschecke pudding pulver",
+    "unit": "page",
+    "gold": [{ "file": "Scans/Scan_2026-01-18_1547.pdf", "pages": [1] }],
+    "evidence": "1 Pck. Vanillepuddingpulver",
+    "answer": "Ja, 1 Päckchen Vanillepuddingpulver in die Quarkschicht."
+  },
+  {
+    "id": "l028",
+    "lang": "en",
+    "kinds": ["which-file"],
+    "text": "which file has the flapjack recipe",
+    "unit": "file",
+    "gold": [{ "file": "Rezepte/flapjacks.md", "pages": [] }],
+    "answer": "Rezepte/flapjacks.md"
+  },
+  {
+    "id": "l029",
+    "lang": "de",
+    "kinds": ["time", "whole"],
+    "text": "was musste ich beim auszug 2021 alles erledigen",
+    "unit": "file",
+    "gold": [{ "file": "Notizen/Auszug Kantstr ToDo 2021.txt", "pages": [] }],
+    "answer": "Übergabe 30.07.2021, Schönheitsreparaturen, Nachsendeauftrag, Ummelden, Zählerstände, Verträge umziehen, Transporter, Helfer, Sperrmüll, Kaution 1.650 €."
+  },
+  {
+    "id": "l030",
+    "lang": "en",
+    "kinds": ["cross", "exact"],
+    "text": "when was the handover of the old flat in kantstraße",
+    "unit": "page",
+    "gold": [{ "file": "Notizen/Auszug Kantstr ToDo 2021.txt", "pages": [1] }],
+    "evidence": "Übergabe Fr 30.07.2021",
+    "answer": "Friday 30 July 2021 at 10:00."
+  },
+  {
+    "id": "l031",
+    "lang": "de",
+    "kinds": ["vague"],
+    "text": "was wollten wir mila nochmal schenken",
+    "unit": "page",
+    "gold": [{ "file": "Notizen/Geschenkideen Mila 8. Geburtstag.md", "pages": [1] }],
+    "evidence": "Inliner Gr. 31–34",
+    "answer": "Inliner Gr. 31–34 mit Schonern, Experimentierkasten, Hängesessel, Hörspiel, Zirkus-Ferienkurs, Bastelkoffer, Pferdebuch Band 4."
+  },
+  {
+    "id": "l032",
+    "lang": "en",
+    "kinds": ["cross", "number"],
+    "text": "what was the budget for mila's birthday present",
+    "unit": "page",
+    "gold": [{ "file": "Notizen/Geschenkideen Mila 8. Geburtstag.md", "pages": [1] }],
+    "evidence": "Budget: 80 € von uns",
+    "answer": "80 € from the parents; Oma adds money for books."
+  },
+  {
+    "id": "l033",
+    "lang": "de",
+    "kinds": ["name"],
+    "text": "wer ist elternsprecher in der 2b",
+    "unit": "page",
+    "gold": [{ "file": "Notizen/Elternabend 2b 23.09.2025.txt", "pages": [1] }],
+    "evidence": "Elternsprecherin: Fr. Okafor",
+    "answer": "Frau Okafor (Mutter von Ben), Stellvertreter Herr Schuster."
+  },
+  {
+    "id": "l034",
+    "lang": "en",
+    "kinds": ["name", "exact"],
+    "text": "who's on call over christmas",
+    "unit": "page",
+    "gold": [{ "file": "Notizen/team meeting 2026-10-06.md", "pages": [1] }],
+    "evidence": "Xmas on-call: Mateusz 22–28 Dec",
+    "answer": "Mateusz 22–28 Dec, Tobias 29 Dec–4 Jan."
+  },
+  {
+    "id": "l035",
+    "lang": "en",
+    "kinds": ["which-file", "time"],
+    "text": "where are my notes from the october team meeting",
+    "unit": "file",
+    "gold": [{ "file": "Notizen/team meeting 2026-10-06.md", "pages": [] }],
+    "answer": "Notizen/team meeting 2026-10-06.md"
+  },
+  {
+    "id": "l036",
+    "lang": "de",
+    "kinds": ["cross", "whole"],
+    "text": "fass mir die notizen vom team meeting zusammen",
+    "unit": "file",
+    "gold": [{ "file": "Notizen/team meeting 2026-10-06.md", "pages": [] }],
+    "answer": "Ticket-Backlog 142, Laptop-Austausch in 3 Wellen, MDM-Umstellung bis 31.01.2027, neuer Bereitschaftsplan, Weihnachtsessen 17.12., eigene Aufgaben."
+  },
+  {
+    "id": "l037",
+    "lang": "de",
+    "kinds": ["typo"],
+    "text": "wann hatte bruno die letzte tolwut impung",
+    "unit": "page",
+    "gold": [{ "file": "Notizen/Bruno Impfungen Tierarzt.txt", "pages": [1] }],
+    "evidence": "Tollwut (alle 3 J.): 12.03.2024",
+    "answer": "Am 12.03.2024; die nächste ist bis 03/2027 fällig."
+  },
+  {
+    "id": "l038",
+    "lang": "en",
+    "kinds": ["cross", "paraphrase", "number"],
+    "text": "how much did the dog's teeth cleaning cost",
+    "unit": "page",
+    "gold": [{ "file": "Notizen/Bruno Impfungen Tierarzt.txt", "pages": [1] }],
+    "evidence": "286,40 €",
+    "answer": "286.40 € (19.08.2026, under anaesthetic, one tooth pulled)."
+  },
+  {
+    "id": "l039",
+    "lang": "de",
+    "kinds": ["exact"],
+    "text": "welche feste ip hat der drucker",
+    "unit": "page",
+    "gold": [{ "file": "Notizen/WLAN und Smart Home.md", "pages": [1] }],
+    "evidence": "192.168.20.20",
+    "answer": "192.168.20.20"
+  },
+  {
+    "id": "l040",
+    "lang": "en",
+    "kinds": ["cross", "paraphrase"],
+    "text": "what temperature do the heaters go down to at night",
+    "unit": "page",
+    "gold": [{ "file": "Notizen/WLAN und Smart Home.md", "pages": [1] }],
+    "evidence": "Nachtabsenkung 22:00–05:30",
+    "answer": "17 °C from 22:00 to 05:30."
+  },
+  {
+    "id": "l041",
+    "lang": "de",
+    "kinds": ["compound"],
+    "text": "bis wann ist die pachtzahlung für den garten fällig",
+    "unit": "page",
+    "gold": [{ "file": "Notizen/Garten Parzelle 47 – Plan 2026.md", "pages": [1] }],
+    "evidence": "fällig bis 31.03.",
+    "answer": "Bis 31.03.; 214,80 € für 2026."
+  },
+  {
+    "id": "l042",
+    "lang": "de",
+    "kinds": ["table", "exact", "time"],
+    "text": "was haben wir im februar beim tierarzt bezahlt",
+    "unit": "page",
+    "gold": [
+      { "file": "Finanzen/Haushaltsbuch_2026.xlsx", "pages": [2] },
+      { "file": "Notizen/Bruno Impfungen Tierarzt.txt", "pages": [1] }
+    ],
+    "evidence": "Kleintierpraxis Fendt – Röntgen Bruno",
+    "answer": "136,20 € am 12.02.2026 (Röntgen)."
+  },
+  {
+    "id": "l043",
+    "lang": "en",
+    "kinds": ["cross", "table"],
+    "text": "how much did we spend on groceries in march",
+    "unit": "page",
+    "gold": [{ "file": "Finanzen/Haushaltsbuch_2026.xlsx", "pages": [3, 4] }],
+    "evidence": "554.98",
+    "answer": "554.98 €"
+  },
+  {
+    "id": "l044",
+    "lang": "de",
+    "kinds": ["table", "paraphrase"],
+    "text": "wie viel sparen wir jeden monat fürs neue auto",
+    "unit": "page",
+    "gold": [
+      { "file": "Finanzen/Haushaltsbuch_2026.xlsx", "pages": [5] },
+      { "file": "Finanzen/Sparplan neues Auto.csv", "pages": [1] }
+    ],
+    "evidence": "Sparrate neues Auto",
+    "answer": "350 € im Monat."
+  },
+  {
+    "id": "l045",
+    "lang": "en",
+    "kinds": ["which-file", "cross"],
+    "text": "where's our household budget spreadsheet",
+    "unit": "file",
+    "gold": [{ "file": "Finanzen/Haushaltsbuch_2026.xlsx", "pages": [] }],
+    "answer": "Finanzen/Haushaltsbuch_2026.xlsx"
+  },
+  {
+    "id": "l046",
+    "lang": "de",
+    "kinds": ["which-file", "vague"],
+    "text": "wo hab ich den sparplan fürs auto",
+    "unit": "file",
+    "gold": [{ "file": "Finanzen/Sparplan neues Auto.csv", "pages": [] }],
+    "answer": "Finanzen/Sparplan neues Auto.csv"
+  },
+  {
+    "id": "l047",
+    "lang": "en",
+    "kinds": ["cross", "table", "number"],
+    "text": "how many members did the sports club have at the end of 2025",
+    "unit": "page",
+    "gold": [
+      { "file": "Verein/JHV 2026 Präsentation.pptx", "pages": [3] },
+      { "file": "Verein/Protokoll JHV 2026 final.docx", "pages": [1] }
+    ],
+    "evidence": "471 Mitglieder",
+    "answer": "471."
+  },
+  {
+    "id": "l048",
+    "lang": "de",
+    "kinds": ["vague", "paraphrase"],
+    "text": "irgendwas mit trainerkosten beim verein 2025, wie viel war das",
+    "unit": "page",
+    "gold": [{ "file": "Verein/JHV 2026 Präsentation.pptx", "pages": [6] }],
+    "evidence": "Übungsleiterpauschalen: 31.600 €",
+    "answer": "31.600 € Übungsleiterpauschalen."
+  },
+  {
+    "id": "l049",
+    "lang": "en",
+    "kinds": ["cross", "paraphrase"],
+    "text": "what's the new family membership fee after the vote",
+    "unit": "page",
+    "gold": [
+      { "file": "Verein/Protokoll JHV 2026 final.docx", "pages": [2] },
+      { "file": "Finanzen/Haushaltsbuch_2026.xlsx", "pages": [5] }
+    ],
+    "evidence": "28,00 €",
+    "answer": "28 € a month from 1 July 2026 (the proposal was 30 €)."
+  },
+  {
+    "id": "l050",
+    "lang": "de",
+    "kinds": ["typo", "name"],
+    "text": "wer wurde als kasenprüfer gewält",
+    "unit": "page",
+    "gold": [{ "file": "Verein/Protokoll JHV 2026 final.docx", "pages": [3] }],
+    "evidence": "mit 85 Ja-Stimmen",
+    "answer": "Steffen Morawe."
+  },
+  {
+    "id": "l051",
+    "lang": "de",
+    "kinds": ["vague"],
+    "text": "das mit dem kunstrasen, was soll das kosten",
+    "unit": "page",
+    "gold": [
+      { "file": "Verein/JHV 2026 Präsentation.pptx", "pages": [9] },
+      { "file": "Verein/Protokoll JHV 2026 final.docx", "pages": [2] }
+    ],
+    "evidence": "420.000 €",
+    "answer": "420.000 €; Eigenanteil des Vereins 126.000 €."
+  },
+  {
+    "id": "l052",
+    "lang": "en",
+    "kinds": ["cross", "whole"],
+    "text": "summarise the minutes of the club's annual meeting",
+    "unit": "file",
+    "gold": [{ "file": "Verein/Protokoll JHV 2026 final.docx", "pages": [] }],
+    "answer": "87 members present; board discharged; fee increase passed with the family fee at 28 €; loan up to 50,000 € for the turf; Steffen Morawe elected auditor; dates for 2026."
+  },
+  {
+    "id": "l053",
+    "lang": "de",
+    "kinds": ["none"],
+    "text": "hast du omas rezept für kartoffelsalat",
+    "unit": "page",
+    "gold": []
+  },
+  {
+    "id": "l054",
+    "lang": "en",
+    "kinds": ["none"],
+    "text": "how do i connect the e-bike to the app on my phone",
+    "unit": "page",
+    "gold": []
+  },
+  {
+    "id": "l055",
+    "lang": "de",
+    "kinds": ["none"],
+    "text": "spülmaschine zeigt E15 was muss ich machen",
+    "unit": "page",
+    "gold": []
+  }
+]

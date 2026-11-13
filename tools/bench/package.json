@@ -2,12 +2,13 @@
   "name": "hearthscale-bench",
   "private": true,
   "type": "module",
-  "description": "A person-run benchmark of an app's agent on a local model: realistic tasks through the real platform, graded by code.",
+  "description": "Person-run benchmarks: an app's agent on a local model, on realistic tasks through the real platform, graded by code; and the shared index, on labelled retrieval sets.",
   "scripts": {
     "typecheck": "tsc -p ."
   },
   "dependencies": {
     "fflate": "0.8.3",
+    "hyparquet": "1.32.0",
     "playwright-core": "1.63.0"
   },
   "devDependencies": {
