@@ -3409,7 +3409,7 @@ impl AppState {
         // The runtime pads a context to whole cells for each slot, so an
         // estimate asked for the planned context holds it, whatever length
         // the estimate states.
-        let mut estimated_at = config.context_length;
+        let mut estimated_at = load::asked_context(config, model);
         for _ in 0..3 {
             if estimated_at == Some(planned.context) || planned.context == estimated.context_tokens
             {

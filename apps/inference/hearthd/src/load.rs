@@ -892,14 +892,19 @@ pub fn preset_line(key: &str, value: &str) -> Result<String> {
 pub const SERVER_SLOTS: u32 = 4;
 
 /// The engine arguments that change what a load takes, as the fit tool
-/// reads them. The tool estimates the server's slots, each with its own
-/// recurrent state; a unified cache holds as many cells as one per slot,
-/// and the tool takes no argument for it.
+/// reads them, at the context the load asks for. The tool estimates the
+/// server's slots, each with its own recurrent state; a unified cache
+/// holds as many cells as one per slot, and the tool takes no argument for
+/// it.
 pub fn estimate_args(
     config: &LoadConfig,
     model: &ModelRecord,
     library: &[ModelRecord],
 ) -> Result<Vec<String>> {
+    let config = &LoadConfig {
+        context_length: asked_context(config, model),
+        ..config.clone()
+    };
     let memory = [
         "ctx-size",
         "gpu-layers",
