@@ -220,6 +220,10 @@ export const ExpandGlyph = remix('expand', 'fullscreen-line');
 export const ModalGlyph = remix('modal', 'window-2-line');
 /** Search. @category Icons */
 export const SearchGlyph = remix('search', 'search-line');
+/** The search of the person's files, and its places. @category Icons */
+export const FileSearchGlyph = remix('file-search', 'file-search-line');
+/** Every fixed drive of this device, as one place. @category Icons */
+export const ThisDeviceGlyph = remix('this-device', 'computer-line');
 /** Go to address. @category Icons */
 export const GoGlyph = remix('go', 'arrow-right-up-line');
 /** A build GitHub's runner reproduced. @category Icons */

@@ -3,7 +3,8 @@
  * placeholder, the fold of a settled turn, the compaction separator, the
  * mark where the model reads word for word again and the one where the
  * level the turns run at changes, notices of what went wrong, an app's own
- * entry, and the card of the files a turn changed.
+ * entry, the card of the files a turn's calls link to and the card of the
+ * files a turn changed.
  */
 import { memo, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { PERMISSION_LEVEL_LABELS, type Entry, type PermissionLevel } from '@hearthscale/contract';
@@ -225,6 +226,51 @@ export const AppEntryRow = memo(function AppEntryRow({
           <pre className="hs-work-output hs-scroll">{entry.context}</pre>
         </div>
       )}
+    </div>
+  );
+});
+
+/** The files a turn's calls link to, each at its page, with their system
+ *  icons; a press on one opens it where its tooltip says. */
+export const CitationsCard = memo(function CitationsCard({
+  row,
+}: {
+  row: Extract<TimelineRow, { kind: 'citations' }>;
+}) {
+  const { source, session } = useChat();
+  const open = source.openCited;
+  return (
+    <div className="hs-cited">
+      <div className="hs-cited-head">
+        <span className="hs-cited-title">Sources</span>
+      </div>
+      <div className="hs-cited-files">
+        {row.cited.map((cited) => {
+          const opens = source.citedOpens?.(cited.path) ?? null;
+          return (
+            <Chip
+              key={cited.uri}
+              title={opens === null ? cited.path : `${opens}\n${cited.path}`}
+              {...(session !== null &&
+                opens !== null &&
+                open && {
+                  onClick: (e: MouseEvent<HTMLElement>) =>
+                    open(session, cited.path, cited.page, e.currentTarget),
+                })}
+              icon={
+                <SystemIcon
+                  path={cited.path}
+                  size={14}
+                  source={source.fileIcon}
+                  fallback={<DocGlyph size={13} />}
+                />
+              }
+            >
+              {cited.name}
+            </Chip>
+          );
+        })}
+      </div>
     </div>
   );
 });
