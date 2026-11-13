@@ -413,6 +413,11 @@ impl ToolRun {
         &self.harness
     }
 
+    /// The name of the tool the call runs.
+    pub fn tool_name(&self) -> &str {
+        &self.tool_name
+    }
+
     /// The deny-read set: folders no tool reads or walks.
     pub fn deny_read(&self) -> &[PathBuf] {
         &self.harness.config.deny_read

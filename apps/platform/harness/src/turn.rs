@@ -2140,6 +2140,28 @@ impl Harness {
         }
     }
 
+    /// The names of the tools the model of a session calls: those of its
+    /// own list, and, where the list holds tool_call, those beyond it that
+    /// tool_call runs.
+    pub(crate) fn tools_seen(&self, session: &str, app: &str) -> (Vec<String>, Vec<String>) {
+        let Some(held) = self.turns().prefixes.get(session).cloned() else {
+            return (Vec::new(), Vec::new());
+        };
+        let own: Vec<String> = held.tools.iter().map(|t| t.name().to_string()).collect();
+        let deferred = if held.tool("tool_call").is_some() {
+            self.ports
+                .capabilities
+                .callable(app)
+                .into_iter()
+                .map(|c| c.name)
+                .filter(|name| !own.contains(name))
+                .collect()
+        } else {
+            Vec::new()
+        };
+        (own, deferred)
+    }
+
     /// One line per helper that ended while its parent had no turn running,
     /// since the parent's previous turn ended.
     fn helper_ends(&self, session: &str, state: &SessionState) -> Vec<String> {

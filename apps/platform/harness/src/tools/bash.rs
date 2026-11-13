@@ -56,12 +56,8 @@ fn shell_quote(arg: &str) -> String {
     format!("'{}'", arg.replace('\'', "'\\''"))
 }
 
-/// A failed command that names a Windows path with bare backslashes, which
-/// bash reads as escapes, is told so beside its exit.
-fn backslash_hint(command: &str) -> &'static str {
-    if !cfg!(windows) {
-        return "";
-    }
+/// A command with its quoted stretches left out.
+fn unquoted(command: &str) -> String {
     let mut bare = String::new();
     let mut quote: Option<char> = None;
     for c in command.chars() {
@@ -72,7 +68,16 @@ fn backslash_hint(command: &str) -> &'static str {
             None => bare.push(c),
         }
     }
-    let chars: Vec<char> = bare.chars().collect();
+    bare
+}
+
+/// A failed command that names a Windows path with bare backslashes, which
+/// bash reads as escapes, is told so beside its exit.
+fn backslash_hint(command: &str) -> &'static str {
+    if !cfg!(windows) {
+        return "";
+    }
+    let chars: Vec<char> = unquoted(command).chars().collect();
     let windows_path = chars
         .windows(3)
         .any(|w| w[0].is_ascii_alphabetic() && w[1] == ':' && w[2] == '\\');
@@ -148,6 +153,46 @@ fn handle_words(command: &str, roots: &[SessionRoot], cwd: &std::path::Path) -> 
                 bash_path(&r.path)
             )
         })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// One line for each tool the model can call that a failed command names
+/// as its program, where no program bears that name: the shell answered
+/// that it found no program of the name (exit 127), or the command's first
+/// line writes the tool as a call, `name(…)`, which bash cannot run. Only
+/// the first line, since the lines after it may be a here-document's text.
+/// A tool of the agent's own list is called as it is; one beyond it,
+/// through tool_call.
+fn tool_words(
+    command: &str,
+    output: &str,
+    code: i32,
+    own: &[String],
+    deferred: &[String],
+) -> String {
+    let words = shell_words(command);
+    let bare = unquoted(command.lines().next().unwrap_or_default());
+    let named = |name: &&String| {
+        let not_found =
+            code == 127 && words.contains(name) && output.contains(&format!(": {name}: "));
+        let called = bare.match_indices(&format!("{name}(")).any(|(at, call)| {
+            bare[..at]
+                .chars()
+                .next_back()
+                .is_none_or(|c| c.is_whitespace() || ";|&(`".contains(c))
+                && !bare[at + call.len()..].starts_with(')')
+        });
+        not_found || called
+    };
+    own.iter()
+        .filter(named)
+        .map(|name| format!("\"{name}\" is a tool, not a program: call it as a tool, not in bash."))
+        .chain(deferred.iter().filter(named).map(|name| {
+            format!(
+                "\"{name}\" is a tool, not a program: call it with tool_call, by its name, not in bash."
+            )
+        }))
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -325,6 +370,21 @@ async fn reply(
     };
     let mut content: Vec<Content> = Vec::new();
     let mut text = output;
+    if let Exit::Code(code) = end.exit
+        && code != 0
+    {
+        let (own, deferred) = harness.tools_seen(&run.session, &run.app);
+        let others = |names: Vec<String>| -> Vec<String> {
+            names
+                .into_iter()
+                .filter(|name| name != run.tool_name())
+                .collect()
+        };
+        let words = tool_words(&proc.command, &text, code, &others(own), &others(deferred));
+        if !words.is_empty() {
+            text = toolkit::js::trim(&format!("{text}\n\n{words}")).to_string();
+        }
+    }
     if !held.is_empty() {
         text = toolkit::js::trim(&format!("{text}\n\n{held}")).to_string();
     }
