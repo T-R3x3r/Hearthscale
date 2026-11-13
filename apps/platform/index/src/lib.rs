@@ -9,11 +9,12 @@
 //! device's embedding model on a Hearthscale Server. `search.db` keeps the
 //! documents apps put, which an app finds alone.
 //!
-//! Two queues do the work. The words queue walks the places and reads
+//! Three queues do the work. The words queue walks the places and reads
 //! each new or changed file in a child process, so words are searchable
 //! within minutes; the meanings queue sends each passage without a vector
-//! to the Server, so meanings follow. Both wait while a conversation's
-//! turn runs and while the device saves power. File events are hints: the
+//! to the Server, so meanings follow; the pages queue has the device's
+//! vision model read the pictures of pages with no text. All three wait
+//! while a conversation's turn runs and while the device saves power. File events are hints: the
 //! index also walks each place when its watch starts, after a lost event,
 //! on a resume from sleep and every 30 minutes. A changed file is read
 //! again only when its content's hash changed, and a new file with the
@@ -31,6 +32,7 @@ mod power;
 mod puts;
 mod routes;
 mod rules;
+mod scans;
 mod search;
 mod text;
 mod walk;
@@ -118,6 +120,8 @@ struct Live {
     walked: HashMap<String, Instant>,
     /// The places whose whole walk after lost events waits for its gap.
     owed_walks: HashSet<String>,
+    /// The places whose pages with no text the person asked to be read.
+    scans_asked: HashSet<String>,
     reading: Option<String>,
     unavailable: Option<String>,
     embedder: Option<(String, String)>,
@@ -146,6 +150,7 @@ pub struct Index {
     jobs: mpsc::UnboundedSender<Job>,
     words: Notify,
     meanings: Notify,
+    scans: Notify,
     watchers: Mutex<HashMap<String, watch::Armed>>,
     me: Weak<Index>,
 }
@@ -181,12 +186,14 @@ impl Index {
             jobs,
             words: Notify::new(),
             meanings: Notify::new(),
+            scans: Notify::new(),
             watchers: Mutex::new(HashMap::new()),
             me: me.clone(),
         });
         tokio::spawn(walks(index.me.clone(), queued));
         tokio::spawn(words::run(index.me.clone()));
         tokio::spawn(meanings::run(index.me.clone()));
+        tokio::spawn(scans::run(index.me.clone()));
         tokio::spawn(sweeps(index.me.clone()));
         for place in index.places.list() {
             index.arm(&place);
@@ -465,6 +472,7 @@ impl Index {
     /// The embedding model of the device may have changed.
     pub fn models_changed(&self) {
         self.meanings.notify_one();
+        self.scans.notify_one();
     }
 
     /// Puts a document in place of what the app put under its source;

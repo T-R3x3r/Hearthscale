@@ -539,6 +539,9 @@ export interface Client {
     status(): Promise<IndexStatus>;
     /** The files of a place the index could not read, or read in part. */
     unread(id: string): Promise<IndexUnread[]>;
+    /** Has the vision model read the pages with no text of a place, also
+     *  those it tried before. */
+    readPages(id: string): Promise<void>;
     search(request: IndexSearchRequest): Promise<IndexSearch>;
   };
   account: {
@@ -1110,6 +1113,7 @@ export function connect(
       remove: (id) => act('DELETE', `/index/places/${encodeURIComponent(id)}`),
       status: () => call('GET', '/index/status'),
       unread: (id) => call('GET', `/index/places/${encodeURIComponent(id)}/unread`),
+      readPages: (id) => act('POST', `/index/places/${encodeURIComponent(id)}/pages`),
       search: (request) => call('POST', '/index/search', request),
     },
     account: {

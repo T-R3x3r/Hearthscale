@@ -1,7 +1,8 @@
 //! The routes under `/index`, for a window: the places, adding a folder or
 //! the device and removing a place, the status, the files of a place the
-//! index could not read, and a search of every place with the person's
-//! reach.
+//! index could not read, asking for the pages with no text of a place to
+//! be read by the vision model, and a search of every place with the
+//! person's reach.
 
 use std::sync::Arc;
 
@@ -28,6 +29,7 @@ pub fn routes(index: Shared) -> Router {
         .route("/index/places", get(places).post(add))
         .route("/index/places/{id}", delete(remove))
         .route("/index/places/{id}/unread", get(unread))
+        .route("/index/places/{id}/pages", post(read_pages))
         .route("/index/status", get(status))
         .route("/index/search", post(search))
         .with_state(index)
@@ -66,6 +68,17 @@ async fn unread(State(index): State<Shared>, Path(id): Path<String>) -> Response
     match index.unread(&id) {
         Ok(Some(files)) => Json(files).into_response(),
         Ok(None) => refused(
+            ErrorCode::NotFound,
+            format!("no place \"{id}\" is in the index"),
+        ),
+        Err(e) => fault(e),
+    }
+}
+
+async fn read_pages(State(index): State<Shared>, Path(id): Path<String>) -> Response {
+    match index.read_pages(&id) {
+        Ok(true) => (StatusCode::ACCEPTED, Json(json!({ "asked": true }))).into_response(),
+        Ok(false) => refused(
             ErrorCode::NotFound,
             format!("no place \"{id}\" is in the index"),
         ),

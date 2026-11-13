@@ -15,7 +15,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use crate::matrix::{Key, Row};
 use crate::passages::Passage;
 
-const FORMAT: &str = "1";
+const FORMAT: &str = "2";
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS files (
   state TEXT NOT NULL,
   reason TEXT,
   blank TEXT,
+  scan TEXT,
   UNIQUE (folder, name)
 );
 CREATE INDEX IF NOT EXISTS files_place_state ON files (place, state);
@@ -602,7 +603,8 @@ impl FilesDb {
             }
         }
         tx.execute(
-            "UPDATE files SET state = 'read', reason = NULL, hash = ?1, blank = ?2 WHERE id = ?3",
+            "UPDATE files SET state = 'read', reason = NULL, hash = ?1, blank = ?2, scan = NULL
+             WHERE id = ?3",
             params![hash, blank, id],
         )
         .map_err(sql)?;
@@ -720,6 +722,97 @@ impl FilesDb {
         .map_err(sql)?;
         tx.commit().map_err(sql)?;
         Ok(lost)
+    }
+
+    // The pages queue.
+
+    /// A file whose pages with no text were not tried yet, of a place
+    /// where one is named.
+    pub(crate) fn next_scan(&self, place: Option<&str>) -> Result<Option<Scan>, String> {
+        self.reader()
+            .query_row(
+                "SELECT f.id, o.path, f.name, f.hash, f.blank FROM files f
+                 JOIN folders o ON o.id = f.folder
+                 WHERE f.state = 'read' AND f.blank IS NOT NULL AND f.scan IS NULL
+                   AND (?1 IS NULL OR f.place = ?1)
+                 ORDER BY f.id LIMIT 1",
+                params![place],
+                |row| {
+                    let blank: String = row.get(4)?;
+                    Ok(Scan {
+                        id: row.get(0)?,
+                        folder: row.get(1)?,
+                        name: row.get(2)?,
+                        hash: row.get::<_, Option<Vec<u8>>>(3)?.unwrap_or_default(),
+                        blank: blank
+                            .split(',')
+                            .filter_map(|page| page.parse().ok())
+                            .collect(),
+                    })
+                },
+            )
+            .optional()
+            .map_err(sql)
+    }
+
+    /// Keeps the passages of the pages a vision model read; the pages it
+    /// did not read stay listed with why.
+    pub(crate) fn scanned(
+        &self,
+        id: i64,
+        passages: &[(Passage, String, Vec<u8>)],
+        blank: &[u32],
+        why: &str,
+    ) -> Result<(), String> {
+        let mut db = self.writer();
+        let tx = db.transaction().map_err(sql)?;
+        {
+            let mut insert = tx
+                .prepare_cached(
+                    "INSERT INTO passages (file, page, label, heading, line_from, line_to, header, text, hash)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                )
+                .map_err(sql)?;
+            for (passage, header, hash) in passages {
+                insert
+                    .execute(params![
+                        id,
+                        passage.page,
+                        passage.label,
+                        passage.heading,
+                        passage.start,
+                        passage.end,
+                        header,
+                        passage.text,
+                        hash
+                    ])
+                    .map_err(sql)?;
+            }
+        }
+        let blank = (!blank.is_empty()).then(|| {
+            blank
+                .iter()
+                .map(u32::to_string)
+                .collect::<Vec<_>>()
+                .join(",")
+        });
+        tx.execute(
+            "UPDATE files SET blank = ?1, scan = ?2 WHERE id = ?3",
+            params![blank, why, id],
+        )
+        .map_err(sql)?;
+        tx.commit().map_err(sql)
+    }
+
+    /// Lets the pages with no text of a place be tried again.
+    pub(crate) fn rescan(&self, place: &str) -> Result<(), String> {
+        self.writer()
+            .execute(
+                "UPDATE files SET scan = NULL WHERE place = ?1 AND blank IS NOT NULL",
+                params![place],
+            )
+            .map(|_| ())
+            .map_err(sql)
     }
 
     // The meanings queue.
@@ -1082,7 +1175,7 @@ impl FilesDb {
         let db = self.reader();
         let mut statement = db
             .prepare_cached(
-                "SELECT o.path, f.name, f.state, f.reason, f.blank FROM files f
+                "SELECT o.path, f.name, f.state, f.reason, f.blank, f.scan FROM files f
                  JOIN folders o ON o.id = f.folder
                  WHERE f.place = ?1 AND (f.state IN ('unread', 'cloud')
                    OR (f.state = 'read' AND f.blank IS NOT NULL))
@@ -1096,17 +1189,40 @@ impl FilesDb {
                 let state: String = row.get(2)?;
                 let reason: Option<String> = row.get(3)?;
                 let blank: Option<String> = row.get(4)?;
+                let scan: Option<String> = row.get(5)?;
                 let why = match state.as_str() {
                     CLOUD => {
                         "The file is kept only in the cloud, so it is not downloaded.".to_string()
                     }
                     UNREAD => reason.unwrap_or_default(),
-                    _ => blank_words(blank.as_deref().unwrap_or_default()),
+                    _ => [
+                        blank_words(blank.as_deref().unwrap_or_default()),
+                        scan.unwrap_or_default(),
+                    ]
+                    .into_iter()
+                    .filter(|words| !words.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" "),
                 };
                 Ok((join(&folder, &name), why))
             })
             .map_err(sql)?;
         rows.collect::<Result<_, _>>().map_err(sql)
+    }
+}
+
+/// A file with pages that hold no text, whose pictures wait to be read.
+pub(crate) struct Scan {
+    pub id: i64,
+    pub folder: String,
+    pub name: String,
+    pub hash: Vec<u8>,
+    pub blank: Vec<u32>,
+}
+
+impl Scan {
+    pub(crate) fn path(&self) -> String {
+        join(&self.folder, &self.name)
     }
 }
 

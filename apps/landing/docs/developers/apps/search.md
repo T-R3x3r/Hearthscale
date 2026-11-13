@@ -73,7 +73,8 @@ device's index. Your app's own `data` folder is never a place; put what it
 keeps there with `put`. The user sees it among the places, with your app's
 name, and can remove it. Every app that may read the folder finds its
 files. The index reads PDF, Word, Excel, PowerPoint, OpenDocument
-spreadsheets and plain text, and keeps every other file by its name. It
+spreadsheets and plain text, and keeps every other file by its name. A
+scanned page goes to the device's vision model, which copies out its text. It
 reads a file again when its content changes, and leaves out hidden files
 and folders, links and junctions, `node_modules`, `.git` and other build
 folders.
