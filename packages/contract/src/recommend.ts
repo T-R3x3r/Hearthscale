@@ -4,6 +4,7 @@
  * exact files of each. The Server keeps the last answer on disk.
  */
 import type { ModelIdentity } from './control.ts';
+import type { Embedding } from './platform.ts';
 
 /** One computer, as its Server measures it. */
 export interface ModelsRecommendAsk {
@@ -59,6 +60,8 @@ export interface OfferedModel {
   defaults?: Record<string, unknown>;
   spec?: Record<string, unknown>;
   license?: OfferedLicense;
+  /** For an embedding model, how its inputs are written. */
+  embedding?: Embedding;
 }
 
 /** One model the first install offers: the role it fills there, and whether

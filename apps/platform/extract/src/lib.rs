@@ -12,6 +12,7 @@
 mod child;
 mod package;
 mod pdf;
+mod picture;
 mod sheets;
 mod slides;
 mod word;
@@ -21,6 +22,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 pub use child::{CHILD, child};
+pub use picture::Picture;
 
 /// One page of a document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -129,6 +131,22 @@ impl Format {
     /// The pages of a file of this format, read in a child process.
     pub async fn pages(self, bytes: &[u8]) -> Result<Vec<Page>, Error> {
         child::pages(self, bytes).await
+    }
+
+    /// The picture a page of a file of this format shows, counting from 1,
+    /// read in a child process: a PDF page's largest image, for a page that
+    /// holds no text; none where the page holds no picture or the format
+    /// keeps none.
+    pub async fn picture(self, bytes: &[u8], page: usize) -> Result<Option<Picture>, Error> {
+        child::picture(self, bytes, page).await
+    }
+
+    /// The picture of a page, read in this process.
+    fn picture_here(self, bytes: &[u8], page: usize) -> Result<Option<Picture>, Error> {
+        match self {
+            Format::Pdf => picture::of_pdf(bytes, page),
+            _ => Ok(None),
+        }
     }
 
     /// The pages of a file of this format, read in this process.

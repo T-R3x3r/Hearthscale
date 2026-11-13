@@ -117,11 +117,17 @@ repository.
   size and without its EXIF rotation.
 - **Page ranges of one document.** `read` extracts the whole document again
   for each page range it reads.
+- **A changed row of the first data.** The api takes each row of
+  `first-data.json` once, by its id, so a change to a row it took, such as the
+  templates of Qwen3 Embedding 0.6B, reaches a database only by hand.
 
 ## Foundations
 
 - **PDF files on the web.** The Browser's `read_pages` and `extract` read
   HTML and text only, so a PDF reaches an agent only as a download.
+- **Scans stored as fax, JBIG2 or raw pixels.** A PDF page with no text gives a
+  vision model its picture only where the picture is a JPEG; one stored as
+  CCITT fax, JBIG2, JPEG 2000 or raw pixels is listed as not read.
 - **Desktop context on macOS, and the selected text on Windows.** On macOS,
   the program in front, the selected text and typing report as not built; on
   Windows, the selected text. Typing into a program that runs as administrator

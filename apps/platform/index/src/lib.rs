@@ -18,7 +18,7 @@ use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
 use contract::backend::{IndexDocument, IndexHit, IndexPage};
 use contract::schema::JsNumber;
-use models::Models;
+use models::{Models, Passage};
 use ports::{CancellationToken, Log, LogLevel};
 use rusqlite::{Connection, OptionalExtension, params};
 
@@ -150,11 +150,22 @@ impl Index {
             return Err("\"source\" names the document".into());
         }
         let cut = passages::cut(&document.pages);
-        let texts: Vec<String> = cut.iter().map(|(_, text)| text.clone()).collect();
-        let vectors = if texts.is_empty() {
-            None
-        } else {
-            self.models.embed(app, &texts, cancel).await?
+        let written: Vec<Passage<'_>> = cut
+            .iter()
+            .map(|(_, text)| Passage {
+                header: document.title.as_deref().unwrap_or_default(),
+                text,
+            })
+            .collect();
+        let vectors = match self.models.embedder() {
+            Ok(embedder) if !written.is_empty() => {
+                let made = self
+                    .models
+                    .embed_passages(&embedder.identity, &written, cancel)
+                    .await?;
+                Some((embedder.identity, made))
+            }
+            _ => None,
         };
         let mut db = self.db();
         let tx = db.transaction().map_err(|e| e.to_string())?;
@@ -250,11 +261,15 @@ impl Index {
         let words = self.by_words(app, query)?;
         let query_vector = match query.trim() {
             "" => None,
-            trimmed => self
-                .models
-                .embed(app, &[trimmed.to_string()], cancel)
-                .await?
-                .and_then(|(card, mut vectors)| vectors.pop().map(|v| (card, v))),
+            trimmed => match self.models.embedder() {
+                Ok(embedder) => self
+                    .models
+                    .embed_queries(&embedder.identity, &[trimmed.to_string()], cancel)
+                    .await?
+                    .pop()
+                    .map(|vector| (embedder.identity, vector)),
+                Err(_) => None,
+            },
         };
         let near = match query_vector {
             Some((card, vector)) => {
@@ -283,7 +298,7 @@ impl Index {
         order.truncate(RERANKED.max(limit));
         if !order.is_empty() && !query.trim().is_empty() {
             let texts: Vec<String> = order.iter().map(|(_, _, text)| text.clone()).collect();
-            if let Some(ranked) = self.models.rerank(app, query, &texts, cancel).await? {
+            if let Some(ranked) = self.models.rerank_passages(query, &texts, cancel).await? {
                 order = ranked
                     .into_iter()
                     .map(|(at, score)| (order[at].0, score, order[at].2.clone()))

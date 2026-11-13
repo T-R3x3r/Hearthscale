@@ -60,6 +60,29 @@ const COUNT_DEADLINE: Duration = Duration::from_secs(30);
 /// What the vision model is asked to do for a picture.
 const DESCRIBER: &str = "You describe pictures for another assistant that cannot see them. Report only what the picture holds: its layout, what it shows, and every readable line of text copied out exactly. Do not answer the request, do not advise, and do not state anything the picture does not show.";
 
+/// What a vision model is asked to do with a picture, and the context its
+/// load must hold, where the picture and the answer need more than any.
+pub struct Look<'a> {
+    pub system: &'a str,
+    pub ask: &'a str,
+    pub max_tokens: u64,
+    pub context: Option<u64>,
+    pub priority: Priority,
+}
+
+impl Look<'_> {
+    /// A description for a model that cannot see, capped at `max_tokens`.
+    pub fn description(max_tokens: u64) -> Look<'static> {
+        Look {
+            system: DESCRIBER,
+            ask: "Describe the picture.",
+            max_tokens,
+            context: None,
+            priority: Priority::Interactive,
+        }
+    }
+}
+
 /// Why a completion failed: words before any provider answered, or what
 /// the provider answered.
 pub enum Failed {
@@ -489,6 +512,8 @@ struct State {
     /// The cards a Server recommends for its computer for each kind, best
     /// first.
     ranked: HashMap<String, Vec<String>>,
+    /// Whether a Server's computer runs models on a graphics device.
+    graphics: bool,
     /// Why a Server could not read what is recommended for its computer.
     unrecommended: Option<String>,
     /// The cards a Server says its computer cannot hold with room to spare,
@@ -1610,6 +1635,7 @@ impl Registry {
             vision_rows: Vec::new(),
             recommended: HashMap::new(),
             ranked: HashMap::new(),
+            graphics: false,
             unrecommended: None,
             cramped: HashMap::new(),
             downloading: HashMap::new(),
@@ -3040,11 +3066,9 @@ impl Registry {
     }
 
     /// The vision model that describes pictures for a card: the card itself
-    /// when it sees, else this device's own Server's image describer, the
-    /// one the person chose there, else the one it recommends among the
-    /// vision models on the computer, else the first the computer holds
-    /// with room to spare; none when neither answers. Answers its card id
-    /// and the name it shows under.
+    /// when it sees, else this device's own Server's image describer; none
+    /// when neither answers. Answers its card id and the name it shows
+    /// under.
     pub fn vision_target(
         &self,
         card: &str,
@@ -3052,11 +3076,20 @@ impl Registry {
         vision: bool,
         label: &str,
     ) -> Option<(String, String)> {
-        let inner = self.lock();
         if vision {
-            inner.states.get(provider)?.endpoint.as_ref()?;
+            self.lock().states.get(provider)?.endpoint.as_ref()?;
             return Some((card.to_string(), label.to_string()));
         }
+        self.describer()
+    }
+
+    /// This device's own Server's image describer: the one the person
+    /// chose there, else the one it recommends among the vision models on
+    /// the computer, else the first the computer holds with room to spare;
+    /// none while the Server does not answer. Answers its card id and the
+    /// name it shows under.
+    pub fn describer(&self) -> Option<(String, String)> {
+        let inner = self.lock();
         let state = inner.states.get(LOCAL_ENGINE_ID)?;
         state.endpoint.as_ref()?;
         if state.status != ProviderStatus::Ready {
@@ -3087,14 +3120,14 @@ impl Registry {
         (at < rows.len()).then(|| rows.swap_remove(at))
     }
 
-    /// One description of a picture by a vision model, capped at
-    /// `max_tokens`: the picture and the one request to describe it.
-    pub async fn describe(
+    /// What a vision model answers for a picture and the one request
+    /// `look` makes of it, at its priority.
+    pub async fn look(
         &self,
         card: &str,
         bytes: &[u8],
         media_type: &str,
-        max_tokens: u64,
+        look: Look<'_>,
         cancel: &CancellationToken,
     ) -> Result<(String, Option<Usage>), String> {
         let provider = provider_of(card);
@@ -3107,23 +3140,26 @@ impl Registry {
         let Some((endpoint, hold)) = held else {
             return Err(format!("no provider \"{provider}\" answers on this device"));
         };
-        let request = json!({
+        let mut request = json!({
             "model": model,
-            "sampling": { "maxTokens": max_tokens },
-            // A chat model that thinks would spend the description's tokens
-            // on its reasoning.
+            "sampling": { "maxTokens": look.max_tokens },
+            // A chat model that thinks would spend the answer's tokens on
+            // its reasoning.
             "reasoning": "none",
             "messages": [
-                { "role": "system", "content": DESCRIBER },
+                { "role": "system", "content": look.system },
                 {
                     "role": "user",
                     "content": [
                         { "type": "image", "url": data_url(bytes, media_type) },
-                        { "type": "text", "text": "Describe the picture." },
+                        { "type": "text", "text": look.ask },
                     ],
                 },
             ],
         });
+        if let Some(context) = look.context {
+            request["context"] = json!(context);
+        }
         let (tx, mut rx) = mpsc::channel(64);
         let streaming = stream_chat(
             &endpoint,
@@ -3133,7 +3169,7 @@ impl Registry {
             &hold,
             &tx,
             None,
-            Priority::Interactive,
+            look.priority,
         );
         let mut streaming = std::pin::pin!(streaming);
         let mut text = String::new();
@@ -3492,6 +3528,79 @@ impl Registry {
     /// no provider lists.
     pub fn installed(&self, card: &str) -> Option<String> {
         self.lock().installed(card)
+    }
+
+    /// Whether the computer of the Server that serves a card runs models
+    /// on a graphics device.
+    pub fn on_graphics(&self, card: &str) -> bool {
+        self.lock()
+            .states
+            .get(provider_of(card))
+            .is_some_and(|state| state.graphics)
+    }
+
+    /// Asks a Hearthscale Server to install into the person's library the
+    /// card it recommends for a kind, this computer's own Server first,
+    /// where no card of the kind is set, ready or on its way on one; with
+    /// `graphics`, only a Server whose computer runs models on a graphics
+    /// device is asked. This computer's own Server installs at once, and a
+    /// paired one once the person there approves. Answers the card asked
+    /// for, none where nothing is asked.
+    pub async fn install_recommended(
+        &self,
+        kind: &str,
+        graphics: bool,
+    ) -> Result<Option<String>, String> {
+        let picked = {
+            let inner = self.lock();
+            if inner.file.roles.contains_key(kind)
+                || inner.cards().any(|card| {
+                    card.kind.as_str() == kind
+                        && matches!(card.state, CardState::Ready | CardState::Downloading)
+                        && inner
+                            .states
+                            .get(&card.provider)
+                            .is_some_and(|s| s.record.kind == ProviderKind::Hearthd)
+                })
+            {
+                return Ok(None);
+            }
+            let local = inner.states.get(LOCAL_ENGINE_ID).into_iter();
+            local
+                .chain(inner.states.values())
+                .filter(|s| s.record.kind == ProviderKind::Hearthd && (s.graphics || !graphics))
+                .find_map(|s| {
+                    let card = s.recommended.get(kind)?;
+                    inner.card(card)?;
+                    Some((s.record.id.clone(), card.clone()))
+                })
+        };
+        let Some((provider, card)) = picked else {
+            return Ok(None);
+        };
+        let (endpoint, server, local) = self.server(&provider)?;
+        let model = card.get(provider.len() + 1..).unwrap_or("");
+        let answered = asked(
+            &endpoint,
+            Call::post(
+                "/control/plans/prepare",
+                Some(&json!({ "catalogue": model })),
+            ),
+            &server,
+        )
+        .await?;
+        let plan: PreparedPlan = serde_json::from_value(answered)
+            .map_err(|e| format!("{server} answered a plan that does not read: {e}"))?;
+        if plan.state != PlanState::Prepared {
+            return Ok(None);
+        }
+        let path = if local {
+            format!("/local/plans/{}/approve", plan.digest)
+        } else {
+            format!("/control/plans/{}/submit", plan.digest)
+        };
+        asked(&endpoint, Call::post(&path, None), &server).await?;
+        Ok(Some(card))
     }
 
     /// Plans the install of a model for an app on a Hearthscale Server,
@@ -3938,6 +4047,7 @@ impl LinkEvents for Sink {
             s.listed_at = now();
             s.recommended = recommended(&s.record.id, catalog);
             s.ranked = ranked(&s.record.id, catalog);
+            s.graphics = catalog.graphics;
             s.unrecommended = catalog.recommendations.problem.clone();
             s.cramped = cramped(&s.record.id, catalog);
             s.vision_model = catalog.vision_model.clone();

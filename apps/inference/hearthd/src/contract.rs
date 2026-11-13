@@ -420,6 +420,30 @@ pub struct CatalogModel {
     /// Adapters only: the trigger words a prompt holds.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub triggers: Vec<String>,
+    /// Embedding models only: how the recommendation writes their inputs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub embedding: Option<Embedding>,
+}
+
+/// How an embedding model's inputs are written, as its recommendation
+/// states it. Each template holds `{text}` where the text goes, and a
+/// document's `{title}` where the document's title goes; a template ends
+/// with the model's end token where its file's tokenizer adds none.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Embedding {
+    /// A search's words.
+    pub query: String,
+    /// A passage of a document with a title.
+    pub document: String,
+    /// A passage of a document with no title, where it is not `document`
+    /// with an empty title.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub untitled: Option<String>,
+    /// The length its vectors are cut to, where it is used shorter than
+    /// it embeds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dimensions: Option<u32>,
 }
 
 /// The plan of a load or a media job against the memory as it stands, in
@@ -481,8 +505,12 @@ pub struct Recommendations {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ModelCatalog {
-    /// The model the first install takes on this computer for each role.
+    /// The model the Server recommends on this computer for each role: the
+    /// first install's for each role it names, the recommendation's best
+    /// for each other kind.
     pub recommended: std::collections::BTreeMap<String, String>,
+    /// Whether this computer runs models on a graphics device.
+    pub graphics: bool,
     /// The Server still installs a runtime the recommendation and its
     /// models wait on; it settles once every one is in or has failed.
     pub runtimes_installing: bool,

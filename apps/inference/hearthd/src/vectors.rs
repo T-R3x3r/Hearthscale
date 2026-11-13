@@ -1,5 +1,8 @@
 //! Embedding and document-ranking requests use their family's router,
 //! sharing its load policy, residency limit and active-request accounting.
+//! A request takes at most `BATCH_LIMIT` texts. One of `batch` priority, an
+//! index's own work, runs once no request a person waits on runs on the
+//! Server, one at a time on its model.
 
 use anyhow::Result;
 use axum::body::Body;
@@ -14,6 +17,11 @@ use serde_json::{json, Value};
 use crate::fail::fail;
 use crate::server::{error, principal_of, refuse, Peer};
 use crate::state::{Lease, SharedState};
+use crate::turns::{Turn, Yield};
+
+/// The most texts one embedding request embeds, and the most documents one
+/// ranking request ranks.
+const BATCH_LIMIT: usize = 64;
 
 pub fn router() -> Router<SharedState> {
     Router::new()
@@ -32,6 +40,22 @@ struct EmbeddingRequest {
     dimensions: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     user: Option<String>,
+    #[serde(default, skip_serializing)]
+    priority: Option<String>,
+}
+
+/// The texts an embedding input holds: one for a text or a token array, one
+/// for each item of an array of texts or of token arrays.
+fn texts(value: &Value) -> usize {
+    match value.as_array() {
+        Some(items) if items.iter().all(|item| item.is_string() || item.is_array()) => items.len(),
+        _ => 1,
+    }
+}
+
+/// What a request of this priority word yields to.
+fn yields(priority: Option<&str>) -> Option<Yield> {
+    (priority == Some("batch")).then_some(Yield::Server)
 }
 
 fn valid_input(value: &Value) -> bool {
@@ -63,6 +87,15 @@ async fn embeddings(
     {
         return error(StatusCode::BAD_REQUEST, fail("invalid_request", "Embedding input must be nonempty text, texts, tokens or token arrays; dimensions must be positive and encoding_format float or base64"));
     }
+    if texts(&request.input) > BATCH_LIMIT {
+        return error(
+            StatusCode::BAD_REQUEST,
+            fail(
+                "invalid_request",
+                format!("One embedding request takes at most {BATCH_LIMIT} texts"),
+            ),
+        );
+    }
     // The runtime answers each embedding at the model's full length; one
     // shortened to `dimensions` is read back as numbers, cut and scaled
     // again to length one here.
@@ -75,13 +108,14 @@ async fn embeddings(
         Ok(body) => body,
         Err(reason) => return error(StatusCode::BAD_REQUEST, reason.into()),
     };
-    let (response, lease) = match upstream(
+    let (response, held) = match upstream(
         &state,
         &peer,
         &request.model,
         "embedding",
         "/v1/embeddings",
         body,
+        yields(request.priority.as_deref()),
     )
     .await
     {
@@ -93,18 +127,18 @@ async fn embeddings(
             Ok(answer) => answer,
             Err(reason) => return error(StatusCode::BAD_GATEWAY, reason.into()),
         };
-        drop(lease);
+        drop(held);
         return match shortened(answer, dimensions as usize, encoding.as_deref()) {
             Ok(answer) => Json(answer).into_response(),
             Err(reason) => refuse(reason),
         };
     }
     let stream =
-        futures_util::stream::unfold((response, lease), |(mut response, lease)| async move {
+        futures_util::stream::unfold((response, held), |(mut response, held)| async move {
             match response.chunk().await {
-                Ok(Some(bytes)) => Some((Ok::<_, std::io::Error>(bytes), (response, lease))),
+                Ok(Some(bytes)) => Some((Ok::<_, std::io::Error>(bytes), (response, held))),
                 Ok(None) => None,
-                Err(reason) => Some((Err(std::io::Error::other(reason)), (response, lease))),
+                Err(reason) => Some((Err(std::io::Error::other(reason)), (response, held))),
             }
         });
     Response::builder()
@@ -172,6 +206,7 @@ struct RerankRequest {
     top_n: Option<usize>,
     #[serde(default)]
     return_documents: bool,
+    priority: Option<String>,
 }
 
 async fn rerank(
@@ -188,16 +223,34 @@ async fn rerank(
     {
         return error(StatusCode::BAD_REQUEST, fail("invalid_request", "Reranking requires a query and nonempty documents; top_n must be between one and the document count"));
     }
+    if request.documents.len() > BATCH_LIMIT {
+        return error(
+            StatusCode::BAD_REQUEST,
+            fail(
+                "invalid_request",
+                format!("One ranking request takes at most {BATCH_LIMIT} documents"),
+            ),
+        );
+    }
     let mut body =
         json!({"model":request.model,"query":request.query,"documents":request.documents});
     if let Some(count) = request.top_n {
         body["top_n"] = json!(count);
     }
-    let (response, _lease) =
-        match upstream(&state, &peer, &request.model, "rerank", "/v1/rerank", body).await {
-            Ok(response) => response,
-            Err(reason) => return refuse(reason),
-        };
+    let (response, _held) = match upstream(
+        &state,
+        &peer,
+        &request.model,
+        "rerank",
+        "/v1/rerank",
+        body,
+        yields(request.priority.as_deref()),
+    )
+    .await
+    {
+        Ok(response) => response,
+        Err(reason) => return refuse(reason),
+    };
     let mut response: Value = match response.json().await {
         Ok(body) => body,
         Err(reason) => return error(StatusCode::BAD_GATEWAY, reason.into()),
@@ -238,6 +291,9 @@ async fn rerank(
     Json(response).into_response()
 }
 
+/// Sends a request to the runtime of a model of the role once its turn
+/// comes, and answers the runtime's answer with the lease and the turn it
+/// holds until the answer is read.
 async fn upstream(
     state: &SharedState,
     peer: &Option<axum::Extension<Peer>>,
@@ -245,7 +301,8 @@ async fn upstream(
     role: &str,
     path: &str,
     body: Value,
-) -> Result<(reqwest::Response, Lease)> {
+    batch: Option<Yield>,
+) -> Result<(reqwest::Response, (Lease, Turn))> {
     let model = state
         .model(id)
         .ok_or_else(|| fail("model_unknown", format!("no model named {id}")))?;
@@ -255,6 +312,7 @@ async fn upstream(
             format!("{id} does not provide {role}"),
         ));
     }
+    let turn = state.turns.begin(id, batch).await;
     let lease = state.serve(id, None).await?;
     let (principal, kind) = principal_of(peer);
     state.note_surface(principal, kind, id);
@@ -271,5 +329,5 @@ async fn upstream(
         let message = response.text().await?;
         return Err(fail("engine_failed", message));
     }
-    Ok((response, lease))
+    Ok((response, (lease, turn)))
 }

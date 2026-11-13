@@ -14,7 +14,7 @@ use ports::models::{
 use ports::{CancellationToken, async_trait};
 use tokio::sync::mpsc;
 
-use crate::registry::Failed;
+use crate::registry::{Failed, Look};
 use crate::{JobOrder, JobRefusal, Models};
 
 impl Models {
@@ -99,7 +99,13 @@ impl ports::models::Models for Models {
     ) -> Result<Described, String> {
         let (text, usage) = self
             .registry
-            .describe(&target.card, bytes, media_type, max_tokens, signal)
+            .look(
+                &target.card,
+                bytes,
+                media_type,
+                Look::description(max_tokens),
+                signal,
+            )
             .await?;
         Ok(Described { text, usage })
     }

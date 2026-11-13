@@ -802,6 +802,13 @@ pub fn options(
         "rerank" => out.push(("reranking".to_owned(), "true".to_owned())),
         _ => (),
     }
+    // The runtime reads each input of a model that pools a whole input in
+    // one physical batch, so an embedding or rerank model's physical batch
+    // is its logical one.
+    if matches!(model.role.as_str(), "embedding" | "rerank") && config.micro_batch_size.is_none() {
+        let batch = config.eval_batch_size.unwrap_or(VECTOR_BATCH);
+        out.push(("ubatch-size".to_owned(), batch.to_string()));
+    }
     for field in FIELDS {
         if let Some(value) = field.value(config, model, library)? {
             out.push((field.option.to_owned(), value));
@@ -809,6 +816,10 @@ pub fn options(
     }
     Ok(out)
 }
+
+/// The logical batch of an embedding or rerank model whose settings set
+/// none, in tokens: the runtime's own.
+const VECTOR_BATCH: u32 = 2048;
 
 pub fn validate_supported(
     config: &LoadConfig,

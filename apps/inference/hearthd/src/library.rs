@@ -112,6 +112,9 @@ pub struct ModelRecord {
     /// Whose artwork the recommendation says the model wears.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub identity: Option<crate::contract::ModelIdentity>,
+    /// How the recommendation writes an embedding model's inputs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub embedding: Option<crate::contract::Embedding>,
     /// The bytes of the newer files the recommendation names for a model on
     /// disk.
     #[serde(skip)]
@@ -737,6 +740,7 @@ pub fn load(offers: &[ModelRecord]) -> Vec<ModelRecord> {
                 let mut record = record.clone();
                 record.license = curated.license.clone();
                 record.identity = curated.identity.clone();
+                record.embedding = curated.embedding.clone();
                 if !committed(curated) && curated.source.kind == record.source.kind {
                     let missing = curated
                         .files

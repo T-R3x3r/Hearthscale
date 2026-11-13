@@ -1,21 +1,26 @@
 //! The child process a file is read in: the running program started again
-//! with [`CHILD`] and the format's extension as its arguments, the file's
-//! bytes on its standard input and its answer as JSON on its standard
-//! output. The child limits its own memory to [`MEMORY_LIMIT`] before it
-//! reads; the parent ends it after [`TIME_LIMIT`].
+//! with [`CHILD`] and the format's extension as its arguments, followed by
+//! [`PICTURE`] and a page's number where it reads that page's picture, the
+//! file's bytes on its standard input and its answer as JSON on its
+//! standard output. The child limits its own memory to [`MEMORY_LIMIT`]
+//! before it reads; the parent ends it after [`TIME_LIMIT`].
 
 use std::ffi::OsString;
 use std::io::{BufWriter, Read, Write};
 use std::process::{ExitCode, Stdio};
 use std::time::Duration;
 
+use serde::de::DeserializeOwned;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::process::Command;
 
-use crate::{Error, Format, Page};
+use crate::{Error, Format, Page, Picture};
 
 /// The first argument that starts the program as the child.
 pub const CHILD: &str = "extract-pages";
+
+/// The argument after the format that asks for a page's picture.
+const PICTURE: &str = "picture";
 
 pub(crate) const MEMORY_LIMIT: u64 = 2 << 30;
 pub(crate) const TIME_LIMIT: Duration = Duration::from_secs(60);
@@ -31,9 +36,19 @@ fn stopped(why: impl std::fmt::Display) -> Error {
 }
 
 pub async fn pages(format: Format, bytes: &[u8]) -> Result<Vec<Page>, Error> {
+    run(&[format.word()], bytes).await
+}
+
+pub async fn picture(format: Format, bytes: &[u8], page: usize) -> Result<Option<Picture>, Error> {
+    run(&[format.word(), PICTURE, &page.to_string()], bytes).await
+}
+
+/// The child's answer to the arguments after [`CHILD`].
+async fn run<T: DeserializeOwned>(args: &[&str], bytes: &[u8]) -> Result<T, Error> {
     let mut command = Command::new(std::env::current_exe().map_err(stopped)?);
     command
-        .args([CHILD, format.word()])
+        .arg(CHILD)
+        .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -64,7 +79,7 @@ pub async fn pages(format: Format, bytes: &[u8]) -> Result<Vec<Page>, Error> {
         }
         let status = child.wait().await.map_err(stopped)?;
         if status.success() {
-            return serde_json::from_slice::<Result<Vec<Page>, Error>>(&answer).map_err(stopped)?;
+            return serde_json::from_slice::<Result<T, Error>>(&answer).map_err(stopped)?;
         }
         // Rust's runtime names a failed allocation and a panic on the
         // child's error output before the child ends.
@@ -86,20 +101,36 @@ pub async fn pages(format: Format, bytes: &[u8]) -> Result<Vec<Page>, Error> {
 
 /// The child's entry, given its arguments after [`CHILD`].
 pub fn child(mut args: impl Iterator<Item = OsString>) -> ExitCode {
-    let answer = limit_memory().and_then(|()| {
+    let read = limit_memory().and_then(|()| {
         let format = args
             .next()
             .and_then(|word| Format::of(&format!(".{}", word.to_string_lossy())))
             .ok_or_else(|| stopped("it was given no format"))?;
+        let page = match args.next() {
+            Some(word) if word == PICTURE => Some(
+                args.next()
+                    .and_then(|number| number.to_string_lossy().parse::<usize>().ok())
+                    .ok_or_else(|| stopped("it was given no page"))?,
+            ),
+            Some(_) => return Err(stopped("it was given an unknown request")),
+            None => None,
+        };
         let mut bytes = Vec::new();
         std::io::stdin()
             .lock()
             .read_to_end(&mut bytes)
             .map_err(stopped)?;
-        format.read(&bytes)
+        Ok((format, page, bytes))
     });
     let mut out = BufWriter::new(std::io::stdout().lock());
-    match serde_json::to_writer(&mut out, &answer).map(|()| out.flush()) {
+    let written = match read {
+        Ok((format, Some(page), bytes)) => {
+            serde_json::to_writer(&mut out, &format.picture_here(&bytes, page))
+        }
+        Ok((format, None, bytes)) => serde_json::to_writer(&mut out, &format.read(&bytes)),
+        Err(error) => serde_json::to_writer(&mut out, &Err::<(), Error>(error)),
+    };
+    match written.map(|()| out.flush()) {
         Ok(Ok(())) => ExitCode::SUCCESS,
         _ => ExitCode::FAILURE,
     }

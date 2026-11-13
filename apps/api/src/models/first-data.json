@@ -353,6 +353,11 @@
         "capabilities": {
           "vision": false,
           "tools": false
+        },
+        "embedding": {
+          "query": "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:{text}",
+          "document": "{title}\n{text}",
+          "untitled": "{text}"
         }
       },
       "variants": [
@@ -376,6 +381,88 @@
       "licenseName": "Apache 2.0",
       "licenseCommercial": true,
       "pin": 1
+    },
+    {
+      "id": "google/embeddinggemma-2",
+      "kind": "embedding",
+      "origin": "data",
+      "base": {
+        "id": "google/embeddinggemma-2",
+        "name": "EmbeddingGemma 2",
+        "publisher": "google",
+        "role": "embedding",
+        "engine": "llama.cpp",
+        "format": "gguf",
+        "capabilities": {
+          "vision": false,
+          "tools": false
+        },
+        "embedding": {
+          "query": "task: search result | query: {text}",
+          "document": "title: {title} | text: {text}",
+          "untitled": "title: none | text: {text}"
+        }
+      },
+      "variants": [
+        {
+          "quantization": "Q8_0",
+          "files": [
+            {
+              "path": "embeddinggemma-2-Q8_0.gguf",
+              "part": "weights",
+              "sizeBytes": 309855456,
+              "sha256": "2188ac1deca4b77dffefd603c2776a9d76d9d74ec01841392982ebb840b09135"
+            }
+          ],
+          "source": {
+            "type": "huggingface",
+            "repo": "ggml-org/embeddinggemma-2-GGUF",
+            "revision": "6ea3e3a309d12a4779cfda98b8c19800d2d5da71"
+          }
+        }
+      ],
+      "licenseName": "Apache 2.0",
+      "licenseCommercial": true,
+      "pin": 2
+    },
+    {
+      "id": "qwen/qwen3-reranker-0.6b",
+      "kind": "rerank",
+      "origin": "data",
+      "base": {
+        "id": "qwen/qwen3-reranker-0.6b",
+        "name": "Qwen3 Reranker 0.6B",
+        "publisher": "qwen",
+        "role": "rerank",
+        "engine": "llama.cpp",
+        "format": "gguf",
+        "capabilities": {
+          "vision": false,
+          "tools": false
+        }
+      },
+      "variants": [
+        {
+          "quantization": "Q8_0",
+          "files": [
+            {
+              "path": "qwen3-reranker-0.6b-q8_0.gguf",
+              "part": "weights",
+              "sizeBytes": 639153184,
+              "sha256": "22c9979ce4fbcdc5acdc310c6641c32797eff1aa980b8f7a2db8a8ea23429a48"
+            }
+          ],
+          "source": {
+            "type": "huggingface",
+            "repo": "ggml-org/Qwen3-Reranker-0.6B-Q8_0-GGUF",
+            "revision": "a02f48bb4f057028298c21fa033da2b30d7742d5"
+          }
+        }
+      ],
+      "licenseName": "Apache 2.0",
+      "licenseCommercial": true,
+      "pin": 1,
+      "graphicsFloorMib": 2048
     },
     {
       "id": "comfy-org/real-esrgan-x4plus",

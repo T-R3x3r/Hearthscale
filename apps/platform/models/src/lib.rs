@@ -3,6 +3,7 @@
 
 mod adapters;
 mod dictation;
+mod embedder;
 mod hearthd;
 mod jobs;
 mod listen;
@@ -19,9 +20,8 @@ use std::sync::{Arc, Mutex};
 use authority::secrets::KeychainStore;
 use contract::app::{AgentDefinition, ModelKind, ModelNeed};
 use contract::models::{
-    CHAT, CardState, CompletionDelta, EMBEDDING, EffectiveModel, HubListing, HubRepository,
-    HubSearch, InstallTarget, Job, ModelCard, ModelList, ModelServer, Priority, RERANK,
-    RemoteServer,
+    CHAT, CardState, CompletionDelta, EffectiveModel, HubListing, HubRepository, HubSearch,
+    InstallTarget, Job, ModelCard, ModelList, ModelServer, Priority, RemoteServer,
 };
 use indexmap::IndexMap;
 use ports::{CancellationToken, Log};
@@ -30,6 +30,7 @@ use store::assets::AssetStore;
 use store::sessions::SessionStore;
 use tokio::sync::mpsc;
 
+pub use embedder::{Embedder, PageReader, Passage};
 pub use hearthd::{INFERENCE_FOLDER, LOOPBACK_PORT, ServerAccount, read_inference_token};
 pub use jobs::{JobOrder, Saved};
 pub use listen::{ListenOptions, Tell};
@@ -40,9 +41,6 @@ pub use routes::{completion_of, open_routes, options_refusal, pictures_of, route
 
 use crate::jobs::Jobs;
 use crate::registry::{Registry, RegistryOptions};
-
-/// The most texts one embedding request carries.
-const EMBED_BATCH: usize = 32;
 
 /// The loopback ports of the model programs on this computer that the
 /// platform sends a person's prompts to, the Server's with its token, by
@@ -492,93 +490,6 @@ impl Models {
             .check(&card, &order.kind, &order.input, order.app)
             .map_err(JobRefusal::Invalid)?;
         Ok(self.jobs.submit(order, card))
-    }
-
-    /// The card the index runs a kind on for an app, with its endpoint: a
-    /// card on a Hearthscale Server only, so the text an app keeps in the
-    /// index goes to no other provider; none while no card serves the kind
-    /// or the app's card is not on a Hearthscale Server. An error says that
-    /// the card's provider does not answer.
-    fn index_card(
-        &self,
-        app: &str,
-        kind: &str,
-    ) -> Result<Option<(ModelCard, openai::Endpoint)>, String> {
-        let Ok(card) = self.registry.card_for(Some(app), kind) else {
-            return Ok(None);
-        };
-        let endpoint = self
-            .registry
-            .endpoint_of(&card.provider)
-            .ok_or_else(|| format!("no provider \"{}\" answers on this device", card.provider))?;
-        Ok(endpoint.hearthd.then_some((card, endpoint)))
-    }
-
-    /// The id of the embedding card the index runs on for the app; none
-    /// while no card on a Hearthscale Server answers for it.
-    pub fn embedding_card(&self, app: &str) -> Option<String> {
-        self.index_card(app, EMBEDDING)
-            .ok()
-            .flatten()
-            .map(|(card, _)| card.id)
-    }
-
-    /// The vector of each text on the embedding card the app's kind runs
-    /// on, with that card's id; none while no card serves the kind.
-    pub async fn embed(
-        &self,
-        app: &str,
-        texts: &[String],
-        cancel: &CancellationToken,
-    ) -> Result<Option<(String, Vec<Vec<f32>>)>, String> {
-        let Some((card, endpoint)) = self.index_card(app, EMBEDDING)? else {
-            return Ok(None);
-        };
-        let model = registry::model_of(&card);
-        let mut out = Vec::with_capacity(texts.len());
-        for batch in texts.chunks(EMBED_BATCH) {
-            let rows = jobs::vectors(&endpoint, model, &serde_json::json!(batch), cancel).await?;
-            if rows.len() != batch.len() {
-                return Err(format!(
-                    "{} answered {} vectors for {} texts",
-                    card.id,
-                    rows.len(),
-                    batch.len()
-                ));
-            }
-            for row in rows {
-                let vector: Vec<f32> = row
-                    .as_array()
-                    .map(|v| {
-                        v.iter()
-                            .filter_map(Value::as_f64)
-                            .map(|x| x as f32)
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                out.push(vector);
-            }
-        }
-        Ok(Some((card.id, out)))
-    }
-
-    /// The documents in the order the rerank card the app's kind runs on
-    /// gives them for the query, each index with its score; none while no
-    /// card serves the kind.
-    pub async fn rerank(
-        &self,
-        app: &str,
-        query: &str,
-        documents: &[String],
-        cancel: &CancellationToken,
-    ) -> Result<Option<Vec<(usize, f64)>>, String> {
-        let Some((card, endpoint)) = self.index_card(app, RERANK)? else {
-            return Ok(None);
-        };
-        let model = registry::model_of(&card);
-        jobs::ranked(&endpoint, model, query, documents, cancel)
-            .await
-            .map(Some)
     }
 
     pub fn job(&self, id: &str) -> Option<Job> {

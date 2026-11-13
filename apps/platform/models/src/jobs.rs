@@ -51,6 +51,9 @@ const KEPT_JOBS: usize = 200;
 /// The most texts one embedding job takes.
 const EMBED_TEXTS: u64 = 256;
 
+/// The most texts one embeddings request carries.
+const EMBED_BATCH: usize = 32;
+
 /// The input an embedding job takes on any card: the texts, in the order
 /// their vectors come back.
 pub(crate) fn embedding_spec() -> JobSpec {
@@ -517,8 +520,25 @@ impl Jobs {
             true
         });
         if job.kind == *EMBEDDING {
-            let texts = input.get("texts").cloned().unwrap_or(Value::Null);
-            let vectors = vectors(&endpoint, model_of(card), &texts, cancel).await?;
+            let texts: Vec<String> = input
+                .get("texts")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+                .map(String::from)
+                .collect();
+            let vectors = vectors(
+                &endpoint,
+                model_of(card),
+                &texts,
+                Wanted {
+                    dimensions: None,
+                    priority: job.priority,
+                },
+                cancel,
+            )
+            .await?;
             return Ok(Made {
                 outputs: vec![(
                     "embeddings.json".into(),
@@ -1021,54 +1041,88 @@ impl Jobs {
     }
 }
 
-/// The vector of each text, in the order of the texts.
+/// What a Hearthscale Server is asked beside the texts of a vectors
+/// request: the length each vector is cut to, where one is named, and the
+/// priority it runs at.
+#[derive(Clone, Copy)]
+pub(crate) struct Wanted {
+    pub dimensions: Option<u32>,
+    pub priority: Priority,
+}
+
+/// The vector of each text, in the order of the texts, asked in requests of
+/// at most `EMBED_BATCH` texts; a Hearthscale Server is also asked what
+/// `wanted` names.
 pub(crate) async fn vectors(
     endpoint: &Endpoint,
     model: &str,
-    texts: &Value,
+    texts: &[String],
+    wanted: Wanted,
     cancel: &CancellationToken,
 ) -> Result<Vec<Value>, String> {
-    let mut body = Map::new();
-    body.insert("model".into(), json!(model));
-    body.insert("input".into(), texts.clone());
-    let body = Value::Object(body);
-    let res = send(
-        endpoint,
-        Call::post("/v1/embeddings", Some(&body)).cancel(cancel),
-    )
-    .await
-    .map_err(|e| e.message)?;
-    if !res.ok() {
-        return Err(refusal_of(res, &endpoint.provider).await.message);
+    let mut out = Vec::with_capacity(texts.len());
+    for batch in texts.chunks(EMBED_BATCH) {
+        let mut body = json!({ "model": model, "input": batch });
+        if endpoint.hearthd {
+            body["priority"] = json!(wanted.priority.as_str());
+            if let Some(dimensions) = wanted.dimensions {
+                body["dimensions"] = json!(dimensions);
+            }
+        }
+        let res = send(
+            endpoint,
+            Call::post("/v1/embeddings", Some(&body)).cancel(cancel),
+        )
+        .await
+        .map_err(|e| e.message)?;
+        if !res.ok() {
+            return Err(refusal_of(res, &endpoint.provider).await.message);
+        }
+        let answer = body_json(res, Some(cancel)).await?;
+        let mut rows: Vec<Value> = answer
+            .get("data")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        if rows.len() != batch.len() {
+            return Err(format!(
+                "{} answered {} vectors for {} texts",
+                endpoint.provider,
+                rows.len(),
+                batch.len()
+            ));
+        }
+        let index = |row: &Value| row.get("index").and_then(Value::as_f64).unwrap_or(f64::NAN);
+        rows.sort_by(|a, b| {
+            index(a)
+                .partial_cmp(&index(b))
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        out.extend(
+            rows.into_iter()
+                .map(|row| js_whole(row.get("embedding").cloned().unwrap_or(Value::Null))),
+        );
     }
-    let answer = body_json(res, Some(cancel)).await?;
-    let mut rows: Vec<Value> = answer
-        .get("data")
-        .and_then(Value::as_array)
-        .cloned()
-        .unwrap_or_default();
-    let index = |row: &Value| row.get("index").and_then(Value::as_f64).unwrap_or(f64::NAN);
-    rows.sort_by(|a, b| {
-        index(a)
-            .partial_cmp(&index(b))
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
-    Ok(rows
-        .into_iter()
-        .map(|row| js_whole(row.get("embedding").cloned().unwrap_or(Value::Null)))
-        .collect())
+    Ok(out)
 }
 
-/// The order a rerank model gives documents for a query: each document's
-/// index with its score, best first.
+/// The order a rerank model on a Hearthscale Server gives documents for a
+/// query, asked at the priority: each document's index with its score,
+/// best first.
 pub(crate) async fn ranked(
     endpoint: &Endpoint,
     model: &str,
     query: &str,
     documents: &[String],
+    priority: Priority,
     cancel: &CancellationToken,
 ) -> Result<Vec<(usize, f64)>, String> {
-    let body = json!({ "model": model, "query": query, "documents": documents });
+    let body = json!({
+        "model": model,
+        "query": query,
+        "documents": documents,
+        "priority": priority.as_str(),
+    });
     let res = send(
         endpoint,
         Call::post("/v1/rerank", Some(&body)).cancel(cancel),
