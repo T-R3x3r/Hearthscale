@@ -4,8 +4,9 @@
 //! filtered by what the asker may read now, then fused by reciprocal rank,
 //! a list of meanings weighing three times a list of words, with at most
 //! three passages of one file. Where the device's rerank model runs, it
-//! orders the best 5 passages of the words and the best 25 of the
-//! meanings, and its order, fused with the meanings' order, leads the
+//! orders the best 5 passages of the words, the best 25 of the meanings
+//! and the files among the best 30 of the fused order that answer by their
+//! names alone, and its order, fused with the meanings' order, leads the
 //! answer. A file that answers by its name and by a passage adds its
 //! name's share to that passage. A leg that cannot run, or whose model
 //! does not answer within the time a search waits, is named in the answer
@@ -301,7 +302,7 @@ impl Index {
         }
         let mut order = fused(&lists, &names);
         if legs.rerank && !order.is_empty() {
-            match self.reranked(query, &lists, until, cancel).await {
+            match self.reranked(query, &lists, &order, until, cancel).await {
                 Ok(first) => {
                     order.retain(|(found, _, _)| !first.iter().any(|held| held.0 == *found));
                     order.splice(0..0, first);
@@ -327,13 +328,16 @@ impl Index {
     }
 
     /// The best passages of each list, `RERANKED_WORDS` of each list of
-    /// words and `RERANKED_MEANINGS` of each list of meanings, best first
-    /// by the reciprocal-rank fusion of the rerank model's order with the
-    /// meanings' order, each with its fused score.
+    /// words and `RERANKED_MEANINGS` of each list of meanings, and the
+    /// files that answer by their names alone among as many of the best of
+    /// the fused order, best first by the reciprocal-rank fusion of the
+    /// rerank model's order with the meanings' order, each with its fused
+    /// score.
     async fn reranked(
         &self,
         query: &str,
         lists: &[(IndexLeg, Vec<(Found, Doc)>)],
+        order: &[(Found, Doc, f64)],
         until: Instant,
         cancel: &CancellationToken,
     ) -> Result<Vec<(Found, Doc, f64)>, String> {
@@ -350,6 +354,13 @@ impl Index {
                 }
             }
         }
+        pool.extend(
+            order
+                .iter()
+                .take(RERANKED_WORDS + RERANKED_MEANINGS)
+                .filter(|(found, _, _)| matches!(found, Found::Name(_)))
+                .map(|(found, doc, _)| (*found, *doc)),
+        );
         let mut read: Vec<((Found, Doc), String)> = Vec::new();
         for (found, doc) in pool {
             match self.hit_of(found, 0.0) {
