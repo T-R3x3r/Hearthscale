@@ -15,7 +15,7 @@ use rusqlite::{Connection, OptionalExtension, Transaction, params};
 use crate::matrix::{Key, Row};
 use crate::passages::Passage;
 
-const FORMAT: &str = "2";
+const FORMAT: &str = "3";
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS passages (
   text TEXT NOT NULL,
   hash BLOB NOT NULL
 );
-CREATE INDEX IF NOT EXISTS passages_file ON passages (file);
+CREATE INDEX IF NOT EXISTS passages_file ON passages (file, hash);
 CREATE INDEX IF NOT EXISTS passages_hash ON passages (hash);
 CREATE VIRTUAL TABLE IF NOT EXISTS words USING fts5 (
   header, text, content = 'passages', content_rowid = 'id',
@@ -85,11 +85,12 @@ CREATE TRIGGER IF NOT EXISTS passages_moved AFTER UPDATE OF header, text ON pass
   INSERT INTO words (rowid, header, text) VALUES (new.id, new.header, new.text);
 END;
 CREATE TABLE IF NOT EXISTS vectors (
+  id INTEGER PRIMARY KEY,
   hash BLOB NOT NULL,
   model TEXT NOT NULL,
   vector BLOB NOT NULL,
-  PRIMARY KEY (hash, model)
-) WITHOUT ROWID;
+  UNIQUE (hash, model)
+);
 ";
 
 /// What the index does with a file.
@@ -817,22 +818,24 @@ impl FilesDb {
 
     // The meanings queue.
 
-    /// Passages after an id whose vector the model has not made, in id
-    /// order.
+    /// Passages after a hash whose vector the model has not made, in
+    /// hash order; only the passages it answers are read whole.
     pub(crate) fn missing(
         &self,
         model: &str,
-        after: i64,
+        after: &[u8],
         limit: usize,
     ) -> Result<Vec<Missing>, String> {
         let db = self.reader();
         let mut statement = db
             .prepare_cached(
                 "SELECT p.id, f.folder, p.file, p.hash, p.header, p.text
-                 FROM passages p JOIN files f ON f.id = p.file
-                 WHERE p.id > ?1 AND NOT EXISTS
-                   (SELECT 1 FROM vectors v WHERE v.hash = p.hash AND v.model = ?2)
-                 ORDER BY p.id LIMIT ?3",
+                 FROM (SELECT p.id FROM passages AS p INDEXED BY passages_hash
+                       WHERE p.hash > ?1 AND NOT EXISTS
+                         (SELECT 1 FROM vectors v WHERE v.hash = p.hash AND v.model = ?2)
+                       ORDER BY p.hash LIMIT ?3) m
+                 JOIN passages p ON p.id = m.id JOIN files f ON f.id = p.file
+                 ORDER BY p.hash",
             )
             .map_err(sql)?;
         let rows = statement

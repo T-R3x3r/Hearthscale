@@ -35,7 +35,7 @@ pub(crate) async fn run(index: Weak<Index>) {
         }
     }
     let never = CancellationToken::new();
-    let mut cursor = 0i64;
+    let mut cursor: Vec<u8> = Vec::new();
     let mut model: Option<String> = None;
     let mut counted: Option<Instant> = None;
     loop {
@@ -54,7 +54,7 @@ pub(crate) async fn run(index: Weak<Index>) {
         me.live().embedder = Some((embedder.model.clone(), embedder.server.clone()));
         let identity = embedder.identity;
         if model.as_deref() != Some(identity.as_str()) {
-            cursor = 0;
+            cursor.clear();
             model = Some(identity.clone());
             counted = None;
         }
@@ -70,7 +70,7 @@ pub(crate) async fn run(index: Weak<Index>) {
             }
         };
         let switching = active != identity;
-        let batch = match me.files.missing(&identity, cursor, BATCH) {
+        let batch = match me.files.missing(&identity, &cursor, BATCH) {
             Ok(batch) => batch,
             Err(e) => {
                 me.warn(&e);
@@ -78,7 +78,7 @@ pub(crate) async fn run(index: Weak<Index>) {
             }
         };
         if let Some(last) = batch.last() {
-            let after = last.row.key.id();
+            let after = last.hash.clone();
             let passages: Vec<Passage<'_>> = batch
                 .iter()
                 .map(|missing| Passage {
@@ -128,8 +128,8 @@ pub(crate) async fn run(index: Weak<Index>) {
             me.changed_now();
             continue;
         }
-        if cursor > 0 {
-            cursor = 0;
+        if !cursor.is_empty() {
+            cursor.clear();
             continue;
         }
         let put = if switching {
