@@ -2,10 +2,12 @@
  * The shell's chat of one conversation of an app, in a chat tab or in a
  * slot an app's view reserved: the transcript and the composer, or the
  * composer alone. Its composer docks the requests of its conversation,
- * shows the model picker and the model's thinking level where its slot
- * does not hide them, the load of its model and the app's level in its
- * footer, and on its shelf the context chips of the window's views that
- * aim at no slot, with those the slot's own view aims at it.
+ * shows the model picker where its slot does not hide it and the model's
+ * thinking level, the load of its model and the app's level in its
+ * footer, the places of the file index its search may keep to in its
+ * attach menu, and on its shelf the place it keeps to and the context
+ * chips of the window's views that aim at no slot, with those the slot's
+ * own view aims at it.
  */
 import { useMemo } from 'react';
 import type { AppRecord, Ask, ChipSlot } from '@hearthscale/contract';
@@ -46,8 +48,7 @@ export function AppChat({
   /** The view's slot the chat lies in, whose aimed chips it shows and
    *  sends. */
   slot?: ChipSlot;
-  /** Whether the composer shows the model picker and the thinking
-   *  level. */
+  /** Whether the composer shows the model picker. */
   modelPicker?: boolean;
   /** The chat lies where the person works now: its composer may take the
    *  keyboard focus. */
@@ -70,6 +71,28 @@ export function AppChat({
   const held = memory.heldOf(key);
   const docked = asks.dockOf(tab, session, paged, movedAt);
   const chosen = composer.modelsOf(app, session, key);
+  const places = composer.placesOf(app, session, key);
+  const thinking = chosen.thinking && (
+    <ThinkingControl
+      levels={chosen.thinking.levels}
+      level={chosen.thinking.level}
+      byDefault={chosen.thinking.byDefault}
+      picked={chosen.thinking.picked}
+      onChange={chosen.thinking.pick}
+    />
+  );
+  const picker = modelPicker && chosen.kinds.length > 0 && models && (
+    <ModelPicker
+      kinds={chosen.kinds}
+      providers={models.providers}
+      {...(serverStarting && { waiting: 'Starting the Server…' })}
+      downloads={downloads}
+      asked={chosen.asked}
+      onPick={chosen.pick}
+      onDownload={chosen.download}
+      onExplore={(task) => window.hearthscale.showServer({ explore: task })}
+    />
+  );
   const fresh = !session && project ? project : null;
   const destination = fresh ? platform.projects.find((p) => p.id === fresh)?.name : undefined;
   const forkSource = rows.find((s) => s.id === session)?.forkedFrom;
@@ -125,33 +148,15 @@ export function AppChat({
       {...(forkedFrom && { forkedFrom })}
       onOpenSession={onOpenSession}
       records={chatRecords}
-      {...(modelPicker &&
-        chosen.kinds.length > 0 &&
-        models && {
-          composerModels: (
-            <>
-              <ModelPicker
-                kinds={chosen.kinds}
-                providers={models.providers}
-                {...(serverStarting && { waiting: 'Starting the Server…' })}
-                downloads={downloads}
-                asked={chosen.asked}
-                onPick={chosen.pick}
-                onDownload={chosen.download}
-                onExplore={(task) => window.hearthscale.showServer({ explore: task })}
-              />
-              {chosen.thinking && (
-                <ThinkingControl
-                  levels={chosen.thinking.levels}
-                  level={chosen.thinking.level}
-                  byDefault={chosen.thinking.byDefault}
-                  picked={chosen.thinking.picked}
-                  onChange={chosen.thinking.pick}
-                />
-              )}
-            </>
-          ),
-        })}
+      {...((picker || thinking) && {
+        composerModels: (
+          <>
+            {picker}
+            {thinking}
+          </>
+        ),
+      })}
+      {...(places && { composerPlaces: places })}
       {...(app.manifest.agent &&
         levels && {
           composerLeading: (

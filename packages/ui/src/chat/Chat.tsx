@@ -43,7 +43,12 @@ import {
   SpawnRow,
   WorkRow,
 } from './ActivityRows.js';
-import { ChatComposer, type ChatComposerHandle, type ChatContext } from './ChatComposer.js';
+import {
+  ChatComposer,
+  type ChatComposerHandle,
+  type ChatContext,
+  type SearchPlaces,
+} from './ChatComposer.js';
 import type { MarkdownLinks } from './markdown.js';
 import { MediaRow, playAsset } from './Media.js';
 import { AnswerActions, AssistantRow, promptPieces, QueuedRow, UserRow } from './Messages.js';
@@ -64,6 +69,7 @@ import type { WordContext } from './tool-words.js';
 import {
   AppEntryRow,
   ChangedFilesCard,
+  CitationsCard,
   CompactionRow,
   NoticeRow,
   LevelMarkRow,
@@ -83,7 +89,7 @@ export type {
   Dictation,
   DictationListener,
 } from './source.js';
-export type { ChatContext } from './ChatComposer.js';
+export type { ChatContext, SearchPlaces } from './ChatComposer.js';
 
 /** A draft as the composer's editor holds it, chips and all. */
 export type ChatDraft = JSONContent;
@@ -122,6 +128,9 @@ export interface ChatProps {
   composerLeading?: ReactNode;
   /** The models the conversation runs on, before the composer's tools. */
   composerModels?: ReactNode;
+  /** The places of the file index the conversation's search may keep to,
+   *  which the attach menu offers and the shelf shows. */
+  composerPlaces?: SearchPlaces;
   /** A level change the control asked for and the platform refused, in
    *  the platform's words; the composer shows it. */
   levelRefused?: string;
@@ -1325,6 +1334,8 @@ export function Chat(props: ChatProps) {
         return <MediaItem key={row.id} row={row} actions={actions} />;
       case 'view':
         return <ViewItem key={row.id} work={row.work} actions={actions} />;
+      case 'citations':
+        return <CitationsCard key={row.id} row={row} />;
       case 'changed-files':
         return <ChangedFilesCard key={row.id} row={row} />;
       case 'turn-fold':
@@ -1386,6 +1397,7 @@ export function Chat(props: ChatProps) {
         dock={props.dock}
         leading={props.composerLeading}
         models={props.composerModels}
+        {...(props.composerPlaces && { places: props.composerPlaces })}
         {...(refusedHere.length > 0 && { refused: refusedHere })}
         context={props.context}
         send={send}

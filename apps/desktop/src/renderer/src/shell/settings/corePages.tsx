@@ -14,6 +14,7 @@ export type CorePageId =
   | 'permissions'
   | 'connectors'
   | 'memory'
+  | 'search'
   | 'skills'
   | 'sensors'
   | 'privacy';
@@ -36,6 +37,12 @@ export const CORE_PAGES: { id: CorePageId; name: string; icon: ReactNode; group:
     group: 'Platform',
   },
   { id: 'memory', name: 'Memory', icon: <UiIcon name="memory" />, group: 'Platform' },
+  {
+    id: 'search',
+    name: 'File search',
+    icon: <UiIcon name="file-search" />,
+    group: 'Platform',
+  },
   { id: 'skills', name: 'Skills', icon: <UiIcon name="skills" />, group: 'Platform' },
   { id: 'sensors', name: 'Sensors', icon: <UiIcon name="sensors" />, group: 'Platform' },
   { id: 'privacy', name: 'Privacy', icon: <UiIcon name="privacy" />, group: 'Platform' },

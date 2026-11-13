@@ -176,6 +176,8 @@ export function useChat({
           (known) => chatLive.current.openChanged(path, session, known.get(path)?.repo ?? null, at),
           (e: unknown) => notifyRefusal(problemWords(e)),
         ),
+      citedOpens: (path) => chatLive.current.changedWords(path, null),
+      openCited: (session, path, page, at) => chatLive.current.openCited(path, page, session, at),
       views: keptPlace,
       entries: (id, path) => client.sessions.entries(id, path === 'leaf' ? { path: 'leaf' } : {}),
       reply: (id) => client.sessions.reply(id),

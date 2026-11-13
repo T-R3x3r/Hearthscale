@@ -2,8 +2,9 @@
  * The composer's shelf: what rides the next message besides its words.
  * Pictures show as tiles that open over the window, other files as rows
  * with their system icons, and terminal lines, the folders the
- * conversation reaches and what the window's views add to
- * the model's context as chips in their own soft colours. What was chosen
+ * conversation reaches, the place of the file index its search keeps to
+ * and what the window's views add to the model's context as chips in
+ * their own soft colours. What was chosen
  * before a conversation exists is held by the host until the first send
  * makes it part of the conversation.
  */
@@ -11,11 +12,25 @@ import type { ContextChip, UserPart } from '@hearthscale/contract';
 import { AppIcon } from '../AppIcon.js';
 import { SystemIcon } from '../fileIcons.js';
 import { useFloatingTips } from '../ShellMenu.js';
-import { CloseGlyph, DocGlyph, FolderGlyph, TerminalLinesGlyph } from '../shell-icons.js';
+import {
+  CloseGlyph,
+  DocGlyph,
+  FileSearchGlyph,
+  FolderGlyph,
+  TerminalLinesGlyph,
+} from '../shell-icons.js';
 import { useAppIcon } from './ActivityRows.js';
 import { useAssetUrl } from './Media.js';
 import { useChat } from './source.js';
 import { baseName, sizeWords } from './tool-words.js';
+
+/** A place of the device's file index: a folder by its absolute path, or
+ *  the device, which has none. */
+export interface SearchPlace {
+  id: string;
+  name: string;
+  path?: string;
+}
 
 /** A file of the next message that is part of the conversation. */
 export type AttachedPart = Extract<UserPart, { kind: 'asset' | 'file' }>;
@@ -159,20 +174,25 @@ export function Shelf({
   items,
   folders,
   context,
+  place,
   refused,
   onRemove,
   onRemoveContext,
+  onRemovePlace,
 }: {
   items: ShelfItem[];
   /** The folders and files the conversation reaches beyond its own. */
   folders: { handle: string; path: string; kind: 'folder' | 'file' }[];
   /** What the window's views add to the model's context. */
   context: ContextChip[];
+  /** The place the conversation's search keeps to. */
+  place: SearchPlace | null;
   /** What the composer could not do, in words: a file it could not
    *  attach, a level change the platform refused. */
   refused: string[];
   onRemove: (item: ShelfItem) => void;
   onRemoveContext: (chip: string) => void;
+  onRemovePlace: () => void;
 }) {
   const { source } = useChat();
   const tips = useFloatingTips();
@@ -186,7 +206,9 @@ export function Shelf({
         (f) => f.kind === 'part' && f.part.kind === 'file' && f.part.root === root.handle,
       ),
   );
-  if (!items.length && !reach.length && !context.length && !refused.length) return null;
+  if (!items.length && !reach.length && !context.length && !place && !refused.length) return null;
+  const placeTip =
+    place && tips(`place:${place.id}`, place.path ?? 'Every fixed drive of this device');
   return (
     <div className="hs-composer-shelf">
       {pictures.length > 0 && (
@@ -218,8 +240,21 @@ export function Shelf({
           </div>
         );
       })}
-      {(chips.length > 0 || reach.length > 0 || context.length > 0) && (
+      {(chips.length > 0 || reach.length > 0 || context.length > 0 || place) && (
         <div className="hs-shelf-chips">
+          {place && placeTip && (
+            <span
+              className="hs-shelf-chip"
+              data-kind="place"
+              data-place={place.id}
+              {...placeTip.hover}
+            >
+              <FileSearchGlyph size={12} />
+              <span className="hs-shelf-chip-text hs-cut">Search in: {place.name}</span>
+              <Remove onRemove={onRemovePlace} name={`Search in: ${place.name}`} />
+              {placeTip.tip}
+            </span>
+          )}
           {reach.map((root) => {
             const { hover, tip } = tips(`reach:${root.handle}`, root.path);
             return (

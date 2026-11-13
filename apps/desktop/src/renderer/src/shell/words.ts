@@ -30,6 +30,15 @@ export function plural(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
+/** What the person calls a place: its folder's name, or the device. */
+export function placeName(place: { path?: string }): string {
+  if (place.path === undefined) return 'This device';
+  const trimmed = place.path.replace(/[\\/]+$/, '');
+  return (
+    trimmed.slice(Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\')) + 1) || trimmed
+  );
+}
+
 /** A date as its day and its month. */
 export const shortDate = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });

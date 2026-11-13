@@ -7,6 +7,7 @@
  */
 import type { ComponentType } from 'react';
 import {
+  FileSearchGlyph,
   GearGlyph,
   KeyboardGlyph,
   LockClosedGlyph,
@@ -28,6 +29,7 @@ export type UiIconName =
   | 'connectors'
   | 'skills'
   | 'memory'
+  | 'file-search'
   | 'permissions'
   | 'privacy'
   | 'sensors'
@@ -42,6 +44,7 @@ const ICONS: Record<UiIconName, ComponentType<GlyphProps>> = {
   connectors: PlugGlyph,
   skills: SkillsGlyph,
   memory: MemoryGlyph,
+  'file-search': FileSearchGlyph,
   permissions: LockClosedGlyph,
   privacy: ShieldGlyph,
   sensors: SensingGlyph,

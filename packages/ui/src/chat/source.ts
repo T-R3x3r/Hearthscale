@@ -115,6 +115,12 @@ export interface ChatSource {
   /** Opens a file a turn changed, where its `ChangedFile.opens` says;
    *  `at` is the press that opened it. */
   openChanged?(session: string, path: string, at: HTMLElement): void;
+  /** Where a press on a file a turn's calls link to opens, in words; null
+   *  where it opens nowhere here. */
+  citedOpens?(path: string): string | null;
+  /** Opens a file a turn's calls link to where `citedOpens` says, at its
+   *  page where the link names one; `at` is the press that opened it. */
+  openCited?(session: string, path: string, page: number | null, at: HTMLElement): void;
   /** The skills the conversation's agent carries, for `/`. */
   skills(target: ComposerTarget): Promise<SkillRow[]>;
   /** The files and folders `@` finds. */

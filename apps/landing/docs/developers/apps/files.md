@@ -194,6 +194,29 @@ Exactly one matching enabled app opens directly; otherwise normal
 to the repository or folder, visible in Permissions. The surface opens beside
 the conversation with `openai/deepLink` set to `/?path=<encoded absolute path>`.
 
+## Show a cited page {#cited}
+
+A tool result that links to a file, a `resource_link` whose `uri` is a
+`file:` address, shows under the answer in **Sources**: a row for each
+file, then a chip for each page linked in it. Add `#page=<n>` to the
+address to point at a page, from 1. The page's chip shows what the `name`
+says after the file's name and a comma, such as `page 4` or a sheet's
+name:
+
+```json
+{
+  "type": "resource_link",
+  "uri": "file:///C:/Users/morgan/Lease.pdf#page=4",
+  "name": "Lease.pdf, page 4"
+}
+```
+
+A click opens the file in the app whose surface `shows` `file`, as a changed
+file outside a repository opens, with `&page=<n>` after the path:
+`/?path=<encoded absolute path>&page=4`. Show the file from that page. With
+no such app, the file opens by the [file-handler rules](#opens), from its
+start. The core `search` tool links each hit this way.
+
 ## Open web links in a browser app {#web-links}
 
 Reply links and view HTTPS links use **Settings → General → Open web links in**.

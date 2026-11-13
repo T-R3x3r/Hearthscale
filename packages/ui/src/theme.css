@@ -616,6 +616,7 @@
     --chip-folder: color-mix(in srgb, var(--warn) 18%, transparent);
     --chip-skill: color-mix(in srgb, var(--ok) 16%, transparent);
     --chip-terminal: color-mix(in srgb, var(--mut) 18%, transparent);
+    --chip-place: color-mix(in srgb, color-mix(in srgb, var(--info), var(--ok)) 16%, transparent);
     /* Material: the frost each depth of surface stands on, the blur a fan's
        button wears while it waits behind the fold, the frost of a control's
        glass over a picture, of a pressed film and of a code sample's copy

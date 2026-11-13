@@ -1,13 +1,14 @@
 /**
  * What the window keeps of each conversation its tabs show: the
- * composer's draft and shelf, and the model a new conversation runs on and
- * the level it thinks at; read from and written to the window's records
- * (`records.ts`).
+ * composer's draft and shelf, and the model a new conversation runs on,
+ * the level it thinks at and the place of the file index its search keeps
+ * to; read from and written to the window's records (`records.ts`).
  */
 import { useCallback, useRef, useState } from 'react';
 import type { Reasoning } from '@hearthscale/contract';
 import { shelfKey, type ChatDraft, type ShelfItem } from '@hearthscale/ui';
 import { client } from '../platform.ts';
+import { givePlace } from './composer.ts';
 import { dropKey, type PlatformState } from './platform.ts';
 import { dropRecord, readShellRecord, writeComposer } from './records.ts';
 import type { SessionsState } from './sessions.tsx';
@@ -27,6 +28,9 @@ interface SessionMemory {
   /** The level the next message thinks at, chosen before the session
    *  exists. */
   reasoning?: Reasoning;
+  /** The place of the file index the search keeps to, chosen before the
+   *  session exists. */
+  place?: string;
 }
 
 /** The key a tab's conversation is kept under: the session, or the new
@@ -115,19 +119,25 @@ export function useMemory({
   );
 
   /** A new conversation of an app, made with its first message: the
-   *  draft and the shelf ride that message, the card and the thinking
-   *  level picked for it are set on it, and the new conversation's record
-   *  goes. */
+   *  draft and the shelf ride that message, the card, the thinking level
+   *  and the search place picked for it are set on it, and the new
+   *  conversation's record goes. */
   const createSession = async (app: string, project?: string): Promise<string> => {
     const s = await client.sessions.create({ app, ...(project && { project }) });
     const unsaved = keyOf({ app, session: null });
     const chosen = pickedFor(app);
     const reasoning = memoryRef.current[unsaved]?.reasoning;
-    if (chosen || reasoning) {
+    const place = memoryRef.current[unsaved]?.place;
+    if (chosen || reasoning || place) {
       await client.sessions
-        .patch(s.id, { ...(chosen && { model: chosen }), ...(reasoning && { reasoning }) })
+        .patch(s.id, {
+          ...(chosen && { model: chosen }),
+          ...(reasoning && { reasoning }),
+          ...(place && { place }),
+        })
         .catch(() => {});
     }
+    if (place) await givePlace(s.id, place).catch(() => {});
     await refreshSessions();
     dropRecord(unsaved);
     setMemory((m) => ({ ...dropKey(m, unsaved), [s.id]: { draft: null, shelf: [] } }));

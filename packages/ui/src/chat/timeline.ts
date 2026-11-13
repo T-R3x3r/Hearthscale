@@ -8,7 +8,15 @@
  * pictures, sounds and views, and the helpers it started, never folds.
  */
 import type { Entry, PermissionLevel, StopReason, UserPart } from '@hearthscale/contract';
-import { changedOf, mediaOf, settledTurns, type MediaItem, type WorkEntry } from './work.js';
+import {
+  changedOf,
+  citationsOf,
+  mediaOf,
+  settledTurns,
+  type Cited,
+  type MediaItem,
+  type WorkEntry,
+} from './work.js';
 import { formatDuration } from './tool-words.js';
 
 type UserMessage = Extract<Entry, { type: 'user.message' }>;
@@ -45,6 +53,7 @@ type TimelineEntry =
   | { kind: 'media'; id: string; turn: string; items: MediaItem[]; call: WorkEntry }
   | { kind: 'view'; id: string; turn: string; work: WorkEntry }
   | { kind: 'changed-files'; id: string; turn: string; paths: string[] }
+  | { kind: 'citations'; id: string; turn: string; cited: Cited[] }
   | { kind: 'compaction'; id: string; entry: Folded }
   | { kind: 'thread-mark'; id: string }
   | { kind: 'level'; id: string; level: PermissionLevel }
@@ -121,6 +130,8 @@ export type TimelineRow =
   | { kind: 'media'; id: string; turn: string; items: MediaItem[]; call: WorkEntry }
   | { kind: 'view'; id: string; work: WorkEntry }
   | { kind: 'changed-files'; id: string; paths: string[] }
+  /** The files a settled turn's calls link to, under its answer. */
+  | { kind: 'citations'; id: string; cited: Cited[] }
   | { kind: 'turn-fold'; id: string; label: string; expanded: boolean }
   /** The live turn's header; its clock stands still while the turn waits
    *  for the person. */
@@ -211,6 +222,7 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
   }
   const waitingMedia = new Map<string, Extract<TimelineEntry, { kind: 'media' }>[]>();
   const changed = new Map<string, Set<string>>();
+  const cited = new Map<string, Map<string, Cited>>();
   const answers = new Map<string, number>();
   const answerKey = (turn: string) => {
     const n = answers.get(turn) ?? 0;
@@ -260,7 +272,12 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
     for (const media of waitingMedia.get(turn) ?? []) out.push(media);
     waitingMedia.delete(turn);
   };
-  const flushChanged = (turn: string) => {
+  const flushCards = (turn: string) => {
+    const links = cited.get(turn);
+    if (links?.size && settled.has(turn)) {
+      out.push({ kind: 'citations', id: `cited:${turn}`, turn, cited: [...links.values()] });
+    }
+    cited.delete(turn);
     const paths = changed.get(turn);
     if (paths?.size && settled.has(turn)) {
       out.push({ kind: 'changed-files', id: `changed:${turn}`, turn, paths: [...paths] });
@@ -341,9 +358,15 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
             for (const path of paths) set.add(path);
             changed.set(entry.turn, set);
           }
+          const links = citationsOf(held);
+          if (links.length) {
+            const kept = cited.get(entry.turn) ?? new Map<string, Cited>();
+            for (const link of links) if (!kept.has(link.uri)) kept.set(link.uri, link);
+            cited.set(entry.turn, kept);
+          }
         }
         if ((entry.toolCalls ?? []).length === 0) {
-          flushChanged(entry.turn);
+          flushCards(entry.turn);
           if (entry.stop === 'error' || entry.stop === 'refused') {
             out.push({
               kind: 'notice',
@@ -412,7 +435,7 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
     }
   }
   for (const turn of waitingMedia.keys()) flushMedia(turn);
-  for (const turn of [...changed.keys()]) flushChanged(turn);
+  for (const turn of new Set([...cited.keys(), ...changed.keys()])) flushCards(turn);
   placeCards(Number.MAX_SAFE_INTEGER);
   if (input.pending !== null) {
     out.push({
@@ -462,12 +485,14 @@ const isActivity = (entry: TimelineEntry): entry is ActivityEntry =>
 
 const failed = (work: WorkEntry) => work.status === 'failed' || work.status === 'declined';
 
-/** What never folds: what a call made for the person, its helpers, its
- *  running programs and commands, and what went wrong. */
+/** What never folds: what a call made for the person, the files it links
+ *  to, its helpers, its running programs and commands, and what went
+ *  wrong. */
 const neverFolds = (entry: TimelineEntry) =>
   entry.kind === 'media' ||
   entry.kind === 'view' ||
   entry.kind === 'changed-files' ||
+  entry.kind === 'citations' ||
   entry.kind === 'notice' ||
   standsAlone(entry);
 
@@ -775,6 +800,9 @@ export function timelineRowsOf(input: TimelineInput): TimelineRow[] {
         break;
       case 'changed-files':
         rows.push({ kind: 'changed-files', id: entry.id, paths: entry.paths });
+        break;
+      case 'citations':
+        rows.push({ kind: 'citations', id: entry.id, cited: entry.cited });
         break;
       case 'compaction':
         rows.push({ kind: 'compaction', id: entry.id, entry: entry.entry });

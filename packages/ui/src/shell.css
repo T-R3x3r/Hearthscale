@@ -1692,6 +1692,10 @@
   background: var(--chip-terminal);
 }
 
+.hs-shelf-chip[data-kind='place'] {
+  background: var(--chip-place);
+}
+
 .hs-shelf-chip[data-kind='context'] {
   background: var(--chip-file);
 }
@@ -3154,8 +3158,9 @@
   color: var(--mut);
 }
 
-/* The files a turn changed. */
-.hs-changed {
+/* The files a turn changed, and the files its calls link to. */
+.hs-changed,
+.hs-cited {
   display: flex;
   flex-direction: column;
   gap: calc(var(--space) * 2);
@@ -3166,23 +3171,32 @@
   border: var(--bw) solid var(--tipline);
 }
 
-.hs-changed-head {
+.hs-changed-head,
+.hs-cited-head {
   display: flex;
   align-items: center;
   gap: calc(var(--space) * 2);
 }
 
-.hs-changed-title {
+.hs-changed-title,
+.hs-cited-title {
   flex: 1;
   font-size: var(--fs-row);
   font-weight: var(--fw-med);
   color: var(--text);
 }
 
-.hs-changed-files {
+.hs-changed-files,
+.hs-cited-file {
   display: flex;
   flex-wrap: wrap;
   gap: calc(var(--space) * 1.25);
+}
+
+.hs-cited-files {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--space) * 1.5);
 }
 
 .hs-diff-count {

@@ -1,7 +1,8 @@
 /**
  * The chat's composer and everything it drives: the `/` and `@` menus,
- * the attach menu, the shelf, the context ring, the helpers at work, and
- * the message a send assembles from the editor and the shelf. Terminal
+ * the attach menu with the place of the file index the conversation
+ * searches, the shelf, the context ring, the helpers at work, and the
+ * message a send assembles from the editor and the shelf. Terminal
  * lines ride the prompt as blocks before the person's words; files ride
  * as parts. ArrowUp on an empty editor recalls
  * the conversation's earlier prompts.
@@ -34,10 +35,12 @@ import {
   DictatingGlyph,
   DocGlyph,
   FileAddGlyph,
+  FileSearchGlyph,
   FolderAddGlyph,
   FolderGlyph,
   PlugGlyph,
   SkillGlyph,
+  ThisDeviceGlyph,
 } from '../shell-icons.js';
 import {
   MenuSurface,
@@ -55,7 +58,7 @@ import { ComposerMenu, type MenuRow } from './ComposerMenu.js';
 import { ContextRing, type ContextRingHandle } from './ContextRing.js';
 import { WorkBanner } from './Dock.js';
 import type { EditorTrigger, PromptEditorHandle } from './editor.js';
-import { selectionBlock, Shelf, shelfKey, type ShelfItem } from './shelf.js';
+import { selectionBlock, Shelf, shelfKey, type SearchPlace, type ShelfItem } from './shelf.js';
 import { useChat, type Dictation } from './source.js';
 import { baseName } from './tool-words.js';
 
@@ -97,6 +100,7 @@ interface ChatComposerProps {
   /** What the window's views add to the model's context, which rides the
    *  next message unless the person removes it. */
   context?: ChatContext;
+  places?: SearchPlaces;
   /** Posts a message: the words shown at once, and the parts built once
    *  the conversation exists; false when it was refused. */
   send(shown: string, build: (session: string) => Promise<UserPart[]>): Promise<boolean>;
@@ -124,6 +128,15 @@ const parentOf = (path: string) => {
 export interface ChatContext {
   chips: ContextChip[];
   remove(chip: string): void;
+}
+
+/** The places the conversation's search may keep to, the one it keeps
+ *  to, null while it searches every place its app may read, and the
+ *  pick. */
+export interface SearchPlaces {
+  places: SearchPlace[];
+  current: string | null;
+  pick(place: string | null): void;
 }
 
 /** What the chat hands the composer: files dropped anywhere on it. */
@@ -586,7 +599,10 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
         {...(source.fileIcon && { fileIcon: source.fileIcon })}
         leading={
           <>
-            {(source.pickFiles || source.pickFolder || source.connectors) && (
+            {(source.pickFiles ||
+              source.pickFolder ||
+              source.connectors ||
+              (p.places?.places.length ?? 0) > 0) && (
               <button
                 type="button"
                 className="hs-composer-tool hs-hovbox"
@@ -626,6 +642,8 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
             items={p.shelf}
             folders={shelfRoots}
             context={p.context?.chips ?? []}
+            place={p.places?.places.find((place) => place.id === p.places?.current) ?? null}
+            onRemovePlace={() => p.places?.pick(null)}
             refused={p.refused ? [...refused, ...p.refused] : refused}
             onRemove={(item) =>
               p.onShelfChange(p.shelf.filter((i) => shelfKey(i) !== shelfKey(item)))
@@ -689,6 +707,36 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
                       label="Read and write…"
                       onClick={() => void attachFolder('read-write')}
                     />
+                  </MSub>
+                )}
+                {p.places && p.places.places.length > 0 && (
+                  <MSub icon={<FileSearchGlyph size={14} />} label="Search in">
+                    <MItem
+                      label="All places"
+                      checked={p.places.current === null}
+                      onClick={() => {
+                        setAttach(null);
+                        p.places?.pick(null);
+                      }}
+                    />
+                    {p.places.places.map((place) => (
+                      <MItem
+                        key={place.id}
+                        icon={
+                          place.path === undefined ? (
+                            <ThisDeviceGlyph size={14} />
+                          ) : (
+                            <FolderGlyph size={14} />
+                          )
+                        }
+                        label={place.name}
+                        checked={p.places?.current === place.id}
+                        onClick={() => {
+                          setAttach(null);
+                          p.places?.pick(place.id);
+                        }}
+                      />
+                    ))}
                   </MSub>
                 )}
                 {connectors.length > 0 && <MSection>Connectors</MSection>}

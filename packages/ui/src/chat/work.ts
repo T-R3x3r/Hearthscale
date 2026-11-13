@@ -321,6 +321,62 @@ export function changedOf(entry: WorkEntry): string[] {
   return [...out];
 }
 
+/** A file a call's result links to by its `file:` address, at a page where
+ *  the address names one with `#page=<n>`. */
+export interface Cited {
+  uri: string;
+  /** The file's absolute path on the platform's machine. */
+  path: string;
+  page: number | null;
+  /** What the link calls the file and its page. */
+  name: string;
+}
+
+/** The file a `file:` address names, in the path form of the machine it
+ *  names: a drive letter or a host makes a Windows path. Null for any
+ *  other address. */
+function citedOf(uri: string, name?: string): Cited | null {
+  let url: URL;
+  let tail: string;
+  try {
+    url = new URL(uri);
+    tail = decodeURIComponent(url.pathname);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'file:' || !tail) return null;
+  const path = url.host
+    ? `\\\\${url.host}${tail.replaceAll('/', '\\')}`
+    : /^\/[A-Za-z]:/.test(tail)
+      ? tail.slice(1).replaceAll('/', '\\')
+      : tail;
+  const number = /^#page=(\d+)$/.exec(url.hash)?.[1];
+  const page = number ? Number(number) : null;
+  const named = path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
+  return {
+    uri,
+    path,
+    page,
+    name: name ?? (page === null ? named : `${named}, page ${page}`),
+  };
+}
+
+/** The files a call and every call made under it link to, each address
+ *  once. */
+export function citationsOf(entry: WorkEntry): Cited[] {
+  const out = new Map<string, Cited>();
+  const walk = (work: WorkEntry) => {
+    for (const part of work.content) {
+      if (part.kind !== 'resource_link' || out.has(part.uri)) continue;
+      const cited = citedOf(part.uri, part.name);
+      if (cited) out.set(part.uri, cited);
+    }
+    for (const inner of work.nested) walk(inner);
+  };
+  walk(entry);
+  return [...out.values()];
+}
+
 /** A call's pictures, sounds and texts with those of every call made
  *  under it, each once. */
 export function mediaOf(entry: WorkEntry): MediaItem[] {
