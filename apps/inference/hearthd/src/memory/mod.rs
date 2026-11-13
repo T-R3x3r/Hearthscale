@@ -351,7 +351,7 @@ pub fn decide(
         by_use.sort_by_key(|h| std::cmp::Reverse(h.idle_seconds));
         if by_use.len() < over {
             return wait_or_refuse(
-                holders.iter().filter(|h| h.busy),
+                holders.iter().filter(|h| h.busy && !h.pinned),
                 "Every loaded model is kept loaded, and no more may load at once. \
                  Let one of them unload, then try again.",
             );
@@ -390,9 +390,11 @@ pub fn decide(
     let smaller = pools.within_devices(need, &best, &chosen);
     let kept: u64 = smaller.values().sum();
     let full: u64 = best.values().sum();
+    // A busy model or job the load must leave in place is never waited
+    // for: the load takes what is left beside it.
     let busy: Vec<&Holder> = holders
         .iter()
-        .filter(|h| h.busy && pools.frees(h, &short))
+        .filter(|h| h.busy && !h.pinned && pools.frees(h, &short))
         .collect();
     let enough = kept * SHRINK_FLOOR.1 >= full * SHRINK_FLOOR.0 || busy.is_empty();
     if enough && pools.fits(need, &smaller, &chosen) {
@@ -434,7 +436,7 @@ pub fn decide(
     // Busy models and jobs hold the rest: the load waits for them where it
     // fits once they finish and every idle model has gone.
     let mut gone = idle_gone.clone();
-    gone.extend(busy.iter().filter(|h| !h.pinned).map(|h| h.id.as_str()));
+    gone.extend(busy.iter().map(|h| h.id.as_str()));
     let budget = pools.within_devices(need, &best, &gone);
     if !busy.is_empty() && pools.fits(need, &budget, &gone) {
         let names: Vec<&str> = busy.iter().map(|h| h.name.as_str()).collect();

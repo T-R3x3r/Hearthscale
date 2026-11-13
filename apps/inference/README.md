@@ -796,7 +796,8 @@ publisher without one after a day; chat, `/v1/embeddings` and
 `/v1/rerank` (`vectors.rs`: at most 64 texts a request; one whose
 `priority` is `batch`, an index's own work, waits until no request a
 person waits on runs on the Server; an embedding or rerank model unloads
-no other model and reads each input in one physical batch), and one queue
+no other model, waits for none, takes one batch of context unless its
+settings set one, and reads each input in one physical batch), and one queue
 of media jobs (`render.rs`) for images, video, music,
 speech and transcription, which `/control/renders` submits and follows and the
 OpenAI routes under `/v1/images`, `/v1/videos` and `/v1/audio` also feed. A job kind is

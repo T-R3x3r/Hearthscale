@@ -821,6 +821,16 @@ pub fn options(
 /// none, in tokens: the runtime's own.
 const VECTOR_BATCH: u32 = 2048;
 
+/// The context a load asks for: the one its settings set, else, for an
+/// embedding or rerank model, one logical batch, the longest input the
+/// runtime reads at once; its slots share that context.
+pub fn asked_context(config: &LoadConfig, model: &ModelRecord) -> Option<u32> {
+    config.context_length.or_else(|| {
+        matches!(model.role.as_str(), "embedding" | "rerank")
+            .then(|| config.eval_batch_size.unwrap_or(VECTOR_BATCH))
+    })
+}
+
 pub fn validate_supported(
     config: &LoadConfig,
     model: &ModelRecord,

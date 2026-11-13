@@ -2209,9 +2209,10 @@ impl AppState {
             )
         })?;
         let mut holders = self.memory_holders().await;
-        // An embedding or ranking model unloads no other model: it plans as
-        // though every resident model were kept loaded, and takes what the
-        // graphics devices have left.
+        // An embedding or ranking model unloads no other model and waits
+        // for none: it plans as though every resident model were kept
+        // loaded, and takes what the graphics devices have left at once,
+        // the rest in system memory.
         if matches!(model.role.as_str(), "embedding" | "rerank") {
             for holder in &mut holders {
                 holder.pinned = true;
@@ -3272,7 +3273,7 @@ impl AppState {
             spacing,
             least_context: settings.fit_min_context,
             most_context: model.max_context_length,
-            asked: config.context_length,
+            asked: load::asked_context(config, model),
         };
         let planned = crate::memory::plan::plan(estimate, &shape, &inputs, name);
         let held_back =
@@ -3388,7 +3389,7 @@ impl AppState {
             most_context: model.max_context_length,
             asked,
         };
-        let first = inputs(floor.context_length);
+        let first = inputs(load::asked_context(&floor, model));
         let mut planned = crate::memory::plan::plan(&estimated, &shape, &first, &label);
         let limited = planned.limited;
         let held_back = crate::memory::plan::held_back(
