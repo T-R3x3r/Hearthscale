@@ -60,11 +60,13 @@ const COUNT_DEADLINE: Duration = Duration::from_secs(30);
 /// What the vision model is asked to do for a picture.
 const DESCRIBER: &str = "You describe pictures for another assistant that cannot see them. Report only what the picture holds: its layout, what it shows, and every readable line of text copied out exactly. Do not answer the request, do not advise, and do not state anything the picture does not show.";
 
-/// What a vision model is asked to do with a picture.
+/// What a vision model is asked to do with a picture, and the context its
+/// load must hold, where the picture and the answer need more than any.
 pub struct Look<'a> {
     pub system: &'a str,
     pub ask: &'a str,
     pub max_tokens: u64,
+    pub context: Option<u64>,
     pub priority: Priority,
 }
 
@@ -75,6 +77,7 @@ impl Look<'_> {
             system: DESCRIBER,
             ask: "Describe the picture.",
             max_tokens,
+            context: None,
             priority: Priority::Interactive,
         }
     }
@@ -3137,7 +3140,7 @@ impl Registry {
         let Some((endpoint, hold)) = held else {
             return Err(format!("no provider \"{provider}\" answers on this device"));
         };
-        let request = json!({
+        let mut request = json!({
             "model": model,
             "sampling": { "maxTokens": look.max_tokens },
             // A chat model that thinks would spend the answer's tokens on
@@ -3154,6 +3157,9 @@ impl Registry {
                 },
             ],
         });
+        if let Some(context) = look.context {
+            request["context"] = json!(context);
+        }
         let (tx, mut rx) = mpsc::channel(64);
         let streaming = stream_chat(
             &endpoint,

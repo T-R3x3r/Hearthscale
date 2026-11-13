@@ -22,6 +22,11 @@ const PAGE_READER: &str = "You copy out the text of a scanned page. Write every 
 /// The most tokens a vision model writes for one page.
 const PAGE_TOKENS: u64 = 4096;
 
+/// The context a page's reading needs: a scanned page's picture takes up to
+/// about 4,200 tokens on a vision model that reads it at its own size, and
+/// its text up to `PAGE_TOKENS`.
+const PAGE_CONTEXT: u64 = 12288;
+
 /// The embedding model the index makes meanings with.
 pub struct Embedder {
     /// Names the vectors the model makes: its card, the card's templates
@@ -306,6 +311,7 @@ impl Models {
             system: PAGE_READER,
             ask: "Copy out the text of this page.",
             max_tokens: PAGE_TOKENS,
+            context: Some(PAGE_CONTEXT),
             priority,
         };
         self.registry
