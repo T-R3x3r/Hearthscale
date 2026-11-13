@@ -89,7 +89,7 @@ export type {
   Dictation,
   DictationListener,
 } from './source.js';
-export type { ChatContext, SearchPlace, SearchPlaces } from './ChatComposer.js';
+export type { ChatContext, SearchPlaces } from './ChatComposer.js';
 
 /** A draft as the composer's editor holds it, chips and all. */
 export type ChatDraft = JSONContent;

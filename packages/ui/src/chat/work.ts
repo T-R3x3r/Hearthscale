@@ -335,7 +335,7 @@ export interface Cited {
 /** The file a `file:` address names, in the path form of the machine it
  *  names: a drive letter or a host makes a Windows path. Null for any
  *  other address. */
-export function citedOf(uri: string, name?: string): Cited | null {
+function citedOf(uri: string, name?: string): Cited | null {
   let url: URL;
   let tail: string;
   try {

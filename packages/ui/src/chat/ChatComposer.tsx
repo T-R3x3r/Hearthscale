@@ -130,8 +130,6 @@ export interface ChatContext {
   remove(chip: string): void;
 }
 
-export type { SearchPlace };
-
 /** The places the conversation's search may keep to, the one it keeps
  *  to, null while it searches every place its app may read, and the
  *  pick. */
