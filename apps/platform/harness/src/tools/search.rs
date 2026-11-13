@@ -9,7 +9,7 @@
 //! line says which way the search answered.
 
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use ports::async_trait;
@@ -19,12 +19,15 @@ use ports::contract::index::{IndexLeg, IndexPlace, IndexPlaceKind};
 use ports::contract::session::{Content, RootKind, SessionRoot, Structured};
 use ports::index::{Page, Reads, Search as Asked};
 use serde_json::{Value, json};
-use toolkit::paths::{is_inside_any, resolve};
+use toolkit::fence::fenced;
+use toolkit::paths::{is_inside, is_inside_any, resolve};
 use toolkit::tokens::tokens_of;
 
 use crate::dispatch::ToolRun;
 use crate::roots::root_holds;
-use crate::tools::{Answer, Args, Body, Outcome, Tool, definition, number_arg};
+use crate::tools::{
+    Answer, Args, Body, Outcome, Tool, definition, file_link, number_arg, page_words,
+};
 
 /// The hits a search answers when the call names no limit.
 const LIMIT: usize = 8;
@@ -213,19 +216,62 @@ fn queries_of(args: &Args) -> Vec<String> {
     }
 }
 
-/// What the conversation may read without a card: inside its roots; at
+fn reads_of(run: &ToolRun) -> Reads {
+    reach(run.roots.clone(), run.level(), run.deny_read())
+}
+
+/// What a conversation may read without a card: inside its roots; at
 /// Full access every path outside the deny-read set, and at Bypass all
 /// permissions every path.
-fn reads_of(run: &ToolRun) -> Reads {
-    let roots = run.roots.clone();
-    let wide = match run.level() {
+pub(crate) fn reach(roots: Vec<SessionRoot>, level: PermissionLevel, deny: &[PathBuf]) -> Reads {
+    let wide = match level {
         PermissionLevel::Bypass => Some(Vec::new()),
-        PermissionLevel::Skip => Some(run.deny_read().to_vec()),
+        PermissionLevel::Skip => Some(deny.to_vec()),
         PermissionLevel::Manual | PermissionLevel::Auto => None,
     };
     Arc::new(move |path: &Path| {
         roots.iter().any(|root| root_holds(root, path))
             || wide.as_ref().is_some_and(|deny| !is_inside_any(path, deny))
+    })
+}
+
+/// The places of the file index a conversation's search reads, as the
+/// turn block names them, and what search does there: the place the
+/// person chose, or else each place the conversation may read at least
+/// part of; none when no such place is in the index.
+pub(crate) fn places_fact(
+    places: &[IndexPlace],
+    chosen: Option<&str>,
+    roots: &[SessionRoot],
+    reads: &Reads,
+) -> Option<String> {
+    const USE: &str =
+        "Use search to find what the person's files there say; find matches file names only.";
+    if let Some(id) = chosen {
+        let place = places.iter().find(|place| place.id == id)?;
+        return Some(format!(
+            "The person chose one place of the file index for this conversation's searches:\n{}\n{USE}",
+            fenced("search place", &place_words(place))
+        ));
+    }
+    let readable: Vec<String> = places
+        .iter()
+        .filter(|place| match &place.path {
+            Some(path) => {
+                reads(Path::new(path))
+                    || roots
+                        .iter()
+                        .any(|root| is_inside(Path::new(&root.path), Path::new(path)))
+            }
+            None => true,
+        })
+        .map(place_words)
+        .collect();
+    (!readable.is_empty()).then(|| {
+        format!(
+            "The file index holds the person's files in these places:\n{}\n{USE}",
+            fenced("index places", &readable.join("\n"))
+        )
     })
 }
 
@@ -241,17 +287,6 @@ fn file_name(path: &str) -> String {
         || path.to_string(),
         |name| name.to_string_lossy().into_owned(),
     )
-}
-
-/// The page as a person calls it: a label of one word is the number the
-/// document prints on the page; a longer one names the page itself.
-fn page_words(page: Option<u32>, label: Option<&str>) -> Option<String> {
-    match (label, page) {
-        (Some(label), _) if label.contains(' ') => Some(label.to_string()),
-        (Some(label), _) => Some(format!("page {label}")),
-        (None, Some(page)) => Some(format!("page {page}")),
-        (None, None) => None,
-    }
 }
 
 /// The root and path `read` opens a file by: the deepest root that holds
@@ -311,25 +346,12 @@ fn hit_words(number: usize, hit: &IndexHit, roots: &[SessionRoot]) -> String {
 /// none for a document an app put.
 fn link_of(hit: &IndexHit, paged: bool) -> Option<Content> {
     if hit.id.starts_with('a') {
-        return None;
+        None
+    } else if paged {
+        file_link(&hit.source, hit.page, hit.label.as_deref())
+    } else {
+        file_link(&hit.source, None, None)
     }
-    let mut url = url::Url::from_file_path(&hit.source).ok()?;
-    let page = paged.then_some(hit.page).flatten();
-    if let Some(page) = page {
-        url.set_fragment(Some(&format!("page={page}")));
-    }
-    let name = file_name(&hit.source);
-    let name = match paged
-        .then(|| page_words(hit.page, hit.label.as_deref()))
-        .flatten()
-    {
-        Some(page) => format!("{name}, {page}"),
-        None => name,
-    };
-    Some(Content::ResourceLink {
-        uri: url.to_string(),
-        name: Some(name),
-    })
 }
 
 fn link_text(link: &Content) -> String {
@@ -358,7 +380,7 @@ pub fn search_tool() -> Tool {
     Tool::core(
         definition(
             "search",
-            "Searches the person's files by their words and their meaning: the folders the person added to the file index, as far as this conversation may read them. Write each query with the key terms, names and numbers the text would hold, in the language of the files; several queries in one call find more, such as one question in German and in English. Each hit names its file, page and lines and the root and path to read it by: read that page for more. A short file comes whole. Set phrase to find exact words in a row.",
+            "Finds what the person's documents say: searches the text of every file in the places of the file index this conversation may read, by words and meaning, and answers the best passages with their file and page. Use it first for a question about the content of the person's files, such as an amount on a bill or a date in a letter; find matches file names only. Write each query with the key terms, names and numbers the text would hold, in the language of the files; several queries in one call find more, such as one question in German and in English. Read a hit's page with read for more; a short file comes whole. Set phrase for exact words in a row.",
             json!({
                 "type": "object",
                 "properties": {

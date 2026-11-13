@@ -1,0 +1,25 @@
+{
+  "id": "retrieval-promotion-salary",
+  "category": "retrieval",
+  "language": "en",
+  "prompt": "what will my salary be after the promotion to senior?",
+  "folder": "Dokumente",
+  "place": "retrieval/corpus",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "number": {
+        "value": 67500,
+        "tolerance": 0.005
+      }
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

@@ -246,6 +246,40 @@ pub fn output_cap(room: u64) -> usize {
     room as usize * 4
 }
 
+/// The page of a file as a person calls it: a label of one word is the
+/// number the document prints on the page; a longer one names the page
+/// itself.
+pub fn page_words(page: Option<u32>, label: Option<&str>) -> Option<String> {
+    match (label, page) {
+        (Some(label), _) if label.contains(' ') => Some(label.to_string()),
+        (Some(label), _) => Some(format!("page {label}")),
+        (None, Some(page)) => Some(format!("page {page}")),
+        (None, None) => None,
+    }
+}
+
+/// The link to a file, at a page where one is named, by the file's name
+/// and the page as a person calls it; the client shows each such link of
+/// a turn's results among the answer's sources. None for a path that is
+/// not an absolute file path.
+pub fn file_link(path: &str, page: Option<u32>, label: Option<&str>) -> Option<Content> {
+    let mut url = url::Url::from_file_path(path).ok()?;
+    if let Some(page) = page {
+        url.set_fragment(Some(&format!("page={page}")));
+    }
+    let name = std::path::Path::new(path)
+        .file_name()?
+        .to_string_lossy()
+        .into_owned();
+    Some(Content::ResourceLink {
+        uri: url.to_string(),
+        name: Some(match page_words(page, label) {
+            Some(page) => format!("{name}, {page}"),
+            None => name,
+        }),
+    })
+}
+
 /// A string argument, or the refusal.
 pub fn string_arg(args: &Args, name: &str, required: bool) -> Result<String, String> {
     match args.get(name) {

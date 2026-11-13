@@ -1,6 +1,7 @@
 /**
  * The tasks under `tasks/<category>/<id>/`: `task.json`, an optional
- * `fixture/` folder copied fresh for every trial, an optional `home/`
+ * `fixture/` folder copied fresh for every trial (or a folder of the bench
+ * that `place` names, copied and added to the file index), an optional `home/`
  * folder laid over the scratch home, an optional `site/` folder of web
  * pages served on loopback, and an optional `grade.ts` for a check JSON
  * cannot state.
@@ -84,6 +85,10 @@ export interface Task {
   sets: string[];
   /** The name of the folder the fixture is copied to and attached as. */
   folder?: string;
+  /** A folder of the bench, such as `retrieval/corpus`, copied to the home
+   *  as `folder` and added to the file index as a place before the first
+   *  message, in place of a fixture that is attached. */
+  place?: string;
   /** Every conversation of the trial is filed in one project of the app. */
   project?: true;
   /** A desktop client attached to the trial's daemon runs the page
@@ -106,6 +111,7 @@ const TASK_KEYS = [
   'level',
   'needs',
   'folder',
+  'place',
   'project',
   'client',
 ];
@@ -174,8 +180,18 @@ function load(dir: string): Task {
     }
   }
   const hasFixture = existsSync(join(dir, 'fixture'));
-  if (hasFixture !== (typeof raw.folder === 'string')) {
-    throw new Error(`${dir}: a task names "folder" exactly when it has a fixture/ folder`);
+  const place = raw.place;
+  if (place !== undefined) {
+    if (typeof place !== 'string' || !existsSync(join(bench, place)))
+      throw new Error(`${dir}: "place" names no folder of the bench`);
+    if (hasFixture) throw new Error(`${dir}: a task with "place" has no fixture/ folder`);
+  }
+  if (
+    hasFixture || place !== undefined ? typeof raw.folder !== 'string' : raw.folder !== undefined
+  ) {
+    throw new Error(
+      `${dir}: a task names "folder" exactly when it has a fixture/ folder or a "place"`,
+    );
   }
   if (graders.some((g) => g.kind === 'custom') !== existsSync(join(dir, 'grade.ts'))) {
     throw new Error(`${dir}: a task has a custom grader exactly when it has grade.ts`);

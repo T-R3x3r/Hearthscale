@@ -1,0 +1,25 @@
+{
+  "id": "retrieval-sla-2025",
+  "category": "retrieval",
+  "language": "en",
+  "prompt": "what was my SLA percentage in 2025?",
+  "folder": "Dokumente",
+  "place": "retrieval/corpus",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "number": {
+        "value": 94.6,
+        "tolerance": 0.005
+      }
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

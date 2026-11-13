@@ -16,7 +16,8 @@ import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createServer, connect, type Socket } from 'node:net';
 import type { AddressInfo } from 'node:net';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { startWithModel, type Daemon } from '../../lib/daemon.ts';
 import type { ChatRequest, ScriptedModel } from '../../lib/model.ts';
 import {
@@ -344,9 +345,12 @@ test('every core tool runs through the model with its exact result and its effec
   ];
   model.queue(...calls.map((call) => ({ toolCalls: [call] })), { text: 'All six tools ran.' });
   const entries = await turn(s.id, 'Use every tool once.');
-  const expected: Record<string, { text: string; wrote?: string[]; read?: string[] }> = {
+  const expected: Record<
+    string,
+    { text: string; wrote?: string[]; read?: string[]; link?: string }
+  > = {
     write: { text: `Wrote 18 bytes to ${hello}`, wrote: [hello], read: [hello] },
-    read: { text: '1|line one\n2|line two', read: [hello] },
+    read: { text: '1|line one\n2|line two', read: [hello], link: hello },
     edit: {
       text: 'Replaced 1 line with 2 at line 2.\n1|line one\n2|line 2\n3|line three\n4|',
       wrote: [hello],
@@ -387,9 +391,10 @@ test('every core tool runs through the model with its exact result and its effec
     assert.deepEqual(dispatched.executor, { principal: { kind: 'core' }, instance: instanceId });
     const result = resultOf(entries, proposed.id);
     const want = expected[call.name]!;
+    const link = want.link && { uri: pathToFileURL(want.link).href, name: basename(want.link) };
     assert.deepEqual(
       result.content,
-      [{ kind: 'text', text: want.text }],
+      [{ kind: 'text', text: want.text }, ...(link ? [{ kind: 'resource_link', ...link }] : [])],
       `the ${call.name} result`,
     );
     assert.equal(result.isError, false);
@@ -423,7 +428,11 @@ test('every core tool runs through the model with its exact result and its effec
         tool_call_id: tail[1]!.tool_call_id,
         content: unfenced(contentOf(tail[1]!)),
       },
-      { role: 'tool', tool_call_id: proposed.id, content: want.text },
+      {
+        role: 'tool',
+        tool_call_id: proposed.id,
+        content: link ? `${want.text}\n[link ${link.uri} ${link.name}]` : want.text,
+      },
     );
   });
   assert.equal(textOf(replies[6]!), 'All six tools ran.');
@@ -546,8 +555,15 @@ test('several calls in one reply are all prepared before any runs, and the resul
     'every call is prepared before the first result',
   );
   const texts = ['1|alpha', '1|beta', 'b.txt\n1: beta', 'refused: the same call 3 times in a row'];
+  const read = [join(ws, 'pair', 'a.txt'), join(ws, 'pair', 'b.txt')];
   ids.forEach((id, i) => {
-    assert.deepEqual(resultOf(entries, id).content, [{ kind: 'text', text: texts[i] }]);
+    const file = read[i];
+    assert.deepEqual(resultOf(entries, id).content, [
+      { kind: 'text', text: texts[i] },
+      ...(file
+        ? [{ kind: 'resource_link', uri: pathToFileURL(file).href, name: basename(file) }]
+        : []),
+    ]);
   });
   assert.equal(resultOf(entries, ids[3]!).isError, true, 'a call repeated in one reply never runs');
   const bySeq = [...results].sort((a, b) => a.seq - b.seq);

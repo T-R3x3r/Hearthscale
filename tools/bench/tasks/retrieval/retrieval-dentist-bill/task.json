@@ -1,0 +1,26 @@
+{
+  "id": "retrieval-dentist-bill",
+  "category": "retrieval",
+  "language": "en",
+  "prompt": "the dentist's bill for the crown in april, how much do i owe and by when?",
+  "folder": "Dokumente",
+  "place": "retrieval/corpus",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "number": {
+        "value": 689.61,
+        "tolerance": 0.005
+      },
+      "date": "2026-05-14"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

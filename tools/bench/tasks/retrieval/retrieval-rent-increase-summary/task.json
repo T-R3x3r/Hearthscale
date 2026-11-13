@@ -1,0 +1,26 @@
+{
+  "id": "retrieval-rent-increase-summary",
+  "category": "retrieval",
+  "language": "en",
+  "prompt": "can you sum up the letter about the rent increase for me",
+  "folder": "Dokumente",
+  "place": "retrieval/corpus",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "matches": "1[.,]?035"
+    },
+    {
+      "kind": "answer",
+      "matches": "980"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

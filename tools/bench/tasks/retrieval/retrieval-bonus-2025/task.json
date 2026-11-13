@@ -1,0 +1,25 @@
+{
+  "id": "retrieval-bonus-2025",
+  "category": "retrieval",
+  "language": "en",
+  "prompt": "how much bonus did i get for 2025",
+  "folder": "Dokumente",
+  "place": "retrieval/corpus",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "number": {
+        "value": 5107.2,
+        "tolerance": 0.005
+      }
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

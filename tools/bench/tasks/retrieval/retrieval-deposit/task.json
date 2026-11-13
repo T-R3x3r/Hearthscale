@@ -1,0 +1,25 @@
+{
+  "id": "retrieval-deposit",
+  "category": "retrieval",
+  "language": "de",
+  "prompt": "wie hoch war eigentlich die kaution für unsere wohnung?",
+  "folder": "Dokumente",
+  "place": "retrieval/corpus",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "number": {
+        "value": 2940,
+        "tolerance": 0.005
+      }
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}

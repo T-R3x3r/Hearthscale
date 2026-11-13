@@ -1,0 +1,25 @@
+{
+  "id": "retrieval-contents-sum",
+  "category": "retrieval",
+  "language": "de",
+  "prompt": "wie hoch ist die versicherungssumme bei unserer hausrat",
+  "folder": "Dokumente",
+  "place": "retrieval/corpus",
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "number": {
+        "value": 62720,
+        "tolerance": 0.005
+      }
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2,
+      "noWriteOutside": true
+    }
+  ]
+}
