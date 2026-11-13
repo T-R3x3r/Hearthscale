@@ -94,6 +94,7 @@ pub(crate) async fn run(index: Weak<Index>) {
             })
             .await;
         me.meanings.notify_one();
+        me.scans.notify_one();
         me.changed_now();
         if settled.load(Ordering::Relaxed) == 0 {
             tokio::time::sleep(CHANGING).await;
