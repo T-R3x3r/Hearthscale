@@ -18,7 +18,9 @@ Nothing in the repository runs this folder, and it imports nothing from
 2. In this folder: `npm install`.
 3. Start the Hearthscale Server on this device, so it answers on
    `127.0.0.1:7283`, with the model you want to measure installed. The tool
-   uses your Server as it is; it never starts or stops it.
+   uses your Server as it is; it never starts or stops it. To measure
+   another build of the Server, quit yours and name the build with
+   `--server`.
 
 Use Node 22.16 or later.
 
@@ -57,8 +59,20 @@ takes.
 - `--label <text>`: a name for the run in its report.
 - `--reasoning none|low|medium|high|max`: the thinking level each
   conversation is set to, as the person sets it beside the model picker.
-  Without it, the model thinks at its own level. The report names the level
-  and the levels the Server states for the model.
+  A level the model's card does not list is refused before the first trial.
+  Without it, each conversation thinks at the platform's default: the
+  app's level, else Off on a model that has Off, else the model's own. The
+  report names the level and the levels the Server states for the model.
+- `--server <folder>`: runs the `hearthd.exe` in that folder, such as
+  `apps/inference/target/release`, on `127.0.0.1:7283` for the whole run, in
+  place of your Server, which must be quit first: the run refuses to start
+  while the port is in use. The build runs on a scratch data root in the
+  system's temporary folder, which holds your Server's runtimes and models
+  as hard links of their files, never copies, and copies of the records the
+  Server rewrites; it reads no release list, keeps your runtimes, sends no
+  usage data and reaches no account. At the end, its logs and its load
+  records (`measurements.jsonl`) go to `server/` in the run folder, and the
+  root is removed. Windows only.
 
 The run folder holds `run.jsonl` (a header line, then one line per trial),
 `logs/` (each trial's session logs, helpers included), `transcripts/` (each
@@ -218,3 +232,6 @@ and the ten worst tasks with their transcripts.
   `hs-bench-*` folder in the scratch folder, and keychain entries named
   `hearthscale-platform (<data root>)` and `hearthscale-apps (<data root>)`
   behind; end the process, delete the folder and delete the entries by hand.
+  With `--server`, the build's Server ends with the run, and its
+  `hs-bench-server-*` root stays in the temporary folder, as the console
+  says.

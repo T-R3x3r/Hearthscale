@@ -46,7 +46,8 @@ export interface Header {
     files: string[];
     settings: unknown;
   };
-  server: { version: string };
+  /** The Server's version, and the folder of the build `--server` ran. */
+  server: { version: string; build?: string };
   machine: { os: string; cpu: string; gpus: string[]; ramMib: number };
 }
 

@@ -14,6 +14,7 @@ import { inside } from './lib/grade.ts';
 import { readHeader } from './lib/header.ts';
 import { removeTree } from './lib/repo.ts';
 import { writeReport } from './lib/report.ts';
+import { startServer } from './lib/serve.ts';
 import { startSite } from './lib/site.ts';
 import { selectTasks } from './lib/tasks.ts';
 import { appIdOf, runTrial, type TrialRecord } from './lib/trial.ts';
@@ -32,11 +33,12 @@ const { values } = parseArgs({
     baseline: { type: 'string' },
     label: { type: 'string' },
     reasoning: { type: 'string' },
+    server: { type: 'string' },
   },
 });
 if (!values.app || !values.model) {
   throw new Error(
-    'usage: run.ts --app <app folder> --model <card id> [--with <app folder>]... [--set pilot|smoke|full] [--tasks <glob>] [--trials N] [--variants] [--out <folder>] [--scratch <folder>] [--baseline <run.jsonl>] [--label <text>] [--reasoning none|low|medium|high|max]',
+    'usage: run.ts --app <app folder> --model <card id> [--with <app folder>]... [--set pilot|smoke|full] [--tasks <glob>] [--trials N] [--variants] [--out <folder>] [--scratch <folder>] [--baseline <run.jsonl>] [--label <text>] [--reasoning none|low|medium|high|max] [--server <folder of a hearthd build>]',
   );
 }
 const apps = [values.app, ...(values.with ?? [])].map((a) => resolve(a));
@@ -67,6 +69,7 @@ const jsonl = join(out, 'run.jsonl');
 if (existsSync(jsonl)) throw new Error(`${jsonl} exists already; name another --out`);
 console.log(`run folder: ${out}`);
 
+const server = values.server ? await startServer(resolve(values.server)) : undefined;
 const header = await readHeader({
   apps,
   model: values.model,
@@ -77,6 +80,13 @@ const header = await readHeader({
   label: values.label,
   reasoning,
 });
+if (values.server) header.server.build = resolve(values.server);
+if (reasoning && !header.model.reasoningLevels?.includes(reasoning)) {
+  await server?.stop(out);
+  throw new Error(
+    `--reasoning ${reasoning} is not a level of ${header.model.card}, which ${header.model.reasoningLevels ? `lists ${header.model.reasoningLevels.join(', ')}` : 'lists no levels'}`,
+  );
+}
 await writeFile(jsonl, `${JSON.stringify(header)}\n`);
 console.log(
   `${header.app.id} ${header.app.version} on ${header.model.card}, Server ${header.server.version}`,
@@ -148,4 +158,5 @@ for (const { task, variant, trial } of plans) {
 await site?.close();
 if (clientHome) await removeTree(clientHome);
 console.log(`${plans.length} trials in ${((Date.now() - runStart) / 60_000).toFixed(1)} min`);
+await server?.stop(out);
 console.log(`report: ${writeReport(jsonl, values.baseline && resolve(values.baseline))}`);

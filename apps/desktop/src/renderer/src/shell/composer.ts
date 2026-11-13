@@ -39,12 +39,14 @@ export interface ChatModels {
 }
 
 /** The levels a conversation's model thinks at, the one its next turn
- *  thinks at, null where its provider names none of them, whether the
- *  conversation picked a level of its own, and the pick, null for the
- *  default; only for a model with two levels or more. */
+ *  thinks at and the one the default stands for, each null where its
+ *  provider names none of them, whether the conversation picked a level of
+ *  its own, and the pick, null for the default; only for a model with two
+ *  levels or more. */
 export interface ChatThinking {
   levels: Reasoning[];
   level: Reasoning | null;
+  byDefault: Reasoning | null;
   picked: boolean;
   pick(level: Reasoning | null): void;
 }
@@ -116,16 +118,22 @@ export function useComposer({
     const modelRow = models?.cards.find((m) => m.id === effective?.card);
     const thinkingLevels = modelRow?.reasoningLevels ?? [];
     // The level the next turn asks for: the conversation's, else the one
-    // picked for the new one, else its agent's; else the model's own.
+    // picked for the new one; else the default, as the platform sends it:
+    // its agent's, else Off where the model has it, else the model's own.
     const own = row ? row.reasoning : held[key]?.reasoning;
-    const wanted = own ?? app.manifest.agent?.model.reasoning;
+    const agentLevel = app.manifest.agent?.model.reasoning;
+    const byDefault =
+      agentLevel && thinkingLevels.length > 0
+        ? reasoningOn(thinkingLevels, agentLevel)
+        : thinkingLevels.includes('none')
+          ? 'none'
+          : (modelRow?.reasoningLevel ?? null);
     const thinking: ChatThinking | undefined =
       thinkingLevels.length > 1
         ? {
             levels: thinkingLevels,
-            level: wanted
-              ? reasoningOn(thinkingLevels, wanted)
-              : (modelRow?.reasoningLevel ?? null),
+            level: own ? reasoningOn(thinkingLevels, own) : byDefault,
+            byDefault,
             picked: own !== undefined,
             pick: (level) => {
               if (session) {

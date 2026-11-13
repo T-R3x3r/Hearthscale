@@ -107,15 +107,14 @@ repository.
   weights and the program, so the 34 GiB of files of LTX-2.5 read as 8 GB.
 - **A job just above three quarters of the card.** A job measured there runs
   on the processor even where it would fit on the card.
-- **A chat model repeats a tool.** A model can call a tool in a loop when the
-  tool it needs is not attached.
+- **A chat model alternates two calls.** A model that sends two calls by
+  turns, A, B, A, B, is neither refused nor stopped, as a call repeated three
+  times in a row is.
 - **Tiles beside another model.** stable-diffusion.cpp exits with code 1 when
   it draws in tiles while another model holds the graphics card.
 - **Max on a template that takes any effort word.** A chat template that
   writes any `reasoning_effort` word into the prompt, as gpt-oss's does, shows
   Max as a level the model was trained at.
-- **The model's own thinking level.** The thinking control shows the level a
-  conversation runs at, and not whether it is the model's default.
 - **Pictures that `read` shows.** A picture goes to a vision model at its full
   size and without its EXIF rotation.
 - **Page ranges of one document.** `read` extracts the whole document again

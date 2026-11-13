@@ -215,15 +215,18 @@ export function writeReport(jsonl: string, baselinePath?: string): string {
     ],
     [
       'Thinking',
-      header.reasoning
-        ? `${header.reasoning}, of ${header.model.reasoningLevels?.join(', ') ?? 'levels the Server does not state'}`
-        : `the model's own${header.model.reasoningLevel ? ` (${header.model.reasoningLevel})` : ''}`,
+      `${header.reasoning ?? "the platform's default"}, of ${header.model.reasoningLevels?.join(', ') ?? 'levels the Server does not state'}`,
     ],
     [
       'Server settings',
       header.model.settings ? `<code>${escape(JSON.stringify(header.model.settings))}</code>` : '—',
     ],
-    ['Server', header.server.version],
+    [
+      'Server',
+      header.server.build
+        ? `${header.server.version}, the build in ${escape(header.server.build)}`
+        : header.server.version,
+    ],
     [
       'Machine',
       `${header.machine.os}; ${header.machine.cpu}; ${header.machine.gpus.join(', ') || 'no graphics card'}; ${Math.round(header.machine.ramMib / 1024)} GB RAM`,

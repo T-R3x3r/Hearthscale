@@ -490,6 +490,7 @@ const HELPER_ENDS: Record<StopReason, HelperState> = {
   length: { words: 'Cut off', tone: 'warn' },
   budget: { words: 'Reached its limit', tone: 'warn' },
   no_result: { words: 'No result', tone: 'warn' },
+  repeated: { words: 'Stuck', tone: 'warn' },
 };
 
 /** One helper's state in words; one that has not run a turn yet takes
