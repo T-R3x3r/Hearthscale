@@ -115,7 +115,7 @@ async function measure(set: RetrievalSet): Promise<SetResult> {
     console.log(`${set.name}: indexing ${set.folder}`);
     const loaded = await load(daemon, set, asked.some(usesMeanings));
     console.log(
-      `${set.name}: ${loaded.read} of ${loaded.files} files read, ${loaded.blank} pages without text, ${loaded.passages} passages; words after ${(loaded.wordsMs / 1000).toFixed(1)} s${loaded.meaningsMs === null ? '' : `, meanings after ${(loaded.meaningsMs / 1000).toFixed(1)} s`}`,
+      `${set.name}: ${loaded.read} of ${loaded.files} files read, ${loaded.blank} pages without text, ${loaded.passages} passages; words after ${(loaded.wordsMs / 1000).toFixed(1)} s, pages without text settled after ${(loaded.pagesMs / 1000).toFixed(1)} s${loaded.meaningsMs === null ? '' : `, meanings after ${(loaded.meaningsMs / 1000).toFixed(1)} s`}`,
     );
     const questions = set.questions.slice(0, most);
     const results: QuestionResult[] = questions.map((q) => ({ id: q.id, scores: {}, top: {} }));
@@ -172,7 +172,7 @@ function summarise(r: SetResult, set: RetrievalSet): string {
   const lines = [
     `## ${r.name}`,
     '',
-    `${r.questions} questions, ${r.answerable} answerable. ${r.load.read} of ${r.load.files} files read, ${r.load.blank} pages without text, ${r.load.passages} passages, ${r.load.meanings} with meanings. Words searchable after ${(r.load.wordsMs / 1000).toFixed(1)} s${r.load.meaningsMs === null ? '' : `, meanings after ${(r.load.meaningsMs / 1000).toFixed(1)} s`}. Embedding model: ${r.load.model ?? 'none'}. Rerank card: ${r.rerank ?? 'none'}.`,
+    `${r.questions} questions, ${r.answerable} answerable. ${r.load.read} of ${r.load.files} files read, ${r.load.blank} pages without text, ${r.load.passages} passages, ${r.load.meanings} with meanings. Words searchable after ${(r.load.wordsMs / 1000).toFixed(1)} s${r.load.meaningsMs === null ? '' : `, meanings after ${(r.load.meaningsMs / 1000).toFixed(1)} s`}, pages without text settled after ${(r.load.pagesMs / 1000).toFixed(1)} s. Embedding model: ${r.load.model ?? 'none'}. Rerank card: ${r.rerank ?? 'none'}.`,
   ];
   for (const n of r.notRun) lines.push('', `Not run: ${n.leg}, since ${n.reason}`);
   if (r.load.unread.length > 0)

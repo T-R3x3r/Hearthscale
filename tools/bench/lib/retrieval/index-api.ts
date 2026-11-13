@@ -1,8 +1,8 @@
 /**
  * The index under test, reached through the routes the desktop client
  * uses: a set's folder is added as a place, the run waits until the index
- * has read its words, and its meanings where a leg needs them, and each
- * search names the legs it runs. A leg the index cannot run comes back
+ * has read its words and the pages queue has settled, and the meanings
+ * where a leg needs them, and each search names the legs it runs. A leg the index cannot run comes back
  * with its reason.
  */
 import { relative, sep } from 'node:path';
@@ -34,15 +34,19 @@ export interface LoadFacts {
   read: number;
   /** The files the index could not read, or read in part, and why. */
   unread: IndexUnread[];
-  /** Pages that hold no text, such as a scan's. */
+  /** Pages that hold no text once the pages queue settled, such as a
+   *  scan's where no vision model reads it. */
   blank: number;
   passages: number;
   /** The passages whose meaning is searchable. */
   meanings: number;
   /** From the place's adding until its words were searchable. */
   wordsMs: number;
-  /** Until every passage's meaning was searchable; null where no leg
-   *  needed them. */
+  /** Until the pages queue had read every page without text it could;
+   *  their passages' meanings follow before the search starts. */
+  pagesMs: number;
+  /** Until every passage of the words had its meaning; null where no
+   *  leg needed them. */
   meaningsMs: number | null;
   /** The embedding model the meanings come from. */
   model: string | null;
@@ -50,11 +54,15 @@ export interface LoadFacts {
 
 /** How long the meanings may stand still before the run gives up. */
 const STALLED_MS = 15 * 60_000;
+/** How long the pages without text must stay as they are, with no file
+ *  being read, before the pages queue counts as settled. */
+const SETTLED_MS = 60_000;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Adds the set's folder as a place and waits until its words are
- *  searchable, and with `meanings` until every passage's meaning is. */
+ *  searchable and its pages without text are read where they can be, and
+ *  with `meanings` until every passage's meaning is. */
 export async function load(
   daemon: Daemon,
   set: RetrievalSet,
@@ -63,33 +71,40 @@ export async function load(
   const start = Date.now();
   const place = await daemon.client.index.add({ kind: 'folder', path: set.folder });
   let wordsMs: number | null = null;
+  let meaningsMs: number | null = null;
   let said = '';
   let moved = { meanings: -1, at: Date.now() };
+  let pages = { blank: -1, at: Date.now() };
   for (;;) {
     const status = await daemon.client.index.status();
     const now: IndexPlaceStatus | undefined = status.places.find((p) => p.place.id === place.id);
     if (!now) throw new Error(`the index lists no place ${place.id} for ${set.folder}`);
     const wordsDone = !now.scanning && now.waiting === 0 && now.read + now.unread === now.files;
     if (wordsDone && wordsMs === null) wordsMs = Date.now() - start;
+    if (now.blank !== pages.blank || status.reading) pages = { blank: now.blank, at: Date.now() };
+    const pagesDone = wordsMs !== null && (now.blank === 0 || Date.now() - pages.at > SETTLED_MS);
     const meaningsDone = now.passages > 0 && now.meanings >= now.passages;
-    const line = `${now.read}/${now.files} files read, ${now.meanings}/${now.passages} meanings${status.meanings.unavailable ? ` (${status.meanings.unavailable})` : ''}`;
+    if (meanings && wordsMs !== null && meaningsDone && meaningsMs === null)
+      meaningsMs = Date.now() - start;
+    const line = `${now.read}/${now.files} files read, ${now.blank} pages without text, ${now.meanings}/${now.passages} meanings${status.meanings.unavailable ? ` (${status.meanings.unavailable})` : ''}`;
     if (line !== said) console.log(`  ${set.name}: ${line}`);
     said = line;
     if (now.meanings !== moved.meanings) moved = { meanings: now.meanings, at: Date.now() };
-    if (wordsMs !== null && (!meanings || meaningsDone)) {
+    if (wordsMs !== null && pagesDone && (!meanings || meaningsDone)) {
       return {
         files: now.files,
         read: now.read,
-        unread: now.unread > 0 ? await daemon.client.index.unread(place.id) : [],
+        unread: now.unread > 0 || now.blank > 0 ? await daemon.client.index.unread(place.id) : [],
         blank: now.blank,
         passages: now.passages,
         meanings: now.meanings,
         wordsMs,
-        meaningsMs: meanings ? Date.now() - start : null,
+        pagesMs: Math.max(wordsMs, pages.at - start),
+        meaningsMs,
         model: status.meanings.model ?? null,
       };
     }
-    if (wordsMs !== null && Date.now() - moved.at > STALLED_MS) {
+    if (meanings && !meaningsDone && wordsMs !== null && Date.now() - moved.at > STALLED_MS) {
       throw new Error(
         `the meanings of ${set.name} stood still for ${STALLED_MS / 60_000} minutes: ${line}`,
       );

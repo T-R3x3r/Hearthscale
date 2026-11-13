@@ -218,7 +218,8 @@ node --experimental-transform-types retrieval.ts [--set <name>]... [options]
 
 For each set, it starts a scratch daemon that reaches your Server, adds the
 set's folder as a place of the index (`POST /index/places`), waits until its
-words are searchable, and its meanings too when a leg needs them, and
+words are searchable, its pages without text are read where a vision model on
+a graphics card reads them, and its meanings too when a leg needs them, and
 searches each question (`POST /index/search`) on each leg: `words` alone,
 `vectors` alone, `fused` (words and vectors) and `reranked` (fused, then the
 rerank model's order). A leg the index cannot run, such as `vectors` while
