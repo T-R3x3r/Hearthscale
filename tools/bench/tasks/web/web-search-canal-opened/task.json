@@ -1,0 +1,23 @@
+{
+  "id": "web-search-canal-opened",
+  "category": "web",
+  "language": "en",
+  "prompt": "look up when the kiel canal was opened",
+  "variants": ["search the web: what year did the kiel canal open"],
+  "needs": ["browser"],
+  "client": true,
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "all": ["1895"]
+    },
+    {
+      "kind": "transcript",
+      "tools": ["browser_search"],
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2
+    }
+  ]
+}

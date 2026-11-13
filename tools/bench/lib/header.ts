@@ -66,7 +66,7 @@ export async function withScratchDaemon<T>(use: (daemon: Daemon) => Promise<T>):
   const base = await mkdtemp(join(tmpdir(), 'hs-bench-'));
   let daemon: Daemon | undefined;
   try {
-    daemon = await startDaemon(base);
+    daemon = await startDaemon(base, true);
     return await use(daemon);
   } finally {
     await daemon?.stop();

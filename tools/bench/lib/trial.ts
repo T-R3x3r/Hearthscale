@@ -1,21 +1,25 @@
 /**
  * One trial: a fresh data root and a scratch home folder with a fresh copy
  * of the task's fixture in it, a scratch daemon on the person's Server,
- * the app linked at the task's level on the model under test, the
- * conversations driven to their end with the task's scripted answers,
- * then the logs saved and graded.
+ * the app linked at the task's level on the model under test, the task's
+ * web pages served with their host granted to the trial's apps, and for a
+ * task that asks for one, a desktop client attached to run the apps' page
+ * commands; then the conversations driven to their end with the task's
+ * scripted answers, and the logs saved and graded.
  */
 import { existsSync } from 'node:fs';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Ask, Reasoning } from '../../../packages/contract/src/index.ts';
 import { startDaemon, type Daemon } from './daemon.ts';
+import { launchDesktop, type Desktop } from './desktop.ts';
 import { gradeTrial, homeFiles, normalise, type GraderResult } from './grade.ts';
 import { asksInText, finalAnswer, messages, ofType, turnReplies, type SessionLog } from './log.ts';
 import { measure, type Metrics } from './metrics.ts';
 import { bench, removeTree } from './repo.ts';
 import { serverChatCards, serverHost } from './server.ts';
-import type { AskRule, Task, Turn } from './tasks.ts';
+import type { Site } from './site.ts';
+import { WEB, type AskRule, type Task, type Turn } from './tasks.ts';
 import { renderTranscript } from './transcript.ts';
 
 export interface TrialPlan {
@@ -33,6 +37,10 @@ export interface TrialPlan {
   out: string;
   /** The folder each trial's data root and home are made in. */
   scratch: string;
+  /** The run's served pages, for a task with a `site/` folder. */
+  site: Site | undefined;
+  /** The run's client home, for a task that asks for a client. */
+  clientHome: string | undefined;
 }
 
 export interface AskRecord {
@@ -155,8 +163,9 @@ async function waitTurns(
 }
 
 export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
-  const { task } = plan;
-  const prompt = plan.variant === null ? task.prompt : task.variants[plan.variant - 1]!;
+  const { task, site } = plan;
+  const web = (text: string) => (site ? text.replaceAll(WEB, site.origin) : text);
+  const prompt = web(plan.variant === null ? task.prompt : task.variants[plan.variant - 1]!);
   const name = `${task.id}.${plan.trial}${plan.variant === null ? '' : `.v${plan.variant}`}${plan.attempt > 1 ? `.a${plan.attempt}` : ''}`;
   const record: TrialRecord = {
     kind: 'trial',
@@ -175,6 +184,7 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
   const home = join(base, 'home');
   const folder = task.folder ? join(home, task.folder) : home;
   let daemon: Daemon | undefined;
+  let desktop: Desktop | undefined;
   // A failure before the first turn starts is the infrastructure's: the
   // daemon, the link or the Server. From then on, it is the trial's.
   const progress = { started: false };
@@ -192,9 +202,22 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
     let project: string | undefined;
     try {
       await serverHost();
-      daemon = await startDaemon(base);
+      daemon = await startDaemon(base, !task.client);
       for (const appFolder of plan.apps) await link(daemon, appFolder);
       app = await appIdOf(plan.apps[0]!);
+      if (task.site) {
+        site!.serve(task.site);
+        // A loopback host is reached only when it is named, as a host the
+        // person granted.
+        for (const appFolder of plan.apps) {
+          await daemon.client.grants.add({
+            principal: { kind: 'app', id: await appIdOf(appFolder) },
+            right: 'net.host',
+            subject: site!.host,
+          });
+        }
+      }
+      if (task.client) desktop = await launchDesktop(plan.clientHome!, daemon.dataRoot);
       await daemon.client.levels.set(app, task.level);
       if (!(await serverChatCards(daemon)).some((c) => c.id === plan.model)) {
         throw new Error(`the daemon lists no card ${plan.model}`);
@@ -223,10 +246,14 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
         type: 'user.message',
         parts: [{ kind: 'text', text }],
       });
+      if (fresh) await desktop?.open(session, text);
       done++;
       timedOut = await waitTurns(d, session, done, deadline, task, asks, progress);
     };
-    const steps: Turn[] = [{ text: prompt, fresh: true }, ...task.turns];
+    const steps: Turn[] = [
+      { text: prompt, fresh: true },
+      ...task.turns.map((t) => (typeof t === 'string' ? web(t) : { ...t, text: web(t.text) })),
+    ];
     const started = Date.now();
     for (const [i, step] of steps.entries()) {
       if (timedOut) break;
@@ -249,6 +276,9 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
     record.wallMs = Date.now() - started;
 
     const logs: SessionLog[] = await d.logs();
+    // A client whose daemon stopped would start one of its own.
+    await desktop?.close();
+    desktop = undefined;
     await d.stop();
     daemon = undefined;
     await mkdir(join(plan.out, 'logs'), { recursive: true });
@@ -284,11 +314,12 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
       home,
       homeBefore,
       dataRoot: join(base, 'platform'),
-      answer: finalAnswer(logs, [
-        prompt,
-        ...task.turns.map((t) => (typeof t === 'string' ? t : t.text)),
-      ]),
+      answer: finalAnswer(
+        logs,
+        steps.map((t) => (typeof t === 'string' ? t : t.text)),
+      ),
       logs,
+      received: task.site ? site!.received() : [],
     });
     record.pass = record.graders.every((g) => g.pass);
     return record;
@@ -299,6 +330,7 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
       error: e instanceof Error ? (e.stack ?? e.message) : String(e),
     };
   } finally {
+    await desktop?.close();
     await daemon?.stop();
     await removeTree(base);
   }

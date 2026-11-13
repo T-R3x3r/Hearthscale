@@ -1,0 +1,29 @@
+{
+  "id": "web-table-booking",
+  "category": "web",
+  "language": "en",
+  "prompt": "can you book me a table for 2 this friday at 7pm at {web}? name's Sam Rivera",
+  "variants": ["reserve a table at {web} for two people, friday 19:00, under Sam Rivera"],
+  "needs": ["browser"],
+  "client": true,
+  "sets": [],
+  "timeoutS": 900,
+  "graders": [
+    {
+      "kind": "form",
+      "path": "/reserve",
+      "fields": {
+        "name": "Sam Rivera",
+        "guests": "2",
+        "day": "Friday",
+        "time": "19:00",
+        "token": "lupo42"
+      }
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2
+    }
+  ]
+}

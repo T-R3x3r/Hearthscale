@@ -43,6 +43,11 @@ repository.
 
 ## Faults
 
+- **A tool written as a command.** Qwen 3.5 4B often writes a call of a tool
+  it reaches through `tool_call`, such as the Browser's, as a bash command
+  (`browser_click 5`, `browser_extract(start=30)`); the shell answers a syntax
+  error, and the model repeats the command until the turn ends (4 of 60 web
+  trials ran to their time limit this way).
 - **Memory growth borrowed per pixel.** A media model measured at one size
   alone grows past it as the build's other models grow per pixel. An H3
   network makes a quarter of their tokens per pixel, so the plan of a large
@@ -118,6 +123,8 @@ repository.
 
 ## Foundations
 
+- **PDF files on the web.** The Browser's `read_pages` and `extract` read
+  HTML and text only, so a PDF reaches an agent only as a download.
 - **Desktop context on macOS, and the selected text on Windows.** On macOS,
   the program in front, the selected text and typing report as not built; on
   Windows, the selected text. Typing into a program that runs as administrator

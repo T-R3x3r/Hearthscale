@@ -1,8 +1,9 @@
 /**
  * The tasks under `tasks/<category>/<id>/`: `task.json`, an optional
  * `fixture/` folder copied fresh for every trial, an optional `home/`
- * folder laid over the scratch home, and an optional `grade.ts` for a
- * check JSON cannot state.
+ * folder laid over the scratch home, an optional `site/` folder of web
+ * pages served on loopback, and an optional `grade.ts` for a check JSON
+ * cannot state.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -41,6 +42,8 @@ export type Grader =
       contains?: string | string[];
     }
   | { kind: 'pptx'; path: string; slides?: number; contains?: string | string[] }
+  /** A form one of the task's pages sent to `path`, with these fields. */
+  | { kind: 'form'; path: string; fields: Record<string, string> }
   | {
       kind: 'answer';
       all?: string[];
@@ -83,6 +86,11 @@ export interface Task {
   folder?: string;
   /** Every conversation of the trial is filed in one project of the app. */
   project?: true;
+  /** A desktop client attached to the trial's daemon runs the page
+   *  commands of the trial's apps. */
+  client?: true;
+  /** The task's `site/` folder, served while it runs. */
+  site?: string;
   graders: Grader[];
   /** The task's own folder. */
   dir: string;
@@ -90,13 +98,27 @@ export interface Task {
 
 const REQUIRED = ['id', 'category', 'language', 'prompt', 'timeoutS', 'sets', 'graders'] as const;
 
-const TASK_KEYS = [...REQUIRED, 'variants', 'turns', 'asks', 'level', 'needs', 'folder', 'project'];
+const TASK_KEYS = [
+  ...REQUIRED,
+  'variants',
+  'turns',
+  'asks',
+  'level',
+  'needs',
+  'folder',
+  'project',
+  'client',
+];
+
+/** The place in a message where the address of the task's site goes. */
+export const WEB = '{web}';
 
 const GRADER_KEYS: Record<Grader['kind'], string[]> = {
   file: ['path', 'exists', 'contains', 'lacks', 'matches', 'image', 'json'],
   docx: ['path', 'contains'],
   xlsx: ['path', 'cell', 'contains'],
   pptx: ['path', 'slides', 'contains'],
+  form: ['path', 'fields'],
   answer: ['all', 'none', 'number', 'date', 'matches'],
   transcript: [
     'tools',
@@ -159,6 +181,15 @@ function load(dir: string): Task {
     throw new Error(`${dir}: a task has a custom grader exactly when it has grade.ts`);
   }
   const task = raw as Partial<Task>;
+  const site = existsSync(join(dir, 'site')) ? join(dir, 'site') : undefined;
+  const words = [
+    raw.prompt as string,
+    ...(task.variants ?? []),
+    ...(task.turns ?? []).map((t) => (typeof t === 'string' ? t : t.text)),
+  ];
+  if (!site && words.some((w) => w.includes(WEB))) {
+    throw new Error(`${dir}: a task names ${WEB} only when it has a site/ folder`);
+  }
   return {
     ...(raw as Omit<Task, 'dir'>),
     variants: task.variants ?? [],
@@ -166,6 +197,7 @@ function load(dir: string): Task {
     asks: task.asks ?? [],
     level: task.level ?? 'skip',
     needs: task.needs ?? [],
+    ...(site && { site }),
     dir,
   };
 }

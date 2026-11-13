@@ -75,8 +75,10 @@ function scratchVariables(home: string, temp: string): Record<string, string> {
 }
 
 /** Starts the daemon on `<base>/platform`, with `<base>/home` as the
- *  person's home folder and `<base>/temp` as the temporary folder. */
-export async function startDaemon(base: string): Promise<Daemon> {
+ *  person's home folder and `<base>/temp` as the temporary folder. The
+ *  bench's attachment runs no page commands with `commands` false, so a
+ *  desktop client that reads a conversation runs them. */
+export async function startDaemon(base: string, commands: boolean): Promise<Daemon> {
   const dataRoot = join(base, 'platform');
   const home = join(base, 'home');
   const temp = join(base, 'temp');
@@ -127,7 +129,7 @@ export async function startDaemon(base: string): Promise<Daemon> {
     const url = `http://127.0.0.1:${port}`;
     const bootstrap = new keyring.Entry(platformService(root), 'bootstrap').getPassword();
     if (!bootstrap) throw new Error(`no bootstrap token for ${root} in the keychain`);
-    const { token } = await register(url, bootstrap, { commands: true });
+    const { token } = await register(url, bootstrap, { commands });
     return { root, url, token };
   })().catch(async (e: unknown) => {
     await endTree(child);

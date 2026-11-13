@@ -1,0 +1,23 @@
+{
+  "id": "web-laptop-battery",
+  "category": "web",
+  "language": "en",
+  "prompt": "which one lasts longer on battery, {web}/p/aero-14 or {web}/p/vertex-14?",
+  "variants": ["compare battery life: {web}/p/aero-14 vs {web}/p/vertex-14"],
+  "needs": ["browser"],
+  "client": true,
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "all": ["Aero"],
+      "number": { "value": 16, "tolerance": 0 }
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2
+    }
+  ]
+}

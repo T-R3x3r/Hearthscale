@@ -20,6 +20,7 @@ import {
   type SessionLog,
 } from './log.ts';
 import { docxParagraphs, pptxSlides, xlsxSheets } from './office.ts';
+import type { Received } from './site.ts';
 import type { Grader, Task } from './tasks.ts';
 
 export interface GradeContext {
@@ -35,6 +36,8 @@ export interface GradeContext {
   /** The words the trial ended with. */
   answer: string;
   logs: SessionLog[];
+  /** The forms the task's pages sent. */
+  received: Received[];
 }
 
 export interface Verdict {
@@ -471,6 +474,22 @@ function officeChecks(
   }
 }
 
+function gradeForm(g: Extract<Grader, { kind: 'form' }>, received: Received[]): Verdict {
+  const sent = received.filter((r) => r.path === g.path);
+  if (!sent.length) return { pass: false, reason: `no form was sent to ${g.path}` };
+  const misses = (r: Received) =>
+    Object.entries(g.fields).filter(
+      ([name, value]) => normalise(r.fields[name] ?? '') !== normalise(value),
+    );
+  const best = sent.map(misses).sort((a, b) => a.length - b.length)[0]!;
+  return best.length
+    ? {
+        pass: false,
+        reason: `the form sent to ${g.path} differs in ${best.map(([name]) => name).join(', ')}: ${JSON.stringify(sent.at(-1)!.fields)}`,
+      }
+    : { pass: true, reason: `a form sent to ${g.path} holds ${Object.keys(g.fields).join(', ')}` };
+}
+
 function gradeOffice(
   g: Extract<Grader, { kind: 'docx' | 'xlsx' | 'pptx' }>,
   ctx: GradeContext,
@@ -493,6 +512,9 @@ export async function gradeTrial(task: Task, ctx: GradeContext): Promise<GraderR
         break;
       case 'answer':
         verdict = gradeAnswer(g, ctx.answer);
+        break;
+      case 'form':
+        verdict = gradeForm(g, ctx.received);
         break;
       case 'transcript':
         verdict = gradeTranscript(g, ctx);

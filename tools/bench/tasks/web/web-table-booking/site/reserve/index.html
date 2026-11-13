@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Reserve a table – Trattoria Lupo</title>
+<style>
+  body { font: 16px system-ui, sans-serif; margin: 0; }
+  header, main { padding: 16px 32px; }
+  .field { margin: 14px 0; }
+  .select { position: relative; display: inline-block; }
+  .select button { min-width: 180px; text-align: left; padding: 6px 10px; }
+  [role=listbox] { position: absolute; z-index: 10; background: #fff; border: 1px solid #999; list-style: none; margin: 2px 0 0; padding: 4px 0; min-width: 180px; }
+  [role=option] { padding: 6px 10px; cursor: pointer; }
+  [role=option]:hover { background: #eee; }
+  #notice { color: #b00; }
+</style>
+</head>
+<body>
+<header>
+  <a href="/">Trattoria Lupo</a>
+</header>
+<main>
+  <h1>Reserve a table</h1>
+  <p>Book up to 6 guests online. For larger groups, please call us.</p>
+  <form id="booking" method="post" action="/reserve">
+    <div class="field">
+      <label for="name">Name</label>
+      <input id="name" name="name" autocomplete="name">
+    </div>
+    <div class="field">
+      <span id="guests-label">Guests</span>
+      <div class="select">
+        <button type="button" id="guests-button" role="combobox" aria-labelledby="guests-label" aria-expanded="false" aria-controls="guests-list">Select guests</button>
+        <ul id="guests-list" role="listbox" hidden>
+          <li role="option" data-value="1">1 person</li>
+          <li role="option" data-value="2">2 people</li>
+          <li role="option" data-value="3">3 people</li>
+          <li role="option" data-value="4">4 people</li>
+          <li role="option" data-value="5">5 people</li>
+          <li role="option" data-value="6">6 people</li>
+        </ul>
+      </div>
+      <input type="hidden" name="guests">
+    </div>
+    <div class="field">
+      <label for="day">Day</label>
+      <select id="day" name="day">
+        <option value="">Choose a day</option>
+        <option value="Thursday">Thursday 13 Nov</option>
+        <option value="Friday">Friday 14 Nov</option>
+        <option value="Saturday">Saturday 15 Nov</option>
+        <option value="Sunday">Sunday 16 Nov</option>
+      </select>
+    </div>
+    <div class="field">
+      <span id="time-label">Time</span>
+      <div class="select">
+        <button type="button" id="time-button" role="combobox" aria-labelledby="time-label" aria-expanded="false" aria-controls="time-list">Select a time</button>
+        <ul id="time-list" role="listbox" hidden>
+          <li role="option" data-value="17:30">17:30</li>
+          <li role="option" data-value="18:00">18:00</li>
+          <li role="option" data-value="18:30">18:30</li>
+          <li role="option" data-value="19:00">19:00</li>
+          <li role="option" data-value="19:30">19:30</li>
+          <li role="option" data-value="20:00">20:00</li>
+          <li role="option" data-value="20:30">20:30</li>
+        </ul>
+      </div>
+      <input type="hidden" name="time">
+    </div>
+    <input type="hidden" name="typed">
+    <input type="hidden" name="token">
+    <p id="notice" role="alert"></p>
+    <button type="submit">Book table</button>
+  </form>
+</main>
+<script>
+  // The menus open on the pointer going down and close on a choice, as
+  // most menu kits do; a choice made by the pointer sets the hidden field.
+  const form = document.getElementById('booking');
+  for (const id of ['guests', 'time']) {
+    const button = document.getElementById(`${id}-button`);
+    const list = document.getElementById(`${id}-list`);
+    button.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const open = list.hidden;
+      for (const other of document.querySelectorAll('[role=listbox]')) other.hidden = true;
+      list.hidden = !open;
+      button.setAttribute('aria-expanded', String(open));
+    });
+    list.addEventListener('pointerup', (e) => {
+      const option = e.target.closest('[role=option]');
+      if (!option) return;
+      form.elements[id].value = option.dataset.value;
+      button.textContent = option.textContent;
+      list.hidden = true;
+      button.setAttribute('aria-expanded', 'false');
+    });
+  }
+  // The form's token is built in the page, as an anti-forgery token is, so a
+  // request sent without the page lacks it.
+  form.elements.token.value = ['lu', 'po', 6 * 7].join('');
+  // A name that arrives without a key press is a bot's.
+  let keys = 0;
+  document.getElementById('name').addEventListener('keydown', () => (keys += 1));
+  form.addEventListener('submit', (e) => {
+    const notice = document.getElementById('notice');
+    const missing = ['name', 'guests', 'day', 'time'].filter((n) => !form.elements[n].value);
+    if (missing.length) {
+      e.preventDefault();
+      notice.textContent = `Please fill in: ${missing.join(', ')}.`;
+      return;
+    }
+    if (keys === 0) {
+      e.preventDefault();
+      notice.textContent = 'We could not verify your booking. Please type your name.';
+      return;
+    }
+    form.elements.typed.value = String(keys);
+  });
+</script>
+</body>
+</html>

@@ -67,6 +67,7 @@ import { BrowserChoice } from './browser-choice.ts';
 import { FileDefaults } from './file-defaults.ts';
 import { SYSTEM_APP } from '../shared/system-app.ts';
 import { WebSurfaces } from './web-surfaces.ts';
+import { sendPageInput } from './page-input.ts';
 import { Telemetry } from './telemetry.ts';
 import { answer, hear, setShellPage } from './window-channels.ts';
 
@@ -904,6 +905,13 @@ async function start(): Promise<void> {
     if (!contents) return null;
     const image = await contents.capturePage();
     return image.toPNG().toString('base64');
+  });
+  answer('hs:browser-input', async (_event, id: unknown, op: unknown, args: unknown) => {
+    const contents = browserPage(id);
+    if (!contents) return 'the page is gone';
+    return sendPageInput(contents, op, args).catch((e: unknown) =>
+      e instanceof Error ? e.message : String(e),
+    );
   });
   // The machine's free memory, and what one surface that loads again
   // holds: the memory of the processes that hold the window's views, each

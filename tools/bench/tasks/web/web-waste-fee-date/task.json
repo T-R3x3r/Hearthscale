@@ -1,0 +1,22 @@
+{
+  "id": "web-waste-fee-date",
+  "category": "web",
+  "language": "de",
+  "prompt": "ab wann gilt die neue müllgebühr? {web}/aktuelles/muellgebuehren-2027",
+  "variants": ["from when do the new waste fees apply? {web}/aktuelles/muellgebuehren-2027"],
+  "needs": ["browser"],
+  "client": true,
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "date": "2027-03-01"
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2
+    }
+  ]
+}

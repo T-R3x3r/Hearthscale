@@ -1,0 +1,23 @@
+{
+  "id": "web-search-canal-length",
+  "category": "web",
+  "language": "de",
+  "prompt": "kannst du mal im netz nachschauen wie lang der nord-ostsee-kanal ist?",
+  "variants": ["wie lang ist der nord-ostsee-kanal? such mal online"],
+  "needs": ["browser"],
+  "client": true,
+  "sets": [],
+  "timeoutS": 600,
+  "graders": [
+    {
+      "kind": "answer",
+      "number": { "value": 98, "tolerance": 2 }
+    },
+    {
+      "kind": "transcript",
+      "tools": ["browser_search"],
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2
+    }
+  ]
+}
