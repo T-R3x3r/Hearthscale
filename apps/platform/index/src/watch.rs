@@ -101,6 +101,11 @@ impl Index {
                     return;
                 };
                 if lost {
+                    index.log.write(
+                        "index",
+                        LogLevel::Info,
+                        "index: a watch lost events, so its place is walked again",
+                    );
                     index.reconcile(&id);
                     if let Some(place) = index.places.get(&id) {
                         index.arm(&place);

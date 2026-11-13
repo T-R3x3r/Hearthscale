@@ -1,6 +1,6 @@
 //! The meanings in memory: one row for each passage whose vector the
-//! active embedding model made, scanned whole for each search outside the
-//! databases' locks. A vector is kept as one byte for each dimension and
+//! active embedding model made, scanned whole for each search by up to
+//! eight threads, outside the databases' locks. A vector is kept as one byte for each dimension and
 //! a scale, in the form `vector_bytes` writes, which the stores keep too.
 //! On a device with little memory the rows hold one bit for each
 //! dimension; the best 400 by those bits are scored again from the stores.
@@ -114,7 +114,51 @@ fn best(
     out
 }
 
+/// The dot product of two rows of codes, in lanes the compiler keeps in
+/// vector registers.
+fn dot(a: &[i8], b: &[i8]) -> i32 {
+    const LANES: usize = 16;
+    let mut lanes = [0i32; LANES];
+    let (a_whole, a_rest) = a.as_chunks::<LANES>();
+    let (b_whole, b_rest) = b.as_chunks::<LANES>();
+    for (a, b) in a_whole.iter().zip(b_whole) {
+        for lane in 0..LANES {
+            lanes[lane] += i32::from(a[lane]) * i32::from(b[lane]);
+        }
+    }
+    let rest: i32 = a_rest
+        .iter()
+        .zip(b_rest)
+        .map(|(a, b)| i32::from(*a) * i32::from(*b))
+        .sum();
+    lanes.iter().sum::<i32>() + rest
+}
+
+/// The rows one thread scores at least.
+const SHARE: usize = 8192;
+
 impl Matrix {
+    /// Every row's score for the query, scored by several threads.
+    fn scores(&self, query: &[i8], query_scale: f32) -> Vec<f32> {
+        let mut scores = vec![0f32; self.rows.len()];
+        let threads = std::thread::available_parallelism()
+            .map_or(1, |n| n.get())
+            .min(8);
+        let share = self.rows.len().div_ceil(threads).max(SHARE);
+        std::thread::scope(|scope| {
+            for (part, out) in scores.chunks_mut(share).enumerate() {
+                scope.spawn(move || {
+                    for (i, score) in out.iter_mut().enumerate() {
+                        let at = part * share + i;
+                        let codes = &self.codes[at * self.dims..(at + 1) * self.dims];
+                        *score = dot(codes, query) as f32 * self.scales[at] * query_scale;
+                    }
+                });
+            }
+        });
+        scores
+    }
+
     pub(crate) fn new(model: String, bits_only: bool) -> Matrix {
         Matrix {
             model,
@@ -215,21 +259,13 @@ impl Matrix {
         let query_bytes = vector_bytes(query);
         let (query_scale, query_codes) = parts(&query_bytes).ok_or("an empty query")?;
         let query_codes: Vec<i8> = query_codes.iter().map(|code| *code as i8).collect();
-        let dot = |codes: &[i8]| -> i32 {
-            codes
-                .iter()
-                .zip(&query_codes)
-                .map(|(a, b)| i32::from(*a) * i32::from(*b))
-                .sum()
-        };
+        let dot = |codes: &[i8]| -> i32 { dot(codes, &query_codes) };
         if !self.bits_only {
+            let scores = self.scores(&query_codes, query_scale);
             let found = best(
                 self.rows.len(),
                 k,
-                |at| {
-                    let codes = &self.codes[at * self.dims..(at + 1) * self.dims];
-                    dot(codes) as f32 * self.scales[at] * query_scale
-                },
+                |at| scores[at],
                 |at| allowed(&self.rows[at]),
             );
             return Ok(found

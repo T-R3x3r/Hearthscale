@@ -64,11 +64,13 @@ uses words alone.
 ## Ask for a folder {#watch}
 
 ```javascript
-await ctx.index.watch({ root: 'data', path: 'notes' });
+const notes = ctx.mounts.find((mount) => mount.handle !== 'data');
+await ctx.index.watch({ root: notes.handle, path: '' });
 ```
 
-`watch` takes a folder in one of your app's mounts and makes it a place of
-the device's index. The user sees it among the places, with your app's
+`watch` takes a folder the user gave your app and makes it a place of the
+device's index. Your app's own `data` folder is never a place; put what it
+keeps there with `put`. The user sees it among the places, with your app's
 name, and can remove it. Every app that may read the folder finds its
 files. The index reads PDF, Word, Excel, PowerPoint, OpenDocument
 spreadsheets and plain text, and keeps every other file by its name. It

@@ -81,7 +81,6 @@ use terminals::Terminals;
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use toolkit::ids::random_hex;
-use toolkit::paths::is_inside;
 use uuid::Uuid;
 use views::{OpenedFiles, ViewContexts, Views, Workspaces};
 
@@ -545,7 +544,6 @@ async fn boot(
     .map_err(BootError::Failed)?;
     started.models = Some(models.clone());
     let readable = grants.clone();
-    let app_data = data_root.join("app-data");
     let standing = catalogue.clone();
     let emit = events.clone();
     let started_harness: Arc<OnceLock<Arc<Harness>>> = Arc::new(OnceLock::new());
@@ -555,13 +553,12 @@ async fn boot(
         models: models.clone(),
         log: log.clone(),
         reach: Arc::new(move |app, place| {
-            is_inside(place, &app_data.join(app))
-                || readable.covers(
-                    &PrincipalRef::App { id: app.into() },
-                    Right::FsRead,
-                    &place.to_string_lossy(),
-                    None,
-                )
+            readable.covers(
+                &PrincipalRef::App { id: app.into() },
+                Right::FsRead,
+                &place.to_string_lossy(),
+                None,
+            )
         }),
         uses: Arc::new(move |app| {
             standing
