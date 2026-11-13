@@ -106,7 +106,7 @@ impl Index {
                         LogLevel::Info,
                         "index: a watch lost events, so its place is walked again",
                     );
-                    index.reconcile(&id);
+                    index.reconcile_lost(&id);
                     if let Some(place) = index.places.get(&id) {
                         index.arm(&place);
                     }

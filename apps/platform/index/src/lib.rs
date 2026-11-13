@@ -78,6 +78,9 @@ const TICK: Duration = Duration::from_secs(60);
 const STATUS_AGE: Duration = Duration::from_millis(1500);
 /// How long the index waits between two `index.changed` events.
 const TELL_GAP: Duration = Duration::from_secs(2);
+/// The least time between two whole walks of a place whose watch lost
+/// events.
+const LOST_GAP: Duration = Duration::from_secs(5 * 60);
 /// How often a paused queue looks again.
 const PAUSE_LOOK: Duration = Duration::from_secs(2);
 /// Below this much memory the meanings are kept as bits.
@@ -111,6 +114,10 @@ enum Job {
 #[derive(Default)]
 struct Live {
     scanning: HashSet<String>,
+    /// When each place's last whole walk started.
+    walked: HashMap<String, Instant>,
+    /// The places whose whole walk after lost events waits for its gap.
+    owed_walks: HashSet<String>,
     reading: Option<String>,
     unavailable: Option<String>,
     embedder: Option<(String, String)>,
@@ -510,12 +517,64 @@ impl Index {
         self.queue(Job::Place(id.to_string()));
     }
 
-    /// A path an event named: the folder that holds it is listed again, a
-    /// folder walked, and a folder that went loses its files.
-    fn changed(&self, path: PathBuf) {
-        let Some((place, _)) = self.owner_of(&path, None) else {
+    /// Walks a place whose watch lost events: at once, unless its last
+    /// whole walk started less than five minutes ago; then once that gap
+    /// has passed.
+    fn reconcile_lost(&self, id: &str) {
+        let wait = {
+            let mut live = self.live();
+            let since = live.walked.get(id).map(Instant::elapsed);
+            match since.filter(|since| *since < LOST_GAP) {
+                None => None,
+                Some(_) if live.owed_walks.contains(id) => return,
+                Some(since) => {
+                    live.owed_walks.insert(id.to_string());
+                    Some(LOST_GAP - since)
+                }
+            }
+        };
+        let Some(wait) = wait else {
+            self.reconcile(id);
             return;
         };
+        let index = self.me.clone();
+        let id = id.to_string();
+        tokio::spawn(async move {
+            tokio::time::sleep(wait).await;
+            if let Some(index) = index.upgrade() {
+                index.live().owed_walks.remove(&id);
+                index.reconcile(&id);
+            }
+        });
+    }
+
+    /// A path an event named: the folder that holds it is listed again, a
+    /// folder walked, and a folder that went loses its files. A path whose
+    /// names the rules leave out is passed over at once.
+    fn changed(&self, path: PathBuf) {
+        let Some((place, root)) = self.owner_of(&path, None) else {
+            return;
+        };
+        let device = self
+            .places
+            .get(&place)
+            .is_some_and(|held| held.kind == IndexPlaceKind::Device);
+        let names: Vec<String> = path
+            .strip_prefix(&root)
+            .map(|below| {
+                below
+                    .iter()
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .collect()
+            })
+            .unwrap_or_default();
+        let left_out = names.iter().enumerate().any(|(at, name)| {
+            self.rules.skips(name, at + 1 < names.len(), 0)
+                || (device && self.rules.skips_on_device(&names[..=at]))
+        });
+        if left_out {
+            return;
+        }
         if path.is_dir() {
             self.queue(Job::Deep(place, path));
             return;
@@ -535,6 +594,7 @@ impl Index {
                 let Some(place) = self.places.get(&id) else {
                     return;
                 };
+                self.live().walked.insert(id.clone(), Instant::now());
                 let roots = self.roots(&place);
                 (id, roots.into_iter().map(|root| (root, true)).collect())
             }

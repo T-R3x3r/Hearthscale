@@ -127,6 +127,14 @@ repository.
 
 - **PDF files on the web.** The Browser's `read_pages` and `extract` read
   HTML and text only, so a PDF reaches an agent only as a download.
+- **More formats in the index.** The index reads PDF, Word, Excel, PowerPoint,
+  OpenDocument spreadsheets and plain text. HTML, e-mail (`.eml`, mbox), ODT,
+  ODP, EPUB and RTF files are found by their names only.
+- **Lines of a PDF page.** The PDF reader puts the words of a page on one line,
+  so a passage of a PDF names its page but no lines within it.
+- **A watch of the device on Linux.** A watch there takes one handle for each
+  folder, so the device has none, and the walk every 30 minutes keeps it
+  current.
 - **Desktop context on macOS, and the selected text on Windows.** On macOS,
   the program in front, the selected text and typing report as not built; on
   Windows, the selected text. Typing into a program that runs as administrator
