@@ -128,6 +128,7 @@ const CORE_TOOL_WORDS: Record<CoreToolName, string> = {
   edit: 'Edits files',
   find: 'Finds files by name',
   grep: 'Searches inside files',
+  search: 'Searches the folders you add to the file index',
   bash: 'Runs commands in a sandbox',
   exec: 'Runs code that calls tools',
   exec_wait: 'Waits for or stops programs started in the sandbox',

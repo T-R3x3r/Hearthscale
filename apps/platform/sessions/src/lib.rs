@@ -26,6 +26,7 @@ use contract::surface::ErrorCode;
 use fence::Fence;
 use harness::Harness;
 use models::Models;
+use ports::index::FileIndex;
 use ports::{Log, LogLevel};
 use serde_json::Value;
 use store::assets::AssetStore;
@@ -52,6 +53,8 @@ pub struct Sessions {
     /// The chips of the views each window hosts, which ride the window's
     /// next message.
     pub contexts: Arc<views::ViewContexts>,
+    /// The file index, whose places a conversation searches in.
+    pub index: Arc<dyn FileIndex>,
     pub log: Arc<dyn Log>,
     pub emit: Emit,
 }

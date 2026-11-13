@@ -1,0 +1,53 @@
+//! The file index as an agent searches it: the places the person keeps,
+//! read through what the conversation may read, and the text of a file the
+//! index holds.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use contract::index::{IndexPlace, IndexSearch, IndexStatus};
+use tokio_util::sync::CancellationToken;
+
+/// Whether the searcher may read a path now.
+pub type Reads = Arc<dyn Fn(&Path) -> bool + Send + Sync>;
+
+/// One search of an agent.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Search {
+    /// Searched together, their hits fused by rank.
+    pub queries: Vec<String>,
+    /// Each query is a phrase a passage holds word for word.
+    pub phrase: bool,
+    /// The place the search reads in; every place when none.
+    pub place: Option<String>,
+    pub limit: usize,
+}
+
+/// One page of a file as the index read it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Page {
+    pub page: Option<u32>,
+    /// What a person calls the page, such as `Slide 4`.
+    pub label: Option<String>,
+    pub text: String,
+}
+
+#[async_trait]
+pub trait FileIndex: Send + Sync {
+    fn places(&self) -> Vec<IndexPlace>;
+    fn status(&self) -> Result<IndexStatus, String>;
+    /// The hits of a search for an app: the files `reads` allows, and the
+    /// documents the app put when no place is named.
+    async fn search(
+        &self,
+        app: &str,
+        search: Search,
+        reads: Reads,
+        cancel: &CancellationToken,
+    ) -> Result<IndexSearch, String>;
+    /// The pages of the file a hit lies in, in order, while their text has
+    /// at most `most` characters; none for a longer file or a hit that is
+    /// no file's.
+    fn pages(&self, hit: &str, most: usize) -> Result<Option<Vec<Page>>, String>;
+}

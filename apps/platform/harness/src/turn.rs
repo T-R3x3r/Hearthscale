@@ -297,6 +297,7 @@ fn draft(app: &str, project: Option<String>, model: Option<String>) -> SessionSt
         titled: false,
         model,
         reasoning: None,
+        place: None,
         project,
         open_turn: None,
         last_turn: None,
@@ -2344,15 +2345,18 @@ impl Harness {
             Some(_) => batch = Some(self.open_batch(session, &state, &turn_id, &held, &signal)),
         }
 
-        let scope = Arc::new(TurnScope::new(
-            turn_id.clone(),
-            origin,
-            card.clone(),
-            held.roots.clone(),
-            held.start.clone(),
-            state.read_paths.clone(),
-            turn.stop_with.clone(),
-        ));
+        let scope = Arc::new(
+            TurnScope::new(
+                turn_id.clone(),
+                origin,
+                card.clone(),
+                held.roots.clone(),
+                held.start.clone(),
+                state.read_paths.clone(),
+                turn.stop_with.clone(),
+            )
+            .searching(state.place.clone()),
+        );
         if let Some(pending) = batch.as_ref().filter(|b| !b.is_empty()) {
             let window = self.planned(&card, &held);
             let t = thresholds_of(window, held.prefix.tokens());

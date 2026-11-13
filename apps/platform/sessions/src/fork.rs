@@ -75,6 +75,7 @@ struct Source {
     known: HashSet<String>,
     model: Option<String>,
     reasoning: Option<Reasoning>,
+    place: Option<String>,
     roots: Vec<SessionRoot>,
     path: Vec<Entry>,
     entries: Vec<Entry>,
@@ -105,6 +106,7 @@ pub fn fork_session(
                 known: state.by_id.keys().cloned().collect(),
                 model: state.model.clone(),
                 reasoning: state.reasoning,
+                place: state.place.clone(),
                 roots: state.roots.clone(),
                 entries: state.entries.clone(),
                 described: described
@@ -148,13 +150,14 @@ pub fn fork_session(
         origin: Origin::User,
         fsync: false,
     };
-    if source.model.is_some() || source.reasoning.is_some() {
+    if source.model.is_some() || source.reasoning.is_some() || source.place.is_some() {
         store
             .append(
                 &forked,
                 EntryBody::SessionSettings {
                     model: source.model.clone().map(Some),
                     reasoning: source.reasoning.map(Some),
+                    place: source.place.clone().map(Some),
                 },
                 as_user(),
             )

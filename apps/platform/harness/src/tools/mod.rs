@@ -14,6 +14,7 @@ pub mod grep;
 pub mod memory;
 pub mod program;
 pub mod read;
+pub mod search;
 pub mod workspace;
 pub mod write;
 
@@ -213,6 +214,7 @@ pub fn core_tools(
         edit::edit_tool(),
         find::find_tool(),
         grep::grep_tool(),
+        search::search_tool(),
     ];
     all.extend(bash::bash_tools());
     all.push(generate::generate_tool(jobs));

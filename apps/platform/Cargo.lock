@@ -2274,6 +2274,7 @@ dependencies = [
  "sha2",
  "tokio",
  "toolkit",
+ "url",
 ]
 
 [[package]]
