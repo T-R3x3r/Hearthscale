@@ -73,6 +73,10 @@ takes.
   usage data and reaches no account. At the end, its logs and its load
   records (`measurements.jsonl`) go to `server/` in the run folder, and the
   root is removed. Windows only.
+- `--server-models <folder>`: with `--server`, the scratch root also holds
+  the models of that Server data root (the folder that holds `models/`)
+  which yours lacks, such as an embedding model for the tasks with a
+  `place`, as hard links on the same drive.
 
 The run folder holds `run.jsonl` (a header line, then one line per trial),
 `logs/` (each trial's session logs, helpers included), `transcripts/` (each
