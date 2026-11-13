@@ -94,7 +94,12 @@ export async function load(
     if (line !== said) console.log(`  ${set.name}: ${line}`);
     said = line;
     if (now.meanings !== moved.meanings) moved = { meanings: now.meanings, at: Date.now() };
-    if (wordsMs !== null && pagesDone && (meanings !== 'made' || tried) && (!wanted || meaningsDone)) {
+    if (
+      wordsMs !== null &&
+      pagesDone &&
+      (meanings !== 'made' || tried) &&
+      (!wanted || meaningsDone)
+    ) {
       return {
         files: now.files,
         read: now.read,
