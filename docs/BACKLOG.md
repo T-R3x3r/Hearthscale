@@ -119,7 +119,8 @@ repository.
   for each page range it reads.
 - **A changed row of the first data.** The api takes each row of
   `first-data.json` once, by its id, so a change to a row it took, such as the
-  templates of Qwen3 Embedding 0.6B, reaches a database only by hand.
+  templates and the pin of Qwen3 Embedding 0.6B, reaches a database only by
+  hand.
 
 ## Foundations
 
