@@ -169,6 +169,13 @@ const FIXED: SettingsHit[] = [
     keywords: 'remember notes facts forget off',
   },
   {
+    id: 'add-place',
+    page: 'search',
+    title: 'Add a place to file search',
+    sub: 'A folder, or every file on this device',
+    keywords: 'index search files folder device documents pdf meanings words places',
+  },
+  {
     id: 'share-reports',
     page: 'privacy',
     title: 'Share usage data',

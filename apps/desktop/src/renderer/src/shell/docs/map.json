@@ -32,6 +32,10 @@
       "path": "app/settings/memory",
       "rows": ["memory-switch"]
     },
+    "search": {
+      "path": "app/settings/file-search",
+      "rows": ["add-place"]
+    },
     "sensors": {
       "path": "app/settings/sensors",
       "rows": ["stop-all"]

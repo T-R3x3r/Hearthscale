@@ -296,19 +296,18 @@ export function usePanels({
     }
     return places.length > 0 ? 'Open with' : null;
   };
-  /** Opens a file a turn changed where `changedWords` says. The app that
-   *  shows it reads the repository or the file's folder under a grant the
-   *  press gives, when its folders do not hold it yet, and opens beside
-   *  the conversation on the file's address; with no such app, the file
-   *  opens by the rules of its kind. */
-  const openChanged = (path: string, session: string, repo: string | null, at: HTMLElement) => {
-    const shower = showerFor(repo);
-    if (!shower) {
-      openFileAt(path, session, at);
-      return;
-    }
+  /** Opens a file in the app that shows it, beside the conversation, on
+   *  the file's address with `page` where one is named. The app reads
+   *  `folder`, the repository or the file's folder, under a grant the
+   *  press gives, when its folders do not hold it yet. */
+  const showFile = (
+    shower: NonNullable<ReturnType<typeof showerFor>>,
+    folder: string,
+    path: string,
+    page: number | null,
+    session: string,
+  ) => {
     const { app, surface } = shower;
-    const folder = repo ?? path.replace(/[\\/][^\\/]*$/, '');
     void (async () => {
       try {
         const { mounts } = await client.apps.environment(app.id);
@@ -321,12 +320,28 @@ export function usePanels({
           });
         }
         return workspaceRef.current.openSurface(app.id, surface, session, {
-          path: `/?path=${encodeURIComponent(path)}`,
+          path: `/?path=${encodeURIComponent(path)}${page === null ? '' : `&page=${page}`}`,
         });
       } catch (e) {
         return problemWords(e);
       }
     })().then(notifyRefusal);
+  };
+  const folderOf = (path: string) => path.replace(/[\\/][^\\/]*$/, '');
+  /** Opens a file a turn changed where `changedWords` says: in the app
+   *  that shows it, else by the rules of its kind. */
+  const openChanged = (path: string, session: string, repo: string | null, at: HTMLElement) => {
+    const shower = showerFor(repo);
+    if (shower) showFile(shower, repo ?? folderOf(path), path, null, session);
+    else openFileAt(path, session, at);
+  };
+  /** Opens a file a turn's calls link to where `changedWords` says of a
+   *  file outside a repository: in the app that shows files, at the page
+   *  the link names, else by the rules of its kind. */
+  const openCited = (path: string, page: number | null, session: string, at: HTMLElement) => {
+    const shower = showerFor(null);
+    if (shower) showFile(shower, folderOf(path), path, page, session);
+    else openFileAt(path, session, at);
   };
   const scheme = useScheme();
   const chatState = {
@@ -339,6 +354,7 @@ export function usePanels({
     openAsset: openAssetAt,
     changedWords,
     openChanged,
+    openCited,
     openSettings,
   };
   const chatLive = useRef(chatState);

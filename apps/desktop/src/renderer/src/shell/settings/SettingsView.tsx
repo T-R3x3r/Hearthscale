@@ -30,6 +30,7 @@ import { AppearancePage } from './pages/Appearance.tsx';
 import { ConnectorsPage } from './pages/Connectors.tsx';
 import { GeneralPage } from './pages/General.tsx';
 import { KeybindingsPage } from './pages/Keybindings.tsx';
+import { FileSearchPage } from './pages/FileSearch.tsx';
 import { MemoryPage } from './pages/Memory.tsx';
 import { PermissionsPage } from './pages/Permissions.tsx';
 import { PrivacyPage } from './pages/Privacy.tsx';
@@ -163,6 +164,8 @@ export function SettingsView(props: {
     />
   ) : props.page === 'memory' ? (
     <MemoryPage apps={props.apps} />
+  ) : props.page === 'search' ? (
+    <FileSearchPage apps={props.apps} />
   ) : props.page === 'skills' || skillOfPage(props.page) !== null ? (
     <SkillsPage
       apps={props.apps}
