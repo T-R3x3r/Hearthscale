@@ -209,11 +209,16 @@ memory, a text model at its best variant there and any other at its smallest, an
 only where its admin floor of graphics memory asks for none. A graphics card so
 never takes away a row. It then orders by an admin's pin, the quality score and the release.
 `models/refresh.ts` runs once the migration succeeds and once a day. It puts in each
-piece of `models/first-data.json` the database never took in: a row by its id, a
-part by its file and the ranking by its key, recorded under `seeded`, so a piece an
-admin deleted stays out. It reads the files of the rows a person or the first data
-added, then reads `canirun.ai`, finds each text model's GGUF on Hugging Face and
-reads the files of those rows. The route answers 503 until a refresh has read the
+piece of `models/first-data.json` whose `version` is newer than the one the database
+took in: a row by its id, a part by its file and the ranking by its key, each version
+recorded under `seeded`. Raise a piece's `version` with every change to it, or a
+database that took the piece keeps the old one. A piece an admin changed on the
+dashboard is marked `edited` and stays as the admin left it, and the dashboard offers
+Take first data where the first data holds a newer version of it; a piece an admin
+deleted stays out. A row the first data replaces keeps what the refresh read of it
+until the refresh reads it again. The refresh then reads the files of the rows a
+person or the first data added, then reads `canirun.ai`, finds each text model's
+GGUF on Hugging Face and reads the files of those rows. The route answers 503 until a refresh has read the
 first rows' files, and a Server asks again 5 minutes after a failure. Every answer
 states the ranking's `contextTokens`, the context a chat model must hold: the first
 turn of the shell's default app as measured on a real run. Each Server checks its

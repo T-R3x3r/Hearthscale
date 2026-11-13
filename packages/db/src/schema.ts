@@ -489,19 +489,21 @@ export interface ModelRefreshRecord {
   failure?: string;
 }
 
-/** The keys of the first data the database took in: each row's id, each usual
- *  part's family, role, repository and file, and whether the ranking. */
+/** The version of each piece of the first data the database took in: each row
+ *  by its id, each usual part by its family, role, repository and file, and the
+ *  ranking. A piece never taken in is at 0. */
 export interface ModelSeeded {
-  rows: string[];
-  parts: string[];
-  ranking: boolean;
+  rows: Record<string, number>;
+  parts: Record<string, number>;
+  ranking: number;
 }
 
 /**
  * One model a Server may be offered. `origin` tells a row the refresh job made
  * from canirun.ai from a row a person or the first data added. `recipe` is what
  * the job reads again; a row with none keeps its files. `pin`, `hidden` and
- * `graphicsFloorMib` are an admin's: no refresh touches them.
+ * `graphicsFloorMib` are an admin's: no refresh touches them. `edited` marks a
+ * row an admin changed, which a newer version of the first data leaves as it is.
  */
 export const modelOffer = hs.table(
   'model_offer',
@@ -530,6 +532,7 @@ export const modelOffer = hs.table(
     graphicsFloorMib: integer('graphics_floor_mib'),
     /** Why the last refresh could not read the row's files. */
     problem: text('problem'),
+    edited: boolean('edited').notNull().default(false),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -542,6 +545,8 @@ export const modelOffer = hs.table(
  * A file models of one family usually load for one role, for a Server to offer
  * where a model's own repository leaves the role open. `family` is the Server's
  * name of the family. Each row pins its file to a revision and a checksum.
+ * `edited` marks a part an admin changed, which a newer version of the first
+ * data leaves as it is.
  */
 export const modelPart = hs.table(
   'model_part',
@@ -558,6 +563,7 @@ export const modelPart = hs.table(
     sha256: text('sha256').notNull(),
     licenseName: text('license_name'),
     licenseCommercial: boolean('license_commercial').notNull().default(true),
+    edited: boolean('edited').notNull().default(false),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -566,10 +572,12 @@ export const modelPart = hs.table(
 );
 
 /** The ranking's settings under `ranking`, the last refresh under `refresh` and
- *  the first data the database took in under `seeded`. */
+ *  the first data the database took in under `seeded`. `edited` marks a setting
+ *  an admin changed, which a newer version of the first data leaves as it is. */
 export const modelSetting = hs.table('model_setting', {
   key: text('key').primaryKey(),
   value: jsonb('value').notNull().$type<ModelRanking | ModelRefreshRecord | ModelSeeded>(),
+  edited: boolean('edited').notNull().default(false),
   updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
