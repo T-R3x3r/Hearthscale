@@ -2,8 +2,9 @@
  * What each chat on screen runs on and at: the model of each kind its app
  * uses, the picker's choices for its conversation, the thinking level of
  * its model, the words of a model still loading, and the app's permission
- * level with a change the platform refused; and the app's own model of a
- * kind, which a view's model slot chooses.
+ * level with a change the platform refused; the places of the file index
+ * its search may keep to; and the app's own model of a kind, which a
+ * view's model slot chooses.
  */
 import { useEffect, useState } from 'react';
 import {
@@ -11,15 +12,17 @@ import {
   reasoningOn,
   type AppRecord,
   type EffectiveModel,
+  type IndexPlace,
   type ModelKind,
   type PermissionLevel,
   type Reasoning,
 } from '@hearthscale/contract';
-import type { ModelPickerKind } from '@hearthscale/ui';
+import type { ModelPickerKind, SearchPlaces } from '@hearthscale/ui';
 import { client } from '../platform.ts';
+import { holds } from './paths.ts';
 import { pairedServers, usePairedAsks } from './pairedAsks.ts';
 import { levelChanged, settingChanged } from './telemetry.ts';
-import { problemWords } from './words.ts';
+import { placeName, problemWords } from './words.ts';
 import type { MemoryState } from './memory.ts';
 import type { PlatformState } from './platform.ts';
 import type { SessionsState } from './sessions.tsx';
@@ -51,6 +54,17 @@ export interface ChatThinking {
   pick(level: Reasoning | null): void;
 }
 
+/** Gives a conversation read access to a folder of the file index that
+ *  none of its roots holds, as attaching the folder read-only does, so its
+ *  search reaches the place. */
+export async function givePlace(session: string, place: string): Promise<void> {
+  const [places, record] = await Promise.all([client.index.places(), client.sessions.get(session)]);
+  const path = places.find((p) => p.id === place)?.path;
+  if (path !== undefined && !record.roots.some((root) => holds(root.path, path))) {
+    await client.sessions.attachRoot(session, path, 'read');
+  }
+}
+
 export function useComposer({
   platform,
   sessions,
@@ -64,6 +78,14 @@ export function useComposer({
   const { selSession } = sessions;
   const { memory: held, setMemory } = memory;
   const { asked, ask } = usePairedAsks(models, platform.subscribeTurn);
+  const [places, setPlaces] = useState<IndexPlace[]>([]);
+  useEffect(() => {
+    const read = () => void client.index.places().then(setPlaces, () => {});
+    read();
+    return platform.subscribeTurn((event) => {
+      if (event.type === 'index.changed') read();
+    });
+  }, [platform.subscribeTurn]);
   /** The words of a level change a composer asked for and the platform
    *  refused, with the app, the conversation it was asked in and the
    *  app's level in force then; they stand until the next pick or until
@@ -170,6 +192,35 @@ export function useComposer({
     };
   };
 
+  /** The places of the file index the search of an app's agent may keep
+   *  to on one of its conversations, the one it keeps to, or the one picked
+   *  for the new one under `key`, and the pick; none for an app with no
+   *  agent or an index with no place. */
+  const placesOf = (app: AppRecord, session: string | null, key: string) => {
+    if (!app.manifest.agent || places.length === 0) return undefined;
+    const row = session ? rows.find((s) => s.id === session) : undefined;
+    const chosen = row ? row.place : held[key]?.place;
+    const offered: SearchPlaces = {
+      places: places.map((place) => ({
+        id: place.id,
+        name: placeName(place),
+        ...(place.path !== undefined && { path: place.path }),
+      })),
+      current: places.some((place) => place.id === chosen) ? chosen! : null,
+      pick: (place) => {
+        if (session) {
+          void client.sessions
+            .patch(session, { place })
+            .then(() => (place === null ? undefined : givePlace(session, place)))
+            .catch(() => {});
+        } else {
+          setMemory((m) => ({ ...m, [key]: { ...m[key], place: place ?? undefined } }));
+        }
+      },
+    };
+    return offered;
+  };
+
   /** The kinds of model an app runs: its agent's first, whose picker sets
    *  the conversation's model, then each kind its manifest names, in its
    *  order. */
@@ -241,7 +292,7 @@ export function useComposer({
     };
   };
 
-  return { setAppLevel, refusedIn, modelsOf, appModelOf, download, asked };
+  return { setAppLevel, refusedIn, modelsOf, placesOf, appModelOf, download, asked };
 }
 
 export type ComposerState = ReturnType<typeof useComposer>;

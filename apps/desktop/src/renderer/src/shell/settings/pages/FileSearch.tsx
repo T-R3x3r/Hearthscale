@@ -32,21 +32,12 @@ import {
 } from '@hearthscale/ui';
 import { client } from '../../../platform.ts';
 import { usePlatformEvent } from '../../../events.ts';
-import { listed, problemWords } from '../../words.ts';
+import { listed, placeName, problemWords } from '../../words.ts';
 
 /** A count and its noun, the count grouped as the person's language
  *  groups digits. */
 const counted = (n: number, one: string, many = `${one}s`) =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`;
-
-/** What the person calls a place: its folder's name, or the device. */
-export function placeName(place: { path?: string }): string {
-  if (place.path === undefined) return 'This device';
-  const trimmed = place.path.replace(/[\\/]+$/, '');
-  return (
-    trimmed.slice(Math.max(trimmed.lastIndexOf('/'), trimmed.lastIndexOf('\\')) + 1) || trimmed
-  );
-}
 
 /** A path inside a place, from the place's folder. */
 function within(place: { path?: string }, path: string): string {
@@ -71,7 +62,7 @@ function nowWords(status: IndexStatus): ReactNode {
   if (status.reading) {
     return (
       <Word tone="info" live>
-        {`Reading ${placeName({ path: status.reading })}`}
+        {`Reading ${status.reading.slice(Math.max(status.reading.lastIndexOf('/'), status.reading.lastIndexOf('\\')) + 1)}`}
       </Word>
     );
   }
