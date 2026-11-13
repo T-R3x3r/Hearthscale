@@ -9,8 +9,10 @@ import type { Question } from './sets.ts';
 
 export interface Hit {
   source: string;
-  /** Absent for a document without pages, which counts as page 1. */
   page?: number;
+  /** The passage's first line on its page; absent for a hit of the
+   *  file's name alone. */
+  start?: number;
   score: number;
 }
 
@@ -25,8 +27,11 @@ export interface Scores {
 
 export const SCORE_NAMES: (keyof Scores)[] = ['recall5', 'recall10', 'recall50', 'mrr10', 'ndcg10'];
 
-function unitOf(hit: Hit, unit: Question['unit']): string {
-  return unit === 'file' ? hit.source : `${hit.source}#${hit.page ?? 1}`;
+/** A hit's file, or its page of the file: a passage of a file without
+ *  pages lies on page 1, and a hit of the file's name alone on none. */
+export function unitOf(hit: Hit, unit: Question['unit']): string {
+  if (unit === 'file') return hit.source;
+  return `${hit.source}#${hit.page ?? (hit.start === undefined ? 'name' : 1)}`;
 }
 
 /** The gold units of an answerable question. */

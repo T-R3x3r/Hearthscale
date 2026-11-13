@@ -1,150 +1,123 @@
 /**
- * The index under test, reached as an app reaches it: the bench's scratch
- * app (`retrieval/app`) runs `ctx.index` in its backend, and the bench
- * calls the app's tools. `puts` is the index whose app reads each file
- * and puts its pages; its search runs one pipeline, so it answers one leg:
- * words alone while no embedding card serves the app, else fused, else
- * reranked where a rerank card serves it too.
+ * The index under test, reached through the routes the desktop client
+ * uses: a set's folder is added as a place, the run waits until the index
+ * has read its words, and its meanings where a leg needs them, and each
+ * search names the legs it runs. A leg the index cannot run comes back
+ * with its reason.
  */
-import { spawn } from 'node:child_process';
-import { readFile, readdir } from 'node:fs/promises';
-import { extname, join, relative, sep } from 'node:path';
+import { relative, sep } from 'node:path';
+import type {
+  IndexLegs,
+  IndexPlaceStatus,
+  IndexUnread,
+} from '../../../../packages/contract/src/index.ts';
 import type { Daemon } from '../daemon.ts';
-import { platformProgram } from '../repo.ts';
 import type { Hit } from './metrics.ts';
 import type { RetrievalSet } from './sets.ts';
 
 export type Leg = 'words' | 'vectors' | 'fused' | 'reranked';
 export const LEGS: Leg[] = ['words', 'vectors', 'fused', 'reranked'];
 
-export const APP = 'retrieval';
+const PARTS: Record<Leg, IndexLegs> = {
+  words: { words: true, vectors: false, rerank: false },
+  vectors: { words: false, vectors: true, rerank: false },
+  fused: { words: true, vectors: true, rerank: false },
+  reranked: { words: true, vectors: true, rerank: true },
+};
+
+/** Whether a leg searches by meanings. */
+export const usesMeanings = (leg: Leg) => PARTS[leg].vectors;
 
 export interface LoadFacts {
   files: number;
-  pages: number;
+  /** The files whose words are searchable. */
+  read: number;
+  /** The files the index could not read, or read in part, and why. */
+  unread: IndexUnread[];
   /** Pages that hold no text, such as a scan's. */
-  emptyPages: number;
+  blank: number;
   passages: number;
-  notRead: { file: string; why: string }[];
-  ms: number;
+  /** The passages whose meaning is searchable. */
+  meanings: number;
+  /** From the place's adding until its words were searchable. */
+  wordsMs: number;
+  /** Until every passage's meaning was searchable; null where no leg
+   *  needed them. */
+  meaningsMs: number | null;
+  /** The embedding model the meanings come from. */
+  model: string | null;
 }
 
-export interface IndexApi {
-  /** Makes the set's files searchable. */
-  load(daemon: Daemon, set: RetrievalSet): Promise<LoadFacts>;
-  /** The legs the index answers apart on the daemon's cards now. */
-  legs(daemon: Daemon): Promise<Leg[]>;
-  search(
-    daemon: Daemon,
-    query: string,
-    leg: Leg,
-    limit: number,
-  ): Promise<{ hits: Hit[]; ms: number }>;
-}
+/** How long the meanings may stand still before the run gives up. */
+const STALLED_MS = 15 * 60_000;
 
-async function call<T>(daemon: Daemon, tool: string, input: Record<string, unknown>): Promise<T> {
-  const answer = await daemon.client.capabilities.call(APP, `${APP}_${tool}`, input);
-  return answer.structured as T;
-}
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Every file under a folder, as paths relative to it with `/`. */
-async function filesUnder(folder: string): Promise<string[]> {
-  const entries = await readdir(folder, { recursive: true, withFileTypes: true });
-  return entries
-    .filter((e) => e.isFile())
-    .map((e) => relative(folder, join(e.parentPath, e.name)).split(sep).join('/'))
-    .sort();
-}
-
-const OFFICE: Record<string, string> = {
-  '.pdf': 'pdf',
-  '.docx': 'docx',
-  '.pptx': 'pptx',
-  '.xlsx': 'xlsx',
-  '.ods': 'ods',
-};
-const TEXT = new Set(['.txt', '.md', '.csv']);
-
-/** A file's pages through the platform's reader, `hearthp extract-pages`. */
-function extract(format: string, bytes: Buffer): Promise<{ number: number; text: string }[]> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(platformProgram(), ['extract-pages', format], { windowsHide: true });
-    const out: Buffer[] = [];
-    child.stdout.on('data', (b: Buffer) => out.push(b));
-    child.on('error', reject);
-    child.on('close', () => {
-      const answer = JSON.parse(Buffer.concat(out).toString('utf8')) as
-        { Ok: { number: number; text: string }[] } | { Err: unknown };
-      if ('Ok' in answer) resolve(answer.Ok);
-      else reject(new Error(JSON.stringify(answer.Err)));
-    });
-    child.stdin.end(bytes);
-  });
-}
-
-interface Document {
-  source: string;
-  title: string;
-  pages: { text: string; page?: number }[];
-}
-
-/** The most text one call of the app's `put` carries. */
-const BATCH_CHARS = 1 << 20;
-
-export const puts: IndexApi = {
-  async load(daemon, set) {
-    const start = Date.now();
-    const facts: LoadFacts = { files: 0, pages: 0, emptyPages: 0, passages: 0, notRead: [], ms: 0 };
-    let batch: Document[] = [];
-    let size = 0;
-    const flush = async () => {
-      if (batch.length === 0) return;
-      facts.passages += (
-        await call<{ passages: number }>(daemon, 'put', { documents: batch })
-      ).passages;
-      batch = [];
-      size = 0;
-    };
-    for (const file of await filesUnder(set.folder)) {
-      const extension = extname(file).toLowerCase();
-      const bytes = await readFile(join(set.folder, file));
-      let pages: { text: string; page?: number }[];
-      if (TEXT.has(extension)) {
-        pages = [{ text: bytes.toString('utf8') }];
-      } else if (OFFICE[extension]) {
-        try {
-          pages = (await extract(OFFICE[extension], bytes)).map((p) => ({
-            text: p.text,
-            page: p.number,
-          }));
-        } catch (e) {
-          facts.notRead.push({ file, why: e instanceof Error ? e.message : String(e) });
-          continue;
-        }
-      } else {
-        facts.notRead.push({ file, why: `the bench reads no ${extension} file` });
-        continue;
-      }
-      facts.files++;
-      facts.pages += pages.length;
-      facts.emptyPages += pages.filter((p) => !p.text.trim()).length;
-      batch.push({ source: file, title: file.split('/').pop()!, pages });
-      size += pages.reduce((n, p) => n + p.text.length, 0);
-      if (size >= BATCH_CHARS) await flush();
+/** Adds the set's folder as a place and waits until its words are
+ *  searchable, and with `meanings` until every passage's meaning is. */
+export async function load(
+  daemon: Daemon,
+  set: RetrievalSet,
+  meanings: boolean,
+): Promise<LoadFacts> {
+  const start = Date.now();
+  const place = await daemon.client.index.add({ kind: 'folder', path: set.folder });
+  let wordsMs: number | null = null;
+  let said = '';
+  let moved = { meanings: -1, at: Date.now() };
+  for (;;) {
+    const status = await daemon.client.index.status();
+    const now: IndexPlaceStatus | undefined = status.places.find((p) => p.place.id === place.id);
+    if (!now) throw new Error(`the index lists no place ${place.id} for ${set.folder}`);
+    const wordsDone = !now.scanning && now.waiting === 0 && now.read + now.unread === now.files;
+    if (wordsDone && wordsMs === null) wordsMs = Date.now() - start;
+    const meaningsDone = now.passages > 0 && now.meanings >= now.passages;
+    const line = `${now.read}/${now.files} files read, ${now.meanings}/${now.passages} meanings${status.meanings.unavailable ? ` (${status.meanings.unavailable})` : ''}`;
+    if (line !== said) console.log(`  ${set.name}: ${line}`);
+    said = line;
+    if (now.meanings !== moved.meanings) moved = { meanings: now.meanings, at: Date.now() };
+    if (wordsMs !== null && (!meanings || meaningsDone)) {
+      return {
+        files: now.files,
+        read: now.read,
+        unread: now.unread > 0 ? await daemon.client.index.unread(place.id) : [],
+        blank: now.blank,
+        passages: now.passages,
+        meanings: now.meanings,
+        wordsMs,
+        meaningsMs: meanings ? Date.now() - start : null,
+        model: status.meanings.model ?? null,
+      };
     }
-    await flush();
-    facts.ms = Date.now() - start;
-    return facts;
-  },
+    if (wordsMs !== null && Date.now() - moved.at > STALLED_MS) {
+      throw new Error(
+        `the meanings of ${set.name} stood still for ${STALLED_MS / 60_000} minutes: ${line}`,
+      );
+    }
+    await sleep(1000);
+  }
+}
 
-  async legs(daemon) {
-    const card = async (kind: string) =>
-      (await daemon.client.models.cards({ app: APP, kind })).chosen[kind]?.card;
-    if (!(await card('embedding'))) return ['words'];
-    return [(await card('rerank')) ? 'reranked' : 'fused'];
-  },
-
-  async search(daemon, query, _leg, limit) {
-    return call<{ hits: Hit[]; ms: number }>(daemon, 'search', { query, limit });
-  },
-};
+/** A search on one leg, with each hit's source as its path in the set's
+ *  folder, and the reasons of the legs the index could not run. */
+export async function search(
+  daemon: Daemon,
+  set: RetrievalSet,
+  query: string,
+  leg: Leg,
+  limit: number,
+): Promise<{ hits: Hit[]; ms: number; unavailable: string[] }> {
+  const start = Date.now();
+  const answer = await daemon.client.index.search({ query, limit, legs: PARTS[leg] });
+  const ms = Date.now() - start;
+  return {
+    ms,
+    unavailable: answer.unavailable.map((u) => `${u.leg}: ${u.reason}`),
+    hits: answer.hits.map((h) => ({
+      source: relative(set.folder, h.source).split(sep).join('/'),
+      page: h.page,
+      start: h.start,
+      score: h.score,
+    })),
+  };
+}

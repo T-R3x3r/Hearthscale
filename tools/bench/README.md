@@ -216,17 +216,15 @@ and the ten worst tasks with their transcripts.
 node --experimental-transform-types retrieval.ts [--set <name>]... [options]
 ```
 
-For each set, it starts a scratch daemon that reaches your Server, links the
-app in `retrieval/app`, whose backend reaches the index through `ctx.index`,
-indexes the set's files, and searches each question on every leg the index
-answers apart: `words` alone, `vectors` alone, `fused` and `reranked`. The
-index on this checkout runs one pipeline, so only one leg runs: words alone
-while no embedding card serves the app, else fused, else reranked where a
-rerank card serves it too. The run names the legs it could not run.
-
-The app's `put` reads each file as the platform's reader does
-(`hearthp extract-pages` for PDF, Word, Excel and PowerPoint files, the text
-of `.txt`, `.md` and `.csv` files as one page) and puts its pages.
+For each set, it starts a scratch daemon that reaches your Server, adds the
+set's folder as a place of the index (`POST /index/places`), waits until its
+words are searchable, and its meanings too when a leg needs them, and
+searches each question (`POST /index/search`) on each leg: `words` alone,
+`vectors` alone, `fused` (words and vectors) and `reranked` (fused, then the
+rerank model's order). A leg the index cannot run, such as `vectors` while
+no embedding model is ready, is named in the run with the index's reason.
+Adding the first place asks your Server to install the embedding model it
+recommends, and the rerank model too where it runs models on a graphics card.
 
 Sets (`--set`, repeated; `ours` without it):
 
@@ -243,8 +241,8 @@ Options:
 
 - `--embedding <card id>`, `--rerank <card id>`: the cards the embedding and
   rerank roles name for the run, as the person picks them in Settings.
-- `--legs words,vectors,fused,reranked`: the legs to run, of those the index
-  answers.
+- `--legs words,vectors,fused,reranked`: the legs to run. Without it, all
+  four. With no leg that needs meanings, the run does not wait for them.
 - `--queries N`: only the first N questions of each set.
 - `--out <folder>`, `--scratch <folder>`, `--label <text>`: as for `run.ts`.
 - `--cache <folder>`: where public sets are kept. Without it,
@@ -255,15 +253,17 @@ A question of `questions.json` holds its `id`, `lang`, `kinds` (such as
 file, `typo`, `scan`, `whole` or `none`), the `text` as a person types it,
 the `unit` and the `gold` files with their pages; `evidence` and `answer` are
 for a person who checks it. With `unit: "page"` a passage counts when it lies
-on a gold page, and with `unit: "file"` anywhere in a gold file. A question
+on a gold page, and with `unit: "file"` anywhere in a gold file; a hit of a
+file's name alone lies on no page. A question
 with no gold has no answer in the set: its best score is set against the
 answerable questions'.
 
 The scores are those of the passages as a search answers them, 50 at most:
 recall@5, recall@10 and recall@50 (the share of gold units among the first k,
 of at most k), MRR@10 and nDCG@10, where a passage on a unit an earlier
-passage found adds nothing. The latency is the index's own, measured in the
-app's backend. The run folder holds `run.json` (each question's scores and
+passage found adds nothing. The latency is that of the search route. The run
+also states how long the words and the meanings of each set took to become
+searchable. The run folder holds `run.json` (each question's scores and
 first ten units for each leg), `summary.md` (with recall@10 and MRR@10 by kind
 and language) and each daemon's output.
 

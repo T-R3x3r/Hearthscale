@@ -10,20 +10,26 @@ import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { cpus, release, tmpdir, totalmem, type } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { startDaemon, type Daemon } from './lib/daemon.ts';
-import { bench, changesOf, commitOf, platformProgram, removeTree, repo } from './lib/repo.ts';
-import { APP, LEGS, puts, type LoadFacts, type Leg } from './lib/retrieval/index-api.ts';
+import { startDaemon } from './lib/daemon.ts';
+import { changesOf, commitOf, platformProgram, removeTree, repo } from './lib/repo.ts';
+import {
+  LEGS,
+  load,
+  search,
+  usesMeanings,
+  type LoadFacts,
+  type Leg,
+} from './lib/retrieval/index-api.ts';
 import {
   SCORE_NAMES,
   mean,
   quantile,
   score,
-  type Hit,
+  unitOf,
   type Scores,
 } from './lib/retrieval/metrics.ts';
 import { SET_NAMES, expandSets, loadSet, type RetrievalSet } from './lib/retrieval/sets.ts';
 import { serverHost } from './lib/server.ts';
-import { link } from './lib/trial.ts';
 
 const { values } = parseArgs({
   options: {
@@ -48,7 +54,6 @@ if (!(most >= 1)) throw new Error(`--queries ${values.queries} is not a number f
 
 /** The passages each search asks for: enough for recall@50. */
 const LIMIT = 50;
-const api = puts;
 
 const out = values.out ? resolve(values.out) : await mkdtemp(join(tmpdir(), 'hs-retrieval-run-'));
 const scratch = values.scratch ? resolve(values.scratch) : tmpdir();
@@ -90,51 +95,49 @@ interface SetResult {
   questions: number;
   answerable: number;
   load: LoadFacts;
-  cards: { embedding: string | null; rerank: string | null };
+  /** The rerank card the device's role runs on. */
+  rerank: string | null;
   legs: Leg[];
-  /** The legs asked for that the index cannot answer apart. */
-  notRun: Leg[];
+  /** The legs asked for that the index could not run, and why. */
+  notRun: { leg: Leg; reason: string }[];
   means: Partial<Record<Leg, Scores>>;
   latencyMs: Partial<Record<Leg, { p50: number; p95: number }>>;
   results: QuestionResult[];
-}
-
-async function chosen(daemon: Daemon, kind: string): Promise<string | null> {
-  return (await daemon.client.models.cards({ app: APP, kind })).chosen[kind]?.card ?? null;
 }
 
 async function measure(set: RetrievalSet): Promise<SetResult> {
   const base = await mkdtemp(join(scratch, 'hs-retrieval-'));
   const daemon = await startDaemon(base, false);
   try {
-    await link(daemon, join(bench, 'retrieval', 'app'));
-    await daemon.client.levels.set(APP, 'skip');
     if (values.embedding) await daemon.client.models.setRole('embedding', values.embedding);
     if (values.rerank) await daemon.client.models.setRole('rerank', values.rerank);
-    const cards = {
-      embedding: await chosen(daemon, 'embedding'),
-      rerank: await chosen(daemon, 'rerank'),
-    };
-    const answered = await api.legs(daemon);
-    const legs = asked.filter((l) => answered.includes(l));
-    const notRun = asked.filter((l) => !answered.includes(l));
+    const effective = (await daemon.client.models.list()).effective.rerank;
     console.log(`${set.name}: indexing ${set.folder}`);
-    const load = await api.load(daemon, set);
+    const loaded = await load(daemon, set, asked.some(usesMeanings));
     console.log(
-      `${set.name}: ${load.files} files, ${load.pages} pages (${load.emptyPages} empty), ${load.passages} passages in ${(load.ms / 1000).toFixed(1)} s; ${load.notRead.length} files not read`,
+      `${set.name}: ${loaded.read} of ${loaded.files} files read, ${loaded.blank} pages without text, ${loaded.passages} passages; words after ${(loaded.wordsMs / 1000).toFixed(1)} s${loaded.meaningsMs === null ? '' : `, meanings after ${(loaded.meaningsMs / 1000).toFixed(1)} s`}`,
     );
     const questions = set.questions.slice(0, most);
     const results: QuestionResult[] = questions.map((q) => ({ id: q.id, scores: {}, top: {} }));
     const latencyMs: SetResult['latencyMs'] = {};
     const means: SetResult['means'] = {};
-    for (const leg of legs) {
+    const legs: Leg[] = [];
+    const notRun: SetResult['notRun'] = [];
+    for (const leg of asked) {
+      const probe = await search(daemon, set, questions[0]!.text, leg, LIMIT);
+      if (probe.unavailable.length > 0) {
+        notRun.push({ leg, reason: probe.unavailable.join('; ') });
+        continue;
+      }
+      legs.push(leg);
       const times: number[] = [];
       for (const [i, q] of questions.entries()) {
-        const { hits, ms } = await api.search(daemon, q.text, leg, LIMIT);
+        const { hits, ms, unavailable } = await search(daemon, set, q.text, leg, LIMIT);
+        if (unavailable.length > 0)
+          throw new Error(`${set.name}, ${q.id}, ${leg}: ${unavailable.join('; ')}`);
         times.push(ms);
-        const unit = (h: Hit) => (q.unit === 'file' ? h.source : `${h.source}#${h.page ?? 1}`);
         results[i]!.top[leg] = {
-          units: hits.slice(0, 10).map(unit),
+          units: hits.slice(0, 10).map((h) => unitOf(h, q.unit)),
           best: hits[0]?.score ?? null,
         };
         if (q.gold.length > 0) results[i]!.scores[leg] = score(q, hits);
@@ -146,8 +149,8 @@ async function measure(set: RetrievalSet): Promise<SetResult> {
       name: set.name,
       questions: questions.length,
       answerable: questions.filter((q) => q.gold.length > 0).length,
-      load,
-      cards,
+      load: loaded,
+      rerank: effective?.card ?? null,
       legs,
       notRun,
       means,
@@ -169,15 +172,11 @@ function summarise(r: SetResult, set: RetrievalSet): string {
   const lines = [
     `## ${r.name}`,
     '',
-    `${r.questions} questions, ${r.answerable} answerable. ${r.load.files} files, ${r.load.pages} pages (${r.load.emptyPages} without text), ${r.load.passages} passages, indexed in ${(r.load.ms / 1000).toFixed(1)} s. Embedding card: ${r.cards.embedding ?? 'none'}. Rerank card: ${r.cards.rerank ?? 'none'}.`,
+    `${r.questions} questions, ${r.answerable} answerable. ${r.load.read} of ${r.load.files} files read, ${r.load.blank} pages without text, ${r.load.passages} passages, ${r.load.meanings} with meanings. Words searchable after ${(r.load.wordsMs / 1000).toFixed(1)} s${r.load.meaningsMs === null ? '' : `, meanings after ${(r.load.meaningsMs / 1000).toFixed(1)} s`}. Embedding model: ${r.load.model ?? 'none'}. Rerank card: ${r.rerank ?? 'none'}.`,
   ];
-  if (r.notRun.length > 0)
-    lines.push('', `Not run, since the index does not answer them apart: ${r.notRun.join(', ')}.`);
-  if (r.load.notRead.length > 0)
-    lines.push(
-      '',
-      `Files not read: ${r.load.notRead.map((n) => `${n.file} (${n.why})`).join('; ')}.`,
-    );
+  for (const n of r.notRun) lines.push('', `Not run: ${n.leg}, since ${n.reason}`);
+  if (r.load.unread.length > 0)
+    lines.push('', `Not read: ${r.load.unread.map((u) => `${u.path} (${u.reason})`).join('; ')}.`);
   lines.push(
     '',
     `| leg | ${SCORE_NAMES.join(' | ')} | p50 ms | p95 ms |`,
