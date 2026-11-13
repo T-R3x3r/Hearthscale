@@ -82,7 +82,7 @@ if (values.server) header.server.build = resolve(values.server);
 if (reasoning && !header.model.reasoningLevels?.includes(reasoning)) {
   await server?.stop(out);
   throw new Error(
-    `--reasoning ${reasoning} is not a level of ${header.model.card}, which lists ${header.model.reasoningLevels?.join(', ') ?? 'none'}`,
+    `--reasoning ${reasoning} is not a level of ${header.model.card}, which ${header.model.reasoningLevels ? `lists ${header.model.reasoningLevels.join(', ')}` : 'lists no levels'}`,
   );
 }
 await writeFile(jsonl, `${JSON.stringify(header)}\n`);
