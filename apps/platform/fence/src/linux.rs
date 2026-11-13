@@ -47,6 +47,7 @@ use toolkit::ids::random_hex;
 
 use crate::contained::Job;
 use crate::posix;
+pub(crate) use crate::posix::refusal_words;
 pub use crate::posix::temp_name;
 use crate::proxy::{FenceProxy, ProxyPass};
 use crate::reach::reach;

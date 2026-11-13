@@ -247,7 +247,9 @@ impl Hosts {
         )
         .await;
         let violations = match &outcome {
-            Ok(outcome) if !outcome.aborted => fenced.violations(&outcome.stderr),
+            Ok(outcome) if !outcome.aborted => {
+                fenced.violations(&outcome.stderr, outcome.code != Some(0))
+            }
             _ => Default::default(),
         };
         fenced.release().await;

@@ -9,6 +9,7 @@ use std::sync::Arc;
 use contract::events::FenceTry;
 
 use crate::posix;
+pub(crate) use crate::posix::refusal_words;
 pub use crate::posix::temp_name;
 use crate::proxy::{FenceProxy, ProxyPass};
 use crate::reach::reach;

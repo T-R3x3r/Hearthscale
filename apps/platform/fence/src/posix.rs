@@ -2,10 +2,11 @@
 //! variables a program needs to run, so no token of the daemon's environment
 //! reaches it.
 
-use std::ffi::{OsStr, OsString};
+use std::ffi::{CStr, CString, OsStr, OsString};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
+use crate::Words;
 use crate::proxy::ProxyPass;
 use crate::runs::before;
 use indexmap::IndexMap;
@@ -35,6 +36,60 @@ pub(crate) fn hold_temp(dir: &Path) -> Result<(), String> {
     }
     std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))
         .map_err(|e| format!("{}: {e}", dir.display()))
+}
+
+/// What the C library says of an errno under a locale; none for a locale
+/// the system does not have.
+fn strerror_in(locale: &str, errnum: libc::c_int) -> Option<String> {
+    let name = CString::new(locale).ok()?;
+    let mut words = [0 as libc::c_char; 256];
+    // SAFETY: the locale is made, used by this thread alone while the thread's
+    // own locale is set aside, and freed once that is back; the buffer
+    // outlives the call, which writes at most its length.
+    unsafe {
+        let wanted = libc::newlocale(libc::LC_ALL_MASK, name.as_ptr(), std::ptr::null_mut());
+        if wanted.is_null() {
+            return None;
+        }
+        let own = libc::uselocale(wanted);
+        let done = libc::strerror_r(errnum, words.as_mut_ptr(), words.len());
+        libc::uselocale(own);
+        libc::freelocale(wanted);
+        (done == 0).then(|| {
+            CStr::from_ptr(words.as_ptr())
+                .to_string_lossy()
+                .into_owned()
+        })
+    }
+}
+
+/// What the C library says of a refused access, in the C locale that most
+/// programs keep and in the locale the command's environment names, and the
+/// code Rust prints with it, `(os error 13)`.
+pub(crate) fn refusal_words(env: &[(OsString, OsString)]) -> Words {
+    let variable = |key: &str| {
+        env.iter()
+            .find(|(name, _)| name == key)
+            .map(|(_, value)| value.to_string_lossy().into_owned())
+            .filter(|value| !value.is_empty())
+    };
+    let named = variable("LC_ALL")
+        .or_else(|| variable("LC_MESSAGES"))
+        .or_else(|| variable("LANG"));
+    let locales: Vec<&str> = std::iter::once("C").chain(named.as_deref()).collect();
+    let said = |errnum: libc::c_int| -> Vec<String> {
+        locales
+            .iter()
+            .filter_map(|locale| strerror_in(locale, errnum))
+            .collect()
+    };
+    let refused = [libc::EACCES, libc::EPERM, libc::EROFS];
+    let numbers = refused.map(|n| n.to_string()).join("|");
+    Words {
+        refused: refused.into_iter().flat_map(said).collect(),
+        codes: format!(r"\bos error\s+(?:{numbers})\b"),
+        is_directory: said(libc::EISDIR),
+    }
 }
 
 /// The variables a fenced command starts with: the daemon's path with

@@ -73,11 +73,6 @@ repository.
 - **`bash` from Python in a fenced command.** On Windows,
   `subprocess.run(['bash', …])` starts System32's `bash.exe`, which Windows
   finds before the PATH, and WSL refuses it with `Bash/E_ACCESSDENIED`.
-- **A refusal in a program's own words.** The fence finds what it kept a
-  command from in the refusals of the shell and coreutils, so a write outside
-  the roots that Python reports (`PermissionError: [Errno 13] Permission
-  denied: '…'`), through `python` or `bash` alike, raises no card at
-  Supervised and no review at Auto; the call fails with Python's error.
 - **Vulkan job runtimes with no device.** The survey of NeMo-Speech.cpp and
   audio.cpp runs only `--help`, so where `vulkan-1.dll` loads but no Vulkan
   device answers, their Vulkan build stays selected and fails at its first
