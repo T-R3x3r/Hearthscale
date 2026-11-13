@@ -67,6 +67,7 @@ pub struct Loaded {
     pub preview: String,
     pub model: Option<String>,
     pub reasoning: Option<Reasoning>,
+    pub place: Option<String>,
     pub filing: Option<Filing>,
     pub open_turn: Option<String>,
     /// The asks of the open turn without an answer.
@@ -774,6 +775,7 @@ fn row_of(index: &SessionIndex, id: &str, state: &Loaded) -> Result<SessionRow> 
         preview: state.preview.clone(),
         model: state.model.clone(),
         reasoning: state.reasoning,
+        place: state.place.clone(),
         created_at: created.at.clone(),
         updated_at: state
             .entries
@@ -858,6 +860,7 @@ fn build_state(entries: Vec<Entry>, bytes: u64) -> Result<Loaded> {
         preview: String::new(),
         model: None,
         reasoning: None,
+        place: None,
         filing: None,
         open_turn: None,
         open_asks: HashSet::new(),
@@ -918,12 +921,19 @@ fn apply_entry(state: &mut Loaded, at: usize) {
                 rank: rank.0,
             });
         }
-        EntryBody::SessionSettings { model, reasoning } => {
+        EntryBody::SessionSettings {
+            model,
+            reasoning,
+            place,
+        } => {
             if let Some(model) = model {
                 state.model = model.clone();
             }
             if let Some(reasoning) = reasoning {
                 state.reasoning = *reasoning;
+            }
+            if let Some(place) = place {
+                state.place = place.clone();
             }
         }
         EntryBody::SessionRoots { attached } => state.roots = attached.clone(),
@@ -1099,6 +1109,7 @@ fn to_session(row: &SessionRow, inner: &Inner) -> SessionRecord {
         preview: row.preview.clone(),
         model: row.model.clone().filter(|m| !m.is_empty()),
         reasoning: row.reasoning,
+        place: row.place.clone(),
         created_at: row.created_at.clone(),
         updated_at: row.updated_at.clone(),
         status: match &row.open_turn {

@@ -204,6 +204,7 @@ fn opens(method: &Method, path: &str) -> Option<Opens> {
         ("DELETE", ["apps", _, "rooms", _]) => Uses::Peers,
         ("POST", ["apps", _, "rooms", _, "messages"]) => Uses::Peers,
         ("POST", ["opens", "hand"] | ["opens", "hand", "check"]) => Uses::SurfacesOpen,
+        ("POST", ["index", "search"]) => Uses::Index,
         _ => return None,
     }))
 }

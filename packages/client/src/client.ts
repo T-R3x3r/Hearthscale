@@ -163,6 +163,9 @@ export interface SessionPatch {
   title?: string;
   model?: string | null;
   reasoning?: Reasoning | null;
+  /** The id of the index's place the agent's search reads in; null for
+   *  every place the app may read. */
+  place?: string | null;
   project?: string | null;
   pinned?: boolean;
   archived?: boolean;

@@ -1104,6 +1104,53 @@ impl FilesDb {
             .map_err(sql)
     }
 
+    /// The file a passage lies in.
+    pub(crate) fn file_of(&self, passage: i64) -> Result<Option<i64>, String> {
+        self.reader()
+            .query_row(
+                "SELECT file FROM passages WHERE id = ?1",
+                params![passage],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(sql)
+    }
+
+    /// The passages of a read file in order, each with its page and label,
+    /// while their text has at most `most` characters; none for a longer
+    /// file.
+    #[allow(clippy::type_complexity)]
+    pub(crate) fn file_pages(
+        &self,
+        file: i64,
+        most: usize,
+    ) -> Result<Option<Vec<(Option<u32>, Option<String>, String)>>, String> {
+        let db = self.reader();
+        let length: i64 = db
+            .query_row(
+                "SELECT COALESCE(SUM(LENGTH(p.text)), 0) FROM passages p
+                 JOIN files f ON f.id = p.file WHERE p.file = ?1 AND f.state = 'read'",
+                params![file],
+                |row| row.get(0),
+            )
+            .map_err(sql)?;
+        if length == 0 || length as usize > most {
+            return Ok(None);
+        }
+        let mut statement = db
+            .prepare_cached(
+                "SELECT page, label, text FROM passages WHERE file = ?1
+                 ORDER BY page, line_from, id",
+            )
+            .map_err(sql)?;
+        let rows = statement
+            .query_map(params![file], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })
+            .map_err(sql)?;
+        rows.collect::<Result<_, _>>().map(Some).map_err(sql)
+    }
+
     // The status.
 
     /// The counts of each place, with the meanings of the model.

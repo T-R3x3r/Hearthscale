@@ -2053,6 +2053,7 @@ impl Hosts {
                     EntryBody::SessionSettings {
                         model: Some(Some(model.to_string())),
                         reasoning: None,
+                        place: None,
                     },
                     as_app(),
                 )

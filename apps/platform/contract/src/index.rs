@@ -151,8 +151,8 @@ impl Default for IndexLegs {
     }
 }
 
-/// The body of `POST /index/search`: a search of every place, with the
-/// person's reach.
+/// The body of `POST /index/search`: a search of every place the caller
+/// may read, the person's reach for a window and the app's for a view.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -162,6 +162,11 @@ pub struct IndexSearchRequest {
     #[schemars(range(min = 1, max = 100))]
     pub limit: Option<u32>,
     pub legs: Option<IndexLegs>,
+    /// The id of the one place to search in.
+    pub place: Option<String>,
+    /// The query is a phrase a passage holds word for word; only the words
+    /// leg runs.
+    pub phrase: Option<bool>,
 }
 
 /// A leg the search was asked to run and could not, with the reason.

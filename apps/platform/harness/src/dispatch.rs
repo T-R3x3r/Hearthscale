@@ -92,6 +92,8 @@ pub struct TurnScope {
     /// Why the platform ended the turn, when it ended it for a change of
     /// its app.
     stop_with: Arc<Mutex<Option<StopReason>>>,
+    /// The place of the index the turn's searches read in.
+    place: Option<String>,
 }
 
 impl TurnScope {
@@ -114,7 +116,14 @@ impl TurnScope {
             read_before,
             read: Mutex::new(HashSet::new()),
             stop_with,
+            place: None,
         }
+    }
+
+    /// The same scope, its searches in one place of the index.
+    pub fn searching(mut self, place: Option<String>) -> TurnScope {
+        self.place = place;
+        self
     }
 
     pub fn roots(&self) -> Vec<SessionRoot> {
@@ -426,6 +435,12 @@ impl ToolRun {
     /// The level of the call's app as it is now.
     pub fn level(&self) -> PermissionLevel {
         self.harness.ports.policy.level(&self.app)
+    }
+
+    /// The place of the index the person chose for the conversation's
+    /// searches.
+    pub fn search_place(&self) -> Option<&str> {
+        self.scope.as_ref().and_then(|scope| scope.place.as_deref())
     }
 
     fn origin(&self) -> Origin {

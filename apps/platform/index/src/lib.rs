@@ -23,6 +23,7 @@
 //! A search reads both stores and fuses their orders, filtered by what
 //! its asker may read at that moment.
 
+mod agent;
 mod files;
 mod matrix;
 mod meanings;
@@ -60,8 +61,8 @@ use crate::puts::PutsDb;
 use crate::rules::{Rules, comparable};
 use crate::walk::Walk;
 
-pub use routes::routes;
-pub use search::{Asker, Reads};
+pub use routes::{routes, search_routes};
+pub use search::{Asker, Query, Reads};
 
 /// Whether an app may read a place on disk now.
 pub type Reach = Arc<dyn Fn(&str, &Path) -> bool + Send + Sync>;
