@@ -54,6 +54,10 @@ const EMBED_TEXTS: u64 = 256;
 /// The most texts one embeddings request carries.
 const EMBED_BATCH: usize = 32;
 
+/// The most documents one rerank request carries, as many as a Hearthscale
+/// Server ranks in one request.
+const RANK_BATCH: usize = 64;
+
 /// The input an embedding job takes on any card: the texts, in the order
 /// their vectors come back.
 pub(crate) fn embedding_spec() -> JobSpec {
@@ -1107,8 +1111,9 @@ pub(crate) async fn vectors(
 }
 
 /// The order a rerank model on a Hearthscale Server gives documents for a
-/// query, asked at the priority: each document's index with its score,
-/// best first.
+/// query, asked at the priority in requests of at most `RANK_BATCH`
+/// documents, each scored on its own: each document's index with its
+/// score, best first.
 pub(crate) async fn ranked(
     endpoint: &Endpoint,
     model: &str,
@@ -1117,33 +1122,37 @@ pub(crate) async fn ranked(
     priority: Priority,
     cancel: &CancellationToken,
 ) -> Result<Vec<(usize, f64)>, String> {
-    let body = json!({
-        "model": model,
-        "query": query,
-        "documents": documents,
-        "priority": priority.as_str(),
-    });
-    let res = send(
-        endpoint,
-        Call::post("/v1/rerank", Some(&body)).cancel(cancel),
-    )
-    .await
-    .map_err(|e| e.message)?;
-    if !res.ok() {
-        return Err(refusal_of(res, &endpoint.provider).await.message);
+    let mut order: Vec<(usize, f64)> = Vec::with_capacity(documents.len());
+    for (part, batch) in documents.chunks(RANK_BATCH).enumerate() {
+        let body = json!({
+            "model": model,
+            "query": query,
+            "documents": batch,
+            "priority": priority.as_str(),
+        });
+        let res = send(
+            endpoint,
+            Call::post("/v1/rerank", Some(&body)).cancel(cancel),
+        )
+        .await
+        .map_err(|e| e.message)?;
+        if !res.ok() {
+            return Err(refusal_of(res, &endpoint.provider).await.message);
+        }
+        let answer = body_json(res, Some(cancel)).await?;
+        order.extend(
+            answer
+                .get("results")
+                .and_then(Value::as_array)
+                .into_iter()
+                .flatten()
+                .filter_map(|row| {
+                    let index = usize::try_from(row.get("index")?.as_u64()?).ok()?;
+                    let score = row.get("relevance_score")?.as_f64()?;
+                    (index < batch.len()).then_some((part * RANK_BATCH + index, score))
+                }),
+        );
     }
-    let answer = body_json(res, Some(cancel)).await?;
-    let mut order: Vec<(usize, f64)> = answer
-        .get("results")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|row| {
-            let index = usize::try_from(row.get("index")?.as_u64()?).ok()?;
-            let score = row.get("relevance_score")?.as_f64()?;
-            (index < documents.len()).then_some((index, score))
-        })
-        .collect();
     order.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
     Ok(order)
 }
