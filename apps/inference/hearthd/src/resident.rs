@@ -175,6 +175,7 @@ impl Engine {
             reload_cost: self.start_seconds,
             held_mib: resident,
             uncommitted_mib: None,
+            beside: false,
         }
     }
 }

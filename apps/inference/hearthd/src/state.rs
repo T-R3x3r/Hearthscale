@@ -702,6 +702,15 @@ impl AppState {
             .cloned()
     }
 
+    /// The context the runtime allocated for a resident model.
+    pub fn loaded_context(&self, id: &str) -> Option<u32> {
+        self.runtime
+            .lock()
+            .unwrap()
+            .get(id)
+            .and_then(|r| r.context_length)
+    }
+
     /// The most context a request has asked of a model since the Server
     /// started, which every load of it takes at least.
     pub fn least_context(&self, id: &str) -> Option<u32> {
@@ -2583,6 +2592,7 @@ impl AppState {
                     },
                     held_mib: ports.get(&id).and_then(|port| held.get(port)).copied(),
                     uncommitted_mib: None,
+                    beside: matches!(model.role.as_str(), "embedding" | "rerank"),
                     id,
                 })
             })
@@ -2790,6 +2800,7 @@ impl AppState {
             reload_cost: need.weights_mib as f64,
             held_mib: None,
             uncommitted_mib: None,
+            beside: false,
         };
         self.jobs.lock().unwrap().insert(
             id.to_owned(),
@@ -3672,7 +3683,18 @@ impl AppState {
             r.last_used = Some(Instant::now());
             idle = r.active == 0;
         });
-        if idle {
+        if !idle {
+            return;
+        }
+        // An idle embedding or ranking model gives way to the others, so
+        // an instance it held back weighs a larger load at its next
+        // request.
+        if self
+            .model(id)
+            .is_some_and(|model| matches!(model.role.as_str(), "embedding" | "rerank"))
+        {
+            self.wake_loads();
+        } else {
             self.freed.notify_waiters();
         }
     }

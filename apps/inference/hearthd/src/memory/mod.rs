@@ -102,6 +102,9 @@ pub struct Holder {
     pub busy: bool,
     /// The person keeps it loaded.
     pub pinned: bool,
+    /// An embedding or ranking model, which gives way to the others once
+    /// idle.
+    pub beside: bool,
     pub idle_seconds: u64,
     pub resident_seconds: u64,
     /// The weights a reload reads from disk, in MiB.

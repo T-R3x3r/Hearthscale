@@ -111,23 +111,55 @@ fn fitted(estimate: &Estimate, load: &Load, inputs: &Inputs, name: &str) -> Plan
         most.min(estimate.context_tokens)
     });
     let least = inputs.least_context.min(inputs.asked.unwrap_or(most));
-    // The longest context whose every layer fits what the graphics devices
-    // give once the holders in `gone` have let go.
-    let longest = |gone: &[String]| {
+    // What the graphics devices give a load beside the runtime's own memory
+    // there once the holders in `gone` have let go.
+    let room = |gone: &[String]| -> BTreeMap<String, u64> {
         let (snapshot, holders) = without(inputs.snapshot, inputs.holders, |holder| {
             gone.contains(&holder.id)
         });
-        let room: BTreeMap<String, u64> = headroom(&snapshot, inputs.limits, &holders)
+        headroom(&snapshot, inputs.limits, &holders)
             .devices
             .into_iter()
             .map(|(device, mib)| {
                 let own = inputs.contexts.get(&device).copied().unwrap_or(0);
                 (device, mib.saturating_sub(own))
             })
-            .collect();
-        (estimate.longest_on_devices(load, &room, least, most) / CELLS * CELLS).max(least)
+            .collect()
     };
-    let start = inputs.asked.unwrap_or_else(|| longest(&[]));
+    let whole = |room: &BTreeMap<String, u64>, tokens: u32| {
+        estimate
+            .at_context(tokens)
+            .need(load)
+            .devices
+            .iter()
+            .all(|(device, mib)| *mib <= room.get(device).copied().unwrap_or(0))
+    };
+    // The longest context whose every layer fits `room`.
+    let fitting = |room: &BTreeMap<String, u64>| {
+        (estimate.longest_on_devices(load, room, least, most) / CELLS * CELLS).max(least)
+    };
+    let longest = |gone: &[String]| fitting(&room(gone));
+    // An idle embedding or ranking model gives way: the window counts the
+    // room it holds, and the load unloads it where it needs that room.
+    let yielding: Vec<String> = inputs
+        .holders
+        .iter()
+        .filter(|holder| holder.beside && !holder.busy && !holder.pinned)
+        .map(|holder| holder.id.clone())
+        .collect();
+    let everyone: Vec<String> = inputs.holders.iter().map(|h| h.id.clone()).collect();
+    // Where no window keeps every layer on the graphics devices, the load
+    // takes the window it gets with no other model of the Server loaded and
+    // the memory other programs hold as it is; what the devices cannot hold
+    // goes to system memory, and the window shortens only where system
+    // memory cannot hold it either.
+    let start = inputs.asked.unwrap_or_else(|| {
+        let now = room(&yielding);
+        if whole(&now, least) {
+            return fitting(&now);
+        }
+        longest(&everyone)
+    });
     let at = |tokens: u32| at_context(estimate, tokens, load, inputs, name);
     let first = at(start);
     // A load that unloads idle models first takes the room they leave,
