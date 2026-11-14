@@ -37,8 +37,10 @@ pub(crate) async fn run(index: Weak<Index>) {
         let Some(me) = index.upgrade() else {
             return;
         };
-        if let Some(active) = me.files.active() {
-            me.load_matrix(&active).await;
+        match me.files.active() {
+            Ok(Some(active)) => me.load_matrix(&active).await,
+            Ok(None) => {}
+            Err(e) => me.warn(&e),
         }
     }
     let never = CancellationToken::new();
@@ -66,14 +68,19 @@ pub(crate) async fn run(index: Weak<Index>) {
             counted = None;
         }
         let active = match me.files.active() {
-            Some(active) => active,
-            None => {
+            Ok(Some(active)) => active,
+            Ok(None) => {
                 if let Err(e) = me.files.activate(&identity) {
                     me.warn(&e);
                     continue;
                 }
                 me.load_matrix(&identity).await;
                 identity.clone()
+            }
+            Err(e) => {
+                me.warn(&e);
+                let _ = tokio::time::timeout(RETRY, me.meanings.notified()).await;
+                continue;
             }
         };
         let switching = active != identity;

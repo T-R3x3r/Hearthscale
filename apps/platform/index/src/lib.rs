@@ -724,7 +724,7 @@ impl Index {
         {
             return Ok(status.clone());
         }
-        let active = self.files.active();
+        let active = self.files.active()?;
         let counts = self.files.counts(active.as_deref())?;
         let status = {
             let live = self.live();

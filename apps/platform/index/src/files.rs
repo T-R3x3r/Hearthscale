@@ -283,15 +283,15 @@ impl FilesDb {
         toolkit::locked(&self.reader)
     }
 
-    /// The embedding model whose meanings searches use.
-    pub(crate) fn active(&self) -> Option<String> {
+    /// The embedding model whose meanings searches use; none before the
+    /// first.
+    pub(crate) fn active(&self) -> Result<Option<String>, String> {
         self.reader()
             .query_row("SELECT value FROM meta WHERE key = 'model'", [], |row| {
                 row.get(0)
             })
             .optional()
-            .ok()
-            .flatten()
+            .map_err(sql)
     }
 
     // The walk.
