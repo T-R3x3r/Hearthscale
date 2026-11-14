@@ -951,6 +951,9 @@ impl FilesDb {
         Ok(out)
     }
 
+    /// Keeps the model's vectors by hash. A vector of no bytes marks a
+    /// passage the model refused: the queue asks for it no more and the
+    /// matrix leaves it out.
     pub(crate) fn keep_vectors(
         &self,
         model: &str,
@@ -1020,7 +1023,8 @@ impl FilesDb {
     ) -> Result<(), String> {
         const ALL: &str = "SELECT p.id, f.folder, p.file, v.vector FROM passages p
                            JOIN files f ON f.id = p.file
-                           JOIN vectors v ON v.hash = p.hash AND v.model = ?1";
+                           JOIN vectors v ON v.hash = p.hash AND v.model = ?1
+                             AND length(v.vector) > 0";
         let db = self.reader();
         let mut statement = match file {
             Some(_) => db.prepare_cached(&format!("{ALL} WHERE p.file = ?2")),

@@ -13,6 +13,7 @@ use sha2::{Digest, Sha256};
 
 use crate::matrix::{Key, Row};
 use crate::passages::{self, PageText};
+use crate::words::HEADER;
 
 pub(crate) struct PutsDb {
     db: Mutex<Connection>,
@@ -263,7 +264,11 @@ impl PutsDb {
                         owner: owner_of(&row.get::<_, String>(1)?),
                         doc: row.get(2)?,
                     },
-                    header: row.get::<_, Option<String>>(3)?.unwrap_or_default(),
+                    header: {
+                        let mut title = row.get::<_, Option<String>>(3)?.unwrap_or_default();
+                        title.truncate(title.floor_char_boundary(HEADER));
+                        title
+                    },
                     text: row.get(4)?,
                 })
             })
@@ -271,9 +276,13 @@ impl PutsDb {
         rows.collect::<Result<_, _>>().map_err(sql)
     }
 
-    /// Keeps the model's vectors of passages; a passage removed meanwhile
-    /// is passed over.
-    pub(crate) fn keep_vectors(&self, model: &str, made: &[(i64, Vec<u8>)]) -> Result<(), String> {
+    /// Keeps the model's vectors of passages, none for a passage the model
+    /// refused; a passage removed meanwhile is passed over.
+    pub(crate) fn keep_vectors(
+        &self,
+        model: &str,
+        made: &[(i64, Option<Vec<u8>>)],
+    ) -> Result<(), String> {
         let mut db = self.db();
         let tx = db.transaction().map_err(sql)?;
         {

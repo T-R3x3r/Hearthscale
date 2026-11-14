@@ -42,7 +42,7 @@ const BLANK: usize = 16;
 const HASH: usize = 16;
 /// The bytes of a passage's header, which the embedding model reads
 /// before its text.
-const HEADER: usize = 512;
+pub(crate) const HEADER: usize = 512;
 
 /// How one file's reading ended.
 enum Read {

@@ -4,7 +4,8 @@
 //! one. When the device's model changes, the new model covers every
 //! passage first while searches keep the active model's meanings; then it
 //! becomes the active model in one step and the earlier vectors go. While
-//! no model answers, the queue says why in the status and tries again.
+//! no model answers, the queue says why in the status and tries again; a
+//! passage the model refuses on its own stays without a meaning.
 
 use std::sync::Weak;
 use std::time::{Duration, Instant};
@@ -24,6 +25,12 @@ const RETRY: Duration = Duration::from_secs(60);
 const IDLE: Duration = Duration::from_secs(600);
 /// How often the progress of a change of model is counted.
 const PROGRESS: Duration = Duration::from_secs(5);
+/// The rounds in which the passages of a batch the model refused are
+/// asked one at a time.
+const ALONE: usize = 2;
+/// A text that tells a model that refuses every passage of a batch from a
+/// model that does not answer.
+const WORD: &str = "index";
 
 pub(crate) async fn run(index: Weak<Index>) {
     {
@@ -86,7 +93,7 @@ pub(crate) async fn run(index: Weak<Index>) {
                     text: &missing.text,
                 })
                 .collect();
-            let embedded = me.models.embed_passages(&identity, &passages, &never).await;
+            let embedded = me.embed(&identity, &passages, &never).await;
             drop(passages);
             match embedded {
                 Ok(vectors) => {
@@ -94,20 +101,28 @@ pub(crate) async fn run(index: Weak<Index>) {
                     let kept: Vec<(Vec<u8>, Vec<u8>)> = batch
                         .into_iter()
                         .zip(vectors)
-                        .map(|(missing, vector)| (missing.hash, vector_bytes(&vector)))
+                        .map(|(missing, vector)| {
+                            (
+                                missing.hash,
+                                vector.as_deref().map_or_else(Vec::new, vector_bytes),
+                            )
+                        })
                         .collect();
                     if let Err(e) = me.files.keep_vectors(&identity, &kept) {
                         me.warn(&e);
                         continue;
                     }
                     if !switching {
-                        let hashes: Vec<&[u8]> =
-                            kept.iter().map(|(hash, _)| hash.as_slice()).collect();
+                        let made: Vec<(&[u8], &[u8])> = kept
+                            .iter()
+                            .filter(|(_, bytes)| !bytes.is_empty())
+                            .map(|(hash, bytes)| (hash.as_slice(), bytes.as_slice()))
+                            .collect();
+                        let hashes: Vec<&[u8]> = made.iter().map(|(hash, _)| *hash).collect();
                         match me.files.rows_with(&hashes) {
                             Ok(rows) => me.matrix_add(
                                 &identity,
-                                rows.into_iter()
-                                    .map(|(row, at)| (row, kept[at].1.as_slice())),
+                                rows.into_iter().map(|(row, at)| (row, made[at].1)),
                             ),
                             Err(e) => me.warn(&e),
                         }
@@ -173,6 +188,47 @@ impl Index {
             drop(live);
             self.changed_now();
         }
+    }
+
+    /// The vectors of a batch of passages, asked together, and where the
+    /// model does not answer that, one passage at a time in `ALONE`
+    /// rounds. A passage it refuses alone while it answers another or a
+    /// word has none, and stays without a meaning; an error when it
+    /// answers nothing.
+    async fn embed(
+        &self,
+        model: &str,
+        passages: &[Passage<'_>],
+        cancel: &CancellationToken,
+    ) -> Result<Vec<Option<Vec<f32>>>, String> {
+        let reason = match self.models.embed_passages(model, passages, cancel).await {
+            Ok(vectors) => return Ok(vectors.into_iter().map(Some).collect()),
+            Err(reason) => reason,
+        };
+        let mut out: Vec<Option<Vec<f32>>> = vec![None; passages.len()];
+        for _ in 0..ALONE {
+            for (passage, held) in passages.iter().zip(out.iter_mut()) {
+                if held.is_none() {
+                    *held = self
+                        .models
+                        .embed_passages(model, std::slice::from_ref(passage), cancel)
+                        .await
+                        .ok()
+                        .and_then(|mut vectors| vectors.pop());
+                }
+            }
+        }
+        if out.iter().all(Option::is_none) {
+            let word = Passage {
+                header: "",
+                text: WORD,
+            };
+            self.models
+                .embed_passages(model, &[word], cancel)
+                .await
+                .map_err(|_| reason)?;
+        }
+        Ok(out)
     }
 
     /// Adds rows of a model's vectors to the matrix, while it holds that
@@ -260,12 +316,12 @@ impl Index {
                 text: &missing.text,
             })
             .collect();
-        let vectors = self.models.embed_passages(model, &passages, cancel).await?;
+        let vectors = self.embed(model, &passages, cancel).await?;
         drop(passages);
-        let made: Vec<(Row, Vec<u8>)> = batch
+        let made: Vec<(Row, Option<Vec<u8>>)> = batch
             .into_iter()
             .zip(vectors)
-            .map(|(missing, vector)| (missing.row, vector_bytes(&vector)))
+            .map(|(missing, vector)| (missing.row, vector.as_deref().map(vector_bytes)))
             .collect();
         self.puts.keep_vectors(
             model,
@@ -276,7 +332,8 @@ impl Index {
         )?;
         self.matrix_add(
             model,
-            made.iter().map(|(row, bytes)| (*row, bytes.as_slice())),
+            made.iter()
+                .filter_map(|(row, bytes)| Some((*row, bytes.as_deref()?))),
         );
         Ok(true)
     }
@@ -290,7 +347,7 @@ impl Index {
         if done < total {
             return Ok(false);
         }
-        let mut made: Vec<(i64, Vec<u8>)> = Vec::new();
+        let mut made: Vec<(i64, Option<Vec<u8>>)> = Vec::new();
         let mut after = 0;
         loop {
             let batch = self.puts.missing(model, after, BATCH)?;
@@ -305,14 +362,11 @@ impl Index {
                     text: &missing.text,
                 })
                 .collect();
-            let vectors = self.models.embed_passages(model, &passages, cancel).await?;
+            let vectors = self.embed(model, &passages, cancel).await?;
             drop(passages);
-            made.extend(
-                batch
-                    .iter()
-                    .zip(vectors)
-                    .map(|(missing, vector)| (missing.row.key.id(), vector_bytes(&vector))),
-            );
+            made.extend(batch.iter().zip(vectors).map(|(missing, vector)| {
+                (missing.row.key.id(), vector.as_deref().map(vector_bytes))
+            }));
         }
         self.puts.keep_vectors(model, &made)?;
         self.files.activate(model)?;
