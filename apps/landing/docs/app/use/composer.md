@@ -74,9 +74,9 @@ read. To search one place in this conversation, choose
 **×** on it, or choose **Search in → All places**, to search every place
 again.
 
-If the conversation cannot read the folder yet, choosing it gives the
-conversation read-only access to the folder, which you can remove in
-[Settings → Permissions](/docs/app/settings/permissions#access).
+If the conversation cannot read the folder yet, choosing it gives this
+conversation read-only access to the folder, which then shows above your
+text.
 
 ## Dictate a message {#dictate}
 

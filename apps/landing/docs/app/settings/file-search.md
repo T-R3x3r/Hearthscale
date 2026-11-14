@@ -25,9 +25,10 @@ OneDrive keeps only online is not downloaded.
 
 The words of each file are read first, so a search by words works within
 minutes. The meanings follow. The embedding model on your Server makes them,
-and on a device without a graphics card they can take hours. When you add
-your first place, your Server downloads the embedding model it recommends,
-unless you have set one already.
+and for a large folder on a device without a graphics card they can take
+hours. When you add your first place, your Server downloads the embedding
+model it recommends, unless you have set one already, and on a device with
+a graphics card the rerank model too.
 
 Reading pauses while an agent writes a reply, and while battery saver is on.
 
@@ -47,9 +48,9 @@ Each place shows:
 - **Files**: every file found.
 - **Words**: **Ready**, or how many files are read so far.
 - **Meanings**: **Ready**, or how many passages have their meaning so far.
-- **Pages with no text**: pages such as scans. Where your Server runs its
-  vision model on a graphics card, these pages are read as they are found.
-  Otherwise, choose **Read pages** to have the vision model read them.
+- **Pages with no text**: pages such as scans. The vision model of the
+  Server on this device reads them: as they are found where it runs on a
+  graphics card, and otherwise when you choose **Read pages**.
 - **Files not read in full**: choose **Show** to list each file that was not
   read, or was read only in part, with the reason.
 

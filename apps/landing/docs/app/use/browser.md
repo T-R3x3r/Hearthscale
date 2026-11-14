@@ -98,8 +98,8 @@ also use an existing Browser tab when you ask about that page.
 A search runs on Google in the agent's tab while you see that tab, and on
 DuckDuckGo without a tab otherwise. To read pages quickly, the agent can
 also fetch up to five at once without a tab. Such a read runs no page
-scripts and uses none of your sign-ins, so a page that needs either opens in
-the tab. The agent's clicks, typing and keys reach a page the way yours do.
+scripts and uses none of your sign-ins. For a page that needs either, the
+agent opens the page in its tab. The agent's clicks, typing and keys reach a page the way yours do.
 
 Browser tools follow the app's
 [permission level](/docs/app/settings/permissions#level). Their actions appear

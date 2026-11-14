@@ -45,6 +45,9 @@ message:
 - For an agent with `tool_call`, up to five tools beyond its own list that
   best match the user's message, found by the same search as `tool_search`.
   The agent calls them with `tool_call` by name.
+- The helpers that ended while no turn ran.
+- A line when the memory index changed, and the shared tools of other apps
+  and connectors that came or went, since the previous turn.
 
 A folder's entries, the window's apps and the places appear only when they
 differ from what an earlier block that the model still sees says.
@@ -57,9 +60,10 @@ Hearthscale reads such a call as the call the model meant:
 - A call written in the reply's text, in a common markup such as
   `<tool_call>…</tool_call>`, `<function=…>`, `<invoke name="…">`,
   `[TOOL_CALLS]` or `<|python_tag|>`, runs when it ends the reply, stands
-  outside a fenced code block, and does not copy text the model was sent. A
-  call written as JSON with no markup runs only for a tool that only reads:
-  `read`, `find`, `grep` or `tool_search`.
+  outside a fenced code block, and does not copy text the model was sent.
+- A call written as JSON with no markup runs only when the JSON, alone or in
+  one fenced code block, is the whole reply, and only for a tool that only
+  reads: `read`, `find`, `grep` or `tool_search`.
 - Arguments with single quotes, keys without quotes, trailing commas,
   Python's `True` and `None`, raw line breaks or a second JSON encoding are
   read as JSON, and their values take the types the tool's schema names. A
@@ -87,18 +91,20 @@ reads.
   cannot turn its thinking off.
 - **The same call again and again.** The third call in a row with the same
   name and arguments is refused, and so is a call that repeats another call
-  of the same reply. Calls of `bash_wait` and `exec_wait` may repeat. When a
-  tool gives the same result for the third time in a turn, the result
-  carries a line saying that another call will not change it.
-- **A stuck turn.** Three replies in a row whose calls are all refused, one
-  or more of them as a repeat, end the turn with the stop reason
-  `repeated`. The chat asks the user to send a message or choose another
-  model, and a helper that ends this way shows as **Stuck**.
+  of the same reply. `bash_wait` and `exec_wait` may repeat from reply to
+  reply. When a tool gives the same result for the third time in a turn, the
+  result carries a line saying that another call will not change it.
+- **A stuck turn.** Three replies whose calls are all refused, each with at
+  least one call refused as a repeat, end the turn with the stop reason
+  `repeated`. A reply that runs a call, or makes none, starts the count
+  again. The chat asks the user to send a message or choose another model,
+  and a helper that ends this way shows as **Stuck**.
 - **A reply cut at its length limit** ends the turn once its calls have
   their results.
-- **An empty reply, or a provider error before any text,** is sent again up
-  to three times, after about 1, 2 and 4 seconds. The `agent.message` entry
-  lists the attempts in `retries`.
+- **An empty reply, or a passing provider error before any text,** such as a
+  lost connection, a rate limit, a busy Server or a failed runtime, is sent
+  again up to three times, after about 1, 2 and 4 seconds. The
+  `agent.message` entry lists the attempts in `retries`.
 
 ## Reasoning within a turn {#reasoning}
 
@@ -142,9 +148,9 @@ Hearthscale estimates.
 
 As the conversation grows:
 
-1. At 60% of the window left beside the prompt and the reply, long tool
-   results older than the newest three rounds reach the model as a one-line
-   placeholder. A read that a later read or write of the same file replaced
+1. When the history fills 60% of the room that the prompt and the reply
+   leave in the window, long tool results older than the newest three
+   rounds reach the model as a one-line placeholder. A read that a later read or write of the same file replaced
    goes the same way.
 2. At 80%, the older part of the conversation is folded into a summary with
    fixed sections: the goal, constraints and preferences, progress, key

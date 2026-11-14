@@ -71,4 +71,4 @@ An embedding or reranking model loads beside the models already loaded and never
 
 ## Token counts {#tokenize}
 
-Send `model` and `text`. The answer's `tokens` is the number of tokens the text takes on that model, counted by its runtime's own tokenizer, so you can size what you send to the model's context window. The model must be loaded: the Server does not load a model to count on it, and answers 409 `model_unavailable` for a model that is not loaded.
+Send `model` and `text`. The answer's `tokens` is the number of tokens the text takes on that model, counted by its runtime's own tokenizer, so you can size what you send to the model's context window. The model must be loaded: the Server does not load a model to count on it, and answers 409 `model_unavailable` for a model that is not loaded. A model that is not a chat, utility or vision model is refused with 400 `invalid_request`.

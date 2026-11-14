@@ -19,9 +19,9 @@ The index reads the text of PDF, Word, Excel, PowerPoint and OpenDocument
 spreadsheet files, and of plain-text files such as `.txt`, `.md`, `.csv` and
 `.json`. It skips documents over 200 MiB and text files over 20 MiB. Every
 other file, such as a photo, is found by its name, folder, size and date. A
-page with no text, such as a scan, goes to the vision model on the user's
-Server, which copies out its text: as soon as the page is found where that
-model runs on a graphics card, and otherwise when the user chooses
+page with no text, such as a scan, goes to the vision model of the Server on
+this device, which copies out its text: as soon as the page is found where
+that model runs on a graphics card, and otherwise when the user chooses
 **Read pages**.
 
 Every place leaves out hidden files and folders, links and junctions,
@@ -61,7 +61,7 @@ read more of the page.
 | `phrase`  | `true` finds only passages that hold each query's words in this order. |
 | `limit`   | How many hits to answer: 8 by default, at most 20.                     |
 
-The search reaches what the conversation may read without a card: the files
+The search reaches what the conversation may read without an approval card: the files
 inside its [roots](/docs/developers/apps/roots), its attached folders
 included. At **Full access** it reaches every file outside the credential and
 browser-profile folders, and at **Bypass all permissions** every file. The

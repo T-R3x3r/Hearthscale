@@ -29,9 +29,9 @@ only for pictures and sound.
 2. Choose **Read only…** or **Read and write…**.
 3. Select the folder.
 
-Access covers the folder's contents. It starts immediately, or with the first
-message in a new conversation. Remove it in
-[Settings → Permissions](/docs/app/settings/permissions#access).
+Access covers the folder's contents for the rest of the conversation, and
+the folder shows above your text. It starts immediately, or with the first
+message in a new conversation.
 
 Use [**@**](/docs/app/use/composer#mention) to refer to a file already accessible.
 

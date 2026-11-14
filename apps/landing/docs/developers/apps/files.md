@@ -219,11 +219,11 @@ same way, with its `title` or else its `name`. The core tools `read` and
 [`file_search`](/docs/developers/apps/search#file-search) link the files
 they read this way.
 
-A click opens the file in the app whose surface `shows` `file`, as a changed
-file outside a repository opens, with `&page=<n>` after the path:
-`/?path=<encoded absolute path>&page=4`. Show the file from that page. With
-no such app, the file opens by the [file-handler rules](#opens), from its
-start.
+A click opens the file beside the conversation in the app whose surface
+`shows` `file`, and gives that app read access to the file's folder where it
+has none. The surface opens on `/?path=<encoded absolute path>&page=4`: show
+the file from that page. With no such app, the file opens by the
+[file-handler rules](#opens), from its start.
 
 ## Open web links in a browser app {#web-links}
 
