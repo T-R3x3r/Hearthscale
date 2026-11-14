@@ -209,14 +209,14 @@ function PlaceCard({
           title={place.path ?? 'Every fixed drive'}
         />
         {asked.length > 0 && (
-          <FactRow
-            label="Added by"
+          <InfoRow
+            title="Added by"
             value={place.person ? `You and ${listed(asked)}` : listed(asked)}
           />
         )}
-        <FactRow label="Files" value={filesWords(s)} />
-        <FactRow label="Words" value={wordsWords(s, status.paused !== undefined)} />
-        <FactRow label="Meanings" value={meaningWords(s, status)} />
+        <InfoRow title="Files" value={filesWords(s)} />
+        <InfoRow title="Words" value={wordsWords(s, status.paused !== undefined)} />
+        <InfoRow title="Meanings" value={meaningWords(s, status)} />
         {s.blank > 0 && (
           <InfoRow
             title="Pages with no text"
