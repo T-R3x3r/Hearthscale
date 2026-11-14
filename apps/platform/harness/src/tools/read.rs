@@ -5,8 +5,9 @@
 //! picture; a picture as an asset the model sees; an attachment by its
 //! asset id. A NUL anywhere marks any other file as binary, checked after
 //! the PDF magic, because a document can carry pages of ASCII before its
-//! first stream. A file read from disk, other than a note or a skill, comes
-//! with a link to it, one at each page shown of a paged file.
+//! first stream. A file read from disk, other than a note, a skill or a
+//! file changed since the turn began, comes with a link to it, one at each
+//! page shown of a paged file.
 
 use std::path::Path;
 
@@ -476,8 +477,15 @@ impl Body for Read {
         }
         let bytes = std::fs::read(path).map_err(|e| node_words(&e, "open", path))?;
         run.mark_read(&target);
+        // A file changed since the turn began is one the turn, or a program
+        // it ran, made or changed: no source of its answer.
+        let made = std::fs::metadata(path)
+            .and_then(|meta| meta.modified())
+            .ok()
+            .zip(run.turn_began())
+            .is_some_and(|(modified, began)| modified >= began);
         let linked = |mut answer: Answer, pages: ShownPages| {
-            if matches!(root.kind, RootKind::Memory | RootKind::Skill) {
+            if made || matches!(root.kind, RootKind::Memory | RootKind::Skill) {
                 return answer;
             }
             if pages.is_empty() {

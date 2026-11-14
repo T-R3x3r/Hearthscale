@@ -272,13 +272,14 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
     for (const media of waitingMedia.get(turn) ?? []) out.push(media);
     waitingMedia.delete(turn);
   };
+  // A file the turn changed is no source of its answer.
   const flushCards = (turn: string) => {
-    const links = cited.get(turn);
-    if (links?.size && settled.has(turn)) {
-      out.push({ kind: 'citations', id: `cited:${turn}`, turn, cited: [...links.values()] });
+    const paths = changed.get(turn);
+    const sources = [...(cited.get(turn)?.values() ?? [])].filter((link) => !paths?.has(link.path));
+    if (sources.length && settled.has(turn)) {
+      out.push({ kind: 'citations', id: `cited:${turn}`, turn, cited: sources });
     }
     cited.delete(turn);
-    const paths = changed.get(turn);
     if (paths?.size && settled.has(turn)) {
       out.push({ kind: 'changed-files', id: `changed:${turn}`, turn, paths: [...paths] });
     }

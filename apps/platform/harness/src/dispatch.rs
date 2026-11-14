@@ -22,6 +22,7 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::SystemTime;
 
 use ports::contract::app::ToolVisibility;
 use ports::contract::asset::{AssetOwner, AssetOwnerKind};
@@ -94,6 +95,8 @@ pub struct TurnScope {
     stop_with: Arc<Mutex<Option<StopReason>>>,
     /// The place of the index the turn's searches read in.
     place: Option<String>,
+    /// When the turn began, or went on after a restart.
+    began: SystemTime,
 }
 
 impl TurnScope {
@@ -117,6 +120,7 @@ impl TurnScope {
             read: Mutex::new(HashSet::new()),
             stop_with,
             place: None,
+            began: SystemTime::now(),
         }
     }
 
@@ -504,6 +508,11 @@ impl ToolRun {
             scope.mark_read(path);
         }
         self.held().read.push(path.to_string());
+    }
+
+    /// When the call's turn began; none for a call outside a turn.
+    pub fn turn_began(&self) -> Option<SystemTime> {
+        self.scope.as_ref().map(|s| s.began)
     }
 
     /// Records a path the call changed.
