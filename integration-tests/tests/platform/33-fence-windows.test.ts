@@ -95,9 +95,10 @@ test('a command sees no screen and no clipboard', { skip }, async () => {
     '"colours " + $c.Count',
     'try { [Windows.Forms.Clipboard]::SetText("hs"); "wrote the clipboard" } catch { "no clipboard" }',
   ].join('; ');
-  const encoded = Buffer.from(probe, 'utf16le').toString('base64');
+  // Microsoft Defender blocks the start of a PowerShell whose encoded command
+  // line captures the screen, so the probe goes in on stdin.
   const lines = (
-    await run(`powershell.exe -STA -NoProfile -EncodedCommand ${encoded} 2>&1`, 30)
+    await run(`powershell.exe -STA -NoProfile -Command - <<'PROBE' 2>&1\n${probe}\nPROBE`, 30)
   ).split('\n');
   assert.ok(lines.includes('no capture'), lines.join('\n'));
   assert.ok(lines.includes('colours 1'), lines.join('\n'));
