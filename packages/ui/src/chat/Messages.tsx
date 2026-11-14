@@ -29,7 +29,7 @@ import {
 } from '../shell-icons.js';
 import { Markdown, type MarkdownLinks } from './markdown.js';
 import { useAssetUrl } from './Media.js';
-import { chipText, MentionLabel } from './editor.js';
+import { chipText, MentionLabel, skillTitle } from './editor.js';
 import { useChat, type Described } from './source.js';
 import { baseName } from './tool-words.js';
 
@@ -267,7 +267,7 @@ function piecesOf(
             <span className="hs-inline-chip-mark">
               <SkillGlyph size={12} />
             </span>
-            {part.name}
+            {skillTitle(part.name)}
           </span>
         ) : part.kind === 'file' ? (
           <span className="hs-inline-chip" data-kind="file" {...hover}>
