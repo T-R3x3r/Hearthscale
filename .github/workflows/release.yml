@@ -1,7 +1,8 @@
 name: Release
 
 # A pushed `v*.*.*` tag builds and signs every platform, deploys the site and
-# the api, and publishes one release into the public feed repository,
+# the api, publishes `@hearthscale/app` and `@hearthscale/app-ui` to npm, and
+# publishes one release into the public feed repository,
 # T-R3x3r/hearthscale-releases, with the notes of the release's entry under
 # `apps/landing/changelog`. This workflow runs no tests: verification in this
 # repository is by hand. It reads back one fact on GitHub's Windows on Arm runner,
@@ -742,6 +743,59 @@ jobs:
             org.opencontainers.image.url=https://hearthscale.com
             org.opencontainers.image.source=https://github.com/T-R3x3r/hearthscale-releases
             org.opencontainers.image.version=${{ needs.preflight.outputs.version }}
+
+  # The app SDK's two packages, once the release is public. npm's trusted
+  # publishing signs in with the run's OIDC token, which needs npm 11.5.1 or
+  # later and a runner GitHub hosts, and each package's settings on npmjs.com
+  # name this repository and `release.yml`. A build from a private repository
+  # carries no provenance. `pnpm pack` writes each `workspace:` range as the
+  # version it stands for, which `npm publish` would ship as it is. A
+  # pre-release takes the `next` tag, which no install takes unless it names
+  # it.
+  npm:
+    needs: [preflight, release]
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      - run: npm install -g npm@11.21.2
+
+      - run: corepack enable
+
+      - name: One version across the toolchains
+        run: node tools/release/stamp-version.mjs
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm --filter '@hearthscale/app...' --filter '@hearthscale/app-ui...' build
+
+      - name: Publish each package npm does not hold at this version
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag=latest
+          case "$VERSION" in *-*) tag=next ;; esac
+          for name in @hearthscale/app @hearthscale/app-ui; do
+            held=$(npm view "$name" versions --json)
+            if jq -e --arg version "$VERSION" 'any(.[]; . == $version)' <<< "$held" > /dev/null; then
+              echo "$name@$VERSION is on npm already"
+              continue
+            fi
+            pnpm --filter "$name" pack --out "$RUNNER_TEMP/package.tgz"
+            npm publish "$RUNNER_TEMP/package.tgz" --tag "$tag"
+          done
 
   # Every asset now stands on the feed repository's release page and in the
   # image, so the build artifacts hold nothing more, and the metered storage

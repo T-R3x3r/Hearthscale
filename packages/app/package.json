@@ -28,8 +28,7 @@
   },
   "scripts": {
     "build": "node scripts/build.mjs",
-    "typecheck": "tsc --noEmit",
-    "prepublishOnly": "pnpm --filter @hearthscale/app... build"
+    "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
     "@modelcontextprotocol/ext-apps": "^1.7.5"

@@ -41,8 +41,7 @@
   },
   "scripts": {
     "build": "node scripts/icon-names.mjs && node scripts/build.mjs",
-    "typecheck": "tsc --noEmit",
-    "prepublishOnly": "pnpm --filter @hearthscale/app-ui... build"
+    "typecheck": "tsc --noEmit"
   },
   "peerDependencies": {
     "@types/react": "^19.3.0",

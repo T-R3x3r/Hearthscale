@@ -380,9 +380,17 @@ platform, the Server, the api, the site and the npm packages.
    at another api with `HEARTHSCALE_API`. A change to `tools/release/shell/*`
    builds the shell's runtime again, and MSYS2's setup then ends every Git
    Bash process on the release runners' computer.
-4. **npm.** When `@hearthscale/app` or `@hearthscale/app-ui` changed, a person
-   runs `npm login --auth-type=web` and `pnpm publish --no-git-checks` in each
-   package folder in a terminal of their own, then approves it on npmjs.com.
+4. **npm.** The workflow's `npm` job publishes `@hearthscale/app` and
+   `@hearthscale/app-ui` at the release's version once the release is public,
+   and leaves a version npm already holds. A rehearsal goes out under the
+   `next` tag, which no install takes unless it names it. The job signs in
+   with npm's trusted publishing, the run's OIDC token in place of an npm
+   token, so nothing needs a person and no npm secret exists. The one-time
+   setup is in each package's settings on npmjs.com: a trusted publisher of
+   GitHub Actions, user `T-R3x3r`, repository `Hearthscale`, workflow
+   `release.yml`, no environment, with `npm publish` allowed. A new publisher
+   expires when no publish uses it within two days, and a renamed workflow
+   file or repository needs a new one.
 
 ## Copy
 
