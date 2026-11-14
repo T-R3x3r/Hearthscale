@@ -289,11 +289,15 @@ export const CitationsCard = memo(function CitationsCard({
               >
                 {baseName(path)}
               </Chip>
-              {pages.map((cited) => (
-                <Chip key={cited.uri} title={tip(cited.name)} {...press(cited, opens)}>
-                  {pageWords(cited)}
-                </Chip>
-              ))}
+              {pages.length > 0 && (
+                <span className="hs-cited-pages">
+                  {pages.map((cited) => (
+                    <Chip key={cited.uri} title={tip(cited.name)} {...press(cited, opens)}>
+                      {pageWords(cited)}
+                    </Chip>
+                  ))}
+                </span>
+              )}
             </div>
           );
         })}

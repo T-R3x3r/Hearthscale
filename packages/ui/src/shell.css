@@ -3187,10 +3187,22 @@
 }
 
 .hs-changed-files,
-.hs-cited-file {
+.hs-cited-pages {
   display: flex;
   flex-wrap: wrap;
   gap: calc(var(--space) * 1.25);
+}
+
+/* A file's page chips stay beside its chip: the file's name gives way,
+   and the pages wrap inside the room left of the row. */
+.hs-cited-file {
+  display: flex;
+  align-items: flex-start;
+  gap: calc(var(--space) * 1.25);
+}
+
+.hs-cited-pages {
+  flex: 1 1 0;
 }
 
 .hs-cited-files {
