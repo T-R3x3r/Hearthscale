@@ -306,14 +306,15 @@ fn removable(roots: &[SessionRoot], memory: &str) -> BTreeSet<String> {
 }
 
 /// What the model of a session was told as its newest turn began, or as a
-/// prefix built anew in it holds: a hash of each layer's text and of each
-/// tool's definition as a request lists it, as they stood then, and the
-/// bridge tools the app could call.
+/// prefix built anew in it holds: a hash of each layer's text, of each
+/// tool's definition as a request lists it and of each deferred tool's
+/// definition, as they stood then, and the bridge tools the app could call.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Told {
     layers: Vec<(String, String)>,
     tools: Vec<(String, String)>,
+    deferred: Vec<(String, String)>,
     bridge: Arc<[Callable]>,
 }
 
@@ -354,8 +355,18 @@ impl HeldPrefix {
         self.tools.iter().find(|t| t.name() == name).cloned()
     }
 
+    /// The definitions of the tools a small model reaches only through
+    /// tool_call, which the prefix names in words.
+    fn deferred(&self) -> impl Iterator<Item = ToolDefinition> + '_ {
+        self.tools
+            .iter()
+            .filter(|t| !self.listed.iter().any(|d| d.name == t.name()))
+            .map(|t| t.listed(true))
+    }
+
     /// What the model learns of the instructions and tools as they stand.
     fn told(&self) -> Told {
+        let hashed = |d: &ToolDefinition| (d.name.clone(), sha256(&definition_json(d)));
         Told {
             layers: self
                 .live
@@ -363,11 +374,8 @@ impl HeldPrefix {
                 .iter()
                 .map(|l| (l.name.clone(), sha256(&l.text)))
                 .collect(),
-            tools: self
-                .listed
-                .iter()
-                .map(|d| (d.name.clone(), sha256(&definition_json(d))))
-                .collect(),
+            tools: self.listed.iter().map(hashed).collect(),
+            deferred: self.deferred().map(|d| hashed(&d)).collect(),
             bridge: self.bridge.clone(),
         }
     }
@@ -396,8 +404,9 @@ fn changed_tool(name: &str, definition: &str) -> String {
 /// The layers of the instructions and the tools that changed since the
 /// model was last told, for a conversation that still sends the prefix it
 /// was told beside: each changed layer whole, each changed tool's whole
-/// definition, and the tools it may no longer call. The deferred listing
-/// is told by its changes of the bridge.
+/// definition, deferred tools included, and the tools it may no longer
+/// call. The rest of the deferred listing is told by its changes of the
+/// bridge.
 fn prefix_changes(before: &Told, held: &HeldPrefix) -> Vec<String> {
     let mut facts = Vec::new();
     for layer in held.live.layers.iter().filter(|l| l.name != "deferred") {
@@ -424,6 +433,12 @@ fn prefix_changes(before: &Told, held: &HeldPrefix) -> Vec<String> {
             }
             None if told.is_some() => gone.push(definition.name.as_str()),
             None => {}
+        }
+    }
+    for definition in held.deferred() {
+        let now = definition_json(&definition);
+        if told_hash(&before.deferred, &definition.name).is_some_and(|told| told != sha256(&now)) {
+            facts.push(changed_tool(&definition.name, &now));
         }
     }
     if !gone.is_empty() {
@@ -2620,13 +2635,21 @@ impl Harness {
         facts.extend(window_facts);
         facts.extend(self.hinted_facts(&app, &held, &path));
         facts.extend(self.told_changes(&app, before.as_ref(), &held));
-        self.turns().seen.insert(
-            session.to_string(),
-            Seen {
-                sent: held.sent.clone(),
-                told: held.told(),
-            },
-        );
+        // A resumed turn keeps the block its start recorded, so what it
+        // finds changed is told by the next turn's block, unless its prefix
+        // is new and holds it.
+        let renewed = before
+            .as_ref()
+            .is_none_or(|b| b.sent.prefix.hash != held.sent.prefix.hash);
+        if resume.is_none() || renewed {
+            self.turns().seen.insert(
+                session.to_string(),
+                Seen {
+                    sent: held.sent.clone(),
+                    told: held.told(),
+                },
+            );
+        }
         let block = turn_block(&facts);
         let started_by = path.iter().rev().find_map(|e| match e.body {
             EntryBody::UserMessage { .. } => Some(e.id.clone()),
