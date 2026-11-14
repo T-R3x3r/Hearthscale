@@ -102,6 +102,10 @@
         "type": "integer",
         "minimum": 0
       },
+      "hearthscale": {
+        "description": "The lowest Hearthscale version the package runs on, as its\nmanifest names it.",
+        "type": "string"
+      },
       "categories": {
         "type": "array",
         "items": {

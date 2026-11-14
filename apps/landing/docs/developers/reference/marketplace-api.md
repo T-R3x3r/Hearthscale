@@ -19,6 +19,8 @@ curl https://hearthscale.com/api/market/ash
 
 An entry holds what its [listing](/docs/marketplace#listing) shows: its kind, name, description, publisher, version, price, size, licence, downloads and rating, and for an app or a connector, the access it asks for. The `MarketEntry` schema of the OpenAPI document lists every field.
 
+Name a Hearthscale version in `hearthscale`, such as `GET /api/market?hearthscale=0.4.0`, to get each entry at the newest release that version runs. An entry with no such release is left out. Without `hearthscale`, each entry is its newest release that sets no lowest version, which every Hearthscale runs. `GET /api/market/{id}` answers the release the entry lists now.
+
 The catalogue carries an `ETag`. Send it back in `If-None-Match`, and the answer is `304 Not Modified` while nothing in the catalogue has changed.
 
 ## Handle errors {#errors}

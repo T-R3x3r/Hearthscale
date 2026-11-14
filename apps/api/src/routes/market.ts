@@ -1,7 +1,13 @@
 import { createHash } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
-import { marketEntry, marketRating, marketScan, type MarketState } from '@hearthscale/db';
+import {
+  marketEntry,
+  marketRating,
+  marketRelease,
+  marketScan,
+  type MarketState,
+} from '@hearthscale/db';
 import type { MarketEntry, MarketRating } from '@hearthscale/contract';
 import { getDb } from '../db/client.js';
 import { resolveUserId } from '../auth/session.js';
@@ -25,9 +31,10 @@ import { readLimit } from '../throttle.js';
 import type { PublishedEntry } from '../market/scan.js';
 
 /**
- * The catalogue: the listed entries with their downloads and ratings, the
- * publisher's own rows under the session, and the signed-in reader's
- * rating of an entry. The admin's changes are the usage dashboard's
+ * The catalogue: the listed entries with their downloads and ratings, each
+ * at the newest release the reading Hearthscale runs, the publisher's own
+ * rows under the session, and the signed-in reader's rating of an entry.
+ * The admin's changes are the usage dashboard's
  * (`dashboard/marketplace.tsx`). The catalogue is public and every origin
  * may read it, since the desktop's renderer reads it too.
  */
@@ -58,7 +65,18 @@ async function ratings(ids?: string[]): Promise<Map<string, MarketRating>> {
   );
 }
 
-/** Every listed row, or the one of an id, as the catalogue answers it. */
+/** A published entry with the downloads of its row and its rating. */
+function counted(
+  entry: PublishedEntry,
+  downloads: number,
+  rating: MarketRating | undefined,
+): MarketEntry {
+  return { ...entry, downloads, ...(rating && { rating }) } as MarketEntry;
+}
+
+const byName = (a: MarketEntry, b: MarketEntry) => a.name.localeCompare(b.name);
+
+/** Every listed row, or the one of an id, at the release it lists now. */
 async function listed(id?: string): Promise<MarketEntry[]> {
   const db = getDb();
   if (!db) return [];
@@ -72,15 +90,91 @@ async function listed(id?: string): Promise<MarketEntry[]> {
   const rated = await ratings(id === undefined ? undefined : [id]);
   return rows.flatMap((row) => {
     const entry = row.entry as PublishedEntry | null;
-    if (!entry) return [];
-    const rating = rated.get(row.id);
-    return [{ ...entry, downloads: row.downloads, ...(rating && { rating }) } as MarketEntry];
+    return entry ? [counted(entry, row.downloads, rated.get(row.id))] : [];
   });
 }
 
-/** Every listed entry, by name. */
+/** Every listed entry at the release it lists now, by name: what the
+ *  store's pages show. */
 export async function listedEntries(): Promise<MarketEntry[]> {
-  return (await listed()).sort((a, b) => a.name.localeCompare(b.name));
+  return (await listed()).sort(byName);
+}
+
+/** The three numbers of a Hearthscale version. */
+type Version = [number, number, number];
+
+/** A version as a Hearthscale names itself: three numbers and an optional
+ *  pre-release, which counts as its version, since `0.4.0-rc.1` is built
+ *  from the code `0.4.0` ships. */
+const CLIENT_VERSION =
+  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/;
+
+function versionOf(text: string): Version | null {
+  const found = CLIENT_VERSION.exec(text);
+  return found ? [Number(found[1]), Number(found[2]), Number(found[3])] : null;
+}
+
+/** Whether a Hearthscale of `version` runs a release: one that names no
+ *  lowest version runs everywhere, and a Hearthscale that names no
+ *  version of its own, as every one before 0.4.0, runs no other. */
+function runs(version: Version | null, entry: PublishedEntry): boolean {
+  const lowest = 'hearthscale' in entry ? entry.hearthscale : undefined;
+  if (lowest === undefined) return true;
+  const needed = versionOf(lowest);
+  if (!version || !needed) return false;
+  const differs = needed.findIndex((n, i) => n !== version[i]);
+  return differs === -1 || needed[differs]! < version[differs]!;
+}
+
+/** A release listed before the current one as the catalogue answers it:
+ *  featured while its row is, where it has the cover a featured listing
+ *  is drawn with. */
+function earlier(entry: PublishedEntry, featured: boolean): PublishedEntry {
+  const { featured: _mark, ...release } = entry;
+  return featured && release.cover !== undefined ? { ...release, featured: true } : release;
+}
+
+/** Every listed entry at the newest release a Hearthscale of `version`
+ *  runs, by name: the release listed now, else the newest release listed
+ *  before it that it runs. An entry with no such release is left out. */
+async function offered(version: Version | null): Promise<MarketEntry[]> {
+  const db = getDb();
+  if (!db) return [];
+  const rows = await db
+    .select({
+      id: marketEntry.id,
+      entry: marketEntry.entry,
+      downloads: marketEntry.downloads,
+      featured: marketEntry.featured,
+    })
+    .from(marketEntry)
+    .where(eq(marketEntry.state, 'listed'));
+  const behind = rows.flatMap((row) => {
+    const entry = row.entry as PublishedEntry | null;
+    return entry && !runs(version, entry) ? [row.id] : [];
+  });
+  const releases =
+    behind.length === 0
+      ? []
+      : await db
+          .select({ entryId: marketRelease.entryId, entry: marketRelease.entry })
+          .from(marketRelease)
+          .where(inArray(marketRelease.entryId, behind))
+          .orderBy(desc(marketRelease.replacedAt));
+  const rated = await ratings();
+  return rows
+    .flatMap((row) => {
+      const now = row.entry as PublishedEntry | null;
+      if (!now) return [];
+      if (runs(version, now)) return [counted(now, row.downloads, rated.get(row.id))];
+      const release = releases.find(
+        (r) => r.entryId === row.id && runs(version, r.entry as PublishedEntry),
+      );
+      if (!release) return [];
+      const served = earlier(release.entry as PublishedEntry, row.featured);
+      return [counted(served, row.downloads, rated.get(row.id))];
+    })
+    .sort(byName);
 }
 
 /** One listed entry, or null. */
@@ -102,8 +196,17 @@ export async function listedVersions(id: string): Promise<{ version: string; at:
     .map((r) => ({ version: r.version, at: r.at.toISOString() }));
 }
 
-marketRouter.get('/market', publicRead, async (_req, res) => {
-  const body = JSON.stringify({ entries: await listedEntries() });
+/** The catalogue for the Hearthscale that names its version in
+ *  `hearthscale`; a request without it is a Hearthscale before 0.4.0. */
+marketRouter.get('/market', publicRead, async (req, res) => {
+  const named = req.query.hearthscale;
+  const version = typeof named === 'string' ? versionOf(named) : null;
+  if (named !== undefined && !version) {
+    return res
+      .status(400)
+      .json({ ok: false, error: 'hearthscale must be a Hearthscale version such as 0.4.0' });
+  }
+  const body = JSON.stringify({ entries: await offered(version) });
   const etag = `"${createHash('sha256').update(body).digest('hex').slice(0, 32)}"`;
   res.setHeader('ETag', etag);
   res.setHeader('Cache-Control', 'no-cache');

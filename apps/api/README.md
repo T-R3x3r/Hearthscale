@@ -29,7 +29,11 @@ stores the Servers' weekly performance reports, one row per model, and
 installation when the person presses Send report, one row per report,
 answering 201.
 `/api/market` answers each entry with that count as `downloads` and the
-mean and count of the accounts' ratings as `rating`; a signed-in account
+mean and count of the accounts' ratings as `rating`, at the newest release
+the Hearthscale named in `?hearthscale=` runs: the listed one, or one it
+replaced, kept in `market_release`. A read without a version is a client
+before 0.4.0 and gets only releases with no lowest version; the store's
+pages and `/api/market/<id>` show the listed release. A signed-in account
 gives an entry one to five stars through `/api/market/<id>/rating`, and
 the entry's publisher rates none of their own. The three public reads,
 `/api/market`, `/api/market/<id>` and `/api/market/<id>/versions`, take

@@ -1,6 +1,7 @@
 //! Reading an app's manifest: the file as `JSON.parse` reads it, the api
-//! check, the generated schema of `contract::app::Manifest`, and the checks
-//! the schema cannot express. A refusal names every problem it finds, so a
+//! check, the lowest Hearthscale version of an installed package, the
+//! generated schema of `contract::app::Manifest`, and the checks the
+//! schema cannot express. A refusal names every problem it finds, so a
 //! developer fixes them in one pass, in the words the manifest parser of
 //! `packages/contract` uses.
 
@@ -77,9 +78,56 @@ fn parse_words(e: &serde_json::Error) -> String {
     format!("app.json is not valid JSON: {e}")
 }
 
-/// The parsed manifest of a folder; an api other than this platform's is
-/// refused with the direction of the mismatch.
+/// The version of this Hearthscale, which a manifest's `hearthscale`
+/// names the lowest of.
+pub const HEARTHSCALE: &str = env!("CARGO_PKG_VERSION");
+
+/// The three numbers of a version. A pre-release counts as its version:
+/// `0.4.0-rc.1` is built from the code `0.4.0` ships.
+fn version_numbers(version: &str) -> Option<[u64; 3]> {
+    let release = version
+        .split_once('-')
+        .map_or(version, |(numbers, _)| numbers);
+    let mut parts = release.split('.').map(|part| part.parse::<u64>().ok());
+    let numbers = [parts.next()??, parts.next()??, parts.next()??];
+    parts.next().is_none().then_some(numbers)
+}
+
+/// The refusal of a package whose lowest Hearthscale version is newer than
+/// this one, naming both versions; none for a package this Hearthscale
+/// runs, or a version that does not read, which the schema refuses.
+pub fn newer_needed(lowest: &str) -> Option<String> {
+    let (Some(needed), Some(this)) = (version_numbers(lowest), version_numbers(HEARTHSCALE)) else {
+        return None;
+    };
+    (needed > this).then(|| {
+        format!("needs Hearthscale {lowest} or later, and this is Hearthscale {HEARTHSCALE}")
+    })
+}
+
+/// The parsed manifest of an installed folder: an api other than this
+/// platform's is refused with the direction of the mismatch, and a
+/// package that needs a newer Hearthscale with both versions.
 pub fn read_manifest(dir: &Path) -> Result<Manifest, String> {
+    let raw = read_raw(dir)?;
+    if let Some(Value::String(lowest)) = raw.get("hearthscale")
+        && let Some(refusal) = newer_needed(lowest)
+    {
+        return Err(format!("this app {refusal}; update Hearthscale"));
+    }
+    parse_manifest(raw)
+}
+
+/// The parsed manifest of a dev-linked folder, read as an installed one
+/// but whatever Hearthscale version it names: the folder is the
+/// developer's own, linked to the build they run.
+pub fn read_linked_manifest(dir: &Path) -> Result<Manifest, String> {
+    parse_manifest(read_raw(dir)?)
+}
+
+/// A folder's `app.json` as `JSON.parse` reads it, once its api is this
+/// platform's.
+fn read_raw(dir: &Path) -> Result<Value, String> {
     let file = dir.join("app.json");
     if file.is_dir() {
         return Err("app.json is a folder, not a file".into());
@@ -100,7 +148,7 @@ pub fn read_manifest(dir: &Path) -> Result<Manifest, String> {
             });
         }
     }
-    parse_manifest(raw)
+    Ok(raw)
 }
 
 /// A manifest's text as `JSON.parse` reads it, parsed and validated;
@@ -1090,12 +1138,13 @@ fn account_checks(m: &Manifest) -> Vec<String> {
 /// The fields a connector's `app.json` holds beside `mcp`: the ones that
 /// name and list the package, and the environment its bundled server runs
 /// in.
-const CONNECTOR_FIELDS: [&str; 13] = [
+const CONNECTOR_FIELDS: [&str; 14] = [
     "$schema",
     "id",
     "name",
     "version",
     "api",
+    "hearthscale",
     "description",
     "icon",
     "license",

@@ -1,6 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { account, marketEntry, marketScan, user, type ScanFinding } from '@hearthscale/db';
+import {
+  account,
+  marketEntry,
+  marketRelease,
+  marketScan,
+  user,
+  type ScanFinding,
+} from '@hearthscale/db';
 import { MANIFEST_API, UNLISTED_PACKAGE_IDS } from '@hearthscale/contract';
 import { hasMail } from '../config.js';
 import { getDb } from '../db/client.js';
@@ -23,9 +30,11 @@ import { dispatchVerify, readVerifications } from './verify.js';
 /**
  * The registry: a repository becomes one entry per package it releases, a
  * five-minute conditional poll notices a release, and a scan that fails
- * withholds that version and leaves the listed one standing. An hourly
- * count reads every release of each repository and keeps, per entry, how
- * many times GitHub served its zips.
+ * withholds that version and leaves the listed one standing. A release
+ * that passes keeps the one it replaces as an earlier release, which the
+ * catalogue offers a Hearthscale older than the new release's lowest
+ * version. An hourly count reads every release of each repository and
+ * keeps, per entry, how many times GitHub served its zips.
  */
 
 const POLL_MS = 5 * 60 * 1000;
@@ -279,23 +288,36 @@ async function scanAndRecord(
   const passed = scan.passed && sameId;
   await recordScan(row.id, release.tag_name, scan.findings, passed);
   if (passed && scan.entry) {
-    // The state and the featured mark are the row's as it stands: the
-    // publisher or an admin may change them while the scan runs. A release
-    // without a cover ends the mark, since only a cover is drawn featured.
-    const covered = scan.entry.cover !== undefined;
-    await db
-      .update(marketEntry)
-      .set({
-        entry: covered
-          ? sql`${JSON.stringify(scan.entry)}::jsonb || case when ${marketEntry.featured} then '{"featured": true}'::jsonb else '{}'::jsonb end`
-          : sql`${JSON.stringify(scan.entry)}::jsonb`,
-        ...(!covered && { featured: false }),
-        kind: scan.entry.kind,
-        state: sql`case ${marketEntry.state} when 'withheld' then 'listed' else ${marketEntry.state} end`,
-        updatedAt: new Date(),
-      })
-      .where(eq(marketEntry.id, row.id));
-    await dispatchVerify({ ...row, entry: scan.entry, verifyTag: null });
+    const entry = scan.entry;
+    // The state, the featured mark and the release listed now are the
+    // row's as it stands: the publisher or an admin may change them while
+    // the scan runs. A release without a cover ends the mark, since only a
+    // cover is drawn featured.
+    const covered = entry.cover !== undefined;
+    await db.transaction(async (tx) => {
+      await tx.execute(sql`
+        insert into ${marketRelease} (entry_id, version, entry)
+        select ${marketEntry.id}, ${marketEntry.entry}->>'version', ${marketEntry.entry}
+        from ${marketEntry}
+        where ${marketEntry.id} = ${row.id} and ${marketEntry.entry}->>'version' <> ${entry.version}
+        on conflict (entry_id, version) do update set entry = excluded.entry, replaced_at = now()`);
+      await tx
+        .delete(marketRelease)
+        .where(and(eq(marketRelease.entryId, row.id), eq(marketRelease.version, entry.version)));
+      await tx
+        .update(marketEntry)
+        .set({
+          entry: covered
+            ? sql`${JSON.stringify(entry)}::jsonb || case when ${marketEntry.featured} then '{"featured": true}'::jsonb else '{}'::jsonb end`
+            : sql`${JSON.stringify(entry)}::jsonb`,
+          ...(!covered && { featured: false }),
+          kind: entry.kind,
+          state: sql`case ${marketEntry.state} when 'withheld' then 'listed' else ${marketEntry.state} end`,
+          updatedAt: new Date(),
+        })
+        .where(eq(marketEntry.id, row.id));
+    });
+    await dispatchVerify({ ...row, entry, verifyTag: null });
   } else {
     await tell(row.ownerUserId, row.id, release.tag_name, scan.findings);
   }

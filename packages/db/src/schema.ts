@@ -295,6 +295,28 @@ export const marketEntry = hs.table(
 );
 
 /**
+ * A release an entry listed before the one it lists now: its published
+ * entry as it stood when a newer release took its place. The catalogue
+ * answers a Hearthscale that does not meet the lowest version of the
+ * listed release with the newest of these it meets.
+ */
+export const marketRelease = hs.table(
+  'market_release',
+  {
+    entryId: text('entry_id')
+      .notNull()
+      .references(() => marketEntry.id, { onDelete: 'cascade' }),
+    /** The release tag. */
+    version: text('version').notNull(),
+    /** The published entry of the release, as the catalogue answers it. */
+    entry: jsonb('entry').notNull(),
+    /** When a newer release took its place. */
+    replacedAt: timestamp('replaced_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [primaryKey({ columns: [table.entryId, table.version] })],
+);
+
+/**
  * One account's rating of one entry, from one to five stars; the
  * catalogue shows only their mean and count. A rating goes with its entry
  * and with its account.

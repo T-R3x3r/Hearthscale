@@ -53,7 +53,12 @@ const PACKAGE_PATH: &str = r"^(?!/)(?![a-zA-Z]:)(?!([\s\S]*/)?\.\.(/|$))[\s\S]*$
 /// `minLength` refuses it in words of its own.
 const VIEW_ENTRY: &str = r"^(ui://\S+|(?!/)(?![a-zA-Z]:)(?!([\s\S]*/)?\.\.(/|$))[\s\S]*)$";
 
+/// A Hearthscale version as a manifest names it: three numbers, no
+/// pre-release.
+const HEARTHSCALE_VERSION: &str = r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$";
+
 const API_WORDS: &str = "must be 7, the api of this Hearthscale; an app built for an earlier api has to be rebuilt, and one built for a later api needs a newer Hearthscale";
+const HEARTHSCALE_WORDS: &str = "must be a Hearthscale version such as 0.4.0";
 const ID_WORDS: &str = "must be lowercase kebab-case without an underscore";
 const SERVED_PICTURE_WORDS: &str = r#"is not "icon.svg", "icon.png" or a path under "assets/""#;
 const PACKAGE_PATH_WORDS: &str = "must be a relative path inside the package";
@@ -85,6 +90,11 @@ pub struct Manifest {
     pub version: String,
     #[schemars(extend("const" = MANIFEST_API, "errorMessage" = API_WORDS))]
     pub api: u32,
+    /// The lowest Hearthscale version the package runs on. A Hearthscale
+    /// of a lower version refuses the package, and the Marketplace offers
+    /// it the newest release it meets.
+    #[schemars(regex(pattern = HEARTHSCALE_VERSION), extend("errorMessage" = HEARTHSCALE_WORDS))]
+    pub hearthscale: Option<String>,
     #[schemars(length(min = 1))]
     pub description: String,
     pub icon: Option<Schemed>,

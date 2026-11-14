@@ -85,6 +85,18 @@ Create a release with a new version. Hearthscale checks every five minutes;
 Submit each repository once. Later releases can add packages. Omitted
 packages keep their listed versions.
 
+## Require a newer Hearthscale {#hearthscale}
+
+When a release uses something a newer Hearthscale added, set
+[`hearthscale`](/docs/developers/apps/manifest#hearthscale) in its manifest
+to that version, such as `0.4.0`. Users of an older Hearthscale keep the
+newest earlier release that their version runs, and get the new one once
+they update Hearthscale. Hearthscale 0.3 and earlier get only releases
+that do not set `hearthscale`.
+
+Keep your earlier releases and their zips on GitHub: users of an older
+Hearthscale download them from there.
+
 ## Change the listing {#listing}
 
 Listing content comes from the release tag. Publish a release to change it.
@@ -157,8 +169,9 @@ Users review requested access before installation. Apps and connectors start
 enabled; themes wait for the user to apply them. Users can choose which
 `recommends` packages to install. Recommended connectors attach to the app.
 
-Apps update at startup, every six hours and when the Marketplace opens.
-Failures retry on the next catalogue read. Updating stops running turns;
+Apps update at startup, every six hours and when the Marketplace opens,
+to the newest release the user's Hearthscale runs. Failures retry on the
+next catalogue read. Updating stops running turns;
 the next call uses the new version.
 
 - More access: the app stops until the user accepts it in the app's settings.

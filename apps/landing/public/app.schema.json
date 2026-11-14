@@ -28,6 +28,12 @@
       "minimum": 0,
       "const": 7
     },
+    "hearthscale": {
+      "description": "The lowest Hearthscale version the package runs on. A Hearthscale\nof a lower version refuses the package, and the Marketplace offers\nit the newest release it meets.",
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)$",
+      "errorMessage": "must be a Hearthscale version such as 0.4.0"
+    },
     "description": {
       "type": "string",
       "minLength": 1

@@ -107,7 +107,7 @@ facts the listing publishes:
   tool:greet
 ```
 
-`pack` builds an app as `dev` does and writes `<id>-<version>.zip` beside the package's folder. The facts describe your app's requested access and contributions as shown in the Marketplace listing. See [Package an app](/docs/developers/publish/packaging).
+`pack` builds an app as `dev` does and writes `<id>-<version>.zip` beside the package's folder. A manifest that sets [`hearthscale`](/docs/developers/apps/manifest#hearthscale) adds the line `runs on Hearthscale <version> or later` after the tag. The facts describe your app's requested access and contributions as shown in the Marketplace listing. See [Package an app](/docs/developers/publish/packaging).
 
 A theme folder contains `manifest.json` and no `app.json`. `pack` validates each stylesheet with the theme linter without building it. The zip contains `manifest.json`, the sheets, `icons/` and `fonts/`. A theme's output has no facts.
 

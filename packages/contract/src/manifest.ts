@@ -41,6 +41,10 @@ export function exactly<T>() {
 /** The major of the app manifest format. */
 export const MANIFEST_API = 7;
 
+/** A Hearthscale version as a manifest names it: three numbers, no
+ *  pre-release. */
+const HEARTHSCALE_VERSION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+
 /** An app id, a connector id: lowercase kebab-case, never an underscore,
  *  because the model-visible tool name `<id>_<tool>` splits at the first
  *  underscore. */
@@ -833,6 +837,13 @@ const manifestSchema = exactly<Manifest>()(
     api: z.literal(MANIFEST_API, {
       error: `must be ${MANIFEST_API}, the api of this Hearthscale; an app built for an earlier api has to be rebuilt, and one built for a later api needs a newer Hearthscale`,
     }),
+    /** The lowest Hearthscale version the package runs on. A Hearthscale
+     *  of a lower version refuses the package, and the Marketplace offers
+     *  it the newest release it meets. */
+    hearthscale: z
+      .string()
+      .regex(HEARTHSCALE_VERSION_PATTERN, 'must be a Hearthscale version such as 0.4.0')
+      .exactOptional(),
     description: z.string().min(1),
     icon: schemedSchema.exactOptional(),
     license: z.string().min(1).exactOptional(),
@@ -1667,6 +1678,7 @@ const CONNECTOR_FIELDS = new Set<string>([
   'name',
   'version',
   'api',
+  'hearthscale',
   'description',
   'icon',
   'license',
