@@ -230,6 +230,9 @@ It leaves out what belongs to one device, and every secret:
 
 - the daemon's discovery file, lock and logs, the programs and commands
   it runs, and the Marketplace's downloads in progress;
+- each app's Python environment, which is made over this device's Python;
+  the new device makes it again with the packages Hearthscale ships, and a
+  package that `pip install` added must be installed again;
 - the pairings with other devices, the switch that lets them control
   this one, and the rooms that apps joined, which hold this device's
   keys;

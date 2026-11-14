@@ -72,7 +72,11 @@ Each app has one Python environment over that Python, which Hearthscale
 keeps outside the app's data folder. A package that `pip install` adds stays
 for the app's later commands. A command reaches `pypi.org` and `files.pythonhosted.org` as it
 reaches any other host, under the app's
-[permission level](/docs/developers/apps/permissions#levels).
+[permission level](/docs/developers/apps/permissions#levels). The
+environment is removed with the app and left out of a
+[backup](/docs/developers/reference/cli#backup). Where it cannot be made,
+`python`, `python3`, `pip`, `pip3` and `uv` say why and fail, and every
+other program runs.
 
 In the Windows sandbox, `asyncio` and the libraries built on it hang until a
 Windows update fixes that, and a program cannot listen on a port, so a
