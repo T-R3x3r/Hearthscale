@@ -14,7 +14,11 @@
     ".pytest_cache",
     ".gradle",
     ".next",
-    ".nuxt"
+    ".nuxt",
+    "site-packages",
+    "DerivedData",
+    "miniconda3",
+    "anaconda3"
   ],
   "files": ["~$*", "~WRL*.tmp", "Thumbs.db", "desktop.ini", ".DS_Store"],
   "device": {
@@ -43,7 +47,8 @@
       "Users/Default User",
       "Users/All Users",
       "Users/*/AppData",
-      "Users/*/MicrosoftEdgeBackups"
+      "Users/*/MicrosoftEdgeBackups",
+      "msys64"
     ],
     "linux": [
       "bin",
@@ -67,6 +72,7 @@
       "tmp",
       "usr",
       "var",
+      "nix",
       "home/*/snap"
     ],
     "macos": [
