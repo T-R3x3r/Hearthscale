@@ -2306,9 +2306,9 @@ impl Harness {
         }
     }
 
-    /// The places of the file index the conversation's search reads, for
-    /// an agent that holds file_search, unless a block the model still sees
-    /// names the same.
+    /// The places of the file index the conversation's search reads, or
+    /// that the index holds none yet, for an agent that holds file_search,
+    /// unless a block the model still sees says the same.
     fn index_facts(
         &self,
         state: &SessionState,
@@ -2323,12 +2323,18 @@ impl Harness {
             self.ports.policy.level(&state.created.app),
             &self.config.deny_read,
         );
-        let Some(fact) = search::places_fact(
-            &self.ports.index.places(),
-            state.place.as_deref(),
-            &held.roots,
-            &reads,
-        ) else {
+        let places = self.ports.index.places();
+        let fact = if places.is_empty() {
+            Some(if held.tool("grep").is_some() && held.tool("find").is_some() {
+                "The file index holds no place yet, so file_search reads nothing: search the person's files with grep for words and find for names."
+            } else {
+                "The file index holds no place yet, so file_search reads nothing."
+            }
+            .to_string())
+        } else {
+            search::places_fact(&places, state.place.as_deref(), &held.roots, &reads)
+        };
+        let Some(fact) = fact else {
             return Vec::new();
         };
         let told = state.entries.iter().any(|e| {
