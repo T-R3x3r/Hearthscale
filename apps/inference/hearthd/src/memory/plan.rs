@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use super::probe::Snapshot;
 use super::{
-    amount, capacity, decide, grouped, headroom, unlimited, without, Decision, Holder, Limits, Need,
+    amount, decide, grouped, headroom, unlimited, without, Decision, Holder, Limits, Need,
 };
 use crate::fit::{Estimate, Load};
 
@@ -112,22 +112,19 @@ fn fitted(estimate: &Estimate, load: &Load, inputs: &Inputs, name: &str) -> Plan
     });
     let least = inputs.least_context.min(inputs.asked.unwrap_or(most));
     // What the graphics devices give a load beside the runtime's own memory
-    // there, from what each gives models.
-    let less_own = |devices: BTreeMap<String, u64>| -> BTreeMap<String, u64> {
-        devices
+    // there once the holders in `gone` have let go.
+    let room = |gone: &[String]| -> BTreeMap<String, u64> {
+        let (snapshot, holders) = without(inputs.snapshot, inputs.holders, |holder| {
+            gone.contains(&holder.id)
+        });
+        headroom(&snapshot, inputs.limits, &holders)
+            .devices
             .into_iter()
             .map(|(device, mib)| {
                 let own = inputs.contexts.get(&device).copied().unwrap_or(0);
                 (device, mib.saturating_sub(own))
             })
             .collect()
-    };
-    // What the graphics devices give once the holders in `gone` have let go.
-    let room = |gone: &[String]| {
-        let (snapshot, holders) = without(inputs.snapshot, inputs.holders, |holder| {
-            gone.contains(&holder.id)
-        });
-        less_own(headroom(&snapshot, inputs.limits, &holders).devices)
     };
     let whole = |room: &BTreeMap<String, u64>, tokens: u32| {
         estimate
@@ -152,20 +149,16 @@ fn fitted(estimate: &Estimate, load: &Load, inputs: &Inputs, name: &str) -> Plan
         .collect();
     let everyone: Vec<String> = inputs.holders.iter().map(|h| h.id.clone()).collect();
     // Where no window keeps every layer on the graphics devices, the load
-    // takes the window it gets with no other model loaded, else, where other
-    // programs leave too little even then, on devices with nothing else on
-    // them; what the devices cannot hold goes to system memory, and the
-    // window shortens only where system memory cannot hold it either.
+    // takes the window it gets with no other model of the Server loaded and
+    // the memory other programs hold as it is; what the devices cannot hold
+    // goes to system memory, and the window shortens only where system
+    // memory cannot hold it either.
     let start = inputs.asked.unwrap_or_else(|| {
         let now = room(&yielding);
         if whole(&now, least) {
             return fitting(&now);
         }
-        let alone = room(&everyone);
-        if whole(&alone, least) {
-            return fitting(&alone);
-        }
-        fitting(&less_own(capacity(inputs.snapshot, inputs.limits)))
+        longest(&everyone)
     });
     let at = |tokens: u32| at_context(estimate, tokens, load, inputs, name);
     let first = at(start);
