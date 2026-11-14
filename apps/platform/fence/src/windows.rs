@@ -23,9 +23,6 @@ use crate::reach::reach;
 use crate::runs::{RunOutcome, before, find_bash, shell_path, shell_root};
 use crate::{Floor, RunPolicy, Words, Wrapped, text};
 
-/// The errors Windows gives an access the container refused.
-const REFUSED: [u32; 2] = [ERROR_ACCESS_DENIED, ERROR_WRITE_PROTECT];
-
 /// The language of the user, in which Windows words an error by default.
 const USER_LANGUAGE: u32 = 0;
 
@@ -66,23 +63,30 @@ fn runtime_words(errnum: libc::c_int) -> String {
 /// What Windows and its C runtime say of a refused access: Windows' words in
 /// the user's language and in English, the runtime's, and the codes
 /// programs print with them, as `[WinError 5]`, `(os error 5)` or an
-/// HRESULT. The environment does not change the language of either.
+/// HRESULT. A medium that is write-protected, or a read-only file system,
+/// refuses only a write. The environment does not change the language of
+/// either.
 pub(crate) fn refusal_words(_env: &[(OsString, OsString)]) -> Words {
-    let numbers = REFUSED.map(|code| code.to_string()).join("|");
-    let results = REFUSED
-        .map(|code| format!("0x{:08x}", 0x8007_0000 | code))
-        .join("|");
-    let mut refused: Vec<String> = REFUSED
-        .iter()
-        .flat_map(|&code| [USER_LANGUAGE, ENGLISH].map(|language| system_words(code, language)))
-        .flatten()
-        .collect();
-    refused.extend([libc::EACCES, libc::EPERM, libc::EROFS].map(runtime_words));
+    let said = |code: u32| {
+        [USER_LANGUAGE, ENGLISH]
+            .into_iter()
+            .filter_map(move |language| system_words(code, language))
+    };
+    let codes = |code: u32| {
+        format!(
+            r"\b(?:winerror|os error|winapi error|win32 error)\s*[#=:]?\s*{code}\b|\b0x{:08x}\b",
+            0x8007_0000 | code
+        )
+    };
     Words {
-        refused,
-        codes: format!(
-            r"\b(?:winerror|os error|winapi error|win32 error)\s*[#=:]?\s*(?:{numbers})\b|\b(?:{results})\b"
-        ),
+        refused: said(ERROR_ACCESS_DENIED)
+            .chain([libc::EACCES, libc::EPERM].map(runtime_words))
+            .collect(),
+        refused_write: said(ERROR_WRITE_PROTECT)
+            .chain([runtime_words(libc::EROFS)])
+            .collect(),
+        codes: codes(ERROR_ACCESS_DENIED),
+        write_codes: codes(ERROR_WRITE_PROTECT),
         is_directory: vec![runtime_words(libc::EISDIR)],
     }
 }

@@ -68,9 +68,9 @@ tabulate. Matplotlib draws into files, and text is UTF-8. The agent's
 [`python` tool](/docs/developers/apps/agent#python) runs code with the same
 Python.
 
-Each app has one Python environment in its own data folder, over that
-Python. A package that `pip install` adds stays for the app's later
-commands. A command reaches `pypi.org` and `files.pythonhosted.org` as it
+Each app has one Python environment over that Python, which Hearthscale
+keeps outside the app's data folder. A package that `pip install` adds stays
+for the app's later commands. A command reaches `pypi.org` and `files.pythonhosted.org` as it
 reaches any other host, under the app's
 [permission level](/docs/developers/apps/permissions#levels).
 

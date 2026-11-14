@@ -333,11 +333,16 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   which puts the shell's two folders first.
 - An app's commands, through `bash` and an app's programs, find the Python
   that `tools/release/python.mjs` places in `target/release/python`, and
-  over it the app's own environment, `<data>/app-data/<app>/python`, which
-  `fence/src/python.rs` makes with the shipped uv when it is missing or was
-  made over another Python. pip installs into it; uv installs the base
-  packages into it again, because it does not read the packages of the
-  Python under it. The bytecode of the shipped Python checks no source:
+  over it the app's own environment, `<data>/python/<app>/env`, with its
+  caches in `<data>/python/<app>/cache`. The environment is outside the
+  app's data folder, which the backend writes with no fence, because a
+  command outside the fence finds its programs first on the path.
+  `fence/src/python.rs` makes it with the shipped uv when it is missing or
+  was made over another version of Python, and points it at the shipped
+  Python again, with its packages, when that Python moved: an AppImage
+  mounts at a new folder at each start. pip installs into it; uv installs
+  the base packages into it again, because it does not read the packages of
+  the Python under it. The bytecode of the shipped Python checks no source:
   an install does not keep the files' times.
 - A Windows container cannot enter a folder it only reads, and `git` enters
   its work tree, so a fenced git read for a view writes the repository's
@@ -376,7 +381,13 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   command's language (`FormatMessageW` on Windows, `strerror` under the
   command's locale elsewhere). MXC's `captureDenials` answers 0x80004001
   from Windows' Learning Mode trace on build 26300, and MXC then starts no
-  container; Landlock's audit records reach only root.
+  container; Landlock's audit records reach only root. A refusal on Windows
+  says the same for a read and a write, so the fence counts one as a write
+  only where something shows it: a read-only file system's code, a program
+  that only writes, a path inside the folders it reads, a path that does not
+  exist, or a `>` to it. Any other refusal is a read, which raises no card;
+  a card's write grant on a folder lasts. A bare path in a refusal runs to
+  the end of its `: ` field, since a folder name can hold a space.
 - The macOS profile is written by `fence/src/seatbelt.rs`, which every
   system compiles; nothing of it has run on a Mac.
 - The keychain crates are the ones `@napi-rs/keyring` 2 links

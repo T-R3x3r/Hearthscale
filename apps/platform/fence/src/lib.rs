@@ -44,6 +44,7 @@ mod windows;
 
 use std::collections::HashMap;
 use std::ffi::OsString;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -61,7 +62,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{Notify, OnceCell};
 use toolkit::ids::{hex, random_hex};
 use toolkit::locked;
-use toolkit::paths::{is_inside_any, resolve};
+use toolkit::paths::{is_inside, is_inside_any, resolve};
 
 #[cfg(target_os = "linux")]
 use crate::linux as sandbox;
@@ -92,8 +93,28 @@ const NO_PROFILE: &str = " On Ubuntu 23.10 or later, an AppImage needs an AppArm
 /// The marks a program quotes a path with, in any language.
 const QUOTES: [char; 12] = ['\'', '"', '`', '‘', '’', '“', '”', '„', '«', '»', '‹', '›'];
 
+/// Whether a quote mark closes the stretch another opened, as each
+/// language pairs them.
+fn closes(open: char, mark: char) -> bool {
+    match open {
+        '`' => matches!(mark, '`' | '\''),
+        '‘' => mark == '’',
+        '“' => mark == '”',
+        '„' => matches!(mark, '“' | '”'),
+        '«' => mark == '»',
+        '»' => mark == '«',
+        '‹' => mark == '›',
+        '›' => mark == '‹',
+        _ => mark == open,
+    }
+}
+
 /// The shell's builtins whose refusal is a read.
 const READING_BUILTINS: [&str; 3] = ["cd", "source", "."];
+
+/// The programs whose refusal is a write: each changes the paths it names
+/// and reads none of them.
+const WRITERS: [&str; 7] = ["mkdir", "rmdir", "rm", "unlink", "touch", "truncate", "tee"];
 
 /// The programs whose refusal is a read.
 const READERS: [&str; 26] = [
@@ -142,9 +163,13 @@ pub(crate) struct Wrapped {
 pub(crate) struct Words {
     /// Its words for a refused access.
     pub refused: Vec<String>,
+    /// Its words for a refused access that only a write meets.
+    pub refused_write: Vec<String>,
     /// The codes of a refused access as its programs print them, as a
     /// pattern.
     pub codes: String,
+    /// The codes of a refused access that only a write meets, as a pattern.
+    pub write_codes: String,
     /// Its words for a folder where a file was meant.
     pub is_directory: Vec<String>,
 }
@@ -154,6 +179,8 @@ struct Refusal {
     /// A refusal in a line: the errno names and numbers and the system's
     /// codes, which no language changes, or the system's own words.
     said: Regex,
+    /// A refusal that only a write meets, as a read-only file system gives.
+    write: Regex,
     /// The system's words for a folder where a file was meant, which the
     /// shell on Windows prints for a write refused on a file.
     is_directory: Vec<String>,
@@ -164,27 +191,47 @@ fn trimmed(words: &str) -> String {
     words.trim().trim_end_matches('.').trim_end().to_string()
 }
 
+/// The pattern of a refusal: errno names and numbers, a system's codes and
+/// its words.
+fn refusal_pattern<'a>(
+    errnos: &[(&str, libc::c_int)],
+    codes: &[&str],
+    words: impl Iterator<Item = &'a String>,
+) -> Regex {
+    let names = errnos.iter().map(|(name, _)| *name).collect::<Vec<_>>();
+    let numbers = errnos
+        .iter()
+        .map(|(_, n)| n.to_string())
+        .collect::<Vec<_>>();
+    let mut said = vec![
+        format!(r"\b(?:{})\b", names.join("|")),
+        format!(r"(?i:\berrno\b\s*[=:]?\s*-?(?:{})\b)", numbers.join("|")),
+    ];
+    said.extend(codes.iter().map(|codes| format!("(?i:{codes})")));
+    said.extend(
+        words
+            .map(|w| trimmed(w))
+            .filter(|w| !w.is_empty())
+            .map(|w| format!("(?i:{})", regex::escape(&w))),
+    );
+    Regex::new(&said.join("|")).expect("the refusal pattern compiles")
+}
+
 impl Refusal {
     fn of(env: &[(OsString, OsString)]) -> Refusal {
         let words = sandbox::refusal_words(env);
-        let numbers = [libc::EACCES, libc::EPERM, libc::EROFS]
-            .map(|n| n.to_string())
-            .join("|");
-        let mut said = vec![
-            r"\b(?:EACCES|EPERM|EROFS)\b".to_string(),
-            format!(r"(?i:\berrno\b\s*[=:]?\s*-?(?:{numbers})\b)"),
-            format!("(?i:{})", words.codes),
-        ];
-        said.extend(
-            words
-                .refused
-                .iter()
-                .map(|w| trimmed(w))
-                .filter(|w| !w.is_empty())
-                .map(|w| format!("(?i:{})", regex::escape(&w))),
-        );
+        let read_only = ("EROFS", libc::EROFS);
         Refusal {
-            said: Regex::new(&said.join("|")).expect("the refusal pattern compiles"),
+            said: refusal_pattern(
+                &[("EACCES", libc::EACCES), ("EPERM", libc::EPERM), read_only],
+                &[&words.codes, &words.write_codes],
+                words.refused.iter().chain(&words.refused_write),
+            ),
+            write: refusal_pattern(
+                &[read_only],
+                &[&words.write_codes],
+                words.refused_write.iter(),
+            ),
             is_directory: words
                 .is_directory
                 .iter()
@@ -195,34 +242,45 @@ impl Refusal {
     }
 }
 
-/// The paths a text names: each stretch between two quote marks, and each
-/// bare absolute path outside the stretches that are absolute paths
-/// themselves, with the doubled backslashes of a Python string taken as one.
-fn paths_in(text: &str) -> Vec<String> {
+/// The stretches of a text between two quote marks that pair, with the
+/// doubled backslashes of a Python string taken as one, and the text
+/// outside the stretches that are absolute paths, each of which a line
+/// break stands for.
+fn quoted(text: &str) -> (Vec<String>, String) {
     let mut found = Vec::new();
-    let mut bare = String::new();
-    let mut open: Option<(usize, usize)> = None;
+    let mut outside = String::new();
+    let mut open: Option<(char, usize, usize)> = None;
     let mut rest_from = 0;
     for (at, c) in text.char_indices() {
         if !QUOTES.contains(&c) {
             continue;
         }
-        match open.take() {
-            None => open = Some((at, at + c.len_utf8())),
-            Some((quote, start)) => {
+        match open {
+            None => open = Some((c, at, at + c.len_utf8())),
+            Some((mark, quote, start)) if closes(mark, c) => {
+                open = None;
                 let stretch = unescaped(text[start..at].trim());
                 if is_absolute_like(&stretch) {
-                    bare.push_str(&text[rest_from..quote]);
-                    bare.push(' ');
+                    outside.push_str(&text[rest_from..quote]);
+                    outside.push('\n');
                     rest_from = at + c.len_utf8();
                 }
                 found.push(stretch);
             }
+            Some(_) => {}
         }
     }
-    bare.push_str(&text[rest_from..]);
+    outside.push_str(&text[rest_from..]);
+    (found, outside)
+}
+
+/// The paths a command names: each quoted stretch, and each absolute path
+/// among the words outside the quoted paths, as the shell splits them.
+fn paths_in(command: &str) -> Vec<String> {
+    let (mut found, outside) = quoted(command);
     found.extend(
-        bare.split_whitespace()
+        outside
+            .split_whitespace()
             .map(|word| {
                 unescaped(
                     word.trim_matches(|c: char| QUOTES.contains(&c) || "()[]{},;:".contains(c))
@@ -232,6 +290,24 @@ fn paths_in(text: &str) -> Vec<String> {
             .filter(|word| is_absolute_like(word)),
     );
     found
+}
+
+/// A field of a refusing line from where an absolute path starts in it,
+/// at its start or after white space, to its end, and whether that is the
+/// whole field.
+fn field_path(field: &str) -> Option<(String, bool)> {
+    let field = field
+        .trim_matches(|c: char| c.is_whitespace() || QUOTES.contains(&c) || "()[]{},;:".contains(c))
+        .trim_end_matches('.');
+    let start = std::iter::once(0)
+        .chain(
+            field
+                .char_indices()
+                .filter(|(_, c)| c.is_whitespace())
+                .map(|(at, c)| at + c.len_utf8()),
+        )
+        .find(|&at| is_absolute_like(&field[at..]))?;
+    Some((unescaped(&field[start..]), start == 0))
 }
 
 fn unescaped(text: &str) -> String {
@@ -279,6 +355,11 @@ impl<'a> Fields<'a> {
                 .is_some_and(|b| READING_BUILTINS.contains(&b))
     }
 
+    /// Whether the refusal is of a write: a writing program's.
+    fn write(&self) -> bool {
+        self.program.is_some_and(|p| WRITERS.contains(&p))
+    }
+
     /// Whether the path is a folder the program makes.
     fn folder(&self) -> bool {
         self.program == Some("mkdir")
@@ -302,6 +383,10 @@ pub struct Fenced {
     own: PathBuf,
     cwd: PathBuf,
     write: Vec<PathBuf>,
+    /// What it reads beyond what it writes.
+    read: Vec<PathBuf>,
+    /// What no fenced process reads, even inside what it reads.
+    hidden: Vec<PathBuf>,
     data_root: PathBuf,
 }
 
@@ -313,6 +398,9 @@ pub struct FenceOptions {
     pub data_root: PathBuf,
     pub deny_read: Vec<PathBuf>,
     pub app_data_dir: PathBuf,
+    /// The folder of each app's Python environment and caches, which no
+    /// app's backend reaches but through its programs.
+    pub python_dir: PathBuf,
     pub keychain_service: String,
     pub daemon_port: u16,
     pub host: Vec<String>,
@@ -415,6 +503,44 @@ impl Fence {
     /// The folder that holds each app's own data.
     pub fn app_data_dir(&self) -> &Path {
         &self.options.app_data_dir
+    }
+
+    /// The Python of an app's commands; one that could not be made is
+    /// logged, and the command runs without it.
+    async fn python(&self, app: Option<&str>) -> python::Python {
+        let Some(app) = app else {
+            return python::Python::default();
+        };
+        match python::ready(&self.options.python_dir.join(app)).await {
+            Ok(python) => python,
+            Err(why) => {
+                self.options
+                    .log
+                    .write("fence", LogLevel::Warn, &format!("{app}: {why}"));
+                python::Python::unavailable(&why)
+            }
+        }
+    }
+
+    /// The bash a command runs in outside the fence, with the Python of the
+    /// app `python` names.
+    pub async fn unfenced(&self, python: Option<&str>) -> Result<ports::sandbox::Shell, String> {
+        unfenced(self.python(python).await)
+    }
+
+    /// Removes the Python environment and caches of an app that was
+    /// removed.
+    pub fn remove_python(&self, app: &str) {
+        let folder = self.options.python_dir.join(app);
+        if let Err(e) = std::fs::remove_dir_all(&folder)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            self.options.log.write(
+                "fence",
+                LogLevel::Warn,
+                &format!("{}: {e}", folder.display()),
+            );
+        }
     }
 
     /// Whether a path lies in what no fenced process is given unasked.
@@ -615,7 +741,7 @@ impl Fence {
     /// wall ended, or a read the keychain did not answer, proves nothing
     /// either, and the probe says it did not finish.
     async fn prove(&self, name: &str) -> SandboxReport {
-        let shell = match unfenced(None).await {
+        let shell = match self.unfenced(None).await {
             Ok(shell) => shell,
             Err(why) => return not_enforced(&why),
         };
@@ -826,11 +952,12 @@ impl Fence {
     /// One command under its policy, with a new folder of its own as its home,
     /// which it alone reaches; a working folder outside every folder is read.
     pub async fn wrap(&self, command: &str, options: Wrap) -> Result<Fenced, String> {
-        let python = python::ready(options.python.as_deref()).await?;
+        let python = self.python(options.python.as_deref()).await;
         let own = self.runs.join(random_hex(8));
         std::fs::create_dir_all(&own).map_err(|e| format!("{}: {e}", own.display()))?;
         let mut policy = self.whole(options.policy, &options.cwd);
         policy.folders.read.extend(python.read);
+        policy.folders.write.extend(python.write);
         let mut env = options.env;
         env.extend(python.env);
         policy.folders.write.insert(0, own.clone());
@@ -859,6 +986,14 @@ impl Fence {
             own,
             cwd: options.cwd,
             write,
+            read: policy.folders.read,
+            hidden: self
+                .options
+                .deny_read
+                .iter()
+                .chain([&self.temp_dir])
+                .cloned()
+                .collect(),
             data_root: self.options.data_root.clone(),
         })
     }
@@ -897,15 +1032,15 @@ impl Fenced {
     /// The paths and hosts the process was kept from. A line of its error
     /// output tells a refused access by a code of the refusal, which no
     /// language changes, or by the system's own words for it in the
-    /// language the command runs in, and names its paths as any program
-    /// does: quoted, as the field before the refusal in `program: path:
-    /// words`, or bare and absolute; a relative path counts where the
-    /// command names it too. A failed command whose refusals name no path
-    /// was kept from the new files the command names by absolute paths. A
-    /// reading program's or builtin's refusal is a read, and any other a
-    /// write. A path inside the data root, or a write inside its own write
-    /// set, is a plain error of the program rather than the fence's, and is
-    /// left out.
+    /// language the command runs in, and names its paths as `named_in`
+    /// reads them. A failed command whose refusals name no path was kept
+    /// from the new files the command names by absolute paths. A refusal is
+    /// a write only where something shows one: a code or words that only a
+    /// write meets, a writing program, or a path `shows_write` finds; a
+    /// reading program's or builtin's refusal, and any other, is a read. A
+    /// path inside the data root or one the process writes, or a read of
+    /// one it reads, is a plain error of the program rather than the
+    /// fence's, and is left out.
     pub fn violations(&self, stderr: &str, failed: bool) -> Violations {
         let refusal = Refusal::of(&self.env);
         let mut writes: IndexSet<String> = IndexSet::new();
@@ -915,7 +1050,10 @@ impl Fenced {
         let mut add = |raw: &str, read: bool, folder: bool| -> bool {
             let mut path = self.path_of(raw);
             let at = Path::new(&path);
-            if is_inside_any(at, floor) || (!read && is_inside_any(at, &self.write)) {
+            if is_inside_any(at, floor)
+                || self.reaches(at, &self.write)
+                || (read && self.reaches(at, &self.read))
+            {
                 return false;
             }
             if folder && !path.ends_with(std::path::MAIN_SEPARATOR) {
@@ -939,14 +1077,16 @@ impl Fenced {
             let line = raw.trim();
             if let Some(found) = refusal.said.find(line) {
                 let fields = Fields::of(line, found.start());
-                let paths = self.named_in(line, &fields);
+                let paths = self.named_in(line, found.range(), &fields);
                 if paths.is_empty() {
                     unnamed.push(line);
                 }
                 named |= !paths.is_empty();
+                let said_write = refusal.write.is_match(line) || fields.write();
                 let mut kept = false;
                 for path in paths {
-                    kept |= add(&path, fields.read(), fields.folder());
+                    let read = fields.read() || !(said_write || self.shows_write(&path));
+                    kept |= add(&path, read, fields.folder());
                 }
                 if kept {
                     lines.push(line.to_string());
@@ -955,7 +1095,8 @@ impl Fenced {
                 && std::fs::metadata(self.path_of(path)).is_ok_and(|m| m.is_file())
             {
                 named = true;
-                if add(path, false, false) {
+                let said = line.rfind(": ").map_or(0, |at| at + 2);
+                if add(path, Fields::of(line, said).read(), false) {
                     lines.push(line.to_string());
                 }
             }
@@ -1001,11 +1142,36 @@ impl Fenced {
         }
     }
 
-    /// The paths a refusing line names: its quoted stretches, its path
-    /// field and its bare absolute paths; a relative one only where the
-    /// command names it too.
-    fn named_in(&self, line: &str, fields: &Fields) -> Vec<String> {
-        let mut found: IndexSet<String> = paths_in(past_program(line)).into_iter().collect();
+    /// The paths a refusing line names past its program: its quoted
+    /// stretches, and its bare absolute paths. Programs print a bare path
+    /// as a field of `program: …: path: words`, which the refusal ends too,
+    /// so a bare path runs from where it starts to the end of its field,
+    /// white space included. It counts where it is the whole field, and
+    /// where it starts inside one, only where it exists or the command names
+    /// it. A relative path counts where the command names it.
+    fn named_in(&self, line: &str, refused: Range<usize>, fields: &Fields) -> Vec<String> {
+        let from = line.len() - past_program(line).len();
+        let pieces = [
+            line.get(from..refused.start).unwrap_or_default(),
+            line.get(refused.end.max(from)..).unwrap_or_default(),
+        ];
+        let mut found: IndexSet<String> = IndexSet::new();
+        for piece in pieces {
+            let (stretches, outside) = quoted(piece);
+            found.extend(stretches);
+            found.extend(
+                outside
+                    .split(": ")
+                    .flat_map(|field| field.split('\n'))
+                    .filter_map(field_path)
+                    .filter(|(path, whole)| {
+                        *whole
+                            || self.command.contains(path.as_str())
+                            || Path::new(&self.path_of(path)).exists()
+                    })
+                    .map(|(path, _)| path),
+            );
+        }
         found.extend(
             fields
                 .path
@@ -1017,6 +1183,35 @@ impl Fenced {
                 !path.is_empty() && (is_absolute_like(path) || self.command.contains(path.as_str()))
             })
             .collect()
+    }
+
+    /// Whether a refused path shows a write by where it lies: where the
+    /// process reads, so that its read was allowed; at a path that does
+    /// not exist, which only a write makes; or where the command sends
+    /// output, `> path`.
+    fn shows_write(&self, raw: &str) -> bool {
+        let at = PathBuf::from(self.path_of(raw));
+        let sent = self.command.match_indices(raw).any(|(start, _)| {
+            self.command[..start]
+                .trim_end_matches(&QUOTES[..])
+                .trim_end()
+                .ends_with('>')
+        });
+        self.reaches(&at, &self.read) || !at.exists() || sent
+    }
+
+    /// Whether the fence lets the process reach a path through `folders`:
+    /// the deepest of them that holds it lies deeper than each hidden
+    /// folder that holds it, since a folder given inside a hidden one is
+    /// reached again.
+    fn reaches(&self, at: &Path, folders: &[PathBuf]) -> bool {
+        let deepest = |set: &[PathBuf]| {
+            set.iter()
+                .filter(|folder| is_inside(at, folder))
+                .map(|folder| resolve(folder).components().count())
+                .max()
+        };
+        deepest(folders) > deepest(&self.hidden)
     }
 
     /// The new files the command names by absolute paths: each path, quoted

@@ -59,6 +59,7 @@ async fn probe_with(data_root: &Path, keychain_service: String) -> Result<Sandbo
         data_root: data_root.to_path_buf(),
         deny_read: deny_read_roots(data_root),
         app_data_dir: data_root.join("app-data"),
+        python_dir: data_root.join("python"),
         keychain_service,
         daemon_port: port,
         host: Worker::probe(&worker),

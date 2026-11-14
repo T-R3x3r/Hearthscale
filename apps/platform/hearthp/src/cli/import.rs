@@ -579,6 +579,7 @@ fn host(said: Arc<Said>) -> Result<Host, String> {
         FenceOptions {
             deny_read: deny_read_roots(&data_root),
             app_data_dir: data_root.join("app-data"),
+            python_dir: data_root.join("python"),
             keychain_service: platform_service(&data_root),
             daemon_port: 0,
             host: Vec::new(),

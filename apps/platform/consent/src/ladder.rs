@@ -827,7 +827,7 @@ impl Policy for Ladder {
             ));
         }
         let facts = AskFacts {
-            tool: Some("bash".into()),
+            tool: Some(input.tool.clone()),
             command: Some(shown.command),
             paths: shown.paths,
             hosts: shown.hosts,

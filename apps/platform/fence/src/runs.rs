@@ -13,6 +13,8 @@ use ports::sandbox::Shell;
 use tokio::io::AsyncReadExt;
 use tokio::process::Command;
 
+use crate::python::Python;
+
 /// The raw capture kept while a run streams; the front is dropped past it.
 const CAPTURE_BYTES: usize = 400_000;
 
@@ -104,11 +106,10 @@ fn same_variable(a: &OsStr, b: &str) -> bool {
 }
 
 /// The bash a command runs in outside the fence, with the daemon's own
-/// environment: first on the path the Python of the app whose data folder
-/// `python` names, then on Windows the shell's programs.
-pub async fn unfenced(python: Option<&Path>) -> Result<Shell, String> {
+/// environment: first on the path `python`, then on Windows the shell's
+/// programs.
+pub(crate) fn unfenced(python: Python) -> Result<Shell, String> {
     let bash = find_bash()?;
-    let python = crate::python::ready(python).await?;
     let path = std::env::var_os("PATH")
         .unwrap_or_default()
         .to_string_lossy()

@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use ports::async_trait;
 use ports::sandbox::{Approved, FencedRun, Sandbox, Shell, Violations, Wrap, Wrapped};
 
-use crate::runs::{kill_tree, unfenced};
+use crate::runs::kill_tree;
 use crate::{Fence, Fenced};
 
 struct Run(Fenced);
@@ -50,8 +50,8 @@ impl Sandbox for Fence {
         })
     }
 
-    async fn unfenced(&self, python: Option<PathBuf>) -> Result<Shell, String> {
-        unfenced(python.as_deref()).await
+    async fn unfenced(&self, python: Option<&str>) -> Result<Shell, String> {
+        Fence::unfenced(self, python).await
     }
 
     fn kill_tree(&self, pid: u32) {
