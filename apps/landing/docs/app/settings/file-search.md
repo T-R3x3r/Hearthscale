@@ -1,35 +1,72 @@
 ---
 title: File search
-description: Add folders or your whole device to the file index, so agents can search what your files say, and see how far the index has read them.
+description: Add folders or your whole device to file search, see how far each place is read, and ask an agent about what your files say.
 ---
 
-The file index lets an agent search your documents by their words and their meaning. Nothing is indexed until you add a place. Open **Settings → File search** to add and remove places and to see how far the index has read each one.
+File search lets an agent find what your documents say, by their words and
+by their meaning. Nothing is searched until you add a place. Open
+**Settings → File search** to add and remove places and to see how far each
+one is read.
 
 ## Add a place {#add-place}
 
 Choose **Add**, then:
 
-- **Folder…** to pick one folder. Everything inside it is indexed.
-- **This device…** to index every fixed drive. Hearthscale leaves out system and program folders, caches, dependency and build folders, hidden folders, and the folders that hold passwords and browser profiles. The first pass can take hours.
+- **Folder…** to pick a folder. Everything inside it is searched.
+- **This device…** to search every fixed drive, then **Add this device**.
+  Hearthscale leaves out system and program folders, caches, hidden files
+  and folders, dependency and build folders, and the folders that hold
+  passwords and browser profiles. The first pass can take hours.
 
-Hearthscale reads the words of each file first, so a search by words works within minutes. The meanings follow, made by the embedding model on your Server; on a device without a graphics card, they can take hours.
+Hearthscale reads the text of PDF, Word, Excel, PowerPoint and OpenDocument
+spreadsheet files, and of text files such as Markdown and CSV. Other files,
+such as photos, are found by their name, folder, size and date. A file that
+OneDrive keeps only online is not downloaded.
 
-## What each place shows
+The words of each file are read first, so a search by words works within
+minutes. The meanings follow. The embedding model on your Server makes them,
+and on a device without a graphics card they can take hours. When you add
+your first place, your Server downloads the embedding model it recommends,
+unless you have set one already.
 
-- **Files**: every file the index found, by name.
-- **Words**: whether the words of every file are searchable, or how many are read so far.
-- **Meanings**: whether every passage has its meaning, or how many have it so far.
-- **Pages with no text**: pages such as scans. Choose **Read pages** to have the vision model on your Server read them.
-- **Files not read in full**: choose **Show** for each file the index could not read, or read only in part, with the reason.
+Reading pauses while an agent writes a reply, and while battery saver is on.
 
-At the top, **Meanings model** names the embedding model and the device whose Server runs it. File text goes to that Server, which can be one of your paired devices.
+## See how far a place is read {#status}
 
-**Remove** takes a place out of the index. The files themselves stay where they are.
+At the top of the page:
 
-## Search in one place
+- **Status** says **Up to date**, **Working**, which file is read now, or
+  why reading waits.
+- **Meanings model** names the embedding model, and **Server** the device
+  whose Server runs it. The text of your files goes to that Server, which
+  can be one of your paired devices.
 
-An agent searches every place it may read. To keep a conversation's searches to one place, choose **+** in the composer, then **Search in** and the place. The place shows as a chip above the message box; remove the chip to search every place again.
+Each place shows:
 
-## Sources
+- **Added by**: the apps that asked for the place, if any did.
+- **Files**: every file found.
+- **Words**: **Ready**, or how many files are read so far.
+- **Meanings**: **Ready**, or how many passages have their meaning so far.
+- **Pages with no text**: pages such as scans. Where your Server runs its
+  vision model on a graphics card, these pages are read as they are found.
+  Otherwise, choose **Read pages** to have the vision model read them.
+- **Files not read in full**: choose **Show** to list each file that was not
+  read, or was read only in part, with the reason.
 
-When an agent searched your files, the answer shows **Sources**: each file and page it found. Choose one to open the file at that page.
+## Remove a place {#remove}
+
+Choose **Remove** beside the place, then **Remove** again. File search
+forgets what it read there. Your files stay where they are.
+
+## Ask about your files {#ask}
+
+> What does my rental agreement say about pets?
+
+An agent that searches your files, such as Ash, searches the places it may
+read without asking you. For Ash, these are the places in your home folder
+and in the folders you attach to the conversation. At **Full access** and
+**Bypass all permissions**, an agent searches every place.
+
+Under the answer, [Sources](/docs/app/use/files#sources) lists the files
+and pages the agent found and read. To search only one place, see
+[Search in one place](/docs/app/use/composer#search-in).

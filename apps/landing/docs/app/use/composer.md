@@ -1,6 +1,6 @@
 ---
 title: Write a message
-description: Send messages, guide a running reply, answer requests and questions, and choose a model and permission level.
+description: Send messages, guide a running reply, answer requests and questions, and choose a model, a thinking level and a permission level.
 ---
 
 The **composer** is the message box below a conversation. It works the same in
@@ -65,6 +65,19 @@ access rules and supported formats.
 The Attach menu also lets you switch attached connectors on or off and open
 **Manage connectors**.
 
+## Search in one place {#search-in}
+
+When you have added places to [File search](/docs/app/settings/file-search),
+an agent that searches your files searches every place it may read. To
+search one place in this conversation, choose **Attach → Search in**, then
+the place. **Search in:** and the place's name appear above your text. Click
+**×** on it, or choose **Search in → All places**, to search every place
+again.
+
+If the conversation cannot read the folder yet, choosing it gives the
+conversation read-only access to the folder, which you can remove in
+[Settings → Permissions](/docs/app/settings/permissions#access).
+
 ## Dictate a message {#dictate}
 
 Click the microphone and speak. A short rising tone tells you that
@@ -89,6 +102,19 @@ your text says why.
 
 Click the model's name to select a model for this conversation. See
 [Choose a model](/docs/app/extend/models#picker).
+
+## Choose the thinking level {#thinking}
+
+The thinking level sets how much reasoning comes before an answer. A higher
+level often gives a better answer to a hard question, and the reply takes
+longer. Beside the model's name, the thinking control shows the level in
+force. Click it and choose **Off**, **Low**, **Medium**, **High** or **Max**.
+**Max** sets no limit.
+
+The menu lists only the levels the model has, and the control appears only
+for a model with two or more levels. A level you choose applies to this
+conversation. **Default** returns to the level the app sets, or else to the
+level in the model's settings on the Server, and names that level.
 
 ## Change the permission level {#level}
 

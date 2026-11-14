@@ -19,6 +19,7 @@ use **Search settings**. **Ctrl+W** closes the tab.
 | [Permissions](/docs/app/settings/permissions) | Sandbox, permission levels and grants.                            |
 | [Connectors](/docs/app/extend/connectors)     | Tool servers, accounts and the apps they attach to.               |
 | [Memory](/docs/app/settings/memory)           | Notes kept between conversations.                                 |
+| [File search](/docs/app/settings/file-search) | The folders, or the whole device, that agents search.             |
 | [Skills](/docs/app/extend/skills)             | Available instructions.                                           |
 | [Sensors](/docs/app/settings/sensors)         | What apps hear, see and type, the switch that stops it, the log.  |
 | [Privacy](/docs/app/settings/privacy)         | Usage data sharing, and what is sent.                             |
