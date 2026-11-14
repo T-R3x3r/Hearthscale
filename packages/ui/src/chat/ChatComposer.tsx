@@ -174,6 +174,9 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
     const editor = useRef<PromptEditorHandle | null>(null);
     const ring = useRef<ContextRingHandle | null>(null);
     const [empty, setEmpty] = useState(true);
+    // A draft can arrive from outside, as another composer of the same new
+    // conversation writes it, and the editor shows it before this runs.
+    useEffect(() => setEmpty(editor.current?.isEmpty() ?? true), [p.draft]);
     const [trigger, setTrigger] = useState<EditorTrigger | null>(null);
     const dismissed = useRef<number | null>(null);
     const [rows, setRows] = useState<MenuRow[]>([]);

@@ -72,12 +72,15 @@ export interface PromptEditorHandle {
   insertChip(range: { from: number; to: number }, chip: ChipAttrs): void;
   deleteRange(range: { from: number; to: number }): void;
   read(): EditorMessage;
+  /** Whether the editor holds nothing: no words and no chips. */
+  isEmpty(): boolean;
 }
 
 interface PromptEditorProps {
   /** The draft. One the editor did not report itself replaces what it
    *  holds, the caret at its end, and takes the keyboard focus unless the
-   *  editor is `quiet`. */
+   *  editor is `quiet` or another text field holds the focus, as the
+   *  editor of another composer of the same draft does. */
   draft: JSONContent | null;
   placeholder: string;
   disabled: boolean;
@@ -404,7 +407,12 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(
       reported.current = props.draft;
       editor.commands.setContent(props.draft ?? '', { emitUpdate: false });
       setEmpty(editor.isEmpty);
-      if (!latest.current.quiet) editor.commands.focus('end');
+      const held = document.activeElement;
+      const elsewhere =
+        held instanceof HTMLElement &&
+        !editor.view.dom.contains(held) &&
+        (held.isContentEditable || held.matches('input, textarea'));
+      if (!latest.current.quiet && !elsewhere) editor.commands.focus('end');
     }, [editor, props.draft]);
 
     useImperativeHandle(
@@ -480,6 +488,7 @@ export const PromptEditor = forwardRef<PromptEditorHandle, PromptEditorProps>(
           editor.chain().focus().deleteRange(range).run();
         },
         read: () => readMessage(editor.state.doc),
+        isEmpty: () => editor.isEmpty,
       }),
       [editor],
     );
