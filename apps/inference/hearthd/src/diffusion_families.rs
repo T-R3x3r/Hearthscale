@@ -474,13 +474,20 @@ fn safetensors_header(
 /// settings.
 const QUANTISATION_MOST: u64 = 64 << 10;
 
-/// Where a safetensors file keeps the settings of the first layer ComfyUI
-/// quantised, as a range of the file's bytes; none where no layer is.
+/// Where a safetensors file keeps the settings of a layer ComfyUI
+/// quantised, as a range of the file's bytes: of the first layer with a
+/// codebook, the kind whose group size the runtime checks, or else of the
+/// first quantised layer; none where no layer is.
 pub fn quantisation(bytes: &[u8]) -> Result<Option<std::ops::Range<u64>>> {
     let (header, start) = safetensors_header(&mut std::io::Cursor::new(bytes))?;
-    let Some(entry) = header
-        .iter()
-        .find_map(|(name, entry)| name.ends_with(".comfy_quant").then_some(entry))
+    let quantised = || {
+        header
+            .iter()
+            .filter_map(|(name, entry)| Some((name.strip_suffix(".comfy_quant")?, entry)))
+    };
+    let Some((_, entry)) = quantised()
+        .find(|(layer, _)| header.contains_key(&format!("{layer}.weight_codebook")))
+        .or_else(|| quantised().next())
     else {
         return Ok(None);
     };

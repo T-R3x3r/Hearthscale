@@ -103,6 +103,7 @@ export function App() {
     forks: {},
     updates: {},
     switches: {},
+    upgradable: false,
   });
   const [plans, setPlans] = useState<InstallPlan[]>([]);
   const [renders, setRenders] = useState<RenderRow[]>([]);

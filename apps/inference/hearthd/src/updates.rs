@@ -381,7 +381,7 @@ fn start(
         match &result {
             Ok(()) => {}
             Err(Ended::Cancelled) => tracing::info!("{}: the update was cancelled", from.engine),
-            Err(Ended::Failed(words) | Ended::Unfetched(words)) => {
+            Err(Ended::Failed(words) | Ended::Retry(words)) => {
                 tracing::warn!("{}: {words}", from.engine);
                 if card {
                     st.updates
@@ -431,14 +431,15 @@ pub fn stop_upgrade(state: &AppState) {
     }
 }
 
-/// Moves each family, one at a time, from a default to the first upgrade
-/// row the device takes, with the steps of an update, while the setting
-/// is on, every selected build is on disk and nothing downloads, installs
-/// or switches: at start, and each time `wake_upgrade` is called. A family
-/// it moved, found unable to run here or saw cancelled on its card is
-/// recorded and left alone after; one whose download failed or whose
-/// upgrade could not start is tried again at the next start, and one the
-/// setting stopped once the setting is on again.
+/// Moves each family, one at a time, from a default to the upgrade row
+/// the device takes, with the steps of an update, while the setting is
+/// on, every selected build is on disk and nothing downloads, installs or
+/// switches: at start, and each time `wake_upgrade` is called. A family
+/// it moved, found unable to run here, whose download arrived with
+/// another checksum or that it saw cancelled on its card is recorded and
+/// left alone after; one whose download failed otherwise, whose survey
+/// did not finish or whose upgrade could not start is tried again at the
+/// next start, and one the setting stopped once the setting is on again.
 pub async fn upgrade(state: SharedState) {
     let mut tried: BTreeSet<String> = BTreeSet::new();
     loop {
@@ -479,7 +480,7 @@ pub async fn upgrade(state: SharedState) {
                 tried.remove(&kind);
             }
             Ok(Ok(()) | Err(Ended::Failed(_) | Ended::Cancelled)) => settle(&state, &kind),
-            Ok(Err(Ended::Unfetched(_))) | Err(_) => {}
+            Ok(Err(Ended::Retry(_))) | Err(_) => {}
         }
     }
 }
@@ -547,23 +548,29 @@ async fn replace(
     let from_name = selection_name(from);
     let to_name = selection_name(to);
     let fetched = !engines::binary(to).is_file();
-    if fetched && !state.install_engine(to.clone(), cancel, false).await {
-        let why = state
-            .engines
-            .lock()
-            .unwrap()
-            .row_mut(&to_name)
-            .and_then(|row| row.install_error.take())
-            .map(|error| format!(" ({error})"))
-            .unwrap_or_default();
-        if cancel.load(Ordering::Relaxed) {
-            return Err(Ended::Cancelled);
+    if fetched {
+        if let Err(code) = state.install_engine(to.clone(), cancel, false).await {
+            let why = state
+                .engines
+                .lock()
+                .unwrap()
+                .row_mut(&to_name)
+                .and_then(|row| row.install_error.take())
+                .map(|error| format!(" ({error})"))
+                .unwrap_or_default();
+            if cancel.load(Ordering::Relaxed) {
+                return Err(Ended::Cancelled);
+            }
+            let words = format!(
+                "{} could not be installed{why}. {}",
+                to.build,
+                state.in_use_words(kind, Some(&from_name))
+            );
+            return Err(match code {
+                "checksum_mismatch" => Ended::Failed(words),
+                _ => Ended::Retry(words),
+            });
         }
-        return Err(Ended::Unfetched(format!(
-            "{} could not be installed{why}. {}",
-            to.build,
-            state.in_use_words(kind, Some(&from_name))
-        )));
     }
     if cancel.load(Ordering::Relaxed) {
         drop_fetched(state, to, fetched);
@@ -584,10 +591,19 @@ async fn replace(
     if let Err(why) = verify(state, from, to).await {
         state.show_phase(&to_name, None);
         drop_fetched(state, to, fetched);
-        return Err(Ended::Failed(format!(
-            "{why} {}",
-            state.in_use_words(kind, Some(&from_name))
-        )));
+        let words = format!("{why} {}", state.in_use_words(kind, Some(&from_name)));
+        // A survey that did not finish says nothing about the build.
+        let unsurveyed = state
+            .engines
+            .lock()
+            .unwrap()
+            .row(&to_name)
+            .is_some_and(|row| row.status.state == Compat::ErrorSurveyingHardware);
+        return Err(if unsurveyed {
+            Ended::Retry(words)
+        } else {
+            Ended::Failed(words)
+        });
     }
     let switched = state.switch_when_idle(to, Some(&from_name), cancel).await;
     if switched.is_err() {

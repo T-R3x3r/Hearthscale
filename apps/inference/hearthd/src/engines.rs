@@ -99,8 +99,7 @@ pub struct EngineSpec {
     pub is_default: bool,
     /// A row a family moves to once setup is done, where the device has a
     /// graphics card of the row's maker and the family runs on a default
-    /// the person did not choose. A family may have several, in the
-    /// engine set's order of preference: the move takes the first. Only
+    /// the person did not choose; at most one per family and host. Only
     /// the release's engine set names them.
     #[serde(default, skip_serializing)]
     pub upgrade: bool,
@@ -1108,27 +1107,31 @@ impl Engines {
         !shipped_here(&self.rows, |spec| spec.upgrade).is_empty()
     }
 
-    /// The first family, in the engine set's order of its upgrade rows,
-    /// whose installed selected build is one of its defaults, with the
-    /// first of its upgrade rows here that no survey found unusable;
-    /// families `left` names are passed over.
+    /// The first family, in the engine set's order, whose installed
+    /// selected build is one of its defaults, with its upgrade row here;
+    /// families `left` names are passed over. A family that is not a
+    /// server surveys no device, so its row needs a device of the row's
+    /// framework among those the selected text build lists.
     pub fn upgrade(&self, left: &BTreeSet<String>) -> Option<(&EngineRow, &EngineRow)> {
-        let upgrades = shipped_here(&self.rows, |spec| spec.upgrade);
-        upgrades.iter().find_map(|first| {
-            let kind = first.spec.engine.as_str();
-            if left.contains(kind) {
-                return None;
-            }
-            let from = self.selected_row(kind).filter(|row| row.installed)?;
-            let on_default = defaults(&self.rows, kind)
-                .iter()
-                .any(|row| selection_name(&row.spec) == selection_name(&from.spec));
-            let to = upgrades
-                .iter()
-                .find(|row| row.spec.engine == kind && !cannot_run(row))?;
-            (on_default && selection_name(&to.spec) != selection_name(&from.spec))
-                .then_some((from, *to))
-        })
+        shipped_here(&self.rows, |spec| spec.upgrade)
+            .into_iter()
+            .find_map(|to| {
+                let kind = to.spec.engine.as_str();
+                if left.contains(kind) {
+                    return None;
+                }
+                let from = self.selected_row(kind).filter(|row| row.installed)?;
+                let on_default = defaults(&self.rows, kind)
+                    .iter()
+                    .any(|row| selection_name(&row.spec) == selection_name(&from.spec));
+                let device = to.spec.shape == Shape::Server
+                    || self
+                        .devices
+                        .iter()
+                        .any(|device| device.id.starts_with(&to.spec.gpu.framework));
+                (on_default && device && selection_name(&to.spec) != selection_name(&from.spec))
+                    .then_some((from, to))
+            })
     }
 
     /// The families whose builds are GitHub releases in a layout the

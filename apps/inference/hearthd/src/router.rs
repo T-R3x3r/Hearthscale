@@ -48,6 +48,9 @@ const LOAD_STEP: f64 = 0.01;
 /// and relays each line a child prints behind that port.
 #[derive(Default)]
 struct Output {
+    /// The last line with any text the router itself printed, without its
+    /// time and level columns.
+    last: String,
     /// The model each child's port serves.
     ports: HashMap<u16, String>,
     /// What the child of each model has printed since it was spawned.
@@ -87,6 +90,10 @@ fn buffer(text: &str) -> Option<(String, u64)> {
 
 impl Output {
     fn router_line(&mut self, line: &str) {
+        let text = line.trim();
+        if !text.is_empty() {
+            self.last = words(text).to_owned();
+        }
         let Some((_, spawned)) = line.split_once("spawning server instance with name=") else {
             return;
         };
@@ -395,7 +402,12 @@ impl Router {
         };
         for _ in 0..150 {
             if let Some(status) = router.child.lock().unwrap().try_wait()? {
-                bail!("llama-server exited during startup: {status}");
+                return Err(crate::fail::Fail {
+                    code: "engine_failed",
+                    message: format!("llama-server exited during startup: {status}"),
+                    ended: Some(crate::fail::Ended::of(status, &router.last_line())),
+                }
+                .into());
             }
             if router.refresh().await.is_ok() {
                 router.spawn_listener();
@@ -514,6 +526,11 @@ impl Router {
     /// reports them.
     pub fn failed_ids(&self) -> Vec<String> {
         self.ids(RouterStatus::Failed)
+    }
+
+    /// The last line with any text the router itself printed.
+    pub fn last_line(&self) -> String {
+        self.output.lock().unwrap().last.clone()
     }
 
     /// How a model's own process ended, as the router reports its exit and

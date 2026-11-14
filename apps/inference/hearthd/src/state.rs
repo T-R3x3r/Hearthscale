@@ -333,9 +333,10 @@ pub enum Ended {
     Cancelled,
     /// In words that end with what the family runs on.
     Failed(String),
-    /// The build could not be downloaded, in words that end with what the
-    /// family runs on; a later download may succeed.
-    Unfetched(String),
+    /// The build could not be downloaded or its survey did not finish, in
+    /// words that end with what the family runs on; a later try may
+    /// succeed.
+    Retry(String),
 }
 
 pub struct PeerLink {
@@ -776,13 +777,13 @@ impl AppState {
     /// stores the survey, and is removed as a build no family selects is.
     /// The devices are read again when the row is the selected text
     /// engine, so the recommendation follows. Answers whether the row is
-    /// on disk at the end.
+    /// on disk at the end, and where it is not, the code of the failure.
     pub async fn install_engine(
         self: &Arc<Self>,
         spec: EngineSpec,
         cancel: &AtomicBool,
         next_default: bool,
-    ) -> bool {
+    ) -> Result<(), &'static str> {
         let name = crate::engines::selection_name(&spec);
         {
             let mut engines = self.engines.lock().unwrap();
@@ -859,7 +860,7 @@ impl AppState {
             }
             replaced.is_some()
         };
-        match result {
+        match &result {
             Ok(()) => tracing::info!("engine {name} installed"),
             Err(e) => tracing::error!("engine {name} install failed: {e:#}"),
         }
@@ -870,7 +871,13 @@ impl AppState {
             engines: self.engine_states().await,
         });
         crate::updates::wake_upgrade(self);
-        crate::engines::binary(&spec).exists()
+        if crate::engines::binary(&spec).exists() {
+            Ok(())
+        } else {
+            Err(result
+                .err()
+                .map_or("engine_failed", |e| crate::fail::code(&e)))
+        }
     }
 
     pub fn touch(&self, id: &str, f: impl FnOnce(&mut Runtime)) {
@@ -1366,7 +1373,7 @@ impl AppState {
                 self.router_errors
                     .lock()
                     .unwrap()
-                    .insert(kind.to_owned(), format!("{e:#}"));
+                    .insert(kind.to_owned(), crate::fail::message(&e));
                 drop(routers);
                 self.events.control(ControlEvent::EngineState {
                     engines: self.engine_states().await,
@@ -1447,14 +1454,16 @@ impl AppState {
     ) {
         tracing::warn!("{kind} router ended with {status}");
         let build = self.engines.lock().unwrap().selected.get(kind).cloned();
+        let router = routers.remove(kind);
+        let last = router.as_ref().map(|router| router.last_line());
         crate::telemetry::runtime_failed(
             self,
             &build.unwrap_or_default(),
             "engine_failed",
             None,
-            crate::fail::Ended::of(status, ""),
+            crate::fail::Ended::of(status, last.as_deref().unwrap_or_default()),
         );
-        if let Some(router) = routers.remove(kind) {
+        if let Some(router) = router {
             router.ended();
         }
         self.router_errors.lock().unwrap().insert(
@@ -3988,7 +3997,7 @@ impl AppState {
                 }
                 crate::updates::notice(self);
             }
-            Err(Ended::Failed(words) | Ended::Unfetched(words)) => {
+            Err(Ended::Failed(words) | Ended::Retry(words)) => {
                 tracing::warn!("{kind}: {words}");
                 self.say_on_row(&name, words);
             }
@@ -4394,7 +4403,11 @@ impl AppState {
         tokio::spawn(async move {
             match switch {
                 Some(cancel) => {
-                    let cancelled = if st.install_engine(spec.clone(), &cancel, false).await {
+                    let cancelled = if st
+                        .install_engine(spec.clone(), &cancel, false)
+                        .await
+                        .is_ok()
+                    {
                         matches!(st.take_over(&spec, &cancel).await, Err(Ended::Cancelled))
                     } else {
                         cancel.load(Ordering::Relaxed)
@@ -4408,6 +4421,7 @@ impl AppState {
                     if st
                         .install_engine(spec.clone(), &AtomicBool::new(false), false)
                         .await
+                        .is_ok()
                         && st.adopt_runtime(&spec, false).await.is_ok()
                     {
                         st.retire(&name);

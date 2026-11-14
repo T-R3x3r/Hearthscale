@@ -126,6 +126,7 @@ pub async fn start(package: crate::server_update::Package, headless: bool) -> Re
             if st
                 .install_engine(spec.clone(), &AtomicBool::new(false), true)
                 .await
+                .is_ok()
                 && !st.held_by_plan(&name)
             {
                 // Where the build does not take over, its row says why.

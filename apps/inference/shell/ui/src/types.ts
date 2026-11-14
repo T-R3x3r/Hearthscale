@@ -103,8 +103,8 @@ export interface EngineSet {
    *  of an earlier version does not send it. */
   kindsOff?: string[];
   /** Whether the engine set names a faster build for this device's graphics
-   *  card. A Server of an earlier version does not send it. */
-  upgradable?: boolean;
+   *  card. */
+  upgradable: boolean;
 }
 
 /** The sentence for kinds of model no runtime has a build for here. */
