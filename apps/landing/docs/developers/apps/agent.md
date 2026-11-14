@@ -127,11 +127,12 @@ attachment by its asset id with the root `asset`. It also reads these files:
 
 `pages`, such as `"3-5"`, reads a range of a document's pages. The output
 stops at the call's room in the context window and says how to continue. A
-PDF with no text layer, such as a scan, gives a note instead, since `read`
-copies out no text from pictures. A file protected by a password, one that
-unpacks to more than 128 MiB in one part or 512 MiB in all, and one that
-needs more than 2 GiB of memory or 60 seconds to read are refused with the
-reason.
+PDF page with no text layer, such as a scan, gives the text that the file
+index read from its picture. Where the index holds none, this device's
+vision model reads the picture then, and where it cannot, the page says
+why. A file protected by a password, one that unpacks to more than 128 MiB
+in one part or 512 MiB in all, and one that needs more than 2 GiB of memory
+or 60 seconds to read are refused with the reason.
 
 A file read from disk, other than a note or a skill, comes with a link to
 it at the first page shown, so it shows under the answer in

@@ -1,6 +1,6 @@
 //! The file index as an agent searches it: the places the person keeps,
-//! read through what the conversation may read, and the text of a file the
-//! index holds.
+//! read through what the conversation may read, the text of a file the
+//! index holds, and the text of a scanned page.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -50,4 +50,15 @@ pub trait FileIndex: Send + Sync {
     /// at most `most` characters; none for a longer file or a hit that is
     /// no file's.
     fn pages(&self, hit: &str, most: usize) -> Result<Option<Vec<Page>>, String>;
+    /// The text of a PDF's page that holds no text of its own, such as a
+    /// scan, counting from 1: the text the index holds for that page of a
+    /// file with the same bytes, else the text the device's vision model
+    /// copies out of the page's picture now. An error says why there is
+    /// none.
+    async fn page_text(
+        &self,
+        pdf: &[u8],
+        page: u32,
+        cancel: &CancellationToken,
+    ) -> Result<String, String>;
 }

@@ -41,8 +41,8 @@ model it recommends too.
 The index reads a file again when its content changes. Beside the system's
 file events, it checks the disk when a place is added or the platform
 starts, after it misses events, after the device wakes, and every 30
-minutes. It waits while a turn of any conversation runs, and while the
-device saves power.
+minutes. It waits while a turn of any conversation runs, while the device
+runs on battery, and while it saves power.
 
 ## Let your agent search (`file_search`) {#file-search}
 

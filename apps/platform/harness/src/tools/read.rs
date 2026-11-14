@@ -1,11 +1,12 @@
 //! The `read` tool: a file's lines, each prefixed with its number, under a
 //! cap that scales to the window; a folder's entries; a PDF, a Word
-//! document, a workbook or a presentation page by page; a picture as an
-//! asset the model sees; an attachment by its asset id. A NUL anywhere
-//! marks any other file as binary, checked after the PDF magic, because a
-//! document can carry pages of ASCII before its first stream. A file read
-//! from disk, other than a note or a skill, comes with a link to it at the
-//! first page shown.
+//! document, a workbook or a presentation page by page, a PDF's page with
+//! no text of its own as the file index or the vision model reads its
+//! picture; a picture as an asset the model sees; an attachment by its
+//! asset id. A NUL anywhere marks any other file as binary, checked after
+//! the PDF magic, because a document can carry pages of ASCII before its
+//! first stream. A file read from disk, other than a note or a skill, comes
+//! with a link to it at the first page shown.
 
 use std::path::Path;
 
@@ -78,17 +79,28 @@ fn page_range(args: &Args, total: usize) -> (usize, usize) {
     (first, last)
 }
 
+/// Where the text of a page comes from.
+enum Source {
+    /// The document's own text.
+    Own,
+    /// The page's picture, as the file index or the vision model read it.
+    Picture,
+    /// Nowhere: the page holds no text of its own, and its picture gave
+    /// none, for the reason held.
+    Unread(String),
+}
+
 /// The pages of a document, each under its `[page N]` mark, from the range
 /// `pages` names and from line `offset` of its first page, until they take
 /// the room's tokens. A first page over the room shows the lines that fit
-/// and says how to go on. Answers the text and whether any page shown
-/// holds text.
-fn show_pages(
+/// and says how to go on. Answers the text, whether any page shown holds
+/// text, and why the first page shown that holds no text has none.
+async fn show_pages<F: Future<Output = (Option<String>, String, Source)>>(
     total: usize,
     args: &Args,
     room: u64,
-    mut page: impl FnMut(usize) -> (Option<String>, String),
-) -> Result<(String, bool), String> {
+    mut page: impl FnMut(usize) -> F,
+) -> Result<(String, bool, Option<String>), String> {
     let (first, last) = page_range(args, total);
     let offset = number_arg(args, "offset")?;
     let skip = match offset {
@@ -98,9 +110,10 @@ fn show_pages(
     let mut out = String::new();
     let mut used = 0;
     let mut any_text = false;
+    let mut unread: Option<String> = None;
     let mut number = first;
     while number <= last {
-        let (label, text) = page(number);
+        let (label, text, source) = page(number).await;
         any_text |= !js::trim(&text).is_empty();
         let lines: Vec<&str> = if text.is_empty() {
             Vec::new()
@@ -121,6 +134,14 @@ fn show_pages(
         };
         if from > 0 {
             mark.push_str(&format!(", from line {}", from + 1));
+        }
+        match source {
+            Source::Own => {}
+            Source::Picture => mark.push_str(", read from its picture"),
+            Source::Unread(why) => {
+                mark.push_str(&format!(", no text layer: {why}"));
+                unread.get_or_insert(why);
+            }
         }
         mark.push(']');
         let body = if lines.is_empty() {
@@ -162,6 +183,7 @@ fn show_pages(
                     end + 1
                 ),
                 any_text,
+                unread,
             ));
         }
         number += 1;
@@ -174,14 +196,15 @@ fn show_pages(
             shown_to + 1
         ));
     }
-    Ok((out, any_text))
+    Ok((out, any_text, unread))
 }
 
-/// What a PDF shows when the pages read hold no text.
-fn scan_note(total: usize) -> String {
+/// What a PDF shows when the pages read hold no text, and why their
+/// pictures gave none.
+fn scan_note(total: usize, why: &str) -> String {
     let plural = if total == 1 { "" } else { "s" };
     format!(
-        "[This PDF has {total} page{plural} and no extractable text layer. It is likely a scan; no OCR is done here.]"
+        "[This PDF has {total} page{plural} and no extractable text layer: it is likely a scan. {why}]"
     )
 }
 
@@ -195,31 +218,38 @@ async fn read_document(
     bytes: &[u8],
     name: &str,
     args: &Args,
-    room: u64,
+    run: &ToolRun,
 ) -> Result<(String, FirstPage), String> {
     let mut pages = format
         .pages(bytes)
         .await
         .map_err(|e| format!("{name} cannot be read: {e}"))?;
-    let pdf = format == Format::Pdf;
     if pages.is_empty() {
-        let note = if pdf {
-            scan_note(0)
-        } else {
-            "[This file has no pages.]".into()
-        };
-        return Ok((note, None));
+        return Ok(("[This file has no pages.]".into(), None));
     }
+    let pdf = format == Format::Pdf;
+    let index = run.harness().ports.index.as_ref();
+    let signal = &run.signal;
     let total = pages.len();
     let mut first: FirstPage = None;
-    let (shown, any_text) = show_pages(total, args, room, |number| {
+    let (shown, any_text, unread) = show_pages(total, args, run.room, |number| {
         let page = &mut pages[number - 1];
         let label = page.label.take();
         first.get_or_insert((number as u32, label.clone()));
-        (label, std::mem::take(&mut page.text))
-    })?;
-    if pdf && !any_text {
-        return Ok((scan_note(total), None));
+        let text = std::mem::take(&mut page.text);
+        async move {
+            if !pdf || !extract::is_blank(&text) {
+                return (label, text, Source::Own);
+            }
+            match index.page_text(bytes, number as u32, signal).await {
+                Ok(read) => (label, read, Source::Picture),
+                Err(why) => (label, text, Source::Unread(why)),
+            }
+        }
+    })
+    .await?;
+    if !any_text && let Some(why) = unread {
+        return Ok((scan_note(total, &why), None));
     }
     Ok((shown, first))
 }
@@ -230,7 +260,7 @@ async fn read_bytes(
     bytes: &[u8],
     name: &str,
     args: &Args,
-    room: u64,
+    run: &ToolRun,
 ) -> Result<(String, FirstPage), String> {
     let head = &bytes[..bytes.len().min(1024)];
     let format = if head.windows(PDF_MAGIC.len()).any(|w| w == PDF_MAGIC) {
@@ -239,12 +269,12 @@ async fn read_bytes(
         Format::of(name)
     };
     if let Some(format) = format {
-        return read_document(format, bytes, name, args, room).await;
+        return read_document(format, bytes, name, args, run).await;
     }
     if bytes.contains(&0) {
         return Err(format!("{name} is a binary file"));
     }
-    Ok((read_lines(bytes, args, room)?, None))
+    Ok((read_lines(bytes, args, run.room)?, None))
 }
 
 /// The media type a picture's bytes start as; none for bytes that are no
@@ -379,9 +409,7 @@ impl Body for Read {
                     name,
                 }));
             }
-            return Ok(Answer::text(
-                read_bytes(&bytes, &named, args, run.room).await?.0,
-            ));
+            return Ok(Answer::text(read_bytes(&bytes, &named, args, run).await?.0));
         }
         let asked = string_arg(args, "path", false)?;
         let (root, target) =
@@ -459,7 +487,7 @@ impl Body for Read {
             picture_fits(bytes.len(), &target)?;
             return Ok(linked(shows(run.spill(&bytes, &name, media_type)?), None));
         }
-        let (text, first) = read_bytes(&bytes, &target, args, run.room).await?;
+        let (text, first) = read_bytes(&bytes, &target, args, run).await?;
         Ok(linked(Answer::text(text), first))
     }
 }

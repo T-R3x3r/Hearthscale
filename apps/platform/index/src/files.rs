@@ -1151,6 +1151,40 @@ impl FilesDb {
         rows.collect::<Result<_, _>>().map(Some).map_err(sql)
     }
 
+    /// The text of a page of the read files with the content of a hash,
+    /// its passages in order, from the copy that holds the most.
+    pub(crate) fn page_text(&self, hash: &[u8], page: u32) -> Result<String, String> {
+        let db = self.reader();
+        let mut statement = db
+            .prepare_cached(
+                "SELECT p.file, p.text FROM passages p JOIN files f ON f.id = p.file
+                 WHERE f.hash = ?1 AND f.state = 'read' AND p.page = ?2
+                 ORDER BY p.file, p.line_from, p.id",
+            )
+            .map_err(sql)?;
+        let rows = statement
+            .query_map(params![hash, page], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(sql)?;
+        let mut copies: Vec<(i64, String)> = Vec::new();
+        for row in rows {
+            let (file, text) = row.map_err(sql)?;
+            match copies.last_mut() {
+                Some((held, joined)) if *held == file => {
+                    joined.push_str("\n\n");
+                    joined.push_str(&text);
+                }
+                _ => copies.push((file, text)),
+            }
+        }
+        Ok(copies
+            .into_iter()
+            .map(|(_, text)| text)
+            .max_by_key(String::len)
+            .unwrap_or_default())
+    }
+
     // The status.
 
     /// The counts of each place, with the meanings of the model.

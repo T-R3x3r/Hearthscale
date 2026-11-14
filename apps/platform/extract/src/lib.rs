@@ -24,6 +24,15 @@ use serde::{Deserialize, Serialize};
 pub use child::{CHILD, child};
 pub use picture::Picture;
 
+/// A page with fewer characters holds no text.
+const BLANK: usize = 16;
+
+/// Whether a page's text is too short to count as its text, as on a
+/// scanned page.
+pub fn is_blank(text: &str) -> bool {
+    text.trim().chars().count() < BLANK
+}
+
 /// One page of a document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Page {

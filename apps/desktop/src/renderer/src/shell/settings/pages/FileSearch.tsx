@@ -77,6 +77,9 @@ function Word({
 /** What the index does now, across every place. */
 function nowWords(status: IndexStatus): ReactNode {
   if (status.paused === 'chat') return <Word tone="dim">Paused while a reply is written</Word>;
+  if (status.paused === 'battery') {
+    return <Word tone="dim">Paused while the device runs on battery</Word>;
+  }
   if (status.paused === 'battery-saver') {
     return <Word tone="dim">Paused while battery saver is on</Word>;
   }
