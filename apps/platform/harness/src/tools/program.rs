@@ -58,10 +58,19 @@ fn source_of(args: &Args) -> Result<Source, String> {
         }
         Some(_) => return Err("\"file\" must be an object with root and path".into()),
     };
+    let nested = args
+        .get("args")
+        .and_then(Value::as_object)
+        .is_some_and(|given| {
+            ["code", "file", "root", "path"]
+                .iter()
+                .any(|k| given.contains_key(*k))
+        });
     match (js::trim(&code).is_empty(), file) {
         (false, None) => Ok(Source::Code(code)),
         (true, Some((root, path))) => Ok(Source::File { root, path }),
         (false, Some(_)) => Err("give \"code\" or \"file\", not both".into()),
+        (true, None) if nested => Err("\"code\" or \"file\" goes beside \"args\", not inside it: { \"file\": { \"root\": \"…\", \"path\": \"…\" }, \"args\": { … } }".into()),
         (true, None) => Err("\"code\" or \"file\" is required".into()),
     }
 }
