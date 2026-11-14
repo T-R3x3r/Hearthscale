@@ -559,7 +559,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
 
     const shelfRoots = roots.flatMap((r) =>
       r.kind === 'folder' || r.kind === 'file'
-        ? [{ handle: r.handle, path: r.path, kind: r.kind }]
+        ? [{ handle: r.handle, path: r.path, kind: r.kind, mode: r.mode }]
         : [],
     );
     const ready =
