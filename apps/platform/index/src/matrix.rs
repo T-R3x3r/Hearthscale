@@ -236,6 +236,17 @@ impl Matrix {
         }
     }
 
+    /// Removes a row while it is the row its key has.
+    pub(crate) fn remove_stale(&mut self, row: &Row) {
+        if self
+            .at
+            .get(&row.key)
+            .is_some_and(|at| self.rows[*at] == *row)
+        {
+            self.remove(row.key);
+        }
+    }
+
     /// The `k` rows nearest the query, nearest first, of those the filter
     /// allows, each with its score. The bit form reads the vectors of its
     /// best rows through `stored` to score them again.

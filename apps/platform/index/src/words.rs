@@ -284,18 +284,20 @@ impl Index {
     }
 
     /// A new file takes over a gone file with its content: the gone file's
-    /// passages stay, with headers written for the new name and folder.
+    /// passages stay, with headers written for the new name and folder,
+    /// and the passages the new file held leave the matrix with it.
     fn rename(&self, file: &Waiting, gone: i64) -> Read {
-        let moved: Vec<RenamedPassage> = match self.files.take_over(file, gone) {
-            Ok(moved) => moved,
-            Err(e) => {
-                return Read::Unread {
-                    hash: None,
-                    reason: e,
-                };
-            }
-        };
-        let mut lost = Vec::with_capacity(moved.len());
+        let (moved, dropped): (Vec<RenamedPassage>, Vec<i64>) =
+            match self.files.take_over(file, gone) {
+                Ok(taken) => taken,
+                Err(e) => {
+                    return Read::Unread {
+                        hash: None,
+                        reason: e,
+                    };
+                }
+            };
+        let mut lost: Vec<Key> = dropped.into_iter().map(Key::Passage).collect();
         for passage in moved {
             let header = header_of(
                 &file.name,

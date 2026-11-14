@@ -136,6 +136,45 @@ impl Readable<'_> {
                     .is_some_and(|hit| reads(Path::new(&hit.path)))
             })
     }
+
+    /// Whether the asker may read a row of the matrix as the stores hold
+    /// it now: a passage that still lies in the file and folder the row
+    /// names, of a file the asker may read, or a passage of the asker's own
+    /// documents that is still theirs. A row whose passage went or moved
+    /// is noted as stale.
+    fn row(&mut self, row: &Row, owner: Option<i64>, stale: &mut Vec<Row>) -> bool {
+        let now = match row.key {
+            Key::Passage(id) => {
+                if !self.file(row.doc, row.owner) {
+                    return false;
+                }
+                self.index
+                    .files
+                    .lies_in(id)
+                    .map(|held| held == Some((row.doc, row.owner)))
+            }
+            Key::Chunk(id) => {
+                if Some(row.owner) != owner {
+                    return false;
+                }
+                self.index
+                    .puts
+                    .app_of(id)
+                    .map(|app| app.is_some() && app == self.asker.app)
+            }
+        };
+        match now {
+            Ok(true) => true,
+            Ok(false) => {
+                stale.push(*row);
+                false
+            }
+            Err(e) => {
+                self.index.warn(&e);
+                false
+            }
+        }
+    }
 }
 
 /// The words of a query, in the form the index keeps words in: lower
@@ -636,8 +675,9 @@ impl Index {
                 folders: HashMap::new(),
                 files: HashMap::new(),
             };
-            let matrix = index.matrix.read().unwrap_or_else(|e| e.into_inner());
-            let Some(matrix) = matrix.as_ref().filter(|matrix| matrix.model == model) else {
+            let mut stale: Vec<Row> = Vec::new();
+            let guard = index.matrix.read().unwrap_or_else(|e| e.into_inner());
+            let Some(matrix) = guard.as_ref().filter(|matrix| matrix.model == model) else {
                 return Err("The embedding model changed during the search.".to_string());
             };
             let mut lists = Vec::with_capacity(vectors.len());
@@ -645,10 +685,7 @@ impl Index {
                 let near = matrix.nearest(
                     vector,
                     CANDIDATES,
-                    |row: &Row| match row.key {
-                        Key::Passage(_) => reads.file(row.doc, row.owner),
-                        Key::Chunk(_) => Some(row.owner) == owner,
-                    },
+                    |row: &Row| reads.row(row, owner, &mut stale),
                     |keys| {
                         let passages: Vec<i64> = keys
                             .iter()
@@ -682,6 +719,15 @@ impl Index {
                         })
                         .collect(),
                 );
+            }
+            drop(guard);
+            if !stale.is_empty() {
+                let mut matrix = index.matrix.write().unwrap_or_else(|e| e.into_inner());
+                if let Some(matrix) = matrix.as_mut() {
+                    for row in &stale {
+                        matrix.remove_stale(row);
+                    }
+                }
             }
             Ok(lists)
         })

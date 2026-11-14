@@ -660,12 +660,14 @@ impl FilesDb {
 
     /// Moves a gone file to where a new file with its content is, in the
     /// new file's place; answers the gone file's passages, whose headers
-    /// the caller writes again.
+    /// the caller writes again, and the passages the new file held, which
+    /// went.
+    #[allow(clippy::type_complexity)]
     pub(crate) fn take_over(
         &self,
         new: &Waiting,
         gone: i64,
-    ) -> Result<Vec<RenamedPassage>, String> {
+    ) -> Result<(Vec<RenamedPassage>, Vec<i64>), String> {
         let mut db = self.writer();
         let tx = db.transaction().map_err(sql)?;
         let (folder, parent): (i64, String) = tx
@@ -675,6 +677,7 @@ impl FilesDb {
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .map_err(sql)?;
+        let dropped = Self::passages_of(&tx, new.id)?;
         tx.execute("DELETE FROM files WHERE id = ?1", params![new.id])
             .map_err(sql)?;
         tx.execute(
@@ -707,7 +710,7 @@ impl FilesDb {
             rows.collect::<Result<Vec<_>, _>>().map_err(sql)?
         };
         tx.commit().map_err(sql)?;
-        Ok(moved)
+        Ok((moved, dropped))
     }
 
     /// Writes a passage's header and hash again.
@@ -1166,6 +1169,19 @@ impl FilesDb {
                         modified: row.get(4)?,
                     })
                 },
+            )
+            .optional()
+            .map_err(sql)
+    }
+
+    /// The file and the folder a passage lies in now.
+    pub(crate) fn lies_in(&self, passage: i64) -> Result<Option<(i64, i64)>, String> {
+        self.reader()
+            .query_row(
+                "SELECT p.file, f.folder FROM passages p JOIN files f ON f.id = p.file
+                 WHERE p.id = ?1",
+                params![passage],
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()
             .map_err(sql)

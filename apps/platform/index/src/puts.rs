@@ -339,6 +339,19 @@ impl PutsDb {
         Ok(out)
     }
 
+    /// The app whose document holds a passage now.
+    pub(crate) fn app_of(&self, chunk: i64) -> Result<Option<String>, String> {
+        self.db()
+            .query_row(
+                "SELECT d.app FROM chunks c JOIN documents d ON d.id = c.document
+                 WHERE c.id = ?1",
+                params![chunk],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(sql)
+    }
+
     pub(crate) fn chunk_hit(&self, id: i64) -> Result<Option<ChunkHit>, String> {
         self.db()
             .query_row(
