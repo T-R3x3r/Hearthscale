@@ -91,6 +91,9 @@ pub enum SpeculativeType {
     NgramCache,
 }
 
+/// The `devices` entry that keeps a load off every graphics device.
+pub const NO_DEVICE: &str = "none";
+
 #[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct LoadConfig {
@@ -802,6 +805,12 @@ pub fn options(
         "rerank" => out.push(("reranking".to_owned(), "true".to_owned())),
         _ => (),
     }
+    // An embedding or rerank model serves an index's work: its process
+    // runs below every program of normal priority, so the processor goes
+    // to the person's chat model first.
+    if matches!(model.role.as_str(), "embedding" | "rerank") {
+        out.push(("prio".to_owned(), LOW_PRIORITY.to_owned()));
+    }
     // The runtime reads each input of a model that pools a whole input in
     // one physical batch, so an embedding or rerank model's physical batch
     // is its logical one.
@@ -820,6 +829,9 @@ pub fn options(
 /// The logical batch of an embedding or rerank model whose settings set
 /// none, in tokens: the runtime's own.
 const VECTOR_BATCH: u32 = 2048;
+
+/// The runtime's `prio` value of a process below normal priority.
+const LOW_PRIORITY: &str = "-1";
 
 /// The context a load asks for: the one its settings set, else, for an
 /// embedding or rerank model, one logical batch, the longest input the

@@ -325,6 +325,7 @@ pub const REQUIRED: crate::engines::Required = crate::engines::Required {
         "--no-webui",
         "--fit",
         "--fit-target",
+        "--device",
         "--cache-ram",
         "--ctx-checkpoints",
         "--load-mode",

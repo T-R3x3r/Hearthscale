@@ -103,6 +103,24 @@ pub fn floored(
     )
 }
 
+/// A load's budget with nothing left on a device where it holds no more
+/// than the runtime's own memory and compute buffers there, which leave no
+/// room for a layer.
+fn with_layers(
+    budget: &BTreeMap<String, u64>,
+    contexts: &BTreeMap<String, u64>,
+    estimate: &crate::fit::Estimate,
+) -> BTreeMap<String, u64> {
+    budget
+        .iter()
+        .map(|(device, mib)| {
+            let fixed =
+                contexts.get(device).copied().unwrap_or(0) + estimate.compute_mib(device);
+            (device.clone(), if *mib > fixed { *mib } else { 0 })
+        })
+        .collect()
+}
+
 /// How the Server's other models and jobs held a load back: the context
 /// its plan gave it, whether it left part of its layers in system memory
 /// for want of room on the graphics devices, and when a plan last weighed
@@ -2293,6 +2311,24 @@ impl AppState {
                 return Err(fail("model_unavailable", reason));
             }
         };
+        // The runtime opens every device on its list, and on each takes its
+        // own memory and the compute buffers of the products it moves there,
+        // so a device that holds no layer is left off the list.
+        let budget = with_layers(&budget, &contexts, &planned.estimate);
+        let devices = if budget.values().all(|mib| *mib > 0) {
+            config.devices.clone()
+        } else {
+            let used: Vec<String> = budget
+                .iter()
+                .filter(|(_, mib)| **mib > 0)
+                .map(|(device, _)| device.clone())
+                .collect();
+            Some(if used.is_empty() {
+                vec![load::NO_DEVICE.to_owned()]
+            } else {
+                used
+            })
+        };
         if replaced.is_some() {
             let resident: Vec<&Holder> = holders.iter().filter(|holder| holder.id == id).collect();
             let before = crate::memory::probe::snapshot(&self.engines.lock().unwrap().devices);
@@ -2308,6 +2344,7 @@ impl AppState {
             self.settle(&snapshot, &evicted).await;
             listed = crate::engines::list_devices(&server).await?;
         }
+        listed.retain(|device| budget.get(&device.id) != Some(&0));
         if let Some(cause) = shrunk {
             let given: u64 = budget.values().sum();
             let whole: u64 = need.devices.values().sum();
@@ -2371,6 +2408,7 @@ impl AppState {
         let loaded = fitted.apply(LoadConfig {
             context_length: Some(planned.context),
             context_checkpoints: planned.checkpoints.or(config.context_checkpoints),
+            devices,
             ..config.clone()
         });
         let section = Section {
@@ -3189,6 +3227,7 @@ impl AppState {
             Decision::Load {
                 budget, room_mib, ..
             } => {
+                let budget = with_layers(budget, &contexts, &planned.estimate);
                 let buffers: BTreeMap<String, u64> = budget
                     .iter()
                     .map(|(device, mib)| {
