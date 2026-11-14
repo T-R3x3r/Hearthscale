@@ -37,8 +37,8 @@ and while battery saver is on.
 
 At the top of the page:
 
-- **Status** says **Up to date**, **Working**, which file is read now, or
-  why reading waits.
+- **Status** says **Up to date** while every place is read, and otherwise
+  **Working**, which file is read now, or why reading waits.
 - **Meanings model** names the embedding model, and **Server** the device
   whose Server runs it. The text of your files goes to that Server, which
   can be one of your paired devices.
@@ -47,7 +47,8 @@ Each place shows:
 
 - **Added by**: the apps that asked for the place, if any did.
 - **Files**: every file found.
-- **Words**: **Ready**, or how many files are read so far.
+- **Words**: **Ready**, how many files are read so far, or **Waiting for the
+  files** while no file is found yet.
 - **Meanings**: **Ready**, or how many passages have their meaning so far.
 - **Pages with no text**: pages such as scans. The vision model of the
   Server on this device reads them: as they are found where it runs on a

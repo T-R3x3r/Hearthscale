@@ -71,11 +71,12 @@ transcript's reason if reading fails.
 ## Open the sources of an answer {#sources}
 
 When an agent read your files for an answer, **Sources** under the answer
-lists each file it read, with a chip for each page. A file that a
-[search](/docs/app/settings/file-search) gave whole counts as read. Click a page, or the name of a file with no pages, to open the
-file in Files beside the conversation. A PDF opens at that page. Opening
-grants Files read access to the file's folder, which you can revoke in
-Permissions. Without Files, the file opens as in [Open a file](#open).
+lists each file it read, with a chip for each page it read. A file that a
+[search](/docs/app/settings/file-search) gave whole counts as read. A file
+that the agent made or changed in the same turn is not listed. Click a page,
+or the name of the file, to open the file in Files beside the conversation,
+at that page or at the first page listed. Opening grants Files read access
+to the file's folder, which you can revoke in Permissions. Without Files, the file opens as in [Open a file](#open).
 
 An agent reads PDF, Word, Excel and PowerPoint files page by page. A PNG,
 JPEG, GIF or WebP picture of up to 10 MB reaches the model as a picture, or

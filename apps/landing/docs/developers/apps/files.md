@@ -200,8 +200,9 @@ The files a turn drew on show under the answer in **Sources**, once the turn
 has ended: each file that the core tool `read` opened, and a file that
 [`file_search`](/docs/developers/apps/search#file-search) gave whole. The
 other hits of a search show no source until the agent reads their file.
-**Sources** has a row for each file, then a chip for each page, such as
-`page 4` or a sheet's name. A link
+**Sources** has a row for each file, then a chip for each page the agent
+read, such as `Page 4` or a sheet's name. A file that the turn made or
+changed, with `write`, `edit` or a program, is no source of its answer. A link
 to a file that your own tools, another app's tools or an
 [MCP server](/docs/developers/apps/mcp) return shows no source, and neither
 does a link to a network path. To cite a file, let your agent read it with
