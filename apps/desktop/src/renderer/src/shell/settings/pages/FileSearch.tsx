@@ -135,6 +135,7 @@ function wordsWords(s: IndexPlaceStatus, paused: boolean): ReactNode {
   if (s.waiting === 0 && !s.scanning) {
     return total === 0 ? <Word tone="dim">No files with words</Word> : <Word tone="ok">Ready</Word>;
   }
+  if (total === 0) return <Word tone="dim">Waiting for the files</Word>;
   return (
     <Word tone="info" live={!paused}>
       {`${s.read.toLocaleString()} of ${counted(total, 'file')}`}
