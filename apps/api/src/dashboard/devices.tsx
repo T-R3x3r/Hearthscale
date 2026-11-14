@@ -20,6 +20,7 @@ import {
   SYSTEMS,
   Table,
   count,
+  dayWords,
   gigabytes,
   minute,
   named,
@@ -134,23 +135,21 @@ export async function deviceList(said?: Said): Promise<Page> {
     { label: 'Country' },
     { label: 'System' },
     { label: 'Graphics' },
-    { label: 'Hearthscale' },
-    { label: 'Server' },
+    { label: 'Version' },
     { label: 'First seen' },
     { label: 'Last seen' },
-    { label: 'Days active in 30 days', numeric: true },
-    { label: 'Messages in 30 days', numeric: true },
-    { label: 'Models loaded in 30 days', numeric: true },
+    { label: 'Days active', numeric: true },
+    { label: 'Messages', numeric: true },
+    { label: 'Models loaded', numeric: true },
   ];
   const cells = (row: Facts) => [
     short(row.id),
     named(row.country, 'Unknown'),
     row.system,
     row.graphics,
-    row.app,
-    row.server,
-    row.first,
-    row.last,
+    row.app || row.server,
+    dayWords(row.first),
+    dayWords(row.last),
     row.days,
     row.messages,
     row.loads,
@@ -163,7 +162,7 @@ export async function deviceList(said?: Said): Promise<Page> {
         {said && <DashboardSaid ok={said.ok}>{said.words}</DashboardSaid>}
         <Bento>
           <Table
-            title="Devices"
+            title="Devices, activity of the last 30 days"
             label={`The ${LISTED} devices seen last that the figures count`}
             columns={[...columns, { label: 'Actions' }]}
             rows={counted.map((row) => ({
@@ -173,7 +172,7 @@ export async function deviceList(said?: Said): Promise<Page> {
             empty="No device sent usage data with a device id"
           />
           <Table
-            title="Excluded devices"
+            title="Excluded devices, activity of the last 30 days"
             label="The devices the figures leave out"
             columns={[...columns, { label: 'Excluded because' }, { label: 'Actions' }]}
             rows={excluded.map((row) => ({
@@ -258,7 +257,7 @@ export async function deviceDetails(id: string): Promise<Page | null> {
           />
           <Table
             title="Device"
-            span={5}
+            span={6}
             label="What the device's usage data tells of it"
             columns={[{ label: 'Fact' }, { label: 'Value' }]}
             rows={(
@@ -280,7 +279,7 @@ export async function deviceDetails(id: string): Promise<Page | null> {
             title="Hours running per day"
             label="Hours Hearthscale ran per day, last 30 days"
             rows={hours}
-            span={7}
+            span={6}
           />
           <Table
             title="Installs and updates"
