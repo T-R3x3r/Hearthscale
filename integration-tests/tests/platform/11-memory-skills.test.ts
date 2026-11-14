@@ -30,7 +30,7 @@ import {
   startSession,
   systemOf,
 } from '../../lib/workspace.ts';
-import { ofType, refused } from '../../lib/sessions.ts';
+import { ofType, refused, shownPath } from '../../lib/sessions.ts';
 import { until } from '../../lib/extensions.ts';
 
 let daemon: Daemon;
@@ -181,7 +181,7 @@ test('a filed session of an agent that names memory gets its project store and t
   const system = systemOf(request);
   assert.ok(
     system.includes(
-      `- workspace: your private scratch folder at ${join(daemon.dataRoot, 'workspace', 'notes')} (read and write). The person does not see it.\n- project: ${project.folder} (read and write)\n- memory: ${balconyStore} (read and write)\n\n${MEMORY_RW_WORDS}`,
+      `- workspace: your private scratch folder at ${shownPath(join(daemon.dataRoot, 'workspace', 'notes'))} (read and write). The person does not see it.\n- project: ${shownPath(project.folder)} (read and write)\n- memory: ${shownPath(balconyStore)} (read and write)\n\n${MEMORY_RW_WORDS}`,
     ),
     'the roots layer lists the memory root and says how notes are kept',
   );
@@ -293,7 +293,7 @@ test('the memory tool keeps a note on disk, and its index enters the prompt', as
   assert.deepEqual(fencedBlocks(systemOf(elsewhere.requests[0]!), MEMORY_SOURCE), []);
   assert.ok(
     systemOf(elsewhere.requests[0]!).includes(
-      `- memory: ${join(rootsDir(), 'notes', `project-${other.id}`)} (read and write)`,
+      `- memory: ${shownPath(join(rootsDir(), 'notes', `project-${other.id}`))} (read and write)`,
     ),
     'each project keeps its own store',
   );
@@ -659,7 +659,9 @@ test('user-wide notes give an app’s sessions outside projects its store, read 
   const request = loose.requests[0]!;
   assert.deepEqual(toolNames(request), ['memory', 'read', 'write']);
   const system = systemOf(request);
-  assert.ok(system.includes(`- memory: ${userStore} (read and write)\n\n${MEMORY_RW_WORDS}`));
+  assert.ok(
+    system.includes(`- memory: ${shownPath(userStore)} (read and write)\n\n${MEMORY_RW_WORDS}`),
+  );
   assert.ok(!system.includes(PROJECTS_ONLY_WORDS));
   assert.deepEqual(fencedBlocks(system, MEMORY_SOURCE), ['- [Tea](tea.md) — Prefers green tea.\n']);
   assert.deepEqual(

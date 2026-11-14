@@ -24,7 +24,7 @@ import {
   startSession,
   systemOf,
 } from '../../lib/workspace.ts';
-import { ofType, refused } from '../../lib/sessions.ts';
+import { ofType, refused, shownPath } from '../../lib/sessions.ts';
 
 let daemon: Daemon;
 let model: ScriptedModel;
@@ -461,7 +461,7 @@ test('a filed session reaches the project folder and the model reads its instruc
   ]);
   assert.ok(
     system.includes(
-      `- workspace: your private scratch folder at ${workspace('atelier')} (read and write). The person does not see it.\n- project: ${project.folder} (read and write)`,
+      `- workspace: your private scratch folder at ${shownPath(workspace('atelier'))} (read and write). The person does not see it.\n- project: ${shownPath(project.folder)} (read and write)`,
     ),
     'the roots layer lists the project root after the workspace',
   );
@@ -485,7 +485,7 @@ test('a filed session reaches the project folder and the model reads its instruc
   const result = ofType(turn.entries, 'tool.result')[0]!;
   assert.equal(result.isError, false, JSON.stringify(result.content));
   assert.equal(result.outcome, 'completed');
-  assert.deepEqual(result.content, [{ kind: 'text', text: `Wrote 7 bytes to ${menu}` }]);
+  assert.deepEqual(result.content, [{ kind: 'text', text: `Wrote 7 bytes to ${shownPath(menu)}` }]);
   assert.deepEqual(result.wrote, [menu]);
   assert.equal(
     ofType(turn.entries, 'consent.decision').length,
@@ -562,7 +562,7 @@ test('new instructions reach the next turn of a filed session', async () => {
   const bare = await runTurn(daemon, model, filed.id, 'Anything else?');
   const bareSystem = systemOf(bare.requests[0]!);
   assert.deepEqual(fencedBlocks(bareSystem, PROJECT_SOURCE), [], 'no text, no project layer');
-  assert.ok(bareSystem.includes(`- project: ${cuisine.folder} (read and write)`));
+  assert.ok(bareSystem.includes(`- project: ${shownPath(cuisine.folder)} (read and write)`));
 });
 
 test('deleting a project unfiles its sessions, keeps its folder and says so on the stream', async () => {
