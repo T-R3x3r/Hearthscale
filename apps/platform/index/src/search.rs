@@ -139,19 +139,21 @@ impl Readable<'_> {
 
     /// Whether the asker may read a row of the matrix as the stores hold
     /// it now: a passage that still lies in the file and folder the row
-    /// names, of a file the asker may read, or a passage of the asker's own
-    /// documents that is still theirs. A row whose passage went or moved
-    /// is noted as stale.
+    /// names, of a read file the asker may read, or a passage of the
+    /// asker's own documents that is still theirs. A row whose passage went
+    /// or moved is noted as stale.
     fn row(&mut self, row: &Row, owner: Option<i64>, stale: &mut Vec<Row>) -> bool {
         let now = match row.key {
             Key::Passage(id) => {
                 if !self.file(row.doc, row.owner) {
                     return false;
                 }
-                self.index
-                    .files
-                    .lies_in(id)
-                    .map(|held| held == Some((row.doc, row.owner)))
+                match self.index.files.lies_in(id) {
+                    Ok(Some((file, folder, read))) if (file, folder) == (row.doc, row.owner) => {
+                        return read;
+                    }
+                    held => held.map(|_| false),
+                }
             }
             Key::Chunk(id) => {
                 if Some(row.owner) != owner {

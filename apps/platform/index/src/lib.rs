@@ -375,7 +375,8 @@ impl Index {
                 self.queue(Job::Deep(outer, PathBuf::from(path)));
             }
             _ => {
-                self.files.lose_place(&place.id)?;
+                let lost = self.files.lose_place(&place.id)?;
+                self.matrix_remove(lost.into_iter().map(Key::Passage));
                 self.words.notify_one();
             }
         }

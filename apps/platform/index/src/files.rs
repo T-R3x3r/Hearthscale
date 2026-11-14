@@ -482,20 +482,34 @@ impl FilesDb {
             .map_err(sql)
     }
 
-    /// Loses every file of a place.
-    pub(crate) fn lose_place(&self, place: &str) -> Result<(), String> {
-        let db = self.writer();
-        db.execute(
+    /// Loses every file of a place; answers the passages of its files,
+    /// which no search reads from then on.
+    pub(crate) fn lose_place(&self, place: &str) -> Result<Vec<i64>, String> {
+        let mut db = self.writer();
+        let tx = db.transaction().map_err(sql)?;
+        let lost: Vec<i64> = {
+            let mut statement = tx
+                .prepare(
+                    "SELECT p.id FROM passages p JOIN files f ON f.id = p.file WHERE f.place = ?1",
+                )
+                .map_err(sql)?;
+            let rows = statement
+                .query_map(params![place], |row| row.get(0))
+                .map_err(sql)?;
+            rows.collect::<Result<_, _>>().map_err(sql)?
+        };
+        tx.execute(
             "UPDATE files SET state = 'gone' WHERE place = ?1 AND hash IS NOT NULL",
             params![place],
         )
         .map_err(sql)?;
-        db.execute(
+        tx.execute(
             "DELETE FROM files WHERE place = ?1 AND hash IS NULL",
             params![place],
         )
-        .map(|_| ())
-        .map_err(sql)
+        .map_err(sql)?;
+        tx.commit().map_err(sql)?;
+        Ok(lost)
     }
 
     // The words queue.
@@ -1130,7 +1144,7 @@ impl FilesDb {
             .query_row(
                 "SELECT o.path, f.name, f.place, p.page, p.label, p.line_from, p.line_to, p.text
                  FROM passages p JOIN files f ON f.id = p.file JOIN folders o ON o.id = f.folder
-                 WHERE p.id = ?1",
+                 WHERE p.id = ?1 AND f.state = 'read'",
                 params![id],
                 |row| {
                     let folder: String = row.get(0)?;
@@ -1174,14 +1188,15 @@ impl FilesDb {
             .map_err(sql)
     }
 
-    /// The file and the folder a passage lies in now.
-    pub(crate) fn lies_in(&self, passage: i64) -> Result<Option<(i64, i64)>, String> {
+    /// The file and the folder a passage lies in now, and whether the
+    /// file is read.
+    pub(crate) fn lies_in(&self, passage: i64) -> Result<Option<(i64, i64, bool)>, String> {
         self.reader()
             .query_row(
-                "SELECT p.file, f.folder FROM passages p JOIN files f ON f.id = p.file
-                 WHERE p.id = ?1",
+                "SELECT p.file, f.folder, f.state = 'read' FROM passages p
+                 JOIN files f ON f.id = p.file WHERE p.id = ?1",
                 params![passage],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .optional()
             .map_err(sql)
