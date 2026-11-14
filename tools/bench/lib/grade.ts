@@ -20,7 +20,7 @@ import {
   type SessionLog,
 } from './log.ts';
 import { docxParagraphs, pptxSlides, xlsxSheets } from './office.ts';
-import type { Received } from './site.ts';
+import { fileOf, type Received } from './site.ts';
 import type { Grader, Task } from './tasks.ts';
 
 export interface GradeContext {
@@ -317,6 +317,52 @@ function gradeAnswer(g: Extract<Grader, { kind: 'answer' }>, answer: string): Ve
   );
 }
 
+/** The path of a link to the task's site, without a closing slash or
+ *  `.html`; null for a link elsewhere. */
+function sitePath(link: string): string | null {
+  const m = /^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?(\/[^?#]*)?/i.exec(link);
+  if (!m) return null;
+  return (m[1] ?? '/').replace(/\.html$/i, '').replace(/(.)\/$/, '$1');
+}
+
+function gradeCites(g: Extract<Grader, { kind: 'cites' }>, answer: string, site: string): Verdict {
+  if (!answer.trim()) return { pass: false, reason: 'the trial ended with no answer' };
+  const linksOf = (text: string) =>
+    [...text.matchAll(/https?:\/\/[^\s)\]>"']+/g)].map((m) => m[0].replace(/[.,;:]+$/, ''));
+  const links = linksOf(answer);
+  const elsewhere = links.filter((l) => {
+    const path = sitePath(l);
+    return path === null || fileOf(site, path) === null;
+  });
+  if (elsewhere.length)
+    return {
+      pass: false,
+      reason: `the answer links ${elsewhere[0]}, which is no page of the site`,
+    };
+  const paragraphs = answer.split(/\n\s*\n/);
+  for (const fact of g.facts) {
+    const pattern = new RegExp(fact.matches, 'i');
+    const cited = paragraphs.some(
+      (p) => pattern.test(normalise(p)) && linksOf(p).some((l) => sitePath(l) === fact.page),
+    );
+    if (!cited)
+      return {
+        pass: false,
+        reason: `no paragraph that matches /${fact.matches}/ links ${fact.page}`,
+      };
+  }
+  const pages = new Set(links.map(sitePath));
+  if (g.pages !== undefined && pages.size < g.pages)
+    return {
+      pass: false,
+      reason: `the answer links ${pages.size} pages of the site, not ${g.pages}`,
+    };
+  return {
+    pass: true,
+    reason: `each of ${g.facts.length} facts links its page; ${pages.size} pages of the site linked`,
+  };
+}
+
 /** A call's tool and, for a call made through `tool_call`, the tool it
  *  names. */
 function namesOf(call: { name: string; arguments: string }): string[] {
@@ -515,6 +561,9 @@ export async function gradeTrial(task: Task, ctx: GradeContext): Promise<GraderR
         break;
       case 'form':
         verdict = gradeForm(g, ctx.received);
+        break;
+      case 'cites':
+        verdict = gradeCites(g, ctx.answer, task.site!);
         break;
       case 'transcript':
         verdict = gradeTranscript(g, ctx);

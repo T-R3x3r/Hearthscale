@@ -44,7 +44,8 @@ takes.
   for each. A task whose `needs` names an app you did not give is reported as
   not run.
 - `--set pilot|smoke|full`: the named set of tasks. Without it, every task.
-- `--tasks <glob>`: only the task ids that match, such as `files-*`.
+- `--tasks <glob>`: only the task ids that match, such as `files-*`, or any
+  of several globs separated by commas, such as `files-*,python-*`.
 - `--trials N`: trials of each task's own prompt. Without it, one.
 - `--variants`: also run each task's variant prompts once.
 - `--out <folder>`: where the run goes. Without it, a new folder under the
@@ -158,6 +159,7 @@ site's address, such as `http://127.0.0.1:52011`.
 | `place`                      | A folder of the bench, such as `retrieval/corpus`, copied to the home as `folder` and added to the file index instead of a fixture that is attached. |
 | `project`                    | `true` files every conversation in one project, which the app's memory needs.                                                                        |
 | `client`                     | `true` attaches a desktop client to the trial, for apps whose tools act on a web page, such as the Browser.                                          |
+| `skill`                      | The skill the person picks from the composer's `/` menu for the first message, such as `deep-research`.                                              |
 | `sets`                       | The named sets the task belongs to (`pilot`, `smoke`).                                                                                               |
 | `timeoutS`                   | The time limit of the whole trial.                                                                                                                   |
 | `graders`                    | The checks, at least one; the trial passes when every one passes.                                                                                    |
@@ -200,6 +202,12 @@ take the agent's word for what it did:
 - `form`: `path` and `fields`: a form one of the task's pages sent to that
   path holds each field with that value, case, spacing and Unicode forms set
   aside.
+- `cites`: `facts`, each `{ matches, page }`, and `pages`: for each fact, a
+  paragraph of the last words matches the regular expression (read as
+  `answer` reads its words) and links that page of the task's site, such as
+  `/guides/running-costs`; every link of the last words is a page the site
+  serves; and at least `pages` distinct pages are linked. It needs the
+  task's `site/` folder.
 - `custom`: `grade.ts` exports `grade(ctx)`, which answers `{ pass, reason }`;
   `ctx` holds the fixture copy, the home, the final answer, the logs and the
   forms the site received.

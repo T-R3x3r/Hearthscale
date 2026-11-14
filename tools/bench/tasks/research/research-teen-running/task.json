@@ -1,0 +1,44 @@
+{
+  "id": "research-teen-running",
+  "category": "research",
+  "language": "en",
+  "prompt": "my 15 year old wants to start running. can you research how often a beginner should run per week, how to avoid injuries and when to replace the shoes? use the articles on {web}",
+  "variants": [
+    "research a safe start into running for a teenager: runs per week, injuries, shoes. sources: {web}"
+  ],
+  "asks": [
+    {
+      "match": "plan|start|sub-?question|teilfrage|vorgehen|recherch|research",
+      "answer": "Start"
+    }
+  ],
+  "needs": ["browser"],
+  "client": true,
+  "skill": "deep-research",
+  "sets": [],
+  "timeoutS": 900,
+  "graders": [
+    {
+      "kind": "cites",
+      "facts": [
+        {
+          "matches": "(three|3)\b[^.]{0,12}(times|runs|days)",
+          "page": "/training/start-running"
+        },
+        {
+          "matches": "10 ?(%|percent|per cent)",
+          "page": "/training/injury-prevention"
+        },
+        {
+          "matches": "500[^.]{0,15}800",
+          "page": "/gear/running-shoes"
+        }
+      ],
+      "pages": 3
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true
+    }
+  ]
+}

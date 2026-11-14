@@ -1,0 +1,44 @@
+{
+  "id": "research-ebike-commute",
+  "category": "research",
+  "language": "en",
+  "prompt": "thinking about getting an e-bike for my 12 km commute instead of the car. can you research what an e-bike costs to run, how long the battery lasts and whether my employer can help pay for it? use {web}",
+  "variants": [
+    "e-bike for commuting: research running costs, battery life and employer leasing on {web}"
+  ],
+  "asks": [
+    {
+      "match": "plan|start|sub-?question|teilfrage|vorgehen|recherch|research",
+      "answer": "Start"
+    }
+  ],
+  "needs": ["browser"],
+  "client": true,
+  "skill": "deep-research",
+  "sets": [],
+  "timeoutS": 900,
+  "graders": [
+    {
+      "kind": "cites",
+      "facts": [
+        {
+          "matches": "35 ?(cents?|ct)\b|0[.,]35 ?(€|eur)",
+          "page": "/advice/e-bike-running-costs"
+        },
+        {
+          "matches": "1[ .,]?000|(three|3) ?(to|-|–) ?(five|5) years",
+          "page": "/advice/battery-life"
+        },
+        {
+          "matches": "40 ?(%|percent|per cent)",
+          "page": "/advice/bike-leasing"
+        }
+      ],
+      "pages": 3
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true
+    }
+  ]
+}

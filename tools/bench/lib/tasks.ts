@@ -68,6 +68,15 @@ export type Grader =
       asked?: boolean | 'card';
       noToolCalls?: true;
     }
+  /** Each fact in a paragraph of the answer that links to the page of the
+   *  task's site that states it, and every link of the answer a page of
+   *  that site. */
+  | {
+      kind: 'cites';
+      facts: { matches: string; page: string }[];
+      /** The fewest distinct pages of the site the answer links to. */
+      pages?: number;
+    }
   | { kind: 'custom' };
 
 export interface Task {
@@ -94,6 +103,9 @@ export interface Task {
   /** A desktop client attached to the trial's daemon runs the page
    *  commands of the trial's apps. */
   client?: true;
+  /** The skill the person picks from the composer's `/` menu for the
+   *  first message. */
+  skill?: string;
   /** The task's `site/` folder, served while it runs. */
   site?: string;
   graders: Grader[];
@@ -114,6 +126,7 @@ const TASK_KEYS = [
   'place',
   'project',
   'client',
+  'skill',
 ];
 
 /** The place in a message where the address of the task's site goes. */
@@ -125,6 +138,7 @@ const GRADER_KEYS: Record<Grader['kind'], string[]> = {
   xlsx: ['path', 'cell', 'contains'],
   pptx: ['path', 'slides', 'contains'],
   form: ['path', 'fields'],
+  cites: ['facts', 'pages'],
   answer: ['all', 'none', 'number', 'date', 'matches'],
   transcript: [
     'tools',
@@ -193,6 +207,12 @@ function load(dir: string): Task {
       `${dir}: a task names "folder" exactly when it has a fixture/ folder or a "place"`,
     );
   }
+  for (const g of graders) {
+    if (g.kind !== 'cites') continue;
+    if (!existsSync(join(dir, 'site')))
+      throw new Error(`${file}: the cites grader needs the task's site/ folder`);
+    for (const fact of g.facts) refuseUnknown(fact, ['matches', 'page'], `${file}: a fact`);
+  }
   if (graders.some((g) => g.kind === 'custom') !== existsSync(join(dir, 'grade.ts'))) {
     throw new Error(`${dir}: a task has a custom grader exactly when it has grade.ts`);
   }
@@ -238,10 +258,16 @@ export function allTasks(): Task[] {
 export function selectTasks(set: string, glob?: string): Task[] {
   const pattern = glob
     ? new RegExp(
-        `^${glob
-          .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-          .replace(/\*/g, '.*')
-          .replace(/\?/g, '.')}$`,
+        `^(?:${glob
+          .split(',')
+          .map((g) =>
+            g
+              .trim()
+              .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+              .replace(/\*/g, '.*')
+              .replace(/\?/g, '.'),
+          )
+          .join('|')})$`,
       )
     : null;
   const chosen = allTasks().filter(
