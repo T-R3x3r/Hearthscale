@@ -34,14 +34,14 @@ its Vulkan build, then its CPU build, and Linux x64 llama.cpp lists its
 CUDA build before both. A default built for one maker's graphics cards
 is a default only where the probe finds a device of that maker: DXGI's
 vendor id on Windows, NVML or the amdgpu counters on Linux, Apple on a
-Mac. Only the engine set names defaults; a
-discovered row and a record that no engine set row is are never one.
-A row that is `upgrade` is a build a family moves to once setup is done,
-where the probe finds a device of the row's maker; a family's rows of one
-host that are `upgrade` are in order of preference too. On Windows x64
-they are the CUDA builds of llama.cpp, stable-diffusion.cpp,
-NeMo-Speech.cpp and audio.cpp, and the defaults stay the small Vulkan
-builds. Only the engine set names them. Refresh reads each family's upstream and
+Mac. Only the engine set names defaults; a discovered row and a record
+that no engine set row is are never one. A row that is `upgrade` is a
+build a family moves to once setup is done, where the probe finds a
+device of the row's maker; a family's rows of one host that are
+`upgrade` are in order of preference too. On Windows x64 they are the
+CUDA builds of llama.cpp, stable-diffusion.cpp, NeMo-Speech.cpp and
+audio.cpp, and the defaults stay the small Vulkan builds. Only the engine
+set names them. Refresh reads each family's upstream and
 the forks the user added on the family's card (`engines.rs`); a fork is one
 more source of builds, read with the family's release layout and listed in
 the family's dropdown with its source. Installs verify the digest, unpack

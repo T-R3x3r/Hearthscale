@@ -398,13 +398,10 @@ fn start(
     Ok((to_name, update))
 }
 
-/// Records that the person chose a family's build, so the upgrade to a
-/// faster build leaves the family alone.
-pub fn chosen(state: &AppState, kind: &str) {
-    settle(state, kind);
-}
-
-fn settle(state: &AppState, kind: &str) {
+/// Records a family the upgrade to a faster build leaves alone: one it
+/// moved, found unable to run here or saw cancelled, or one whose build
+/// the person chose.
+pub fn settle(state: &AppState, kind: &str) {
     let mut record = state.updates.record.lock().unwrap();
     if record.settled.insert(kind.to_owned()) {
         save(&record);

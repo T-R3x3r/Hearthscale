@@ -2258,7 +2258,7 @@ async fn local_engines_install(
     };
     match started {
         Ok(()) => {
-            crate::updates::chosen(&state, &kind);
+            crate::updates::settle(&state, &kind);
             StatusCode::ACCEPTED.into_response()
         }
         Err(e) => refuse(e),
