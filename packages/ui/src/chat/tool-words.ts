@@ -26,6 +26,8 @@ interface Verb {
   /** The infinitive the failed, declined and stopped forms build on. */
   action: string;
   role: ChatIconRole;
+  /** The subject is a sentence of its own, which a colon sets off. */
+  quotes?: true;
 }
 
 const VERBS: Record<string, Verb> = {
@@ -73,7 +75,13 @@ const VERBS: Record<string, Verb> = {
     role: 'agent',
   },
   finish: { running: 'Finishing', done: 'Finished with a result', action: 'finish', role: 'check' },
-  ask: { running: 'Asking you', done: 'Asked you', action: 'ask you', role: 'question' },
+  ask: {
+    running: 'Asking you',
+    done: 'Asked you',
+    action: 'ask you',
+    role: 'question',
+    quotes: true,
+  },
   tool_search: {
     running: 'Looking for a tool',
     done: 'Looked for a tool',
@@ -347,8 +355,9 @@ export function workLabel(
       : VERBS[name];
   if (verb) {
     const subject = subjectOf(name, args, ctx);
+    const lead = form(verb, status);
     return {
-      label: subject ? `${form(verb, status)} ${subject}` : form(verb, status),
+      label: subject ? `${lead}${verb.quotes ? ':' : ''} ${subject}` : lead,
       mark: { role: verb.role },
     };
   }
