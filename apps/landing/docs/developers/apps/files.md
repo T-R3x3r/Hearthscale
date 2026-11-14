@@ -196,26 +196,34 @@ the conversation with `openai/deepLink` set to `/?path=<encoded absolute path>`.
 
 ## Show a cited page {#cited}
 
-A tool result that links to a file, a `resource_link` whose `uri` is a
-`file:` address, shows under the answer in **Sources**: a row for each
-file, then a chip for each page linked in it. Add `#page=<n>` to the
-address to point at a page, from 1. The page's chip shows what the `name`
-says after the file's name and a comma, such as `page 4` or a sheet's
-name:
+A tool result that links to a file shows the file under the answer in
+**Sources**, once the turn has ended: a row for each file, then a chip for
+each page linked in it. Return a link part whose `uri` is a `file:` address,
+and add `#page=<n>` to point at a page, from 1:
 
-```json
-{
-  "type": "resource_link",
-  "uri": "file:///C:/Users/morgan/Lease.pdf#page=4",
-  "name": "Lease.pdf, page 4"
-}
+```javascript
+return [
+  { kind: 'text', text: 'The lease allows one cat.' },
+  {
+    kind: 'resource_link',
+    uri: 'file:///C:/Users/morgan/Lease.pdf#page=4',
+    name: 'Lease.pdf, page 4',
+  },
+];
 ```
 
-A click opens the file in the app whose surface `shows` `file`, as a changed
-file outside a repository opens, with `&page=<n>` after the path:
-`/?path=<encoded absolute path>&page=4`. Show the file from that page. With
-no such app, the file opens by the [file-handler rules](#opens), from its
-start. The core `file_search` tool links each hit this way.
+The page's chip shows what `name` says after the file's name and a comma,
+such as `page 4` or a sheet's name, and otherwise the page number. A
+`resource_link` from an [MCP server](/docs/developers/apps/mcp) shows the
+same way, with its `title` or else its `name`. The core tools `read` and
+[`file_search`](/docs/developers/apps/search#file-search) link the files
+they read this way.
+
+A click opens the file beside the conversation in the app whose surface
+`shows` `file`, and gives that app read access to the file's folder where it
+has none. The surface opens on `/?path=<encoded absolute path>&page=4`: show
+the file from that page. With no such app, the file opens by the
+[file-handler rules](#opens), from its start.
 
 ## Open web links in a browser app {#web-links}
 

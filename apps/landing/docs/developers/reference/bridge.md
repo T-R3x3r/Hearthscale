@@ -191,30 +191,30 @@ first. Each entry holds `seq`, `id`, `at`, `session`, `by` (who wrote it),
 `origin` and `type`, and the fields of its type. `Entry` in
 `@hearthscale/app` types them all.
 
-| `type`                                                           | What it records                                                                                                           |
-| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `session.created`                                                | The conversation began: its `app`, `agent`, `project` and the conversation it was forked or spawned from.                 |
-| `session.title`                                                  | A new `title`.                                                                                                            |
-| `session.filing`                                                 | Its `project`, `pinned`, `archived` and `rank`.                                                                           |
-| `session.settings`                                               | The `model`, the thinking level (`reasoning`) and the index place `file_search` reads in (`place`) the user chose for it. |
-| `session.leaf`                                                   | The entry the conversation goes on from (`to`), after an edit or a retry.                                                 |
-| `session.roots`                                                  | The folders and files attached to it.                                                                                     |
-| `session.level`                                                  | Its permission `level`.                                                                                                   |
-| `session.result`                                                 | The structured `result` a turn ended with.                                                                                |
-| `session.closed`                                                 | The conversation closed.                                                                                                  |
-| `user.message`                                                   | The user's `parts`, after the entry `parent` names.                                                                       |
-| `agent.message`                                                  | The model's `parts`, `toolCalls`, `usage`, `stop`, `model`, `provider` and `error`.                                       |
-| `turn.started`, `turn.finished`                                  | A turn starting on its `model`, and ending with its `stopReason`.                                                         |
-| `call.prepared`, `call.dispatched`                               | A tool call's `name` and `arguments`, then where it runs.                                                                 |
-| `tool.result`                                                    | A call's `content`, `structured`, `isError` and the `view` that shows it.                                                 |
-| `consent.decision`                                               | How a call's permission was decided, and by whom.                                                                         |
-| `ask.opened`, `ask.closed`                                       | A card in the conversation, then its `outcome`, `option` and the user's `text`.                                           |
-| `cell.started`, `cell.ended`, `process.started`, `process.ended` | A program a call ran, its `outcome` and the tail of its `output`.                                                         |
-| `app.entry`                                                      | An entry your app wrote: its `kind`, `data` and the `context` the model reads.                                            |
-| `asset.described`                                                | The `text` a model wrote for a picture `asset`.                                                                           |
-| `compaction.cleared`, `compaction.folded`, `compaction.failed`   | The history made shorter for the model, or why it was not.                                                                |
-| `budget.reached`                                                 | A turn reached a limit (`what`).                                                                                          |
-| `repair.interrupted`                                             | The `calls` a stop cut short.                                                                                             |
+| `type`                                                                               | What it records                                                                                                                                                                                        |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `session.created`                                                                    | The conversation began: its `app`, `agent`, `project` and the conversation it was forked or spawned from.                                                                                              |
+| `session.title`                                                                      | A new `title`.                                                                                                                                                                                         |
+| `session.filing`                                                                     | Its `project`, `pinned`, `archived` and `rank`.                                                                                                                                                        |
+| `session.settings`                                                                   | The `model`, the thinking level (`reasoning`) and the index place `file_search` reads in (`place`) the user chose for it.                                                                              |
+| `session.leaf`                                                                       | The entry the conversation goes on from (`to`), after an edit or a retry.                                                                                                                              |
+| `session.roots`                                                                      | The folders and files attached to it.                                                                                                                                                                  |
+| `session.level`                                                                      | Its permission `level`.                                                                                                                                                                                |
+| `session.result`                                                                     | The structured `result` a turn ended with.                                                                                                                                                             |
+| `session.closed`                                                                     | The conversation closed.                                                                                                                                                                               |
+| `user.message`                                                                       | The user's `parts`, after the entry `parent` names.                                                                                                                                                    |
+| `agent.message`                                                                      | The model's `parts`, `toolCalls`, `usage`, `stop`, `model`, `provider` and `error`, the `retries` before it, the time to its first token (`firstTokenMs`), and the calls `dropped` for naming no tool. |
+| `turn.started`, `turn.finished`                                                      | A turn starting on its `model` with its context `window`, and ending with its `stopReason`.                                                                                                            |
+| `call.prepared`, `call.dispatched`                                                   | A tool call's `name` and `arguments` as the model wrote them, with `repaired` where it [runs in another form](/docs/developers/apps/agent-loop#repair), then where it runs.                            |
+| `tool.result`                                                                        | A call's `content`, `structured`, `isError` and the `view` that shows it.                                                                                                                              |
+| `consent.decision`                                                                   | How a call's permission was decided, and by whom.                                                                                                                                                      |
+| `ask.opened`, `ask.closed`                                                           | A card in the conversation, then its `outcome`, `option` and the user's `text`.                                                                                                                        |
+| `cell.started`, `cell.ended`, `process.started`, `process.ended`                     | A program a call ran, its `outcome` and the tail of its `output`.                                                                                                                                      |
+| `app.entry`                                                                          | An entry your app wrote: its `kind`, `data` and the `context` the model reads.                                                                                                                         |
+| `asset.described`                                                                    | The `text` a model wrote for a picture `asset`.                                                                                                                                                        |
+| `compaction.cleared`, `compaction.folded`, `compaction.clipped`, `compaction.failed` | The history made shorter for the model, or why it was not. See [The context window](/docs/developers/apps/agent-loop#window).                                                                          |
+| `budget.reached`                                                                     | A turn reached a limit (`what`).                                                                                                                                                                       |
+| `repair.interrupted`                                                                 | The `calls` a stop cut short.                                                                                                                                                                          |
 
 Notifications: `hearthscale/sessions/changed` (`{ session }`),
 `hearthscale/sessions/deleted` (`{ id }`), and
@@ -369,3 +369,18 @@ See [Open files and links](/docs/developers/apps/files).
 
 Notifications under `hearthscale/peers/`: `changed` and `ended` (`{ room }`),
 and `message` (`{ room, from, data }`). See [Rooms](/docs/developers/apps/peers).
+
+## File search (`index`) {#index}
+
+| Method                     | Params                                      | Result                  |
+| -------------------------- | ------------------------------------------- | ----------------------- |
+| `hearthscale/index/search` | `{ query, limit?, place?, phrase?, legs? }` | `{ hits, unavailable }` |
+
+The search reaches the documents your app put and the files of every place
+your app may read now. `limit` is 1 to 100, 10 by default. `place` keeps the
+search to one place of the index, by the id a hit's `place` gives, and
+leaves out your app's documents. `phrase: true` finds only passages that hold the query's words in
+this order, by their words alone. `legs`, `{ words, vectors, rerank }` with
+each set to `true` or `false`, turns parts of the search off. Without it,
+every part runs. `unavailable` lists each part that could not run, with the
+reason. See [Search from your app](/docs/developers/apps/search#search).

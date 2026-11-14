@@ -8,7 +8,7 @@ import { useCallback, useRef, useState } from 'react';
 import type { Reasoning } from '@hearthscale/contract';
 import { shelfKey, type ChatDraft, type ShelfItem } from '@hearthscale/ui';
 import { client } from '../platform.ts';
-import { givePlace } from './composer.ts';
+import { givePlace, searchesFiles } from './composer.ts';
 import { dropKey, type PlatformState } from './platform.ts';
 import { dropRecord, readShellRecord, writeComposer } from './records.ts';
 import type { SessionsState } from './sessions.tsx';
@@ -127,7 +127,8 @@ export function useMemory({
     const unsaved = keyOf({ app, session: null });
     const chosen = pickedFor(app);
     const reasoning = memoryRef.current[unsaved]?.reasoning;
-    const place = memoryRef.current[unsaved]?.place;
+    const record = platform.apps.find((a) => a.id === app);
+    const place = record && searchesFiles(record) ? memoryRef.current[unsaved]?.place : undefined;
     if (chosen || reasoning || place) {
       await client.sessions
         .patch(s.id, {

@@ -29,9 +29,9 @@ only for pictures and sound.
 2. Choose **Read only…** or **Read and write…**.
 3. Select the folder.
 
-Access covers the folder's contents. It starts immediately, or with the first
-message in a new conversation. Remove it in
-[Settings → Permissions](/docs/app/settings/permissions#access).
+Access covers the folder's contents for the rest of the conversation, and
+the folder shows above your text. It starts immediately, or with the first
+message in a new conversation.
 
 Use [**@**](/docs/app/use/composer#mention) to refer to a file already accessible.
 
@@ -67,6 +67,19 @@ Permissions. If several apps support it, choose one from the menu.
 
 A preview does not guarantee that the model can read the format. Check the
 transcript's reason if reading fails.
+
+## Open the sources of an answer {#sources}
+
+When an agent read or [searched](/docs/app/settings/file-search) your files
+for an answer, **Sources** under the answer lists each file, with a chip for
+each page. Click a page, or the name of a file with no pages, to open the
+file in Files beside the conversation. A PDF opens at that page. Opening
+grants Files read access to the file's folder, which you can revoke in
+Permissions. Without Files, the file opens as in [Open a file](#open).
+
+An agent reads PDF, Word, Excel and PowerPoint files page by page. A PNG,
+JPEG, GIF or WebP picture of up to 10 MB reaches the model as a picture, or
+as a description for a model without vision.
 
 ## Open a file {#open}
 

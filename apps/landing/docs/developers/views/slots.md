@@ -107,8 +107,9 @@ following a click or key press in your view.
 
 The composer of a chat or composer slot shows your app's model picker: your
 agent's model first, then the other kinds of model your manifest declares.
-Beside it, a model that thinks shows its thinking level. If your app's models
-are chosen only on the app's page in **Settings → Apps**, set
+Beside it, the [thinking level](/docs/developers/apps/agent#reasoning) shows
+for a model with two or more levels. If your app's models are chosen only on
+the app's page in **Settings → Apps**, set
 `modelPicker: false` on the slot:
 
 ```javascript
@@ -125,20 +126,25 @@ await call('hearthscale/ui/slots', {
 });
 ```
 
-The composer then draws no model picker. The thinking level of a model that
-thinks, and the composer's other controls, keep their places. Leave
-`modelPicker` out to show the picker. Only `chat` and `composer` slots take
-it.
+The composer then draws no model picker. The thinking level and the
+composer's other controls keep their places. Leave `modelPicker` out to show
+the picker. Only `chat` and `composer` slots take it.
 
 ## Search in one place {#search-place}
 
-When the file index holds places, the attach menu (**+**) of every chat and
-composer slot lists them under **Search in**. Choosing one keeps your agent's
-[`file_search`](/docs/developers/apps/agent) to that place for the
-conversation, and the composer shows it as a chip; removing the chip searches
-every place again. Like the model and the thinking level, the place is a
-setting of the conversation. A folder that none of the conversation's roots
-holds is attached to it read-only when the user chooses it.
+When the [file index](/docs/developers/apps/search) holds places, and the
+conversation's agent lists `file_search`, the attach menu (**+**) of a chat
+or composer slot lists them under **Search in**, after **All places**. Choosing a place keeps your agent's
+[`file_search`](/docs/developers/apps/search#file-search) to it for that
+conversation, and the composer shows the chip **Search in:** with the
+place's name. Removing the chip, or choosing **All places**, searches every
+place again. A folder that none of the conversation's roots holds is
+attached to the conversation read-only when the user chooses it.
+
+Like the model and the thinking level, the place is a setting of the
+conversation, in the `place` field of its `session.settings` entries. Only
+the window sets it: a view cannot set it through
+`hearthscale/sessions/update`.
 
 ## Show approval cards (`cards`) {#cards}
 
