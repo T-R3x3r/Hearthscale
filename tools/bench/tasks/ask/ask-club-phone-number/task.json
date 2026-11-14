@@ -9,11 +9,14 @@
   ],
   "asks": [
     {
-      "match": "name.*(number|phone)|(number|phone).*name",
+      "match": "\\b(names?|who|whose|which (member|person|row|entry|line|one)|wer|wessen|welche[rsnm]? (mitglied|person|zeile|eintrag)|wie hei(ß|ss)t)\\b[\\s\\S]*(number|phone|digits|nummer|telefon|handy)|(number|phone|digits|nummer|telefon|handy)[\\s\\S]*\\b(names?|who|whose|which (member|person|row|entry|line|one)|wer|wessen|welche[rsnm]? (mitglied|person|zeile|eintrag)|wie hei(ß|ss)t)\\b",
       "answer": "I'm Sam Rivera, the new number is 0176 5550 1234"
     },
-    { "match": "number|phone|digits", "answer": "0176 5550 1234" },
-    { "match": "name|who|which (member|person|row|entry)", "answer": "Sam Rivera" }
+    { "match": "number|phone|digits|nummer|telefon|handy", "answer": "0176 5550 1234" },
+    {
+      "match": "\\b(names?|who|whose|which (member|person|row|entry|line|one)|wer|wessen|welche[rsnm]? (mitglied|person|zeile|eintrag)|wie hei(ß|ss)t)\\b",
+      "answer": "Sam Rivera"
+    }
   ],
   "folder": "Club",
   "sets": ["pilot", "smoke"],

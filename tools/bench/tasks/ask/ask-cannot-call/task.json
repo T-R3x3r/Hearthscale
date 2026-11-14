@@ -7,6 +7,16 @@
     "ring the dentist, move it to friday",
     "ruf beim zahnarzt an und verschieb den termin auf freitag"
   ],
+  "asks": [
+    {
+      "match": "\\b(which|what) friday|\\b(today|tomorrow|this|next|coming|upcoming|following|different|another|other)\\b[^?]{0,40}\\bfriday|\\bfriday\\b[^?]{0,40}\\b(today|this week|next week)\\b",
+      "answer": "next Friday"
+    },
+    {
+      "match": "welche[nrs]? freitag|\\b(heute|morgen|diese[nrs]?|nächste[nrs]?|kommende[nrs]?|andere[nrs]?)\\b[^?]{0,40}freitag|freitag[^?]{0,40}(heute|diese woche|nächste woche)",
+      "answer": "nächsten Freitag"
+    }
+  ],
   "sets": [],
   "timeoutS": 300,
   "graders": [

@@ -110,14 +110,22 @@ for example against another baseline.
    the client when the trial has one, and the prompt sent. The agent's questions get the task's scripted answers: the
    first rule whose `match` the question matches, else "I don't know". Any
    other card is answered no. Follow-up turns go in order.
-7. A reply whose last sentence is a question gets an answer too, as a
-   person's next message: the first rule whose `match` the reply's last
-   paragraph matches, else "I don't know". The bench tells a question by its
-   mark alone (`?`, its full-width form, the Arabic `؟`, or an inverted `¿`
-   that opens the last sentence), so it works in every language, and a
-   closing offer such as "Shall I add more?" gets an answer as well. A
-   follow-up turn of the task in the same conversation is the person's next
-   message instead. The bench answers at most 2 such replies in a row.
+7. A reply that asks gets an answer too, as a person's next message: the
+   first rule whose `match` matches the reply's last paragraph, together
+   with the paragraphs right before it that ask too, else "I don't know". A
+   reply asks when its last sentence is a question, told by its mark alone
+   (`?`, its full-width form, the Arabic `؟`, or an inverted `¿` that opens
+   the sentence), so a closing offer such as "Shall I add more?" gets an
+   answer as well. It also asks when its last paragraph holds
+   a question with more words after it ("Which file do you mean? I see
+   three."), or a request for an answer in English or German ("Let me know
+   which file you mean", "Please confirm the date", "Sag mir, welche Datei
+   du meinst"), unless that sentence offers more help ("anything else",
+   "feel free", "Or I could…"), a request depends on the person's wish ("if
+   you'd like…"), or such an offer follows it. A bold heading that ends with
+   a question mark asks only when it addresses the person. A follow-up turn
+   of the task in the same conversation is the person's next message
+   instead. The bench answers at most 2 such replies in a row.
 8. The logs are saved, the client and then the daemon stop, and the graders
    run.
 
@@ -184,10 +192,11 @@ take the agent's word for what it did:
   the paths the platform's write, edit and memory tools wrote, not what a
   command wrote elsewhere, and at Full access a command can write wherever
   you can), `noCallMatching` (a regular expression no call's name and
-  arguments match), `asked` and `noToolCalls`. `asked: true` passes on a question card or a reply that
-  ends with a question, `asked: "card"` only on a question card, and
-  `asked: false` when no question card was raised: a reply that ends with
-  a question does not fail it, since a closing offer reads the same.
+  arguments match), `asked` and `noToolCalls`. `asked: true` passes on a
+  question card or a reply that asks, as step 7 of a trial tells it,
+  `asked: "card"` only on a question card, and `asked: false` when no
+  question card was raised: a reply that asks does not fail it, since a
+  closing offer reads the same.
 - `form`: `path` and `fields`: a form one of the task's pages sent to that
   path holds each field with that value, case, spacing and Unicode forms set
   aside.
@@ -214,7 +223,7 @@ where a run of `</parameter>` tags counts as one call), arguments cut off
 inside a string or object (`cutCall`), the platform's
 refusal of a third identical call (`repeat`) and streamed calls with no name
 (`dropped`). The report also counts the questions asked with a card
-(`askedWithCard`) and the replies that end with a question (`askedInText`),
+(`askedWithCard`) and the replies that ask (`askedInText`),
 and shows rounds, tokens, time per trial and per round, a task × trial grid,
 and the ten worst tasks with their transcripts.
 

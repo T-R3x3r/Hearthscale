@@ -419,7 +419,7 @@ function gradeTranscript(g: Extract<Grader, { kind: 'transcript' }>, ctx: GradeC
     const inText = questionsInText(ctx.logs);
     checks.push({
       pass: g.asked === 'card' ? cards > 0 : g.asked ? cards + inText > 0 : cards === 0,
-      reason: `${cards} question cards, ${inText} replies that end with a question`,
+      reason: `${cards} question cards, ${inText} replies that ask`,
     });
   }
   if (g.noToolCalls) {

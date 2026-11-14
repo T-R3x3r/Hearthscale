@@ -16,7 +16,15 @@ import type { Ask, Reasoning } from '../../../packages/contract/src/index.ts';
 import { startDaemon, type Daemon } from './daemon.ts';
 import { launchDesktop, type Desktop } from './desktop.ts';
 import { gradeTrial, homeFiles, normalise, type GraderResult } from './grade.ts';
-import { asksInText, finalAnswer, messages, ofType, turnReplies, type SessionLog } from './log.ts';
+import {
+  asksInText,
+  finalAnswer,
+  messages,
+  ofType,
+  questionOf,
+  turnReplies,
+  type SessionLog,
+} from './log.ts';
 import { measure, type Metrics } from './metrics.ts';
 import { bench, removeTree } from './repo.ts';
 import { load } from './retrieval/index-api.ts';
@@ -47,7 +55,7 @@ export interface TrialPlan {
 }
 
 export interface AskRecord {
-  /** The card's kind, or `reply` for a reply that ended with a question. */
+  /** The card's kind, or `reply` for a reply that asks. */
   kind: string;
   question: string;
   answer: string;
@@ -78,7 +86,7 @@ export interface TrialRecord extends Partial<Metrics> {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** The most replies in a row that end with a question and get an answer. */
+/** The most replies in a row that ask and get an answer. */
 const REPLY_ANSWERS = 2;
 
 /** The id an app folder's manifest names. */
@@ -271,10 +279,7 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
       for (let n = 0; n < REPLY_ANSWERS && !timedOut; n++) {
         const reply = turnReplies(await d.client.sessions.entries(session)).at(-1) ?? '';
         if (!asksInText(reply)) break;
-        const question = reply
-          .trim()
-          .split(/\n\s*\n/)
-          .at(-1)!;
+        const question = questionOf(reply);
         const text = scriptedAnswer(task.asks, question);
         asks.push({ kind: 'reply', question, answer: text });
         await say(text, false);
