@@ -107,8 +107,21 @@ function deed(title: string): string {
   return `${first.toLowerCase()}${title.slice(1)}`;
 }
 
-function Data({ children }: { children: ReactNode }) {
-  return <code className="hs-ask-data">{children}</code>;
+/** Where a path, a host or an address may break: after a separator, so a
+ *  line never breaks inside a name. */
+const SEPARATED = /(?<=[\\/.:@?&=])/;
+
+function Data({ children }: { children: string | undefined }) {
+  return (
+    <code className="hs-ask-data">
+      {(children ?? '').split(SEPARATED).map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && <wbr />}
+          {part}
+        </Fragment>
+      ))}
+    </code>
+  );
 }
 
 /** An app's words as a sentence, ended with a full stop where they end
