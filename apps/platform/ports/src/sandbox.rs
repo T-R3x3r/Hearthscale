@@ -123,6 +123,19 @@ pub trait Sandbox: Send + Sync {
     /// Allows a scope's later commands the paths and hosts one was kept
     /// from; answers the new paths it made for them, empty.
     fn approve(&self, scope: &str, paths: &[String], hosts: &[String]) -> Vec<String>;
+    /// Allows the next run of one command of a scope, which `run` names,
+    /// the paths and hosts it was kept from, beside what its run before was
+    /// allowed once; answers the new paths it made for it, empty.
+    fn approve_once(
+        &self,
+        scope: &str,
+        run: &str,
+        paths: &[String],
+        hosts: &[String],
+    ) -> Vec<String>;
+    /// What the next run of one command of a scope was allowed once, which
+    /// a later run of it no longer gets.
+    fn take_once(&self, scope: &str, run: &str) -> Approved;
     /// The argv and environment that run a command inside the fence.
     async fn wrap(&self, command: &str, wrap: Wrap) -> Result<Wrapped, String>;
     /// The bash a command runs in outside the fence, with its environment,

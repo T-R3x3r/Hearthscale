@@ -2,7 +2,8 @@
  * One request that waits for the person, on an opaque card: a head with
  * the shield, the question in plain words and the app quiet at the right,
  * one sentence with the command or the path as data, below it the command
- * or what the call would do, and the answers: Not now, the first
+ * or what the call would do, and for a command the sandbox stopped what it
+ * said of the refusal, and the answers: Not now, the first
  * option, and the durable options behind More. Enter and Escape answer
  * while no field has the focus. A question and a pick of a device list
  * their options, each on a line with its number key. A form an app's
@@ -324,6 +325,26 @@ export function askTitle(ask: Ask, appName: string): string {
   return facts.title ?? `${appName} asks`;
 }
 
+/** What the sandbox held, by the tool that started it: a `bash` command,
+ *  `python` code, or a program of the app. */
+function Fenced({ tool, appName }: { tool: string | undefined; appName: string }) {
+  if (tool === 'bash') {
+    return (
+      <>
+        {appName}’s <Data>bash</Data> command
+      </>
+    );
+  }
+  if (tool === 'python') {
+    return (
+      <>
+        {appName}’s <Data>python</Data> code
+      </>
+    );
+  }
+  return <>{appName}’s command</>;
+}
+
 /** The request in one sentence, with the command or the path as data. */
 function Body({ ask, appName }: { ask: Ask; appName: string }) {
   const { facts } = ask;
@@ -382,7 +403,7 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
     case 'sandbox.violation':
       return facts.running ? (
         <>
-          {appName}’s command needs to reach{' '}
+          <Fenced tool={facts.tool} appName={appName} /> needs to reach{' '}
           {(facts.hosts ?? []).map((what) => (
             <Data key={what}>{what}</Data>
           ))}
@@ -390,7 +411,7 @@ function Body({ ask, appName }: { ask: Ask; appName: string }) {
         </>
       ) : (
         <>
-          {appName}’s command tried to reach{' '}
+          <Fenced tool={facts.tool} appName={appName} /> tried to reach{' '}
           {[...(facts.paths ?? []), ...(facts.hosts ?? [])].map((what) => (
             <Data key={what}>{what}</Data>
           ))}
@@ -656,12 +677,9 @@ export function AskPanel({
     return () => document.removeEventListener('keydown', onKey);
   }, [ask, first, listed, keys]);
 
-  const data =
-    ask.kind === 'sandbox.violation'
-      ? facts.running
-        ? facts.command
-        : facts.stderr
-      : facts.command;
+  const data = facts.command;
+  /** What a command that ran to its end said of the refusal. */
+  const refused = ask.kind === 'sandbox.violation' && !facts.running ? facts.stderr : undefined;
   return (
     <div
       ref={box}
@@ -701,7 +719,10 @@ export function AskPanel({
             )}
           </div>
           {data !== undefined ? (
-            <pre className="hs-ask-command hs-scroll">{data}</pre>
+            <>
+              <pre className="hs-ask-command hs-scroll">{data}</pre>
+              {refused && <pre className="hs-ask-command hs-scroll">{refused}</pre>}
+            </>
           ) : facts.plain || facts.writing ? (
             <FoldedCall ask={ask} />
           ) : (

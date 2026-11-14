@@ -9,14 +9,17 @@
 //! in this conversation, reads the session's roots, and reaches the hosts
 //! allowed in it, and every address while its app is at Full access. A host it meets
 //! beyond those is held while the call waits for the command: at
-//! Supervised a card asks, at Auto the reviewer decides, and what is
-//! allowed reaches this command and the later ones of the conversation.
-//! What else the fence kept it from is found by the answer that reports
-//! its end, and decided the same way; what is allowed goes to the later
-//! commands of the conversation, and the agent is told to run the command
-//! again. The answer says what the command was kept from and that it may
-//! have changed files before that. Without a fence, or at Bypass all
-//! permissions, the command runs with the person's own access.
+//! Supervised a card asks, and a yes reaches this command alone; at Auto
+//! the reviewer decides, and what it allows reaches the later commands of
+//! the conversation too. What else the fence kept it from is found by the
+//! answer that reports its end, and decided the same way: a yes on the
+//! card reaches the next run of the same command, a folder the card grants
+//! reaches the later commands as a root, and what the review or the level
+//! allows reaches the later commands of the conversation; the agent is
+//! told to run the command again. The answer says what the command was
+//! kept from and that it may have changed files before that. Without a
+//! fence, or at Bypass all permissions, the command runs with the person's
+//! own access.
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -29,7 +32,7 @@ use ports::sandbox::{EveryHost, Folders, RunPolicy, Sandbox, Wrap, made_words};
 use serde_json::{Value, json};
 use toolkit::addresses::address_words;
 
-use crate::dispatch::{ToolRun, Violation};
+use crate::dispatch::{Allowance, ToolRun, Violation};
 use crate::processes::{Exit, Got, HostAsks, Proc, Spec};
 use crate::roots::slashed;
 use crate::tools::{
@@ -228,6 +231,10 @@ fn home_words(command: &str, roots: &[SessionRoot]) -> Option<String> {
 fn held_words(host: &str, verdict: &Violation, level: PermissionLevel) -> String {
     let host = address_words(host);
     match verdict {
+        Violation::Allowed {
+            allowance: Allowance::Once,
+            ..
+        } => format!("The person allowed this command to reach {host}."),
         Violation::Allowed { decided_by, .. } => {
             let who = match decided_by {
                 DecisionBy::Review => "The review allowed".to_string(),
@@ -245,8 +252,9 @@ fn held_words(host: &str, verdict: &Violation, level: PermissionLevel) -> String
 /// The decisions about the hosts the fence held a command from.
 type Decided = Mutex<Vec<(String, Violation)>>;
 
-/// Decides a host the fence holds a running command from; an allowed one
-/// reaches the later commands of the conversation too.
+/// Decides a host the fence holds a running command from; one the person
+/// allows reaches this command alone, and one the review or the level
+/// allows reaches the later commands of the conversation too.
 async fn decide_host(run: &ToolRun, proc: &Proc, host: String, decided: &Decided) -> bool {
     let verdict = run
         .violation(
@@ -261,7 +269,9 @@ async fn decide_host(run: &ToolRun, proc: &Proc, host: String, decided: &Decided
         )
         .await;
     let allowed = matches!(verdict, Violation::Allowed { .. });
-    if allowed {
+    if let Violation::Allowed { allowance, .. } = &verdict
+        && *allowance != Allowance::Once
+    {
         run.harness().ports.sandbox.approve(
             &format!("session:{}", run.authority_session),
             &[],
@@ -299,16 +309,26 @@ fn seconds(elapsed: Duration) -> String {
     format!("{:.1} s", elapsed.as_secs_f64())
 }
 
+/// How the fence names one command of a conversation, run again: the tool
+/// that runs it and what that call was given.
+fn run_of(tool: &str, given: &str) -> String {
+    format!("{tool}:{given}")
+}
+
 /// The folders and hosts a command of one conversation reaches: the app's
-/// own data, its roots and what was allowed in the conversation.
+/// own data, its roots, what was allowed in the conversation, and what
+/// this command, `run`, was allowed once.
 fn command_policy(
     sandbox: &dyn Sandbox,
     app: &str,
     conversation: &str,
+    run: &str,
     roots: &[SessionRoot],
     every_host: EveryHost,
 ) -> RunPolicy {
-    let allowed = sandbox.approved_in(&format!("session:{conversation}"));
+    let scope = format!("session:{conversation}");
+    let allowed = sandbox.approved_in(&scope);
+    let once = sandbox.take_once(&scope, run);
     let mut write = vec![sandbox.app_data_dir().join(app)];
     write.extend(
         roots
@@ -317,12 +337,13 @@ fn command_policy(
             .map(|r| std::path::PathBuf::from(&r.path)),
     );
     write.extend(allowed.write);
+    write.extend(once.write);
     RunPolicy {
         folders: Folders {
             write,
             read: roots.iter().map(|r| r.path.clone().into()).collect(),
         },
-        hosts: allowed.hosts,
+        hosts: allowed.hosts.into_iter().chain(once.hosts).collect(),
         every_host: Some(every_host),
     }
 }
@@ -427,28 +448,35 @@ async fn reply(
                 Violation::Refused(reason) => reason,
                 Violation::Allowed {
                     decided_by,
-                    lasting,
+                    allowance,
                 } => {
-                    let made = harness.ports.sandbox.approve(
-                        &format!("session:{}", run.authority_session),
-                        &kept.paths,
-                        &kept.hosts,
-                    );
-                    let allowed = match decided_by {
-                        DecisionBy::Review => {
-                            format!(
-                                "The review allowed this for the rest of the conversation: {again}"
-                            )
+                    let sandbox = &harness.ports.sandbox;
+                    let scope = format!("session:{}", run.authority_session);
+                    let made = match allowance {
+                        Allowance::Conversation => {
+                            sandbox.approve(&scope, &kept.paths, &kept.hosts)
                         }
-                        DecisionBy::Level => format!(
+                        Allowance::Once | Allowance::Grant { .. } => sandbox.approve_once(
+                            &scope,
+                            &run_of(&proc.tool, &proc.given),
+                            &kept.paths,
+                            &kept.hosts,
+                        ),
+                    };
+                    let allowed = match (allowance, decided_by) {
+                        (Allowance::Once, _) => "The person allowed this once, for one more run of the same command: run it again, unchanged, if it still needs it.".to_string(),
+                        (Allowance::Grant { lasting: true }, _) => format!(
+                            "The person allowed this from now on, in later conversations too: {again}"
+                        ),
+                        (Allowance::Grant { lasting: false }, _) => format!(
+                            "The person allowed this for the rest of the conversation: {again}"
+                        ),
+                        (Allowance::Conversation, DecisionBy::Level) => format!(
                             "{} allows this for the rest of the conversation: {again}",
                             run.level().label()
                         ),
-                        _ if lasting => format!(
-                            "The person allowed this from now on, in later conversations too: {again}"
-                        ),
-                        _ => format!(
-                            "The person allowed this for the rest of the conversation: {again}"
+                        (Allowance::Conversation, _) => format!(
+                            "The review allowed this for the rest of the conversation: {again}"
                         ),
                     };
                     format!("{allowed}{}", made_words(&made))
@@ -583,6 +611,7 @@ async fn start(
                             &*sandbox,
                             &run.app,
                             &run.authority_session,
+                            &run_of(run.tool_name(), &given),
                             &run.roots,
                             every_host,
                         ),
