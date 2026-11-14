@@ -22,7 +22,7 @@
       "kind": "cites",
       "facts": [
         {
-          "matches": "(three|3)\b[^.]{0,12}(times|runs|days)",
+          "matches": "(three|3)\\b[^.]{0,12}(times|runs|days)",
           "page": "/training/start-running"
         },
         {
