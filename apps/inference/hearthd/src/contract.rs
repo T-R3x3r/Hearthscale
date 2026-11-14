@@ -122,6 +122,11 @@ pub enum TranscriptionStreamEvent {
 /// internet at all.
 pub const MDNS_SERVICE: &str = "hearthscale-server";
 
+/// The header that names an embedding or ranking request's priority,
+/// `batch` for work no person waits on. A header keeps the request's body
+/// one that every Server of this major takes.
+pub const PRIORITY_HEADER: &str = "x-hearthscale-priority";
+
 /// The Server's folder in the product's folder of the system's per-user
 /// data.
 pub const INFERENCE_FOLDER: &str = "inference";

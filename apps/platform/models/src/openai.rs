@@ -300,12 +300,14 @@ pub enum Payload<'a> {
     },
 }
 
-/// A request under a path of the endpoint's base URL, with what may end it
-/// early: the caller's cancel and a deadline over the whole exchange.
+/// A request under a path of the endpoint's base URL, with the headers it
+/// adds to the endpoint's own and what may end it early: the caller's
+/// cancel and a deadline over the whole exchange.
 pub struct Call<'a> {
     pub method: Method,
     pub path: &'a str,
     pub body: Option<Payload<'a>>,
+    pub headers: Vec<(&'static str, String)>,
     pub cancel: Option<&'a CancellationToken>,
     pub deadline: Option<Duration>,
 }
@@ -316,6 +318,7 @@ impl<'a> Call<'a> {
             method: Method::GET,
             path,
             body: None,
+            headers: Vec::new(),
             cancel: None,
             deadline: None,
         }
@@ -326,6 +329,7 @@ impl<'a> Call<'a> {
             method: Method::POST,
             path,
             body: body.map(Payload::Json),
+            headers: Vec::new(),
             cancel: None,
             deadline: None,
         }
@@ -336,6 +340,7 @@ impl<'a> Call<'a> {
             method: Method::DELETE,
             path,
             body: None,
+            headers: Vec::new(),
             cancel: None,
             deadline: None,
         }
@@ -346,6 +351,7 @@ impl<'a> Call<'a> {
             method: Method::PUT,
             path,
             body: Some(Payload::Json(body)),
+            headers: Vec::new(),
             cancel: None,
             deadline: None,
         }
@@ -366,9 +372,15 @@ impl<'a> Call<'a> {
                 length,
                 media_type,
             }),
+            headers: Vec::new(),
             cancel: None,
             deadline: None,
         }
+    }
+
+    pub fn header(mut self, name: &'static str, value: &str) -> Call<'a> {
+        self.headers.push((name, value.to_string()));
+        self
     }
 
     pub fn cancel(mut self, cancel: &'a CancellationToken) -> Call<'a> {
@@ -387,7 +399,7 @@ impl<'a> Call<'a> {
 /// deadline ended reads as cancelled.
 pub async fn send(endpoint: &Endpoint, call: Call<'_>) -> Result<Answer, ModelError> {
     let url = format!("{}{}", endpoint.base, call.path);
-    let (headers, body) = match call.body {
+    let (mut headers, body) = match call.body {
         None => (endpoint.headers(None), None),
         Some(Payload::Json(value)) => (
             endpoint.headers(Some("application/json")),
@@ -403,6 +415,7 @@ pub async fn send(endpoint: &Endpoint, call: Call<'_>) -> Result<Answer, ModelEr
         ),
         Some(Payload::Stream { body, media_type }) => (endpoint.headers(media_type), Some(body)),
     };
+    headers.extend(call.headers);
     let deadline = call.deadline.map(|d| tokio::time::Instant::now() + d);
     let sending = request(&endpoint.http, call.method, &url, &headers, body);
     match within(deadline, call.cancel, sending).await {

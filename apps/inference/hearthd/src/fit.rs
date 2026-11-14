@@ -227,6 +227,9 @@ pub struct Load {
     pub adapters_mib: u64,
     /// Whether the load config states a batch size of its own.
     pub batch_set: bool,
+    /// Whether the load takes its place beside the models loaded, as an
+    /// embedding or ranking model's does.
+    pub beside: bool,
 }
 
 impl Estimate {
@@ -339,6 +342,7 @@ impl Estimate {
             growth_mib: 0,
             weights_mib: load.weights_mib + load.adapters_mib,
             commit_mib: None,
+            beside: load.beside,
         }
     }
 }

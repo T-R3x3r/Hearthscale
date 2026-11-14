@@ -19,7 +19,7 @@ If you leave a memory setting empty, the Server sizes it for your device.
 | **Prompt cache (MiB)**               | The maximum memory a model uses to cache previously processed prompts. Empty: half of the system memory left free once the model is loaded.                                                     |
 | **Run media and language models**    | **Automatic** or **One at a time**. See [media jobs beside chat models](/docs/server/models/memory#media).                                                                                      |
 
-When every loaded model is kept loaded and **Models loaded at once** is reached, the Server refuses the next load until you let one of them unload.
+When the models kept loaded reach **Models loaded at once**, the Server refuses the next load until you let one of them unload. For an embedding or reranking model, a model in use also stays: one that answers a request or answered one in the last 2 minutes.
 
 A limit you set here can stop a model from loading. The refusal then names the limit and says to raise it. See [how the Server plans a load](/docs/server/models/memory#plan).
 

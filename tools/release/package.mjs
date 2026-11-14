@@ -2,8 +2,8 @@
 // order that works: the design system, the app UI kit and the shell's
 // webview before the programs that embed them,
 // the platform's, the client's native helper's and the Server's
-// Rust programs before the staging that copies them out of their Cargo
-// target directories, the site's build
+// Rust programs and the Python every command finds before the staging that
+// copies them out of their Cargo target directories, the site's build
 // of the documentation the client carries, and electron-builder last, over
 // a `resources` tree that is already complete. The shell needs the runtime
 // that `shell/build-runtime.sh` writes to `build-output/shell-runtime`.
@@ -28,6 +28,7 @@ run('pnpm', ['--filter', '@hearthscale/inference-ui', 'build']);
 run('cargo', ['build', '--release'], join(repo, 'apps', 'platform'));
 run('node', ['tools/release/old-sandbox.mjs']);
 run('node', ['tools/release/shell.mjs', join(output, 'shell-runtime')]);
+run('node', ['tools/release/python.mjs']);
 run('cargo', ['build', '--release'], join(repo, 'apps', 'helper'));
 run('pnpm', ['--filter', '@hearthscale/desktop', 'build']);
 run('pnpm', ['--filter', '@hearthscale/landing', 'build']);

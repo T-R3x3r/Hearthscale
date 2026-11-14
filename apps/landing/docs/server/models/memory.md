@@ -29,13 +29,15 @@ models hold it, the Server uses more system memory or asks you to allow one
 to unload.
 
 Searches of your files use an embedding model and, with a graphics card, a
-rerank model. Such a model never unloads another model and never waits for
-one: it loads at once beside the models in memory, with any part the
-graphics card cannot hold in system memory. On a graphics card with no room
-left for it, it runs on the processor alone. Its process runs at a lower
-priority than your other models, so they get the processor first. Its
-context is one batch, 2,048 tokens, unless its
-[Load settings](/docs/server/models/settings#load) set another.
+rerank model. Such a model never waits for another model: it loads at once
+beside the models in memory, with any part the graphics card cannot hold in
+system memory. On a graphics card with no room left for it, it runs on the
+processor alone. Its process runs at a lower priority than your other
+models, so they get the processor first. The Server unloads another model
+for it only where **Models loaded at once** or system memory leaves no
+other room, and only an idle model that is not kept loaded and has answered
+no request for 2 minutes. Its context is one batch, 2,048 tokens, unless
+its [Load settings](/docs/server/models/settings#load) set another.
 
 Hearthscale starts loading the selected model when you type or attach a file
 or folder, so it can be ready when you send.

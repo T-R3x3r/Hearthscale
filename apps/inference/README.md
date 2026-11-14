@@ -728,7 +728,8 @@ budget of thinking tokens where its runtime publishes `--reasoning-budget`,
 and at `max` with none. The catalogue row lists the levels and the one a
 request without `reasoning_effort` gets under the model's settings. A
 request names a level in Hearthscale's words or OpenAI's, `minimal` being
-`low` and `xhigh` being `max`, and runs at the nearest level the model has.
+`low` and `xhigh` being `max`, and runs at the nearest level the model has;
+`auto` runs at the level of a request that names none.
 A template the renderer refuses has no `none` and no words, and the
 library's load logs it with the model's id.
 
@@ -807,10 +808,15 @@ read the same with the person's token), and
 `publisher_pictures.rs` reads with no token and keeps under
 `publisher-pictures/`, a found one checked again after seven days and a
 publisher without one after a day; chat, `/v1/embeddings` and
-`/v1/rerank` (`vectors.rs`: at most 64 texts a request; one whose
-`priority` is `batch`, an index's own work, waits until no request a
-person waits on runs on the Server; an embedding or rerank model unloads
-no other model, waits for none, takes one batch of context unless its
+`/v1/rerank` (`vectors.rs`: the runtime embeds 64 texts at a time, each
+part in a turn of its own, and a ranking request takes at most 64
+documents; one whose `x-hearthscale-priority` header is `batch`, an
+index's own work, waits until no request a person waits on runs on the
+Server; an embedding or rerank model waits
+for no model, takes what the graphics devices have left, and unloads only
+an idle model not kept loaded and unused for two minutes, where the count
+of models or system memory leaves no other room (`Need::beside`), takes
+one batch of context unless its
 settings set one, reads each input in one physical batch, and runs below
 normal priority, so the processor goes to the person's chat model first), and one queue
 of media jobs (`render.rs`) for images, video, music,

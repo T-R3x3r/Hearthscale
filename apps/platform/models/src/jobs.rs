@@ -39,6 +39,7 @@ use toolkit::files::atomic_write;
 use toolkit::ids::random_hex;
 use toolkit::schemas::schema_problem;
 
+use crate::hearthd::PRIORITY_HEADER;
 use crate::openai::{Call, Endpoint, body_json, refusal_of, send};
 use crate::registry::{Emit, Registry, model_of};
 
@@ -1067,18 +1068,16 @@ pub(crate) async fn vectors(
     let mut out = Vec::with_capacity(texts.len());
     for batch in texts.chunks(EMBED_BATCH) {
         let mut body = json!({ "model": model, "input": batch });
-        if endpoint.hearthd {
-            body["priority"] = json!(wanted.priority.as_str());
-            if let Some(dimensions) = wanted.dimensions {
-                body["dimensions"] = json!(dimensions);
-            }
+        if endpoint.hearthd
+            && let Some(dimensions) = wanted.dimensions
+        {
+            body["dimensions"] = json!(dimensions);
         }
-        let res = send(
-            endpoint,
-            Call::post("/v1/embeddings", Some(&body)).cancel(cancel),
-        )
-        .await
-        .map_err(|e| e.message)?;
+        let mut call = Call::post("/v1/embeddings", Some(&body)).cancel(cancel);
+        if endpoint.hearthd {
+            call = call.header(PRIORITY_HEADER, wanted.priority.as_str());
+        }
+        let res = send(endpoint, call).await.map_err(|e| e.message)?;
         if !res.ok() {
             return Err(refusal_of(res, &endpoint.provider).await.message);
         }
@@ -1128,11 +1127,12 @@ pub(crate) async fn ranked(
             "model": model,
             "query": query,
             "documents": batch,
-            "priority": priority.as_str(),
         });
         let res = send(
             endpoint,
-            Call::post("/v1/rerank", Some(&body)).cancel(cancel),
+            Call::post("/v1/rerank", Some(&body))
+                .header(PRIORITY_HEADER, priority.as_str())
+                .cancel(cancel),
         )
         .await
         .map_err(|e| e.message)?;

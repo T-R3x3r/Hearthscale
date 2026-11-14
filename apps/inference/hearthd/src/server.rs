@@ -1080,7 +1080,8 @@ async fn v1_models(State(state): State<SharedState>) -> Response {
 /// words a person reads, and an event stream it ends part way closes with
 /// that failure as its last event. `reasoning_effort` names a thinking
 /// level in Hearthscale's words or OpenAI's, which runs at the nearest
-/// level the model has, over the model's thinking settings; an
+/// level the model has, over the model's thinking settings, and `auto` at
+/// the level those settings name; an
 /// `enable_thinking` in the request's own template parameters and a budget
 /// of its own still win.
 async fn chat(
@@ -1119,16 +1120,17 @@ async fn chat(
         .remove("context_tokens")
         .and_then(|tokens| tokens.as_u64())
         .map(|tokens| u32::try_from(tokens).unwrap_or(u32::MAX));
+    // `auto` asks for the level the model's settings name, as no word does.
     if let Some(word) = request
         .remove("reasoning_effort")
-        .filter(|word| !word.is_null())
+        .filter(|word| !word.is_null() && word != "auto")
     {
         let Some(level) = word.as_str().and_then(crate::thinking::level_of) else {
             return error(
                 StatusCode::BAD_REQUEST,
                 fail(
                     "invalid_request",
-                    "reasoning_effort is none, minimal, low, medium, high, xhigh or max",
+                    "reasoning_effort is none, minimal, low, medium, high, xhigh, max or auto",
                 ),
             );
         };

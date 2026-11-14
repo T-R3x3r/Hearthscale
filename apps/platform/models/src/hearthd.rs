@@ -47,6 +47,11 @@ pub const KNOCK_ALPN: &str = "hearthscale/knock/1";
 /// computer's name the record's user data.
 pub const MDNS_SERVICE: &str = "hearthscale-server";
 
+/// The header that names an embedding or ranking request's priority. A
+/// header keeps the request's body one that every Server of this major
+/// takes.
+pub const PRIORITY_HEADER: &str = "x-hearthscale-priority";
+
 /// The well-known loopback port of this device's Server.
 pub const LOOPBACK_PORT: u16 = 7283;
 

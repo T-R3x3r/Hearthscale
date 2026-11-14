@@ -45,7 +45,7 @@ Pictures for a model that reads them go in the request as base64 `image_url` par
 | `priority`             | `"batch"` for a request no person waits on. See below.                                                                                                   |
 | `lora`                 | The weight of each of the model's LoRA adapters, in load order, as `[{ "id": 0, "scale": 0.5 }]`. Leave it out to use the weights the model loaded with. |
 
-With `reasoning_effort`, the Server reads the model's chat template. `"none"` turns thinking off where the template has a switch for it. OpenAI's `"minimal"` is `"low"`, and `"xhigh"` is `"max"`. A template trained at levels of effort gets the level by its name, with `"low"` as `minimal` where the template has no `low`, and `"max"` as `xhigh` where it has no `max`. Any other model thinks without a budget at `"max"`, and, where its runtime takes a budget of thinking tokens, within a budget of 256, 1,024 or 4,096 thinking tokens at `"low"`, `"medium"` and `"high"`. A model that lacks the level thinks at the nearest one it has, the higher of two as near. A `null` value is the same as leaving the option out.
+With `reasoning_effort`, the Server reads the model's chat template. `"none"` turns thinking off where the template has a switch for it. OpenAI's `"minimal"` is `"low"`, and `"xhigh"` is `"max"`. A template trained at levels of effort gets the level by its name, with `"low"` as `minimal` where the template has no `low`, and `"max"` as `xhigh` where it has no `max`. Any other model thinks without a budget at `"max"`, and, where its runtime takes a budget of thinking tokens, within a budget of 256, 1,024 or 4,096 thinking tokens at `"low"`, `"medium"` and `"high"`. A model that lacks the level thinks at the nearest one it has, the higher of two as near. A `null` value or `"auto"` is the same as leaving the option out.
 
 A `"batch"` request waits until no request without it runs on the model, and batch requests run one at a time on each model. A request without it starts at once, also while a batch request runs. Use it for work your application does on its own, so a person's request never waits for it.
 
@@ -55,7 +55,7 @@ To get a JSON object, send `"response_format": {"type": "json_object"}`. For a f
 
 ## Embeddings {#embeddings}
 
-Send `model` and `input`: a string, a list of at most 64 strings, or token ids. `encoding_format` can be `float` or `base64`. `dimensions` keeps only the first values of each vector, up to the model's full length, and scales the vector back to length one. Use this with a model trained to produce shorter vectors. Shortening other models' vectors can reduce matching quality.
+Send `model` and `input`: a string, a list of strings, or token ids. The Server embeds a long list 64 texts at a time. `encoding_format` can be `float` or `base64`. `dimensions` keeps only the first values of each vector, up to the model's full length, and scales the vector back to length one. Use this with a model trained to produce shorter vectors. Shortening other models' vectors can reduce matching quality.
 
 Send each text in the form its model was trained on. For a model from the recommended list, the catalogue of `GET /control/models` states the form in the model's `embedding`: the `query` template for a search, and the `document` template for a passage, with `untitled` for a passage of a document with no title. Put the text where the template says `{text}`, and the document's title where it says `{title}`.
 
@@ -65,9 +65,9 @@ Send `model`, `query` and a list of at most 64 `documents`. `top_n` limits the r
 
 ## Index work {#index-work}
 
-Embeddings and reranking take `priority` as chat does. A `"batch"` request waits until no request without it runs on the Server, on any model, and batch requests run one at a time on each model. Use it to index files, so indexing never slows a person's chat.
+Embeddings and reranking take the priority in a header, not in the body. Send `X-Hearthscale-Priority: batch` with a request no person waits on. It waits until no request without it runs on the Server, on any model, and batch requests run one at a time on each model. Use it to index files, so indexing never slows a person's chat.
 
-An embedding or reranking model loads beside the models already loaded and never unloads one. Where the graphics card is full, part or all of it runs on the processor, and its process runs at a lower priority than the other models.
+An embedding or reranking model loads beside the models already loaded and never waits for one. Where the graphics card is full, part or all of it runs on the processor, and its process runs at a lower priority than the other models. The Server unloads another model for it only where **Models loaded at once** or system memory leaves no other room, and only an idle model that is not kept loaded and has answered no request for 2 minutes.
 
 ## Token counts {#tokenize}
 

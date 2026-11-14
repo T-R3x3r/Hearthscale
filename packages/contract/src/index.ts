@@ -28,6 +28,11 @@ export const KNOCK_ALPN = 'hearthscale/knock/1';
  *  internet at all. */
 export const MDNS_SERVICE = 'hearthscale-server';
 
+/** The header that names an embedding or ranking request's priority,
+ *  `batch` for work no person waits on. A header keeps the request's body
+ *  one that every Server of this major takes. */
+export const PRIORITY_HEADER = 'x-hearthscale-priority';
+
 /** The Server's folder in the product's folder of the system's per-user
  *  data. */
 export const INFERENCE_FOLDER = 'inference';

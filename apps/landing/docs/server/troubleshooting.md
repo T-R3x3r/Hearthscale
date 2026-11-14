@@ -30,7 +30,8 @@ If the memory cannot hold the model, the Server refuses the load before it start
 - "Windows' commit limit, RAM and page file together, leaves …": Windows cannot commit what the model needs. Close other programs, or give Windows a larger page file: free space on the page file's disk, or set a larger size in Windows' settings.
 - "more than the … limit in Model defaults allows": a limit you set in [Model defaults](/docs/server/runtime/defaults) stops the load. Raise the limit, or choose a smaller model.
 - "more than this device can give models": the model is too large for this device. Choose a smaller file of the same model, or a smaller model.
-- "Models kept loaded hold the memory it needs": let one of them unload in **Loaded**, then try again.
+- "Models kept loaded hold the memory it needs": let one of them unload in **Loaded**, then try again. For an embedding or reranking model, the message can also name models in use: models that answer a request or answered one in the last 2 minutes.
+- "Models loaded at once allows no more models beside the ones …": let one of them unload in **Loaded**, or raise **Models loaded at once** in [Model defaults](/docs/server/runtime/defaults), then try again.
 
 A shorter **Context length** in the model's settings also needs less memory. If a load fails after it started, check that the runtime's card in **Runtime** shows **Active** and no error, and read the reason on the model's row.
 
