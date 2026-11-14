@@ -22,7 +22,7 @@
       "kind": "cites",
       "facts": [
         {
-          "matches": "800 ?(w\b|watt)",
+          "matches": "800 ?(w\\b|watt)",
           "page": "/ratgeber/balkonkraftwerk-regeln"
         },
         {

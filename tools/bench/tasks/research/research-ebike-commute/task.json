@@ -22,7 +22,7 @@
       "kind": "cites",
       "facts": [
         {
-          "matches": "35 ?(cents?|ct)\b|0[.,]35 ?(€|eur)",
+          "matches": "35 ?(cents?|ct)\\b|0[.,]35 ?(€|eur)",
           "page": "/advice/e-bike-running-costs"
         },
         {

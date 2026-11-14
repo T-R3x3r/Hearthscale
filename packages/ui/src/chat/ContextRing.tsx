@@ -35,7 +35,10 @@ interface ContextRingProps {
 }
 
 const num = (n: number) => n.toLocaleString('en-GB');
-const short = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : `${n}`);
+const scaled = (n: number, unit: number, mark: string) =>
+  `${(n / unit).toFixed(n >= unit * 10 ? 0 : 1).replace(/\.0$/, '')}${mark}`;
+const short = (n: number) =>
+  n >= 1_000_000 ? scaled(n, 1_000_000, 'M') : n >= 1000 ? scaled(n, 1000, 'k') : `${n}`;
 
 export const ContextRing = forwardRef<ContextRingHandle, ContextRingProps>(function ContextRing(
   { session, version, running, harness, compact, modelLabel },
@@ -118,7 +121,11 @@ export const ContextRing = forwardRef<ContextRingHandle, ContextRingProps>(funct
           <div className="hs-ring-panel">
             <span className="hs-ring-title">Context</span>
             <span className="hs-ring-share">
-              {view ? `${percentWords(share)} used` : 'Reading…'}
+              {view
+                ? view.contextTokens > 0
+                  ? `${percentWords(share)} of ${short(view.contextTokens)} tokens used`
+                  : `${percentWords(share)} used`
+                : 'Reading…'}
             </span>
             <Meter value={share} label="Context used" {...(full && { tone: 'bad' as const })} />
             <span className="hs-ring-note">
@@ -126,7 +133,7 @@ export const ContextRing = forwardRef<ContextRingHandle, ContextRingProps>(funct
             </span>
             {view?.budget && (
               <>
-                <span className="hs-ring-title">This turn</span>
+                <span className="hs-ring-title">Budget for this turn</span>
                 {view.budget.tokens && (
                   <>
                     <span className="hs-ring-share">
