@@ -4,6 +4,7 @@ import {
   BrainGlyph,
   Button,
   ChartGlyph,
+  ClockGlyph,
   DashboardFrame,
   DashboardNote,
   GlobeGlyph,
@@ -24,8 +25,8 @@ import { config, missingPostHogQuery } from '../config.js';
 import { getDb } from '../db/client.js';
 import { accounts } from '../dashboard/accounts.js';
 import { installReportDetails, installReports } from '../dashboard/install-reports.js';
-import { installations } from '../dashboard/installations.js';
-import { marketplace } from '../dashboard/marketplace.js';
+import { deviceDetails, deviceList, exclude, include } from '../dashboard/devices.js';
+import { marketplace, type Said } from '../dashboard/marketplace.js';
 import {
   removeListing,
   restoreListing,
@@ -60,6 +61,7 @@ import { overview } from '../dashboard/overview.js';
 import type { Page } from '../dashboard/parts.js';
 import { Unread } from '../dashboard/read.js';
 import { servers } from '../dashboard/servers.js';
+import { usage } from '../dashboard/usage.js';
 import { website } from '../dashboard/website.js';
 import { htmlPage, PAGE_POLICY } from '../page.js';
 
@@ -72,6 +74,13 @@ import { htmlPage, PAGE_POLICY } from '../page.js';
  * the database: the accounts, the listings and the install reports.
  */
 export const dashboardRouter: Router = Router({ strict: true });
+
+/** What a page says of the action it was sent back from, from the query
+ *  its redirect named. */
+const saidOf = (req: Request): Said | undefined =>
+  typeof req.query.said === 'string'
+    ? { ok: req.query.ok === 'true', words: req.query.said }
+    : undefined;
 
 /** The pages, each read on every request; a page that `needsUsage` shows
  *  nothing until the api may query PostHog. */
@@ -90,11 +99,18 @@ const PAGES: {
     read: overview,
   },
   {
-    path: '/installations',
-    name: 'Installations',
+    path: '/devices',
+    name: 'Devices',
     icon: <LaptopGlyph size={14} />,
     needsUsage: true,
-    read: installations,
+    read: (req) => deviceList(saidOf(req)),
+  },
+  {
+    path: '/usage',
+    name: 'Usage',
+    icon: <ClockGlyph size={14} />,
+    needsUsage: true,
+    read: usage,
   },
   {
     path: '/install-reports',
@@ -129,24 +145,14 @@ const PAGES: {
     name: 'Recommended models',
     icon: <StarGlyph size={14} />,
     needsUsage: false,
-    read: (req) =>
-      recommendedModels(
-        typeof req.query.said === 'string'
-          ? { ok: req.query.ok === 'true', words: req.query.said }
-          : undefined,
-      ),
+    read: (req) => recommendedModels(saidOf(req)),
   },
   {
     path: '/marketplace',
     name: 'Marketplace',
     icon: <MarketGlyph size={14} />,
     needsUsage: false,
-    read: (req) =>
-      marketplace(
-        typeof req.query.said === 'string'
-          ? { ok: req.query.ok === 'true', words: req.query.said }
-          : undefined,
-      ),
+    read: (req) => marketplace(saidOf(req)),
   },
   {
     path: '/website',
@@ -280,6 +286,55 @@ dashboardRouter.get('/install-reports/:id', async (req, res) => {
       title: shown.title,
       children: shown.body,
     }),
+  );
+});
+
+/** One device in full. */
+dashboardRouter.get('/devices/:id', async (req, res) => {
+  const id = String(req.params.id);
+  let shown: Page | null;
+  try {
+    shown = missingPostHogQuery().length > 0 ? null : await deviceDetails(id);
+  } catch (error) {
+    if (!(error instanceof Unread)) throw error;
+    return res.status(error.status).send(notice('No usage data', error.message, LINKS, '/devices'));
+  }
+  if (!shown) {
+    return res
+      .status(404)
+      .send(notice('Not found', `No device ${id} sent usage data.`, LINKS, '/devices'));
+  }
+  return res.send(
+    dashboardPage({
+      home: '/',
+      pages: LINKS,
+      current: '/devices',
+      title: shown.title,
+      children: shown.body,
+    }),
+  );
+});
+
+/** Excludes a device from the figures or counts it again, and returns to
+ *  the list, which says what happened. A post from another origin changes
+ *  nothing. */
+dashboardRouter.post('/devices/:id/:verb', async (req, res) => {
+  if (req.get('origin') !== config.dashboardOrigin) {
+    return res
+      .status(403)
+      .send(notice('Not from this page', 'A change comes only from the dashboard itself.', LINKS));
+  }
+  const verb = String(req.params.verb);
+  const change = verb === 'exclude' ? exclude : verb === 'include' ? include : null;
+  if (!change) {
+    return res
+      .status(404)
+      .send(notice('Not found', 'The usage dashboard has no such page.', LINKS));
+  }
+  const done = await change(String(req.params.id));
+  return res.redirect(
+    303,
+    `/devices?${new URLSearchParams({ said: done.words, ok: String(done.ok) })}`,
   );
 });
 

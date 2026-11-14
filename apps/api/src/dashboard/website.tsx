@@ -5,7 +5,7 @@ import {
   DAYS,
   byZoneCountry,
   Daily,
-  INSTALLATIONS,
+  devices,
   LAST_30_DAYS,
   Table,
   count,
@@ -13,6 +13,7 @@ import {
   text,
   type Page,
 } from './parts.js';
+import { scope } from './scope.js';
 
 /** Each visit of the last 30 days, a visit being one session of the
  *  site's script, with what its first page view tells of where it came
@@ -35,14 +36,15 @@ const VISITOR_DAY =
   'A visitor-day is one browser at one address on one day. The site keeps no cookie, so a visitor who comes back on another day counts again.';
 
 /** The site's visitors and where they come from, the clicks it counts,
- *  and the sign-ups, beside the new installations, which a download click
- *  is not. */
+ *  and the sign-ups, beside the new devices, which a download click is
+ *  not. */
 export async function website(): Promise<Page> {
+  const { counted } = await scope();
   const [
     [views = []],
     perDay,
     [actions = []],
-    [installations = []],
+    [known = []],
     signUps,
     pages,
     referrers,
@@ -65,7 +67,7 @@ export async function website(): Promise<Page> {
       FROM events
       WHERE event IN ('download_clicked', 'marketplace_open_clicked', 'account_created')
         AND ${LAST_30_DAYS}`),
-    hogql(INSTALLATIONS),
+    hogql(devices(counted)),
     hogql(`SELECT toDate(timestamp) AS day, count(DISTINCT uuid)
       FROM events
       WHERE event = 'account_created' AND ${DAYS}
@@ -121,7 +123,7 @@ export async function website(): Promise<Page> {
             { label: 'Download clicks', value: count(actions[0]) },
             { label: 'Marketplace open clicks', value: count(actions[1]) },
             { label: 'Sign-ups', value: count(actions[2]) },
-            { label: 'New installations', value: count(installations[1]) },
+            { label: 'New devices', value: count(known[1]) },
           ]}
         />
         <Countries
@@ -173,15 +175,15 @@ export async function website(): Promise<Page> {
           empty="Nobody visited in the last 30 days"
         />
         <Table
-          title="Campaigns, last 30 days"
+          title="Tagged links, last 30 days"
           span={6}
-          label="Visits by campaign source and name"
+          label="Visits from links tagged with a source, by the source and the campaign"
           columns={[{ label: 'Source' }, { label: 'Campaign' }, { label: 'Visits', numeric: true }]}
           rows={campaigns.map(([source, campaign, n]) => ({
             key: `${text(source)} ${text(campaign)}`,
-            cells: [text(source), text(campaign), count(n)],
+            cells: [text(source), named(campaign, 'None'), count(n)],
           }))}
-          empty="No visit came with a campaign in the last 30 days"
+          empty="No visit came from a tagged link in the last 30 days"
         />
         <Table
           title="Download clicks, last 30 days"

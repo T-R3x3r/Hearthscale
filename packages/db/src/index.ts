@@ -1,6 +1,7 @@
 export {
   account,
   docsFeedback,
+  excludedDevice,
   installReport,
   linkedDevice,
   marketEntry,

@@ -621,6 +621,16 @@ export const usageId = hs.table('usage_id', {
 });
 
 /**
+ * A device, by the `device_id` of its usage events, that an admin left out
+ * of the usage dashboard's figures: a computer of the people who make
+ * Hearthscale, where its tests and builds run.
+ */
+export const excludedDevice = hs.table('excluded_device', {
+  deviceId: text('device_id').primaryKey(),
+  excludedAt: timestamp('excluded_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
  * The api's own usage events (an account made, a sign-in, a device linked)
  * until PostHog takes them. A row is deleted once PostHog took its event,
  * 30 days after it was recorded, or with its account, through the usage id

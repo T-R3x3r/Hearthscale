@@ -97,6 +97,13 @@ export const platform: Platform = {
     const distro = [fields.NAME, fields.VERSION_ID].filter(Boolean).join(' ');
     return `Linux${distro ? ` (${distro})` : ''}, kernel ${release()}`;
   },
+  async machineId() {
+    const id = await readFile('/etc/machine-id', 'utf8').catch((e: Error) => {
+      console.log(`/etc/machine-id not read: ${e.message}`);
+      return '';
+    });
+    return id.trim() || null;
+  },
   async markFromInternet() {},
   senseReason(sense) {
     if (sense === 'program-sound')

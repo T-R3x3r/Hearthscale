@@ -32,6 +32,7 @@ export { Button } from './Button.js';
 export {
   BrainGlyph,
   ChartGlyph,
+  ClockGlyph,
   GlobeGlyph,
   LaptopGlyph,
   MarketGlyph,

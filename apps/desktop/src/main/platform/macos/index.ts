@@ -1,5 +1,7 @@
+import { execFile } from 'node:child_process';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { app, nativeImage, systemPreferences } from 'electron';
 import { PLATFORM_NAMES } from '@hearthscale/contract';
 import { regionTag, unbuiltDesktop, type Platform } from '../platform.ts';
@@ -7,6 +9,8 @@ import { killGroup } from '../process-group.ts';
 import { battery } from './battery.ts';
 
 const UNBUILT = unbuiltDesktop('macOS');
+
+const run = promisify(execFile);
 
 /** macOS releases by their major version, as the Server's reports name
  *  them. */
@@ -57,6 +61,15 @@ export const platform: Platform = {
     const version = process.getSystemVersion().replace(/\.0$/, '');
     const friendly = RELEASES[version.split('.')[0] ?? ''];
     return friendly ? `macOS ${version} ${friendly}` : `macOS ${version}`;
+  },
+  async machineId() {
+    const { stdout } = await run('ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice']).catch(
+      (e: Error) => {
+        console.log(`IOPlatformUUID not read: ${e.message}`);
+        return { stdout: '' };
+      },
+    );
+    return /"IOPlatformUUID" = "([^"]+)"/.exec(stdout)?.[1] ?? null;
   },
   async markFromInternet() {},
   senseReason(sense) {

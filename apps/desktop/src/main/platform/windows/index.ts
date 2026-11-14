@@ -1,7 +1,8 @@
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { release } from 'node:os';
 import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { app, nativeImage } from 'electron';
 import { PLATFORM_NAMES } from '@hearthscale/contract';
 import { LOGIN_ARG, type Desktop, type Platform } from '../platform.ts';
@@ -11,6 +12,8 @@ import { folderIcon } from './folder-icon.ts';
 import { regionLocale } from './region.ts';
 
 let desktop: Desktop | null = null;
+
+const run = promisify(execFile);
 
 /** The alternate data stream Windows reads as a file's Mark of the Web:
  *  zone 3 is the internet. */
@@ -72,6 +75,17 @@ export const platform: Platform = {
     const [major, , build] = release().split('.');
     const eleven = Number(build) >= 22000;
     return build ? `Windows ${eleven ? '11' : major} (${build})` : null;
+  },
+  async machineId() {
+    const { stdout } = await run(
+      'reg',
+      ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid', '/reg:64'],
+      { windowsHide: true },
+    ).catch((e: Error) => {
+      console.log(`MachineGuid not read: ${e.message}`);
+      return { stdout: '' };
+    });
+    return /MachineGuid\s+REG_SZ\s+(\S+)/.exec(stdout)?.[1] ?? null;
   },
   async markFromInternet(file) {
     await writeFile(`${file}:Zone.Identifier`, INTERNET_ZONE);
