@@ -196,14 +196,16 @@ the conversation with `openai/deepLink` set to `/?path=<encoded absolute path>`.
 
 ## Sources under an answer {#cited}
 
-The files that the core tools `read` and
-[`file_search`](/docs/developers/apps/search#file-search) read in a turn show
-under the answer in **Sources**, once the turn has ended: a row for each
-file, then a chip for each page, such as `page 4` or a sheet's name. A link
+The files a turn drew on show under the answer in **Sources**, once the turn
+has ended: each file that the core tool `read` opened, and a file that
+[`file_search`](/docs/developers/apps/search#file-search) gave whole. The
+other hits of a search show no source until the agent reads their file.
+**Sources** has a row for each file, then a chip for each page, such as
+`page 4` or a sheet's name. A link
 to a file that your own tools, another app's tools or an
 [MCP server](/docs/developers/apps/mcp) return shows no source, and neither
 does a link to a network path. To cite a file, let your agent read it with
-`read` or find it with `file_search`.
+`read`.
 
 A click opens the file beside the conversation in the app whose surface
 `shows` `file`, and gives that app read access to the file's folder where it

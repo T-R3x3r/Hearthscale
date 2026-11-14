@@ -321,8 +321,9 @@ export function changedOf(entry: WorkEntry): string[] {
   return [...out];
 }
 
-/** A file a core tool's result links to by its `file:` address, at a page
- *  where the address names one with `#page=<n>`. */
+/** A file a turn drew on, by the `file:` address a core tool's result
+ *  links to it by, at a page where the address names one with
+ *  `#page=<n>`. */
 export interface Cited {
   uri: string;
   /** The file's absolute path on the platform's machine. */
@@ -331,9 +332,6 @@ export interface Cited {
   /** What the link calls the file and its page. */
   name: string;
 }
-
-/** The core tools whose results link to the files they read. */
-const CITING = new Set(['read', 'file_search']);
 
 /** The file a `file:` address names on a disk of the platform's machine,
  *  in the path form of that machine: a drive letter makes a Windows path.
@@ -361,18 +359,26 @@ function citedOf(uri: string, name?: string): Cited | null {
   };
 }
 
-/** The files that the core tools' calls among a call and every call made
- *  under it link to, each address once. A link of an app's or a
- *  connector's tool names no file. */
+/** The files a call of the core tools drew on: each file `read` opened,
+ *  and the document `file_search` gave whole, which its structured result
+ *  names in `whole`; none of the passages a search found. A link of an
+ *  app's or a connector's tool names no file. */
+function drawnOn(work: WorkEntry): Cited[] {
+  if (work.label !== undefined) return [];
+  const whole = work.name === 'file_search' ? work.structured?.whole : undefined;
+  if (work.name !== 'read' && typeof whole !== 'string') return [];
+  return work.content.flatMap((part) => {
+    const cited = part.kind === 'resource_link' ? citedOf(part.uri, part.name) : null;
+    return cited && (work.name === 'read' || cited.path === whole) ? [cited] : [];
+  });
+}
+
+/** The files the core tools' calls among a call and every call made under
+ *  it drew on, each address once. */
 export function citationsOf(entry: WorkEntry): Cited[] {
   const out = new Map<string, Cited>();
   const walk = (work: WorkEntry) => {
-    const citing = work.label === undefined && CITING.has(work.name);
-    for (const part of citing ? work.content : []) {
-      if (part.kind !== 'resource_link' || out.has(part.uri)) continue;
-      const cited = citedOf(part.uri, part.name);
-      if (cited) out.set(part.uri, cited);
-    }
+    for (const cited of drawnOn(work)) if (!out.has(cited.uri)) out.set(cited.uri, cited);
     for (const inner of work.nested) walk(inner);
   };
   walk(entry);

@@ -70,9 +70,9 @@ transcript's reason if reading fails.
 
 ## Open the sources of an answer {#sources}
 
-When an agent read or [searched](/docs/app/settings/file-search) your files
-for an answer, **Sources** under the answer lists each file, with a chip for
-each page. Click a page, or the name of a file with no pages, to open the
+When an agent read your files for an answer, **Sources** under the answer
+lists each file it read, with a chip for each page. A file that a
+[search](/docs/app/settings/file-search) gave whole counts as read. Click a page, or the name of a file with no pages, to open the
 file in Files beside the conversation. A PDF opens at that page. Opening
 grants Files read access to the file's folder, which you can revoke in
 Permissions. Without Files, the file opens as in [Open a file](#open).
