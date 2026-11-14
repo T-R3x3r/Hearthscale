@@ -437,6 +437,11 @@ impl Index {
         let ranked = in_time(until, "rerank model", async move {
             let mut best: Vec<Option<f64>> = vec![None; texts.len()];
             for query in &asked {
+                // Past the deadline nobody reads the order: the call only
+                // finishes the request under way, which loads the model.
+                if Instant::now() >= until {
+                    break;
+                }
                 let ranked = models
                     .rerank_passages(query, &texts, &asking)
                     .await?
