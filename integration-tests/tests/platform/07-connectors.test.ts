@@ -698,7 +698,7 @@ test('Supervised asks before each connector call; Always allow pins the tool and
     { id: 'once', label: 'Allow once' },
     {
       id: 'always',
-      label: 'Always allow echo',
+      label: 'Always allow Test beta to use echo',
       grant: {
         principal: { kind: 'app', id: 'beta' },
         right: 'connector',

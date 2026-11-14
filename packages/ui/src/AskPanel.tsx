@@ -96,6 +96,17 @@ const TOOL_TITLES: Record<string, string> = {
   grep: 'Search through files?',
 };
 
+/** What a tool lets an app do, as the words after the app's name: a title
+ *  in sentence case is a verb phrase, its first letter in lower case
+ *  unless it starts with two capitals, as "PDF" does; a title in lower
+ *  case is a name, which the app uses. */
+function deed(title: string): string {
+  const [first = '', second = ''] = title;
+  if (first === first.toLowerCase()) return `use ${title}`;
+  if (second !== second.toLowerCase()) return title;
+  return `${first.toLowerCase()}${title.slice(1)}`;
+}
+
 function Data({ children }: { children: ReactNode }) {
   return <code className="hs-ask-data">{children}</code>;
 }
@@ -292,8 +303,9 @@ export function askTitle(ask: Ask, appName: string): string {
       break;
     case 'tool': {
       if (facts.label) return `${facts.title ?? facts.tool ?? 'Use a tool'}?`;
-      if (facts.source) return `Let ${appName} use ${facts.title ?? facts.source}?`;
-      return TOOL_TITLES[facts.tool ?? ''] ?? `Let ${appName} use ${facts.title ?? facts.tool}?`;
+      if (facts.title)
+        return TOOL_TITLES[facts.tool ?? ''] ?? `Let ${appName} ${deed(facts.title)}?`;
+      return `Let ${appName} use ${facts.source ?? facts.tool}?`;
     }
   }
   return facts.title ?? `${appName} asks`;
