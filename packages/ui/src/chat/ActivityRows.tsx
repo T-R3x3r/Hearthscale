@@ -428,9 +428,9 @@ function Thought({
   );
 }
 
-/** Thoughts and calls of one turn: "Thinking" or the running call while
- *  live, "Thought" or the calls' sentence once settled; opened, the
- *  thoughts and calls in the order they came. */
+/** Thoughts and calls of one turn: the running call while live, else
+ *  "Thinking" with the thinking mark; "Thought" or the calls' sentence once
+ *  settled; opened, the thoughts and calls in the order they came. */
 export const ActivityGroupRow = memo(function ActivityGroupRow({
   row,
 }: {
@@ -458,7 +458,7 @@ export const ActivityGroupRow = memo(function ActivityGroupRow({
           : 'Thought';
   const mark: WorkMark = live
     ? live.mark
-    : calls.length > 0
+    : !row.active && calls.length > 0
       ? groupMark(calls, words)
       : { role: 'brain' };
   return (
