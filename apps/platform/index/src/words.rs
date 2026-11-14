@@ -3,9 +3,10 @@
 //! passages, and the content of a file that went makes it that file's
 //! rename. Other files are read in a child process (documents) or decoded
 //! here (plain text), cut into passages and kept with their headers. A
-//! file that cannot be read keeps the reason, and a page with no text is
-//! noted for the status. Once nothing waits and no walk runs, the files
-//! that went are removed.
+//! file that cannot be read keeps the reason, and so does a file whose
+//! cut stopped the program, once the index opens again; a page with no
+//! text is noted for the status. Once nothing waits and no walk runs, the
+//! files that went are removed.
 
 use std::sync::Weak;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -14,6 +15,7 @@ use std::time::{Duration, UNIX_EPOCH};
 use extract::Format;
 use futures_util::StreamExt;
 use sha2::{Digest, Sha256};
+use tokio::io::AsyncReadExt;
 
 use crate::Index;
 use crate::files::{RenamedPassage, Waiting};
@@ -36,6 +38,9 @@ const MOST_DOCUMENT: u64 = 200 << 20;
 const MOST_TEXT: u64 = 20 << 20;
 /// The bytes of a passage's hash.
 const HASH: usize = 16;
+/// The bytes of a passage's header, which the embedding model reads
+/// before its text.
+pub(crate) const HEADER: usize = 512;
 
 /// How one file's reading ended.
 enum Read {
@@ -84,10 +89,10 @@ pub(crate) async fn run(index: Weak<Index>) {
                 async move {
                     me.live().reading = Some(file.path());
                     let outcome = me.read_file(&file).await;
-                    if !matches!(outcome, Read::Changed { .. }) {
+                    let changed = matches!(outcome, Read::Changed { .. });
+                    if me.settle(&file, outcome) && !changed {
                         settled.fetch_add(1, Ordering::Relaxed);
                     }
-                    me.settle(&file, outcome);
                 }
             })
             .await;
@@ -121,7 +126,8 @@ fn sentence(words: &str) -> String {
 }
 
 /// The header of a passage: the file's title, its folder and the one
-/// above, the headings above the passage and its page's label.
+/// above, the headings above the passage and its page's label, clipped to
+/// `HEADER` bytes.
 pub(crate) fn header_of(name: &str, folder: &str, heading: &str, label: Option<&str>) -> String {
     let title = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
     let folders: Vec<&str> = std::path::Path::new(folder)
@@ -132,11 +138,13 @@ pub(crate) fn header_of(name: &str, folder: &str, heading: &str, label: Option<&
         .filter(|part| !part.ends_with(['\\', '/']) && !part.ends_with(':'))
         .collect();
     let folder: Vec<&str> = folders.into_iter().rev().collect();
-    [title, &folder.join("/"), heading, label.unwrap_or_default()]
+    let mut header = [title, &folder.join("/"), heading, label.unwrap_or_default()]
         .into_iter()
         .filter(|part| !part.is_empty())
         .collect::<Vec<_>>()
-        .join(" | ")
+        .join(" | ");
+    header.truncate(header.floor_char_boundary(HEADER));
+    header
 }
 
 pub(crate) fn passage_hash(header: &str, text: &str) -> Vec<u8> {
@@ -155,13 +163,14 @@ impl Index {
         } else {
             MOST_DOCUMENT
         };
+        let larger = || Read::Unread {
+            hash: None,
+            reason: format!("The file is larger than {} MB.", limit >> 20),
+        };
         if file.size > limit {
-            return Read::Unread {
-                hash: None,
-                reason: format!("The file is larger than {} MB.", limit >> 20),
-            };
+            return larger();
         }
-        let bytes = match tokio::fs::read(&path).await {
+        let bytes = match read_most(&path, limit).await {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Read::Missing,
             Err(e) => {
@@ -171,6 +180,9 @@ impl Index {
                 };
             }
         };
+        if bytes.len() as u64 > limit {
+            return larger();
+        }
         if let Ok(meta) = tokio::fs::metadata(&path).await {
             let (size, modified) = (meta.len(), modified_ms(&meta));
             if size != file.size || modified != file.modified {
@@ -216,6 +228,12 @@ impl Index {
                 }
             },
         };
+        if let Err(e) = self.files.cutting(file.id) {
+            return Read::Unread {
+                hash: Some(hash),
+                reason: e,
+            };
+        }
         let paged = matches!(Format::of(&file.name), Some(Format::Pdf | Format::Slides));
         let blank: Vec<String> = if paged {
             pages
@@ -253,6 +271,7 @@ impl Index {
         match self.files.read(file.id, &hash, blank.as_deref(), &kept) {
             Ok(lost) => {
                 self.matrix_remove(lost.into_iter().map(Key::Passage));
+                self.refill(file.id);
                 Read::Done
             }
             Err(e) => Read::Unread {
@@ -263,18 +282,20 @@ impl Index {
     }
 
     /// A new file takes over a gone file with its content: the gone file's
-    /// passages stay, with headers written for the new name and folder.
+    /// passages stay, with headers written for the new name and folder,
+    /// and the passages the new file held leave the matrix with it.
     fn rename(&self, file: &Waiting, gone: i64) -> Read {
-        let moved: Vec<RenamedPassage> = match self.files.take_over(file, gone) {
-            Ok(moved) => moved,
-            Err(e) => {
-                return Read::Unread {
-                    hash: None,
-                    reason: e,
-                };
-            }
-        };
-        let mut lost = Vec::with_capacity(moved.len());
+        let (moved, dropped): (Vec<RenamedPassage>, Vec<i64>) =
+            match self.files.take_over(file, gone) {
+                Ok(taken) => taken,
+                Err(e) => {
+                    return Read::Unread {
+                        hash: None,
+                        reason: e,
+                    };
+                }
+            };
+        let mut lost: Vec<Key> = dropped.into_iter().map(Key::Passage).collect();
         for passage in moved {
             let header = header_of(
                 &file.name,
@@ -298,11 +319,12 @@ impl Index {
             lost.push(Key::Passage(passage.id));
         }
         self.matrix_remove(lost);
+        self.refill(gone);
         Read::Done
     }
 
-    /// Keeps how a file's reading ended.
-    fn settle(&self, file: &Waiting, outcome: Read) {
+    /// Keeps how a file's reading ended; answers whether it was kept.
+    fn settle(&self, file: &Waiting, outcome: Read) -> bool {
         let done = match outcome {
             Read::Done => Ok(()),
             Read::Changed { size, modified } => self.files.restamp(file.id, size, modified),
@@ -312,10 +334,20 @@ impl Index {
                 .map(|lost| self.matrix_remove(lost.into_iter().map(Key::Passage))),
             Read::Missing => self.files.lose_path(&file.folder, &file.name),
         };
-        if let Err(e) = done {
-            self.warn(&e);
-        }
+        done.map_err(|e| self.warn(&e)).is_ok()
     }
+}
+
+/// The first `most` bytes of a file and the one after them, so a file
+/// that grew past its limit since the walk is read only that far.
+async fn read_most(path: &str, most: u64) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    tokio::fs::File::open(path)
+        .await?
+        .take(most + 1)
+        .read_to_end(&mut bytes)
+        .await?;
+    Ok(bytes)
 }
 
 fn extension(name: &str) -> String {

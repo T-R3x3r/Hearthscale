@@ -103,6 +103,9 @@ pub(crate) const CLOUD: &str = "cloud";
 /// unless a new file with its content took it over as a rename.
 pub(crate) const GONE: &str = "gone";
 
+/// Why a file whose cut into passages stopped the program is not read.
+const STOPPED: &str = "Hearthscale stopped while the index read this file.";
+
 pub(crate) struct FilesDb {
     writer: Mutex<Connection>,
     reader: Mutex<Connection>,
@@ -137,7 +140,6 @@ impl Waiting {
 
 /// A passage whose vector the model has not made.
 pub(crate) struct Missing {
-    pub row: Row,
     pub hash: Vec<u8>,
     pub header: String,
     pub text: String,
@@ -153,6 +155,15 @@ pub(crate) struct PassageHit {
     pub start: u32,
     pub end: u32,
     pub text: String,
+}
+
+/// Where a file a search found lies: its id, its folder's id and path,
+/// and its name.
+pub(crate) struct Spot {
+    pub file: i64,
+    pub folder: i64,
+    pub path: String,
+    pub name: String,
 }
 
 /// A file as a search by its name answers it.
@@ -247,10 +258,21 @@ impl FilesDb {
                 "CREATE VIRTUAL TABLE temp.vocabulary USING fts5vocab (main, words, 'row');",
             )
             .map_err(sql)?;
-        Ok(FilesDb {
+        let db = FilesDb {
             writer: Mutex::new(writer),
             reader: Mutex::new(reader),
-        })
+        };
+        let stopped: Option<String> = db
+            .writer()
+            .query_row("SELECT value FROM meta WHERE key = 'cutting'", [], |row| {
+                row.get(0)
+            })
+            .optional()
+            .map_err(sql)?;
+        if let Some(id) = stopped.and_then(|id| id.parse().ok()) {
+            db.unread(id, None, STOPPED)?;
+        }
+        Ok(db)
     }
 
     pub(crate) fn writer(&self) -> MutexGuard<'_, Connection> {
@@ -261,15 +283,15 @@ impl FilesDb {
         toolkit::locked(&self.reader)
     }
 
-    /// The embedding model whose meanings searches use.
-    pub(crate) fn active(&self) -> Option<String> {
+    /// The embedding model whose meanings searches use; none before the
+    /// first.
+    pub(crate) fn active(&self) -> Result<Option<String>, String> {
         self.reader()
             .query_row("SELECT value FROM meta WHERE key = 'model'", [], |row| {
                 row.get(0)
             })
             .optional()
-            .ok()
-            .flatten()
+            .map_err(sql)
     }
 
     // The walk.
@@ -469,20 +491,34 @@ impl FilesDb {
             .map_err(sql)
     }
 
-    /// Loses every file of a place.
-    pub(crate) fn lose_place(&self, place: &str) -> Result<(), String> {
-        let db = self.writer();
-        db.execute(
+    /// Loses every file of a place; answers the passages of its files,
+    /// which no search reads from then on.
+    pub(crate) fn lose_place(&self, place: &str) -> Result<Vec<i64>, String> {
+        let mut db = self.writer();
+        let tx = db.transaction().map_err(sql)?;
+        let lost: Vec<i64> = {
+            let mut statement = tx
+                .prepare(
+                    "SELECT p.id FROM passages p JOIN files f ON f.id = p.file WHERE f.place = ?1",
+                )
+                .map_err(sql)?;
+            let rows = statement
+                .query_map(params![place], |row| row.get(0))
+                .map_err(sql)?;
+            rows.collect::<Result<_, _>>().map_err(sql)?
+        };
+        tx.execute(
             "UPDATE files SET state = 'gone' WHERE place = ?1 AND hash IS NOT NULL",
             params![place],
         )
         .map_err(sql)?;
-        db.execute(
+        tx.execute(
             "DELETE FROM files WHERE place = ?1 AND hash IS NULL",
             params![place],
         )
-        .map(|_| ())
-        .map_err(sql)
+        .map_err(sql)?;
+        tx.commit().map_err(sql)?;
+        Ok(lost)
     }
 
     // The words queue.
@@ -508,6 +544,22 @@ impl FilesDb {
                     place: row.get(6)?,
                 })
             })
+            .map_err(sql)?;
+        rows.collect::<Result<_, _>>().map_err(sql)
+    }
+
+    /// Each folder with files that wait to be read, by its path, with how
+    /// many.
+    pub(crate) fn waiting_by_folder(&self) -> Result<Vec<(String, u64)>, String> {
+        let db = self.reader();
+        let mut statement = db
+            .prepare_cached(
+                "SELECT o.path, COUNT(*) FROM files f JOIN folders o ON o.id = f.folder
+                 WHERE f.state = 'waiting' GROUP BY f.folder",
+            )
+            .map_err(sql)?;
+        let rows = statement
+            .query_map([], |row| Ok((row.get(0)?, row.get::<_, i64>(1)? as u64)))
             .map_err(sql)?;
         rows.collect::<Result<_, _>>().map_err(sql)
     }
@@ -545,6 +597,21 @@ impl FilesDb {
             .map_err(sql)
     }
 
+    /// Notes that a file's text is being cut into passages, until `read`
+    /// or `unread` keeps how its reading ended. A file still noted when
+    /// the store opens stopped the program that read it, and is kept as
+    /// unread. The cut and its end run with no wait between them, so one
+    /// file at a time is noted.
+    pub(crate) fn cutting(&self, id: i64) -> Result<(), String> {
+        self.writer()
+            .execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES ('cutting', ?1)",
+                params![id.to_string()],
+            )
+            .map(|_| ())
+            .map_err(sql)
+    }
+
     /// Notes why a file could not be read; answers the passages it lost.
     pub(crate) fn unread(
         &self,
@@ -554,6 +621,8 @@ impl FilesDb {
     ) -> Result<Vec<i64>, String> {
         let mut db = self.writer();
         let tx = db.transaction().map_err(sql)?;
+        tx.execute("DELETE FROM meta WHERE key = 'cutting'", [])
+            .map_err(sql)?;
         let lost = Self::passages_of(&tx, id)?;
         tx.execute("DELETE FROM passages WHERE file = ?1", params![id])
             .map_err(sql)?;
@@ -577,6 +646,8 @@ impl FilesDb {
     ) -> Result<Vec<i64>, String> {
         let mut db = self.writer();
         let tx = db.transaction().map_err(sql)?;
+        tx.execute("DELETE FROM meta WHERE key = 'cutting'", [])
+            .map_err(sql)?;
         let lost = Self::passages_of(&tx, id)?;
         tx.execute("DELETE FROM passages WHERE file = ?1", params![id])
             .map_err(sql)?;
@@ -628,12 +699,14 @@ impl FilesDb {
 
     /// Moves a gone file to where a new file with its content is, in the
     /// new file's place; answers the gone file's passages, whose headers
-    /// the caller writes again.
+    /// the caller writes again, and the passages the new file held, which
+    /// went.
+    #[allow(clippy::type_complexity)]
     pub(crate) fn take_over(
         &self,
         new: &Waiting,
         gone: i64,
-    ) -> Result<Vec<RenamedPassage>, String> {
+    ) -> Result<(Vec<RenamedPassage>, Vec<i64>), String> {
         let mut db = self.writer();
         let tx = db.transaction().map_err(sql)?;
         let (folder, parent): (i64, String) = tx
@@ -643,6 +716,7 @@ impl FilesDb {
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .map_err(sql)?;
+        let dropped = Self::passages_of(&tx, new.id)?;
         tx.execute("DELETE FROM files WHERE id = ?1", params![new.id])
             .map_err(sql)?;
         tx.execute(
@@ -675,7 +749,7 @@ impl FilesDb {
             rows.collect::<Result<Vec<_>, _>>().map_err(sql)?
         };
         tx.commit().map_err(sql)?;
-        Ok(moved)
+        Ok((moved, dropped))
     }
 
     /// Writes a passage's header and hash again.
@@ -757,16 +831,29 @@ impl FilesDb {
     }
 
     /// Keeps the passages of the pages a vision model read; the pages it
-    /// did not read stay listed with why.
+    /// did not read stay listed with why. Answers whether they were kept:
+    /// they are not when the file was read again with other content
+    /// meanwhile, or no longer counts as read.
     pub(crate) fn scanned(
         &self,
         id: i64,
+        hash: &[u8],
         passages: &[(Passage, String, Vec<u8>)],
         blank: &[u32],
         why: &str,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         let mut db = self.writer();
         let tx = db.transaction().map_err(sql)?;
+        let same: bool = tx
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM files WHERE id = ?1 AND hash = ?2 AND state = 'read')",
+                params![id, hash],
+                |row| row.get(0),
+            )
+            .map_err(sql)?;
+        if !same {
+            return Ok(false);
+        }
         {
             let mut insert = tx
                 .prepare_cached(
@@ -802,7 +889,8 @@ impl FilesDb {
             params![blank, why, id],
         )
         .map_err(sql)?;
-        tx.commit().map_err(sql)
+        tx.commit().map_err(sql)?;
+        Ok(true)
     }
 
     /// Lets the pages with no text of a place be tried again.
@@ -818,8 +906,9 @@ impl FilesDb {
 
     // The meanings queue.
 
-    /// Passages after a hash whose vector the model has not made, in
-    /// hash order; only the passages it answers are read whole.
+    /// Hashes after a hash whose vector the model has not made, in hash
+    /// order, each with one passage that has it; only the passages it
+    /// answers are read whole.
     pub(crate) fn missing(
         &self,
         model: &str,
@@ -829,32 +918,58 @@ impl FilesDb {
         let db = self.reader();
         let mut statement = db
             .prepare_cached(
-                "SELECT p.id, f.folder, p.file, p.hash, p.header, p.text
-                 FROM (SELECT p.id FROM passages AS p INDEXED BY passages_hash
+                "SELECT p.hash, p.header, p.text
+                 FROM (SELECT MIN(p.id) AS id FROM passages AS p INDEXED BY passages_hash
                        WHERE p.hash > ?1 AND NOT EXISTS
                          (SELECT 1 FROM vectors v WHERE v.hash = p.hash AND v.model = ?2)
-                       ORDER BY p.hash LIMIT ?3) m
-                 JOIN passages p ON p.id = m.id JOIN files f ON f.id = p.file
+                       GROUP BY p.hash ORDER BY p.hash LIMIT ?3) m
+                 JOIN passages p ON p.id = m.id
                  ORDER BY p.hash",
             )
             .map_err(sql)?;
         let rows = statement
             .query_map(params![after, model, limit as i64], |row| {
                 Ok(Missing {
-                    row: Row {
-                        key: Key::Passage(row.get(0)?),
-                        owner: row.get(1)?,
-                        doc: row.get(2)?,
-                    },
-                    hash: row.get(3)?,
-                    header: row.get(4)?,
-                    text: row.get(5)?,
+                    hash: row.get(0)?,
+                    header: row.get(1)?,
+                    text: row.get(2)?,
                 })
             })
             .map_err(sql)?;
         rows.collect::<Result<_, _>>().map_err(sql)
     }
 
+    /// Every passage with one of the hashes, for the matrix: each with the
+    /// place of its hash among them.
+    pub(crate) fn rows_with(&self, hashes: &[&[u8]]) -> Result<Vec<(Row, usize)>, String> {
+        let db = self.reader();
+        let mut statement = db
+            .prepare_cached(
+                "SELECT p.id, f.folder, p.file FROM passages p JOIN files f ON f.id = p.file
+                 WHERE p.hash = ?1",
+            )
+            .map_err(sql)?;
+        let mut out = Vec::with_capacity(hashes.len());
+        for (at, hash) in hashes.iter().enumerate() {
+            let rows = statement
+                .query_map(params![hash], |row| {
+                    Ok(Row {
+                        key: Key::Passage(row.get(0)?),
+                        owner: row.get(1)?,
+                        doc: row.get(2)?,
+                    })
+                })
+                .map_err(sql)?;
+            for row in rows {
+                out.push((row.map_err(sql)?, at));
+            }
+        }
+        Ok(out)
+    }
+
+    /// Keeps the model's vectors by hash. A vector of no bytes marks a
+    /// passage the model refused: the queue asks for it no more and the
+    /// matrix leaves it out.
     pub(crate) fn keep_vectors(
         &self,
         model: &str,
@@ -914,17 +1029,29 @@ impl FilesDb {
             .map_err(sql)
     }
 
-    /// Every passage with the model's vector, for the matrix.
-    pub(crate) fn load(&self, model: &str, mut each: impl FnMut(Row, &[u8])) -> Result<(), String> {
+    /// Every passage with the model's vector, of one file or of all, for
+    /// the matrix.
+    pub(crate) fn load(
+        &self,
+        model: &str,
+        file: Option<i64>,
+        mut each: impl FnMut(Row, &[u8]),
+    ) -> Result<(), String> {
+        const ALL: &str = "SELECT p.id, f.folder, p.file, v.vector FROM passages p
+                           JOIN files f ON f.id = p.file
+                           JOIN vectors v ON v.hash = p.hash AND v.model = ?1
+                             AND length(v.vector) > 0";
         let db = self.reader();
-        let mut statement = db
-            .prepare(
-                "SELECT p.id, f.folder, p.file, v.vector FROM passages p
-                 JOIN files f ON f.id = p.file
-                 JOIN vectors v ON v.hash = p.hash AND v.model = ?1",
-            )
-            .map_err(sql)?;
-        let mut rows = statement.query(params![model]).map_err(sql)?;
+        let mut statement = match file {
+            Some(_) => db.prepare_cached(&format!("{ALL} WHERE p.file = ?2")),
+            None => db.prepare_cached(ALL),
+        }
+        .map_err(sql)?;
+        let mut rows = match file {
+            Some(file) => statement.query(params![model, file]),
+            None => statement.query(params![model]),
+        }
+        .map_err(sql)?;
         while let Some(row) = rows.next().map_err(sql)? {
             let vector: &[u8] = row
                 .get_ref(3)
@@ -999,60 +1126,90 @@ impl FilesDb {
             .map_err(sql)
     }
 
-    /// Passages that hold the words of a query, best first: each with its
-    /// file and folder.
+    /// Passages that hold the words of a query, best first, each with
+    /// where its read file lies, while `take` answers that it wants more.
     pub(crate) fn by_words(
         &self,
         query: &str,
-        limit: usize,
-    ) -> Result<Vec<(i64, i64, i64)>, String> {
+        mut take: impl FnMut(i64, Spot) -> bool,
+    ) -> Result<(), String> {
         let db = self.reader();
-        let mut statement = db
+        let mut ranked = db
             .prepare_cached(
-                "SELECT p.id, p.file, f.folder FROM
-                   (SELECT rowid AS id, bm25(words, 3.0, 1.0) AS rank FROM words
-                    WHERE words MATCH ?1 ORDER BY rank LIMIT ?2) m
-                 JOIN passages p ON p.id = m.id
-                 JOIN files f ON f.id = p.file
-                 WHERE f.state = 'read' ORDER BY m.rank",
+                "SELECT rowid FROM words WHERE words MATCH ?1 ORDER BY bm25(words, 3.0, 1.0)",
             )
             .map_err(sql)?;
-        let rows = statement
-            .query_map(params![query, limit as i64], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-            })
+        let mut spot = db
+            .prepare_cached(
+                "SELECT p.file, f.folder, o.path, f.name FROM passages p
+                 JOIN files f ON f.id = p.file JOIN folders o ON o.id = f.folder
+                 WHERE p.id = ?1 AND f.state = 'read'",
+            )
             .map_err(sql)?;
-        rows.collect::<Result<_, _>>().map_err(sql)
+        let mut rows = ranked.query(params![query]).map_err(sql)?;
+        while let Some(row) = rows.next().map_err(sql)? {
+            let passage: i64 = row.get(0).map_err(sql)?;
+            let found = spot
+                .query_row(params![passage], |row| {
+                    Ok(Spot {
+                        file: row.get(0)?,
+                        folder: row.get(1)?,
+                        path: row.get(2)?,
+                        name: row.get(3)?,
+                    })
+                })
+                .optional()
+                .map_err(sql)?;
+            if let Some(found) = found
+                && !take(passage, found)
+            {
+                break;
+            }
+        }
+        Ok(())
     }
 
     /// Files whose name or folder's name holds the query's words, best
-    /// first: each with its folder.
-    pub(crate) fn by_names(&self, query: &str, limit: usize) -> Result<Vec<(i64, i64)>, String> {
+    /// first, each with where it lies, while `take` answers that it wants
+    /// more.
+    pub(crate) fn by_names(
+        &self,
+        query: &str,
+        mut take: impl FnMut(Spot) -> bool,
+    ) -> Result<(), String> {
         let db = self.reader();
-        let mut statement = db
+        let mut ranked = db
             .prepare_cached(
-                "SELECT f.id, f.folder FROM names JOIN files f ON f.id = names.rowid
-                 WHERE names MATCH ?1 AND f.state != 'gone'
-                 ORDER BY bm25(names, 2.0, 1.0) LIMIT ?2",
+                "SELECT rowid FROM names WHERE names MATCH ?1 ORDER BY bm25(names, 2.0, 1.0)",
             )
             .map_err(sql)?;
-        let rows = statement
-            .query_map(params![query, limit as i64], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            })
-            .map_err(sql)?;
-        rows.collect::<Result<_, _>>().map_err(sql)
-    }
-
-    pub(crate) fn folder_path(&self, folder: i64) -> Result<Option<String>, String> {
-        self.reader()
-            .query_row(
-                "SELECT path FROM folders WHERE id = ?1",
-                params![folder],
-                |row| row.get(0),
+        let mut spot = db
+            .prepare_cached(
+                "SELECT f.folder, o.path, f.name FROM files f JOIN folders o ON o.id = f.folder
+                 WHERE f.id = ?1 AND f.state != 'gone'",
             )
-            .optional()
-            .map_err(sql)
+            .map_err(sql)?;
+        let mut rows = ranked.query(params![query]).map_err(sql)?;
+        while let Some(row) = rows.next().map_err(sql)? {
+            let file: i64 = row.get(0).map_err(sql)?;
+            let found = spot
+                .query_row(params![file], |row| {
+                    Ok(Spot {
+                        file,
+                        folder: row.get(0)?,
+                        path: row.get(1)?,
+                        name: row.get(2)?,
+                    })
+                })
+                .optional()
+                .map_err(sql)?;
+            if let Some(found) = found
+                && !take(found)
+            {
+                break;
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn passage_hit(&self, id: i64) -> Result<Option<PassageHit>, String> {
@@ -1060,7 +1217,7 @@ impl FilesDb {
             .query_row(
                 "SELECT o.path, f.name, f.place, p.page, p.label, p.line_from, p.line_to, p.text
                  FROM passages p JOIN files f ON f.id = p.file JOIN folders o ON o.id = f.folder
-                 WHERE p.id = ?1",
+                 WHERE p.id = ?1 AND f.state = 'read'",
                 params![id],
                 |row| {
                     let folder: String = row.get(0)?;
@@ -1098,6 +1255,30 @@ impl FilesDb {
                         size: row.get::<_, i64>(3)? as u64,
                         modified: row.get(4)?,
                     })
+                },
+            )
+            .optional()
+            .map_err(sql)
+    }
+
+    /// Where a passage lies now, and whether its file is read.
+    pub(crate) fn lies_in(&self, passage: i64) -> Result<Option<(Spot, bool)>, String> {
+        self.reader()
+            .query_row(
+                "SELECT p.file, f.folder, o.path, f.name, f.state = 'read' FROM passages p
+                 JOIN files f ON f.id = p.file JOIN folders o ON o.id = f.folder
+                 WHERE p.id = ?1",
+                params![passage],
+                |row| {
+                    Ok((
+                        Spot {
+                            file: row.get(0)?,
+                            folder: row.get(1)?,
+                            path: row.get(2)?,
+                            name: row.get(3)?,
+                        },
+                        row.get(4)?,
+                    ))
                 },
             )
             .optional()

@@ -75,7 +75,7 @@ impl Body for Search {
                 Asked {
                     queries,
                     phrase,
-                    place,
+                    place: place.clone(),
                     limit,
                 },
                 reads_of(run),
@@ -95,10 +95,7 @@ impl Body for Search {
             })
             .collect();
         if found.hits.is_empty() {
-            let waiting: u64 = index
-                .status()
-                .map(|status| status.places.iter().map(|held| held.waiting).sum())
-                .unwrap_or(0);
+            let waiting = index.waiting(place.as_deref(), reads_of(run)).unwrap_or(0);
             let mut text = format!("Searched {scope}: nothing matches.");
             if waiting > 0 {
                 text.push_str(&format!(

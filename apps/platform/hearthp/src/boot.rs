@@ -567,10 +567,13 @@ async fn boot(
             )
         }),
         uses: Arc::new(move |app| {
-            standing
-                .manifest(app)
-                .and_then(|manifest| manifest.uses)
-                .is_some_and(|uses| uses.contains(&Uses::Index))
+            let record = standing.record(app)?;
+            (record.state != AppState::Error).then(|| {
+                record
+                    .manifest
+                    .uses
+                    .is_some_and(|uses| uses.contains(&Uses::Index))
+            })
         }),
         busy: Arc::new(move || {
             turning

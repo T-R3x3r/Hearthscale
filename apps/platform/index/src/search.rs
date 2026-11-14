@@ -26,20 +26,19 @@ use contract::index::{IndexLeg, IndexLegs, IndexSearch, IndexUnavailable};
 use contract::schema::JsNumber;
 use ports::CancellationToken;
 use ports::index::Page;
-pub use ports::index::Reads;
+use ports::index::Reads;
 use tokio::time::Instant;
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
 
 use crate::Index;
+use crate::files::{Spot, join};
 use crate::matrix::{Key, Row};
 use crate::puts::owner_of;
 use crate::rules::comparable;
 
 /// The candidates each list takes before the lists are fused.
 const CANDIDATES: usize = 50;
-/// The rows a filtered list of words reads to find its candidates.
-const FILTERED: usize = 1000;
 /// The best passages of each list of words the rerank model orders.
 const RERANKED_WORDS: usize = 5;
 /// The best passages of each list of meanings the rerank model orders.
@@ -113,28 +112,67 @@ struct Readable<'a> {
 }
 
 impl Readable<'_> {
-    fn file(&mut self, file: i64, folder: i64) -> bool {
+    /// Whether the asker may read a file, by its folder or by its own
+    /// path.
+    fn file(&mut self, spot: &Spot) -> bool {
         let Some(reads) = &self.asker.reads else {
             return true;
         };
-        let index = self.index;
-        let in_folder = *self.folders.entry(folder).or_insert_with(|| {
-            index
+        *self
+            .folders
+            .entry(spot.folder)
+            .or_insert_with(|| reads(Path::new(&spot.path)))
+            || *self
                 .files
-                .folder_path(folder)
-                .ok()
-                .flatten()
-                .is_some_and(|path| reads(Path::new(&path)))
-        });
-        in_folder
-            || *self.files.entry(file).or_insert_with(|| {
-                index
-                    .files
-                    .file_hit(file)
-                    .ok()
-                    .flatten()
-                    .is_some_and(|hit| reads(Path::new(&hit.path)))
-            })
+                .entry(spot.file)
+                .or_insert_with(|| reads(Path::new(&join(&spot.path, &spot.name))))
+    }
+
+    /// Whether the asker was found before to read neither the folder nor
+    /// the file.
+    fn refused(&self, file: i64, folder: i64) -> bool {
+        self.folders.get(&folder) == Some(&false) && self.files.get(&file) == Some(&false)
+    }
+
+    /// Whether the asker may read a row of the matrix as the stores hold
+    /// it now: a passage that still lies in the file and folder the row
+    /// names, of a read file the asker may read, or a passage of the
+    /// asker's own documents that is still theirs. A row whose passage went
+    /// or moved is noted as stale.
+    fn row(&mut self, row: &Row, owner: Option<i64>, stale: &mut Vec<Row>) -> bool {
+        let now = match row.key {
+            Key::Passage(id) => {
+                if self.refused(row.doc, row.owner) {
+                    return false;
+                }
+                match self.index.files.lies_in(id) {
+                    Ok(Some((spot, read))) if (spot.file, spot.folder) == (row.doc, row.owner) => {
+                        return read && self.file(&spot);
+                    }
+                    held => held.map(|_| false),
+                }
+            }
+            Key::Chunk(id) => {
+                if Some(row.owner) != owner {
+                    return false;
+                }
+                self.index
+                    .puts
+                    .app_of(id)
+                    .map(|app| app.is_some() && app == self.asker.app)
+            }
+        };
+        match now {
+            Ok(true) => true,
+            Ok(false) => {
+                stale.push(*row);
+                false
+            }
+            Err(e) => {
+                self.index.warn(&e);
+                false
+            }
+        }
     }
 }
 
@@ -290,6 +328,22 @@ impl Index {
             app: Some(app.to_string()),
             reads: Some(Arc::new(move |path: &Path| reach(&owner, path))),
         }
+    }
+
+    /// The files that wait to be read in the folders the asker may read.
+    pub fn waiting_for(&self, asker: &Asker) -> Result<u64, String> {
+        Ok(self
+            .files
+            .waiting_by_folder()?
+            .into_iter()
+            .filter(|(path, _)| {
+                asker
+                    .reads
+                    .as_ref()
+                    .is_none_or(|reads| reads(Path::new(path)))
+            })
+            .map(|(_, count)| count)
+            .sum())
     }
 
     /// The asker narrowed to one place: the files below its roots, and
@@ -545,11 +599,6 @@ impl Index {
         query: &str,
         phrase: bool,
     ) -> Result<(Vec<(Found, Doc)>, Vec<(Found, Doc)>, Vec<(Found, Doc)>), String> {
-        let read = if asker.reads.is_some() {
-            FILTERED
-        } else {
-            CANDIDATES
-        };
         let mut reads = Readable {
             index: self,
             asker,
@@ -564,25 +613,21 @@ impl Index {
         };
         let mut words = Vec::new();
         if let Some(fts) = passages {
-            for (passage, file, folder) in self.files.by_words(&fts, read)? {
-                if words.len() == CANDIDATES {
-                    break;
+            self.files.by_words(&fts, |passage, spot| {
+                if reads.file(&spot) {
+                    words.push((Found::Passage(passage), Doc::File(spot.file)));
                 }
-                if reads.file(file, folder) {
-                    words.push((Found::Passage(passage), Doc::File(file)));
-                }
-            }
+                words.len() < CANDIDATES
+            })?;
         }
         let mut names = Vec::new();
         if !phrase && let Some(fts) = fts_of(&words_of(query, 3)) {
-            for (file, folder) in self.files.by_names(&fts, read)? {
-                if names.len() == CANDIDATES {
-                    break;
+            self.files.by_names(&fts, |spot| {
+                if reads.file(&spot) {
+                    names.push((Found::Name(spot.file), Doc::File(spot.file)));
                 }
-                if reads.file(file, folder) {
-                    names.push((Found::Name(file), Doc::File(file)));
-                }
-            }
+                names.len() < CANDIDATES
+            })?;
         }
         let mut put = Vec::new();
         if let (Some(app), Some(fts)) = (&asker.app, own) {
@@ -636,8 +681,9 @@ impl Index {
                 folders: HashMap::new(),
                 files: HashMap::new(),
             };
-            let matrix = index.matrix.read().unwrap_or_else(|e| e.into_inner());
-            let Some(matrix) = matrix.as_ref().filter(|matrix| matrix.model == model) else {
+            let mut stale: Vec<Row> = Vec::new();
+            let guard = index.matrix.read().unwrap_or_else(|e| e.into_inner());
+            let Some(matrix) = guard.as_ref().filter(|matrix| matrix.model == model) else {
                 return Err("The embedding model changed during the search.".to_string());
             };
             let mut lists = Vec::with_capacity(vectors.len());
@@ -645,10 +691,7 @@ impl Index {
                 let near = matrix.nearest(
                     vector,
                     CANDIDATES,
-                    |row: &Row| match row.key {
-                        Key::Passage(_) => reads.file(row.doc, row.owner),
-                        Key::Chunk(_) => Some(row.owner) == owner,
-                    },
+                    |row: &Row| reads.row(row, owner, &mut stale),
                     |keys| {
                         let passages: Vec<i64> = keys
                             .iter()
@@ -682,6 +725,15 @@ impl Index {
                         })
                         .collect(),
                 );
+            }
+            drop(guard);
+            if !stale.is_empty() {
+                let mut matrix = index.matrix.write().unwrap_or_else(|e| e.into_inner());
+                if let Some(matrix) = matrix.as_mut() {
+                    for row in &stale {
+                        matrix.remove_stale(row);
+                    }
+                }
             }
             Ok(lists)
         })

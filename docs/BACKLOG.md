@@ -125,6 +125,15 @@ repository.
 - **More formats in the index.** The index reads PDF, Word, Excel, PowerPoint,
   OpenDocument spreadsheets and plain text. HTML, e-mail (`.eml`, mbox), ODT,
   ODP, EPUB and RTF files are found by their names only.
+- **The platform without its index.** `hearthp` does not start when
+  `files.db` of another format cannot be deleted, such as while a backup
+  program holds it open, or when `places.json` does not parse.
+- **Browser profiles in a folder place on Linux.** A place of the home folder
+  walks `~/snap/chromium/common/chromium` and the profiles of other Snap
+  browsers, which hold no hidden name.
+- **The size of a document's text in `hearthp`.** The pages the child reads
+  reach the daemon as one JSON answer of up to 2 GiB, which it holds whole
+  while it parses it, for two documents at once.
 - **Lines of a PDF page.** The PDF reader puts the words of a page on one line,
   so a passage of a PDF names its page but no lines within it.
 - **A watch of the device on Linux.** A watch there takes one handle for each

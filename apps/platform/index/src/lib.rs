@@ -63,12 +63,13 @@ use crate::rules::{Rules, comparable};
 use crate::walk::Walk;
 
 pub use routes::{routes, search_routes};
-pub use search::{Asker, Query, Reads};
+pub use search::{Asker, Query};
 
 /// Whether an app may read a place on disk now.
 pub type Reach = Arc<dyn Fn(&str, &Path) -> bool + Send + Sync>;
-/// Whether an app is installed with `index` among its uses.
-pub type Uses = Arc<dyn Fn(&str) -> bool + Send + Sync>;
+/// Whether an installed app names `index` among its uses; none for an app
+/// that is not installed or whose manifest does not read now.
+pub type Uses = Arc<dyn Fn(&str) -> Option<bool> + Send + Sync>;
 /// Whether a conversation's turn runs now.
 pub type Busy = Arc<dyn Fn() -> bool + Send + Sync>;
 /// Tells the windows that the index changed.
@@ -381,7 +382,8 @@ impl Index {
                 self.queue(Job::Deep(outer, PathBuf::from(path)));
             }
             _ => {
-                self.files.lose_place(&place.id)?;
+                let lost = self.files.lose_place(&place.id)?;
+                self.matrix_remove(lost.into_iter().map(Key::Passage));
                 self.words.notify_one();
             }
         }
@@ -442,12 +444,14 @@ impl Index {
     }
 
     /// Brings the index in line with the apps and their grants: an app
-    /// that no longer uses the index loses its documents and its holds,
-    /// and an app loses the hold of a place it may no longer read.
+    /// whose manifest reads and no longer names the index loses its
+    /// documents and its holds, and an app loses the hold of a place it may
+    /// no longer read. An app whose manifest does not read now keeps both;
+    /// its removal forgets them.
     pub fn refresh(&self) {
         match self.puts.apps() {
             Ok(apps) => {
-                for app in apps.iter().filter(|app| !(self.uses)(app)) {
+                for app in apps.iter().filter(|app| (self.uses)(app) == Some(false)) {
                     self.forget(app);
                 }
             }
@@ -459,7 +463,7 @@ impl Index {
                     .path
                     .as_deref()
                     .is_some_and(|path| (self.reach)(app, Path::new(path)));
-                if (self.uses)(app) && reads {
+                if (self.uses)(app) != Some(false) && reads {
                     continue;
                 }
                 match self.places.release(&place.id, app) {
@@ -678,11 +682,12 @@ impl Index {
             let deeper = deeper.clone();
             let mounts = mounts.clone();
             let walked = tokio::task::spawn_blocking(move || {
+                let held = || index.places.get(&place_id).is_some();
                 let stopped = || {
                     while index.paused().is_some() {
                         std::thread::sleep(PAUSE_LOOK);
                     }
-                    index.places.get(&place_id).is_none()
+                    !held()
                 };
                 let walk = Walk {
                     place: &place_id,
@@ -692,6 +697,7 @@ impl Index {
                     deeper: &deeper,
                     mounts: &mounts,
                     stopped: &stopped,
+                    held: &held,
                     seen: stamp(),
                 };
                 if walk.leaves_out(&target) {
@@ -726,7 +732,7 @@ impl Index {
         {
             return Ok(status.clone());
         }
-        let active = self.files.active();
+        let active = self.files.active()?;
         let counts = self.files.counts(active.as_deref())?;
         let status = {
             let live = self.live();

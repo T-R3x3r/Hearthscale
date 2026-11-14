@@ -2,7 +2,7 @@
 //! conversation may read, the pages of a hit's file, and the text of a
 //! scanned page.
 
-use contract::index::{IndexLegs, IndexPlace, IndexSearch, IndexStatus};
+use contract::index::{IndexLegs, IndexPlace, IndexSearch};
 use contract::models::Priority;
 use extract::Format;
 use ports::CancellationToken;
@@ -18,8 +18,16 @@ impl FileIndex for Index {
         Index::places(self)
     }
 
-    fn status(&self) -> Result<IndexStatus, String> {
-        Index::status(self)
+    fn waiting(&self, place: Option<&str>, reads: Reads) -> Result<u64, String> {
+        let asker = Asker {
+            app: None,
+            reads: Some(reads),
+        };
+        let asker = match place {
+            Some(place) => self.in_place(asker, place)?,
+            None => asker,
+        };
+        self.waiting_for(&asker)
     }
 
     async fn search(
