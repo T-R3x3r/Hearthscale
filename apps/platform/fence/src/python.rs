@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use tokio::process::Command;
 use tokio::sync::{Mutex, OnceCell};
 
+use crate::runs::shell_quote;
+
 /// What a command's Python adds: the folders that go first on its path, the
 /// folders it reads and writes, and its variables.
 #[derive(Default)]
@@ -18,6 +20,31 @@ pub(crate) struct Python {
     pub write: Vec<PathBuf>,
     pub env: Vec<(String, String)>,
 }
+
+impl Python {
+    /// What a command finds when its Python could not be made: each name of
+    /// it answers why, and fails, while every other program runs. Bash reads
+    /// a function from a variable named `BASH_FUNC_<name>%%`, and passes it
+    /// on to every bash it starts.
+    pub fn unavailable(why: &str) -> Python {
+        let said = shell_quote(&format!("Python is not available: {why}"));
+        Python {
+            env: NAMES
+                .iter()
+                .map(|name| {
+                    (
+                        format!("BASH_FUNC_{name}%%"),
+                        format!("() {{ printf '%s\\n' {said} >&2; return 127; }}"),
+                    )
+                })
+                .collect(),
+            ..Python::default()
+        }
+    }
+}
+
+/// The names a command finds its Python by.
+const NAMES: [&str; 5] = ["python", "python3", "pip", "pip3", "uv"];
 
 /// Text in UTF-8, charts drawn into files, none of the person's own
 /// packages, and no interpreter that uv fetches.
@@ -148,9 +175,12 @@ fn made_over(environment: &Path, bin: &Path, version: &str) -> Made {
 /// version, and over its own packages where the same version moved, as the
 /// Python of an AppImage does at each start.
 async fn make(root: &Path, environment: &Path, cache: &Path) -> Result<(), String> {
-    let _making = MAKING.lock().await;
     let bin = root.join(BIN);
     let version = version(&bin).await?;
+    if matches!(made_over(environment, &bin, version), Made::Current) {
+        return Ok(());
+    }
+    let _making = MAKING.lock().await;
     let keep = match made_over(environment, &bin, version) {
         Made::Current => return Ok(()),
         Made::Moved => true,

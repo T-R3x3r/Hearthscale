@@ -503,18 +503,27 @@ impl Fence {
         &self.options.app_data_dir
     }
 
-    /// The Python of an app's commands.
-    async fn python(&self, app: Option<&str>) -> Result<python::Python, String> {
-        match app {
-            Some(app) => python::ready(&self.options.python_dir.join(app)).await,
-            None => Ok(python::Python::default()),
+    /// The Python of an app's commands; one that could not be made is
+    /// logged, and the command runs without it.
+    async fn python(&self, app: Option<&str>) -> python::Python {
+        let Some(app) = app else {
+            return python::Python::default();
+        };
+        match python::ready(&self.options.python_dir.join(app)).await {
+            Ok(python) => python,
+            Err(why) => {
+                self.options
+                    .log
+                    .write("fence", LogLevel::Warn, &format!("{app}: {why}"));
+                python::Python::unavailable(&why)
+            }
         }
     }
 
     /// The bash a command runs in outside the fence, with the Python of the
     /// app `python` names.
     pub async fn unfenced(&self, python: Option<&str>) -> Result<ports::sandbox::Shell, String> {
-        unfenced(self.python(python).await?)
+        unfenced(self.python(python).await)
     }
 
     /// Removes the Python environment and caches of an app that was
@@ -941,7 +950,7 @@ impl Fence {
     /// One command under its policy, with a new folder of its own as its home,
     /// which it alone reaches; a working folder outside every folder is read.
     pub async fn wrap(&self, command: &str, options: Wrap) -> Result<Fenced, String> {
-        let python = self.python(options.python.as_deref()).await?;
+        let python = self.python(options.python.as_deref()).await;
         let own = self.runs.join(random_hex(8));
         std::fs::create_dir_all(&own).map_err(|e| format!("{}: {e}", own.display()))?;
         let mut policy = self.whole(options.policy, &options.cwd);
