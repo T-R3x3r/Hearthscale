@@ -211,6 +211,9 @@ export function AppPage({
   };
 
   const manifest = app.manifest;
+  /** An app in error holds no manifest that reads: its kind and its
+   *  access are not known. */
+  const unread = app.state === 'error';
   /** A recommended id by the name a person knows it by. */
   const nameOf = (other: string) =>
     connectors.find((c) => c.config.id === other)?.config.name ??
@@ -242,7 +245,7 @@ export function AppPage({
           </span>
         }
         name={manifest.name}
-        sub={manifest.description}
+        {...(manifest.description && { sub: manifest.description })}
         action={
           app.state === 'enabled' ? (
             <Button
@@ -314,8 +317,8 @@ export function AppPage({
         {app.reason && app.state !== 'quarantined' && (
           <FactRow label={app.available ? 'Reason' : 'Cannot run here'} value={app.reason} />
         )}
-        <FactRow label="Type" value={kindWords(manifest)} />
-        <FactRow label="Version" value={manifest.version} />
+        {!unread && <FactRow label="Type" value={kindWords(manifest)} />}
+        {manifest.version && <FactRow label="Version" value={manifest.version} />}
         {app.devPath && (
           <FactRow label="Linked from" value={<span className="hs-mono">{app.devPath}</span>} />
         )}
@@ -325,7 +328,7 @@ export function AppPage({
             value={<StatusWord tone="warn">No longer listed in the Marketplace</StatusWord>}
           />
         )}
-        <AppConsentRow app={app} nameOf={nameOf} />
+        {!unread && <AppConsentRow app={app} nameOf={nameOf} />}
         {manifest.onboarding && app.state === 'enabled' && (
           <InfoRow
             id="introduction"

@@ -152,12 +152,11 @@ async fn report(client: &Client, url: &str, root: &Path) -> Outcome {
             Some(reason) if app.available => format!(", {reason}"),
             _ => String::new(),
         };
-        println!(
-            "{}@{}: {}, {availability}{extra}",
-            app.id,
-            app.manifest.version,
-            word(&app.state)
-        );
+        let named = match app.manifest.version.as_str() {
+            "" => app.id.clone(),
+            version => format!("{}@{version}", app.id),
+        };
+        println!("{named}: {}, {availability}{extra}", word(&app.state));
     }
     let models: ModelsAnswer = get(client, "/models").await?;
     for provider in &models.providers {

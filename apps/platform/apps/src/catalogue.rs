@@ -21,7 +21,7 @@ use authority::log::AuthorityLog;
 use authority::secrets::KeychainStore;
 use contract::app::{
     AgentDefinition, AppRecord, AppState, Enforcement, EnvironmentKind, MANIFEST_API, Manifest,
-    Uses,
+    Schemed, Uses,
 };
 use contract::authority::{AuthorityAct, Grant, Right};
 use contract::catalogue::AppLeftover;
@@ -90,6 +90,9 @@ struct Held {
     /// What the folder held at the last scan, to tell an update from a
     /// prompt edit.
     signature: Option<Signature>,
+    /// The stamp of the files of a folder whose manifest is refused, which
+    /// its record carries as its content, so its icon still shows.
+    refused_stamp: Option<String>,
 }
 
 /// What changed under an app's folder, or what the person did to it.
@@ -192,16 +195,38 @@ fn state_of(held: &Held) -> AppState {
     }
 }
 
-/// The record a folder with no readable manifest is listed under.
-fn placeholder(folder: &str) -> Manifest {
-    serde_json::from_value(serde_json::json!({
+/// The record a folder whose manifest is refused is listed under: the
+/// name, version, description and icon its `app.json` names, each where it
+/// reads. A name that does not read is the folder's; a version or a
+/// description that does not read is empty.
+fn placeholder(folder: &str, dir: &Path) -> Manifest {
+    let named: Map<String, Value> = fs::read(dir.join("app.json"))
+        .ok()
+        .and_then(|bytes| {
+            let text = String::from_utf8_lossy(&bytes);
+            serde_json::from_str(text.strip_prefix('\u{feff}').unwrap_or(&text)).ok()
+        })
+        .unwrap_or_default();
+    let words = |key: &str| {
+        named
+            .get(key)
+            .and_then(Value::as_str)
+            .filter(|words| !words.trim().is_empty())
+    };
+    let mut shown = serde_json::json!({
         "id": folder,
-        "name": folder,
-        "version": "0.0.0",
+        "name": words("name").unwrap_or(folder),
+        "version": words("version").unwrap_or_default(),
         "api": MANIFEST_API,
-        "description": "This folder holds no readable app.json.",
-    }))
-    .expect("the placeholder manifest reads")
+        "description": words("description").unwrap_or_default(),
+    });
+    if let Some(icon) = named
+        .get("icon")
+        .filter(|icon| serde_json::from_value::<Schemed>((*icon).clone()).is_ok())
+    {
+        shown["icon"] = icon.clone();
+    }
+    serde_json::from_value(shown).expect("the placeholder manifest reads")
 }
 
 fn path_words(path: &Path) -> String {
@@ -371,7 +396,11 @@ impl Catalogue {
             available: held.error.is_none() && unavailable.is_none(),
             reason,
             revision: revision_of(held),
-            content: held.signature.as_ref().map(|s| s.code.clone()),
+            content: held
+                .signature
+                .as_ref()
+                .map(|s| s.code.clone())
+                .or_else(|| held.refused_stamp.clone()),
             dev: held.dev.is_some(),
             dev_path: held.dev.as_ref().map(|d| d.path.clone()),
             attached_to,
@@ -1111,7 +1140,10 @@ impl Catalogue {
                 (change, change.map(|_| revision))
             }
             Err(error) => {
-                let (manifest, facts) = fallback.unwrap_or_else(|| (placeholder(id), None));
+                let (manifest, facts) = fallback.unwrap_or_else(|| (placeholder(id, dir), None));
+                let refused_stamp = folder_signatures(dir, &named_code(&manifest))
+                    .ok()
+                    .map(|signature| signature.code);
                 inner.held.insert(
                     id.to_string(),
                     Held {
@@ -1127,6 +1159,7 @@ impl Catalogue {
                         dev,
                         crashes: Vec::new(),
                         signature: None,
+                        refused_stamp,
                     },
                 );
                 self.log(id, LogLevel::Error, &error);
@@ -1172,6 +1205,7 @@ impl Catalogue {
             dev: None,
             crashes: Vec::new(),
             signature,
+            refused_stamp: None,
         };
         if let (true, Some(accepted)) = (held.enabled, held.facts.clone()) {
             let now = facts?;

@@ -305,12 +305,12 @@ test('a manifest the daemon cannot accept is refused with the problems it names'
     {
       folder: 'old-api',
       manifest: { ...base, id: 'old-api', api: 2 },
-      message: 'this app was built for an older Hearthscale (api 2); update the app',
+      message: 'This app was built for an older Hearthscale (api 2). Update the app.',
     },
     {
       folder: 'new-api',
       manifest: { ...base, id: 'new-api', api: MANIFEST_API + 1 },
-      message: `this app needs a newer Hearthscale (api ${MANIFEST_API + 1}); update Hearthscale`,
+      message: `This app needs a newer Hearthscale (api ${MANIFEST_API + 1}). Update Hearthscale.`,
     },
     {
       folder: 'text-api',
@@ -587,9 +587,9 @@ test('a folder whose manifest does not read is listed in error with the reason, 
   assert.deepEqual(broken.manifest, {
     id: 'broken-app',
     name: 'broken-app',
-    version: '0.0.0',
+    version: '',
     api: MANIFEST_API,
-    description: 'This folder holds no readable app.json.',
+    description: '',
   });
   const enable = await refusal(daemon.client.apps.enable(broken));
   assert.equal(enable.status, 403);
@@ -601,6 +601,8 @@ test('a folder whose manifest does not read is listed in error with the reason, 
   );
   assert.equal(misplaced.state, 'error');
   assert.equal(misplaced.reason, 'folder "wrong-folder" does not match the manifest id "right-id"');
+  assert.equal(misplaced.manifest.name, 'Misplaced', 'the name its app.json names');
+  assert.equal(misplaced.manifest.version, '1.0.0');
   assert.equal(
     (await daemon.client.apps.list()).some((r) => r.id === 'right-id'),
     false,
