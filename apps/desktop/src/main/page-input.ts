@@ -57,10 +57,20 @@ const MAC_COMMANDS: Record<string, string> = {
   a: 'selectAll',
   c: 'copy',
   x: 'cut',
-  v: 'paste',
   z: 'undo',
   Z: 'redo',
 };
+
+/** Whether a combination pastes, and so gives the page what the clipboard
+ *  holds: V with Control or Meta, and Insert with Shift. A page may not
+ *  read the clipboard. */
+function pastes(mods: typeof MODIFIERS, def: KeyDef): boolean {
+  const held = (key: string) => mods.some((m) => m.key === key);
+  return (
+    (def.code === 'KeyV' && (held('Control') || held('Meta'))) ||
+    (def.code === 'Insert' && held('Shift'))
+  );
+}
 
 /** One character as the key that types it. */
 function charKey(ch: string): KeyDef {
@@ -115,7 +125,7 @@ async function keyStroke(send: Send, def: KeyDef, modifiers: number): Promise<vo
 }
 
 /** A combination such as `Control+Shift+Tab`, its key last; the words of
- *  the refusal for one that names no key. */
+ *  the refusal for one that names no key or that pastes. */
 function parseCombo(combo: string): { mods: typeof MODIFIERS; def: KeyDef } | string {
   const [, prefix = '', keyName = ''] = /^((?:[A-Za-z]+\+)*)(.+)$/.exec(combo) ?? [];
   const mods: typeof MODIFIERS = [];
@@ -128,6 +138,8 @@ function parseCombo(combo: string): { mods: typeof MODIFIERS; def: KeyDef } | st
     byName.get(keyName.toLowerCase()) ?? ([...keyName].length === 1 ? charKey(keyName) : null);
   if (!def)
     return `"${keyName}" is not a key: name a character, or a key such as Enter, Tab or ArrowDown`;
+  if (pastes(mods, def))
+    return `"${combo}" pastes the person's clipboard, which a page may not read: type the text instead`;
   const shifted = mods.some((m) => m.key === 'Shift') && def.text && /^[a-z]$/.test(def.text);
   return {
     mods,
