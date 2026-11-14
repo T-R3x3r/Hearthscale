@@ -104,6 +104,19 @@ export function MenuSurface({
     (selected ?? choices?.[0])?.focus();
     focused.current = true;
   }, [keyboard, pos.visibility]);
+  // A menu that closes while one of its rows, or a row of a flyout drawn
+  // from it, holds the focus gives the focus back to its trigger, so a pick
+  // leaves the focus where Escape does. React's focus events follow the
+  // component tree into a flyout's portal.
+  const focusedRow = useRef<EventTarget | null>(null);
+  useLayoutEffect(() => {
+    const trigger = anchor.element;
+    return () => {
+      if (focusedRow.current !== null && document.activeElement === focusedRow.current) {
+        trigger.focus({ preventScroll: true });
+      }
+    };
+  }, [anchor.element]);
   // A press outside closes the menu; so does the focus leaving the
   // document, as a press into an embedded page does. A press inside is
   // one the menu's own element hears, which React carries up from a
@@ -221,6 +234,9 @@ export function MenuSurface({
       className="hs-menu-position"
       onPointerDown={(event) => {
         pressed.current = event.nativeEvent;
+      }}
+      onFocus={(event) => {
+        focusedRow.current = event.target;
       }}
       {...(!keyboard && grace.handlers)}
       onClick={(e) => e.stopPropagation()}
