@@ -605,9 +605,15 @@ export function AskPanel({
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
       if (editable(event.target)) return;
-      // Enter on a press inside a form presses it; a field sends the form.
-      const inForm = event.target instanceof HTMLElement && event.target.closest('.hs-ask-form');
-      if (event.key === 'Enter' && !event.shiftKey && !inForm) {
+      // Enter on a focused control presses that control, and a field inside a
+      // form sends the form; only an Enter that no control takes chooses the
+      // first option.
+      const ownEnter =
+        event.target instanceof HTMLElement &&
+        event.target.closest(
+          '.hs-ask-form, button, a[href], select, summary, [role="button"], [role^="menuitem"], [role="option"], [role="checkbox"], [role="switch"], [role="tab"]',
+        );
+      if (event.key === 'Enter' && !event.shiftKey && !ownEnter) {
         event.preventDefault();
         chooseRef.current(first);
       } else if (event.key === 'Escape') {
