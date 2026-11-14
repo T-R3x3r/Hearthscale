@@ -38,8 +38,9 @@ repository.
 
 - **Commands with no fence.** Where no fence is enforced (Windows before 11
   24H2 with the August 2026 update, Linux without bubblewrap or Landlock), a command
-  runs with the person's own access, and Auto refuses what a Supervised card
-  can allow. One check below Bypass all permissions must hold the floor.
+  or a `python` call runs with the person's own access, and Auto refuses what a
+  Supervised card can allow. One check below Bypass all permissions must hold
+  the floor.
 
 ## Faults
 
@@ -117,6 +118,32 @@ repository.
   size and without its EXIF rotation.
 - **Page ranges of one document.** `read` extracts the whole document again
   for each page range it reads.
+- **Reasoning of earlier turns.** The harness sends back the reasoning of the
+  open turn only, so a template that keeps earlier reasoning, as Gemma 4's does
+  with `preserve_thinking`, renders earlier replies otherwise at each turn, and
+  the runtime reads them again. A card fact that says whether the template
+  keeps it would let the harness send it there.
+- **Side requests on a conversation's model.** A title or a step check on the
+  conversation's own model clears its slot, for llama.cpp's
+  `--cache-idle-slots` saves and clears idle slots at each new task, so the
+  next request reads all but the shared head again.
+- **A regain in the middle of a turn.** A model loaded at a short window beside
+  another, often the describer of scanned pages, is loaded again at its full
+  window as soon as memory comes free, also while a turn runs, and its cache
+  goes with it. A regain only while the model serves no request keeps it.
+- **Reminders sent as user messages.** "Call finish now with your result.", the
+  request to go on after a reply cut in its reasoning and the pictures of tool
+  results reach the model as user messages. Qwen3.5's template takes these as
+  a new question, so the turn's earlier replies lose their reasoning and are
+  read again.
+- **A reply that reports a change no call made.** A reply that says a note was
+  updated or a mail saved, when no call of the turn made the change or the call
+  failed, gets no reminder, as a reply that announces a step does.
+- **Removing an attached folder.** No screen removes a folder attached to a
+  conversation, also one that **Search in** attached read-only.
+- **Get more models on another Server.** In every model picker, **Get more
+  models** opens the Server window of this computer, with no choice of a
+  paired Server.
 
 ## Foundations
 
@@ -172,6 +199,11 @@ repository.
 - **An air-gapped install kit.** The installers, models and apps come from the
   internet. One kit for a company network with no internet connection carries
   all three and the licence, and the company runs the directory and the relay.
+- **Word and Excel as PDF.** Turning a document into a PDF needs LibreOffice,
+  which does not ship, so an agent cannot hand back a Word document or a
+  workbook as a PDF.
+- **A judge in the benchmark.** The benchmark grades with code only, so the
+  quality of a letter, a summary or a research report is not scored.
 
 ## Waits on a person's decision
 
@@ -207,4 +239,6 @@ repository.
 - **The controller's identity and the legal notice.** The privacy policy
   names no controller with a postal address, and the site has no legal
   notice. Both wait for the company.
-- **Get more models on another Server.** In every model picker, Get more models opens the Server window of this computer, with no choice of a paired Server.
+- **cryptography on Windows on Arm.** The Python of Windows on Arm holds
+  cryptography 46.0.3, the last release with a wheel for it, and takes no later
+  fix until one ships.
