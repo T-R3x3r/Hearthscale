@@ -4,7 +4,7 @@
  * of paragraphs and lists, closed by the contact section the page draws
  * with its link.
  */
-export const LEGAL_UPDATED = '2 November 2026';
+export const LEGAL_UPDATED = '14 November 2026';
 
 export const OPERATOR = 'Simon Ole Wagenfuehrer';
 export const CONTACT_URL = 'https://x.com/HearthscaleAI';
@@ -45,7 +45,7 @@ export const PRIVACY: LegalText = {
           'Files you open or create, or their names',
           'Your name, email address or any contact information',
           'IP addresses from within the app',
-          'Crash reports or error logs, other than the report of a failed installation that you choose to send',
+          'Crash reports or error logs, other than the report of a failed installation that you choose to send, and the codes of a failed runtime in the usage data of section 3',
         ],
         'The application works offline after models are downloaded. It checks for updates against the release feed on GitHub; GitHub may log the request according to its own privacy policy.',
         'While Share usage data is on, the app and the Server send us the usage data of section 3.',
@@ -86,7 +86,7 @@ export const PRIVACY: LegalText = {
           'At each start, the hardware: the processor model and number of threads, the system memory in whole gigabytes, and each graphics card with its memory and driver version',
           'Each model download and load when it ends: which model, its format, quantization and size, the runtime build, the context and memory it took and how much of it ran on graphics cards, how long it took, and whether it succeeded, with the kind of error when it failed',
           'Each hour, for each model that ran: the number of requests and tokens, the median reading and writing speeds, and whether the requests came from this device or another one',
-          'When a runtime fails, with its build and the kind of error',
+          'When a runtime fails, with its build, the kind of error, the model it ran, the code its process ended with, and the name and line of the runtime’s own source file that its last log message names. The message itself is never sent.',
           'With each event: the Server’s version, the operating system and its version, and the processor’s architecture',
         ],
         'A model is named by its public source: our recommended models, Hugging Face or a GitHub release. A model you imported from your own disk is named only “custom”, because a file name can be personal. The kind of an error is one code from a fixed list, never an error message.',

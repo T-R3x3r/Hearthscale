@@ -545,7 +545,9 @@ text engine's fetch has ended (its survey names the graphics cards), a
 download's and a load's end where they end (a load also where the broker
 refuses it), `model_usage` per model and origin every hour and at quit,
 and `runtime_failed` for a router that does not start or ends on its own
-and for a failed media job. Names the system gives keep only the
+and for a failed media job, with the model, the exit code or signal, and
+the source file and line of the runtime's last log line, without its
+folders, where the Server knows them. Names the system gives keep only the
 characters the contract allows; a model is named as the reports name it.
 An event carries that installation id once told and, while the Server is
 linked, the account's usage id: the directory's `account.id`, which

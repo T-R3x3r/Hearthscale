@@ -1246,6 +1246,8 @@ impl AppState {
                     self,
                     &build.unwrap_or_default(),
                     crate::fail::code(&e),
+                    None,
+                    crate::fail::ended(&e),
                 );
                 self.router_errors
                     .lock()
@@ -1331,7 +1333,13 @@ impl AppState {
     ) {
         tracing::warn!("{kind} router ended with {status}");
         let build = self.engines.lock().unwrap().selected.get(kind).cloned();
-        crate::telemetry::runtime_failed(self, &build.unwrap_or_default(), "engine_failed");
+        crate::telemetry::runtime_failed(
+            self,
+            &build.unwrap_or_default(),
+            "engine_failed",
+            None,
+            crate::fail::Ended::of(status, ""),
+        );
         if let Some(router) = routers.remove(kind) {
             router.ended();
         }
@@ -1366,6 +1374,8 @@ impl AppState {
                 self,
                 build.as_deref().unwrap_or_default(),
                 "engine_failed",
+                self.model(&id).as_ref(),
+                router.end_of(&id),
             );
             self.touch(&id, Runtime::unloaded);
             self.events.control(ControlEvent::ModelResidency {

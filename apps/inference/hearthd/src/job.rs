@@ -193,13 +193,13 @@ pub fn run(
         Err(pool) => return Err(Outgrew { peak, pool }.into()),
     };
     if !status.success() {
-        return Err(fail(
-            "engine_failed",
-            format!(
-                "{engine} exited with {status}: {}",
-                crate::diagnostics::reason(&format!("{stderr}\n{stdout}"))
-            ),
-        ));
+        let output = format!("{stderr}\n{stdout}");
+        let reason = crate::diagnostics::reason(&output);
+        return Err(anyhow::Error::new(crate::fail::Fail {
+            code: "engine_failed",
+            message: format!("{engine} exited with {status}: {reason}"),
+            ended: Some(crate::fail::Ended::of(status, reason)),
+        }));
     }
     Ok(Output {
         stdout,

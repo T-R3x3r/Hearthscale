@@ -178,6 +178,7 @@ pub fn stopped(error: impl Into<anyhow::Error>) -> anyhow::Error {
     error.into().context(crate::fail::Fail {
         code: "engine_failed",
         message: "The runtime stopped before it answered. Send the request again.".into(),
+        ended: None,
     })
 }
 
@@ -512,6 +513,29 @@ impl Router {
     /// reports them.
     pub fn failed_ids(&self) -> Vec<String> {
         self.ids(RouterStatus::Failed)
+    }
+
+    /// How a model's own process ended, as the router reports its exit and
+    /// as the process last printed.
+    pub fn end_of(&self, id: &str) -> crate::fail::Ended {
+        let exit_code = self
+            .models
+            .lock()
+            .unwrap()
+            .get(id)
+            .and_then(|model| model.exit_code);
+        let place = self
+            .output
+            .lock()
+            .unwrap()
+            .printed
+            .get(id)
+            .and_then(|printed| crate::diagnostics::place(&printed.last));
+        crate::fail::Ended {
+            exit_code: exit_code.map(crate::fail::exit_code),
+            signal: None,
+            place,
+        }
     }
 
     fn ids(&self, status: RouterStatus) -> Vec<String> {

@@ -165,6 +165,14 @@ enum ServerEvent {
     RuntimeFailed {
         build: String,
         error_kind: &'static str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        model: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        exit_code: Option<i64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        signal: Option<i32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        place: Option<String>,
     },
 }
 
@@ -749,14 +757,26 @@ pub fn load_finished(
 }
 
 /// `runtime_failed`: a runtime's process that did not start, ended on its
-/// own, or failed a media job.
-pub fn runtime_failed(state: &AppState, build: &str, error_kind: &'static str) {
+/// own, or failed a media job, with the model it ran and how it ended
+/// where the Server knows them.
+pub fn runtime_failed(
+    state: &AppState,
+    build: &str,
+    error_kind: &'static str,
+    model: Option<&ModelRecord>,
+    ended: crate::fail::Ended,
+) {
     let Some(build) = runtime_build(build) else {
         return;
     };
-    state
-        .telemetry
-        .record(ServerEvent::RuntimeFailed { build, error_kind });
+    state.telemetry.record(ServerEvent::RuntimeFailed {
+        build,
+        error_kind,
+        model: model.map(model_name),
+        exit_code: ended.exit_code,
+        signal: ended.signal,
+        place: ended.place,
+    });
 }
 
 /// Counts one chat request toward its model's next `model_usage`, while

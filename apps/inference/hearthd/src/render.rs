@@ -928,6 +928,7 @@ pub async fn worker(state: SharedState, lane: Lane) {
         let seconds = started.elapsed().as_secs_f64();
         state.release_job(&id);
         let mut held = None;
+        let mut ended = crate::fail::Ended::default();
         // What the job made, or the state it ended in without it.
         let ending: Result<Made, JobState> = match outcome {
             _ if state.renders.cancelled(&id) => Err(JobState::Cancelled),
@@ -943,11 +944,22 @@ pub async fn worker(state: SharedState, lane: Lane) {
                         code: "model_unavailable",
                     }
                 }
-                None => failed(&e),
+                None => {
+                    ended = crate::fail::ended(&e);
+                    failed(&e)
+                }
             }),
         };
         if let Err(JobState::Failed { code, .. }) = &ending {
-            crate::telemetry::runtime_failed(&state, &grant.build, code);
+            let model = state
+                .renders
+                .jobs
+                .lock()
+                .unwrap()
+                .get(&id)
+                .map(|job| job.model.clone());
+            let model = model.and_then(|model| state.model(&model));
+            crate::telemetry::runtime_failed(&state, &grant.build, code, model.as_ref(), ended);
         }
         if !matches!(ending, Err(JobState::Cancelled)) {
             record(&state, &id, &grant, seconds, held);

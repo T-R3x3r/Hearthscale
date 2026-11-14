@@ -370,7 +370,22 @@ const serverEvents = [
     prompt_per_second: perSecond.exactOptional(),
     answer_per_second: perSecond.exactOptional(),
   }),
-  server('runtime_failed', { build, error_kind: errorKind }),
+  server('runtime_failed', {
+    build,
+    error_kind: errorKind,
+    /** The model it ran, where the failure is one model's. */
+    model: model.exactOptional(),
+    /** The code its process exited with; Windows states a code such as
+     *  0xC0000005 unsigned. */
+    exit_code: z.int().min(-2_147_483_648).max(4_294_967_295).exactOptional(),
+    /** The signal that ended its process, on Linux and macOS. */
+    signal: z.int().min(1).max(64).exactOptional(),
+    /** The source file and line its last log line names: `main.cpp:975`. */
+    place: z
+      .string()
+      .regex(/^[\w.-]{1,64}:\d{1,6}$/)
+      .exactOptional(),
+  }),
 ] as const;
 
 /** Every event a sender may send to `POST /api/telemetry`. */

@@ -184,6 +184,31 @@ pub fn reason(output: &str) -> &str {
         .unwrap_or_default()
 }
 
+/// The source file and line a runtime's log line names, as `main.cpp:975`,
+/// without the folders before it: the last word of the line that names a
+/// file of C, C++, CUDA, Objective-C or Rust source and a line in it.
+pub fn place(line: &str) -> Option<String> {
+    line.split_whitespace().rev().find_map(|word| {
+        let name = word
+            .trim_end_matches([':', ',', ')', ']'])
+            .rsplit(['/', '\\'])
+            .next()?;
+        let (file, number) = name.rsplit_once(':')?;
+        let (_, extension) = file.rsplit_once('.')?;
+        let source = matches!(
+            extension,
+            "c" | "cc" | "cpp" | "cu" | "h" | "hpp" | "m" | "mm" | "rs"
+        );
+        let named = file.len() <= 64
+            && file
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte));
+        let numbered =
+            (1..=6).contains(&number.len()) && number.bytes().all(|byte| byte.is_ascii_digit());
+        (source && named && numbered).then(|| name.to_owned())
+    })
+}
+
 /// Unstructured runtime output may echo prompts; it is available only with content logging enabled.
 pub fn runtime(runtime: &str, line: &str) {
     if VERBOSE.load(Ordering::Acquire) && !REDACT.load(Ordering::Acquire) {
