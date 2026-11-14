@@ -137,7 +137,8 @@ impl Walk<'_> {
     /// Lists folders from a path, all of them below it when `deep`, and
     /// notes what they hold; answers how many files now wait to be read,
     /// or none when the walk was stopped. A deep walk that ends loses the
-    /// files of the folders it did not see.
+    /// files of the folders it did not see. A path that cannot be listed,
+    /// such as a disk that is not connected, keeps its files as they were.
     pub(crate) fn run(
         &self,
         db: &FilesDb,
@@ -145,17 +146,27 @@ impl Walk<'_> {
         deep: bool,
     ) -> Result<Option<usize>, String> {
         let mut waiting = 0;
-        let mut batch: Vec<Listed> = Vec::new();
         let start_device = std::fs::metadata(from)
             .map(|meta| device_of(&meta))
             .unwrap_or(0);
-        let mut folders: Vec<(PathBuf, u64)> = vec![(from.to_path_buf(), start_device)];
+        let mut folders: Vec<(PathBuf, u64)> = Vec::new();
+        let first = match self.list(from, start_device, deep.then_some(&mut folders)) {
+            Ok(first) => first,
+            Err(_) if !deep => return Ok(Some(0)),
+            Err(e) => {
+                return Err(format!(
+                    "{} could not be listed, so its files stay as they were: {e}",
+                    from.display()
+                ));
+            }
+        };
+        let mut batch: Vec<Listed> = vec![first];
         while let Some((folder, device)) = folders.pop() {
             if (self.stopped)() {
                 return Ok(None);
             }
             let listed = self.list(&folder, device, deep.then_some(&mut folders));
-            batch.extend(listed);
+            batch.extend(listed.ok());
             if batch.len() >= BATCH {
                 waiting += self.write(db, &mut batch)?;
             }
@@ -191,8 +202,8 @@ impl Walk<'_> {
         folder: &Path,
         device: u64,
         mut next: Option<&mut Vec<(PathBuf, u64)>>,
-    ) -> Option<Listed> {
-        let entries = std::fs::read_dir(folder).ok()?;
+    ) -> std::io::Result<Listed> {
+        let entries = std::fs::read_dir(folder)?;
         let below = names_below(self.root, folder);
         let near_root = self.device && below.len() < self.rules.device_depth();
         let near_denied = self.rules.may_hold_denied(&comparable(folder));
@@ -246,7 +257,7 @@ impl Walk<'_> {
                 });
             }
         }
-        Some(Listed {
+        Ok(Listed {
             path: folder.to_string_lossy().into_owned(),
             parent: folder
                 .file_name()
