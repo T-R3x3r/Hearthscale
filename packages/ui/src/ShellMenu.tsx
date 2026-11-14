@@ -18,6 +18,7 @@ import {
   type FocusEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
+  type Ref,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
@@ -282,6 +283,7 @@ const OpenSubmenu = createContext<{ current: string | null } | null>(null);
 
 /** One row of a shell menu: glyph, label, optional sub/chip/check. @category Overlays */
 export function MItem({
+  ref,
   icon,
   label,
   sub,
@@ -293,6 +295,7 @@ export function MItem({
   onClick,
   trailing,
 }: {
+  ref?: Ref<HTMLDivElement>;
   icon?: ReactNode;
   label: string;
   sub?: string;
@@ -309,6 +312,7 @@ export function MItem({
 }) {
   return (
     <div
+      ref={ref}
       role={checked === undefined ? 'menuitem' : 'menuitemcheckbox'}
       aria-checked={checked}
       aria-disabled={disabled || undefined}
@@ -338,9 +342,13 @@ export function MItem({
   );
 }
 
-/** A row that opens a flyout on the side with space while hovered. The
- *  flyout closes as a menu does, with this row as its trigger, and a row
- *  opens its flyout only while no other row of its menu holds one.
+/** A row that opens a flyout on the side with space: while hovered, or
+ *  from the keyboard with ArrowRight, Enter or Space, which take the focus
+ *  into the flyout, whose rows then take the arrow keys as the menu's do.
+ *  ArrowLeft and Escape close a flyout that holds the focus and give it
+ *  back to the row. The flyout closes as a menu does, with this row as its
+ *  trigger, and a row opens its flyout only while no other row of its menu
+ *  holds one.
  *  @category Overlays */
 export function MSub({
   icon,
@@ -356,34 +364,55 @@ export function MSub({
 }) {
   const id = useId();
   const open = useContext(OpenSubmenu);
-  const [anchor, setAnchor] = useState<MenuAnchor | null>(null);
+  const row = useRef<HTMLDivElement>(null);
+  const [flyout, setFlyout] = useState<{ anchor: MenuAnchor; keyboard: boolean } | null>(null);
+  const show = (keyboard: boolean) => {
+    if (open) {
+      if (open.current !== null && open.current !== id) return;
+      open.current = id;
+    }
+    setFlyout({ anchor: { key: 'submenu', element: row.current! }, keyboard });
+  };
+  const close = () => {
+    if (open?.current === id) open.current = null;
+    setFlyout(null);
+  };
   return (
     <div
       className="hs-submenu-wrap"
-      onPointerMove={(e) => {
-        if (anchor) return;
-        if (open) {
-          if (open.current !== null && open.current !== id) return;
-          open.current = id;
+      onPointerMove={() => {
+        if (!flyout) show(false);
+      }}
+      onKeyDown={(event) => {
+        const into =
+          event.target === row.current &&
+          (event.key === 'ArrowRight' || event.key === 'Enter' || event.key === ' ');
+        const back = event.key === 'ArrowLeft' && flyout !== null && event.target !== row.current;
+        if (!into && !back) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (into) {
+          show(true);
+          return;
         }
-        setAnchor(anchorFrom('submenu', e));
+        row.current?.focus();
+        close();
       }}
     >
       <MItem
+        ref={row}
         icon={icon}
         label={label}
-        selected={anchor !== null}
+        selected={flyout !== null}
         trailing={<ChevronRightGlyph size={12} className="hs-submenu-chevron" />}
       />
-      {anchor && (
+      {flyout && (
         <MenuSurface
-          anchor={anchor}
+          anchor={flyout.anchor}
           dir="right"
           minWidth={minWidth}
-          onDismiss={() => {
-            if (open?.current === id) open.current = null;
-            setAnchor(null);
-          }}
+          keyboard={flyout.keyboard}
+          onDismiss={close}
         >
           {children}
         </MenuSurface>
