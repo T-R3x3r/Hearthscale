@@ -91,7 +91,7 @@ Every kind of request on this page can also run as a job that reports its progre
 
 | `kind`          | `input`                                                                                                                                                                                                                                                                                                                                           |
 | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `image`         | `prompt`, `negativePrompt`, `width`, `height`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `count`, a starting `image` with `strength`, a `mask`, [`references`](#references) with `imageGuidance`, and [`loras`](#loras), as the model's engine allows.                                                                                 |
+| `image`         | `prompt`, `negativePrompt`, `width`, `height`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, `count`, a starting `image` with `strength`, a [`mask`](#masks), [`references`](#references) with `imageGuidance`, and [`loras`](#loras), as the model's engine allows.                                                                       |
 | `video`         | `prompt`, `negativePrompt`, `width`, `height`, `frames`, `frameRate`, `steps`, `seed`, `guidance`, `sampler`, `scheduler`, and a starting `image` and an `endImage` where the model takes them. See [Make video](#video-jobs).                                                                                                                    |
 | `music`         | `prompt` (the style), `seconds` (an upper limit from 1 to 300), `lyrics` and `seed`. An audio.cpp model also takes `steps`, `guidance`, a source `audio` where it edits audio, and the other options its GGUF names, such as `negativePrompt`. A model whose GGUF has a `tags` option, such as HeartMuLa, reads `prompt` as comma-separated tags. |
 | `speech`        | `text`, `voice` (a speaker number) and `speed`.                                                                                                                                                                                                                                                                                                   |
@@ -143,6 +143,15 @@ Only a model made for editing follows its references: FLUX.1 Kontext, FLUX.2 and
 A Qwen-Image-Edit model also reads its references through the vision part of its Qwen2.5-VL encoder, where the encoder file holds one, as the combined safetensors file does. A GGUF encoder has no vision part: install the model with the encoder's vision projector, its `mmproj` GGUF, as the `llm_vision` companion, and the Server gives it to the runtime for each job with references. Qwen-Image 2.1, Mage-Flow, Boogu-Image, Krea 2, LongCat-Image and FIBO 2 read their references the same way.
 
 A model whose family samples on a schedule of its own, such as MiniMax-H3-Image or P-H3-Image, has no `steps` in its schema. The schedule sets the steps, and the Server ignores a `steps` you send.
+
+### Change part of a picture {#masks}
+
+An image job can carry a starting `image`, a `mask` and `references` together. Send a mask of the same size as `image`, white where the picture changes and black where it stays. The job draws only the white part anew and keeps the rest of the picture.
+
+What a model made for editing draws in the white part depends on the references:
+
+- With no `references`, the model fills the white part with little content, such as a plain surface. Send no references to remove what the mask covers.
+- With `references`, the model follows them inside the white part. It draws there what the first reference shows at that place, so send a copy of `image` with the part to change painted over first, and the pictures to draw from after it.
 
 ### Make video {#video-jobs}
 
