@@ -28,7 +28,7 @@
 //! refused. A turn the log holds open after a restart resumes at its batch
 //! when every dispatched call has a result.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -127,12 +127,50 @@ const HELPER_TOOLS: [&str; 4] = ["spawn_agent", "message_agent", "wait_agents", 
 /// The tools that run a program.
 const PROGRAMS: [&str; 3] = ["python", "bash", "exec"];
 
-/// Whether a reply of the turn on the path called a program.
-fn ran_program(path: &[Entry], turn: &str) -> bool {
-    path.iter().any(|e| {
-        matches!(&e.body, EntryBody::AgentMessage { turn: of, tool_calls: Some(calls), .. }
-            if of == turn && calls.iter().any(|c| PROGRAMS.contains(&c.name.as_str())))
-    })
+/// Whether a reply of the turn on the path states figures that no program
+/// of the turn worked out and that the files it read do not hold: see
+/// `figures::unheld`. A file is read by a call on a path of a tool that
+/// changes nothing, and a program reads the data from it as well.
+fn unworked(
+    answer: &str,
+    messages: &[ChatMessage],
+    path: &[Entry],
+    turn: &str,
+    held: &HeldPrefix,
+) -> bool {
+    let calls: Vec<&ToolCall> = path
+        .iter()
+        .filter_map(|e| match &e.body {
+            EntryBody::AgentMessage {
+                turn: of,
+                tool_calls: Some(calls),
+                ..
+            } if of == turn => Some(calls),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    if calls.iter().any(|c| PROGRAMS.contains(&c.name.as_str())) {
+        return false;
+    }
+    let reads_file = |c: &ToolCall| {
+        serde_json::from_str::<Args>(&c.arguments).is_ok_and(|args| {
+            held.tool(&c.name).is_some_and(|t| {
+                !t.mutating
+                    && matches!(
+                        t.target(&args, &held.roots),
+                        Target::Inside { .. } | Target::Outside(_)
+                    )
+            })
+        })
+    };
+    let all = calls.iter().map(|c| c.id.as_str()).collect();
+    let reads = calls
+        .iter()
+        .filter(|c| reads_file(c))
+        .map(|c| c.id.as_str())
+        .collect();
+    figures::unheld(answer, messages, &all, &reads)
 }
 
 /// What the model is asked of the end of a reply that made no call.
@@ -247,7 +285,7 @@ impl ActiveTurn {
 /// The prefix a conversation sends: the system string and the tool
 /// definitions its first turn built, built again only for another revision
 /// of its agent, another card, another window on a card that does not size
-/// its context, or after a fold.
+/// its context, after a fold, or once the person removed a part of it.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Sent {
@@ -258,16 +296,37 @@ struct Sent {
     fold: Option<String>,
     prefix: Prefix,
     tools: Vec<ToolDefinition>,
+    /// The hashes of the parts the person can remove: see `removable`.
+    parts: BTreeSet<String>,
 }
 
-/// What the model of a session was told as its newest turn began: a hash
-/// of each layer's text and of each tool's definition as a request lists
-/// it, as they stood then, and the bridge tools the app could call.
+/// The parts of a prefix that the person can remove, as hashes: each root
+/// but a skill's, by its handle and path, and each line of the memory
+/// index. A prefix that holds a part that is gone is not sent again, so a
+/// removal takes effect at the next request; a part added is told in the
+/// turn block.
+fn removable(roots: &[SessionRoot], memory: &str) -> BTreeSet<String> {
+    let roots = roots
+        .iter()
+        .filter(|r| r.kind != RootKind::Skill)
+        .map(|r| format!("root\0{}\0{}", r.handle, r.path));
+    let notes = memory
+        .lines()
+        .filter(|l| !js::trim(l).is_empty())
+        .map(|l| format!("memory\0{l}"));
+    roots.chain(notes).map(|part| sha256(&part)).collect()
+}
+
+/// What the model of a session was told as its newest turn began, or as a
+/// prefix built anew in it holds: a hash of each layer's text, of each
+/// tool's definition as a request lists it and of each deferred tool's
+/// definition, as they stood then, and the bridge tools the app could call.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Told {
     layers: Vec<(String, String)>,
     tools: Vec<(String, String)>,
+    deferred: Vec<(String, String)>,
     bridge: Arc<[Callable]>,
 }
 
@@ -308,8 +367,18 @@ impl HeldPrefix {
         self.tools.iter().find(|t| t.name() == name).cloned()
     }
 
+    /// The definitions of the tools a small model reaches only through
+    /// tool_call, which the prefix names in words.
+    fn deferred(&self) -> impl Iterator<Item = ToolDefinition> + '_ {
+        self.tools
+            .iter()
+            .filter(|t| !self.listed.iter().any(|d| d.name == t.name()))
+            .map(|t| t.listed(true))
+    }
+
     /// What the model learns of the instructions and tools as they stand.
     fn told(&self) -> Told {
+        let hashed = |d: &ToolDefinition| (d.name.clone(), sha256(&definition_json(d)));
         Told {
             layers: self
                 .live
@@ -317,11 +386,8 @@ impl HeldPrefix {
                 .iter()
                 .map(|l| (l.name.clone(), sha256(&l.text)))
                 .collect(),
-            tools: self
-                .listed
-                .iter()
-                .map(|d| (d.name.clone(), sha256(&definition_json(d))))
-                .collect(),
+            tools: self.listed.iter().map(hashed).collect(),
+            deferred: self.deferred().map(|d| hashed(&d)).collect(),
             bridge: self.bridge.clone(),
         }
     }
@@ -338,11 +404,21 @@ fn told_hash<'a>(told: &'a [(String, String)], name: &str) -> Option<&'a str> {
 /// keeps its prefix changed.
 const CHANGED_LAYER: &str = "Part of your instructions changed since this conversation began, and this replaces what they say on it:";
 
+/// The words that tell a tool's definition changed, the definition fenced
+/// as data, since a connector writes its own.
+fn changed_tool(name: &str, definition: &str) -> String {
+    format!(
+        "The tool {name} changed since this conversation began. Its definition now:\n{}",
+        fenced(&format!("definition of the tool {name}"), definition)
+    )
+}
+
 /// The layers of the instructions and the tools that changed since the
 /// model was last told, for a conversation that still sends the prefix it
 /// was told beside: each changed layer whole, each changed tool's whole
-/// definition, and the tools it may no longer call. The deferred listing
-/// is told by its changes of the bridge.
+/// definition, deferred tools included, and the tools it may no longer
+/// call. The rest of the deferred listing is told by its changes of the
+/// bridge.
 fn prefix_changes(before: &Told, held: &HeldPrefix) -> Vec<String> {
     let mut facts = Vec::new();
     for layer in held.live.layers.iter().filter(|l| l.name != "deferred") {
@@ -364,14 +440,17 @@ fn prefix_changes(before: &Told, held: &HeldPrefix) -> Vec<String> {
             Some(listed) => {
                 let now = definition_json(listed);
                 if told != Some(sha256(&now).as_str()) {
-                    facts.push(format!(
-                        "The tool {} changed since this conversation began. Its definition now:\n{now}",
-                        definition.name
-                    ));
+                    facts.push(changed_tool(&definition.name, &now));
                 }
             }
             None if told.is_some() => gone.push(definition.name.as_str()),
             None => {}
+        }
+    }
+    for definition in held.deferred() {
+        let now = definition_json(&definition);
+        if told_hash(&before.deferred, &definition.name).is_some_and(|told| told != sha256(&now)) {
+            facts.push(changed_tool(&definition.name, &now));
         }
     }
     if !gone.is_empty() {
@@ -2159,11 +2238,13 @@ impl Harness {
             .fold
             .and_then(|at| state.entries.get(at))
             .map(|e| e.id.clone());
+        let parts = removable(&roots, &memory);
         let sends = |sent: &Sent| {
             sent.revision == agent.revision
                 && sent.model == card.id
                 && sent.fold == fold
                 && (card.sized || sent.context_tokens == card.context_tokens)
+                && sent.parts.is_subset(&parts)
         };
         let previous = self.turns().prefixes.get(session).cloned();
         let live = match &previous {
@@ -2198,20 +2279,22 @@ impl Harness {
                 })?
             }
         };
-        let sent = previous
+        let kept = previous
             .map(|held| held.sent.clone())
             .or_else(|| self.seen_of(session).map(|seen| seen.sent))
-            .filter(|sent| sends(sent))
-            .unwrap_or_else(|| {
-                Arc::new(Sent {
-                    revision: agent.revision.clone(),
-                    model: card.id.clone(),
-                    context_tokens: card.context_tokens,
-                    fold,
-                    prefix: live.clone(),
-                    tools: definitions.clone(),
-                })
-            });
+            .filter(|sent| sends(sent));
+        let renewed = kept.is_none();
+        let sent = kept.unwrap_or_else(|| {
+            Arc::new(Sent {
+                revision: agent.revision.clone(),
+                model: card.id.clone(),
+                context_tokens: card.context_tokens,
+                fold,
+                prefix: live.clone(),
+                tools: definitions.clone(),
+                parts,
+            })
+        });
         let fresh = Arc::new(HeldPrefix {
             revision: agent.revision.clone(),
             model: card.id.clone(),
@@ -2227,9 +2310,13 @@ impl Harness {
             skills,
         });
         if keep {
-            self.turns()
-                .prefixes
-                .insert(session.to_string(), fresh.clone());
+            let mut turns = self.turns();
+            // A prefix built anew holds all that stands now, which the
+            // model is then told by it.
+            if renewed && let Some(seen) = turns.seen.get_mut(session) {
+                seen.told = fresh.told();
+            }
+            turns.prefixes.insert(session.to_string(), fresh.clone());
         }
         Ok(fresh)
     }
@@ -2560,13 +2647,21 @@ impl Harness {
         facts.extend(window_facts);
         facts.extend(self.hinted_facts(&app, &held, &path));
         facts.extend(self.told_changes(&app, before.as_ref(), &held));
-        self.turns().seen.insert(
-            session.to_string(),
-            Seen {
-                sent: held.sent.clone(),
-                told: held.told(),
-            },
-        );
+        // A resumed turn keeps the block its start recorded, so what it
+        // finds changed is told by the next turn's block, unless its prefix
+        // is new and holds it.
+        let renewed = before
+            .as_ref()
+            .is_none_or(|b| b.sent.prefix.hash != held.sent.prefix.hash);
+        if resume.is_none() || renewed {
+            self.turns().seen.insert(
+                session.to_string(),
+                Seen {
+                    sent: held.sent.clone(),
+                    told: held.told(),
+                },
+            );
+        }
         let block = turn_block(&facts);
         let started_by = path.iter().rev().find_map(|e| match e.body {
             EntryBody::UserMessage { .. } => Some(e.id.clone()),
@@ -2944,8 +3039,7 @@ impl Harness {
                     && !figured
                     && turn.queue().is_empty()
                     && PROGRAMS.iter().any(|n| held.tool(n).is_some())
-                    && !ran_program(&path, &turn_id)
-                    && figures::unheld(&answer, &request.messages)
+                    && unworked(&answer, &request.messages, &path, &turn_id, &held)
                 {
                     figured = true;
                     self.drop_reply(session);

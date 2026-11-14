@@ -552,8 +552,10 @@ test('the memory routes reach no file outside the roots folder', async () => {
   );
 });
 
-test('switching memory off takes the root, the tool and the index away, a conversation hears it in the turn block, and the files stay', async () => {
+test('switching memory off takes the root, the tool and the index out of the next request, a conversation hears of their return in the turn block, and the files stay', async () => {
   const indexBefore = readFileSync(join(balconyStore, 'index.md'), 'utf8');
+  const kept = (await daemon.client.sessions.harness(s1)).layers.map((l) => l.text).join('\n\n');
+  assert.ok(kept.includes('- memory: '), 'the prefix lists the memory root');
   await daemon.client.memory.setEnabled(false);
   assert.deepEqual(JSON.parse(readFileSync(join(daemon.dataRoot, 'memory.json'), 'utf8')), {
     enabled: false,
@@ -585,16 +587,16 @@ test('switching memory off takes the root, the tool and the index away, a conver
   ]);
   assert.deepEqual(
     toolNames(off.requests[0]!),
-    ['memory', 'read', 'write'],
-    'the conversation keeps the tool list it began with',
+    ['read', 'write'],
+    'the prefix is built again without the memory tool',
   );
+  const system = systemOf(off.requests[0]!);
+  assert.ok(!system.includes('- memory: '), 'no memory root is listed');
+  assert.ok(!system.includes(MEMORY_RW_WORDS));
+  assert.ok(system.includes(SWITCHED_OFF_WORDS), 'the agent is told where memory is switched off');
+  assert.deepEqual(fencedBlocks(system, MEMORY_SOURCE), [], 'no note is sent again');
   const block = lastUser(off.requests[0]!);
-  assert.ok(block.includes(CHANGED_WORDS), block);
-  assert.ok(!block.includes('- memory: '), 'no memory root is listed');
-  assert.ok(!block.includes(MEMORY_RW_WORDS));
-  assert.ok(block.includes(SWITCHED_OFF_WORDS), 'the agent is told where memory is switched off');
-  assert.ok(block.includes(`what they say under "memory" no longer applies`));
-  assert.ok(block.includes('These tools can no longer be called: memory.'));
+  assert.ok(!block.includes(CHANGED_WORDS), block);
   assert.deepEqual(fencedBlocks(block, MEMORY_SOURCE), []);
   const [call] = callResults(off.fresh);
   assert.equal(call!.result.isError, true);
@@ -609,9 +611,12 @@ test('switching memory off takes the root, the tool and the index away, a conver
 
   await daemon.client.memory.setEnabled(true);
   const on = await runTurn(daemon, model, s1, 'Back again.');
-  assert.deepEqual(toolNames(on.requests[0]!), ['memory', 'read', 'write']);
-  assert.equal(systemOf(on.requests[0]!), systemOf(off.requests[0]!));
-  assert.deepEqual(fencedBlocks(lastUser(on.requests[0]!), MEMORY_SOURCE), [indexBefore]);
+  assert.deepEqual(toolNames(on.requests[0]!), ['read', 'write']);
+  assert.equal(systemOf(on.requests[0]!), system, 'what returns is told in the turn block');
+  const back = lastUser(on.requests[0]!);
+  assert.ok(back.includes(CHANGED_WORDS), back);
+  assert.ok(back.includes(MEMORY_RW_WORDS), back);
+  assert.deepEqual(fencedBlocks(back, MEMORY_SOURCE), [indexBefore]);
 
   isRefusal(
     await daemon.raw('PUT', '/memory', { enabled: 'no' }),
@@ -730,12 +735,12 @@ test('user-wide notes give an app’s sessions outside projects its store, read 
   await daemon.client.memory.setUserWide('notes', false);
   assert.deepEqual((await daemon.client.memory.get()).userWide, []);
   const without = await runTurn(daemon, model, loose.id, 'And now?');
-  assert.equal(systemOf(without.requests[0]!), system, 'the conversation keeps its prefix');
-  const block = lastUser(without.requests[0]!);
-  assert.ok(!block.includes('- memory: '), block);
-  assert.ok(block.includes(PROJECTS_ONLY_WORDS), block);
-  assert.ok(block.includes('These tools can no longer be called: memory.'), block);
-  assert.deepEqual(fencedBlocks(block, MEMORY_SOURCE), []);
+  const rebuilt = systemOf(without.requests[0]!);
+  assert.ok(!rebuilt.includes('- memory: '), 'the prefix is built again without the notes');
+  assert.ok(rebuilt.includes(PROJECTS_ONLY_WORDS), rebuilt);
+  assert.deepEqual(fencedBlocks(rebuilt, MEMORY_SOURCE), []);
+  assert.deepEqual(toolNames(without.requests[0]!), ['read', 'write']);
+  assert.ok(!lastUser(without.requests[0]!).includes(CHANGED_WORDS));
   assert.equal(readFileSync(join(userStore, 'tea.md'), 'utf8'), 'Green tea, no sugar.\n');
 });
 
