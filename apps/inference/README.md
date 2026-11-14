@@ -355,7 +355,15 @@ catalogue states that one plan: a row's `memory` is the decision a load or
 a job of its size meets as it starts, `ready` where it starts now or after
 the busy holders finish, and the sweeper says `catalog/changed` whenever a
 row's `ready` changes, as the memory other programs hold moves. The budget reaches the engine as that model's own `fit-target`,
-stated in the build's view of free memory. A smaller model does not push
+stated in the build's view of free memory. A device whose budget holds no
+more than the runtime's own memory and its compute buffers there has no
+room for a layer, and the load leaves it off the engine's `device` list
+(`none` where no device is left): the runtime opens every device on its
+list, and on each takes that memory for the matrix products it sends
+there, whatever the budget. On
+a card a chat model filled, an embedding model given nothing there took
+366 MiB of it all the same, and Windows then moved memory between the two
+processes whenever both worked, which ran both up to 200 times slower. A smaller model does not push
 out a larger one used within two minutes where it can load beside it, in
 part in system memory; where it cannot, the larger one unloads and the
 smaller takes what the card then gives. A load the Server's other models
@@ -797,7 +805,8 @@ publisher without one after a day; chat, `/v1/embeddings` and
 `priority` is `batch`, an index's own work, waits until no request a
 person waits on runs on the Server; an embedding or rerank model unloads
 no other model, waits for none, takes one batch of context unless its
-settings set one, and reads each input in one physical batch), and one queue
+settings set one, reads each input in one physical batch, and runs below
+normal priority, so the processor goes to the person's chat model first), and one queue
 of media jobs (`render.rs`) for images, video, music,
 speech and transcription, which `/control/renders` submits and follows and the
 OpenAI routes under `/v1/images`, `/v1/videos` and `/v1/audio` also feed. A job kind is

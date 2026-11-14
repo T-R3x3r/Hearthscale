@@ -230,6 +230,15 @@ pub struct Load {
 }
 
 impl Estimate {
+    /// The compute buffers the runtime takes on a device it uses, however
+    /// few of the layers it holds there, in MiB.
+    pub fn compute_mib(&self, device: &str) -> u64 {
+        self.devices
+            .iter()
+            .find(|need| need.id == device)
+            .map_or(0, |need| need.compute_mib)
+    }
+
     /// The estimate at another context length: the attention cache grows
     /// and shrinks with it, on each device in the share of the context it
     /// holds there, and the per-sequence state stays.
