@@ -1398,15 +1398,33 @@
   padding: var(--space) calc(var(--space) * 2) calc(var(--space) * 2) calc(var(--space) * 1.5);
 }
 
-/* A narrow composer keeps its presses whole: the model's name gives way,
-   and the permission level and the thinking level show their marks alone. */
+/* A narrow composer keeps its presses whole and apart: the permission
+   level shows its mark alone, the model and the thinking level their marks
+   with no chevron in a tighter box, and the model's name gives way. The
+   model picker clips what it cannot fit inside its own box, down to its
+   mark. */
 .hs-composer[data-narrow='true'] .hs-composer-footer > :not(.hs-composer-fill, .hs-model-picker) {
   flex: none;
 }
 
 .hs-composer[data-narrow='true'] .hs-level-name,
-.hs-composer[data-narrow='true'] .hs-thinking-name {
+.hs-composer[data-narrow='true'] .hs-thinking-name,
+.hs-composer[data-narrow='true'] .hs-thinking-chevron,
+.hs-composer[data-narrow='true'] .hs-model-trigger-chevron {
   display: none;
+}
+
+.hs-composer[data-narrow='true'] .hs-model-trigger,
+.hs-composer[data-narrow='true'] .hs-thinking-trigger {
+  padding: 0 var(--space);
+}
+
+.hs-composer[data-narrow='true'] .hs-model-picker {
+  min-width: calc(var(--space) * 6);
+}
+
+.hs-composer[data-narrow='true'] .hs-model-trigger {
+  overflow: hidden;
 }
 
 .hs-composer-fill {
