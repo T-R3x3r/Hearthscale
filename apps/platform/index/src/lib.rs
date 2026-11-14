@@ -66,8 +66,9 @@ pub use search::{Asker, Query, Reads};
 
 /// Whether an app may read a place on disk now.
 pub type Reach = Arc<dyn Fn(&str, &Path) -> bool + Send + Sync>;
-/// Whether an app is installed with `index` among its uses.
-pub type Uses = Arc<dyn Fn(&str) -> bool + Send + Sync>;
+/// Whether an installed app names `index` among its uses; none for an app
+/// that is not installed or whose manifest does not read now.
+pub type Uses = Arc<dyn Fn(&str) -> Option<bool> + Send + Sync>;
 /// Whether a conversation's turn runs now.
 pub type Busy = Arc<dyn Fn() -> bool + Send + Sync>;
 /// Tells the windows that the index changed.
@@ -437,12 +438,14 @@ impl Index {
     }
 
     /// Brings the index in line with the apps and their grants: an app
-    /// that no longer uses the index loses its documents and its holds,
-    /// and an app loses the hold of a place it may no longer read.
+    /// whose manifest reads and no longer names the index loses its
+    /// documents and its holds, and an app loses the hold of a place it may
+    /// no longer read. An app whose manifest does not read now keeps both;
+    /// its removal forgets them.
     pub fn refresh(&self) {
         match self.puts.apps() {
             Ok(apps) => {
-                for app in apps.iter().filter(|app| !(self.uses)(app)) {
+                for app in apps.iter().filter(|app| (self.uses)(app) == Some(false)) {
                     self.forget(app);
                 }
             }
@@ -454,7 +457,7 @@ impl Index {
                     .path
                     .as_deref()
                     .is_some_and(|path| (self.reach)(app, Path::new(path)));
-                if (self.uses)(app) && reads {
+                if (self.uses)(app) != Some(false) && reads {
                     continue;
                 }
                 match self.places.release(&place.id, app) {
