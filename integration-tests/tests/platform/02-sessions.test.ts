@@ -976,7 +976,7 @@ test('the harness view is the prompt the next turn sends, layer by layer', async
     assert.equal(h.contextTokens, 32_768);
     assert.deepEqual(
       h.layers.map((l) => l.name),
-      ['core', 'app', 'roots', 'skills', 'person', 'project'],
+      ['core', 'app', 'skills', 'roots', 'person', 'project'],
     );
     const layer = (name: string) => h.layers.find((l) => l.name === name)!.text;
     assert.ok(

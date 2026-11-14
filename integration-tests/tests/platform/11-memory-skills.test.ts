@@ -933,11 +933,8 @@ test('the prompt lists each carried skill with its read-only root', async () => 
     `- pdf-helper (root ${handle(PDF())}): Reads PDF files page by page. Use it for long documents.`,
   ].join('\n');
   assert.ok(system.includes(layer), `the skills layer is:\n${layer}\n\nin:\n${system}`);
-  assert.ok(system.indexOf('The folders your file tools reach') < system.indexOf(SKILLS_HEAD));
-  const rootsLayer = system.slice(
-    system.indexOf('The folders your file tools reach'),
-    system.indexOf(SKILLS_HEAD),
-  );
+  assert.ok(system.indexOf(SKILLS_HEAD) < system.indexOf('The folders your file tools reach'));
+  const rootsLayer = system.slice(system.indexOf('The folders your file tools reach'));
   assert.ok(!rootsLayer.includes('skill-'), 'the roots layer leaves skill roots to the index');
 });
 

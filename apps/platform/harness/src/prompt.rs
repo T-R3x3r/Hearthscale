@@ -194,11 +194,11 @@ pub fn build_prefix(input: PrefixInput) -> Result<Prefix, String> {
     if !input.deferred.is_empty() {
         layers.push(layer("deferred", &input.deferred, None));
     }
-    if !input.tools.is_empty() {
-        layers.push(layer("roots", &input.roots, None));
-    }
     if !input.skills.is_empty() {
         layers.push(layer("skills", &input.skills, None));
+    }
+    if !input.tools.is_empty() {
+        layers.push(layer("roots", &input.roots, None));
     }
     if let Some(person) = person_layers(input.person_dir)? {
         layers.push(layer(
