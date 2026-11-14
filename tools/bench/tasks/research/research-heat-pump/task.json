@@ -1,0 +1,44 @@
+{
+  "id": "research-heat-pump",
+  "category": "research",
+  "language": "en",
+  "prompt": "is a heat pump worth it for our old house? please look into what it costs to buy, which subsidies there are and what it costs to run each year compared to gas. use the guides on {web}",
+  "variants": [
+    "research heat pumps for an older house: the price, the subsidies and the yearly running costs against gas. sources: {web}"
+  ],
+  "asks": [
+    {
+      "match": "plan|start|sub-?question|teilfrage|vorgehen|recherch|research",
+      "answer": "Start"
+    }
+  ],
+  "needs": ["browser"],
+  "client": true,
+  "skill": "deep-research",
+  "sets": [],
+  "timeoutS": 900,
+  "graders": [
+    {
+      "kind": "cites",
+      "facts": [
+        {
+          "matches": "25[ .,]?000",
+          "page": "/guides/heat-pump-costs"
+        },
+        {
+          "matches": "70 ?(%|percent|per cent)",
+          "page": "/guides/heat-pump-subsidy"
+        },
+        {
+          "matches": "1[ .,]?880",
+          "page": "/guides/running-costs"
+        }
+      ],
+      "pages": 3
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true
+    }
+  ]
+}
