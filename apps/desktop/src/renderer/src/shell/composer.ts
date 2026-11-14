@@ -87,7 +87,23 @@ export function useComposer({
   const { asked, ask } = usePairedAsks(models, platform.subscribeTurn);
   const [places, setPlaces] = useState<IndexPlace[]>([]);
   useEffect(() => {
-    const read = () => void client.index.places().then(setPlaces, () => {});
+    // A place that leaves the index leaves the picks of the new
+    // conversations, as the platform clears it from the saved ones.
+    const keep = (listed: IndexPlace[]) => {
+      setPlaces(listed);
+      const gone = (place?: string) => place !== undefined && !listed.some((p) => p.id === place);
+      setMemory((m) =>
+        Object.values(m).some((held) => gone(held.place))
+          ? Object.fromEntries(
+              Object.entries(m).map(([key, held]) => [
+                key,
+                gone(held.place) ? { ...held, place: undefined } : held,
+              ]),
+            )
+          : m,
+      );
+    };
+    const read = () => void client.index.places().then(keep, () => {});
     read();
     return platform.subscribeTurn((event) => {
       if (event.type === 'index.changed') read();
@@ -213,7 +229,7 @@ export function useComposer({
         name: placeName(place),
         ...(place.path !== undefined && { path: place.path }),
       })),
-      current: places.some((place) => place.id === chosen) ? chosen! : null,
+      current: chosen ?? null,
       pick: (place) => {
         if (session) {
           void client.sessions

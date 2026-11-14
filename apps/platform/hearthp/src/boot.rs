@@ -548,6 +548,8 @@ async fn boot(
     let emit = events.clone();
     let started_harness: Arc<OnceLock<Arc<Harness>>> = Arc::new(OnceLock::new());
     let turning = started_harness.clone();
+    let keeping = store.clone();
+    let told = events.clone();
     let index = Index::open(IndexOptions {
         data_root: data_root.to_path_buf(),
         models: models.clone(),
@@ -572,6 +574,9 @@ async fn boot(
                 .is_some_and(|harness| !harness.running().is_empty())
         }),
         emit: Arc::new(move || emit.emit(PlatformEvent::IndexChanged)),
+        gone: Arc::new(move |place| {
+            sessions::forget_place(&keeping, &|event| told.emit(event), place)
+        }),
         deny_read: deny_read.clone(),
     })
     .map_err(BootError::Failed)?;

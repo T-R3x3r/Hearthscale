@@ -61,6 +61,8 @@ pub struct Sessions {
 
 type Shared = Arc<Sessions>;
 
+pub use conversations::forget_place;
+
 /// The routes under `/sessions`, `/assets`, `/memory` and `/skills`, and
 /// the warm-up at `/models/warm`.
 pub fn routes(sessions: Sessions) -> Router {
