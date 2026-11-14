@@ -194,30 +194,16 @@ Exactly one matching enabled app opens directly; otherwise normal
 to the repository or folder, visible in Permissions. The surface opens beside
 the conversation with `openai/deepLink` set to `/?path=<encoded absolute path>`.
 
-## Show a cited page {#cited}
+## Sources under an answer {#cited}
 
-A tool result that links to a file shows the file under the answer in
-**Sources**, once the turn has ended: a row for each file, then a chip for
-each page linked in it. Return a link part whose `uri` is a `file:` address,
-and add `#page=<n>` to point at a page, from 1:
-
-```javascript
-return [
-  { kind: 'text', text: 'The lease allows one cat.' },
-  {
-    kind: 'resource_link',
-    uri: 'file:///C:/Users/morgan/Lease.pdf#page=4',
-    name: 'Lease.pdf, page 4',
-  },
-];
-```
-
-The page's chip shows what `name` says after the file's name and a comma,
-such as `page 4` or a sheet's name, and otherwise the page number. A
-`resource_link` from an [MCP server](/docs/developers/apps/mcp) shows the
-same way, with its `title` or else its `name`. The core tools `read` and
-[`file_search`](/docs/developers/apps/search#file-search) link the files
-they read this way.
+The files that the core tools `read` and
+[`file_search`](/docs/developers/apps/search#file-search) read in a turn show
+under the answer in **Sources**, once the turn has ended: a row for each
+file, then a chip for each page, such as `page 4` or a sheet's name. A link
+to a file that your own tools, another app's tools or an
+[MCP server](/docs/developers/apps/mcp) return shows no source, and neither
+does a link to a network path. To cite a file, let your agent read it with
+`read` or find it with `file_search`.
 
 A click opens the file beside the conversation in the app whose surface
 `shows` `file`, and gives that app read access to the file's folder where it
