@@ -364,6 +364,15 @@ fn told_hash<'a>(told: &'a [(String, String)], name: &str) -> Option<&'a str> {
 /// keeps its prefix changed.
 const CHANGED_LAYER: &str = "Part of your instructions changed since this conversation began, and this replaces what they say on it:";
 
+/// The words that tell a tool's definition changed, the definition fenced
+/// as data, since a connector writes its own.
+fn changed_tool(name: &str, definition: &str) -> String {
+    format!(
+        "The tool {name} changed since this conversation began. Its definition now:\n{}",
+        fenced(&format!("definition of the tool {name}"), definition)
+    )
+}
+
 /// The layers of the instructions and the tools that changed since the
 /// model was last told, for a conversation that still sends the prefix it
 /// was told beside: each changed layer whole, each changed tool's whole
@@ -390,10 +399,7 @@ fn prefix_changes(before: &Told, held: &HeldPrefix) -> Vec<String> {
             Some(listed) => {
                 let now = definition_json(listed);
                 if told != Some(sha256(&now).as_str()) {
-                    facts.push(format!(
-                        "The tool {} changed since this conversation began. Its definition now:\n{now}",
-                        definition.name
-                    ));
+                    facts.push(changed_tool(&definition.name, &now));
                 }
             }
             None if told.is_some() => gone.push(definition.name.as_str()),
