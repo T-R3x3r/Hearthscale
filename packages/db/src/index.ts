@@ -5,6 +5,7 @@ export {
   linkedDevice,
   marketEntry,
   marketRating,
+  marketRelease,
   marketScan,
   modelOffer,
   modelPart,

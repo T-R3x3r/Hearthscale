@@ -428,6 +428,12 @@ export async function scanAsset(scratch: string, input: ScanInput): Promise<Scan
   if (f.failed) return { findings: f.list, passed: false, named, entry: null };
   const facts = await consentFacts(manifest, held);
   f.pass('manifest', `${facts.length} consent facts`);
+  if (manifest.hearthscale !== undefined) {
+    f.pass(
+      'manifest',
+      `runs on Hearthscale ${manifest.hearthscale} or later; an older Hearthscale is offered the newest earlier release it runs`,
+    );
+  }
   const capabilities = capabilitiesOf(manifest);
   const entry: Omit<MarketPackageEntry, Counted> = {
     kind,
@@ -435,6 +441,7 @@ export async function scanAsset(scratch: string, input: ScanInput): Promise<Scan
     name: manifest.name,
     version: manifest.version,
     api: manifest.api,
+    ...(manifest.hearthscale !== undefined && { hearthscale: manifest.hearthscale }),
     description: manifest.description,
     categories: manifest.categories!,
     payment: manifest.payment!,

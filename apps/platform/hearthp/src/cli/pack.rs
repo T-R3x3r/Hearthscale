@@ -367,13 +367,17 @@ async fn pack_app(source: &Path, out: &Path) -> Result<(PathBuf, String), String
         let facts = consent_facts(&manifest, &files)?;
         let zip = out.join(format!("{}-{}.zip", manifest.id, manifest.version));
         write_zip(&zip, &built, &files.names)?;
-        Ok::<_, String>((manifest.version, files.names.len(), zip, facts))
+        Ok::<_, String>((manifest, files.names.len(), zip, facts))
     }
     .await;
     let _ = fs::remove_dir_all(&built);
-    let (version, count, zip, facts) = packed?;
+    let (manifest, count, zip, facts) = packed?;
+    let version = manifest.version;
     println!("packed {count} files into {}", zip.display());
     println!("release tag: {version}");
+    if let Some(lowest) = manifest.hearthscale {
+        println!("runs on Hearthscale {lowest} or later");
+    }
     println!("facts the listing publishes:");
     for fact in &facts {
         println!("  {fact}");

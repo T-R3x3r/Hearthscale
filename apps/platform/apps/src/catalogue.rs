@@ -38,7 +38,7 @@ use toolkit::files::atomic_write;
 use toolkit::js;
 use toolkit::paths::{is_inside, resolve};
 
-use crate::manifest::{is_headless, read_manifest};
+use crate::manifest::{is_headless, read_linked_manifest, read_manifest};
 use crate::market::{SWAP_RETRY, is_busy};
 use crate::package::{
     Signature, consent_facts, folder_files, folder_signatures, named_code, package_problems,
@@ -868,7 +868,7 @@ impl Catalogue {
             return Some("the daemon was not started with --dev".into());
         }
         let dir = resolve(Path::new(raw_path));
-        let checked = read_manifest(&dir).and_then(|manifest| {
+        let checked = read_linked_manifest(&dir).and_then(|manifest| {
             if inner
                 .held
                 .get(&manifest.id)
@@ -907,7 +907,7 @@ impl Catalogue {
         }
         let dir = resolve(Path::new(raw_path));
         let path = path_words(&dir);
-        let manifest = read_manifest(&dir)?;
+        let manifest = read_linked_manifest(&dir)?;
         let id = manifest.id.clone();
         let (existing, changes) = {
             let inner = self.inner();
@@ -1063,7 +1063,7 @@ impl Catalogue {
     /// is an update; one whose facts grew parks for review. Either stops
     /// what the app runs before the next step.
     pub(crate) async fn scan_one(&self, id: &str, dir: &Path, dev: Option<DevLink>) {
-        let read = read_folder(id, dir);
+        let read = read_folder(id, dir, dev.is_some());
         let (change, revision) = {
             let mut inner = self.inner();
             self.scan_locked(&mut inner, id, dir, dev, read)
@@ -1251,9 +1251,14 @@ struct Read {
     signature: Option<Signature>,
 }
 
-/// Reads one folder whose name is the app's id, or why it holds no app.
-fn read_folder(id: &str, dir: &Path) -> Result<Read, String> {
-    let manifest = read_manifest(dir)?;
+/// Reads one folder whose name is the app's id, or a dev-linked folder,
+/// or why it holds no app.
+fn read_folder(id: &str, dir: &Path, linked: bool) -> Result<Read, String> {
+    let manifest = if linked {
+        read_linked_manifest(dir)?
+    } else {
+        read_manifest(dir)?
+    };
     if manifest.id != id {
         return Err(format!(
             "folder \"{id}\" does not match the manifest id \"{}\"",

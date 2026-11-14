@@ -236,6 +236,9 @@ pub struct MarketPackageEntry {
     pub kind: ManifestKind,
     /// The major of the app manifest format the package is built for.
     pub api: u32,
+    /// The lowest Hearthscale version the package runs on, as its
+    /// manifest names it.
+    pub hearthscale: Option<String>,
     pub categories: Vec<Category>,
     pub facts: Vec<String>,
     pub titles: ListedTitles,

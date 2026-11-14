@@ -72,7 +72,17 @@ const DOCUMENT = {
         operationId: 'listMarketEntries',
         summary: 'The catalogue',
         description:
-          'Every listed entry. Carries an ETag; a conditional GET answers 304 while nothing changed.',
+          'Every listed entry, each at the newest release the Hearthscale version in `hearthscale` runs. Carries an ETag; a conditional GET answers 304 while nothing changed.',
+        parameters: [
+          {
+            name: 'hearthscale',
+            in: 'query',
+            required: false,
+            description:
+              'The version of the Hearthscale that reads the catalogue, such as `0.4.0`. Each entry is then its newest release whose lowest Hearthscale version this one meets, and an entry with none is left out. Without it, each entry is its newest release that names no lowest version.',
+            schema: { type: 'string' },
+          },
+        ],
         responses: {
           '200': {
             description: 'The entries.',
@@ -83,6 +93,11 @@ const DOCUMENT = {
               properties: { entries: { type: 'array', items: ENTRY } },
             }),
           },
+          '400': {
+            description: '`hearthscale` is not a version.',
+            headers: LIMIT_HEADERS,
+            content: json(ERROR),
+          },
           '429': TOO_MANY,
         },
       },
@@ -91,7 +106,7 @@ const DOCUMENT = {
       get: {
         operationId: 'getMarketEntry',
         summary: 'One entry',
-        description: 'The listed entry with this id, as the catalogue lists it.',
+        description: 'The listed entry with this id, at the release it lists now.',
         parameters: [ID],
         responses: {
           '200': { description: 'The entry.', headers: LIMIT_HEADERS, content: json(ENTRY) },

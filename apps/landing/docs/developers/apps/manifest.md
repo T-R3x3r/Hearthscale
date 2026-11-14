@@ -18,6 +18,7 @@ The `Manifest` type is available from `@hearthscale/app`.
 | `name`        | yes      | The name users see.                                                                                                                               |
 | `version`     | yes      | Your version string, such as `1.2.0`. A release tag must match it exactly.                                                                        |
 | `api`         | yes      | The app API major the app targets: `7`. A manifest for another major is refused.                                                                  |
+| `hearthscale` | no       | The lowest Hearthscale version the app runs on, such as `0.4.0`. See [Require a newer Hearthscale](#hearthscale).                                 |
 | `description` | yes      | One or two sentences about the app.                                                                                                               |
 | `icon`        | listing  | `icon.svg`, `icon.png` or a file under `assets/`.                                                                                                 |
 | `license`     | listing  | The licence the app is released under, such as `MIT`.                                                                                             |
@@ -28,6 +29,25 @@ The `Manifest` type is available from `@hearthscale/app`.
 **Listing** fields are required only for Marketplace publication. An icon can
 be one path or `{ "light": "assets/icon-light.svg", "dark": "assets/icon-dark.svg" }`.
 Use a dark glyph for the light theme and a light glyph for the dark theme.
+
+## Require a newer Hearthscale (`hearthscale`) {#hearthscale}
+
+Set `hearthscale` when your app uses something a newer Hearthscale added,
+such as a core tool, a surface command or a manifest field. Write the
+version as three numbers:
+
+```json
+"api": 7,
+"hearthscale": "0.4.0",
+```
+
+An older Hearthscale refuses the app and names both versions. The
+Marketplace gives each user the newest release of your app that their
+Hearthscale runs, so users of an older version keep your earlier release
+until they update. Hearthscale checks the version for Marketplace installs
+and updates, app folders in the data root and connectors added from a
+folder; a dev-link is not checked. See
+[Require a newer Hearthscale](/docs/developers/publish#hearthscale).
 
 ## Package kinds {#the-packages-kind}
 

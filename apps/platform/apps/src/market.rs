@@ -44,12 +44,17 @@ use toolkit::ids::hex;
 use toolkit::js;
 
 use crate::catalogue::Catalogue;
-use crate::manifest::{connector_server, is_app_id, manifest_kind, parse_manifest, read_manifest};
+use crate::manifest::{
+    HEARTHSCALE, connector_server, is_app_id, manifest_kind, newer_needed, parse_manifest,
+    read_manifest,
+};
 use crate::mcp::Mcp;
 use crate::package::{consent_facts, folder_files, package_problems};
 
 /// The published catalogue a build reads; `HEARTHSCALE_MARKET_URL` points
-/// a scratch daemon at another.
+/// a scratch daemon at another. Each read names this Hearthscale's
+/// version, and the catalogue answers the newest release of each entry
+/// that version runs.
 const REGISTRY_URL: &str = "https://hearthscale.com/api/market";
 /// How often the catalogue is fetched again.
 const REFRESH: Duration = Duration::from_secs(6 * 60 * 60);
@@ -132,18 +137,21 @@ fn article(kind: ManifestKind) -> &'static str {
     }
 }
 
-/// Refuses a listing built for another manifest major before anything is
-/// downloaded.
-fn refuse_api(package: &MarketPackageEntry) -> Result<(), String> {
-    if package.api == MANIFEST_API {
-        return Ok(());
-    }
+/// Refuses a listing built for another manifest major, or one that needs
+/// a newer Hearthscale, before anything is downloaded.
+fn refuse_unfit(package: &MarketPackageEntry) -> Result<(), String> {
     let name = &package.artifact.name;
-    Err(if package.api > MANIFEST_API {
-        format!("api.mismatch: {name} needs a newer Hearthscale")
-    } else {
-        format!("api.mismatch: {name} was built for an older Hearthscale")
-    })
+    if package.api != MANIFEST_API {
+        return Err(if package.api > MANIFEST_API {
+            format!("api.mismatch: {name} needs a newer Hearthscale")
+        } else {
+            format!("api.mismatch: {name} was built for an older Hearthscale")
+        });
+    }
+    match package.hearthscale.as_deref().and_then(newer_needed) {
+        Some(refusal) => Err(format!("version.mismatch: {name} {refusal}")),
+        None => Ok(()),
+    }
 }
 
 /// A full disk is one refusal, wherever the write was.
@@ -214,6 +222,19 @@ fn checked(unpacked: &Path, package: &MarketPackageEntry) -> Result<Manifest, St
         return Err(format!(
             "market.mismatch: the package is built for api {}",
             manifest.api
+        ));
+    }
+    if manifest.hearthscale != package.hearthscale {
+        let lowest = |version: &Option<String>| {
+            version.as_ref().map_or_else(
+                || "no lowest Hearthscale version".to_string(),
+                |v| format!("the lowest Hearthscale version {v}"),
+            )
+        };
+        return Err(format!(
+            "market.mismatch: the package names {}, and the listing published {}",
+            lowest(&manifest.hearthscale),
+            lowest(&package.hearthscale)
         ));
     }
     let files = folder_files(unpacked)?;
@@ -453,7 +474,7 @@ impl Market {
         package: &MarketPackageEntry,
         by: PrincipalRef,
     ) -> Result<(), String> {
-        refuse_api(package)?;
+        refuse_unfit(package)?;
         let entry = &package.artifact;
         let id = entry.id.clone();
         let mcp = self.options.mcp.clone();
@@ -514,7 +535,7 @@ impl Market {
         if catalogue.is_dev(&id) {
             return Err(format!("{id} is a dev-link on this machine"));
         }
-        refuse_api(package)?;
+        refuse_unfit(package)?;
         let words = format!("{id} {}", entry.version);
         let target = self.options.data_root.join("apps").join(&id);
         self.run(&id, &words, async {
@@ -762,6 +783,11 @@ impl Market {
     /// words beside a fetch that failed.
     async fn fetch(&self) -> Result<MarketRefresh, (String, Option<String>)> {
         let failed = |cause: String| ("fetch failed".to_string(), Some(cause));
+        let mut address = url::Url::parse(&self.registry)
+            .map_err(|e| (format!("the catalogue {}: {e}", self.registry), None))?;
+        address
+            .query_pairs_mut()
+            .append_pair("hearthscale", HEARTHSCALE);
         let etag = self.cache().etag.clone();
         let headers: Vec<(&str, String)> = etag
             .map(|tag| vec![("if-none-match", tag)])
@@ -769,7 +795,7 @@ impl Market {
         let answer = net::http::request(
             &self.http,
             hyper::Method::GET,
-            &self.registry,
+            address.as_str(),
             &headers,
             None,
         )

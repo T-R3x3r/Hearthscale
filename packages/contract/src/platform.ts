@@ -2939,6 +2939,12 @@ export interface Manifest {
    */
   version: string;
   api: 7;
+  /**
+   * The lowest Hearthscale version the package runs on. A Hearthscale
+   * of a lower version refuses the package, and the Marketplace offers
+   * it the newest release it meets.
+   */
+  hearthscale?: string;
   description: string;
   icon?: Schemed;
   license?: string;
@@ -4600,6 +4606,11 @@ export interface MarketPackageEntry {
    * The major of the app manifest format the package is built for.
    */
   api: number;
+  /**
+   * The lowest Hearthscale version the package runs on, as its
+   * manifest names it.
+   */
+  hearthscale?: string;
   categories: Category[];
   facts: string[];
   titles: ListedTitles;
