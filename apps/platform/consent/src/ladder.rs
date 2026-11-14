@@ -146,6 +146,24 @@ fn arguments(text: &str) -> String {
     js::slice(text, 0, ARGUMENT_CHARS)
 }
 
+/// What a tool lets an app do, as the words after the app's name: a title
+/// in sentence case is a verb phrase, its first letter in lower case
+/// unless it starts with two capitals, as "PDF" does; a title in lower case
+/// is a name, which the app uses.
+fn deed(tool: &ToolFacts) -> String {
+    let mut chars = tool.title.chars();
+    match (chars.next(), chars.next()) {
+        (Some(first), Some(second)) if first.is_uppercase() && second.is_uppercase() => {
+            tool.title.clone()
+        }
+        (Some(first), _) if first.is_uppercase() => first
+            .to_lowercase()
+            .chain(tool.title.chars().skip(1))
+            .collect(),
+        _ => format!("use {}", tool.title),
+    }
+}
+
 /// A call of a tool with no path, as the review reads it: the tool, where
 /// it comes from, and its arguments.
 fn tool_action(tool: &ToolFacts, arguments_text: &str) -> String {
@@ -330,6 +348,15 @@ impl Ladder {
         Ladder { options }
     }
 
+    /// An app by the name its manifest gives, or its id.
+    fn app_name(&self, app: &str) -> String {
+        self.options
+            .reviewer
+            .agents
+            .manifest(app)
+            .map_or_else(|| app.to_string(), |m| m.name)
+    }
+
     /// Auto's answer for an act outside any conversation: the judge for a
     /// command, then the review; the refusal in words, or none to run it.
     pub async fn review_outside(
@@ -512,7 +539,11 @@ impl Ladder {
         if let Some(pin) = &tool.capability {
             options.push(option(
                 "always",
-                format!("Always allow {}", tool.title),
+                format!(
+                    "Always allow {} to {}",
+                    self.app_name(&input.app),
+                    deed(tool)
+                ),
                 Some(OptionGrant {
                     principal: principal.clone(),
                     right: pin.right,
@@ -917,7 +948,11 @@ impl Policy for Ladder {
         if let Some(pin) = &tool.capability {
             options.push(option(
                 "always",
-                format!("Always allow {}", tool.title),
+                format!(
+                    "Always allow {} to {}",
+                    self.app_name(&input.app),
+                    deed(tool)
+                ),
                 Some(OptionGrant {
                     principal: principal.clone(),
                     right: pin.right,

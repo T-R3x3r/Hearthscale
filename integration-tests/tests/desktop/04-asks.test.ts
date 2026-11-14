@@ -148,7 +148,8 @@ test('a read outside the app’s folders docks a card on the composer and rests 
     'Answer the request above to continue',
   );
   assert.equal(await composer(page).count(), 0, 'the editor rests while the card waits');
-  assert.equal(await page.locator('.hs-composer-send').count(), 0, 'the footer hides');
+  assert.equal(await page.locator('.hs-composer-send').count(), 0, 'Send hides');
+  assert.equal(await page.locator('.hs-composer-stop').count(), 1, 'Stop shows');
 });
 
 test('Allow once runs the read, grants nothing, and is answered by the client', async () => {

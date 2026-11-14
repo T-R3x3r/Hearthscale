@@ -172,6 +172,7 @@ answering:
 - **Not now** refuses it. **Escape** does the same.
 - **More** offers lasting permissions. Remove these later in
   [Settings → Permissions](/docs/app/settings/permissions#access).
+- **Stop** on the composer ends the reply and refuses the request.
 
 For a tool of an app or a connector, one sentence says what the call would do.
 A model writes that sentence, so choose **Show the input** to see the call

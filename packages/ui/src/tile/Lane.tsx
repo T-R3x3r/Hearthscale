@@ -1,9 +1,10 @@
 /**
  * A tile's lane: the tile's own controls and nothing an app draws. With one
- * tab it is a plain breadcrumb, the app's name and the title, which shows
- * only where it differs from the name, and its close mark under the
- * pointer; a narrow lane cuts the title at its end, then drops it, then
- * cuts and drops the name. From the second tab on it is the strip. The
+ * tab it is a plain breadcrumb, the dot of a tab an agent drives, the
+ * app's name and the title, which shows only where it differs from the
+ * name, and its close mark under the pointer; a narrow lane cuts the
+ * title at its end, then drops it, then cuts and drops the name. From the
+ * second tab on it is the strip. The
  * plus always follows the last tab, shown while the pointer is over the
  * lane or the keyboard's focus is in it. At the right end a fan holds Maximize (or
  * Restore), Split and the tile menu, which sits in the fold's place; the
@@ -37,6 +38,7 @@ import {
 } from '../shell-icons.js';
 import { useFloatingTips } from '../ShellMenu.js';
 import { fitCrumb, markCut, wordsWidth, type CrumbFit } from '../tabs/fit.js';
+import { DrivenDot } from '../tabs/DrivenDot.js';
 import { TabStrip } from '../tabs/TabStrip.js';
 import { TitleField } from '../tabs/TitleField.js';
 import type { LaneControl, TabDescriptor } from '../workspace/types.js';
@@ -174,10 +176,18 @@ export function Lane(props: LaneProps) {
     const app = box.querySelector<HTMLElement>(':scope > .hs-lane-crumb-app')!;
     const title = box.querySelector<HTMLElement>(':scope > .hs-lane-crumb-title');
     const slash = box.querySelector<HTMLElement>(':scope > .hs-breadcrumb-separator');
+    const dot = box.querySelector<HTMLElement>(':scope > .hs-tab-dot');
+    const dotStyle = dot && getComputedStyle(dot);
     const bare =
       parseFloat(style.paddingLeft) +
       parseFloat(style.paddingRight) +
-      box.querySelector<HTMLElement>(':scope > .hs-toolbar-mark')!.getBoundingClientRect().width;
+      box.querySelector<HTMLElement>(':scope > .hs-toolbar-mark')!.getBoundingClientRect().width +
+      (dot && dotStyle
+        ? inner +
+          dot.getBoundingClientRect().width +
+          parseFloat(dotStyle.marginLeft) +
+          parseFloat(dotStyle.marginRight)
+        : 0);
     const head =
       bare +
       inner +
@@ -234,6 +244,7 @@ export function Lane(props: LaneProps) {
             }}
           >
             <span className="hs-toolbar-mark">{only.tab.mark(18)}</span>
+            {only.tab.driven && <DrivenDot />}
             <span className="hs-toolbar-label hs-lane-crumb-app">{only.tab.app}</span>
             {props.renaming === only.id ? (
               <>

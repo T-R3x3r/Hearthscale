@@ -94,26 +94,24 @@ fn version_numbers(version: &str) -> Option<[u64; 3]> {
 }
 
 /// The refusal of a package whose lowest Hearthscale version is newer than
-/// this one, naming both versions; none for a package this Hearthscale
+/// this one, naming that version; none for a package this Hearthscale
 /// runs, or a version that does not read, which the schema refuses.
 pub fn newer_needed(lowest: &str) -> Option<String> {
     let (Some(needed), Some(this)) = (version_numbers(lowest), version_numbers(HEARTHSCALE)) else {
         return None;
     };
-    (needed > this).then(|| {
-        format!("needs Hearthscale {lowest} or later, and this is Hearthscale {HEARTHSCALE}")
-    })
+    (needed > this).then(|| format!("needs Hearthscale {lowest} or later"))
 }
 
 /// The parsed manifest of an installed folder: an api other than this
 /// platform's is refused with the direction of the mismatch, and a
-/// package that needs a newer Hearthscale with both versions.
+/// package that needs a newer Hearthscale with the version it needs.
 pub fn read_manifest(dir: &Path) -> Result<Manifest, String> {
     let raw = read_raw(dir)?;
     if let Some(Value::String(lowest)) = raw.get("hearthscale")
         && let Some(refusal) = newer_needed(lowest)
     {
-        return Err(format!("this app {refusal}; update Hearthscale"));
+        return Err(format!("This app {refusal}. Update Hearthscale."));
     }
     parse_manifest(raw)
 }
@@ -142,9 +140,9 @@ fn read_raw(dir: &Path) -> Result<Value, String> {
         if value != f64::from(MANIFEST_API) {
             let api = number_words(api);
             return Err(if value > f64::from(MANIFEST_API) {
-                format!("this app needs a newer Hearthscale (api {api}); update Hearthscale")
+                format!("This app needs a newer Hearthscale (api {api}). Update Hearthscale.")
             } else {
-                format!("this app was built for an older Hearthscale (api {api}); update the app")
+                format!("This app was built for an older Hearthscale (api {api}). Update the app.")
             });
         }
     }

@@ -7,9 +7,10 @@ import { manifestKind, perScheme, type AppRecord } from '@hearthscale/contract';
 import { AppIcon, useScheme } from '@hearthscale/ui';
 import { useAppPicture } from './appPicture.ts';
 
-/** The mark of an app's kind, which shows where it declares no icon. */
+/** The mark of an app's kind, which shows where it declares no icon; an
+ *  app in error, whose kind is not known, wears the app's. */
 function roleOf(app: AppRecord) {
-  return manifestKind(app.manifest) === 'headless' ? 'headless' : 'app';
+  return app.state !== 'error' && manifestKind(app.manifest) === 'headless' ? 'headless' : 'app';
 }
 
 export function AppMark({ app, size }: { app: AppRecord; size: number }) {

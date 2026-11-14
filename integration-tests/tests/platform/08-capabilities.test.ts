@@ -569,7 +569,7 @@ test('outside a turn, Supervised asks before a change and Always allow pins it; 
     { id: 'once', label: 'Allow once' },
     {
       id: 'always',
-      label: 'Always allow Save a word',
+      label: 'Always allow Test other to save a word',
       grant: {
         principal: { kind: 'app', id: 'other' },
         right: 'capability',

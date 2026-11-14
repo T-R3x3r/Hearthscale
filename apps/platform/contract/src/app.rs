@@ -1931,6 +1931,10 @@ pub enum AppState {
 #[serde(rename_all = "camelCase")]
 pub struct AppRecord {
     pub id: String,
+    /// For an app in error, the manifest its folder held before, or else
+    /// only the name, version, description and icon its `app.json` names,
+    /// each where it reads, with an empty version or description where
+    /// that does not.
     pub manifest: Manifest,
     /// The consent facts the person accepted, or null before the first
     /// enable.
@@ -1953,7 +1957,7 @@ pub struct AppRecord {
     /// A stamp of the files the package runs and serves, its manifest, its
     /// backend, its views, its assets and its icons, by their sizes and
     /// times: it moves whenever one of them changes. Null while the folder
-    /// does not read.
+    /// itself cannot be read.
     #[serialize_always]
     pub content: Option<String>,
     /// Whether the folder is a developer's dev-link, and where it is.

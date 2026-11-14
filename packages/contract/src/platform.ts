@@ -3468,6 +3468,12 @@ export interface MidiAccess {
  */
 export interface AppRecord {
   id: string;
+  /**
+   * For an app in error, the manifest its folder held before, or else
+   * only the name, version, description and icon its `app.json` names,
+   * each where it reads, with an empty version or description where
+   * that does not.
+   */
   manifest: Manifest;
   /**
    * The consent facts the person accepted, or null before the first
@@ -3499,7 +3505,7 @@ export interface AppRecord {
    * A stamp of the files the package runs and serves, its manifest, its
    * backend, its views, its assets and its icons, by their sizes and
    * times: it moves whenever one of them changes. Null while the folder
-   * does not read.
+   * itself cannot be read.
    */
   content: string | null;
   /**

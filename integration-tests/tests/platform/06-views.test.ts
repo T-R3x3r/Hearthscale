@@ -1355,7 +1355,7 @@ test('a click inside a view that changes something asks at Supervised, naming th
     card.options.map((o) => [o.id, o.label, o.grant?.right, o.grant?.subject, o.grant?.scope]),
     [
       ['once', 'Allow once', undefined, undefined, undefined],
-      ['always', 'Always allow Send a reply', 'capability', 'app:viewer/send', 'always'],
+      ['always', 'Always allow Inbox to send a reply', 'capability', 'app:viewer/send', 'always'],
     ],
   );
   await daemon.client.asks.answer(card.id, { allow: true, option: 'once' });

@@ -41,8 +41,8 @@ version as three numbers:
 "hearthscale": "0.4.0",
 ```
 
-A Hearthscale older than that version refuses the app and names both
-versions. Hearthscale 0.3 and earlier refuse the manifest, since they do not
+A Hearthscale older than that version refuses the app and names the
+version it needs. Hearthscale 0.3 and earlier refuse the manifest, since they do not
 know the field. The Marketplace gives each user the newest
 release of your app that their Hearthscale runs, so users of an older
 version keep your earlier release until they update. Hearthscale checks the
@@ -143,7 +143,7 @@ Each declared tool needs a matching backend function and an `environment`.
 | Field         | Value                                                                                                                                                                                                                                                                                                                        |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `name`        | Required. 1 to 64 letters, digits, `_` or `-`. Unique in the app, and never a core tool's name.                                                                                                                                                                                                                              |
-| `title`       | Required. The label in the transcript and on a card. A call keeps the title and the icon it ran with.                                                                                                                                                                                                                        |
+| `title`       | Required. A verb phrase in sentence case, such as `Send a reply`. It labels the call in the transcript, and a card asks "Let Ash send a reply?". A call keeps the title and the icon it ran with.                                                                                                                            |
 | `description` | Required. What the model reads to decide when to call the tool.                                                                                                                                                                                                                                                              |
 | `input`       | Required. The JSON Schema of its input. Hearthscale checks every call against it before the function runs.                                                                                                                                                                                                                   |
 | `output`      | The object schema of its structured result. A tool that declares it returns one object that matches.                                                                                                                                                                                                                         |

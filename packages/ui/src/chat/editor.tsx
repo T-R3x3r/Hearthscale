@@ -108,6 +108,13 @@ export function textDraft(text: string): JSONContent {
   };
 }
 
+/** A skill's name in words, as the platform titles its skill rows:
+ *  "summarise-notes" is "Summarise notes". */
+export function skillTitle(name: string): string {
+  const words = name.replace(/[-_]+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 /** The text a chip reads as inside a message. */
 export function chipText(chip: ChipAttrs): string {
   if (chip.kind === 'mention') return `@${chip.item.title ?? chip.item.name}`;
@@ -212,7 +219,7 @@ function ChipView({ node }: NodeViewProps) {
           />
         )}
       </span>
-      {chip.kind === 'skill' ? chip.name : baseName(chip.path)}
+      {chip.kind === 'skill' ? skillTitle(chip.name) : baseName(chip.path)}
       {tip}
     </NodeViewWrapper>
   );

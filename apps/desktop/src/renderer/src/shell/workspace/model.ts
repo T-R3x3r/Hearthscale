@@ -98,13 +98,14 @@ interface AppContent extends TabView {
 }
 
 /** What the view an app's own tab shows keeps in the tab: the
- *  app-relative address a link opened it on, and the title and the mark,
- *  a picture address, it gave the tab. They go with the view, not with
- *  the conversation the tab shows. */
+ *  app-relative address a link opened it on, the title and the mark, a
+ *  picture address, it gave the tab, and whether an agent's command drives
+ *  it. They go with the view, not with the conversation the tab shows. */
 export interface TabView {
   path?: string;
   title?: string;
   icon?: string;
+  driven?: boolean;
 }
 
 /** What a tab's view keeps, to keep when the tab shows another
@@ -115,6 +116,7 @@ export function viewOf(tab: Tab | undefined): TabView {
         ...(tab.path !== undefined && { path: tab.path }),
         ...(tab.title && { title: tab.title }),
         ...(tab.icon && { icon: tab.icon }),
+        ...(tab.driven && { driven: true }),
       }
     : {};
 }
@@ -584,7 +586,8 @@ function isTab(value: unknown, id: string): value is Tab {
       (value.session === null || typeof value.session === 'string') &&
       [value.path, value.title, value.icon].every(
         (field) => field === undefined || typeof field === 'string',
-      )
+      ) &&
+      (value.driven === undefined || typeof value.driven === 'boolean')
     );
   }
   if (value.kind === 'view' || value.kind === 'result') {

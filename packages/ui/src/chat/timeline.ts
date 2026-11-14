@@ -230,6 +230,19 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
     return `answer:${turn}:${n}`;
   };
   const settled = settledTurns(all);
+  const started = new Set(
+    [...work.values()].flatMap((w) => [
+      ...(w.process !== undefined ? [`bash_wait:${w.process}`] : []),
+      ...(w.cell !== undefined ? [`exec_wait:${w.cell}`] : []),
+    ]),
+  );
+  /** Whether a call collects a program or a command the conversation
+   *  started. */
+  const collected = (call: WorkEntry) => {
+    if (call.name !== 'bash_wait' && call.name !== 'exec_wait') return false;
+    const number = call.name === 'bash_wait' ? call.args.process : call.args.cell;
+    return started.has(`${call.name}:${String(number)}`);
+  };
   // The level each turn ran at: the newest `session.level` before its
   // start. A mark stands before the first reply of a turn whose level is
   // not the one the transcript shows last.
@@ -332,7 +345,9 @@ function timelineEntriesOf(input: TimelineInput): TimelineEntry[] {
           if (!held) continue;
           // The collection of a program or a command has no row: the
           // program's or the command's row shows its state and output.
-          if (held.name !== 'exec_wait' && held.name !== 'bash_wait') {
+          // One that names no program or command of the conversation has
+          // a row of its own, since no other row shows what it answered.
+          if (!collected(held)) {
             out.push({ kind: 'work', id: call.id, turn: entry.turn, work: held });
           }
           if (held.view) {

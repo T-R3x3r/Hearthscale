@@ -1387,7 +1387,7 @@
   pointer-events: none;
 }
 
-.hs-composer[data-answering='true'] .hs-composer-field {
+.hs-composer[data-answering='true'] .hs-composer-field:last-child {
   margin-bottom: calc(var(--space) * 2.5);
 }
 
@@ -2024,7 +2024,7 @@
   background: var(--hov);
   font: inherit;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   color: var(--text);
 }
 
@@ -2125,6 +2125,23 @@
 
 .hs-ask[data-narrow='true'] .hs-ask-actions {
   flex-wrap: wrap;
+}
+
+/* A narrow card shows its title whole, and who asks on a line under it. */
+.hs-ask[data-narrow='true'] .hs-ask-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: calc(var(--space) * 2);
+}
+
+.hs-ask[data-narrow='true'] .hs-ask-title {
+  white-space: normal;
+}
+
+.hs-ask[data-narrow='true'] .hs-ask-app {
+  grid-row: 2;
+  grid-column: 2 / -1;
+  margin-left: 0;
 }
 
 .hs-ask-options {
@@ -6299,8 +6316,9 @@ span.hs-chip[data-tone]:hover {
 .hs-button[data-variant='primary']:active:not(:disabled) {
   filter: brightness(0.95);
 }
+/* The ring lies over the glow, which would tint it away beneath. */
 .hs-button[data-variant='primary']:focus-visible {
-  box-shadow: var(--accent-bevel), var(--accent-glow), var(--focus);
+  box-shadow: var(--focus), var(--accent-bevel), var(--accent-glow);
 }
 .hs-button[data-variant='primary']::before {
   content: '';

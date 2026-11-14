@@ -5,8 +5,9 @@
  * and the level first, then the model picker, the context ring, Stop and
  * Send. While a request
  * waits in a drawer, the editor is disabled with its own placeholder and
- * the footer hides. While a turn runs and the draft has words, Stop and
- * Send both show, and Send steers the running turn.
+ * the footer holds Stop alone, which ends the turn and closes the request
+ * unanswered. While a turn runs and the draft has words, Stop and Send
+ * both show, and Send steers the running turn.
  */
 import { forwardRef, type ReactNode } from 'react';
 import { useNarrow } from '../narrow.js';
@@ -24,7 +25,8 @@ interface ComposerProps {
   /** The editor never takes the keyboard focus by itself. */
   quiet?: boolean;
   placeholder: string;
-  /** A request waits in a drawer: the editor rests and the footer hides. */
+  /** A request waits in a drawer: the editor rests and the footer holds
+   *  Stop alone. */
   answering: boolean;
   running: boolean;
   /** The Send button's words when it does something other than send a
@@ -61,6 +63,18 @@ export const Composer = forwardRef<PromptEditorHandle, ComposerProps>(
     const stop = tips('stop', 'Stop');
     const sendLabel = props.sendLabel ?? (props.running ? 'Send to the running turn' : 'Send');
     const send = tips('send', sendLabel);
+    const stopButton = props.running && (
+      <button
+        type="button"
+        className="hs-composer-stop"
+        aria-label="Stop"
+        onClick={props.onStop}
+        {...stop.hover}
+      >
+        <StopGlyph size={14} />
+        {stop.tip}
+      </button>
+    );
     return (
       <div
         ref={box}
@@ -84,24 +98,19 @@ export const Composer = forwardRef<PromptEditorHandle, ComposerProps>(
             onDictationEdit={props.onDictationEdit}
             {...(props.fileIcon && { fileIcon: props.fileIcon })}
           />
+          {props.answering && props.running && (
+            <div className="hs-composer-footer">
+              <span className="hs-composer-fill" />
+              {stopButton}
+            </div>
+          )}
           {!props.answering && (
             <div className="hs-composer-footer">
               {props.leading}
               <span className="hs-composer-fill" />
               {props.models}
               {props.tools}
-              {props.running && (
-                <button
-                  type="button"
-                  className="hs-composer-stop"
-                  aria-label="Stop"
-                  onClick={props.onStop}
-                  {...stop.hover}
-                >
-                  <StopGlyph size={14} />
-                  {stop.tip}
-                </button>
-              )}
+              {stopButton}
               {(!props.running || props.ready || props.sendLabel !== undefined) && (
                 <button
                   type="button"

@@ -96,8 +96,32 @@ const TOOL_TITLES: Record<string, string> = {
   grep: 'Search through files?',
 };
 
-function Data({ children }: { children: ReactNode }) {
-  return <code className="hs-ask-data">{children}</code>;
+/** What a tool lets an app do, as the words after the app's name: a title
+ *  in sentence case is a verb phrase, its first letter in lower case
+ *  unless it starts with two capitals, as "PDF" does; a title in lower
+ *  case is a name, which the app uses. */
+function deed(title: string): string {
+  const [first = '', second = ''] = title;
+  if (first === first.toLowerCase()) return `use ${title}`;
+  if (second !== second.toLowerCase()) return title;
+  return `${first.toLowerCase()}${title.slice(1)}`;
+}
+
+/** Where a path, a host or an address may break: after a separator, so a
+ *  line never breaks inside a name. */
+const SEPARATED = /(?<=[\\/.:@?&=])/;
+
+function Data({ children }: { children: string | undefined }) {
+  return (
+    <code className="hs-ask-data">
+      {(children ?? '').split(SEPARATED).map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && <wbr />}
+          {part}
+        </Fragment>
+      ))}
+    </code>
+  );
 }
 
 /** An app's words as a sentence, ended with a full stop where they end
@@ -292,8 +316,9 @@ export function askTitle(ask: Ask, appName: string): string {
       break;
     case 'tool': {
       if (facts.label) return `${facts.title ?? facts.tool ?? 'Use a tool'}?`;
-      if (facts.source) return `Let ${appName} use ${facts.title ?? facts.source}?`;
-      return TOOL_TITLES[facts.tool ?? ''] ?? `Let ${appName} use ${facts.title ?? facts.tool}?`;
+      if (facts.title)
+        return TOOL_TITLES[facts.tool ?? ''] ?? `Let ${appName} ${deed(facts.title)}?`;
+      return `Let ${appName} use ${facts.source ?? facts.tool}?`;
     }
   }
   return facts.title ?? `${appName} asks`;

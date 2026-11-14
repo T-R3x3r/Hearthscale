@@ -26,6 +26,8 @@ interface Verb {
   /** The infinitive the failed, declined and stopped forms build on. */
   action: string;
   role: ChatIconRole;
+  /** The subject is a sentence of its own, which a colon sets off. */
+  quotes?: true;
 }
 
 const VERBS: Record<string, Verb> = {
@@ -48,6 +50,18 @@ const VERBS: Record<string, Verb> = {
     role: 'code',
   },
   python: { running: 'Running Python', done: 'Ran Python', action: 'run Python', role: 'code' },
+  bash_wait: {
+    running: 'Waiting for a command',
+    done: 'Waited for a command',
+    action: 'wait for a command',
+    role: 'terminal',
+  },
+  exec_wait: {
+    running: 'Waiting for a program',
+    done: 'Waited for a program',
+    action: 'wait for a program',
+    role: 'code',
+  },
   spawn_agent: {
     running: 'Starting a helper',
     done: 'Started a helper',
@@ -73,7 +87,13 @@ const VERBS: Record<string, Verb> = {
     role: 'agent',
   },
   finish: { running: 'Finishing', done: 'Finished with a result', action: 'finish', role: 'check' },
-  ask: { running: 'Asking you', done: 'Asked you', action: 'ask you', role: 'question' },
+  ask: {
+    running: 'Asking you',
+    done: 'Asked you',
+    action: 'ask you',
+    role: 'question',
+    quotes: true,
+  },
   tool_search: {
     running: 'Looking for a tool',
     done: 'Looked for a tool',
@@ -347,8 +367,9 @@ export function workLabel(
       : VERBS[name];
   if (verb) {
     const subject = subjectOf(name, args, ctx);
+    const lead = form(verb, status);
     return {
-      label: subject ? `${form(verb, status)} ${subject}` : form(verb, status),
+      label: subject ? `${lead}${verb.quotes ? ':' : ''} ${subject}` : lead,
       mark: { role: verb.role },
     };
   }
@@ -382,6 +403,8 @@ type Action =
   | 'change'
   | 'command'
   | 'program'
+  | 'command-wait'
+  | 'program-wait'
   | 'media'
   | 'note'
   | 'search'
@@ -399,6 +422,8 @@ function actionOf(entry: WorkEntry): { action: Action; source?: string } {
   if (name === 'write' || name === 'edit') return { action: 'change' };
   if (name === 'bash') return { action: 'command' };
   if (name === 'exec' || name === 'python') return { action: 'program' };
+  if (name === 'bash_wait') return { action: 'command-wait' };
+  if (name === 'exec_wait') return { action: 'program-wait' };
   if (name === 'generate') return { action: 'media' };
   if (name === 'memory') return { action: 'note' };
   if (name === 'find' || name === 'grep' || name === 'file_search' || name === 'tool_search') {
@@ -416,6 +441,9 @@ function actionOf(entry: WorkEntry): { action: Action; source?: string } {
 }
 
 const count = (n: number, one: string, many: string) => (n === 1 ? one : `${n} ${many}`);
+
+/** How often a thing was done, after it: nothing for once, " 3 times". */
+const times = (n: number) => (n === 1 ? '' : ` ${n} times`);
 
 function joined(parts: string[]): string {
   if (parts.length <= 1) return parts[0] ?? '';
@@ -440,6 +468,8 @@ export function groupSentence(entries: WorkEntry[]): string {
   ).size;
   const commands = entries.filter((e) => actionOf(e).action === 'command').length;
   const programs = entries.filter((e) => actionOf(e).action === 'program').length;
+  const commandWaits = entries.filter((e) => actionOf(e).action === 'command-wait').length;
+  const programWaits = entries.filter((e) => actionOf(e).action === 'program-wait').length;
   const media = entries.filter((e) => actionOf(e).action === 'media');
   const notes = entries.filter((e) => actionOf(e).action === 'note');
   const searches = entries.filter((e) => actionOf(e).action === 'search').length;
@@ -471,6 +501,8 @@ export function groupSentence(entries: WorkEntry[]): string {
     tried && `tried to change ${count(tried, '1 file', 'files')}`,
     commands && `ran ${count(commands, 'a command', 'commands')}`,
     programs && `ran ${count(programs, 'a program', 'programs')}`,
+    commandWaits && `waited for a command${times(commandWaits)}`,
+    programWaits && `waited for a program${times(programWaits)}`,
     made.length > 0 && `made ${joined(made)}`,
     noteReads && 'read your notes',
     saved && `saved ${count(saved, 'a note', 'notes')}`,
