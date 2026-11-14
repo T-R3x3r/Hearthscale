@@ -318,6 +318,9 @@ export function useSurfaceExecutor(bridge: ExecutorBridge): {
         if (args.settle === true) await settle(page, ACTION_SETTLE_MS);
         extra = { result: clip(String(result ?? 'undefined'), RESULT_CAP) };
       } else if (op === 'click' || op === 'type' || op === 'press') {
+        // Keys reach the frame that holds the window's focus, so the page
+        // takes it first, as a click into the page gives it.
+        if (op !== 'click') page.focus();
         const refused = await window.hearthscale.browserInput(page.getWebContentsId(), op, args);
         if (refused) throw new Error(refused);
         // A click or a key may start a navigation.
