@@ -86,7 +86,7 @@ export const PRIVACY: LegalText = {
           'At each start, the hardware: the processor model and number of threads, the system memory in whole gigabytes, and each graphics card with its memory and driver version',
           'Each model download and load when it ends: which model, its format, quantization and size, the runtime build, the context and memory it took and how much of it ran on graphics cards, how long it took, and whether it succeeded, with the kind of error when it failed',
           'Each hour, for each model that ran: the number of requests and tokens, the median reading and writing speeds, and whether the requests came from this device or another one',
-          'When a runtime fails, with its build, the kind of error, the model it ran, the code its process ended with, and the name and line of the runtime’s own source file that its last log message names. The message itself is never sent.',
+          'When a runtime fails, with its build, the kind of error, the model it ran, the code its process ended with or the signal that ended it, and the name and line of the runtime’s own source file that its last log message names. The message itself is never sent.',
           'With each event: the Server’s version, the operating system and its version, and the processor’s architecture',
         ],
         'A model is named by its public source: our recommended models, Hugging Face or a GitHub release. A model you imported from your own disk is named only “custom”, because a file name can be personal. The kind of an error is one code from a fixed list, never an error message.',
