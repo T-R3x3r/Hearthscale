@@ -1095,7 +1095,8 @@ impl Fenced {
                 && std::fs::metadata(self.path_of(path)).is_ok_and(|m| m.is_file())
             {
                 named = true;
-                if add(path, false, false) {
+                let said = line.rfind(": ").map_or(0, |at| at + 2);
+                if add(path, Fields::of(line, said).read(), false) {
                     lines.push(line.to_string());
                 }
             }
