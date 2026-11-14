@@ -38,7 +38,10 @@ app's package, such as its prompt files or skills, when the conversation
 moves to another model, and when its
 older part is folded into a summary. On a provider that does not load the
 model with the context a request asks for, a change of the model's context
-window builds them again too.
+window builds them again too. When the user removes a part of the prompt, a
+folder or another root, a memory note or memory itself, the next request
+builds them again without it. A part the user adds goes into the turn
+block.
 
 What changes from turn to turn goes into a turn block after the user's
 message:
@@ -55,10 +58,14 @@ message:
 - The helpers that ended while no turn ran.
 - Each part of the system prompt that changed since the model was last told,
   in full, such as the skills, the roots, the project's instructions or the
-  memory index. Each tool whose definition changed, with its new
-  definition, and the tools the agent can no longer call.
+  memory index. Each tool whose definition changed, with its new definition
+  fenced as data, a tool that a small model reaches through `tool_call`
+  included, and the tools the agent can no longer call.
 - The shared tools of other apps and connectors that came or went since the
   previous turn.
+
+A turn that resumes after a restart keeps the block it started with. What it
+finds changed goes into the next turn's block.
 
 A folder's entries, the window's apps and the places appear only when they
 differ from what an earlier block that the model still sees says.
@@ -123,10 +130,12 @@ reads.
   reply of a model that reasons and cannot turn its thinking off.
 - **Figures no program worked out.** For an agent with `python`, `bash` or
   `exec`, a reply that ends the turn with no call is dropped, at most once a
-  turn, when it states a figure, such as a sum or an average, that no tool result
-  or message of the user holds, while the tool results hold data and no
-  program ran in the turn. A whole number of one or two digits is never
-  held against a reply. The request goes again, with a reminder to work the
+  turn, when it states a figure, such as a sum or an average, that nothing
+  it was given holds, while the files that the turn read hold data and no
+  program ran in the turn. What it was given is every tool result, every
+  message of the user and the replies before the turn's first call. A whole
+  number of one or two digits is never held against a reply, and a request
+  that carries a picture is not checked. The request goes again, with a reminder to work the
   figures out with a program that reads the data from its file, and every
   later request keeps the reminder there. Both reminders can come in one
   turn, in the order they were sent.
