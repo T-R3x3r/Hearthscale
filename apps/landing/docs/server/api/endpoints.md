@@ -67,7 +67,7 @@ Send `model`, `query` and a list of at most 64 `documents`. `top_n` limits the r
 
 Embeddings and reranking take `priority` as chat does. A `"batch"` request waits until no request without it runs on the Server, on any model, and batch requests run one at a time on each model. Use it to index files, so indexing never slows a person's chat.
 
-An embedding or reranking model loads beside the models already loaded and never unloads one. Where the graphics card is full, part or all of it runs on the processor.
+An embedding or reranking model loads beside the models already loaded and never unloads one. Where the graphics card is full, part or all of it runs on the processor, and its process runs at a lower priority than the other models.
 
 ## Token counts {#tokenize}
 

@@ -33,8 +33,11 @@ tools, the skills, the roots with their paths, the user's own instructions,
 the project's instructions and the memory index, in that order. The system
 prompt and the tool list stay as the conversation's first turn built them,
 so the model's runtime can reuse its prompt cache from turn to turn. They are
-built again when the conversation moves to another version of your app or
-another model, and when its older part is folded into a summary.
+built again when your app changes, by an update or by any change to a linked
+app's files, when the conversation moves to another model, and when its
+older part is folded into a summary. On a provider that does not load the
+model with the context a request asks for, a change of the model's context
+window builds them again too.
 
 What changes from turn to turn goes into a turn block after the user's
 message:
@@ -49,10 +52,10 @@ message:
   best match the user's message, found by the same search as `tool_search`.
   The agent calls them with `tool_call` by name.
 - The helpers that ended while no turn ran.
-- Each part of the system prompt that changed since the conversation began,
-  in full, such as your prompt files, the skills or the memory index; each
-  tool whose definition changed, with its new definition; and the tools the
-  agent can no longer call.
+- Each part of the system prompt that changed since the model was last told,
+  in full, such as the skills, the roots, the project's instructions or the
+  memory index. Each tool whose definition changed, with its new
+  definition, and the tools the agent can no longer call.
 - The shared tools of other apps and connectors that came or went since the
   previous turn.
 
