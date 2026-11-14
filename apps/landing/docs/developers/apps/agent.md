@@ -46,8 +46,8 @@ slots](/docs/developers/views/slots#model-picker) of your views. The user
 can choose a level for one conversation there, and it goes over yours. The
 conversation's level is in the `reasoning` field of its `session.settings`
 entries. **Default** in that menu clears it and names the level it stands
-for: yours, else the model's own. Only the window sets a conversation's
-level. A view cannot set it through `hearthscale/sessions/update`.
+for: yours, else the model's own. A view cannot set a conversation's level
+through `hearthscale/sessions/update`.
 
 On a Hearthscale Server, a level becomes the model's own level of effort
 where its chat template has levels, and otherwise a budget of 256, 1,024 or
@@ -66,24 +66,14 @@ Prompt files load in order, after Hearthscale's rules and before the shared
 tools, skills, roots, user instructions and conversation context. Project or
 workspace `AGENTS.md` and the memory index supply conversation context.
 
-Prompt files and the skills list are reread each turn. The system prompt
-stays as the conversation's first turn built it, so a change to them goes
-into a turn block after the user's message, with what changes between
-turns, such as the date and the time. See
-[The prompt](/docs/developers/apps/agent-loop#prompt).
+A conversation keeps the system prompt its first turn built. An update of
+your app, or a change to a linked app's package, such as its prompt files,
+builds it again with your current prompt files. Other changes, such as to the skills or the date, go
+into a turn block after the user's message. A model under 15 billion
+parameters gets a shorter prompt. See
+[The prompt](/docs/developers/apps/agent-loop#prompt) and
+[Small models](/docs/developers/apps/agent-loop#small).
 `compaction.focus` specifies what summaries of long conversations must preserve.
-
-On a model under 15 billion parameters, as its card states, the prompt is
-shorter. Core tools carry short descriptions, and an agent with `tool_call`
-reaches `generate`, the helper tools and `exec_wait` through it, from one line
-each in the prompt instead of the tool list. Each skill gets a shorter line.
-The prompt follows the conversation's model, so it changes only when the model
-does.
-
-A reply that would end the turn is set aside once, and the request sent again
-carries a reminder, when it announces a step without making a call, or when it
-states figures, such as a sum, that no tool result or user message holds while
-no `python`, `bash` or `exec` call ran in the turn.
 
 ## Give the agent tools {#tools}
 

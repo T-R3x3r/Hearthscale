@@ -87,7 +87,8 @@ While the index holds no place, the turn block says so, and a search
 answers that it reads nothing. The answer sends the agent to the files
 themselves, in the attached folders and the home folder that the
 conversation reaches: to `grep` for words and `find` for names, when the
-agent has both, and to the same commands in `bash`, when it has `bash`.
+agent has both, and to the same commands in `bash` for the first of these
+folders, when it has `bash`.
 
 ## Search from your app {#search}
 

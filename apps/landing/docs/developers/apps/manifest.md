@@ -41,12 +41,13 @@ version as three numbers:
 "hearthscale": "0.4.0",
 ```
 
-An older Hearthscale refuses the app and names both versions. The
-Marketplace gives each user the newest release of your app that their
-Hearthscale runs, so users of an older version keep your earlier release
-until they update. Hearthscale checks the version for Marketplace installs
-and updates, app folders in the data root and connectors added from a
-folder; a dev-link is not checked. See
+A Hearthscale older than that version refuses the app and names both
+versions. Hearthscale 0.3 and earlier refuse the manifest, since they do not
+know the field. The Marketplace gives each user the newest
+release of your app that their Hearthscale runs, so users of an older
+version keep your earlier release until they update. Hearthscale checks the
+version for Marketplace installs and updates, app folders in the data root
+and connectors added from a folder. A dev-link is not checked. See
 [Require a newer Hearthscale](/docs/developers/publish#hearthscale).
 
 ## Package kinds {#the-packages-kind}
