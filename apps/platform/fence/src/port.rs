@@ -41,6 +41,20 @@ impl Sandbox for Fence {
         Fence::approve(self, scope, paths, hosts)
     }
 
+    fn approve_once(
+        &self,
+        scope: &str,
+        run: &str,
+        paths: &[String],
+        hosts: &[String],
+    ) -> Vec<String> {
+        Fence::approve_once(self, scope, run, paths, hosts)
+    }
+
+    fn take_once(&self, scope: &str, run: &str) -> Approved {
+        Fence::take_once(self, scope, run)
+    }
+
     async fn wrap(&self, command: &str, wrap: Wrap) -> Result<Wrapped, String> {
         let fenced = Fence::wrap(self, command, wrap).await?;
         Ok(Wrapped {

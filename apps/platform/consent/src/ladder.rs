@@ -36,7 +36,7 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 use toolkit::addresses::address_words;
 use toolkit::js;
-use toolkit::paths::reaches_any;
+use toolkit::paths::{is_inside, reaches_any, resolve};
 
 use crate::asks::Asks;
 use crate::judge::judge;
@@ -765,9 +765,10 @@ impl Policy for Ladder {
     }
 
     /// A fenced command was kept from paths or hosts, any address
-    /// included, or is held from a host while it runs. What is allowed
-    /// widens the later commands of the conversation, and a card's lasting
-    /// answer grants the folder. Full access and Bypass all permissions
+    /// included, or is held from a host while it runs. What the level or
+    /// the review allows widens the later commands of the conversation; a
+    /// card's yes is for that command alone, and its lasting answers grant
+    /// the folder. Full access and Bypass all permissions
     /// allow it, Auto sends it to the review, and Supervised asks, each
     /// naming where a host lands; below Bypass, a path in the deny-read set
     /// is refused in words.
@@ -810,20 +811,42 @@ impl Policy for Ladder {
         let principal = PrincipalRef::App {
             id: input.app.clone(),
         };
-        let folders: BTreeSet<String> = shown.paths.iter().flatten().map(|p| dirname(p)).collect();
+        // A durable answer names one folder: the folder a kept path names,
+        // which ends in a separator, or else the folder that holds it; a
+        // folder inside another of them is covered by that one.
+        let named: BTreeSet<String> = shown
+            .paths
+            .iter()
+            .flatten()
+            .map(|p| {
+                if p.ends_with(std::path::MAIN_SEPARATOR) {
+                    resolve(Path::new(p)).display().to_string()
+                } else {
+                    dirname(p)
+                }
+            })
+            .collect();
+        let folders: Vec<&String> = named
+            .iter()
+            .filter(|f| {
+                !named
+                    .iter()
+                    .any(|g| g != *f && is_inside(Path::new(f), Path::new(g)))
+            })
+            .collect();
         let mut options = vec![option("yes", "Allow".into(), None)];
-        // A durable answer names one folder, so it is offered for one path.
-        if folders.len() == 1 && shown.hosts.as_ref().is_none_or(Vec::is_empty) {
-            let folder = folders.iter().next().cloned().unwrap_or_default();
+        if let [folder] = folders[..]
+            && shown.hosts.as_ref().is_none_or(Vec::is_empty)
+        {
             options.push(option(
                 "session",
                 "Allow for this conversation".into(),
-                option_grant(&principal, Right::FsWrite, &folder, GrantScope::Session),
+                option_grant(&principal, Right::FsWrite, folder, GrantScope::Session),
             ));
             options.push(option(
                 "always",
                 "Always allow".into(),
-                option_grant(&principal, Right::FsWrite, &folder, GrantScope::Always),
+                option_grant(&principal, Right::FsWrite, folder, GrantScope::Always),
             ));
         }
         let facts = AskFacts {

@@ -149,10 +149,14 @@ Network requests use the permission level:
 - **Full access** allows every address except Hearthscale itself, including
   services on this device and the local network.
 
-An approved address remains available to later commands in the conversation.
-Approving a blocked write also grants later commands access to that path;
-the agent retries the command. Blocked reads raise no card: the agent is
-told to use file tools.
+**Allow** applies to that command alone. A waiting connection goes through,
+and a stopped command can run once more, unchanged, with the access it
+lacked; the agent retries it. When the blocked paths lie in one folder,
+**More** also offers **Allow for this conversation** and **Always allow**,
+which grant that folder to later commands. A move needs both folders it
+moves between. An address or a path that Auto or Full access allows remains
+available to later commands in the conversation. Blocked reads raise no
+card: the agent is told to use file tools.
 
 Lowering the level restricts new connections, but existing connections and
 approved addresses remain. Unsandboxed commands explicitly say they run with

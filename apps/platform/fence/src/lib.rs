@@ -8,9 +8,11 @@
 //! with a credential of its own bound to its hosts; the credential ends with
 //! the process, and no credential reaches a port of the platform's own.
 //!
-//! What a violation card, the Auto review or the level allowed widens the
-//! policies of the later processes of the same scope, a conversation's
-//! tree or an app outside any conversation. A path that did not exist is
+//! What the Auto review, the level or an app program's card allowed widens
+//! the policies of the later processes of the same scope, a conversation's
+//! tree or an app outside any conversation. What a card allowed once
+//! widens the next run of the same command of the scope alone, together
+//! with what its run before was allowed once. A path that did not exist is
 //! made, empty, when it is allowed, and is given as that one path, with
 //! nothing else beside it.
 //!
@@ -62,7 +64,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{Notify, OnceCell};
 use toolkit::ids::{hex, random_hex};
 use toolkit::locked;
-use toolkit::paths::{is_inside, is_inside_any, resolve};
+use toolkit::paths::{is_inside, is_inside_any, resolve, same_path};
 
 #[cfg(target_os = "linux")]
 use crate::linux as sandbox;
@@ -115,6 +117,10 @@ const READING_BUILTINS: [&str; 3] = ["cd", "source", "."];
 /// The programs whose refusal is a write: each changes the paths it names
 /// and reads none of them.
 const WRITERS: [&str; 7] = ["mkdir", "rmdir", "rm", "unlink", "touch", "truncate", "tee"];
+
+/// The programs whose refusal is of the folders that hold the paths it
+/// names: a move takes a path out of one folder and puts it into another.
+const MOVERS: [&str; 1] = ["mv"];
 
 /// The programs whose refusal is a read.
 const READERS: [&str; 26] = [
@@ -364,6 +370,11 @@ impl<'a> Fields<'a> {
     fn folder(&self) -> bool {
         self.program == Some("mkdir")
     }
+
+    /// Whether the refusal is of a move.
+    fn moves(&self) -> bool {
+        self.program.is_some_and(|p| MOVERS.contains(&p))
+    }
 }
 
 /// A line past the program that prints it, `program: `.
@@ -451,8 +462,54 @@ fn system_temp() -> PathBuf {
         .map_or_else(std::env::temp_dir, PathBuf::from)
 }
 
-/// The paths and hosts violations allowed for one scope.
+/// The paths and hosts violations allowed.
 type Allowed = (IndexSet<String>, IndexSet<String>);
+
+/// What violations allowed one command of a scope once: what its next run
+/// gets, and what its last run got, which a later allowance for that run
+/// keeps.
+#[derive(Default)]
+struct Once {
+    next: Allowed,
+    last: Allowed,
+}
+
+/// What a process gets of an allowance: each of its paths that exists, to
+/// write, and its hosts.
+fn granted((paths, hosts): &Allowed) -> Approved {
+    Approved {
+        write: paths
+            .iter()
+            .map(PathBuf::from)
+            .filter(|p| p.exists())
+            .collect(),
+        hosts: hosts.iter().cloned().collect(),
+    }
+}
+
+/// Makes each new path an allowance names whose folder exists, empty, as a
+/// folder where it ends in a separator, since a sandbox gives only what
+/// exists; answers the paths it made.
+fn make_new(paths: &[String]) -> Vec<String> {
+    paths
+        .iter()
+        .filter(|path| {
+            let at = Path::new(path.as_str());
+            if at.exists() {
+                false
+            } else if path.ends_with(std::path::MAIN_SEPARATOR) {
+                std::fs::create_dir(at).is_ok()
+            } else {
+                std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(at)
+                    .is_ok()
+            }
+        })
+        .cloned()
+        .collect()
+}
 
 pub struct Fence {
     options: FenceOptions,
@@ -462,7 +519,10 @@ pub struct Fence {
     runs: PathBuf,
     report: OnceCell<SandboxReport>,
     probed: Notify,
+    /// What the later processes of each scope were allowed.
     approved: Mutex<HashMap<String, Allowed>>,
+    /// What one command of a scope was allowed once, by scope and command.
+    once: Mutex<HashMap<(String, String), Once>>,
     proxy: Arc<FenceProxy>,
     sandbox: sandbox::Sandbox,
 }
@@ -488,6 +548,7 @@ impl Fence {
             report: OnceCell::new(),
             probed: Notify::new(),
             approved: Mutex::default(),
+            once: Mutex::default(),
             sandbox,
         }
     }
@@ -903,28 +964,10 @@ impl Fence {
 
     /// An allowed violation widens what the later processes of one scope
     /// may write and reach, by the paths and hosts it named; a host named
-    /// so also opens its private address. A sandbox gives only what exists,
-    /// so each new path whose folder exists is made here, empty, as a folder
-    /// where it ends in a separator; answers the paths it made.
+    /// so also opens its private address. Each new path is made as
+    /// `make_new` makes it; answers the paths it made.
     pub fn approve(&self, scope: &str, paths: &[String], hosts: &[String]) -> Vec<String> {
-        let made = paths
-            .iter()
-            .filter(|path| {
-                let at = Path::new(path.as_str());
-                if at.exists() {
-                    false
-                } else if path.ends_with(std::path::MAIN_SEPARATOR) {
-                    std::fs::create_dir(at).is_ok()
-                } else {
-                    std::fs::OpenOptions::new()
-                        .write(true)
-                        .create_new(true)
-                        .open(at)
-                        .is_ok()
-                }
-            })
-            .cloned()
-            .collect();
+        let made = make_new(paths);
         let mut approved = locked(&self.approved);
         let held = approved.entry(scope.to_string()).or_default();
         held.0.extend(paths.iter().cloned());
@@ -932,21 +975,55 @@ impl Fence {
         made
     }
 
-    /// What violations allowed for one scope, as the next process gets it:
-    /// each of its paths that exists, to write.
+    /// An allowed violation widens the next run of one command of a scope,
+    /// which `run` names, by the paths and hosts it named and by what the
+    /// last run of that command was allowed once. Each new path is made as
+    /// `make_new` makes it; answers the paths it made.
+    pub fn approve_once(
+        &self,
+        scope: &str,
+        run: &str,
+        paths: &[String],
+        hosts: &[String],
+    ) -> Vec<String> {
+        let made = make_new(paths);
+        let mut once = locked(&self.once);
+        let held = once
+            .entry((scope.to_string(), run.to_string()))
+            .or_default();
+        let (last_paths, last_hosts) = std::mem::take(&mut held.last);
+        held.next
+            .0
+            .extend(last_paths.into_iter().chain(paths.iter().cloned()));
+        held.next
+            .1
+            .extend(last_hosts.into_iter().chain(hosts.iter().cloned()));
+        made
+    }
+
+    /// What violations allowed for one scope, as the next process gets it.
     pub fn approved_in(&self, scope: &str) -> Approved {
-        let approved = locked(&self.approved);
-        let Some((paths, hosts)) = approved.get(scope) else {
+        locked(&self.approved)
+            .get(scope)
+            .map(granted)
+            .unwrap_or_default()
+    }
+
+    /// What violations allowed the next run of one command of a scope
+    /// once, as that run gets it; a later run of the command gets it no
+    /// more.
+    pub fn take_once(&self, scope: &str, run: &str) -> Approved {
+        let key = (scope.to_string(), run.to_string());
+        let mut once = locked(&self.once);
+        let Some(held) = once.get_mut(&key) else {
             return Approved::default();
         };
-        Approved {
-            write: paths
-                .iter()
-                .map(PathBuf::from)
-                .filter(|p| p.exists())
-                .collect(),
-            hosts: hosts.iter().cloned().collect(),
+        held.last = std::mem::take(&mut held.next);
+        let taken = granted(&held.last);
+        if held.last.0.is_empty() && held.last.1.is_empty() {
+            once.remove(&key);
         }
+        taken
     }
 
     /// One command under its policy, with a new folder of its own as its home,
@@ -1020,6 +1097,7 @@ impl Fence {
     /// Takes back what violations allowed one scope.
     pub fn forget(&self, scope: &str) {
         locked(&self.approved).remove(scope);
+        locked(&self.once).retain(|(held, _), _| held != scope);
     }
 
     /// Ends the proxy and every credential it holds.
@@ -1040,15 +1118,23 @@ impl Fenced {
     /// reading program's or builtin's refusal, and any other, is a read. A
     /// path inside the data root or one the process writes, or a read of
     /// one it reads, is a plain error of the program rather than the
-    /// fence's, and is left out.
+    /// fence's, and is left out. A move is kept from the folders that hold
+    /// its paths, and a write refused on a file the process was given alone
+    /// is kept from the folder that holds the file.
     pub fn violations(&self, stderr: &str, failed: bool) -> Violations {
         let refusal = Refusal::of(&self.env);
         let mut writes: IndexSet<String> = IndexSet::new();
         let mut reads: IndexSet<String> = IndexSet::new();
         let mut lines = Vec::new();
         let floor = std::slice::from_ref(&self.data_root);
+        let holder = |raw: &str| text(&dirname(Path::new(&self.path_of(raw))));
         let mut add = |raw: &str, read: bool, folder: bool| -> bool {
-            let mut path = self.path_of(raw);
+            let alone = !read && self.given_alone(Path::new(&self.path_of(raw)));
+            let (mut path, folder) = if alone {
+                (holder(raw), true)
+            } else {
+                (self.path_of(raw), folder)
+            };
             let at = Path::new(&path);
             if is_inside_any(at, floor)
                 || self.reaches(at, &self.write)
@@ -1085,8 +1171,12 @@ impl Fenced {
                 let said_write = refusal.write.is_match(line) || fields.write();
                 let mut kept = false;
                 for path in paths {
-                    let read = fields.read() || !(said_write || self.shows_write(&path));
-                    kept |= add(&path, read, fields.folder());
+                    kept |= if fields.moves() {
+                        add(&holder(&path), false, true)
+                    } else {
+                        let read = fields.read() || !(said_write || self.shows_write(&path));
+                        add(&path, read, fields.folder())
+                    };
                 }
                 if kept {
                     lines.push(line.to_string());
@@ -1198,6 +1288,15 @@ impl Fenced {
                 .ends_with('>')
         });
         self.reaches(&at, &self.read) || !at.exists() || sent
+    }
+
+    /// Whether the process writes a path only as a file it was given, with
+    /// no folder it writes around it: a move or a rename of the file needs
+    /// the folder that holds it.
+    fn given_alone(&self, at: &Path) -> bool {
+        let (files, folders): (Vec<PathBuf>, Vec<PathBuf>) =
+            self.write.iter().cloned().partition(|p| p.is_file());
+        files.iter().any(|file| same_path(file, at)) && !self.reaches(at, &folders)
     }
 
     /// Whether the fence lets the process reach a path through `folders`:

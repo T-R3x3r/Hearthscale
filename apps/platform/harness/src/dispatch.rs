@@ -367,11 +367,25 @@ pub enum QuestionAnswer {
     Nobody,
 }
 
+/// How far an allowance of what a fenced command was kept from reaches.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Allowance {
+    /// The command alone: a host while it runs, or its next run.
+    Once,
+    /// A grant of the person's on the folder, which the later commands of
+    /// the conversation reach as a root, or those of every conversation
+    /// where it lasts.
+    Grant { lasting: bool },
+    /// The later commands of the conversation, as the review or the level
+    /// allows them.
+    Conversation,
+}
+
 /// What a fenced command was kept from, decided.
 pub enum Violation {
     Allowed {
         decided_by: DecisionBy,
-        lasting: bool,
+        allowance: Allowance,
     },
     Refused(String),
 }
@@ -673,7 +687,13 @@ impl ToolRun {
         match gate {
             Gate::Run(allowed) => Violation::Allowed {
                 decided_by: allowed.decided_by,
-                lasting: allowed.grant.is_some_and(|g| g.session.is_none()),
+                allowance: match &allowed.grant {
+                    Some(grant) => Allowance::Grant {
+                        lasting: grant.session.is_none(),
+                    },
+                    None if allowed.decided_by == DecisionBy::Person => Allowance::Once,
+                    None => Allowance::Conversation,
+                },
             },
             Gate::Refused(refused) => Violation::Refused(refused.reason),
         }
