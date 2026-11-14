@@ -86,7 +86,8 @@ pub fn bridge_tools() -> Vec<Tool> {
             false,
             false,
             Search,
-        ),
+        )
+        .brief("Finds tools beyond your list by what they do and answers their definitions; call a found tool with tool_call."),
         Tool::core(
             definition(
                 "tool_call",
@@ -113,6 +114,7 @@ pub fn bridge_tools() -> Vec<Tool> {
             false,
             false,
             Call,
-        ),
+        )
+        .brief("Calls tools beyond your list, each by its name with its arguments."),
     ]
 }

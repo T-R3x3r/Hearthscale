@@ -38,7 +38,7 @@ use ports::contract::backend::TurnOutcome;
 use ports::contract::events::PlatformEvent;
 use ports::contract::harness::{
     ChatContent, ChatMessage, ChatRole, CompactResult, CompletionFormat, CompletionRequest,
-    ContextEstimate, FoundTools, HarnessView, SkillRow, SpentTokens,
+    ContextEstimate, FoundTools, HarnessView, SkillRow, SpentTokens, ToolDefinition,
 };
 use ports::contract::models::CompletionStop;
 use ports::contract::principal::{Origin, PrincipalRef};
@@ -65,6 +65,7 @@ use crate::compaction::{
     window_for,
 };
 use crate::dispatch::{CallSession, Invocation, TurnScope, context_of, failed, path_key, skipped};
+use crate::figures;
 use crate::projection::{FoldMark, in_view};
 use crate::prompt::{Prefix, PrefixInput, build_prefix, now_fact, sha256, turn_block, unwrapped};
 use crate::recovery::Resumed;
@@ -73,7 +74,10 @@ use crate::roots::{
     file_root, folder_root, listing_words, project_root, resolved, root_words, start_folder,
     writable_holder,
 };
-use crate::skills::{SkillOrigin, merge_skills, scan_skills, skill_roots, skills_index};
+use crate::size::{self, deferred_words, is_small};
+use crate::skills::{
+    SkillOrigin, merge_skills, scan_skills, skill_handle, skill_roots, skills_index,
+};
 use crate::tools::{Args, Tool, search};
 use crate::view::{
     ViewOptions, appended, descriptions_of, messages_of, pixel_entries, reply_text, words_of,
@@ -116,6 +120,26 @@ const HELPER_TOOLS: [&str; 4] = ["spawn_agent", "message_agent", "wait_agents", 
 /// What the request after a reply that announced a step and made no call
 /// carries in its last tool result or message of the person, once a turn.
 const ANNOUNCED: &str = "Your last reply was set aside: it announced a next step or wrote out a call, but made no tool call, so nothing ran. If a step remains, make its tool call now. If the work is done, answer the person.";
+
+/// The tools that run a program, in the order a reminder names the first
+/// one an agent holds.
+const PROGRAMS: [&str; 3] = ["python", "bash", "exec"];
+
+/// What the request after a reply that stated figures that nothing it was
+/// given holds, with no program run in the turn, carries, once a turn.
+fn unworked(program: &str) -> String {
+    format!(
+        "Your last reply was set aside: it states figures, such as a sum, that no tool result holds, and no program ran in this turn. Work them out with the {program} tool: a program that reads the data from its file, filters the rows in code and prints the result, with no figure of the data typed into it. Then answer with what it printed."
+    )
+}
+
+/// Whether a call of the turn, at any depth, ran a program.
+fn ran_program(path: &[Entry], turn: &str) -> bool {
+    path.iter().any(|e| {
+        matches!(&e.body, EntryBody::CallPrepared { turn: of, name, .. }
+            if of == turn && PROGRAMS.contains(&name.as_str()))
+    })
+}
 
 /// What the model is asked of the end of a reply that made no call.
 const ANNOUNCED_ASK: &str = "You read the end of a reply that an assistant wrote to a person, in any language, after which it made no tool call. Say whether it announces a step the assistant is about to take now, such as reading, searching, running or writing something, rather than giving a result, an answer or a question to the person.";
@@ -237,9 +261,14 @@ pub struct HeldPrefix {
     model: String,
     context_tokens: u64,
     roots_key: String,
+    /// Whether the card's model is small, which the prefix was built for.
+    small: bool,
     seen: Seen,
     prefix: Prefix,
     tools: Vec<Arc<Tool>>,
+    /// The definitions a request lists: for a small model, without the
+    /// deferred tools and with the brief descriptions.
+    listed: Vec<ToolDefinition>,
     /// The folder bash starts in, where it is not the workspace.
     start: Option<PathBuf>,
     roots: Vec<SessionRoot>,
@@ -1967,8 +1996,23 @@ impl Harness {
                 .filter(|t| names.iter().any(|n| n == t.name()))
                 .map(Arc::new),
         );
+        let small = is_small(card);
+        let calls = names.iter().any(|n| n == "tool_call");
+        let deferred: Vec<&Arc<Tool>> = tools
+            .iter()
+            .filter(|t| small && calls && size::deferred(t))
+            .collect();
+        let definitions: Vec<ToolDefinition> = tools
+            .iter()
+            .filter(|t| !deferred.iter().any(|d| Arc::ptr_eq(d, t)))
+            .map(|t| t.listed(small))
+            .collect();
+        let deferred_text = [deferred_words(&deferred), listing]
+            .into_iter()
+            .filter(|text| !text.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n\n");
         let roots_json = js::stringify(&serde_json::to_value(&roots).unwrap_or_default());
-        let definitions: Vec<_> = tools.iter().map(|t| &t.definition).collect();
         let tool_text = js::stringify(&serde_json::to_value(&definitions).unwrap_or_default());
         let start = start_folder(&state.roots);
         let start_handle = names
@@ -1986,6 +2030,7 @@ impl Harness {
         if let Some(held) = self.turns().prefixes.get(session)
             && held.revision == agent.revision
             && held.model == card.id
+            && held.small == small
             && held.context_tokens == card.context_tokens
             && held.roots_key == roots_key
         {
@@ -1997,10 +2042,14 @@ impl Harness {
             app_dir: &app_dir,
             person_dir: &self.config.data_root.join("prompt"),
             context_tokens: card.context_tokens,
-            tools: tools.iter().map(|t| &t.definition).collect(),
+            tools: definitions.iter().collect(),
             roots: roots_text,
-            skills: skills_index(&skills, (card.context_tokens as f64 * 0.05).floor() as u64),
-            deferred: listing,
+            skills: skills_index(
+                &skills,
+                (card.context_tokens as f64 * 0.05).floor() as u64,
+                small,
+            ),
+            deferred: deferred_text,
             project,
             memory,
         })?;
@@ -2009,6 +2058,7 @@ impl Harness {
             model: card.id.clone(),
             context_tokens: card.context_tokens,
             roots_key,
+            small,
             seen: Seen {
                 memory_key,
                 listing_key,
@@ -2016,6 +2066,7 @@ impl Harness {
             },
             prefix,
             tools,
+            listed: definitions,
             start: start.map(|r| PathBuf::from(&r.path)),
             roots,
             skills,
@@ -2404,10 +2455,13 @@ impl Harness {
         let asked = result_asked(&state, &agent.agent).is_some();
         let mut stop = StopReason::EndTurn;
         let mut reminded = false;
-        // A reply that announced a step and made no call is set aside once
-        // a turn, and the request after it carries the reminder.
+        // A reply that announced a step and made no call, and one that
+        // stated figures that nothing it was given holds with no program
+        // run in the turn, are each set aside once a turn, and the request
+        // after it carries the reminder.
         let mut announced = false;
-        let mut nudge = false;
+        let mut figured = false;
+        let mut nudge: Option<String> = None;
         let mut recent: Vec<String> = Vec::new();
         let mut stuck = 0;
         let mut overflows = 0;
@@ -2572,8 +2626,8 @@ impl Harness {
                     reasoning: None,
                 }];
                 all.extend(messages);
-                let nudged = std::mem::take(&mut nudge);
-                if nudged
+                let nudged = nudge.take();
+                if let Some(reminder) = &nudged
                     && let Some(last) = all
                         .iter_mut()
                         .rev()
@@ -2581,12 +2635,11 @@ impl Harness {
                 {
                     let content =
                         std::mem::replace(&mut last.content, ChatContent::Text(String::new()));
-                    last.content = appended(content, ANNOUNCED, "\n\n");
+                    last.content = appended(content, reminder, "\n\n");
                 }
                 let request = CompletionRequest {
                     messages: all,
-                    tools: (!held.tools.is_empty())
-                        .then(|| held.tools.iter().map(|t| t.definition.clone()).collect()),
+                    tools: (!held.listed.is_empty()).then(|| held.listed.clone()),
                     format: None,
                     sampling,
                     reasoning: state
@@ -2696,9 +2749,23 @@ impl Harness {
                         .await
                 {
                     announced = true;
-                    nudge = true;
+                    nudge = Some(ANNOUNCED.into());
                     self.drop_reply(session);
                     retries.push(retry(RetryReason::Announced));
+                    continue;
+                }
+                if calls.is_empty()
+                    && outcome.stop == AgentStop::EndTurn
+                    && !figured
+                    && turn.queue().is_empty()
+                    && let Some(program) = PROGRAMS.iter().find(|n| held.tool(n).is_some())
+                    && !ran_program(&path, &turn_id)
+                    && figures::unheld(&answer, &request.messages)
+                {
+                    figured = true;
+                    nudge = Some(unworked(program));
+                    self.drop_reply(session);
+                    retries.push(retry(RetryReason::Figures));
                     continue;
                 }
                 let ended = if calls.is_empty() || outcome.stop != AgentStop::EndTurn {
@@ -3112,6 +3179,16 @@ impl Harness {
                 ))
             } else if let Some(error) = parse_error {
                 Some(format!("refused: {error}"))
+            } else if let Some(skill) = held
+                .skills
+                .iter()
+                .find(|s| tool.is_none() && s.name == call.name)
+            {
+                Some(format!(
+                    "refused: {} is a skill, not a tool. Read its steps with read, root \"{}\" and path \"SKILL.md\", then follow them.",
+                    skill.name,
+                    skill_handle(&skill.path)
+                ))
             } else if let Some(refusal) = deferred_refusal {
                 Some(refusal)
             } else if tool.is_none() {

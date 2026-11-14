@@ -55,4 +55,5 @@ pub fn workspace_open_tool() -> Tool {
         Open,
     )
     .declared(None)
+    .brief("Opens a surface of an installed app beside this conversation, by the app and surface ids the turn block lists.")
 }

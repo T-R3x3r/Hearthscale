@@ -411,4 +411,5 @@ pub fn search_tool() -> Tool {
         false,
         Search,
     )
+    .brief("Searches the text of the person's indexed documents and answers the best passages with their file and page. Use it first for what their documents say. Each query holds several key words of the question, in the language of the files.")
 }

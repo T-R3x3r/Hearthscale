@@ -48,6 +48,18 @@ An agent with `tool_call` also gets up to five tools beyond its own list that
 match the user's message, found by the same search as `tool_search`.
 `compaction.focus` specifies what summaries of long conversations must preserve.
 
+On a model under 15 billion parameters, as its card states, the prompt is
+shorter. Core tools carry short descriptions, and an agent with `tool_call`
+reaches `generate`, the helper tools and `exec_wait` through it, from one line
+each in the prompt instead of the tool list. Each skill gets a shorter line.
+The prompt follows the conversation's model, so it changes only when the model
+does.
+
+A reply that would end the turn is set aside once, and the request sent again
+carries a reminder, when it announces a step without making a call, or when it
+states figures, such as a sum, that no tool result or user message holds while
+no `python`, `bash` or `exec` call ran in the turn.
+
 ## Give the agent tools {#tools}
 
 List every tool explicitly, including companion wait tools:

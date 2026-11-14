@@ -16,7 +16,7 @@ use toolkit::files::{atomic_write, node_words};
 use toolkit::kinds::{extension_of, media_type_of};
 
 use crate::dispatch::ToolRun;
-use crate::roots::{resolve_for_body, resolve_in, write_refusal};
+use crate::roots::{resolve_for_body, resolve_in, slashed, write_refusal};
 use crate::tools::{Answer, Args, Body, Outcome, Tool, definition, string_arg};
 
 /// The path a file tool names, as the policy reads it.
@@ -83,7 +83,11 @@ impl Body for Write {
         atomic_write(path, data.as_bytes()).map_err(|e| node_words(&e, "open", path))?;
         run.wrote(&target);
         run.mark_read(&target);
-        let mut answer = Answer::text(format!("Wrote {} bytes to {target}", data.len()));
+        let mut answer = Answer::text(format!(
+            "Wrote {} bytes to {}",
+            data.len(),
+            slashed(&target)
+        ));
         let media_type = media_type_of(&target);
         if media_type.starts_with("image/") {
             let name = path

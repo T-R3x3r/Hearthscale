@@ -22,6 +22,7 @@ use toolkit::js;
 
 use crate::prompt::sha256;
 use crate::roots::resolved;
+use crate::size::SMALL;
 use toolkit::tokens::tokens_of;
 
 /// Whose folder is being scanned.
@@ -263,13 +264,27 @@ pub fn skill_roots(skills: &[SkillRow]) -> Vec<SessionRoot> {
 }
 
 /// The index layer: one line per skill under the ceiling, the rest counted
-/// in a closing line. Empty with no skills.
-pub fn skills_index(skills: &[SkillRow], ceiling: u64) -> String {
+/// in a closing line; for a small model, shorter lines under a lower
+/// ceiling, after a head that says to read a fitting skill first. Empty
+/// with no skills.
+pub fn skills_index(skills: &[SkillRow], ceiling: u64, small: bool) -> String {
     if skills.is_empty() {
         return String::new();
     }
+    let (head, ceiling, chars) = if small {
+        (
+            "Skills are steps to follow, not tools. When one fits the task, first read its SKILL.md with the read tool, root as given and path SKILL.md, then follow it.",
+            ceiling.min(SMALL.skill_tokens),
+            SMALL.skill_chars,
+        )
+    } else {
+        (
+            "Skills you can use. Read one with the read tool, root as given and path SKILL.md; its references/ and scripts/ sit beside it in that root.",
+            ceiling,
+            DESCRIPTION_CHARS,
+        )
+    };
     let room = INDEX_FLOOR_TOKENS.max(ceiling);
-    let head = "Skills you can use. Read one with the read tool, root as given and path SKILL.md; its references/ and scripts/ sit beside it in that root.";
     let lines: Vec<String> = skills
         .iter()
         .map(|s| {
@@ -277,7 +292,7 @@ pub fn skills_index(skills: &[SkillRow], ceiling: u64) -> String {
                 "- {} (root {}): {}",
                 s.name,
                 skill_handle(&s.path),
-                clipped(&s.description, DESCRIPTION_CHARS)
+                clipped(&s.description, chars)
             )
         })
         .collect();

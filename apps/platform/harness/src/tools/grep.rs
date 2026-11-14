@@ -226,4 +226,5 @@ pub fn grep_tool() -> Tool {
         false,
         Grep,
     )
+    .brief("Searches inside the files under a root for a regular expression, or for plain text with literal=true.")
 }

@@ -142,4 +142,5 @@ pub fn find_tool() -> Tool {
         false,
         Find,
     )
+    .brief("Finds files and folders by name or by a glob such as \"**/*.pdf\" under a root.")
 }

@@ -479,10 +479,11 @@ export type AgentStop =
 /**
  * Why an attempt was sent again: its reply held no words and no call, the
  * provider failed in a way that passes before any token, the request did
- * not fit the runtime's window, or the reply announced a step and made no
- * call, and the attempt sent again carried a reminder.
+ * not fit the runtime's window, or, and the attempt sent again carried a
+ * reminder, the reply announced a step and made no call, or it stated
+ * figures that nothing it was given holds and no program ran in the turn.
  */
-export type RetryReason = 'empty' | 'transient' | 'overflow' | 'announced';
+export type RetryReason = 'empty' | 'transient' | 'overflow' | 'announced' | 'figures';
 /**
  * A transcript mark an app's manifest names for a tool.
  */
