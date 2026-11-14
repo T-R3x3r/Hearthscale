@@ -168,7 +168,9 @@ At **Supervised**, permission requests appear above the composer, including
 requests from helpers. Read the named app, command, file or tool before
 answering:
 
-- **Allow once** permits the action. **Enter** selects the main answer.
+- **Allow once** permits the action. On a card of the sandbox, **Allow**
+  permits [that command alone](/docs/app/settings/permissions#sandbox).
+  **Enter** selects the main answer.
 - **Not now** refuses it. **Escape** does the same.
 - **More** offers lasting permissions. Remove these later in
   [Settings → Permissions](/docs/app/settings/permissions#access).

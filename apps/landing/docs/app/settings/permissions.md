@@ -154,7 +154,8 @@ and a stopped command can run once more, unchanged, with the access it
 lacked; the agent retries it. When the blocked paths lie in one folder,
 **More** also offers **Allow for this conversation** and **Always allow**,
 which grant that folder to later commands. A move needs both folders it
-moves between. An address or a path that Auto or Full access allows remains
+moves between. A write refused on a file that the command reaches alone,
+without its folder, raises a card for the folder that holds it. An address or a path that Auto or Full access allows remains
 available to later commands in the conversation. Blocked reads raise no
 card: the agent is told to use file tools.
 
