@@ -69,13 +69,19 @@ icons, under a Content Security Policy of the page's own inline scripts
 
 The usage dashboard is every request for `admin.` + `PUBLIC_URL`'s host
 (`admin.hearthscale.com`), and that host gets nothing else but the
-stylesheet under `/ui`: eight pages the api draws from
+stylesheet under `/ui`: ten pages the api draws from
 `@hearthscale/ui/server` (`src/routes/dashboard.tsx`, one module per page
 in `src/dashboard/`), for admins only. Each page reads PostHog's query API
 with HogQL (`POSTHOG_APP_HOST`, `POSTHOG_PROJECT_ID`,
 `POSTHOG_PERSONAL_API_KEY`, which no response carries), the Accounts page
-also the accounts from Postgres, and keeps each answer five minutes. On a
-world map by country, the Installations page shows the installations by
+also the accounts from Postgres, and keeps each answer five minutes. The
+pages count devices, not installations or Servers: each installation and
+Server takes the `device_id` it sent last (`src/dashboard/scope.ts`), one
+that never sent one is in no figure, and the figures leave out the devices
+in `hearthscale.excluded_device` and every device that sent an admin's usage
+id. The Devices page lists every device, each whole at `/devices/<id>`,
+with forms that post to `/devices/<id>/exclude` and `/devices/<id>/include`.
+On a world map by country, the Usage page shows the devices by
 the country Cloudflare names, and the Website page the site's visitors by
 the country of their browser's time zone; a count of visitors over more
 than a day adds up each day's visitors, since PostHog gives a visitor a
