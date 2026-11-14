@@ -231,11 +231,12 @@ export const AppEntryRow = memo(function AppEntryRow({
   );
 });
 
-/** What a link calls its page: its name after the file's, else the page's
- *  number. */
+/** What a link calls its page, as a label that starts with a capital: its
+ *  name after the file's, else the page's number. */
 function pageWords(cited: Cited): string {
   const lead = `${baseName(cited.path)}, `;
-  return cited.name.startsWith(lead) ? cited.name.slice(lead.length) : `page ${cited.page}`;
+  const words = cited.name.startsWith(lead) ? cited.name.slice(lead.length) : `page ${cited.page}`;
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 }
 
 /** The files a turn's calls link to, a row for each with its system icon,
