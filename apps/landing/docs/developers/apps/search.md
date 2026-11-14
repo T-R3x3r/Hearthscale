@@ -1,13 +1,13 @@
 ---
 title: Search the user's files
-description: Let your agent search the places the user adds to file search, search them from your backend, and keep your own documents in the index.
+description: Let your agent search the places the user adds to file search, search them from your backend and your views, and keep your own documents in the index.
 ---
 
 Each device keeps one file index. It holds the places the user adds in
 [Settings → File search](/docs/app/settings/file-search) and the documents
 apps put in it. Nothing is indexed until a place is added. Your agent
-searches the index with the core `file_search` tool, and your backend with
-`ctx.index`.
+searches the index with the core `file_search` tool, your backend with
+`ctx.index`, and your views through the bridge.
 
 ## Places {#places}
 
@@ -38,10 +38,11 @@ place is added, the Server installs the embedding model it recommends,
 unless one is set already, and on a Server with a graphics card the rerank
 model it recommends too.
 
-The index waits while a turn of any conversation runs, and while the device
-saves power. File events start a new read of a changed file. The index also
-checks the disk when a place is added or the platform starts, after it
-misses file events, after the device wakes, and every 30 minutes.
+The index reads a file again when its content changes. Beside the system's
+file events, it checks the disk when a place is added or the platform
+starts, after it misses events, after the device wakes, and every 30
+minutes. It waits while a turn of any conversation runs, and while the
+device saves power.
 
 ## Let your agent search (`file_search`) {#file-search}
 
@@ -72,34 +73,46 @@ The search then reads that place only, and none of your app's documents.
 
 When the best two hits, or the only one, lie in one file whose text fits in
 45% of the room the call has in the context window, the answer gives that
-file whole first. The answer always fits in that room. It says how many
-hits were left out, and the agent reads their pages with `read`. Its first
-line says what was searched and how.
+file whole first. The answer fits in that room and says how many hits did
+not fit. Its first line says what was searched and how.
 
 Each hit of a file comes with a link to the file at its page, so the files
-an answer used show under it in
-[Sources](/docs/developers/apps/files#cited). The prompt of each turn names
-the places the conversation can search, and says to use `file_search` for
-what files say and `find` for file names.
+the agent found show under the answer in
+[Sources](/docs/developers/apps/files#cited). The
+[turn block](/docs/developers/apps/agent-loop#prompt) names the places the
+conversation can search, and says to use `file_search` for what files say
+and `find` for file names.
 
 An index with no place answers every search with an error that tells the
 agent the user must add a folder or the whole device first.
 
-## Search from your backend {#search}
+## Search from your app {#search}
 
 ```json title="app.json"
 "uses": ["index"]
 ```
+
+From your backend:
 
 ```javascript
 const hits = await ctx.index.search('when do the beans go in', 5);
 // [{ id: 'a17', source: 'note:42', title: 'Garden plan', text: '…', score: 0.03 }]
 ```
 
-A backend search reaches the documents your app put and the files of every
-place your app may read now: the folders the user gave it. When the user
-takes a folder away from your app, its files leave your results at once.
-The default limit is 10.
+From a view, through the [bridge](/docs/developers/reference/bridge#index):
+
+```javascript
+const { hits, unavailable } = await call('hearthscale/index/search', {
+  query: 'when do the beans go in',
+  limit: 5,
+});
+```
+
+Your app's search reaches the documents it put and the files of every place
+it may read now: the folders the user gave it. When the user takes a folder
+away from your app, its files leave your results at once. The default limit
+is 10. A view can also keep a search to one place and choose its parts, and
+it learns which parts could not run.
 
 A search ranks passages by their words and by their meaning and joins the
 two orders, with the meaning weighing three times the words. Where the

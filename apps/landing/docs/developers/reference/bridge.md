@@ -369,3 +369,18 @@ See [Open files and links](/docs/developers/apps/files).
 
 Notifications under `hearthscale/peers/`: `changed` and `ended` (`{ room }`),
 and `message` (`{ room, from, data }`). See [Rooms](/docs/developers/apps/peers).
+
+## File search (`index`) {#index}
+
+| Method                     | Params                                      | Result                  |
+| -------------------------- | ------------------------------------------- | ----------------------- |
+| `hearthscale/index/search` | `{ query, limit?, place?, phrase?, legs? }` | `{ hits, unavailable }` |
+
+The search reaches the documents your app put and the files of every place
+your app may read now. `limit` is 1 to 100, 10 by default. `place` keeps the
+search to one place of the index, by the id a hit's `place` gives, and
+leaves out your app's documents. `phrase: true` finds only passages that hold the query's words in
+this order, by their words alone. `legs`, `{ words, vectors, rerank }` with
+each set to `true` or `false`, turns parts of the search off. Without it,
+every part runs. `unavailable` lists each part that could not run, with the
+reason. See [Search from your app](/docs/developers/apps/search#search).

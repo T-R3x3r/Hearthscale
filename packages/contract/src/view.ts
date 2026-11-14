@@ -48,6 +48,8 @@ import type {
   FsListing,
   FsRead,
   HubSearch,
+  IndexSearch,
+  IndexSearchRequest,
   InstallTarget,
   Job,
   JobRequest,
@@ -1027,6 +1029,11 @@ export interface ViewExtensionMethods {
   };
   /** Takes the app out of a room; a room it opened ends for every member. */
   'hearthscale/peers/leave': { uses: 'peers'; params: { room: string }; result: Empty };
+  /** A search of the device's file index: the documents the app put and
+   *  the files of every place the app may read now, or of the one place
+   *  `place` names; the hits best first, and each leg that could not run
+   *  with the reason. */
+  'hearthscale/index/search': { uses: 'index'; params: IndexSearchRequest; result: IndexSearch };
 }
 
 export type ViewExtensionMethod = keyof ViewExtensionMethods;
@@ -1086,6 +1093,7 @@ export const VIEW_EXTENSION_METHODS: {
   'hearthscale/peers/join': 'peers',
   'hearthscale/peers/send': 'peers',
   'hearthscale/peers/leave': 'peers',
+  'hearthscale/index/search': 'index',
 };
 
 /** The notifications the host sends a view, each only to a view whose app

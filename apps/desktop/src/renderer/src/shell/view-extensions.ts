@@ -19,6 +19,7 @@ import {
   type DbParams,
   type DiscoverTask,
   type HubSort,
+  type IndexSearchRequest,
   type InstallTarget,
   type ModelKind,
   type OpenedFile,
@@ -580,6 +581,16 @@ export function viewExtensions(
         case 'hearthscale/peers/leave':
           await own.peers.leave(view.app, text(params, 'room'));
           return {};
+        case 'hearthscale/index/search':
+          return {
+            ...(await own.index.search({
+              ...(present(params, ['limit', 'legs', 'place', 'phrase']) as Omit<
+                IndexSearchRequest,
+                'query'
+              >),
+              query: text(params, 'query'),
+            })),
+          };
         case 'openai/files/open': {
           const found = await window.hearthscale.files.stat(text(params, 'path'));
           if (!found) throw new Error('This file does not exist.');
