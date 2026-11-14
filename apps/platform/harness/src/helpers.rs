@@ -32,8 +32,30 @@ use crate::turn::Posted;
 
 /// The most helpers a conversation keeps open.
 const OPEN_HELPERS: usize = 4;
+/// The longest title a helper takes from its task, in UTF-16 code units.
+const TASK_TITLE: usize = 60;
 const WAIT_DEFAULT_S: f64 = 30.0;
 const WAIT_MAX_S: f64 = 3_600.0;
+
+/// The title of a helper whose call names none: the first line of its
+/// task that holds words, cut after the last whole word that fits in
+/// `TASK_TITLE`, with `…` where it was cut.
+fn task_title(task: &str) -> String {
+    let line = task
+        .lines()
+        .map(js::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or_default();
+    if js::length(line) <= TASK_TITLE {
+        return line.to_string();
+    }
+    let head = js::slice(line, 0, TASK_TITLE + 1);
+    let whole = head
+        .rfind(char::is_whitespace)
+        .map_or(head.as_str(), |space| &head[..space]);
+    let kept = whole.trim_end_matches(|c: char| c.is_whitespace() || ",;:-".contains(c));
+    format!("{}…", js::slice(kept, 0, TASK_TITLE))
+}
 
 /// What `spawn_agent` answers as its structured result.
 fn started_schema() -> JsonSchemaObject {
@@ -274,10 +296,9 @@ impl Body for Spawn {
             });
         }
         let title = match args.get("title") {
-            Some(Value::String(t)) if !js::trim(t).is_empty() => js::trim(t).to_string(),
-            _ => task.clone(),
+            Some(Value::String(t)) if !js::trim(t).is_empty() => js::slice(js::trim(t), 0, 200),
+            _ => task_title(&task),
         };
-        let title = js::slice(&title, 0, 200);
         let id = {
             let _turn = self.starting.lock().await;
             self.start(run, &name, &task, &title).await?
