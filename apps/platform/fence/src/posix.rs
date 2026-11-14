@@ -65,7 +65,8 @@ fn strerror_in(locale: &str, errnum: libc::c_int) -> Option<String> {
 
 /// What the C library says of a refused access, in the C locale that most
 /// programs keep and in the locale the command's environment names, and the
-/// code Rust prints with it, `(os error 13)`.
+/// code Rust prints with it, `(os error 13)`. A read-only file system
+/// refuses only a write.
 pub(crate) fn refusal_words(env: &[(OsString, OsString)]) -> Words {
     let variable = |key: &str| {
         env.iter()
@@ -83,11 +84,14 @@ pub(crate) fn refusal_words(env: &[(OsString, OsString)]) -> Words {
             .filter_map(|locale| strerror_in(locale, errnum))
             .collect()
     };
-    let refused = [libc::EACCES, libc::EPERM, libc::EROFS];
-    let numbers = refused.map(|n| n.to_string()).join("|");
     Words {
-        refused: refused.into_iter().flat_map(said).collect(),
-        codes: format!(r"\bos error\s+(?:{numbers})\b"),
+        refused: [libc::EACCES, libc::EPERM]
+            .into_iter()
+            .flat_map(said)
+            .collect(),
+        refused_write: said(libc::EROFS),
+        codes: format!(r"\bos error\s+(?:{}|{})\b", libc::EACCES, libc::EPERM),
+        write_codes: format!(r"\bos error\s+{}\b", libc::EROFS),
         is_directory: said(libc::EISDIR),
     }
 }

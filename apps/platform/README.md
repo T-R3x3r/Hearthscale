@@ -376,7 +376,12 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   command's language (`FormatMessageW` on Windows, `strerror` under the
   command's locale elsewhere). MXC's `captureDenials` answers 0x80004001
   from Windows' Learning Mode trace on build 26300, and MXC then starts no
-  container; Landlock's audit records reach only root.
+  container; Landlock's audit records reach only root. A refusal on Windows
+  says the same for a read and a write, so the fence counts one as a write
+  only where something shows it: a read-only file system's code, a program
+  that only writes, a path inside the folders it reads, a path that does not
+  exist, or a `>` to it. Any other refusal is a read, which raises no card;
+  a card's write grant on a folder lasts.
 - The macOS profile is written by `fence/src/seatbelt.rs`, which every
   system compiles; nothing of it has run on a Mac.
 - The keychain crates are the ones `@napi-rs/keyring` 2 links
