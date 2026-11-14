@@ -254,10 +254,16 @@ export function allTasks(): Task[] {
 export function selectTasks(set: string, glob?: string): Task[] {
   const pattern = glob
     ? new RegExp(
-        `^${glob
-          .replace(/[.+^${}()|[\]\\]/g, '\\$&')
-          .replace(/\*/g, '.*')
-          .replace(/\?/g, '.')}$`,
+        `^(?:${glob
+          .split(',')
+          .map((g) =>
+            g
+              .trim()
+              .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+              .replace(/\*/g, '.*')
+              .replace(/\?/g, '.'),
+          )
+          .join('|')})$`,
       )
     : null;
   const chosen = allTasks().filter(

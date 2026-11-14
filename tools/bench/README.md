@@ -44,7 +44,8 @@ takes.
   for each. A task whose `needs` names an app you did not give is reported as
   not run.
 - `--set pilot|smoke|full`: the named set of tasks. Without it, every task.
-- `--tasks <glob>`: only the task ids that match, such as `files-*`.
+- `--tasks <glob>`: only the task ids that match, such as `files-*`, or any
+  of several globs separated by commas, such as `files-*,python-*`.
 - `--trials N`: trials of each task's own prompt. Without it, one.
 - `--variants`: also run each task's variant prompts once.
 - `--out <folder>`: where the run goes. Without it, a new folder under the
