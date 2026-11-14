@@ -4,15 +4,20 @@
 //! passage once the one before holds 100 tokens; then blank lines end
 //! paragraphs, which join while they fit. A longer paragraph is cut at
 //! line ends, a longer line at sentence ends, a longer sentence at spaces;
-//! each piece of a table keeps the table's first row. Each passage keeps
-//! the path of the headings above it and its first and last line on its
+//! each piece of a table keeps the table's first row while that row fits
+//! beside it. Each passage keeps the path of the headings above it, each
+//! heading clipped to `HEADING` bytes, and its first and last line on its
 //! page.
+
+use std::rc::Rc;
 
 use toolkit::tokens::tokens_of;
 
 const TARGET: u64 = 350;
 const MOST: u64 = 512;
 const LEAST: u64 = 100;
+/// The bytes of one heading a path keeps.
+const HEADING: usize = 100;
 
 /// One page of a document's text.
 pub(crate) struct PageText<'a> {
@@ -37,7 +42,7 @@ struct Block {
     start: u32,
     end: u32,
     lines: Vec<String>,
-    heading: String,
+    heading: Rc<str>,
     /// The block is a heading's line.
     opens: bool,
 }
@@ -47,7 +52,7 @@ struct Held {
     start: u32,
     end: u32,
     parts: Vec<String>,
-    heading: String,
+    heading: Rc<str>,
     tokens: u64,
 }
 
@@ -57,7 +62,7 @@ pub(crate) fn cut(pages: &[PageText<'_>]) -> Vec<Passage> {
     for page in pages {
         let first = out.len();
         let mut held: Option<Held> = None;
-        for block in blocks_of(page.text, &mut headings) {
+        blocks_of(page.text, &mut headings, |block| {
             for piece in split(block) {
                 let tokens = tokens_of(&piece.lines.join("\n"));
                 let full = held.as_ref().is_some_and(|held| {
@@ -84,7 +89,7 @@ pub(crate) fn cut(pages: &[PageText<'_>]) -> Vec<Passage> {
                     }
                 }
             }
-        }
+        });
         if let Some(done) = held {
             out.push(finished(done, page));
         }
@@ -97,7 +102,7 @@ fn finished(held: Held, page: &PageText<'_>) -> Passage {
     Passage {
         page: page.number,
         label: page.label.map(str::to_string),
-        heading: held.heading,
+        heading: held.heading.to_string(),
         start: held.start,
         end: held.end,
         text: held.parts.join("\n\n"),
@@ -121,13 +126,19 @@ fn merge_short_last(out: &mut Vec<Passage>, first: usize) {
     }
 }
 
-/// The level and words of a Markdown heading line.
+/// The level and words of a Markdown heading line, the words clipped to
+/// `HEADING` bytes.
 fn heading_of(line: &str) -> Option<(usize, &str)> {
     let level = line.bytes().take_while(|b| *b == b'#').count();
     let rest = &line[level..];
     let words = rest.trim();
-    ((1..=6).contains(&level) && rest.starts_with([' ', '\t']) && !words.is_empty())
-        .then_some((level, words))
+    if !(1..=6).contains(&level) || !rest.starts_with([' ', '\t']) || words.is_empty() {
+        return None;
+    }
+    Some((
+        level,
+        words[..words.floor_char_boundary(HEADING)].trim_end(),
+    ))
 }
 
 fn path_of(headings: &[(usize, String)]) -> String {
@@ -138,28 +149,34 @@ fn path_of(headings: &[(usize, String)]) -> String {
         .join(" > ")
 }
 
-/// A page's blocks: each heading's line, and each run of lines between
-/// blank lines and headings. The path of headings carries over from the
-/// pages before.
-fn blocks_of(text: &str, headings: &mut Vec<(usize, String)>) -> Vec<Block> {
-    let mut blocks = Vec::new();
+/// Hands over a page's blocks in order: each heading's line, and each run
+/// of lines between blank lines and headings. The path of headings
+/// carries over from the pages before; the blocks under one heading share
+/// one copy of it.
+fn blocks_of(text: &str, headings: &mut Vec<(usize, String)>, mut each: impl FnMut(Block)) {
+    let mut path: Rc<str> = path_of(headings).into();
     let mut open: Option<Block> = None;
     for (at, line) in text.lines().enumerate() {
         let number = at as u32 + 1;
         let line = line.trim_end();
         if line.trim().is_empty() {
-            blocks.extend(open.take());
+            if let Some(block) = open.take() {
+                each(block);
+            }
             continue;
         }
         if let Some((level, words)) = heading_of(line.trim_start()) {
-            blocks.extend(open.take());
+            if let Some(block) = open.take() {
+                each(block);
+            }
             headings.retain(|(held, _)| *held < level);
             headings.push((level, words.to_string()));
-            blocks.push(Block {
+            path = path_of(headings).into();
+            each(Block {
                 start: number,
                 end: number,
                 lines: vec![line.to_string()],
-                heading: path_of(headings),
+                heading: path.clone(),
                 opens: true,
             });
             continue;
@@ -174,14 +191,15 @@ fn blocks_of(text: &str, headings: &mut Vec<(usize, String)>) -> Vec<Block> {
                     start: number,
                     end: number,
                     lines: vec![line.to_string()],
-                    heading: path_of(headings),
+                    heading: path.clone(),
                     opens: false,
                 });
             }
         }
     }
-    blocks.extend(open);
-    blocks
+    if let Some(block) = open {
+        each(block);
+    }
 }
 
 /// A block in pieces of at most `MOST` tokens.
@@ -190,7 +208,8 @@ fn split(block: Block) -> Vec<Block> {
         return vec![block];
     }
     let table = block.lines.iter().all(|line| line.starts_with('|'));
-    let header = table.then(|| block.lines[0].clone());
+    let header =
+        (table && tokens_of(&block.lines[0]) <= MOST - TARGET).then(|| block.lines[0].clone());
     let mut pieces: Vec<Block> = Vec::new();
     let mut held: Option<(Block, u64)> = None;
     for (at, line) in block.lines.iter().enumerate() {

@@ -103,6 +103,9 @@ pub(crate) const CLOUD: &str = "cloud";
 /// unless a new file with its content took it over as a rename.
 pub(crate) const GONE: &str = "gone";
 
+/// Why a file whose cut into passages stopped the program is not read.
+const STOPPED: &str = "Hearthscale stopped while the index read this file.";
+
 pub(crate) struct FilesDb {
     writer: Mutex<Connection>,
     reader: Mutex<Connection>,
@@ -247,10 +250,21 @@ impl FilesDb {
                 "CREATE VIRTUAL TABLE temp.vocabulary USING fts5vocab (main, words, 'row');",
             )
             .map_err(sql)?;
-        Ok(FilesDb {
+        let db = FilesDb {
             writer: Mutex::new(writer),
             reader: Mutex::new(reader),
-        })
+        };
+        let stopped: Option<String> = db
+            .writer()
+            .query_row("SELECT value FROM meta WHERE key = 'cutting'", [], |row| {
+                row.get(0)
+            })
+            .optional()
+            .map_err(sql)?;
+        if let Some(id) = stopped.and_then(|id| id.parse().ok()) {
+            db.unread(id, None, STOPPED)?;
+        }
+        Ok(db)
     }
 
     pub(crate) fn writer(&self) -> MutexGuard<'_, Connection> {
@@ -545,6 +559,21 @@ impl FilesDb {
             .map_err(sql)
     }
 
+    /// Notes that a file's text is being cut into passages, until `read`
+    /// or `unread` keeps how its reading ended. A file still noted when
+    /// the store opens stopped the program that read it, and is kept as
+    /// unread. The cut and its end run with no wait between them, so one
+    /// file at a time is noted.
+    pub(crate) fn cutting(&self, id: i64) -> Result<(), String> {
+        self.writer()
+            .execute(
+                "INSERT OR REPLACE INTO meta (key, value) VALUES ('cutting', ?1)",
+                params![id.to_string()],
+            )
+            .map(|_| ())
+            .map_err(sql)
+    }
+
     /// Notes why a file could not be read; answers the passages it lost.
     pub(crate) fn unread(
         &self,
@@ -554,6 +583,8 @@ impl FilesDb {
     ) -> Result<Vec<i64>, String> {
         let mut db = self.writer();
         let tx = db.transaction().map_err(sql)?;
+        tx.execute("DELETE FROM meta WHERE key = 'cutting'", [])
+            .map_err(sql)?;
         let lost = Self::passages_of(&tx, id)?;
         tx.execute("DELETE FROM passages WHERE file = ?1", params![id])
             .map_err(sql)?;
@@ -577,6 +608,8 @@ impl FilesDb {
     ) -> Result<Vec<i64>, String> {
         let mut db = self.writer();
         let tx = db.transaction().map_err(sql)?;
+        tx.execute("DELETE FROM meta WHERE key = 'cutting'", [])
+            .map_err(sql)?;
         let lost = Self::passages_of(&tx, id)?;
         tx.execute("DELETE FROM passages WHERE file = ?1", params![id])
             .map_err(sql)?;
