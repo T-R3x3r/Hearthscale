@@ -1,7 +1,7 @@
-//! Figures a reply states that nothing the model was given holds: a sum,
-//! an average or another number worked out in the reply's words rather
-//! than by a program. Numbers are read by their digits and separators, so
-//! the check reads every language alike.
+//! Figures a reply states that nothing the model was given holds while its
+//! turn read data: a sum, an average or another number worked out in the
+//! reply's words rather than by a program. Numbers are read by their digits
+//! and separators, so the check reads every language alike.
 
 use std::collections::HashSet;
 
@@ -221,20 +221,68 @@ impl Known {
     }
 }
 
-/// Whether a reply states a figure that neither a tool result nor a
-/// message of the person holds, while the tool results the request carries
-/// hold data: two numbers or more.
-pub fn unheld(reply: &str, messages: &[ChatMessage]) -> bool {
+/// The figures of a text that a reply may not state freely.
+fn figures_in(text: &str) -> usize {
+    numbers(text)
+        .iter()
+        .filter(|written| !written.plain(&written.figures()))
+        .count()
+}
+
+/// Whether a message carries a picture.
+fn pictured(content: &ChatContent) -> bool {
+    matches!(content, ChatContent::Parts(parts)
+        if parts.iter().any(|p| matches!(p, ChatContentPart::Image { .. })))
+}
+
+/// Whether a reply states a figure that nothing the model was given holds,
+/// while the results of the calls of its own turn that read a file,
+/// `reads`, hold data: two figures or more. What it was given is every
+/// tool result, every message of the person and the replies before the
+/// first call of its turn, `turn`. A picture holds figures that no text
+/// shows, so a request that carries one is not checked.
+pub fn unheld(
+    reply: &str,
+    messages: &[ChatMessage],
+    turn: &HashSet<&str>,
+    reads: &HashSet<&str>,
+) -> bool {
     let mut data = Vec::new();
     let mut given = Vec::new();
+    let mut earlier = true;
     for message in messages {
+        if pictured(&message.content) {
+            return false;
+        }
+        let words = words_of(&message.content);
         match message.role {
-            ChatRole::Tool => data.push(unnumbered(&words_of(&message.content))),
-            ChatRole::User => given.push(words_of(&message.content)),
-            _ => {}
+            ChatRole::Tool => {
+                let read = message
+                    .tool_call_id
+                    .as_deref()
+                    .is_some_and(|id| reads.contains(id));
+                let text = unnumbered(&words);
+                if read {
+                    data.push(text);
+                } else {
+                    given.push(text);
+                }
+            }
+            ChatRole::User => given.push(words),
+            ChatRole::Assistant => {
+                earlier &= !message
+                    .tool_calls
+                    .iter()
+                    .flatten()
+                    .any(|c| turn.contains(c.id.as_str()));
+                if earlier {
+                    given.push(words);
+                }
+            }
+            ChatRole::System => {}
         }
     }
-    if data.iter().map(|text| numbers(text).len()).sum::<usize>() < 2 {
+    if data.iter().map(|text| figures_in(text)).sum::<usize>() < 2 {
         return false;
     }
     data.extend(given);

@@ -124,12 +124,50 @@ const HELPER_TOOLS: [&str; 4] = ["spawn_agent", "message_agent", "wait_agents", 
 /// The tools that run a program.
 const PROGRAMS: [&str; 3] = ["python", "bash", "exec"];
 
-/// Whether a reply of the turn on the path called a program.
-fn ran_program(path: &[Entry], turn: &str) -> bool {
-    path.iter().any(|e| {
-        matches!(&e.body, EntryBody::AgentMessage { turn: of, tool_calls: Some(calls), .. }
-            if of == turn && calls.iter().any(|c| PROGRAMS.contains(&c.name.as_str())))
-    })
+/// Whether a reply of the turn on the path states figures that no program
+/// of the turn worked out and that the files it read do not hold: see
+/// `figures::unheld`. A file is read by a call on a path of a tool that
+/// changes nothing, and a program reads the data from it as well.
+fn unworked(
+    answer: &str,
+    messages: &[ChatMessage],
+    path: &[Entry],
+    turn: &str,
+    held: &HeldPrefix,
+) -> bool {
+    let calls: Vec<&ToolCall> = path
+        .iter()
+        .filter_map(|e| match &e.body {
+            EntryBody::AgentMessage {
+                turn: of,
+                tool_calls: Some(calls),
+                ..
+            } if of == turn => Some(calls),
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    if calls.iter().any(|c| PROGRAMS.contains(&c.name.as_str())) {
+        return false;
+    }
+    let reads_file = |c: &ToolCall| {
+        serde_json::from_str::<Args>(&c.arguments).is_ok_and(|args| {
+            held.tool(&c.name).is_some_and(|t| {
+                !t.mutating
+                    && matches!(
+                        t.target(&args, &held.roots),
+                        Target::Inside { .. } | Target::Outside(_)
+                    )
+            })
+        })
+    };
+    let all = calls.iter().map(|c| c.id.as_str()).collect();
+    let reads = calls
+        .iter()
+        .filter(|c| reads_file(c))
+        .map(|c| c.id.as_str())
+        .collect();
+    figures::unheld(answer, messages, &all, &reads)
 }
 
 /// What the model is asked of the end of a reply that made no call.
@@ -2927,8 +2965,7 @@ impl Harness {
                     && !figured
                     && turn.queue().is_empty()
                     && PROGRAMS.iter().any(|n| held.tool(n).is_some())
-                    && !ran_program(&path, &turn_id)
-                    && figures::unheld(&answer, &request.messages)
+                    && unworked(&answer, &request.messages, &path, &turn_id, &held)
                 {
                     figured = true;
                     self.drop_reply(session);
