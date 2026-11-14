@@ -23,6 +23,9 @@ use crate::words::{header_of, passage_hash};
 /// How long the queue waits for work before it looks again.
 const IDLE: Duration = Duration::from_secs(600);
 
+/// Why a page's picture is not read.
+pub(crate) const NO_READER: &str = "No vision model reads pages on this device.";
+
 pub(crate) async fn run(index: Weak<Index>) {
     let never = CancellationToken::new();
     loop {
@@ -146,7 +149,7 @@ impl Index {
 
     /// The text the vision model copies out of one page's picture, or why
     /// there is none.
-    async fn read_picture(
+    pub(crate) async fn read_picture(
         &self,
         format: Format,
         bytes: &[u8],
@@ -167,7 +170,7 @@ impl Index {
             .read_page(&image, &picture.media_type, priority, cancel)
             .await
             .map_err(|e| format!("The vision model could not read page {page}: {e}."))?
-            .ok_or("No vision model reads pages on this device.")?;
+            .ok_or(NO_READER)?;
         if text.trim().is_empty() {
             return Err(format!("The vision model found no text on page {page}."));
         }

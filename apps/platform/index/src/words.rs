@@ -34,8 +34,6 @@ const CHANGING: Duration = Duration::from_secs(5);
 const MOST_DOCUMENT: u64 = 200 << 20;
 /// The largest plain-text file the index reads.
 const MOST_TEXT: u64 = 20 << 20;
-/// A page with fewer characters holds no text.
-const BLANK: usize = 16;
 /// The bytes of a passage's hash.
 const HASH: usize = 16;
 
@@ -222,7 +220,7 @@ impl Index {
         let blank: Vec<String> = if paged {
             pages
                 .iter()
-                .filter(|page| page.text.trim().chars().count() < BLANK)
+                .filter(|page| extract::is_blank(&page.text))
                 .map(|page| page.number.to_string())
                 .collect()
         } else {

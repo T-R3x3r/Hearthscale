@@ -1,10 +1,15 @@
 //! The index as the agent harness reaches it: a search through what a
-//! conversation may read, and the pages of a hit's file.
+//! conversation may read, the pages of a hit's file, and the text of a
+//! scanned page.
 
 use contract::index::{IndexLegs, IndexPlace, IndexSearch, IndexStatus};
+use contract::models::Priority;
+use extract::Format;
 use ports::CancellationToken;
 use ports::index::{FileIndex, Page, Reads, Search};
+use sha2::{Digest, Sha256};
 
+use crate::scans::NO_READER;
 use crate::{Asker, Index, Query};
 
 #[ports::async_trait]
@@ -43,5 +48,22 @@ impl FileIndex for Index {
 
     fn pages(&self, hit: &str, most: usize) -> Result<Option<Vec<Page>>, String> {
         Index::pages(self, hit, most)
+    }
+
+    async fn page_text(
+        &self,
+        pdf: &[u8],
+        page: u32,
+        cancel: &CancellationToken,
+    ) -> Result<String, String> {
+        let held = self.files.page_text(&Sha256::digest(pdf), page)?;
+        if !extract::is_blank(&held) {
+            return Ok(held);
+        }
+        if self.models.page_reader().is_none() {
+            return Err(NO_READER.into());
+        }
+        self.read_picture(Format::Pdf, pdf, page, Priority::Interactive, cancel)
+            .await
     }
 }
