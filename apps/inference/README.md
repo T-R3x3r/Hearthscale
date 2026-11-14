@@ -809,8 +809,11 @@ publisher without one after a day; chat, `/v1/embeddings` and
 part in a turn of its own, and a ranking request takes at most 64
 documents; one whose `x-hearthscale-priority` header is `batch`, an
 index's own work, waits until no request a person waits on runs on the
-Server; an embedding or rerank model unloads
-no other model, waits for none, takes one batch of context unless its
+Server; an embedding or rerank model waits
+for no model, takes what the graphics devices have left, and unloads only
+an idle model not kept loaded and unused for two minutes, where the count
+of models or system memory leaves no other room (`Need::beside`), takes
+one batch of context unless its
 settings set one, reads each input in one physical batch, and runs below
 normal priority, so the processor goes to the person's chat model first), and one queue
 of media jobs (`render.rs`) for images, video, music,

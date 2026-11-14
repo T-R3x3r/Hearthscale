@@ -486,6 +486,7 @@ fn shape(model: &ModelRecord, config: &LoadConfig, library: &[ModelRecord]) -> c
         projector_on_device: config.offload_projector != Some(false),
         adapters_mib: adapters_bytes / (1024 * 1024),
         batch_set: config.eval_batch_size.is_some() || config.micro_batch_size.is_some(),
+        beside: matches!(model.role.as_str(), "embedding" | "rerank"),
     }
 }
 
@@ -2225,16 +2226,7 @@ impl AppState {
                 ),
             )
         })?;
-        let mut holders = self.memory_holders().await;
-        // An embedding or ranking model unloads no other model and waits
-        // for none: it plans as though every resident model were kept
-        // loaded, and takes what the graphics devices have left at once,
-        // the rest in system memory.
-        if matches!(model.role.as_str(), "embedding" | "rerank") {
-            for holder in &mut holders {
-                holder.pinned = true;
-            }
-        }
+        let holders = self.memory_holders().await;
         let load_plan = self
             .plan_load(
                 model,

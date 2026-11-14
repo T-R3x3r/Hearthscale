@@ -193,6 +193,11 @@ pub struct Need {
     /// touches. None counts what it holds in system memory and on the
     /// graphics devices.
     pub commit_mib: Option<u64>,
+    /// The load takes its place beside the models loaded: it waits for none
+    /// of them, takes what the graphics devices have left, and unloads only
+    /// idle models not in use, where the count of models or system memory
+    /// leaves it no other room.
+    pub beside: bool,
 }
 
 impl Need {
@@ -322,6 +327,25 @@ pub(crate) const RECENT_SECONDS: u64 = 120;
 /// have on an empty computer, else it waits for the memory to come free.
 const SHRINK_FLOOR: (u64, u64) = (1, 2);
 
+/// A model in use: one that answers a request, or answered one within
+/// `RECENT_SECONDS`.
+fn in_use(holder: &Holder) -> bool {
+    holder.busy || holder.idle_seconds < RECENT_SECONDS
+}
+
+/// Why the models that stay loaded stay, as the words of a refusal name
+/// it.
+fn staying<'a>(stay: impl Iterator<Item = &'a Holder>) -> &'static str {
+    let (kept, used) = stay.fold((false, false), |(kept, used), holder| {
+        (kept || holder.pinned, used || !holder.pinned)
+    });
+    match (kept, used) {
+        (true, false) => "kept loaded",
+        (false, true) => "in use",
+        _ => "in use or kept loaded",
+    }
+}
+
 pub fn decide(
     snapshot: &Snapshot,
     limits: &Limits,
@@ -341,7 +365,10 @@ pub fn decide(
             reason: beyond_cap(name, floor, need, snapshot, limits),
         };
     }
-    let evictable: Vec<&Holder> = holders.iter().filter(|h| !h.busy && !h.pinned).collect();
+    // Every load leaves the models the person keeps loaded, and a load
+    // beside the others also leaves every model in use and waits for none.
+    let stays = |h: &Holder| h.pinned || (need.beside && in_use(h));
+    let evictable: Vec<&Holder> = holders.iter().filter(|h| !h.busy && !stays(h)).collect();
     // A count the person set comes first: the least recently used idle
     // models make room for the new one.
     let mut required: BTreeSet<&str> = BTreeSet::new();
@@ -351,9 +378,12 @@ pub fn decide(
         by_use.sort_by_key(|h| std::cmp::Reverse(h.idle_seconds));
         if by_use.len() < over {
             return wait_or_refuse(
-                holders.iter().filter(|h| h.busy && !h.pinned),
-                "Every loaded model is kept loaded, and no more may load at once. \
-                 Let one of them unload, then try again.",
+                holders.iter().filter(|h| h.busy && !stays(h)),
+                &format!(
+                    "Models loaded at once allows no more models beside the ones {}. \
+                     Let one of them unload, then try again.",
+                    staying(holders.iter().filter(|h| stays(h)))
+                ),
             );
         }
         required.extend(by_use.iter().take(over).map(|h| h.id.as_str()));
@@ -362,6 +392,22 @@ pub fn decide(
         return pools.load(need, best, required, None);
     }
     let short = pools.short(need, &best);
+    // A load beside the others takes what the graphics devices have left
+    // rather than unload a model for them.
+    if need.beside {
+        let left = pools.within_devices(need, &best, &required);
+        if pools.fits(need, &left, &required) {
+            let held = holders
+                .iter()
+                .any(|h| !required.contains(h.id.as_str()) && pools.frees(h, &short));
+            let cause = if held {
+                "other models hold the rest"
+            } else {
+                "other programs use the rest"
+            };
+            return pools.load(need, left, required, Some(cause));
+        }
+    }
     // Idle models unload in the order that frees the most for the least
     // reload, those loaded a moment ago last.
     let protected =
@@ -394,13 +440,13 @@ pub fn decide(
     // for: the load takes what is left beside it.
     let busy: Vec<&Holder> = holders
         .iter()
-        .filter(|h| h.busy && !h.pinned && pools.frees(h, &short))
+        .filter(|h| h.busy && !stays(h) && pools.frees(h, &short))
         .collect();
     let enough = kept * SHRINK_FLOOR.1 >= full * SHRINK_FLOOR.0 || busy.is_empty();
     if enough && pools.fits(need, &smaller, &chosen) {
         let held = holders
             .iter()
-            .any(|h| (h.busy || h.pinned || protected(h)) && pools.frees(h, &short));
+            .any(|h| (h.busy || stays(h) || protected(h)) && pools.frees(h, &short));
         let cause = if held {
             "other models in use hold the rest"
         } else {
@@ -422,7 +468,7 @@ pub fn decide(
     let kept: u64 = smaller.values().sum();
     let held = holders
         .iter()
-        .any(|h| (h.busy || h.pinned) && pools.frees(h, &short));
+        .any(|h| (h.busy || stays(h)) && pools.frees(h, &short));
     let cause = if held {
         "other models in use hold the rest"
     } else {
@@ -450,11 +496,16 @@ pub fn decide(
         let shrunk = (kept < full).then_some(cause);
         return pools.load(need, smaller, idle_gone, shrunk);
     }
-    if holders.iter().any(|h| h.pinned && pools.frees(h, &short)) {
+    let staying_holders: Vec<&Holder> = holders
+        .iter()
+        .filter(|h| stays(h) && pools.frees(h, &short))
+        .collect();
+    if !staying_holders.is_empty() {
         return Decision::Refuse {
-            reason: "Models kept loaded hold the memory it needs. Let one of them unload, \
-                     then try again."
-                .to_owned(),
+            reason: format!(
+                "Models {} hold the memory it needs. Let one of them unload, then try again.",
+                staying(staying_holders.into_iter())
+            ),
         };
     }
     // What still blocks once every model and job that can let go has: the

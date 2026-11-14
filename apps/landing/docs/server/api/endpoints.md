@@ -67,7 +67,7 @@ Send `model`, `query` and a list of at most 64 `documents`. `top_n` limits the r
 
 Embeddings and reranking take the priority in a header, not in the body. Send `X-Hearthscale-Priority: batch` with a request no person waits on. It waits until no request without it runs on the Server, on any model, and batch requests run one at a time on each model. Use it to index files, so indexing never slows a person's chat.
 
-An embedding or reranking model loads beside the models already loaded and never unloads one. Where the graphics card is full, part or all of it runs on the processor.
+An embedding or reranking model loads beside the models already loaded and never waits for one. Where the graphics card is full, part or all of it runs on the processor. The Server unloads another model for it only where **Models loaded at once** or system memory leaves no other room, and only an idle model that is not kept loaded and has answered no request for 2 minutes.
 
 ## Token counts {#tokenize}
 

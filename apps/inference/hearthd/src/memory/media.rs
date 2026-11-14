@@ -300,6 +300,7 @@ fn weigh(request: &Request, tiled: bool, inputs: &Inputs, name: &str, takes: &Ta
         growth_mib: 0,
         weights_mib: inputs.weights_mib,
         commit_mib: takes.commit_mib,
+        beside: false,
     };
     let decision = decide(inputs.snapshot, inputs.limits, inputs.holders, &need, name);
     Planned {
