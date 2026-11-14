@@ -7,6 +7,7 @@
  * page needs the system's focus.
  */
 import type { WebContents } from 'electron';
+import { holdDebugger, releaseDebugger } from './page-debugger.ts';
 
 interface KeyDef {
   key: string;
@@ -83,20 +84,12 @@ function charKey(ch: string): KeyDef {
   return { key: ch, code: '', keyCode: 0, text: ch };
 }
 
-/** The pages each debugger session serves, so a command that runs beside
- *  another on the same page leaves the debugger attached for it. */
-const holders = new WeakMap<WebContents, number>();
-
 async function withDebugger(page: WebContents, run: (send: Send) => Promise<void>): Promise<void> {
-  const held = holders.get(page) ?? 0;
-  if (held === 0 && !page.debugger.isAttached()) page.debugger.attach('1.3');
-  holders.set(page, held + 1);
+  holdDebugger(page);
   try {
     await run((method, params) => page.debugger.sendCommand(method, params));
   } finally {
-    const left = (holders.get(page) ?? 1) - 1;
-    holders.set(page, left);
-    if (left === 0 && page.debugger.isAttached()) page.debugger.detach();
+    releaseDebugger(page);
   }
 }
 

@@ -16,6 +16,7 @@
  */
 import { join } from 'node:path';
 import type { WebContents } from 'electron';
+import { holdDebugger, releaseDebugger } from './page-debugger.ts';
 import { readSetting, writeSetting } from './setting-file.ts';
 
 /** Attaches each frame from another site, of the page and of its frames,
@@ -31,6 +32,8 @@ export class DarkPages {
   private on = false;
   /** Each page of an app's web partition, and its app. */
   private readonly pages = new Map<WebContents, string>();
+  /** The pages darkened now, each of which holds its debugger session. */
+  private readonly dark = new Set<WebContents>();
 
   constructor(
     private readonly options: {
@@ -51,9 +54,14 @@ export class DarkPages {
   /** A page of an app's web partition. */
   attach(app: string, contents: WebContents): void {
     this.pages.set(contents, app);
-    contents.once('destroyed', () => this.pages.delete(contents));
+    contents.once('destroyed', () => {
+      this.pages.delete(contents);
+      this.dark.delete(contents);
+    });
     contents.debugger.on('message', (_event, method, params: { sessionId: string }) => {
-      if (method === 'Target.attachedToTarget') this.darken(contents, params.sessionId);
+      if (method === 'Target.attachedToTarget' && this.dark.has(contents)) {
+        this.darken(contents, params.sessionId);
+      }
     });
     this.apply(contents, app);
   }
@@ -75,16 +83,20 @@ export class DarkPages {
     this.applyAll();
   }
 
-  /** Darkens a page where dark pages act; elsewhere the page's session
-   *  ends, and its end gives the page its own look again. */
+  /** Darkens a page where dark pages act; elsewhere it lets the page's
+   *  session go, and the session's end gives the page its own look again.
+   *  Input to the page holds the same session, so a page the agent drives
+   *  keeps the dark look until that input ends. */
   private apply(contents: WebContents, app: string): void {
     const dark = this.on && this.options.isBrowser(app);
-    if (dark === contents.debugger.isAttached()) return;
+    if (dark === this.dark.has(contents)) return;
     if (dark) {
-      contents.debugger.attach('1.3');
+      holdDebugger(contents);
+      this.dark.add(contents);
       this.darken(contents, undefined);
     } else {
-      contents.debugger.detach();
+      this.dark.delete(contents);
+      releaseDebugger(contents);
     }
   }
 
