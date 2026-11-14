@@ -33,8 +33,9 @@ tools, the skills, the roots with their paths, the user's own instructions,
 the project's instructions and the memory index, in that order. The system
 prompt and the tool list stay as the conversation's first turn built them,
 so the model's runtime can reuse its prompt cache from turn to turn. They are
-built again when your app changes, by an update or by any change to a linked
-app's files, when the conversation moves to another model, and when its
+built again when your app changes, by an update or by a change to a linked
+app's package, such as its prompt files or skills, when the conversation
+moves to another model, and when its
 older part is folded into a summary. On a provider that does not load the
 model with the context a request asks for, a change of the model's context
 window builds them again too.
@@ -49,7 +50,7 @@ message:
   the places of the file index the conversation can search, or that the
   index holds no place yet.
 - For an agent with `tool_call`, up to five tools beyond its own list that
-  best match the user's message, found by the same search as `tool_search`.
+  best match the user's message, among the tools it can call.
   The agent calls them with `tool_call` by name.
 - The helpers that ended while no turn ran.
 - Each part of the system prompt that changed since the model was last told,
@@ -77,7 +78,7 @@ when the conversation moves to another model.
   with what it does and its arguments, in place of a definition in the tool
   list. `tool_search` with the exact name of one of them answers its whole
   definition.
-- Each skill gets the first 160 characters of its description, the skills
+- Each skill gets at most 160 characters of its description, the skills
   take at most 400 tokens, and a line before them says to read the
   `SKILL.md` of a skill that fits the task first.
 
@@ -109,19 +110,20 @@ reads.
 
 ## Replies that stop short or repeat {#guards}
 
-- **A step announced but not taken.** A reply that ends the turn with no
-  call, but writes out a call or announces a next step, such as "Let me read
-  the file", is set aside once a turn. The request goes again, with a
+- **A step announced but not taken.** For an agent with tools, a reply that
+  ends the turn with no call, but writes out a call or announces a next
+  step, such as "Let me read the file", is dropped, at most once a turn,
+  while no message of the user waits. The request goes again, with a
   reminder inside the last tool result or message to make the call, and
-  every later request keeps the reminder there. To tell
-  an announced step from an answer, Hearthscale asks the same model about
-  the reply's last paragraph, in a short request with thinking off. A
-  paragraph of 300 characters or more, or one that ends with a question, is
-  never asked about, and neither is a reply of a model that reasons and
-  cannot turn its thinking off.
+  every later request keeps the reminder there. To tell an announced step
+  from an answer, Hearthscale asks the same model about the last paragraph
+  of the reply's words, or of its reasoning where it has no words, in a
+  short request with thinking off. A paragraph of 300 characters or more, or
+  one that ends with a question, is never asked about, and neither is a
+  reply of a model that reasons and cannot turn its thinking off.
 - **Figures no program worked out.** For an agent with `python`, `bash` or
-  `exec`, a reply that ends the turn with no call is set aside once a turn
-  when it states a figure, such as a sum or an average, that no tool result
+  `exec`, a reply that ends the turn with no call is dropped, at most once a
+  turn, when it states a figure, such as a sum or an average, that no tool result
   or message of the user holds, while the tool results hold data and no
   program ran in the turn. A whole number of one or two digits is never
   held against a reply. The request goes again, with a reminder to work the
@@ -205,10 +207,10 @@ results of that round (`compaction.clipped`).
 ## Paths and commands {#paths}
 
 The prompt lists the conversation's roots with their paths, the attached
-folders first, and says where `bash` starts. On Windows, the roots' paths
-use forward slashes, such as `C:/Users/…`, the form that `bash`, Python and
-every tool read, in the prompt, in the turn block and in the answers of
-`write`, `bash` and `file_search`. Small models often mix up
+folders first, and says where `bash` starts. On Windows, the roots list, the
+folder listings of the turn block, the answers of `write` and the lines
+below write paths with forward slashes, such as `C:/Users/…`, the form that
+`bash`, Python and every tool read. Small models often mix up
 handles, paths and tools, so a command gets a line beside its output when it:
 
 - Names a root's handle as a path. The line gives the handle's path.

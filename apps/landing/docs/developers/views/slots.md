@@ -142,9 +142,8 @@ place again. A folder that none of the conversation's roots holds is
 attached to the conversation read-only when the user chooses it.
 
 Like the model and the thinking level, the place is a setting of the
-conversation, in the `place` field of its `session.settings` entries. Only
-the window sets it: a view cannot set it through
-`hearthscale/sessions/update`.
+conversation, in the `place` field of its `session.settings` entries. A
+view cannot set it through `hearthscale/sessions/update`.
 
 ## Show approval cards (`cards`) {#cards}
 

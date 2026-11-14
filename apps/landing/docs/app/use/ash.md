@@ -31,8 +31,9 @@ folders you attached and in your home folder.
 For totals, averages, counts, filters, duplicates and charts, Ash writes a
 Python program that reads the file itself, a CSV or a spreadsheet, and
 answers with the figure the program printed, the period and the number of
-rows it used. A chart is saved as a PNG file in the attached folder, or in
-Ash's workspace when no folder is attached.
+rows it used. A chart is saved as a PNG file in the folder you attached. To
+get the file, attach a folder with **Read and write…** first: without one,
+the file stays in Ash's private workspace.
 
 ## Make Word, Excel and PowerPoint files {#documents}
 
@@ -40,8 +41,9 @@ Ash's workspace when no folder is attached.
 > decisions.
 
 Ash reads the material, makes the file with Python, and reads the saved file
-again to check it against your request. The file goes into the attached
-folder, or into Ash's workspace when no folder is attached. Ash changes an
+again to check it against your request. The file goes into the folder you
+attached with **Read and write…**, and without one, into Ash's private
+workspace. Ash changes an
 existing file only when you ask, and otherwise saves a new file beside it.
 Ash also reads Word, Excel, PowerPoint and PDF files page by page.
 
@@ -68,8 +70,8 @@ to say what to change first. When you name sites in your request, the
 helpers read pages of those sites only.
 
 Ash then starts a helper for each sub-question, two at a time. Each helper
-searches the web, saves the pages it reads and writes down what it found,
-with a quote from the page. The helpers show in the banner above the
+searches the web, or reads the sites you named, saves the pages it reads and
+writes down what it found, with a quote from the page. The helpers show in the banner above the
 composer, and a research can take a while.
 
 Ash keeps only the findings whose quote is on a page a helper saved. The

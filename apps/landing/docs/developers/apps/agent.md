@@ -46,8 +46,8 @@ slots](/docs/developers/views/slots#model-picker) of your views. The user
 can choose a level for one conversation there, and it goes over yours. The
 conversation's level is in the `reasoning` field of its `session.settings`
 entries. **Default** in that menu clears it and names the level it stands
-for: yours, else the model's own. Only the window sets a conversation's
-level. A view cannot set it through `hearthscale/sessions/update`.
+for: yours, else the model's own. A view cannot set a conversation's level
+through `hearthscale/sessions/update`.
 
 On a Hearthscale Server, a level becomes the model's own level of effort
 where its chat template has levels, and otherwise a budget of 256, 1,024 or
@@ -67,8 +67,8 @@ tools, skills, roots, user instructions and conversation context. Project or
 workspace `AGENTS.md` and the memory index supply conversation context.
 
 A conversation keeps the system prompt its first turn built. An update of
-your app, or any change to a linked app's files, builds it again with your
-current prompt files. Other changes, such as to the skills or the date, go
+your app, or a change to a linked app's package, such as its prompt files,
+builds it again with your current prompt files. Other changes, such as to the skills or the date, go
 into a turn block after the user's message. A model under 15 billion
 parameters gets a shorter prompt. See
 [The prompt](/docs/developers/apps/agent-loop#prompt) and

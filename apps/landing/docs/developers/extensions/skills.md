@@ -43,7 +43,7 @@ Front matter accepts one `key: value` per line:
 
 - `name`: defaults to the folder name.
 - `title`: the name in words that the `/` menu and Settings show. Without it, they show the name in words, such as **Meeting summary**.
-- `description`: say what the skill does and when to use it. The prompt gets the first 250 characters, or the first 160 on a model under 15 billion parameters; Settings shows the full description. A call that names a skill as a tool is answered with the `read` call for its `SKILL.md`.
+- `description`: say what the skill does and when to use it. The prompt gets at most 250 characters of it, or 160 on a model under 15 billion parameters. Settings shows the full description. A call that names a skill as a tool is answered with the `read` call for its `SKILL.md`.
 
 Other keys are ignored. Skills grant no tools or permissions.
 
