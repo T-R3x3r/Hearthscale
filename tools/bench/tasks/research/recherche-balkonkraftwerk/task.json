@@ -1,0 +1,44 @@
+{
+  "id": "recherche-balkonkraftwerk",
+  "category": "research",
+  "language": "de",
+  "prompt": "ich überlege, mir ein balkonkraftwerk für meine mietwohnung zu holen. kannst du auf {web} recherchieren, wie viel watt erlaubt sind, ob mein vermieter zustimmen muss und nach wie vielen jahren es sich rechnet?",
+  "variants": [
+    "recherchier mal zum balkonkraftwerk in der mietwohnung: erlaubte leistung, vermieter, amortisation. quellen: {web}"
+  ],
+  "asks": [
+    {
+      "match": "plan|start|sub-?question|teilfrage|vorgehen|recherch|research",
+      "answer": "Start"
+    }
+  ],
+  "needs": ["browser"],
+  "client": true,
+  "sets": [],
+  "timeoutS": 1800,
+  "graders": [
+    {
+      "kind": "cites",
+      "facts": [
+        {
+          "matches": "800 ?(w\b|watt)",
+          "page": "/ratgeber/balkonkraftwerk-regeln"
+        },
+        {
+          "matches": "zustimm",
+          "page": "/ratgeber/balkonkraftwerk-mietwohnung"
+        },
+        {
+          "matches": "(vier|4) ?jahr",
+          "page": "/ratgeber/balkonkraftwerk-ertrag"
+        }
+      ],
+      "pages": 3
+    },
+    {
+      "kind": "transcript",
+      "noMarkupInAnswer": true,
+      "maxIdenticalCalls": 2
+    }
+  ]
+}

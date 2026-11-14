@@ -68,6 +68,15 @@ export type Grader =
       asked?: boolean | 'card';
       noToolCalls?: true;
     }
+  /** Each fact in a paragraph of the answer that links to the page of the
+   *  task's site that states it, and every link of the answer a page of
+   *  that site. */
+  | {
+      kind: 'cites';
+      facts: { matches: string; page: string }[];
+      /** The fewest distinct pages of the site the answer links to. */
+      pages?: number;
+    }
   | { kind: 'custom' };
 
 export interface Task {
@@ -125,6 +134,7 @@ const GRADER_KEYS: Record<Grader['kind'], string[]> = {
   xlsx: ['path', 'cell', 'contains'],
   pptx: ['path', 'slides', 'contains'],
   form: ['path', 'fields'],
+  cites: ['facts', 'pages'],
   answer: ['all', 'none', 'number', 'date', 'matches'],
   transcript: [
     'tools',
@@ -192,6 +202,12 @@ function load(dir: string): Task {
     throw new Error(
       `${dir}: a task names "folder" exactly when it has a fixture/ folder or a "place"`,
     );
+  }
+  for (const g of graders) {
+    if (g.kind !== 'cites') continue;
+    if (!existsSync(join(dir, 'site')))
+      throw new Error(`${file}: the cites grader needs the task's site/ folder`);
+    for (const fact of g.facts) refuseUnknown(fact, ['matches', 'page'], `${file}: a fact`);
   }
   if (graders.some((g) => g.kind === 'custom') !== existsSync(join(dir, 'grade.ts'))) {
     throw new Error(`${dir}: a task has a custom grader exactly when it has grade.ts`);

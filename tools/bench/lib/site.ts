@@ -43,7 +43,7 @@ export interface Site {
 
 /** The file a path names inside the folder: `index.html` for a folder,
  *  the path with `.html` for a page named without it; null for none. */
-function fileOf(root: string, path: string): string | null {
+export function fileOf(root: string, path: string): string | null {
   const inside = normalize(join(root, decodeURIComponent(path)));
   if (inside !== root && !inside.startsWith(root + sep)) return null;
   for (const candidate of [inside, join(inside, 'index.html'), `${inside}.html`]) {

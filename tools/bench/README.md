@@ -191,6 +191,12 @@ take the agent's word for what it did:
 - `form`: `path` and `fields`: a form one of the task's pages sent to that
   path holds each field with that value, case, spacing and Unicode forms set
   aside.
+- `cites`: `facts`, each `{ matches, page }`, and `pages`: for each fact, a
+  paragraph of the last words matches the regular expression (read as
+  `answer` reads its words) and links that page of the task's site, such as
+  `/guides/running-costs`; every link of the last words is a page the site
+  serves; and at least `pages` distinct pages are linked. It needs the
+  task's `site/` folder.
 - `custom`: `grade.ts` exports `grade(ctx)`, which answers `{ pass, reason }`;
   `ctx` holds the fixture copy, the home, the final answer, the logs and the
   forms the site received.
