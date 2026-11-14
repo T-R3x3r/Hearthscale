@@ -74,8 +74,13 @@ function Word({
   );
 }
 
-/** What the index does now, across every place. */
+/** What the index does now, across every place; a pause shows only while
+ *  something is left to read. */
 function nowWords(status: IndexStatus): ReactNode {
+  const working =
+    Boolean(status.reading) ||
+    status.places.some((s) => s.scanning || s.waiting > 0 || s.meanings < s.passages);
+  if (!working) return <Word tone="ok">Up to date</Word>;
   if (status.paused === 'chat') return <Word tone="dim">Paused while a reply is written</Word>;
   if (status.paused === 'battery') {
     return <Word tone="dim">Paused while the device runs on battery</Word>;
@@ -98,13 +103,10 @@ function nowWords(status: IndexStatus): ReactNode {
       </Word>
     );
   }
-  const working = status.places.some((s) => s.scanning || s.waiting > 0 || s.meanings < s.passages);
-  return working ? (
+  return (
     <Word tone="info" live>
       Working
     </Word>
-  ) : (
-    <Word tone="ok">Up to date</Word>
   );
 }
 
