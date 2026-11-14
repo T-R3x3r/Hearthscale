@@ -157,6 +157,15 @@ pub(crate) struct PassageHit {
     pub text: String,
 }
 
+/// Where a file a search found lies: its id, its folder's id and path,
+/// and its name.
+pub(crate) struct Spot {
+    pub file: i64,
+    pub folder: i64,
+    pub path: String,
+    pub name: String,
+}
+
 /// A file as a search by its name answers it.
 pub(crate) struct FileHit {
     pub path: String,
@@ -1097,60 +1106,90 @@ impl FilesDb {
             .map_err(sql)
     }
 
-    /// Passages that hold the words of a query, best first: each with its
-    /// file and folder.
+    /// Passages that hold the words of a query, best first, each with
+    /// where its read file lies, while `take` answers that it wants more.
     pub(crate) fn by_words(
         &self,
         query: &str,
-        limit: usize,
-    ) -> Result<Vec<(i64, i64, i64)>, String> {
+        mut take: impl FnMut(i64, Spot) -> bool,
+    ) -> Result<(), String> {
         let db = self.reader();
-        let mut statement = db
+        let mut ranked = db
             .prepare_cached(
-                "SELECT p.id, p.file, f.folder FROM
-                   (SELECT rowid AS id, bm25(words, 3.0, 1.0) AS rank FROM words
-                    WHERE words MATCH ?1 ORDER BY rank LIMIT ?2) m
-                 JOIN passages p ON p.id = m.id
-                 JOIN files f ON f.id = p.file
-                 WHERE f.state = 'read' ORDER BY m.rank",
+                "SELECT rowid FROM words WHERE words MATCH ?1 ORDER BY bm25(words, 3.0, 1.0)",
             )
             .map_err(sql)?;
-        let rows = statement
-            .query_map(params![query, limit as i64], |row| {
-                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
-            })
+        let mut spot = db
+            .prepare_cached(
+                "SELECT p.file, f.folder, o.path, f.name FROM passages p
+                 JOIN files f ON f.id = p.file JOIN folders o ON o.id = f.folder
+                 WHERE p.id = ?1 AND f.state = 'read'",
+            )
             .map_err(sql)?;
-        rows.collect::<Result<_, _>>().map_err(sql)
+        let mut rows = ranked.query(params![query]).map_err(sql)?;
+        while let Some(row) = rows.next().map_err(sql)? {
+            let passage: i64 = row.get(0).map_err(sql)?;
+            let found = spot
+                .query_row(params![passage], |row| {
+                    Ok(Spot {
+                        file: row.get(0)?,
+                        folder: row.get(1)?,
+                        path: row.get(2)?,
+                        name: row.get(3)?,
+                    })
+                })
+                .optional()
+                .map_err(sql)?;
+            if let Some(found) = found
+                && !take(passage, found)
+            {
+                break;
+            }
+        }
+        Ok(())
     }
 
     /// Files whose name or folder's name holds the query's words, best
-    /// first: each with its folder.
-    pub(crate) fn by_names(&self, query: &str, limit: usize) -> Result<Vec<(i64, i64)>, String> {
+    /// first, each with where it lies, while `take` answers that it wants
+    /// more.
+    pub(crate) fn by_names(
+        &self,
+        query: &str,
+        mut take: impl FnMut(Spot) -> bool,
+    ) -> Result<(), String> {
         let db = self.reader();
-        let mut statement = db
+        let mut ranked = db
             .prepare_cached(
-                "SELECT f.id, f.folder FROM names JOIN files f ON f.id = names.rowid
-                 WHERE names MATCH ?1 AND f.state != 'gone'
-                 ORDER BY bm25(names, 2.0, 1.0) LIMIT ?2",
+                "SELECT rowid FROM names WHERE names MATCH ?1 ORDER BY bm25(names, 2.0, 1.0)",
             )
             .map_err(sql)?;
-        let rows = statement
-            .query_map(params![query, limit as i64], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            })
-            .map_err(sql)?;
-        rows.collect::<Result<_, _>>().map_err(sql)
-    }
-
-    pub(crate) fn folder_path(&self, folder: i64) -> Result<Option<String>, String> {
-        self.reader()
-            .query_row(
-                "SELECT path FROM folders WHERE id = ?1",
-                params![folder],
-                |row| row.get(0),
+        let mut spot = db
+            .prepare_cached(
+                "SELECT f.folder, o.path, f.name FROM files f JOIN folders o ON o.id = f.folder
+                 WHERE f.id = ?1 AND f.state != 'gone'",
             )
-            .optional()
-            .map_err(sql)
+            .map_err(sql)?;
+        let mut rows = ranked.query(params![query]).map_err(sql)?;
+        while let Some(row) = rows.next().map_err(sql)? {
+            let file: i64 = row.get(0).map_err(sql)?;
+            let found = spot
+                .query_row(params![file], |row| {
+                    Ok(Spot {
+                        file,
+                        folder: row.get(0)?,
+                        path: row.get(1)?,
+                        name: row.get(2)?,
+                    })
+                })
+                .optional()
+                .map_err(sql)?;
+            if let Some(found) = found
+                && !take(found)
+            {
+                break;
+            }
+        }
+        Ok(())
     }
 
     pub(crate) fn passage_hit(&self, id: i64) -> Result<Option<PassageHit>, String> {
@@ -1202,15 +1241,25 @@ impl FilesDb {
             .map_err(sql)
     }
 
-    /// The file and the folder a passage lies in now, and whether the
-    /// file is read.
-    pub(crate) fn lies_in(&self, passage: i64) -> Result<Option<(i64, i64, bool)>, String> {
+    /// Where a passage lies now, and whether its file is read.
+    pub(crate) fn lies_in(&self, passage: i64) -> Result<Option<(Spot, bool)>, String> {
         self.reader()
             .query_row(
-                "SELECT p.file, f.folder, f.state = 'read' FROM passages p
-                 JOIN files f ON f.id = p.file WHERE p.id = ?1",
+                "SELECT p.file, f.folder, o.path, f.name, f.state = 'read' FROM passages p
+                 JOIN files f ON f.id = p.file JOIN folders o ON o.id = f.folder
+                 WHERE p.id = ?1",
                 params![passage],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                |row| {
+                    Ok((
+                        Spot {
+                            file: row.get(0)?,
+                            folder: row.get(1)?,
+                            path: row.get(2)?,
+                            name: row.get(3)?,
+                        },
+                        row.get(4)?,
+                    ))
+                },
             )
             .optional()
             .map_err(sql)
