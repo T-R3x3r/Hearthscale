@@ -1,20 +1,25 @@
-//! `exec` and `exec_wait`: a program that calls the agent's tools and
-//! answers only what it chose to show, and the collection of one that runs
-//! on past its answer. The description of `exec` names the agent's own
-//! tools, whose arguments their own definitions hold, so it stays the same
-//! for a conversation.
+//! `exec` and `exec_wait`: a program, given as code or as a file that the
+//! agent may read, that calls the agent's tools and answers only what it
+//! chose to show, and the collection of one that runs on past its answer.
+//! The description of `exec` names the agent's own tools, whose arguments
+//! their own definitions hold, so it stays the same for a conversation.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
 use indexmap::IndexSet;
 use ports::async_trait;
+use ports::contract::session::SessionRoot;
+use ports::policy::Target;
 use serde_json::{Value, json};
+use toolkit::files::node_words;
 use toolkit::js;
 use toolkit::schema_text::{sample_arguments, type_of};
 
 use crate::dispatch::ToolRun;
 use crate::programs::NOT_FROM_PROGRAMS;
+use crate::roots::{nothing_at, resolve_for_body, resolve_in};
 use crate::tools::{
     Answer, Args, Body, Outcome, Tool, definition, number_arg, number_text, string_arg,
 };
@@ -32,6 +37,60 @@ fn output_of(args: &Args) -> Result<usize, String> {
     Ok(number_arg(args, "max_output")?
         .unwrap_or(OUTPUT_DEFAULT)
         .max(200.0) as usize)
+}
+
+/// What an `exec` call runs: its code, or a program file by the root and
+/// the path `read` takes.
+enum Source {
+    Code(String),
+    File { root: String, path: String },
+}
+
+/// The source a call names: exactly one of `code`, which counts only when
+/// it holds more than blanks, and `file`.
+fn source_of(args: &Args) -> Result<Source, String> {
+    let code = string_arg(args, "code", false)?;
+    let file = match args.get("file") {
+        None | Some(Value::Null) => None,
+        Some(Value::Object(file)) => {
+            let part = |name| string_arg(file, name, true).map_err(|e| format!("file: {e}"));
+            Some((part("root")?, part("path")?))
+        }
+        Some(_) => return Err("\"file\" must be an object with root and path".into()),
+    };
+    let nested = args
+        .get("args")
+        .and_then(Value::as_object)
+        .is_some_and(|given| {
+            ["code", "file", "root", "path"]
+                .iter()
+                .any(|k| given.contains_key(*k))
+        });
+    match (js::trim(&code).is_empty(), file) {
+        (false, None) => Ok(Source::Code(code)),
+        (true, Some((root, path))) => Ok(Source::File { root, path }),
+        (false, Some(_)) => Err("give \"code\" or \"file\", not both".into()),
+        (true, None) if nested => Err("\"code\" or \"file\" goes beside \"args\", not inside it: { \"file\": { \"root\": \"…\", \"path\": \"…\" }, \"args\": { … } }".into()),
+        (true, None) => Err("\"code\" or \"file\" is required".into()),
+    }
+}
+
+/// The text of a program file.
+fn program_file(roots: &[SessionRoot], handle: &str, asked: &str) -> Result<String, String> {
+    let (root, target) = resolve_for_body(roots, handle, asked)?;
+    let path = Path::new(&target);
+    let info = std::fs::metadata(path).map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            nothing_at(&root, &target, asked)
+        } else {
+            node_words(&e, "stat", path)
+        }
+    })?;
+    if info.is_dir() {
+        return Err(format!("{target} is a folder, not a program file"));
+    }
+    let bytes = std::fs::read(path).map_err(|e| node_words(&e, "open", path))?;
+    String::from_utf8(bytes).map_err(|_| format!("{target} is not text in UTF-8"))
 }
 
 /// What a program may call, of the tools an agent carries.
@@ -82,7 +141,7 @@ fn description(own: &[Arc<Tool>]) -> String {
         })
         .collect();
     let mut lines = vec![
-        "Runs a JavaScript program that calls your tools; the answer is only what the program passes to text(). Use it for many calls, or for calls that depend on each other.".to_string(),
+        "Runs a JavaScript program that calls your tools; the answer is only what the program passes to text(). Use it for many calls, or for calls that depend on each other. file runs a program file, such as a skill's script, in place of code.".to_string(),
         "It is JavaScript in a bare engine, not Python and not Node: no import, require, fs, process, console or timers. It reaches files, commands and everything else only through your tools. Top-level await works.".into(),
         format!(
             "await tools.<name>({{ ...arguments }}) calls a tool with the arguments its definition names: {}, or a tool of the listing or one tool_search found, as tools[\"<its name>\"]. It resolves to {{ text, structured, assets, links }}; a refused or failed call rejects with the reason.",
@@ -96,7 +155,7 @@ fn description(own: &[Arc<Tool>]) -> String {
         ));
     }
     lines.extend([
-        "text(value) adds to the answer, picture(assetId) shows a picture, store(key, value) and load(key) keep JSON values between programs of this conversation.".to_string(),
+        "args holds the call's args, text(value) adds to the answer, picture(assetId) shows a picture, store(key, value) and load(key) keep JSON values between programs of this conversation.".to_string(),
         "A program still running after yield_s seconds answers with its cell number and runs on; collect it with exec_wait.".into(),
     ]);
     lines.extend(example(own));
@@ -109,8 +168,20 @@ struct Exec {
 
 #[async_trait]
 impl Body for Exec {
+    fn target(&self, args: &Args, roots: &[SessionRoot]) -> Target {
+        match source_of(args) {
+            Ok(Source::Code(_)) => Target::None,
+            Ok(Source::File { root, path }) => resolve_in(roots, &root, &path),
+            Err(words) => Target::Refused(words),
+        }
+    }
+
     async fn run(&self, args: &Args, run: &ToolRun) -> Outcome {
-        let code = string_arg(args, "code", true)?;
+        let code = match source_of(args)? {
+            Source::Code(code) => code,
+            Source::File { root, path } => program_file(&run.roots, &root, &path)?,
+        };
+        let given = args.get("args").cloned().unwrap_or(Value::Null);
         let harness = run.harness().clone();
         let names: IndexSet<String> = self
             .own
@@ -126,7 +197,7 @@ impl Body for Exec {
             )
             .collect();
         let cell = harness
-            .start_program(run, &code, &self.own, names.into_iter().collect())
+            .start_program(run, &code, given, &self.own, names.into_iter().collect())
             .await?;
         // A stop of the turn while the program is being waited for stops it.
         let stopping = {
@@ -195,6 +266,16 @@ pub fn program_tools(own: &[Arc<Tool>]) -> Vec<Tool> {
                     "type": "object",
                     "properties": {
                         "code": { "type": "string", "description": "The JavaScript program" },
+                        "file": {
+                            "type": "object",
+                            "description": "A program file to run in place of code, by the root and the path read takes",
+                            "properties": {
+                                "root": { "type": "string", "description": "The root handle the path is inside" },
+                                "path": { "type": "string", "description": "The path inside the root, or an absolute path" },
+                            },
+                            "required": ["root", "path"],
+                        },
+                        "args": { "type": "object", "description": "The value the program reads as args" },
                         "yield_s": {
                             "type": "number",
                             "description": format!("Seconds to wait for the end before answering with the output so far (default {}, at most {})", number_text(YIELD_DEFAULT_S), number_text(YIELD_MAX_S)),
@@ -204,7 +285,6 @@ pub fn program_tools(own: &[Arc<Tool>]) -> Vec<Tool> {
                             "description": format!("The most characters of output one answer carries (default {})", number_text(OUTPUT_DEFAULT)),
                         },
                     },
-                    "required": ["code"],
                 }),
             ),
             "Run a program",
@@ -212,7 +292,7 @@ pub fn program_tools(own: &[Arc<Tool>]) -> Vec<Tool> {
             false,
             Exec { own },
         )
-        .brief("Runs a JavaScript program that calls your tools as await tools.<name>({ ...arguments }) and answers only what it passes to text(). It is not Python and has no import, fs, process or console. Use it for many calls, or for calls that depend on each other."),
+        .brief("Runs a JavaScript program that calls your tools as await tools.<name>({ ...arguments }) and answers only what it passes to text(). It is not Python and has no import, fs, process or console. Use it for many calls, or for calls that depend on each other. file runs a program file in place of code; the program reads the call's args as args."),
         Tool::core(
             definition(
                 "exec_wait",

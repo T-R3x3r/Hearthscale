@@ -5,6 +5,7 @@
 //! and `event`), which the worker passes through unread.
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use serde_json::value::RawValue;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -51,6 +52,9 @@ pub struct Open {
     /// The tools a program may call by name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tools: Vec<String>,
+    /// The value a program reads as `args`.
+    #[serde(default, skip_serializing_if = "Value::is_null")]
+    pub args: Value,
 }
 
 /// The line that opens an isolate.

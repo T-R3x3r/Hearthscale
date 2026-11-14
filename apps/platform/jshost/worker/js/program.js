@@ -2,11 +2,12 @@
 // gets in a bare engine, and nothing else. `tools` holds one async
 // function per tool the program may call, and a name beyond them still
 // reaches the daemon, whose answer says why no such tool can be called;
-// `text` and `picture` add to the answer, `store` and `load` keep values
-// between the programs of a conversation. The program is the ES module
-// `hearthscale:program`. It ends once the module has settled and no answer
-// of the daemon is awaited, so work it started without awaiting it runs
-// to its end; a module that throws ends it at once.
+// `args` is the value the `exec` call gave, `text` and `picture` add to
+// the answer, `store` and `load` keep values between the programs of a
+// conversation. The program is the ES module `hearthscale:program`. It
+// ends once the module has settled and no answer of the daemon is
+// awaited, so work it started without awaiting it runs to its end; a
+// module that throws ends it at once.
 delete globalThis.console;
 
 let ended = false;
@@ -42,6 +43,7 @@ globalThis.tools = new Proxy(known, {
       ? held[name]
       : (input) => call(name, input),
 });
+globalThis.args = JSON.parse(core.ops.op_hs_args());
 globalThis.text = (value) => {
   const shown = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
   tell('text', { text: shown === undefined ? String(value) : shown });

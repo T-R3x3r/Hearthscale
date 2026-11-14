@@ -89,7 +89,7 @@ List every tool explicitly, including companion wait tools:
 | `file_search`                                               | [The user's files](/docs/developers/apps/search#file-search) in the places of the file index, by words and by meaning. |
 | `bash`, `bash_wait`                                         | Sandboxed commands, including background input and output.                                                             |
 | `python`                                                    | [Python code](#python), each call in a new sandboxed process.                                                          |
-| `exec`, `exec_wait`                                         | JavaScript programs that call tools.                                                                                   |
+| `exec`, `exec_wait`                                         | JavaScript programs that call tools, as code or from a file.                                                           |
 | `generate`                                                  | Jobs of the models the app can run: images, video, music, speech, transcription, embeddings and more.                  |
 | `spawn_agent`, `message_agent`, `wait_agents`, `stop_agent` | Helpers.                                                                                                               |
 | `ask`                                                       | Questions for the user.                                                                                                |
@@ -155,6 +155,19 @@ stop it, and `bash` to let it install packages with `pip`.
 filesystem access or networking. It exposes callable tools except `exec`,
 `exec_wait`, `ask`, `finish`, `tool_search` and `tool_call`, plus accessible
 tools from other apps.
+
+The program is `code`, or `file`: a program file by the `root` and `path`
+that `read` takes, such as a script of a [skill](/docs/developers/extensions/skills#scripts).
+A call with both or neither is refused. The file needs the access a `read`
+of it needs, and runs as `code` would. The program reads the call's `args`
+as `args`, which is `null` when the call gives none:
+
+```json
+{
+  "file": { "root": "skill-3f9a0c1d", "path": "scripts/report.js" },
+  "args": { "dir": "research/heat-pumps", "title": "Heat pumps" }
+}
+```
 
 Tool results contain `{ text, structured, assets, links }` and structured
 fields. `links` holds each `{ uri, name }` a result links to, such as the

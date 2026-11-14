@@ -47,6 +47,34 @@ Front matter accepts one `key: value` per line:
 
 Other keys are ignored. Skills grant no tools or permissions.
 
+## Run a script {#scripts}
+
+A script under `scripts/` that the agent runs is a program of
+[`exec`](/docs/developers/apps/agent#programs): JavaScript that calls the
+agent's tools, reads its input as `args` and answers with `text()`.
+
+```javascript title="scripts/count.js"
+const listing = await tools.read({ root: 'workspace', path: args.dir });
+text(`${args.dir} holds ${listing.text.split('\n').length} entries.`);
+```
+
+In `SKILL.md`, give the whole `exec` call, so the agent changes only the
+values. The skill's root is the root the agent read `SKILL.md` from:
+
+````markdown title="SKILL.md"
+Call exec with these arguments:
+
+```json
+{
+  "file": { "root": "<this skill's root>", "path": "scripts/count.js" },
+  "args": { "dir": "<the folder>" }
+}
+```
+````
+
+The agent needs `exec` in its `tools`. The script's calls run under the
+agent's permissions, as the agent's own calls do.
+
 ## Bundle a skill with an app {#bundle-it-with-an-app}
 
 Put folders under `skills/` and name that directory, or a directory inside it, in the agent's `skills`:

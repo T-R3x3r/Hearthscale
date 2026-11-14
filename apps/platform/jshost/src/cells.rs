@@ -1,7 +1,7 @@
 //! The isolates the agent's `exec` programs run in: each program in one
-//! of its own in the worker, with only the tool names it was given. An
-//! isolate that ends before the program said it ended, past its heap cap
-//! or with the worker, fails the program in those words.
+//! of its own in the worker, with only the tool names and the `args` it
+//! was given. An isolate that ends before the program said it ended, past
+//! its heap cap or with the worker, fails the program in those words.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -41,6 +41,7 @@ impl Cells for Programs {
     async fn start(
         &self,
         code: &str,
+        args: Value,
         tools: Vec<String>,
         handler: Arc<dyn CellHandler>,
     ) -> Result<Box<dyn Cell>, String> {
@@ -56,6 +57,7 @@ impl Cells for Programs {
                     kind: Kind::Program,
                     source: code.to_string(),
                     tools,
+                    args,
                 },
                 Arc::new(move |method, params, _call| {
                     let key = || text_of(&params, "key");
