@@ -726,7 +726,8 @@ budget of thinking tokens where its runtime publishes `--reasoning-budget`,
 and at `max` with none. The catalogue row lists the levels and the one a
 request without `reasoning_effort` gets under the model's settings. A
 request names a level in Hearthscale's words or OpenAI's, `minimal` being
-`low` and `xhigh` being `max`, and runs at the nearest level the model has.
+`low` and `xhigh` being `max`, and runs at the nearest level the model has;
+`auto` runs at the level of a request that names none.
 A template the renderer refuses has no `none` and no words, and the
 library's load logs it with the model's id.
 
