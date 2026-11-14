@@ -1,9 +1,10 @@
 //! Programs: the JavaScript an agent runs through `exec`, one cell per
 //! program, each in an isolate of its own. A cell reaches nothing but what
 //! it is given: the tools its agent may call, each call made through the
-//! dispatcher under the `exec` call that started the cell, and `text`,
-//! `picture`, `store` and `load`. Calls that neither change anything nor
-//! reach out run together; the others run in the order the code made them.
+//! dispatcher under the `exec` call that started the cell, `args`, and
+//! `text`, `picture`, `store` and `load`. Calls that neither change
+//! anything nor reach out run together; the others run in the order the
+//! code made them.
 //!
 //! A cell outlives its turn. A call it makes while no turn of its session
 //! runs waits for the next turn and runs under it. It stops at its end, at
@@ -410,12 +411,13 @@ impl Harness {
         next
     }
 
-    /// Starts a program for one `exec` call; refuses in words when the
-    /// session runs as many as it may.
+    /// Starts a program for one `exec` call with the value it reads as
+    /// `args`; refuses in words when the session runs as many as it may.
     pub(crate) async fn start_program(
         &self,
         run: &ToolRun,
         code: &str,
+        args: Value,
         own: &[Arc<Tool>],
         names: Vec<String>,
     ) -> Result<Arc<Cell>, String> {
@@ -468,7 +470,7 @@ impl Harness {
             harness: self.me.clone(),
             cell: Arc::downgrade(&cell),
         });
-        match self.ports.cells.start(code, names, link).await {
+        match self.ports.cells.start(code, args, names, link).await {
             Ok(handle) => {
                 if cell.running() {
                     *cell.handle.lock().unwrap_or_else(|e| e.into_inner()) = Some(handle);

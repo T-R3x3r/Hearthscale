@@ -1,6 +1,6 @@
 //! The isolates the agent's `exec` programs run in: one per program, which
-//! reaches nothing but the tools it may call by name, `text`, `picture`,
-//! `store` and `load`.
+//! reaches nothing but the tools it may call by name, `args`, `text`,
+//! `picture`, `store` and `load`.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -56,11 +56,12 @@ pub trait Cell: Send + Sync {
 
 #[async_trait]
 pub trait Cells: Send + Sync {
-    /// Starts a program with the tool names it may call; its requests and
-    /// what it tells reach `handler`.
+    /// Starts a program with the value it reads as `args` and the tool
+    /// names it may call; its requests and what it tells reach `handler`.
     async fn start(
         &self,
         code: &str,
+        args: Value,
         tools: Vec<String>,
         handler: Arc<dyn CellHandler>,
     ) -> Result<Box<dyn Cell>, String>;

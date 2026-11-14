@@ -120,13 +120,30 @@ function WorkBody({ entry }: { entry: WorkEntry }) {
       );
       break;
     case 'exec':
-    case 'python':
-      blocks.push(
-        <pre key="code" className="hs-work-command">
-          {text(args.code)}
-        </pre>,
-      );
+    case 'python': {
+      const file =
+        args.file && typeof args.file === 'object' ? (args.file as Record<string, unknown>) : null;
+      if (file) {
+        blocks.push(
+          <span key="path" className="hs-work-path">
+            {[text(file.root), text(file.path)].filter(Boolean).join('/')}
+          </span>,
+        );
+        if (args.args !== undefined)
+          blocks.push(
+            <pre key="args" className="hs-work-command">
+              {JSON.stringify(args.args, null, 2)}
+            </pre>,
+          );
+      } else {
+        blocks.push(
+          <pre key="code" className="hs-work-command">
+            {text(args.code)}
+          </pre>,
+        );
+      }
       break;
+    }
     case 'read':
     case 'write':
     case 'edit':

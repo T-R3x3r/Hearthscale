@@ -124,6 +124,7 @@ struct Opened {
     /// script; empty for every other kind.
     source: String,
     tools: String,
+    args: String,
     /// The requests waiting for their answers, by id.
     answers: HashMap<u32, oneshot::Sender<String>>,
 }
@@ -187,6 +188,12 @@ fn op_hs_tools(state: &mut OpState) -> String {
     state.borrow::<Opened>().tools.clone()
 }
 
+#[op2]
+#[string]
+fn op_hs_args(state: &mut OpState) -> String {
+    state.borrow::<Opened>().args.clone()
+}
+
 extension!(
     hs,
     ops = [
@@ -197,6 +204,7 @@ extension!(
         op_hs_print,
         op_hs_source,
         op_hs_tools,
+        op_hs_args,
         compute::op_hs_utf8_length,
         compute::op_hs_utf8_write,
         compute::op_hs_base64_encode,
@@ -621,6 +629,7 @@ fn runtime_for(link: Link, open: Open, cap: Cap, guard: &Arc<Guard>) -> JsRuntim
                 guard: guard.clone(),
                 source: script,
                 tools: serde_json::to_string(&open.tools).unwrap_or_else(|_| "[]".into()),
+                args: open.args.to_string(),
                 answers: HashMap::new(),
             },
             modules,

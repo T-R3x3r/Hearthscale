@@ -156,6 +156,7 @@ impl Servers {
                     kind: Kind::Server,
                     source: String::new(),
                     tools: Vec::new(),
+                    args: Value::Null,
                 },
                 handler,
                 Some(hook),

@@ -466,6 +466,7 @@ impl Hosts {
                     kind: Kind::Backend,
                     source,
                     tools: Vec::new(),
+                    args: Value::Null,
                 },
                 Arc::new(move |method, params, call| {
                     let hosts = hosts.clone();
