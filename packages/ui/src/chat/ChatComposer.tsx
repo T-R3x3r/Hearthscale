@@ -29,6 +29,7 @@ import type {
 import { AppIcon } from '../AppIcon.js';
 import { SystemIcon } from '../fileIcons.js';
 import {
+  AppsGlyph,
   AttachPlusGlyph,
   CommandGlyph,
   DictateGlyph,
@@ -173,6 +174,9 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
     const editor = useRef<PromptEditorHandle | null>(null);
     const ring = useRef<ContextRingHandle | null>(null);
     const [empty, setEmpty] = useState(true);
+    // A draft can arrive from outside, as another composer of the same new
+    // conversation writes it, and the editor shows it before this runs.
+    useEffect(() => setEmpty(editor.current?.isEmpty() ?? true), [p.draft]);
     const [trigger, setTrigger] = useState<EditorTrigger | null>(null);
     const dismissed = useRef<number | null>(null);
     const [rows, setRows] = useState<MenuRow[]>([]);
@@ -712,6 +716,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
                 {p.places && p.places.places.length > 0 && (
                   <MSub icon={<FileSearchGlyph size={14} />} label="Search in">
                     <MItem
+                      icon={<AppsGlyph size={14} />}
                       label="All places"
                       checked={p.places.current === null}
                       onClick={() => {

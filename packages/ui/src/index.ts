@@ -104,6 +104,7 @@ export {
   TerminalGlyph,
   HammerGlyph,
   BrainGlyph,
+  ThinkingGlyph,
   SunGlyph,
   MoonGlyph,
   ChatGlyph,

@@ -346,12 +346,9 @@ test('every core tool runs through the model with its exact result and its effec
   ];
   model.queue(...calls.map((call) => ({ toolCalls: [call] })), { text: 'All six tools ran.' });
   const entries = await turn(s.id, 'Use every tool once.');
-  const expected: Record<
-    string,
-    { text: string; wrote?: string[]; read?: string[]; link?: string }
-  > = {
+  const expected: Record<string, { text: string; wrote?: string[]; read?: string[] }> = {
     write: { text: `Wrote 18 bytes to ${shownPath(hello)}`, wrote: [hello], read: [hello] },
-    read: { text: '1|line one\n2|line two', read: [hello], link: hello },
+    read: { text: '1|line one\n2|line two', read: [hello] },
     edit: {
       text: 'Replaced 1 line with 2 at line 2.\n1|line one\n2|line 2\n3|line three\n4|',
       wrote: [hello],
@@ -392,10 +389,9 @@ test('every core tool runs through the model with its exact result and its effec
     assert.deepEqual(dispatched.executor, { principal: { kind: 'core' }, instance: instanceId });
     const result = resultOf(entries, proposed.id);
     const want = expected[call.name]!;
-    const link = want.link && { uri: pathToFileURL(want.link).href, name: basename(want.link) };
     assert.deepEqual(
       result.content,
-      [{ kind: 'text', text: want.text }, ...(link ? [{ kind: 'resource_link', ...link }] : [])],
+      [{ kind: 'text', text: want.text }],
       `the ${call.name} result`,
     );
     assert.equal(result.isError, false);
@@ -432,7 +428,7 @@ test('every core tool runs through the model with its exact result and its effec
       {
         role: 'tool',
         tool_call_id: proposed.id,
-        content: link ? `${want.text}\n[link ${link.uri} ${link.name}]` : want.text,
+        content: want.text,
       },
     );
   });

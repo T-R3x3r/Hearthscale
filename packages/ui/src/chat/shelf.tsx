@@ -262,7 +262,7 @@ export function Shelf({
             return (
               <span key={root.handle} className="hs-shelf-chip" data-kind="folder" {...hover}>
                 {root.kind === 'folder' ? <FolderGlyph size={12} /> : <DocGlyph size={12} />}
-                {baseName(root.path)}
+                <span className="hs-shelf-chip-text hs-cut">{baseName(root.path)}</span>
                 {tip}
               </span>
             );
@@ -274,7 +274,7 @@ export function Shelf({
               return (
                 <span key={key} className="hs-shelf-chip" data-kind="folder" {...hover}>
                   <FolderGlyph size={12} />
-                  {baseName(item.path)}
+                  <span className="hs-shelf-chip-text hs-cut">{baseName(item.path)}</span>
                   {item.mode === 'read' && <span className="hs-shelf-chip-note">read only</span>}
                   <Remove onRemove={() => onRemove(item)} name={baseName(item.path)} />
                   {tip}

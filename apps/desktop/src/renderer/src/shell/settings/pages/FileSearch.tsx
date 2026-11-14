@@ -74,8 +74,13 @@ function Word({
   );
 }
 
-/** What the index does now, across every place. */
+/** What the index does now, across every place; a pause shows only while
+ *  something is left to read. */
 function nowWords(status: IndexStatus): ReactNode {
+  const working =
+    Boolean(status.reading) ||
+    status.places.some((s) => s.scanning || s.waiting > 0 || s.meanings < s.passages);
+  if (!working) return <Word tone="ok">Up to date</Word>;
   if (status.paused === 'chat') return <Word tone="dim">Paused while a reply is written</Word>;
   if (status.paused === 'battery') {
     return <Word tone="dim">Paused while the device runs on battery</Word>;
@@ -98,13 +103,10 @@ function nowWords(status: IndexStatus): ReactNode {
       </Word>
     );
   }
-  const working = status.places.some((s) => s.scanning || s.waiting > 0 || s.meanings < s.passages);
-  return working ? (
+  return (
     <Word tone="info" live>
       Working
     </Word>
-  ) : (
-    <Word tone="ok">Up to date</Word>
   );
 }
 
@@ -135,6 +137,7 @@ function wordsWords(s: IndexPlaceStatus, paused: boolean): ReactNode {
   if (s.waiting === 0 && !s.scanning) {
     return total === 0 ? <Word tone="dim">No files with words</Word> : <Word tone="ok">Ready</Word>;
   }
+  if (total === 0) return <Word tone="dim">Waiting for the files</Word>;
   return (
     <Word tone="info" live={!paused}>
       {`${s.read.toLocaleString()} of ${counted(total, 'file')}`}
@@ -206,14 +209,14 @@ function PlaceCard({
           title={place.path ?? 'Every fixed drive'}
         />
         {asked.length > 0 && (
-          <FactRow
-            label="Added by"
+          <InfoRow
+            title="Added by"
             value={place.person ? `You and ${listed(asked)}` : listed(asked)}
           />
         )}
-        <FactRow label="Files" value={filesWords(s)} />
-        <FactRow label="Words" value={wordsWords(s, status.paused !== undefined)} />
-        <FactRow label="Meanings" value={meaningWords(s, status)} />
+        <InfoRow title="Files" value={filesWords(s)} />
+        <InfoRow title="Words" value={wordsWords(s, status.paused !== undefined)} />
+        <InfoRow title="Meanings" value={meaningWords(s, status)} />
         {s.blank > 0 && (
           <InfoRow
             title="Pages with no text"
@@ -358,7 +361,7 @@ export function FileSearchPage({ apps }: { apps: AppRecord[] }) {
       {addingDevice && (
         <ShellConfirm
           title="Search every file on this device?"
-          body="The index reads every fixed drive, apart from system and program folders, caches and the folders that hold passwords. The first pass can take hours."
+          body="Adding this device includes every fixed drive, except system and program folders, caches, hidden files and folders, dependency and build folders, and the folders that hold passwords and browser profiles. The first pass can take hours."
           action="Add this device"
           tone="primary"
           icon={<ThisDeviceGlyph size={13} />}

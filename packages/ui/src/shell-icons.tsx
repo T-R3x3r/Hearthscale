@@ -200,7 +200,8 @@ export const SideWideGlyph = glyph('side-wide', 'M3 3.5h14v13H3v-13Zm5.2 1.7v9.6
 export const SideNarrowGlyph = glyph('side-narrow', 'M3 3.5h14v13H3v-13Zm3.2 1.7v9.6h9.1V5.2H6.2Z');
 /** Community marketplace. @category Icons */
 export const MarketGlyph = remix('market', 'apps-fill');
-/** Every one of a kind, such as every provider on the model picker's rail. @category Icons */
+/** Every one of a kind, such as every provider on the model picker's rail
+ *  or every place of the file search. @category Icons */
 export const AppsGlyph = remix('apps', 'apps-2-line');
 /** File-tree folder. @category Icons */
 export const FolderGlyph = remix('folder', 'folder-line');
@@ -262,6 +263,9 @@ export const EyeGlyph = remix('eye', 'eye-fill');
 export const TerminalGlyph = remix('terminal', 'terminal-box-fill');
 /** Thinking. @category Icons */
 export const BrainGlyph = remix('brain', 'brain-fill');
+/** The thinking level of a conversation's model, in the composer's
+ *  footer. @category Icons */
+export const ThinkingGlyph = remix('thinking', 'brain-line');
 /** Something recommended. @category Icons */
 export const StarGlyph = remix('star', 'star-fill');
 /** The light scheme. @category Icons */

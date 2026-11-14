@@ -7,7 +7,7 @@
  */
 import { useState } from 'react';
 import { REASONING_LABELS, type Reasoning } from '@hearthscale/contract';
-import { BrainGlyph, ChevronDownGlyph } from './shell-icons.js';
+import { ChevronDownGlyph, ThinkingGlyph } from './shell-icons.js';
 import { MDivider, MItem, MenuSurface, useFloatingTips, type MenuAnchor } from './ShellMenu.js';
 
 export interface ThinkingControlProps {
@@ -43,7 +43,7 @@ export function ThinkingControl({
         onClick={(e) => setAnchor(anchor ? null : { key: 'thinking', element: e.currentTarget })}
         {...hover}
       >
-        <BrainGlyph size={14} />
+        <ThinkingGlyph size={14} />
         {level && <span className="hs-thinking-name">{REASONING_LABELS[level]}</span>}
         <ChevronDownGlyph size={11} className="hs-thinking-chevron" />
         {tip}
