@@ -239,8 +239,9 @@ function pageWords(cited: Cited): string {
 }
 
 /** The files a turn's calls link to, a row for each with its system icon,
- *  and the pages linked in it; a press on the file, where a link names it
- *  whole, or on a page opens it where its tooltip says. */
+ *  and the pages linked in it; a press on a page opens the file there, and
+ *  a press on the file opens it whole where a link names it whole, else at
+ *  its first page linked, each where its tooltip says. */
 export const CitationsCard = memo(function CitationsCard({
   row,
 }: {
@@ -267,7 +268,10 @@ export const CitationsCard = memo(function CitationsCard({
         {[...files].map(([path, links]) => {
           const opens = source.citedOpens?.(path) ?? null;
           const tip = (where: string) => (opens === null ? where : `${opens}\n${where}`);
-          const whole = links.find((cited) => cited.page === null);
+          const pages = links
+            .filter((cited) => cited.page !== null)
+            .sort((a, b) => a.page! - b.page!);
+          const whole = links.find((cited) => cited.page === null) ?? pages[0];
           return (
             <div key={path} className="hs-cited-file">
               <Chip
@@ -284,14 +288,11 @@ export const CitationsCard = memo(function CitationsCard({
               >
                 {baseName(path)}
               </Chip>
-              {links
-                .filter((cited) => cited.page !== null)
-                .sort((a, b) => a.page! - b.page!)
-                .map((cited) => (
-                  <Chip key={cited.uri} title={tip(cited.name)} {...press(cited, opens)}>
-                    {pageWords(cited)}
-                  </Chip>
-                ))}
+              {pages.map((cited) => (
+                <Chip key={cited.uri} title={tip(cited.name)} {...press(cited, opens)}>
+                  {pageWords(cited)}
+                </Chip>
+              ))}
             </div>
           );
         })}
