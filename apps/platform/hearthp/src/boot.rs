@@ -308,6 +308,7 @@ async fn boot(
     let fence = Arc::new(Fence::new(FenceOptions {
         data_root: data_root.to_path_buf(),
         app_data_dir: data_root.join("app-data"),
+        python_dir: data_root.join("python"),
         keychain_service: platform_service(data_root),
         daemon_port: port,
         host: Worker::probe(&worker_program),
@@ -399,6 +400,9 @@ async fn boot(
                         let _ = stops.market.drop_installed(&id);
                     }
                     stops.hosts.stop(&id, change.words()).await;
+                    if change == AppChange::Removed {
+                        fence.remove_python(&id);
+                    }
                     if let Some(mcp) = mcp {
                         if change == AppChange::Removed {
                             mcp.app_removed(&id).await;

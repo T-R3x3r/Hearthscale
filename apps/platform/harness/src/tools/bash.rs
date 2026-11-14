@@ -554,9 +554,7 @@ async fn start(
             } else {
                 String::new()
             };
-            let shell = sandbox
-                .unfenced(Some(sandbox.app_data_dir().join(&run.app)))
-                .await?;
+            let shell = sandbox.unfenced(Some(&run.app)).await?;
             let mut env = shell.env;
             env.extend(SHELL_ENV.iter().map(|(k, v)| ((*k).into(), (*v).into())));
             Spec {
@@ -593,7 +591,7 @@ async fn start(
                             .iter()
                             .map(|(k, v)| (k.to_string(), v.to_string()))
                             .collect(),
-                        python: Some(sandbox.app_data_dir().join(&run.app)),
+                        python: Some(run.app.clone()),
                     },
                 )
                 .await?;

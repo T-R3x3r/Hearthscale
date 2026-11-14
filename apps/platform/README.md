@@ -333,12 +333,15 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   which puts the shell's two folders first.
 - An app's commands, through `bash` and an app's programs, find the Python
   that `tools/release/python.mjs` places in `target/release/python`, and
-  over it the app's own environment, `<data>/app-data/<app>/python`, which
-  `fence/src/python.rs` makes with the shipped uv when it is missing or was
-  made over another Python. pip installs into it; uv installs the base
+  over it the app's own environment, `<data>/python/<app>/env`, with its
+  caches in `<data>/python/<app>/cache`. The environment is outside the
+  app's data folder, which the backend writes with no fence, because a
+  command outside the fence finds its programs first on the path.
+  `fence/src/python.rs` makes it with the shipped uv when it is missing or
+  was made over another Python. pip installs into it; uv installs the base
   packages into it again, because it does not read the packages of the
-  Python under it. The bytecode of the shipped Python checks no source:
-  an install does not keep the files' times.
+  Python under it. The bytecode of the shipped Python checks no source: an
+  install does not keep the files' times.
 - A Windows container cannot enter a folder it only reads, and `git` enters
   its work tree, so a fenced git read for a view writes the repository's
   top. Every git read therefore turns off what the repository's config can

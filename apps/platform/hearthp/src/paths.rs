@@ -71,6 +71,7 @@ pub fn protected_data_root_entries(data_root: &Path) -> Vec<PathBuf> {
         "sessions",
         "apps",
         "app-data",
+        "python",
         "app-skills",
         "assets",
         "connectors",

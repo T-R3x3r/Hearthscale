@@ -396,6 +396,9 @@ pub struct FenceOptions {
     pub data_root: PathBuf,
     pub deny_read: Vec<PathBuf>,
     pub app_data_dir: PathBuf,
+    /// The folder of each app's Python environment and caches, which no
+    /// app's backend reaches but through its programs.
+    pub python_dir: PathBuf,
     pub keychain_service: String,
     pub daemon_port: u16,
     pub host: Vec<String>,
@@ -498,6 +501,35 @@ impl Fence {
     /// The folder that holds each app's own data.
     pub fn app_data_dir(&self) -> &Path {
         &self.options.app_data_dir
+    }
+
+    /// The Python of an app's commands.
+    async fn python(&self, app: Option<&str>) -> Result<python::Python, String> {
+        match app {
+            Some(app) => python::ready(&self.options.python_dir.join(app)).await,
+            None => Ok(python::Python::default()),
+        }
+    }
+
+    /// The bash a command runs in outside the fence, with the Python of the
+    /// app `python` names.
+    pub async fn unfenced(&self, python: Option<&str>) -> Result<ports::sandbox::Shell, String> {
+        unfenced(self.python(python).await?)
+    }
+
+    /// Removes the Python environment and caches of an app that was
+    /// removed.
+    pub fn remove_python(&self, app: &str) {
+        let folder = self.options.python_dir.join(app);
+        if let Err(e) = std::fs::remove_dir_all(&folder)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            self.options.log.write(
+                "fence",
+                LogLevel::Warn,
+                &format!("{}: {e}", folder.display()),
+            );
+        }
     }
 
     /// Whether a path lies in what no fenced process is given unasked.
@@ -698,7 +730,7 @@ impl Fence {
     /// wall ended, or a read the keychain did not answer, proves nothing
     /// either, and the probe says it did not finish.
     async fn prove(&self, name: &str) -> SandboxReport {
-        let shell = match unfenced(None).await {
+        let shell = match self.unfenced(None).await {
             Ok(shell) => shell,
             Err(why) => return not_enforced(&why),
         };
@@ -909,11 +941,12 @@ impl Fence {
     /// One command under its policy, with a new folder of its own as its home,
     /// which it alone reaches; a working folder outside every folder is read.
     pub async fn wrap(&self, command: &str, options: Wrap) -> Result<Fenced, String> {
-        let python = python::ready(options.python.as_deref()).await?;
+        let python = self.python(options.python.as_deref()).await?;
         let own = self.runs.join(random_hex(8));
         std::fs::create_dir_all(&own).map_err(|e| format!("{}: {e}", own.display()))?;
         let mut policy = self.whole(options.policy, &options.cwd);
         policy.folders.read.extend(python.read);
+        policy.folders.write.extend(python.write);
         let mut env = options.env;
         env.extend(python.env);
         policy.folders.write.insert(0, own.clone());

@@ -1,7 +1,8 @@
 //! The Python an app's commands find: the interpreter that ships beside this
-//! program, with its packages, and over it one lasting environment in the
-//! app's data folder, which keeps what the app installs, with its caches
-//! beside it.
+//! program, with its packages, and over it one lasting environment for each
+//! app, which keeps what the app installs, with its caches beside it. Each
+//! app's environment and caches lie in a folder of the platform's own, which
+//! the app's commands write and its backend does not.
 
 use std::path::{Path, PathBuf};
 
@@ -9,11 +10,12 @@ use tokio::process::Command;
 use tokio::sync::{Mutex, OnceCell};
 
 /// What a command's Python adds: the folders that go first on its path, the
-/// folder it reads, and its variables.
+/// folders it reads and writes, and its variables.
 #[derive(Default)]
 pub(crate) struct Python {
     pub path: Vec<PathBuf>,
     pub read: Vec<PathBuf>,
+    pub write: Vec<PathBuf>,
     pub env: Vec<(String, String)>,
 }
 
@@ -182,16 +184,17 @@ async fn make(root: &Path, environment: &Path, cache: &Path) -> Result<(), Strin
     Ok(())
 }
 
-/// The Python of a command whose app keeps its data in `app`: the app's
-/// environment, made where it is missing, then the Python that ships. No
-/// Python ships for macOS.
-pub(crate) async fn ready(app: Option<&Path>) -> Result<Python, String> {
-    let Some(app) = app.filter(|_| !cfg!(target_os = "macos")) else {
+/// The Python of a command whose app keeps its environment and caches in
+/// `folder`: the app's environment, made where it is not current, then the
+/// Python that ships. No Python ships for macOS.
+pub(crate) async fn ready(folder: &Path) -> Result<Python, String> {
+    if cfg!(target_os = "macos") {
         return Ok(Python::default());
-    };
+    }
     let root = shipped()?;
-    let environment = app.join("python");
-    let cache = app.join("python-cache");
+    std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    let environment = folder.join("env");
+    let cache = folder.join("cache");
     make(&root, &environment, &cache).await?;
     let text = |path: &Path| crate::text(path);
     let mut env: Vec<(String, String)> = SETTINGS
@@ -210,6 +213,7 @@ pub(crate) async fn ready(app: Option<&Path>) -> Result<Python, String> {
     Ok(Python {
         path: vec![environment.join(PROGRAMS), root.join(BIN)],
         read: vec![root],
+        write: vec![folder.to_path_buf()],
         env,
     })
 }
