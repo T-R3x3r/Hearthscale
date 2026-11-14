@@ -79,6 +79,9 @@ pub struct Spec {
     /// The whole environment of the command.
     pub env: Vec<(OsString, OsString)>,
     pub command: String,
+    /// What the call that starts it was given: the command of `bash`, the
+    /// code of `python`.
+    pub given: String,
     /// Ends the command after this long.
     pub timeout: Option<Duration>,
     /// The fence's hold on the run: what it was kept from, and its release.
@@ -188,8 +191,12 @@ struct Output {
 pub struct Proc {
     pub session: String,
     pub app: String,
-    /// The `bash` call that started it.
+    /// The `bash` or `python` call that started it.
     pub call_id: String,
+    /// The tool of that call.
+    pub tool: String,
+    /// What that call was given, as `Spec` holds it.
+    pub given: String,
     pub turn: String,
     pub command: String,
     pub since: Instant,
@@ -467,6 +474,8 @@ impl Harness {
             session: session.clone(),
             app: run.app.clone(),
             call_id: run.call.clone(),
+            tool: run.tool_name().to_string(),
+            given: spec.given.clone(),
             turn: run.turn.clone(),
             command: spec.command.clone(),
             since: Instant::now(),

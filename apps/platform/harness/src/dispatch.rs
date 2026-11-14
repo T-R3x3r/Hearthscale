@@ -645,10 +645,10 @@ impl ToolRun {
             .is_some_and(|s| matches!(s.started_by, Some(PrincipalRef::App { .. })))
     }
 
-    /// Decides what a fenced command that ended was kept from, and records
-    /// the decision in the call's session. Only a command asks, and a
-    /// command runs only inside a conversation.
-    pub async fn violation(&self, kept: KeptFacts) -> Violation {
+    /// Decides what a fenced command that `tool` started was kept from, and
+    /// records the decision in the call's session. Only a command asks, and
+    /// a command runs only inside a conversation.
+    pub async fn violation(&self, tool: &str, kept: KeptFacts) -> Violation {
         let origin = self.origin();
         let gate = self
             .harness
@@ -656,6 +656,7 @@ impl ToolRun {
             .policy
             .violation(
                 ViolationInput {
+                    tool: tool.to_string(),
                     app: self.app.clone(),
                     session: self.session.clone(),
                     authority_session: self.authority_session.clone(),

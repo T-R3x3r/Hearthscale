@@ -247,15 +247,18 @@ type Decided = Mutex<Vec<(String, Violation)>>;
 
 /// Decides a host the fence holds a running command from; an allowed one
 /// reaches the later commands of the conversation too.
-async fn decide_host(run: &ToolRun, command: &str, host: String, decided: &Decided) -> bool {
+async fn decide_host(run: &ToolRun, proc: &Proc, host: String, decided: &Decided) -> bool {
     let verdict = run
-        .violation(Kept {
-            command: command.to_string(),
-            paths: None,
-            hosts: Some(vec![host.clone()]),
-            stderr: None,
-            running: true,
-        })
+        .violation(
+            &proc.tool,
+            Kept {
+                command: proc.given.clone(),
+                paths: None,
+                hosts: Some(vec![host.clone()]),
+                stderr: None,
+                running: true,
+            },
+        )
         .await;
     let allowed = matches!(verdict, Violation::Allowed { .. });
     if allowed {
@@ -285,7 +288,7 @@ async fn wait_and_reply(
     let got = run
         .harness()
         .answer_deciding(proc, yield_for, &run.signal, output_cap(run.room), |host| {
-            decide_host(run, &proc.command, host, &decided)
+            decide_host(run, proc, host, &decided)
         })
         .await;
     let decided = decided.into_inner().unwrap_or_else(|e| e.into_inner());
@@ -411,14 +414,14 @@ async fn reply(
         }
         if !kept.paths.is_empty() || !kept.hosts.is_empty() {
             let shown = Kept {
-                command: proc.command.clone(),
+                command: proc.given.clone(),
                 paths: (!kept.paths.is_empty()).then(|| kept.paths.clone()),
                 hosts: (!kept.hosts.is_empty()).then(|| kept.hosts.clone()),
                 stderr: Some(kept.lines.join("\n")),
                 running: false,
             };
             let words = shown.words();
-            let verdict = run.violation(shown).await;
+            let verdict = run.violation(&proc.tool, shown).await;
             let again = "run the command again if it still needs it.";
             let then = match verdict {
                 Violation::Refused(reason) => reason,
@@ -504,7 +507,7 @@ impl Body for Bash {
         let timeout = number_arg(args, "timeout")?
             .filter(|t| *t > 0.0)
             .and_then(|t| Duration::try_from_secs_f64(t).ok());
-        let proc = start(&command, timeout, run).await?;
+        let proc = start(&command, &command, timeout, run).await?;
         let home = (!unfenced(run))
             .then(|| home_words(&command, &run.roots))
             .flatten();
@@ -523,13 +526,16 @@ fn unfenced(run: &ToolRun) -> bool {
     !run.harness().ports.sandbox.enforced() || run.level() == PermissionLevel::Bypass
 }
 
-/// Starts a command of this call: fenced, or with the person's own access.
+/// Starts a command of this call, which was given `given`: fenced, or with
+/// the person's own access.
 async fn start(
     command: &str,
+    given: &str,
     timeout: Option<Duration>,
     run: &ToolRun,
 ) -> Result<Arc<Proc>, String> {
     let command = command.to_string();
+    let given = given.to_string();
     let harness = run.harness().clone();
     let sandbox = harness.ports.sandbox.clone();
     let asks = HostAsks::new();
@@ -561,6 +567,7 @@ async fn start(
                 ],
                 env,
                 command: command.clone(),
+                given: given.clone(),
                 timeout,
                 fenced: None,
                 asks: None,
@@ -594,6 +601,7 @@ async fn start(
                 argv: wrapped.argv,
                 env: wrapped.env,
                 command: command.clone(),
+                given: given.clone(),
                 timeout,
                 fenced: Some(wrapped.run),
                 asks: Some(asks.clone()),
@@ -615,7 +623,7 @@ impl Body for Python {
             end = format!("PYTHON_{}", toolkit::ids::random_hex(4));
         }
         let command = format!("python - <<'{end}'\n{code}\n{end}");
-        let proc = start(&command, None, run).await?;
+        let proc = start(&command, &code, None, run).await?;
         wait_and_reply(&proc, Duration::from_secs_f64(YIELD_DEFAULT_S), run, "").await
     }
 }

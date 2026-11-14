@@ -86,6 +86,8 @@ pub struct GateInput {
 /// something.
 #[derive(Debug, Clone)]
 pub struct ViolationInput {
+    /// The tool that started the command, `bash` or `python`.
+    pub tool: String,
     pub app: String,
     pub session: String,
     pub authority_session: String,
