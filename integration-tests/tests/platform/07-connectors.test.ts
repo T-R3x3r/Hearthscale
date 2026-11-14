@@ -642,14 +642,7 @@ test('the model is offered what is attached: the listing in its prompt, and a tu
   await daemon.client.connectors.detach('echo', 'alpha');
   await nextTurn(daemon, model, session.id, 'Second turn.', [{ text: 'two' }]);
   const second = model.turnRequests.at(-1)!;
-  const secondSystem = systemOf(second);
-  assert.ok(!secondSystem.includes('"name":"echo_echo"'), 'no schema of a detached connector');
-  assert.ok(
-    secondSystem.includes(
-      '- echo_echo(text: string): Answers the given text back unchanged. (not attached to Test alpha)',
-    ),
-    secondSystem,
-  );
+  assert.equal(systemOf(second), firstSystem, 'the conversation keeps its prefix');
   assert.ok(
     lastUser(second).includes(
       `Echo server can no longer be called: ${ECHO_TOOLS.map((t) => `echo_${t}`).join(', ')}`,
