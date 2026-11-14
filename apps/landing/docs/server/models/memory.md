@@ -66,6 +66,15 @@ in system memory, wait for busy models or shorten the context. It never goes
 below a request's minimum context; automatic reductions also respect
 **Minimum automatic context**.
 
+With no context set, a model gets the longest context at which every layer
+fits on the graphics card. Where no context fits that way, the model keeps
+the context it gets with no other model loaded, or, where other programs
+use too much of the card even then, the context it gets on an empty card.
+The layers that do not fit on the card go to system memory, which makes the
+model slower. The context gets shorter only where system memory cannot hold
+those layers either. Once the other models free the card, the model loads
+again with every layer on the card at its next request.
+
 If the model is too large, the refusal names the limit that stops it and what
 to change: the system memory free, where closing other programs helps, or
 Windows' commit limit, where a larger page file helps too. Free space on the

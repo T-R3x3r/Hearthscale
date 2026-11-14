@@ -702,6 +702,22 @@ pub struct Headroom {
     pub system_mib: u64,
 }
 
+/// What each graphics device gives models with nothing else on it, in MiB:
+/// its memory less what is kept free for other programs, within the
+/// person's limit.
+pub fn capacity(snapshot: &Snapshot, limits: &Limits) -> BTreeMap<String, u64> {
+    let pools = Pools {
+        snapshot,
+        limits,
+        holders: &[],
+    };
+    snapshot
+        .devices
+        .iter()
+        .map(|device| (device.id.clone(), pools.device_cap(&device.id)))
+        .collect()
+}
+
 pub fn headroom(snapshot: &Snapshot, limits: &Limits, holders: &[Holder]) -> Headroom {
     let pools = Pools {
         snapshot,
