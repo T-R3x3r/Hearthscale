@@ -6269,8 +6269,9 @@ span.hs-chip[data-tone]:hover {
 .hs-button[data-variant='primary']:active:not(:disabled) {
   filter: brightness(0.95);
 }
+/* The ring lies over the glow, which would tint it away beneath. */
 .hs-button[data-variant='primary']:focus-visible {
-  box-shadow: var(--accent-bevel), var(--accent-glow), var(--focus);
+  box-shadow: var(--focus), var(--accent-bevel), var(--accent-glow);
 }
 .hs-button[data-variant='primary']::before {
   content: '';
