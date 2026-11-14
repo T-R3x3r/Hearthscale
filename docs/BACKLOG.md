@@ -216,6 +216,10 @@ repository.
   workbook as a PDF.
 - **A judge in the benchmark.** The benchmark grades with code only, so the
   quality of a letter, a summary or a research report is not scored.
+- **Faster builds on Linux.** `engine-set.json` marks only the Windows CUDA
+  builds `upgrade`. On Linux x64, NeMo-Speech.cpp stays on its Vulkan build
+  beside a CUDA build nobody has measured there, and the engine set has no
+  Linux CUDA row of stable-diffusion.cpp or audio.cpp.
 
 ## Waits on a person's decision
 

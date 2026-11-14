@@ -97,6 +97,12 @@ pub struct EngineSpec {
     /// is a pack the user chooses.
     #[serde(rename = "default")]
     pub is_default: bool,
+    /// A row a family moves to once setup is done, where the device has a
+    /// graphics card of the row's maker and the family runs on a default
+    /// the person did not choose; at most one per family and host. Only
+    /// the release's engine set names them.
+    #[serde(default, skip_serializing)]
+    pub upgrade: bool,
     /// The folder name under the engines directory.
     pub path: String,
     pub assets: Vec<Asset>,
@@ -461,9 +467,16 @@ fn remove_recorded(record: &EngineSpec) {
 /// A family's default rows for this host, in the engine set's order of
 /// preference.
 fn defaults<'a>(rows: &'a [EngineRow], kind: &str) -> Vec<&'a EngineRow> {
+    shipped_here(rows, |spec| spec.engine == kind && spec.is_default)
+}
+
+/// The rows of the engine set that `pick` takes, for this host and, for a
+/// row built for one maker's graphics cards, where the device has one, in
+/// the engine set's order.
+fn shipped_here(rows: &[EngineRow], pick: impl Fn(&EngineSpec) -> bool) -> Vec<&EngineRow> {
     shipped()
         .iter()
-        .filter(|spec| spec.engine == kind && spec.is_default && ensure_host(spec).is_ok())
+        .filter(|spec| pick(spec) && ensure_host(spec).is_ok())
         .filter(|spec| {
             spec.gpu
                 .make
@@ -1087,6 +1100,38 @@ impl Engines {
                 Some((from, self.row(&selection_name(shipped))?))
             })
             .collect()
+    }
+
+    /// Whether the engine set names an upgrade row for this device.
+    pub fn upgradable(&self) -> bool {
+        !shipped_here(&self.rows, |spec| spec.upgrade).is_empty()
+    }
+
+    /// The first family, in the engine set's order, whose installed
+    /// selected build is one of its defaults, with its upgrade row here;
+    /// families `left` names are passed over. A family that is not a
+    /// server surveys no device, so its row needs a device of the row's
+    /// framework among those the selected text build lists.
+    pub fn upgrade(&self, left: &BTreeSet<String>) -> Option<(&EngineRow, &EngineRow)> {
+        shipped_here(&self.rows, |spec| spec.upgrade)
+            .into_iter()
+            .find_map(|to| {
+                let kind = to.spec.engine.as_str();
+                if left.contains(kind) {
+                    return None;
+                }
+                let from = self.selected_row(kind).filter(|row| row.installed)?;
+                let on_default = defaults(&self.rows, kind)
+                    .iter()
+                    .any(|row| selection_name(&row.spec) == selection_name(&from.spec));
+                let device = to.spec.shape == Shape::Server
+                    || self
+                        .devices
+                        .iter()
+                        .any(|device| device.id.starts_with(&to.spec.gpu.framework));
+                (on_default && device && selection_name(&to.spec) != selection_name(&from.spec))
+                    .then_some((from, to))
+            })
     }
 
     /// The families whose builds are GitHub releases in a layout the

@@ -6,8 +6,8 @@ description: Ask Ash about your files, work out figures from your data, make Wor
 Ash is Hearthscale's assistant. Install it from the
 [Marketplace](/docs/marketplace), then ask in your own words. Ash reads the
 files in your home folder and in the folders you
-[attach](/docs/app/use/files#folders) to a conversation, and keeps its own
-work in a private workspace.
+[attach](/docs/app/use/files#folders) to a conversation, and works in a
+private workspace.
 
 For some tasks Ash follows a skill: steps written for that kind of task.
 Type **/** in the composer to choose one yourself: **Data**, **Documents**,
@@ -32,9 +32,9 @@ folders you attached and in your home folder.
 For totals, averages, counts, filters, duplicates and charts, Ash writes a
 Python program that reads the file itself, a CSV or a spreadsheet, and
 answers with the figure the program printed, the period and the number of
-rows it used. A chart is saved as a PNG file in the folder you attached. To
-get the file, attach a folder with **Read and write…** first: without one,
-the file stays in Ash's private workspace.
+rows it used. A chart shows in the answer, and its PNG file is saved in the
+folder you attached. To keep the file, attach a folder with **Read and
+write…** first: without one, the file stays in Ash's private workspace.
 
 ## Make Word, Excel and PowerPoint files {#documents}
 
@@ -65,18 +65,18 @@ and lists what it moved or removed. Moves and deletions follow the app's
 > Research how well heat pumps work in old houses with radiators.
 
 Deep research uses the [Browser](/docs/app/use/browser) app, so install it
-first. Ash splits the question into two to five sub-questions and shows them
-as a question above the composer. Choose **Start** to begin, or **Change**
-to say what to change first. When you name sites in your request, the
-helpers read pages of those sites only.
+first. Ash splits the question into two to five sub-questions and shows this
+plan as a [question](/docs/app/use/composer#questions) on the composer.
+Choose **Start** to begin, or **Change** to say what to change first.
 
-Ash then starts a helper for each sub-question, two at a time. Each helper
-searches the web, or reads the sites you named, saves the pages it reads and
-writes down what it found, with a quote from the page. The helpers show in the banner above the
-composer, and a research can take a while.
+For each sub-question, Ash searches the web and reads the pages it finds.
+When you name sites in your request, Ash reads pages of those sites only.
+A helper then sums up what the pages say about its sub-question, and quotes
+the page for each finding. Two helpers work at a time. They show in the
+banner above the composer, and a research can take a while.
 
-Ash keeps only the findings whose quote is on a page a helper saved. The
-answer starts with two or three sentences that answer your question, then
-the report: a section for each sub-question, with a numbered link after
-each finding, and the list of sources. A sub-question that no saved page
-answers says so.
+Ash keeps only the findings whose quote is on a page Ash read. The answer
+starts with two or three sentences that answer your question, then the
+report: a section for each sub-question, with a numbered link after each
+finding, and the list of sources. When no page answers a sub-question, or
+the search fails, the section says so.

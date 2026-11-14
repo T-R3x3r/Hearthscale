@@ -5,7 +5,7 @@ description: The programs that run your models, and how to install, switch and u
 
 A runtime is the program that runs a model. The first time it starts, Server installs a build of each runtime that this device can run. Open **Runtime** to see and change them.
 
-On Windows and Linux x64, Server first installs the Vulkan build of a runtime that has one. If that build cannot run on this device, for example because it has no Vulkan driver, Server removes it and installs the runtime's CPU build. The chat runtime starts as soon as its own build is installed, so chat does not wait for the other downloads.
+On Windows and Linux x64, Server first installs the Vulkan build of a runtime that has one. If that build cannot run on this device, for example because it has no Vulkan driver, Server removes it and installs the runtime's CPU build. The chat runtime starts as soon as its own build is installed, so chat does not wait for the other downloads. On Windows with an NVIDIA graphics card, Server then moves each runtime to its faster CUDA build in the background. See [faster builds](#faster).
 
 :::figure{caption="Runtime. Each card is one runtime, with the tasks and file formats it runs and the build in use."}
 ![The Runtime page with llama.cpp and stable-diffusion.cpp cards, each Active, with Acceleration, Build and Forks.](/docs/images/server-runtime.jpg)
@@ -43,6 +43,16 @@ The build in use reads every model of its runtime before the model loads. A mode
 A runtime card shows **Unused** if it has an installed build, no model or installation plan uses it, and it isn't a default runtime for this device. The label shows how much disk space the build uses, so you can decide whether to remove it.
 
 The Diffusers runtime also installs its own copy of Python and CUDA packages, which total several gigabytes. This leaves your system's Python unchanged.
+
+## Faster builds {#faster}
+
+Some runtimes have a faster build for your graphics card. On Windows with an NVIDIA graphics card, these are the CUDA builds of llama.cpp, stable-diffusion.cpp, NeMo-Speech.cpp and audio.cpp. Each is a larger download than the Vulkan build, and also installs NVIDIA's CUDA libraries unless they are already on the computer's path. The first start therefore installs the Vulkan builds, so setup stays short.
+
+When setup is done, Server moves each runtime to its faster build, one runtime at a time, with the steps of [Install an update](#install). A move starts only when no model downloads and no runtime installs, and only for a runtime that uses a build the first start installs. llama.cpp moves first, and the other runtimes move only where its CUDA build finds the graphics card. A runtime that a later Server update adds moves too. While a runtime moves, its card shows the download and each step. To stop the move, choose **Cancel update**: the runtime keeps its build, and Server does not move it again.
+
+Server moves each runtime once. If the faster build cannot run on this device, the runtime keeps its build, Server removes the faster build and does not try again, and the reason is in the Server log. If the download fails, Server tries again at its next start, unless the downloaded file does not match its checksum. A build that you choose on a card stays: Server does not replace it with a faster build. A faster build gets updates like any other build.
+
+To stop these moves, for example on a metered connection, turn off **Install faster builds automatically** at the top of **Runtime**. A move that has not started its switch stops, and the runtime keeps its build. When you turn the switch on again, the moves start again. The switch shows only on a device that has a faster build.
 
 ## Updates {#updates}
 

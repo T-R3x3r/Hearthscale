@@ -89,7 +89,7 @@ The Server sends:
 - at each start, the processor model and thread count, the memory in whole gigabytes, and each graphics card with its memory and driver version
 - each model download and load when it ends: the model, its format, quantization and size, the runtime build, the context and memory it took and how much of it ran on graphics cards, how long it took, and whether it succeeded, with the kind of error when it failed
 - every hour, for each model: the number of requests and tokens, the median reading and writing speeds, and whether the requests came from this device or another one
-- when a runtime fails, with its build and the kind of error
+- when a runtime fails, with its build, the kind of error, the model it ran, the code its process ended with or the signal that ended it, and the name and line of the runtime's own source file that its last log message names, such as `main.cpp:975`; the message itself is never sent
 
 Each event also carries the Server's version, the operating system and its version, and the processor's architecture.
 

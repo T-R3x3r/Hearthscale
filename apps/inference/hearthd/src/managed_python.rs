@@ -79,6 +79,7 @@ pub fn rows() -> Vec<EngineSpec> {
                 formats: vec!["diffusers".into()],
                 roles: vec!["music".into()],
                 is_default: false,
+                upgrade: false,
                 path: format!("diffusers-{build}-{platform}-x64-cuda130"),
                 assets: vec![Asset {
                     url: format!("https://github.com/{REPO}/releases/download/{UV}/{archive}"),

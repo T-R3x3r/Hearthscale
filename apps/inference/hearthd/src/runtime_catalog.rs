@@ -210,6 +210,7 @@ pub async fn releases(
                 formats: template.formats.clone(),
                 roles: template.roles.clone(),
                 is_default: false,
+                upgrade: false,
                 path: format!("{engine}-{}-{platform}-{arch}-{backend}", release.tag_name),
                 assets,
             });

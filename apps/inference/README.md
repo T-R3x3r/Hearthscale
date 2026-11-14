@@ -34,10 +34,15 @@ its Vulkan build, then its CPU build, and Linux x64 llama.cpp lists its
 CUDA build before both. A default built for one maker's graphics cards
 is a default only where the probe finds a device of that maker: DXGI's
 vendor id on Windows, NVML or the amdgpu counters on Linux, Apple on a
-Mac. Only the engine set names defaults; a
-discovered row and a record that no engine set row is are never one.
-Refresh reads each family's upstream and
-the forks the user added on the family's card (`engines.rs`); a fork is one
+Mac. Only the engine set names defaults; a discovered row and a record
+that no engine set row is are never one. A row that is `upgrade` is the
+build a family moves to once setup is done, where the probe finds a
+device of the row's maker; a family has at most one on a host. On
+Windows x64 they are the CUDA builds of llama.cpp, stable-diffusion.cpp,
+NeMo-Speech.cpp and audio.cpp, and the defaults stay the small Vulkan
+builds. Only the engine set names them. Refresh reads each family's
+upstream and the forks the user added on the family's card
+(`engines.rs`); a fork is one
 more source of builds, read with the family's release layout and listed in
 the family's dropdown with its source. Installs verify the digest, unpack
 into staging and survey the executable: it must run, and every program a
@@ -166,6 +171,32 @@ every update it started has ended, done, failed or cancelled, so a stop
 part way or an update that could not start is tried at the next start. A
 fork's build and a build newer than the pin stay, and a step that fails
 leaves the selected build with the words on its card.
+
+The same steps move a family from a default to its `upgrade` row
+(`updates::upgrade`), one family at a time, while the setting
+`upgradeRuntimes` (the Runtime page's **Install faster builds
+automatically**, on by default) is on. A move starts only where the
+family's selected build is installed and one of its defaults, every
+selected build is on disk, and no model download, runtime install or
+switch runs, so a first boot fetches only the small defaults and setup
+does not wait for the large builds. The survey of a family that is not a
+server runs only `--help` and proves no device, so its move also needs a
+device of the row's framework among those the selected llama.cpp build
+lists, which llama.cpp's own move, the first, gives. The Server looks for a family to move
+once it holds its port, and again when a model download, a runtime
+install or a switch ends and when the setting is turned on, so a family a
+later release adds, or a release that adds an `upgrade` row, moves too.
+`updates.json` records each family a move put on its new build, found
+unable to run here (a survey, a check or a start that failed) or saw
+cancelled on its card, and each family whose build the person chose with
+`/local/engines/install` (the card's **Install** and **Use this build**,
+`hearthd runtime install`), and no move touches those families again. A
+download that failed, except on a wrong checksum, and a survey that did
+not finish are tried again at the next start. A move keeps no
+words on the card: its failure goes to the log. Turning the setting off
+cancels the move under way before its switch begins, and the family is
+tried again once the setting is on. A build a move selected follows later
+pins through `follow_release` as any selection does.
 
 Each family's pin is its newest release that runs every model kind the
 Server gives it. sherpa-onnx stays on the newest v1.x: v2.0.0 removed its
@@ -583,7 +614,9 @@ text engine's fetch has ended (its survey names the graphics cards), a
 download's and a load's end where they end (a load also where the broker
 refuses it), `model_usage` per model and origin every hour and at quit,
 and `runtime_failed` for a router that does not start or ends on its own
-and for a failed media job. Names the system gives keep only the
+and for a failed media job, with the model, the exit code or signal, and
+the source file and line of the runtime's last log line, without its
+folders, where the Server knows them. Names the system gives keep only the
 characters the contract allows; a model is named as the reports name it.
 An event carries that installation id once told and, while the Server is
 linked, the account's usage id: the directory's `account.id`, which

@@ -21,6 +21,7 @@ import {
   Table,
   count,
   gigabytes,
+  minute,
   named,
   num,
   text,
@@ -79,8 +80,8 @@ function factsOf(row: unknown[]): Facts {
     graphics: text(gpu) ? `${text(gpu)}, ${gigabytes(gpuMemory)}` : '',
     app: text(app),
     server: text(server),
-    first: minute(first),
-    last: minute(last),
+    first: timeOf(first),
+    last: timeOf(last),
     days: count(days),
     messages: count(messages),
     loads: count(loads),
@@ -88,12 +89,11 @@ function factsOf(row: unknown[]): Facts {
   };
 }
 
-/** A time of an answer to the minute, in UTC: "2026-10-31 14:03 UTC". */
-const minute = (value: unknown): string =>
-  text(value) ? `${text(value).slice(0, 16).replace('T', ' ')} UTC` : '';
+/** A time of an answer to the minute, in UTC; an empty cell stays empty. */
+const timeOf = (value: unknown): string => (text(value) ? minute(new Date(text(value))) : '');
 
 /** A device id as the dashboard shows it: its first eight digits. */
-const short = (id: string): string => id.slice(0, 8);
+export const short = (id: string): string => id.slice(0, 8);
 
 /** Why a device is left out of the figures, or null where it counts. */
 function excludedWhy(id: string, { byHand, byAdmin }: Scope): string | null {
@@ -300,7 +300,7 @@ export async function deviceDetails(id: string): Promise<Page | null> {
             rows={changes.map(([time, event, from, to, version]) => ({
               key: `${text(time)} ${text(event)}`,
               cells: [
-                minute(time),
+                timeOf(time),
                 CHANGES[text(event)] ?? text(event),
                 text(to) ? `${text(from)} to ${text(to)}` : text(version),
               ],
@@ -323,8 +323,8 @@ export async function deviceDetails(id: string): Promise<Page | null> {
               cells: [
                 text(source) === 'server' ? 'Server' : 'Hearthscale',
                 short(text(distinct)),
-                minute(first),
-                minute(last),
+                timeOf(first),
+                timeOf(last),
                 text(version),
               ],
             }))}

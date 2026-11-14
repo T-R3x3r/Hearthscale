@@ -8,7 +8,9 @@
  * records the Server rewrites as copies, so a run never writes into the
  * cache. The update stamps of every runtime source, the model identities
  * and the usage data switch are written before the start, so a run reads
- * neither GitHub nor Hugging Face and records no usage event.
+ * neither GitHub nor Hugging Face and records no usage event, and the
+ * upgrade to faster builds is off, so a run keeps the builds its root
+ * records.
  *
  * Every Server runs the one program in `.cache/server/bin`, so Windows
  * Firewall asks about it once. The roots live beside the cache, on its
@@ -456,6 +458,14 @@ async function quiet(data: string): Promise<void> {
   await writeJson(join(data, 'telemetry', 'client-switch.json'), { on: false });
 }
 
+/** The upgrade to faster builds off before the Server reads its settings,
+ *  beside the settings a test changed, so the Server downloads no build. */
+async function keepBuilds(data: string): Promise<void> {
+  const file = join(data, 'settings.json');
+  const settings = existsSync(file) ? await readJson<Record<string, unknown>>(file) : {};
+  await writeJson(file, { ...settings, upgradeRuntimes: false });
+}
+
 /** Links the files a model's record keeps among the shared weights of
  *  `CURRENT`, named by their checksums, into a root's own. */
 async function linkShared(folder: string, data: string): Promise<void> {
@@ -572,6 +582,7 @@ export class Server {
     await assertPortFree();
     const exe = await placeProgram();
     await quiet(this.data);
+    await keepBuilds(this.data);
     this.output = [];
     const child = spawn(exe, ['run', ...(this.setup ? ['--setup', this.setup] : [])], {
       cwd: this.root,

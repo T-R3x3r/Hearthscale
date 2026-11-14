@@ -452,10 +452,11 @@ fn safetensors_tensors(reader: &mut impl Read) -> Result<Tensors> {
     Ok(tensors)
 }
 
-pub(crate) fn safetensors(
+/// A safetensors file's header, read from its start, and the offset in the
+/// file where the tensors' data starts.
+fn safetensors_header(
     reader: &mut impl Read,
-    mut tensor: impl FnMut(&str, &[u64]),
-) -> Result<()> {
+) -> Result<(serde_json::Map<String, serde_json::Value>, u64)> {
     let mut length = [0u8; 8];
     reader.read_exact(&mut length)?;
     let length = u64::from_le_bytes(length);
@@ -465,8 +466,69 @@ pub(crate) fn safetensors(
     );
     let mut header = vec![0u8; usize::try_from(length).context("header length")?];
     reader.read_exact(&mut header)?;
-    let header: serde_json::Map<String, serde_json::Value> =
-        serde_json::from_slice(&header).context("The safetensors header is not JSON")?;
+    let header = serde_json::from_slice(&header).context("The safetensors header is not JSON")?;
+    Ok((header, 8 + length))
+}
+
+/// The most bytes the runtime's loader reads of a layer's quantisation
+/// settings.
+const QUANTISATION_MOST: u64 = 64 << 10;
+
+/// Where a safetensors file keeps the settings of a layer ComfyUI
+/// quantised, as a range of the file's bytes: of the first layer with a
+/// codebook, the kind whose group size the runtime checks, or else of the
+/// first quantised layer; none where no layer is.
+pub fn quantisation(bytes: &[u8]) -> Result<Option<std::ops::Range<u64>>> {
+    let (header, start) = safetensors_header(&mut std::io::Cursor::new(bytes))?;
+    let quantised = || {
+        header
+            .iter()
+            .filter_map(|(name, entry)| Some((name.strip_suffix(".comfy_quant")?, entry)))
+    };
+    let Some((_, entry)) = quantised()
+        .find(|(layer, _)| header.contains_key(&format!("{layer}.weight_codebook")))
+        .or_else(|| quantised().next())
+    else {
+        return Ok(None);
+    };
+    let offsets: Vec<u64> = entry["data_offsets"]
+        .as_array()
+        .context("A safetensors tensor states no data offsets")?
+        .iter()
+        .map(|offset| {
+            offset
+                .as_u64()
+                .context("A safetensors data offset is not a count")
+        })
+        .collect::<Result<_>>()?;
+    let [begin, end] = offsets[..] else {
+        bail!("A safetensors tensor states no data offsets");
+    };
+    anyhow::ensure!(
+        begin < end && end - begin <= QUANTISATION_MOST,
+        "The quantisation settings of a layer are empty or exceed 64 KiB"
+    );
+    Ok(Some(start + begin..start + end))
+}
+
+/// Refuses the quantisation settings of a layer that stable-diffusion.cpp's
+/// loader refuses: it loads ComfyUI's 4-bit format with a codebook only
+/// where the settings state a group size of 16.
+pub fn readable_quantisation(settings: &[u8]) -> Result<()> {
+    let settings: serde_json::Value = serde_json::from_slice(settings)
+        .context("The quantisation settings of a layer are not JSON")?;
+    anyhow::ensure!(
+        settings["format"] != "asym_w4a8_int8" || settings["group_size"] == 16,
+        "This file stores 4-bit ComfyUI weights without the group size stable-diffusion.cpp needs to read them; choose another file"
+    );
+    Ok(())
+}
+
+pub(crate) fn safetensors(
+    reader: &mut impl Read,
+    mut tensor: impl FnMut(&str, &[u64]),
+) -> Result<()> {
+    let (header, _) = safetensors_header(reader)?;
     for (name, entry) in header.iter().filter(|(name, _)| *name != "__metadata__") {
         let shape: Vec<u64> = entry["shape"]
             .as_array()

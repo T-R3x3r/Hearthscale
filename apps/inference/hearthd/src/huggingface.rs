@@ -1820,7 +1820,9 @@ async fn assets<'a>(
     }
     let family = if engine == crate::sd::ENGINE {
         let read: fn(&[u8]) -> Result<Layout> = if named.path.ends_with(".gguf") {
-            |bytes| crate::diffusion_families::of_gguf(bytes).map(Layout::Model)
+            |bytes| {
+                crate::diffusion_families::of_gguf(bytes).map(|family| Layout::Model(family, None))
+            }
         } else if named.path.ends_with(".safetensors") {
             layout_of_safetensors
         } else {
@@ -1828,26 +1830,35 @@ async fn assets<'a>(
                 "A model's family is read from the file header, which a .ckpt file does not have; choose the .safetensors or GGUF file"
             )
         };
-        match header_prefix(http, reach, repo, revision, named, read, INSPECTED).await? {
-            Layout::Model(family) if image_task(task) => {
-                Some(crate::diffusion_families::in_role(family, "image"))
-            }
-            Layout::Model(family) => Some(family),
-            Layout::Adapter(changes) => {
-                return Ok(Assets {
-                    members: vec![(named, "weights")],
-                    missing: Vec::new(),
-                    offers: Vec::new(),
-                    adapter: Some(changes),
-                    family: None,
-                })
-            }
+        let (family, quantised) =
+            match header_prefix(http, reach, repo, revision, named, read, INSPECTED).await? {
+                Layout::Model(family, quantised) => (family, quantised),
+                Layout::Adapter(changes) => {
+                    return Ok(Assets {
+                        members: vec![(named, "weights")],
+                        missing: Vec::new(),
+                        offers: Vec::new(),
+                        adapter: Some(changes),
+                        family: None,
+                    })
+                }
+            };
+        if let Some(range) = quantised {
+            crate::diffusion_families::readable_quantisation(
+                &bytes_of(http, reach, repo, revision, named, range).await?,
+            )?;
         }
+        Some(if image_task(task) {
+            crate::diffusion_families::in_role(family, "image")
+        } else {
+            family
+        })
     } else {
         None
     };
     let voice = if engine == "sherpa-onnx" && !whisper_encoder(&named.path, entries) {
-        let tail = tail_of(http, reach, repo, revision, named).await?;
+        let tail = named.size.saturating_sub(crate::onnx::TAIL)..named.size;
+        let tail = bytes_of(http, reach, repo, revision, named, tail).await?;
         Some(crate::audio::voice_part(&crate::onnx::model_type(&tail)?)?)
     } else {
         None
@@ -1855,17 +1866,20 @@ async fn assets<'a>(
     assets_with_family(named, entries, engine, voice, family)
 }
 
-/// The last bytes of a file, where an ONNX file keeps its metadata.
-async fn tail_of(
+/// The bytes of a range of a file.
+async fn bytes_of(
     http: &reqwest::Client,
     reach: Reach,
     repo: &str,
     revision: &str,
     entry: &Entry,
+    range: std::ops::Range<u64>,
 ) -> Result<Vec<u8>> {
-    anyhow::ensure!(entry.size > 0, "The file is empty");
-    let start = entry.size.saturating_sub(crate::onnx::TAIL);
-    let end = entry.size - 1;
+    anyhow::ensure!(
+        range.start < range.end && range.end <= entry.size,
+        "The file ends before the bytes the Server reads"
+    );
+    let (start, end) = (range.start, range.end - 1);
     let path = entry
         .path
         .split('/')
@@ -1890,35 +1904,43 @@ async fn tail_of(
                 .get(reqwest::header::CONTENT_RANGE)
                 .and_then(|header| header.to_str().ok())
                 == Some(format!("bytes {start}-{end}/{}", entry.size).as_str()),
-        "The model host did not answer the end of the file"
+        "The model host did not answer the requested bytes of the file"
     );
-    let length = (entry.size - start) as usize;
-    let mut tail = Vec::with_capacity(length);
+    let length = (range.end - range.start) as usize;
+    let mut bytes = Vec::with_capacity(length);
     let mut stream = response.bytes_stream();
     while let Some(chunk) = stream.next().await {
         let chunk = chunk?;
         anyhow::ensure!(
-            tail.len() + chunk.len() <= length,
-            "The response exceeds the end of the file"
+            bytes.len() + chunk.len() <= length,
+            "The response exceeds the requested bytes of the file"
         );
-        tail.extend_from_slice(&chunk);
+        bytes.extend_from_slice(&chunk);
     }
     anyhow::ensure!(
-        tail.len() == length,
-        "Incomplete response for the end of the file"
+        bytes.len() == length,
+        "Incomplete response for the requested bytes of the file"
     );
-    Ok(tail)
+    Ok(bytes)
 }
 
 enum Layout {
-    Model(&'static crate::diffusion_families::Family),
+    /// A model's family, and where its file keeps the settings of a layer
+    /// ComfyUI quantised.
+    Model(
+        &'static crate::diffusion_families::Family,
+        Option<std::ops::Range<u64>>,
+    ),
     Adapter(crate::loras::Changes),
 }
 
 fn layout_of_safetensors(bytes: &[u8]) -> Result<Layout> {
     match crate::loras::of_safetensors(bytes)? {
         Some(changes) => Ok(Layout::Adapter(changes)),
-        None => crate::diffusion_families::of_safetensors(bytes).map(Layout::Model),
+        None => Ok(Layout::Model(
+            crate::diffusion_families::of_safetensors(bytes)?,
+            crate::diffusion_families::quantisation(bytes)?,
+        )),
     }
 }
 

@@ -184,6 +184,37 @@ pub fn reason(output: &str) -> &str {
         .unwrap_or_default()
 }
 
+/// The source file and line a runtime's log line names, as `main.cpp:975`,
+/// without the folders before it or a column after it: the last word of
+/// the line that names a file of C, C++, CUDA or Objective-C source and a
+/// line in it, as `main.cpp:975` or `main.cpp:975:12`.
+pub fn place(line: &str) -> Option<String> {
+    let numbered = |text: &str| {
+        (1..=6).contains(&text.len()) && text.bytes().all(|byte| byte.is_ascii_digit())
+    };
+    line.split_whitespace().rev().find_map(|word| {
+        let name = word
+            .trim_end_matches([':', ',', ')', ']'])
+            .rsplit(['/', '\\'])
+            .next()?;
+        let mut parts = name.split(':');
+        let (file, number, column) = (parts.next()?, parts.next()?, parts.next());
+        if parts.next().is_some() || !column.is_none_or(numbered) {
+            return None;
+        }
+        let (_, extension) = file.rsplit_once('.')?;
+        let source = matches!(
+            extension,
+            "c" | "cc" | "cpp" | "cu" | "h" | "hpp" | "m" | "mm"
+        );
+        let named = file.len() <= 64
+            && file
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"._-".contains(&byte));
+        (source && named && numbered(number)).then(|| format!("{file}:{number}"))
+    })
+}
+
 /// Unstructured runtime output may echo prompts; it is available only with content logging enabled.
 pub fn runtime(runtime: &str, line: &str) {
     if VERBOSE.load(Ordering::Acquire) && !REDACT.load(Ordering::Acquire) {

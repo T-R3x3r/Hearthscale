@@ -21,7 +21,7 @@ hearthd runtime cancel <name> # stop a runtime's install or update
 
 Leave out the build to pick it from a list. In a script, name it as the **BUILD** column prints it, `<name>@<build>`. `remove` asks first; add `--yes` in a script.
 
-`install` downloads the build if it is not on disk, makes it the runtime's build once the runtime has no request or job, and removes the build the runtime used. The command shows the download and each step until the new build is in use. If the new build does not start, the old one stays in use and the command prints why. `cancel llama.cpp` stops the install before it switches. The Server keeps one build per runtime on disk, and a build that an installation request still waits for or installs.
+`install` downloads the build if it is not on disk, makes it the runtime's build once the runtime has no request or job, and removes the build the runtime used. The command shows the download and each step until the new build is in use. If the new build does not start, the old one stays in use and the command prints why. `cancel llama.cpp` stops the install before it switches. The Server keeps one build per runtime on disk, and a build that an installation request still waits for or installs. A build you install stays: the Server does not move that runtime to a [faster build](/docs/server/runtime#faster).
 
 ## Updates {#updates}
 

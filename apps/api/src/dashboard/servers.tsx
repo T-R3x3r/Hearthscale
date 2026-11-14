@@ -10,17 +10,31 @@ import {
   Table,
   count,
   gigabytes,
+  minute,
   named,
   num,
   text,
   type Page,
 } from './parts.js';
+import { short } from './devices.js';
 import { scope } from './scope.js';
 
 const ORIGINS: Record<string, string> = {
   this_computer: 'This device',
   another_computer: 'Another device',
 };
+
+/** How many runtime failures the list shows, the newest first. */
+const NEWEST_FAILURES = 30;
+
+/** How a runtime's process ended: the signal that ended it, or its exit
+ *  code, a Windows code such as 0xC0000005 in hexadecimal. */
+function exitWords(code: unknown, signal: unknown): string {
+  if (text(signal)) return `Signal ${text(signal)}`;
+  if (!text(code)) return '';
+  const value = num(code);
+  return value > 255 ? `0x${value.toString(16).toUpperCase().padStart(8, '0')}` : String(value);
+}
 
 /** The Servers by the devices they run on: how many run, how many run
  *  with no Hearthscale on the same device, how many answer requests, the
@@ -40,8 +54,8 @@ export async function servers(): Promise<Page> {
     FROM (${counted})
     WHERE event = 'server_started' AND ${LAST_30_DAYS}
     GROUP BY device`;
-  const [[recent = []], perDay, origins, versions, systems, graphics, failures] = await Promise.all(
-    [
+  const [[recent = []], perDay, origins, versions, systems, graphics, failures, newest] =
+    await Promise.all([
       hogql(`SELECT
           countIf(servers > 0),
           countIf(servers > 0 AND desktops = 0),
@@ -100,8 +114,24 @@ export async function servers(): Promise<Page> {
         GROUP BY build, kind
         ORDER BY failures DESC, build, kind
         LIMIT 20`),
-    ],
-  );
+      hogql(`SELECT f.at, f.device, f.build, f.model, f.kind, f.exit_code, f.signal, f.place,
+          h.gpu, h.gpu_memory, h.memory
+        FROM (
+          SELECT timestamp AS at, device,
+            properties.build AS build,
+            properties.model AS model,
+            properties.error_kind AS kind,
+            properties.exit_code AS exit_code,
+            properties.signal AS signal,
+            properties.place AS place
+          FROM (${counted})
+          WHERE event = 'runtime_failed' AND ${LAST_30_DAYS}
+          ORDER BY timestamp DESC
+          LIMIT ${NEWEST_FAILURES}
+        ) AS f
+        LEFT JOIN (${hardware}) AS h ON h.device = f.device
+        ORDER BY f.at DESC`),
+    ]);
 
   return {
     title: 'Servers',
@@ -169,6 +199,38 @@ export async function servers(): Promise<Page> {
             key: `${text(build)} ${text(kind)}`,
             cells: [text(build), text(kind), count(n), count(devices)],
           }))}
+          empty="No runtime failed in the last 30 days"
+        />
+        <Table
+          title="Newest runtime failures"
+          label="The newest runtime failures, with how the runtime ended and the hardware of the device"
+          columns={[
+            { label: 'Time' },
+            { label: 'Device' },
+            { label: 'Build' },
+            { label: 'Model' },
+            { label: 'Kind' },
+            { label: 'Exit' },
+            { label: 'Source line' },
+            { label: 'Graphics device' },
+            { label: 'Memory', numeric: true },
+          ]}
+          rows={newest.map(
+            ([at, device, build, model, kind, code, signal, place, gpu, gpuMemory, memory]) => ({
+              key: `${text(at)} ${text(device)}`,
+              cells: [
+                minute(new Date(text(at))),
+                short(text(device)),
+                text(build),
+                text(model),
+                text(kind),
+                exitWords(code, signal),
+                text(place),
+                text(gpu) ? `${text(gpu)}, ${gigabytes(gpuMemory)}` : 'None',
+                text(memory) ? gigabytes(memory) : '',
+              ],
+            }),
+          )}
           empty="No runtime failed in the last 30 days"
         />
         <Table

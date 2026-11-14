@@ -9,7 +9,7 @@
     {
       "name": "llama.cpp-win32-x64-vulkan",
       "engine": "llama.cpp",
-      "build": "b12376",
+      "build": "b12387",
       "repo": "ggml-org/llama.cpp",
       "platform": "win32",
       "cpu": {
@@ -22,12 +22,12 @@
       "formats": ["gguf"],
       "roles": ["text", "vision"],
       "default": true,
-      "path": "llama.cpp-b12376-win32-x64-vulkan",
+      "path": "llama.cpp-b12387-win32-x64-vulkan",
       "assets": [
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12376/llama-b12376-bin-win-vulkan-x64.zip",
-          "sha256": "e04d429cc3f7e102e9d626672c37f9c1caaa7f63a327c0609926d64788c3a081",
-          "bytes": 38113921
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-win-vulkan-x64.zip",
+          "sha256": "68462280e0801af67a5a02617cf155a0fa8018fd5f805b2285157b771c10da12",
+          "bytes": 38119681
         }
       ],
       "shape": "server"
@@ -35,7 +35,7 @@
     {
       "name": "llama.cpp-win32-x64-cuda-12.4",
       "engine": "llama.cpp",
-      "build": "b12376",
+      "build": "b12387",
       "repo": "ggml-org/llama.cpp",
       "platform": "win32",
       "cpu": {
@@ -48,15 +48,16 @@
       "formats": ["gguf"],
       "roles": ["text", "vision"],
       "default": false,
-      "path": "llama.cpp-b12376-win32-x64-cuda-12.4",
+      "upgrade": true,
+      "path": "llama.cpp-b12387-win32-x64-cuda-12.4",
       "assets": [
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12376/llama-b12376-bin-win-cuda-12.4-x64.zip",
-          "sha256": "4797397130a64965024088d1da1464b029553bf1ecbd3ea8da1d7e09bad7f01a",
-          "bytes": 319401664
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-win-cuda-12.4-x64.zip",
+          "sha256": "939c94e827c8bc74e2841c5b05643cf35a81b46ec01c6fb0d2732ed41970c2e7",
+          "bytes": 319407424
         },
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12376/cudart-llama-bin-win-cuda-12.4-x64.zip",
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12387/cudart-llama-bin-win-cuda-12.4-x64.zip",
           "sha256": "8c79a9b226de4b3cacfd1f83d24f962d0773be79f1e7b75c6af4ded7e32ae1d6",
           "bytes": 391443627,
           "libraries": ["cudart64_12.dll", "cublas64_12.dll", "cublasLt64_12.dll"]
@@ -67,7 +68,7 @@
     {
       "name": "llama.cpp-win32-x64-cpu",
       "engine": "llama.cpp",
-      "build": "b12376",
+      "build": "b12387",
       "repo": "ggml-org/llama.cpp",
       "platform": "win32",
       "cpu": {
@@ -80,12 +81,12 @@
       "formats": ["gguf"],
       "roles": ["text", "vision"],
       "default": true,
-      "path": "llama.cpp-b12376-win32-x64-cpu",
+      "path": "llama.cpp-b12387-win32-x64-cpu",
       "assets": [
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12376/llama-b12376-bin-win-cpu-x64.zip",
-          "sha256": "f685542d9bec82679a15ceeb10c339fe3b6040e95dfcd384907bf69dc64e9c2b",
-          "bytes": 25116197
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-win-cpu-x64.zip",
+          "sha256": "ced8482efac76c5f24398b97a6fe1662109038ec3b880686fd7c7c8f22bc5d99",
+          "bytes": 25124944
         }
       ],
       "shape": "server"
@@ -93,7 +94,7 @@
     {
       "name": "llama.cpp-win32-arm64-cpu",
       "engine": "llama.cpp",
-      "build": "b12376",
+      "build": "b12387",
       "repo": "ggml-org/llama.cpp",
       "platform": "win32",
       "cpu": {
@@ -106,12 +107,12 @@
       "formats": ["gguf"],
       "roles": ["text", "vision"],
       "default": true,
-      "path": "llama.cpp-b12376-win32-arm64-cpu",
+      "path": "llama.cpp-b12387-win32-arm64-cpu",
       "assets": [
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12376/llama-b12376-bin-win-cpu-arm64.zip",
-          "sha256": "d3b2ceea8e07b823364864206502ae90c3bdb8af46c31748431d0beac9f16467",
-          "bytes": 13459802
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-win-cpu-arm64.zip",
+          "sha256": "d77e3fae0f188e2232b481eda455fca3b43f869ef3a6589e3499964f8df62358",
+          "bytes": 13466926
         }
       ],
       "shape": "server"
@@ -119,7 +120,7 @@
     {
       "name": "llama.cpp-darwin-arm64-metal",
       "engine": "llama.cpp",
-      "build": "b12376",
+      "build": "b12387",
       "repo": "ggml-org/llama.cpp",
       "platform": "darwin",
       "cpu": {
@@ -132,12 +133,12 @@
       "formats": ["gguf"],
       "roles": ["text", "vision"],
       "default": true,
-      "path": "llama.cpp-b12376-darwin-arm64-metal",
+      "path": "llama.cpp-b12387-darwin-arm64-metal",
       "assets": [
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12376/llama-b12376-bin-macos-arm64.tar.gz",
-          "sha256": "a90b8106cdc9ee78ad9f41c1f128a428fb16a18ce0d1cf916b8beed58eb7e925",
-          "bytes": 16914449
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-macos-arm64.tar.gz",
+          "sha256": "a654e6020f85d71274f1cf29460caec6537db31decc95a1a9e2f91ce05e648d7",
+          "bytes": 16923428
         }
       ],
       "shape": "server"
@@ -145,7 +146,7 @@
     {
       "name": "llama.cpp-linux-x64-cuda-12.8",
       "engine": "llama.cpp",
-      "build": "b12376",
+      "build": "b12387",
       "repo": "ggml-org/llama.cpp",
       "platform": "linux",
       "cpu": {
@@ -158,17 +159,17 @@
       "formats": ["gguf"],
       "roles": ["text", "vision"],
       "default": true,
-      "path": "llama.cpp-b12376-linux-x64-cuda-12.8",
+      "path": "llama.cpp-b12387-linux-x64-cuda-12.8",
       "assets": [
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12376/llama-b12376-bin-ubuntu-cuda-12.8-x64.tar.gz",
-          "sha256": "ef9bb8bd810807bb41fe2a7d474ca6c71a856ec3098512f46f0148032f7f5b0c",
-          "bytes": 199479969
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-ubuntu-cuda-12.8-x64.tar.gz",
+          "sha256": "dd2231d2708a17d8f5e1b0455017d3cb7f446281607eaaece3935882e172a299",
+          "bytes": 199480837
         },
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12376/cudart-llama-b12376-bin-ubuntu-cuda-12.8-x64.tar.gz",
-          "sha256": "9b77cfba63c70cd18394f62c6ab59616e5d6fb5a090a7fc02d49faf38a646747",
-          "bytes": 594376850
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12387/cudart-llama-b12387-bin-ubuntu-cuda-12.8-x64.tar.gz",
+          "sha256": "57c1f0e468422671fd49f88eb4fe444b0272a5977db23f31374250f7f08e180b",
+          "bytes": 594371573
         }
       ],
       "shape": "server"
@@ -176,7 +177,7 @@
     {
       "name": "llama.cpp-linux-x64-vulkan",
       "engine": "llama.cpp",
-      "build": "b12376",
+      "build": "b12387",
       "repo": "ggml-org/llama.cpp",
       "platform": "linux",
       "cpu": {
@@ -189,12 +190,12 @@
       "formats": ["gguf"],
       "roles": ["text", "vision"],
       "default": true,
-      "path": "llama.cpp-b12376-linux-x64-vulkan",
+      "path": "llama.cpp-b12387-linux-x64-vulkan",
       "assets": [
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12376/llama-b12376-bin-ubuntu-vulkan-x64.tar.gz",
-          "sha256": "b4bbd550c1cc0c93a8083c66d252e52bf0612a2ae16850dfce65f3ded701524e",
-          "bytes": 36182975
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-ubuntu-vulkan-x64.tar.gz",
+          "sha256": "e75a1996f918e94515c6e2f156693c310dd7b0666f635252e8a32d8bb8b9a382",
+          "bytes": 36191448
         }
       ],
       "shape": "server"
@@ -202,7 +203,7 @@
     {
       "name": "llama.cpp-linux-x64-rocm-10.0",
       "engine": "llama.cpp",
-      "build": "b12376",
+      "build": "b12387",
       "repo": "ggml-org/llama.cpp",
       "platform": "linux",
       "cpu": {
@@ -215,12 +216,12 @@
       "formats": ["gguf"],
       "roles": ["text", "vision"],
       "default": false,
-      "path": "llama.cpp-b12376-linux-x64-rocm-10.0",
+      "path": "llama.cpp-b12387-linux-x64-rocm-10.0",
       "assets": [
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12376/llama-b12376-bin-ubuntu-rocm-10.0-x64.tar.gz",
-          "sha256": "5d35e457e0d51005012b6cb516c64534993cacc74dabd366112092a86badfae8",
-          "bytes": 271140792
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-ubuntu-rocm-10.0-x64.tar.gz",
+          "sha256": "b38532264cf38b2e8064d250e1110c07b9b4299d675148b23234e5ef32ef1ce8",
+          "bytes": 271144622
         }
       ],
       "shape": "server"
@@ -228,7 +229,7 @@
     {
       "name": "llama.cpp-linux-x64-cpu",
       "engine": "llama.cpp",
-      "build": "b12376",
+      "build": "b12387",
       "repo": "ggml-org/llama.cpp",
       "platform": "linux",
       "cpu": {
@@ -241,12 +242,12 @@
       "formats": ["gguf"],
       "roles": ["text", "vision"],
       "default": true,
-      "path": "llama.cpp-b12376-linux-x64-cpu",
+      "path": "llama.cpp-b12387-linux-x64-cpu",
       "assets": [
         {
-          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12376/llama-b12376-bin-ubuntu-x64.tar.gz",
-          "sha256": "109017cf62fd8a1e8766f002b72e8a2c82fa7a25a1f5cd1958ee832806c1b73e",
-          "bytes": 23331775
+          "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12387/llama-b12387-bin-ubuntu-x64.tar.gz",
+          "sha256": "9c58ebcd5a704e879cfadf2bbcb1fb1ec8ad4a5bec761fc58b3515864dd5e37a",
+          "bytes": 23337268
         }
       ],
       "shape": "server"
@@ -254,7 +255,7 @@
     {
       "name": "stable-diffusion.cpp-win32-x64-vulkan",
       "engine": "stable-diffusion.cpp",
-      "build": "master-1097-4b51674",
+      "build": "master-1104-5dcfa79",
       "repo": "leejet/stable-diffusion.cpp",
       "platform": "win32",
       "cpu": {
@@ -267,12 +268,45 @@
       "formats": ["safetensors", "ckpt"],
       "roles": ["image", "upscale", "video"],
       "default": true,
-      "path": "stable-diffusion.cpp-master-1097-4b51674-win32-x64-vulkan",
+      "path": "stable-diffusion.cpp-master-1104-5dcfa79-win32-x64-vulkan",
       "assets": [
         {
-          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1097-4b51674/sd-master-4b51674-bin-win-vulkan-x64.zip",
-          "sha256": "41135335915404a0b8de16584bf4ed22ff74b46cb06392c1e216561f64efea66",
-          "bytes": 30055860
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1104-5dcfa79/sd-master-5dcfa79-bin-win-vulkan-x64.zip",
+          "sha256": "7cec077a90a97ccb4b8988b6e590a470bfe84d839f4c6eccf4d8d08fd2a10771",
+          "bytes": 30234176
+        }
+      ],
+      "shape": "job"
+    },
+    {
+      "name": "stable-diffusion.cpp-win32-x64-cuda12",
+      "engine": "stable-diffusion.cpp",
+      "build": "master-1104-5dcfa79",
+      "repo": "leejet/stable-diffusion.cpp",
+      "platform": "win32",
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": "NVIDIA",
+        "framework": "CUDA"
+      },
+      "formats": ["safetensors", "ckpt"],
+      "roles": ["image", "upscale", "video"],
+      "default": false,
+      "upgrade": true,
+      "path": "stable-diffusion.cpp-master-1104-5dcfa79-win32-x64-cuda12",
+      "assets": [
+        {
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1104-5dcfa79/sd-master-5dcfa79-bin-win-cuda12-x64.zip",
+          "sha256": "c7132d6f7e36dee6c39d3d51e8970470c615e5c9c8db498d6f73d5c14b4b1f5d",
+          "bytes": 412309812
+        },
+        {
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1104-5dcfa79/cudart-sd-bin-win-cu12-x64.zip",
+          "sha256": "fe20366827d357c00797eebb58244dddab7fd9a348d70090c3871004c320f38d",
+          "bytes": 563452046,
+          "libraries": ["cudart64_12.dll", "cublas64_12.dll", "cublasLt64_12.dll"]
         }
       ],
       "shape": "job"
@@ -280,7 +314,7 @@
     {
       "name": "stable-diffusion.cpp-win32-x64-cpu",
       "engine": "stable-diffusion.cpp",
-      "build": "master-1097-4b51674",
+      "build": "master-1104-5dcfa79",
       "repo": "leejet/stable-diffusion.cpp",
       "platform": "win32",
       "cpu": {
@@ -293,12 +327,12 @@
       "formats": ["safetensors", "ckpt"],
       "roles": ["image", "upscale", "video"],
       "default": true,
-      "path": "stable-diffusion.cpp-master-1097-4b51674-win32-x64-cpu",
+      "path": "stable-diffusion.cpp-master-1104-5dcfa79-win32-x64-cpu",
       "assets": [
         {
-          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1097-4b51674/sd-master-4b51674-bin-win-cpu-x64.zip",
-          "sha256": "35a6e3eeadb76411cbafb246d349d8f47533c31f072745ec1020689aa97cae70",
-          "bytes": 18283602
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1104-5dcfa79/sd-master-5dcfa79-bin-win-cpu-x64.zip",
+          "sha256": "b5297bea319d6247e95e9a6834c190047ab0a493a29539b41f217e9cc440025a",
+          "bytes": 18279511
         }
       ],
       "shape": "job"
@@ -306,7 +340,7 @@
     {
       "name": "stable-diffusion.cpp-darwin-arm64-metal",
       "engine": "stable-diffusion.cpp",
-      "build": "master-1097-4b51674",
+      "build": "master-1104-5dcfa79",
       "repo": "leejet/stable-diffusion.cpp",
       "platform": "darwin",
       "cpu": {
@@ -319,12 +353,12 @@
       "formats": ["safetensors", "ckpt"],
       "roles": ["image", "upscale", "video"],
       "default": true,
-      "path": "stable-diffusion.cpp-master-1097-4b51674-darwin-arm64-metal",
+      "path": "stable-diffusion.cpp-master-1104-5dcfa79-darwin-arm64-metal",
       "assets": [
         {
-          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1097-4b51674/sd-master-4b51674-bin-Darwin-macOS-26.7.2-arm64.zip",
-          "sha256": "9d08c2807766d5015572026cc0eba3abe3df9026a8d16e7bc0bdb44755be4253",
-          "bytes": 38167210
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1104-5dcfa79/sd-master-5dcfa79-bin-Darwin-macOS-26.7.2-arm64.zip",
+          "sha256": "c1d93bfc0bdcddbf3e62d41dd63597cae69ec712804993bd4ad11599bbdcdd4b",
+          "bytes": 38234884
         }
       ],
       "shape": "job"
@@ -605,6 +639,7 @@
       "formats": ["gguf"],
       "roles": ["transcription", "diarization"],
       "default": false,
+      "upgrade": true,
       "path": "nemo-speech-v0.3.0-win32-x64-cuda",
       "assets": [
         {
@@ -826,7 +861,7 @@
     {
       "name": "audio.cpp-win32-x64-vulkan",
       "engine": "audio.cpp",
-      "build": "v0.9.4",
+      "build": "v0.9.5",
       "repo": "0xShug0/audio.cpp",
       "platform": "win32",
       "cpu": {
@@ -839,12 +874,12 @@
       "formats": ["gguf"],
       "roles": ["music", "separation"],
       "default": true,
-      "path": "audio.cpp-v0.9.4-win32-x64-vulkan-portable",
+      "path": "audio.cpp-v0.9.5-win32-x64-vulkan-portable",
       "assets": [
         {
-          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.4/audio-v0.9.4-bin-windows-x64-vulkan-portable.zip",
-          "sha256": "295ca309160e59ec3ce3cff0e07edb6709e28d43b4c0a5ad76760938ae6a4e5c",
-          "bytes": 83953489
+          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.5/audio-v0.9.5-bin-windows-x64-vulkan-portable.zip",
+          "sha256": "6c304c9a1e0cfc18b2d3b208b03d40365fec71d094ee4da4f695b2d9e7de29e8",
+          "bytes": 85462928
         }
       ],
       "shape": "job"
@@ -852,7 +887,7 @@
     {
       "name": "audio.cpp-win32-x64-cuda12.4",
       "engine": "audio.cpp",
-      "build": "v0.9.4",
+      "build": "v0.9.5",
       "repo": "0xShug0/audio.cpp",
       "platform": "win32",
       "cpu": {
@@ -865,16 +900,17 @@
       "formats": ["gguf"],
       "roles": ["music", "separation"],
       "default": false,
-      "path": "audio.cpp-v0.9.4-win32-x64-cuda12.4",
+      "upgrade": true,
+      "path": "audio.cpp-v0.9.5-win32-x64-cuda12.4",
       "assets": [
         {
-          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.4/audio-v0.9.4-bin-windows-x64-cuda12.4.zip",
-          "sha256": "e85d829e121a424a960d9ad293536b7ada74ea845b1c12fcf2991ec09a224d1e",
-          "bytes": 467800419
+          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.5/audio-v0.9.5-bin-windows-x64-cuda12.4.zip",
+          "sha256": "81f38a0a62935bdf4b2605541a21d50223b2e12b661887031705dd8a369f844b",
+          "bytes": 469569407
         },
         {
-          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.4/audio-v0.9.4-cudart-windows-x64-cuda12.4.zip",
-          "sha256": "efb58667b95bcb32e89ddf87811664e6ffdced3fe7015ddcc077599ed5f44bb2",
+          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.5/audio-v0.9.5-cudart-windows-x64-cuda12.4.zip",
+          "sha256": "fa55dfaff1d4b5c6e8fac460d64f380b9df76cd46435f187c39b05700f623a7e",
           "bytes": 607273675,
           "libraries": ["cudart64_12.dll", "cublas64_12.dll", "cublasLt64_12.dll", "cufft64_11.dll"]
         }
@@ -884,7 +920,7 @@
     {
       "name": "audio.cpp-win32-x64-cpu",
       "engine": "audio.cpp",
-      "build": "v0.9.4",
+      "build": "v0.9.5",
       "repo": "0xShug0/audio.cpp",
       "platform": "win32",
       "cpu": {
@@ -897,12 +933,12 @@
       "formats": ["gguf"],
       "roles": ["music", "separation"],
       "default": true,
-      "path": "audio.cpp-v0.9.4-win32-x64-cpu-portable",
+      "path": "audio.cpp-v0.9.5-win32-x64-cpu-portable",
       "assets": [
         {
-          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.4/audio-v0.9.4-bin-windows-x64-cpu-portable.zip",
-          "sha256": "9c11a03b7ea21979792fde05f2f355ea1fc0da26ccd8f675dd61c628250ae76f",
-          "bytes": 32190461
+          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.5/audio-v0.9.5-bin-windows-x64-cpu-portable.zip",
+          "sha256": "9f470c3b254205d044e91e84d609424f528734cd06b74968ab0e4868a30b839a",
+          "bytes": 33663926
         }
       ],
       "shape": "job"
@@ -910,7 +946,7 @@
     {
       "name": "audio.cpp-darwin-arm64-metal",
       "engine": "audio.cpp",
-      "build": "v0.9.4",
+      "build": "v0.9.5",
       "repo": "0xShug0/audio.cpp",
       "platform": "darwin",
       "cpu": {
@@ -923,12 +959,12 @@
       "formats": ["gguf"],
       "roles": ["music", "separation"],
       "default": true,
-      "path": "audio.cpp-v0.9.4-darwin-arm64-metal",
+      "path": "audio.cpp-v0.9.5-darwin-arm64-metal",
       "assets": [
         {
-          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.4/audio-v0.9.4-bin-macos-arm64-metal.tar.gz",
-          "sha256": "5722c4f33e56114345965c0dee472a9239218f7499ace6393bba6a951a41b86a",
-          "bytes": 36947118
+          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.5/audio-v0.9.5-bin-macos-arm64-metal.tar.gz",
+          "sha256": "286e4e266212b2cd4012418268f4f972440bdd984cf5decfe6b427b543ccb5fd",
+          "bytes": 38669821
         }
       ],
       "shape": "job"
@@ -936,7 +972,7 @@
     {
       "name": "audio.cpp-linux-x64-vulkan",
       "engine": "audio.cpp",
-      "build": "v0.9.4",
+      "build": "v0.9.5",
       "repo": "0xShug0/audio.cpp",
       "platform": "linux",
       "cpu": {
@@ -949,12 +985,12 @@
       "formats": ["gguf"],
       "roles": ["music", "separation"],
       "default": true,
-      "path": "audio.cpp-v0.9.4-linux-x64-vulkan-portable",
+      "path": "audio.cpp-v0.9.5-linux-x64-vulkan-portable",
       "assets": [
         {
-          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.4/audio-v0.9.4-bin-ubuntu-x64-vulkan-portable.tar.gz",
-          "sha256": "82808683beb5da2987abbdca5ba3b93622eb93568eda8d92acf1f7314a26dbab",
-          "bytes": 87776393
+          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.5/audio-v0.9.5-bin-ubuntu-x64-vulkan-portable.tar.gz",
+          "sha256": "39be151ea211396adc6837560d00a440f8d2720b2c1e0c60778bd676335bdc06",
+          "bytes": 90609676
         }
       ],
       "shape": "job"
@@ -962,7 +998,7 @@
     {
       "name": "audio.cpp-linux-x64-cpu",
       "engine": "audio.cpp",
-      "build": "v0.9.4",
+      "build": "v0.9.5",
       "repo": "0xShug0/audio.cpp",
       "platform": "linux",
       "cpu": {
@@ -975,12 +1011,12 @@
       "formats": ["gguf"],
       "roles": ["music", "separation"],
       "default": true,
-      "path": "audio.cpp-v0.9.4-linux-x64-cpu-portable",
+      "path": "audio.cpp-v0.9.5-linux-x64-cpu-portable",
       "assets": [
         {
-          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.4/audio-v0.9.4-bin-ubuntu-x64-cpu-portable.tar.gz",
-          "sha256": "02756c556d78ccca8040cab6fbc6c7bf57d4f6ed70fe534e8a9e846bab464687",
-          "bytes": 70154506
+          "url": "https://github.com/0xShug0/audio.cpp/releases/download/v0.9.5/audio-v0.9.5-bin-ubuntu-x64-cpu-portable.tar.gz",
+          "sha256": "4e413b1d4ebfd322f56bb79d9b967034fd0948d820f99734def01635402f6e75",
+          "bytes": 72971964
         }
       ],
       "shape": "job"

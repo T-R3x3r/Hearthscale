@@ -132,14 +132,16 @@ after the level changed.
 ## Check the context ring {#context}
 
 The ring beside **Send** shows how much of the model's context window is in
-use. It appears after the first message and turns red above 90%. Hearthscale
-automatically summarizes older messages as the conversation grows.
+use. It appears after the first message and turns red above 90%. Click it to
+see the size of the window in tokens. Hearthscale automatically summarizes
+older messages as the conversation grows.
 
 Click the ring, then **Compact**, to summarize now. While a reply runs whose
-app limits the tokens or requests of each turn, **This turn** shows how much
-of each limit the reply has used. **Details** shows token and request counts, discovered
-tools, and the parts of the prompt. You can also tell a manual summary what it
-must keep.
+app limits the tokens or requests of each turn, **Budget for this turn** shows
+how much of each limit the reply has used. This budget counts every request
+of the turn together, so it can be far larger than the context window.
+**Details** shows token and request counts, discovered tools, and the parts
+of the prompt. You can also tell a manual summary what it must keep.
 
 :::figure{caption="The context ring's panel, with Compact and the details of what fills the window."}
 ![The context ring's panel open above the composer, showing the share used, the Compact button and the open Details with the summary field, the token counts and the prompt's parts.](/docs/images/context-ring-light.jpg)

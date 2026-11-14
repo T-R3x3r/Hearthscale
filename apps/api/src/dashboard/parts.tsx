@@ -84,6 +84,10 @@ export const SYSTEMS: Record<string, string> = {
 export const percent = (part: number, whole: number): string =>
   `${whole === 0 ? 0 : Math.round((part / whole) * 100)}%`;
 
+/** A time to the minute, in UTC: "2026-10-31 14:03 UTC". */
+export const minute = (at: Date): string =>
+  `${at.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+
 /** A day of an answer (`2026-10-12`) as its date: "12 Oct". */
 export const dayWords = (day: string): string =>
   new Date(`${day.slice(0, 10)}T00:00:00Z`).toLocaleDateString('en-GB', {

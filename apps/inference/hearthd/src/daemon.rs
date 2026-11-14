@@ -126,6 +126,7 @@ pub async fn start(package: crate::server_update::Package, headless: bool) -> Re
             if st
                 .install_engine(spec.clone(), &AtomicBool::new(false), true)
                 .await
+                .is_ok()
                 && !st.held_by_plan(&name)
             {
                 // Where the build does not take over, its row says why.
@@ -181,6 +182,7 @@ pub async fn start(package: crate::server_update::Package, headless: bool) -> Re
     crate::uploads::clear();
     crate::render::clear();
     crate::updates::follow_release(&state);
+    tokio::spawn(crate::updates::upgrade(state.clone()));
 
     let endpoint = iroh_srv::bind(key).await?;
     tracing::info!("endpoint id: {}", endpoint.id());
