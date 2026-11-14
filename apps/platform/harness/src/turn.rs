@@ -129,11 +129,11 @@ const PROGRAMS: [&str; 3] = ["python", "bash", "exec"];
 /// result or message of the person, once a turn.
 const UNWORKED: &str = "Your last reply was set aside: it states figures, such as a sum, that no tool result holds, and no program ran in this turn. Work them out with a program, such as Python: one that reads the data from its file, filters the rows in code and prints the result, with no figure of the data typed into it. Then answer with what it printed.";
 
-/// Whether a call of the turn, at any depth, ran a program.
+/// Whether a reply of the turn on the path called a program.
 fn ran_program(path: &[Entry], turn: &str) -> bool {
     path.iter().any(|e| {
-        matches!(&e.body, EntryBody::CallPrepared { turn: of, name, .. }
-            if of == turn && PROGRAMS.contains(&name.as_str()))
+        matches!(&e.body, EntryBody::AgentMessage { turn: of, tool_calls: Some(calls), .. }
+            if of == turn && calls.iter().any(|c| PROGRAMS.contains(&c.name.as_str())))
     })
 }
 
