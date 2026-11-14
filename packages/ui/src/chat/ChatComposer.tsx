@@ -29,6 +29,7 @@ import type {
 import { AppIcon } from '../AppIcon.js';
 import { SystemIcon } from '../fileIcons.js';
 import {
+  AppsGlyph,
   AttachPlusGlyph,
   CommandGlyph,
   DictateGlyph,
@@ -712,6 +713,7 @@ export const ChatComposer = forwardRef<ChatComposerHandle, ChatComposerProps>(
                 {p.places && p.places.places.length > 0 && (
                   <MSub icon={<FileSearchGlyph size={14} />} label="Search in">
                     <MItem
+                      icon={<AppsGlyph size={14} />}
                       label="All places"
                       checked={p.places.current === null}
                       onClick={() => {
