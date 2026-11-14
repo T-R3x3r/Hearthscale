@@ -25,7 +25,7 @@
 //! refused. A turn the log holds open after a restart resumes at its batch
 //! when every dispatched call has a result.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -273,7 +273,7 @@ impl ActiveTurn {
 /// The prefix a conversation sends: the system string and the tool
 /// definitions its first turn built, built again only for another revision
 /// of its agent, another card, another window on a card that does not size
-/// its context, or after a fold.
+/// its context, after a fold, or once the person removed a part of it.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Sent {
@@ -284,11 +284,31 @@ struct Sent {
     fold: Option<String>,
     prefix: Prefix,
     tools: Vec<ToolDefinition>,
+    /// The hashes of the parts the person can remove: see `removable`.
+    parts: BTreeSet<String>,
 }
 
-/// What the model of a session was told as its newest turn began: a hash
-/// of each layer's text and of each tool's definition as a request lists
-/// it, as they stood then, and the bridge tools the app could call.
+/// The parts of a prefix that the person can remove, as hashes: each root
+/// but a skill's, by its handle and path, and each line of the memory
+/// index. A prefix that holds a part that is gone is not sent again, so a
+/// removal takes effect at the next request; a part added is told in the
+/// turn block.
+fn removable(roots: &[SessionRoot], memory: &str) -> BTreeSet<String> {
+    let roots = roots
+        .iter()
+        .filter(|r| r.kind != RootKind::Skill)
+        .map(|r| format!("root\0{}\0{}", r.handle, r.path));
+    let notes = memory
+        .lines()
+        .filter(|l| !js::trim(l).is_empty())
+        .map(|l| format!("memory\0{l}"));
+    roots.chain(notes).map(|part| sha256(&part)).collect()
+}
+
+/// What the model of a session was told as its newest turn began, or as a
+/// prefix built anew in it holds: a hash of each layer's text and of each
+/// tool's definition as a request lists it, as they stood then, and the
+/// bridge tools the app could call.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Told {
@@ -2191,11 +2211,13 @@ impl Harness {
             .fold
             .and_then(|at| state.entries.get(at))
             .map(|e| e.id.clone());
+        let parts = removable(&roots, &memory);
         let sends = |sent: &Sent| {
             sent.revision == agent.revision
                 && sent.model == card.id
                 && sent.fold == fold
                 && (card.sized || sent.context_tokens == card.context_tokens)
+                && sent.parts.is_subset(&parts)
         };
         let previous = self.turns().prefixes.get(session).cloned();
         let live = match &previous {
@@ -2230,20 +2252,22 @@ impl Harness {
                 })?
             }
         };
-        let sent = previous
+        let kept = previous
             .map(|held| held.sent.clone())
             .or_else(|| self.seen_of(session).map(|seen| seen.sent))
-            .filter(|sent| sends(sent))
-            .unwrap_or_else(|| {
-                Arc::new(Sent {
-                    revision: agent.revision.clone(),
-                    model: card.id.clone(),
-                    context_tokens: card.context_tokens,
-                    fold,
-                    prefix: live.clone(),
-                    tools: definitions.clone(),
-                })
-            });
+            .filter(|sent| sends(sent));
+        let renewed = kept.is_none();
+        let sent = kept.unwrap_or_else(|| {
+            Arc::new(Sent {
+                revision: agent.revision.clone(),
+                model: card.id.clone(),
+                context_tokens: card.context_tokens,
+                fold,
+                prefix: live.clone(),
+                tools: definitions.clone(),
+                parts,
+            })
+        });
         let fresh = Arc::new(HeldPrefix {
             revision: agent.revision.clone(),
             model: card.id.clone(),
@@ -2259,9 +2283,13 @@ impl Harness {
             skills,
         });
         if keep {
-            self.turns()
-                .prefixes
-                .insert(session.to_string(), fresh.clone());
+            let mut turns = self.turns();
+            // A prefix built anew holds all that stands now, which the
+            // model is then told by it.
+            if renewed && let Some(seen) = turns.seen.get_mut(session) {
+                seen.told = fresh.told();
+            }
+            turns.prefixes.insert(session.to_string(), fresh.clone());
         }
         Ok(fresh)
     }
