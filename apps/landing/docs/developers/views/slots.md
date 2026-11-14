@@ -144,7 +144,9 @@ attached to the conversation read-only when the user chooses it.
 Like the model and the thinking level, the place is a setting of the
 conversation, in the `place` field of its `session.settings` entries. Only
 the window sets it: a view cannot set it through
-`hearthscale/sessions/update`.
+`hearthscale/sessions/update`. When the place leaves the index, the
+platform appends a `session.settings` entry with `place: null`, and the
+conversation searches every place.
 
 ## Show approval cards (`cards`) {#cards}
 

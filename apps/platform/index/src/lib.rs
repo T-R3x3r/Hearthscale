@@ -73,6 +73,8 @@ pub type Uses = Arc<dyn Fn(&str) -> bool + Send + Sync>;
 pub type Busy = Arc<dyn Fn() -> bool + Send + Sync>;
 /// Tells the windows that the index changed.
 pub type Emit = Arc<dyn Fn() + Send + Sync>;
+/// Tells the platform that a place left the index, by its id.
+pub type Gone = Arc<dyn Fn(&str) -> Result<(), String> + Send + Sync>;
 
 /// How often the index walks every place.
 const SWEEP: Duration = Duration::from_secs(30 * 60);
@@ -99,6 +101,7 @@ pub struct IndexOptions {
     pub uses: Uses,
     pub busy: Busy,
     pub emit: Emit,
+    pub gone: Gone,
     pub deny_read: Vec<PathBuf>,
 }
 
@@ -148,6 +151,7 @@ pub struct Index {
     uses: Uses,
     busy: Busy,
     emit: Emit,
+    gone: Gone,
     live: Mutex<Live>,
     jobs: mpsc::UnboundedSender<Job>,
     words: Notify,
@@ -184,6 +188,7 @@ impl Index {
             uses: options.uses,
             busy: options.busy,
             emit: options.emit,
+            gone: options.gone,
             live: Mutex::new(Live::default()),
             jobs,
             words: Notify::new(),
@@ -361,9 +366,11 @@ impl Index {
     }
 
     /// Lets the files of a place that went go, or hands them to the place
-    /// around it, which walks them with its own rules.
+    /// around it, which walks them with its own rules, and tells the
+    /// platform that the place went.
     fn place_gone(&self, place: &IndexPlace) -> Result<(), String> {
         toolkit::locked(&self.watchers).remove(&place.id);
+        (self.gone)(&place.id)?;
         let outer = place
             .path
             .as_deref()

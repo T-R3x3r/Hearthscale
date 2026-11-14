@@ -7,6 +7,7 @@
  * page needs the system's focus.
  */
 import type { WebContents } from 'electron';
+import { holdDebugger, releaseDebugger } from './page-debugger.ts';
 
 interface KeyDef {
   key: string;
@@ -57,10 +58,20 @@ const MAC_COMMANDS: Record<string, string> = {
   a: 'selectAll',
   c: 'copy',
   x: 'cut',
-  v: 'paste',
   z: 'undo',
   Z: 'redo',
 };
+
+/** Whether a combination pastes, and so gives the page what the clipboard
+ *  holds: V with Control or Meta, and Insert with Shift. A page may not
+ *  read the clipboard. */
+function pastes(mods: typeof MODIFIERS, def: KeyDef): boolean {
+  const held = (key: string) => mods.some((m) => m.key === key);
+  return (
+    (def.code === 'KeyV' && (held('Control') || held('Meta'))) ||
+    (def.code === 'Insert' && held('Shift'))
+  );
+}
 
 /** One character as the key that types it. */
 function charKey(ch: string): KeyDef {
@@ -73,20 +84,12 @@ function charKey(ch: string): KeyDef {
   return { key: ch, code: '', keyCode: 0, text: ch };
 }
 
-/** The pages each debugger session serves, so a command that runs beside
- *  another on the same page leaves the debugger attached for it. */
-const holders = new WeakMap<WebContents, number>();
-
 async function withDebugger(page: WebContents, run: (send: Send) => Promise<void>): Promise<void> {
-  const held = holders.get(page) ?? 0;
-  if (held === 0 && !page.debugger.isAttached()) page.debugger.attach('1.3');
-  holders.set(page, held + 1);
+  holdDebugger(page);
   try {
     await run((method, params) => page.debugger.sendCommand(method, params));
   } finally {
-    const left = (holders.get(page) ?? 1) - 1;
-    holders.set(page, left);
-    if (left === 0 && page.debugger.isAttached()) page.debugger.detach();
+    releaseDebugger(page);
   }
 }
 
@@ -115,7 +118,7 @@ async function keyStroke(send: Send, def: KeyDef, modifiers: number): Promise<vo
 }
 
 /** A combination such as `Control+Shift+Tab`, its key last; the words of
- *  the refusal for one that names no key. */
+ *  the refusal for one that names no key or that pastes. */
 function parseCombo(combo: string): { mods: typeof MODIFIERS; def: KeyDef } | string {
   const [, prefix = '', keyName = ''] = /^((?:[A-Za-z]+\+)*)(.+)$/.exec(combo) ?? [];
   const mods: typeof MODIFIERS = [];
@@ -128,6 +131,8 @@ function parseCombo(combo: string): { mods: typeof MODIFIERS; def: KeyDef } | st
     byName.get(keyName.toLowerCase()) ?? ([...keyName].length === 1 ? charKey(keyName) : null);
   if (!def)
     return `"${keyName}" is not a key: name a character, or a key such as Enter, Tab or ArrowDown`;
+  if (pastes(mods, def))
+    return `"${combo}" pastes the person's clipboard, which a page may not read: type the text instead`;
   const shifted = mods.some((m) => m.key === 'Shift') && def.text && /^[a-z]$/.test(def.text);
   return {
     mods,

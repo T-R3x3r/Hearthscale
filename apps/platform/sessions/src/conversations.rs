@@ -35,6 +35,7 @@ use ports::sessions::{AppendOptions, CreateOptions};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use store::index::SpawnedBy;
+use store::sessions::SessionStore;
 use toolkit::js;
 use toolkit::paths::resolve;
 
@@ -1197,6 +1198,43 @@ async fn leaf(
         session: id.clone(),
     });
     ok(json!({ "leaf": to }))
+}
+
+/// Clears a place that left the index from every conversation that keeps
+/// its searches to it, helpers included; each then searches every place.
+pub fn forget_place(
+    store: &SessionStore,
+    emit: &dyn Fn(PlatformEvent),
+    place: &str,
+) -> Result<(), String> {
+    for spawned_by in [SpawnedBy::None, SpawnedBy::Any] {
+        let keeping = store
+            .list_all(None, spawned_by)
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .filter(|session| session.place.as_deref() == Some(place));
+        for session in keeping {
+            let entry = store
+                .append(
+                    &session.id,
+                    EntryBody::SessionSettings {
+                        model: None,
+                        reasoning: None,
+                        place: Some(None),
+                    },
+                    AppendOptions {
+                        by: PrincipalRef::Core,
+                        origin: Origin::Core,
+                        fsync: false,
+                    },
+                )
+                .map_err(|e| e.to_string())?;
+            emit(PlatformEvent::Entry {
+                entry: Box::new(entry),
+            });
+        }
+    }
+    Ok(())
 }
 
 // A title appends a title entry; any filing field appends one complete

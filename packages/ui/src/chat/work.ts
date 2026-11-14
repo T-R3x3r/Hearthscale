@@ -321,8 +321,8 @@ export function changedOf(entry: WorkEntry): string[] {
   return [...out];
 }
 
-/** A file a call's result links to by its `file:` address, at a page where
- *  the address names one with `#page=<n>`. */
+/** A file a core tool's result links to by its `file:` address, at a page
+ *  where the address names one with `#page=<n>`. */
 export interface Cited {
   uri: string;
   /** The file's absolute path on the platform's machine. */
@@ -332,9 +332,13 @@ export interface Cited {
   name: string;
 }
 
-/** The file a `file:` address names, in the path form of the machine it
- *  names: a drive letter or a host makes a Windows path. Null for any
- *  other address. */
+/** The core tools whose results link to the files they read. */
+const CITING = new Set(['read', 'file_search']);
+
+/** The file a `file:` address names on a disk of the platform's machine,
+ *  in the path form of that machine: a drive letter makes a Windows path.
+ *  Null for any other address, and for a path of the network or of a
+ *  device: one with a host, or one that starts with two separators. */
 function citedOf(uri: string, name?: string): Cited | null {
   let url: URL;
   let tail: string;
@@ -344,12 +348,8 @@ function citedOf(uri: string, name?: string): Cited | null {
   } catch {
     return null;
   }
-  if (url.protocol !== 'file:' || !tail) return null;
-  const path = url.host
-    ? `\\\\${url.host}${tail.replaceAll('/', '\\')}`
-    : /^\/[A-Za-z]:/.test(tail)
-      ? tail.slice(1).replaceAll('/', '\\')
-      : tail;
+  if (url.protocol !== 'file:' || url.host || !tail || /^\/[\\/]/.test(tail)) return null;
+  const path = /^\/[A-Za-z]:\//.test(tail) ? tail.slice(1).replaceAll('/', '\\') : tail;
   const number = /^#page=(\d+)$/.exec(url.hash)?.[1];
   const page = number ? Number(number) : null;
   const named = path.slice(Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\')) + 1);
@@ -361,12 +361,14 @@ function citedOf(uri: string, name?: string): Cited | null {
   };
 }
 
-/** The files a call and every call made under it link to, each address
- *  once. */
+/** The files that the core tools' calls among a call and every call made
+ *  under it link to, each address once. A link of an app's or a
+ *  connector's tool names no file. */
 export function citationsOf(entry: WorkEntry): Cited[] {
   const out = new Map<string, Cited>();
   const walk = (work: WorkEntry) => {
-    for (const part of work.content) {
+    const citing = work.label === undefined && CITING.has(work.name);
+    for (const part of citing ? work.content : []) {
       if (part.kind !== 'resource_link' || out.has(part.uri)) continue;
       const cited = citedOf(part.uri, part.name);
       if (cited) out.set(part.uri, cited);

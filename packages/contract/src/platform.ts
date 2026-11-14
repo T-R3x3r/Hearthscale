@@ -987,10 +987,11 @@ export type PlatformEvent =
  * view's tab; `evaluate` runs a script and answers its value; `click`
  * presses the left button at a point of the page's viewport, in its CSS
  * pixels; `type` types text into the element with focus; `press` presses
- * a key or a combination such as `Control+a`; `screenshot` answers the
- * page as an asset; `show` puts the tab in front of the person; `close`
- * ends it. The page receives `click`, `type` and `press` as the person's
- * own input, which its scripts cannot tell apart from a person's.
+ * a key or a combination such as `Control+a`, but none that pastes, since
+ * a page may not read the clipboard; `screenshot` answers the page as an
+ * asset; `show` puts the tab in front of the person; `close` ends it. The
+ * page receives `click`, `type` and `press` as the person's own input,
+ * which its scripts cannot tell apart from a person's.
  */
 export type SurfaceOp =
   'navigate' | 'evaluate' | 'click' | 'type' | 'press' | 'screenshot' | 'show' | 'close';

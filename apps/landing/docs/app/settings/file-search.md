@@ -57,8 +57,10 @@ Each place shows:
 
 ## Remove a place {#remove}
 
-Choose **Remove** beside the place, then **Remove** again. File search
-forgets what it read there. Your files stay where they are.
+Choose **Remove** beside the place, then **Remove** again. The words and
+meanings read there are deleted from the index, and conversations that
+searched only that place search every place. Your files stay where they
+are.
 
 ## Ask about your files {#ask}
 
