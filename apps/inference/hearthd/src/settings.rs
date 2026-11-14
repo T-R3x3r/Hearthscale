@@ -41,6 +41,9 @@ pub struct Settings {
     pub jit: bool,
     pub verbose_logs: bool,
     pub redact_logs: bool,
+    /// Whether a runtime on a default build moves to the faster build the
+    /// engine set names for the device's graphics card once setup is done.
+    pub upgrade_runtimes: bool,
     /// Where the models live; empty is the folder in the data root. Only a
     /// move of the models (`models_folder`) changes it.
     pub models_folder: Option<PathBuf>,
@@ -74,6 +77,7 @@ impl Default for Settings {
             jit: true,
             verbose_logs: false,
             redact_logs: true,
+            upgrade_runtimes: true,
             models_folder: None,
         }
     }

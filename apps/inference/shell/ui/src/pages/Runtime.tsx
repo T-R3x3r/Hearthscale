@@ -92,6 +92,21 @@ export function RuntimePage({
           {failure}
         </p>
       )}
+      {engines.upgradable && (
+        <SettingsCard>
+          <ToggleRow
+            title="Install faster builds automatically"
+            help="Faster builds for this graphics card, such as CUDA builds for NVIDIA, download in the background after setup and replace the builds in use. They are larger downloads. A build you choose on a runtime's card stays."
+            on={settings.upgradeRuntimes}
+            {...(pending === null && {
+              onFlip: () =>
+                void run('upgrade', () =>
+                  patch('/local/settings', { upgradeRuntimes: !settings.upgradeRuntimes }),
+                ),
+            })}
+          />
+        </SettingsCard>
+      )}
       {kinds.map((kind) => {
         const rows = engines.engines.filter(
           (engine) =>

@@ -181,6 +181,7 @@ pub async fn start(package: crate::server_update::Package, headless: bool) -> Re
     crate::uploads::clear();
     crate::render::clear();
     crate::updates::follow_release(&state);
+    tokio::spawn(crate::updates::upgrade(state.clone()));
 
     let endpoint = iroh_srv::bind(key).await?;
     tracing::info!("endpoint id: {}", endpoint.id());

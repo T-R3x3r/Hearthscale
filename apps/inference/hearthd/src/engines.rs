@@ -97,6 +97,13 @@ pub struct EngineSpec {
     /// is a pack the user chooses.
     #[serde(rename = "default")]
     pub is_default: bool,
+    /// A row a family moves to once setup is done, where the device has a
+    /// graphics card of the row's maker and the family runs on a default
+    /// the person did not choose. A family may have several, in the
+    /// engine set's order of preference: the move takes the first. Only
+    /// the release's engine set names them.
+    #[serde(default, skip_serializing)]
+    pub upgrade: bool,
     /// The folder name under the engines directory.
     pub path: String,
     pub assets: Vec<Asset>,
@@ -461,9 +468,16 @@ fn remove_recorded(record: &EngineSpec) {
 /// A family's default rows for this host, in the engine set's order of
 /// preference.
 fn defaults<'a>(rows: &'a [EngineRow], kind: &str) -> Vec<&'a EngineRow> {
+    shipped_here(rows, |spec| spec.engine == kind && spec.is_default)
+}
+
+/// The rows of the engine set that `pick` takes, for this host and, for a
+/// row built for one maker's graphics cards, where the device has one, in
+/// the engine set's order.
+fn shipped_here(rows: &[EngineRow], pick: impl Fn(&EngineSpec) -> bool) -> Vec<&EngineRow> {
     shipped()
         .iter()
-        .filter(|spec| spec.engine == kind && spec.is_default && ensure_host(spec).is_ok())
+        .filter(|spec| pick(spec) && ensure_host(spec).is_ok())
         .filter(|spec| {
             spec.gpu
                 .make
@@ -1087,6 +1101,34 @@ impl Engines {
                 Some((from, self.row(&selection_name(shipped))?))
             })
             .collect()
+    }
+
+    /// Whether the engine set names an upgrade row for this device.
+    pub fn upgradable(&self) -> bool {
+        !shipped_here(&self.rows, |spec| spec.upgrade).is_empty()
+    }
+
+    /// The first family, in the engine set's order of its upgrade rows,
+    /// whose installed selected build is one of its defaults, with the
+    /// first of its upgrade rows here that no survey found unusable;
+    /// families `left` names are passed over.
+    pub fn upgrade(&self, left: &BTreeSet<String>) -> Option<(&EngineRow, &EngineRow)> {
+        let upgrades = shipped_here(&self.rows, |spec| spec.upgrade);
+        upgrades.iter().find_map(|first| {
+            let kind = first.spec.engine.as_str();
+            if left.contains(kind) {
+                return None;
+            }
+            let from = self.selected_row(kind).filter(|row| row.installed)?;
+            let on_default = defaults(&self.rows, kind)
+                .iter()
+                .any(|row| selection_name(&row.spec) == selection_name(&from.spec));
+            let to = upgrades
+                .iter()
+                .find(|row| row.spec.engine == kind && !cannot_run(row))?;
+            (on_default && selection_name(&to.spec) != selection_name(&from.spec))
+                .then_some((from, *to))
+        })
     }
 
     /// The families whose builds are GitHub releases in a layout the

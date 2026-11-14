@@ -333,6 +333,9 @@ pub enum Ended {
     Cancelled,
     /// In words that end with what the family runs on.
     Failed(String),
+    /// The build could not be downloaded, in words that end with what the
+    /// family runs on; a later download may succeed.
+    Unfetched(String),
 }
 
 pub struct PeerLink {
@@ -866,6 +869,7 @@ impl AppState {
         self.events.control(ControlEvent::EngineState {
             engines: self.engine_states().await,
         });
+        crate::updates::wake_upgrade(self);
         crate::engines::binary(&spec).exists()
     }
 
@@ -3984,7 +3988,7 @@ impl AppState {
                 }
                 crate::updates::notice(self);
             }
-            Err(Ended::Failed(words)) => {
+            Err(Ended::Failed(words) | Ended::Unfetched(words)) => {
                 tracing::warn!("{kind}: {words}");
                 self.say_on_row(&name, words);
             }
@@ -4052,6 +4056,7 @@ impl AppState {
     pub fn end_switch(&self, kind: &str) {
         self.switches.lock().unwrap().remove(kind);
         self.events.control(ControlEvent::CatalogChanged);
+        crate::updates::wake_upgrade(self);
     }
 
     /// Stops a family's switch under way, before the switch itself begins.
@@ -4751,6 +4756,7 @@ impl AppState {
             waiting: None,
         });
         self.events.control(ControlEvent::CatalogChanged);
+        crate::updates::wake_upgrade(self);
     }
 
     /// Fetches every file of a model in turn: a file another present model

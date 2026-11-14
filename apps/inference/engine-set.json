@@ -48,6 +48,7 @@
       "formats": ["gguf"],
       "roles": ["text", "vision"],
       "default": false,
+      "upgrade": true,
       "path": "llama.cpp-b12376-win32-x64-cuda-12.4",
       "assets": [
         {
@@ -273,6 +274,39 @@
           "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1097-4b51674/sd-master-4b51674-bin-win-vulkan-x64.zip",
           "sha256": "41135335915404a0b8de16584bf4ed22ff74b46cb06392c1e216561f64efea66",
           "bytes": 30055860
+        }
+      ],
+      "shape": "job"
+    },
+    {
+      "name": "stable-diffusion.cpp-win32-x64-cuda12",
+      "engine": "stable-diffusion.cpp",
+      "build": "master-1097-4b51674",
+      "repo": "leejet/stable-diffusion.cpp",
+      "platform": "win32",
+      "cpu": {
+        "arch": "x64"
+      },
+      "gpu": {
+        "make": "NVIDIA",
+        "framework": "CUDA"
+      },
+      "formats": ["safetensors", "ckpt"],
+      "roles": ["image", "upscale", "video"],
+      "default": false,
+      "upgrade": true,
+      "path": "stable-diffusion.cpp-master-1097-4b51674-win32-x64-cuda12",
+      "assets": [
+        {
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1097-4b51674/sd-master-4b51674-bin-win-cuda12-x64.zip",
+          "sha256": "e44bacae2db3764257c348a2ffcec43dc5651f32a9491d15b745eeecac56d533",
+          "bytes": 369791986
+        },
+        {
+          "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1097-4b51674/cudart-sd-bin-win-cu12-x64.zip",
+          "sha256": "fe20366827d357c00797eebb58244dddab7fd9a348d70090c3871004c320f38d",
+          "bytes": 563452046,
+          "libraries": ["cudart64_12.dll", "cublas64_12.dll", "cublasLt64_12.dll"]
         }
       ],
       "shape": "job"
@@ -605,6 +639,7 @@
       "formats": ["gguf"],
       "roles": ["transcription", "diarization"],
       "default": false,
+      "upgrade": true,
       "path": "nemo-speech-v0.3.0-win32-x64-cuda",
       "assets": [
         {
@@ -865,6 +900,7 @@
       "formats": ["gguf"],
       "roles": ["music", "separation"],
       "default": false,
+      "upgrade": true,
       "path": "audio.cpp-v0.9.4-win32-x64-cuda12.4",
       "assets": [
         {

@@ -102,6 +102,9 @@ export interface EngineSet {
   /** The kinds of model no runtime has a build for on this computer. A Server
    *  of an earlier version does not send it. */
   kindsOff?: string[];
+  /** Whether the engine set names a faster build for this device's graphics
+   *  card. A Server of an earlier version does not send it. */
+  upgradable?: boolean;
 }
 
 /** The sentence for kinds of model no runtime has a build for here. */
@@ -159,6 +162,9 @@ export interface DaemonSettings {
   jit: boolean;
   verboseLogs: boolean;
   redactLogs: boolean;
+  /** Whether each runtime on a default build moves to the faster build for
+   *  this device's graphics card once setup is done. */
+  upgradeRuntimes: boolean;
   renderMode: 'automatic' | 'exclusive';
   reserveMib: number | null;
   deviceLimitMib: number | null;

@@ -1883,8 +1883,9 @@ async fn host(State(state): State<SharedState>) -> Response {
 
 /// Every build this computer can run, the one each family uses, where
 /// each family's builds come from, each family's newer build, each
-/// family's switch to another build under way, and the kinds of model no
-/// runtime has a build for here.
+/// family's switch to another build under way, the kinds of model no
+/// runtime has a build for here, and whether the engine set names a faster
+/// build for this device's graphics card.
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct Runtimes {
     pub engines: Vec<EngineListing>,
@@ -1895,6 +1896,7 @@ pub struct Runtimes {
     pub switches: std::collections::BTreeMap<String, SwitchListing>,
     #[serde(rename = "kindsOff", default)]
     pub kinds_off: std::collections::BTreeSet<String>,
+    pub upgradable: bool,
 }
 
 /// A family's switch to another build under way: the build it puts in
@@ -1970,6 +1972,7 @@ async fn local_engines(State(state): State<SharedState>) -> Response {
         .collect();
     Json(Runtimes {
         kinds_off: crate::engines::kinds_off(&engines.rows),
+        upgradable: engines.upgradable(),
         engines: rows,
         selected: engines.selected.clone(),
         upstream: crate::engines::Engines::upstreams(),
@@ -2224,7 +2227,9 @@ struct EngineRef {
 /// it is not on disk, then switches to it once the family is idle and
 /// removes the build it replaces. Answers as soon as the task is spawned;
 /// `installing` on the row carries the progress and each step, and
-/// `installError` the words where it does not take over.
+/// `installError` the words where it does not take over. The family's
+/// build is then the person's choice, which no upgrade to a faster build
+/// changes.
 async fn local_engines_install(
     State(state): State<SharedState>,
     peer: Option<axum::Extension<Peer>>,
@@ -2242,17 +2247,20 @@ async fn local_engines_install(
             anyhow::anyhow!("no engine named {}", pick.name),
         );
     };
-    if !installed {
+    let kind = spec.engine.clone();
+    let started = if installed {
+        state.use_build(spec)
+    } else {
         if let Some(refused) = source_here_only(&state, &peer, &spec) {
             return refused;
         }
-        return match state.request_engine(spec, true) {
-            Ok(()) => StatusCode::ACCEPTED.into_response(),
-            Err(e) => refuse(e),
-        };
-    }
-    match state.use_build(spec) {
-        Ok(()) => StatusCode::ACCEPTED.into_response(),
+        state.request_engine(spec, true)
+    };
+    match started {
+        Ok(()) => {
+            crate::updates::chosen(&state, &kind);
+            StatusCode::ACCEPTED.into_response()
+        }
         Err(e) => refuse(e),
     }
 }
@@ -2652,6 +2660,11 @@ async fn local_settings_patch(
         merged
     };
     crate::diagnostics::configure(merged.verbose_logs, merged.redact_logs);
+    match (previous.upgrade_runtimes, merged.upgrade_runtimes) {
+        (true, false) => crate::updates::stop_upgrade(&state),
+        (false, true) => crate::updates::wake_upgrade(&state),
+        _ => {}
+    }
     if restart {
         let running: Vec<String> = state.routers.lock().await.keys().cloned().collect();
         for kind in running {

@@ -2,7 +2,9 @@
 //! families' releases, by hand and on its own once a day for each source,
 //! one notice for each newer version, and the install that puts a newer
 //! build in the selected build's place when the person chooses it. The
-//! check lists builds and downloads none.
+//! check lists builds and downloads none. The same install moves a family
+//! from a default to the faster build the engine set names for the
+//! device's graphics card once setup is done.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -41,6 +43,11 @@ struct Record {
     /// The Server version whose shipped builds the families last took;
     /// none before a version first took them.
     release: Option<String>,
+    /// The families the upgrade to a faster build leaves alone: those it
+    /// moved, found unable to run here or saw cancelled, and those whose
+    /// build the person chose.
+    #[serde(default)]
+    settled: BTreeSet<String>,
 }
 
 #[derive(Default)]
@@ -48,6 +55,11 @@ pub struct Updates {
     record: Mutex<Record>,
     /// Family → why its last update left the build in use in place.
     failures: Mutex<BTreeMap<String, String>>,
+    /// The family an upgrade moves now. Held while an upgrade starts, so a
+    /// setting turned off meanwhile finds the upgrade it stops.
+    upgrading: Mutex<Option<String>>,
+    /// Wakes the upgrade to look for a family to move.
+    wake: tokio::sync::Notify,
 }
 
 /// A family's newer build, as the Runtime page, the tray and the command
@@ -123,7 +135,8 @@ pub fn listing(state: &AppState) -> BTreeMap<String, RuntimeUpdate> {
             let under_way = switches
                 .get(&kind)
                 .filter(|switch| switch.update && switch.to != from_name)
-                .and_then(|switch| engines.row(&switch.to));
+                .and_then(|switch| engines.row(&switch.to))
+                .filter(|row| row.spec.name == from.spec.name);
             let to = under_way.unwrap_or(newest);
             let update = RuntimeUpdate {
                 from: from_name,
@@ -277,7 +290,7 @@ pub fn install(state: &SharedState, kind: &str) -> Result<String> {
         .find(|(from, _)| from.spec.engine == kind)
         .map(|(from, to)| (from.spec.clone(), to.clone()))
         .ok_or_else(|| fail("invalid_request", format!("{kind} has no newer build")))?;
-    start(state, from, to).map(|(name, _)| name)
+    start(state, from, to, true).map(|(name, _)| name)
 }
 
 /// Starts putting the build the engine set ships in the place of each
@@ -303,7 +316,7 @@ pub fn follow_release(state: &SharedState) {
     let mut all_started = true;
     for (from, to) in behind {
         let kind = from.engine.clone();
-        match start(state, from, to) {
+        match start(state, from, to, true) {
             Ok((name, update)) => {
                 tracing::info!("{kind}: taking {name}, the build Server {version} ships");
                 updates.push(update);
@@ -330,15 +343,17 @@ pub fn follow_release(state: &SharedState) {
     });
 }
 
-/// Starts putting a newer build in a family's selected build's place, and
+/// Starts putting another build in a family's selected build's place, and
 /// answers that build by selection name with the task that ends with the
-/// update; the build's row carries the progress, and the family's update
-/// the words where the selected build stays.
+/// update and says how it ended; the build's row carries the progress.
+/// With `card`, the family's update keeps the words where the selected
+/// build stays.
 fn start(
     state: &SharedState,
     from: EngineSpec,
     to: EngineRow,
-) -> Result<(String, tokio::task::JoinHandle<()>)> {
+    card: bool,
+) -> Result<(String, tokio::task::JoinHandle<Result<(), Ended>>)> {
     if to.installing.is_some() {
         return Err(fail(
             "no_capacity",
@@ -363,21 +378,152 @@ fn start(
     let update = tokio::spawn(async move {
         let result = replace(&st, &from, &to, &cancel).await;
         st.show_phase(&selection_name(&to), None);
-        match result {
+        match &result {
             Ok(()) => {}
             Err(Ended::Cancelled) => tracing::info!("{}: the update was cancelled", from.engine),
-            Err(Ended::Failed(words)) => {
+            Err(Ended::Failed(words) | Ended::Unfetched(words)) => {
                 tracing::warn!("{}: {words}", from.engine);
-                st.updates
-                    .failures
-                    .lock()
-                    .unwrap()
-                    .insert(from.engine.clone(), words);
+                if card {
+                    st.updates
+                        .failures
+                        .lock()
+                        .unwrap()
+                        .insert(from.engine.clone(), words.clone());
+                }
             }
         }
         st.end_switch(&from.engine);
+        result
     });
     Ok((to_name, update))
+}
+
+/// Records that the person chose a family's build, so the upgrade to a
+/// faster build leaves the family alone.
+pub fn chosen(state: &AppState, kind: &str) {
+    settle(state, kind);
+}
+
+fn settle(state: &AppState, kind: &str) {
+    let mut record = state.updates.record.lock().unwrap();
+    if record.settled.insert(kind.to_owned()) {
+        save(&record);
+    }
+}
+
+/// Wakes the upgrade to look for a family to move: at the end of a model
+/// download, a runtime install or a switch of builds, and when the
+/// setting is turned on.
+pub fn wake_upgrade(state: &AppState) {
+    state.updates.wake.notify_one();
+}
+
+/// Cancels the upgrade under way, which ends before its switch begins, and
+/// lets go of it, so its family is tried again once the setting is on.
+pub fn stop_upgrade(state: &AppState) {
+    let mut upgrading = state.updates.upgrading.lock().unwrap();
+    let Some(kind) = upgrading.clone() else {
+        return;
+    };
+    match state.cancel_switch(&kind) {
+        Ok(()) => *upgrading = None,
+        Err(error) => tracing::info!(
+            "{kind}: the upgrade goes on: {}",
+            crate::fail::message(&error)
+        ),
+    }
+}
+
+/// Moves each family, one at a time, from a default to the first upgrade
+/// row the device takes, with the steps of an update, while the setting
+/// is on, every selected build is on disk and nothing downloads, installs
+/// or switches: at start, and each time `wake_upgrade` is called. A family
+/// it moved, found unable to run here or saw cancelled on its card is
+/// recorded and left alone after; one whose download failed or whose
+/// upgrade could not start is tried again at the next start, and one the
+/// setting stopped once the setting is on again.
+pub async fn upgrade(state: SharedState) {
+    let mut tried: BTreeSet<String> = BTreeSet::new();
+    loop {
+        let begun = {
+            let mut upgrading = state.updates.upgrading.lock().unwrap();
+            next_upgrade(&state, &tried).map(|(from, to)| {
+                let kind = from.engine.clone();
+                tried.insert(kind.clone());
+                let to_name = selection_name(&to.spec);
+                match start(&state, from, to, false) {
+                    Ok((_, task)) => {
+                        tracing::info!("{kind}: moving to {to_name}, the faster build here");
+                        *upgrading = Some(kind.clone());
+                        Some((kind, task))
+                    }
+                    Err(error) => {
+                        tracing::warn!(
+                            "{kind}: moving to {to_name} could not start: {}",
+                            crate::fail::message(&error)
+                        );
+                        None
+                    }
+                }
+            })
+        };
+        let (kind, task) = match begun {
+            Some(Some(begun)) => begun,
+            Some(None) => continue,
+            None => {
+                state.updates.wake.notified().await;
+                continue;
+            }
+        };
+        let ended = task.await;
+        let stopped = state.updates.upgrading.lock().unwrap().take().is_none();
+        match ended {
+            Ok(Err(Ended::Cancelled)) if stopped => {
+                tried.remove(&kind);
+            }
+            Ok(Ok(()) | Err(Ended::Failed(_) | Ended::Cancelled)) => settle(&state, &kind),
+            Ok(Err(Ended::Unfetched(_))) | Err(_) => {}
+        }
+    }
+}
+
+/// The next family to move and the build it moves to, where the setting
+/// is on and nothing downloads, installs or switches; families `tried`
+/// names are passed over.
+fn next_upgrade(state: &AppState, tried: &BTreeSet<String>) -> Option<(EngineSpec, EngineRow)> {
+    let on = state.settings.read().unwrap().upgrade_runtimes;
+    let switching = !state.switches.lock().unwrap().is_empty();
+    let downloading = state
+        .runtime
+        .lock()
+        .unwrap()
+        .values()
+        .any(|runtime| runtime.downloading.is_some());
+    if !on || switching || downloading {
+        return None;
+    }
+    let left: BTreeSet<String> = state
+        .updates
+        .record
+        .lock()
+        .unwrap()
+        .settled
+        .union(tried)
+        .cloned()
+        .collect();
+    let engines = state.engines.lock().unwrap();
+    if engines.installing()
+        || engines.rows.iter().any(|row| row.installing.is_some())
+        || engines
+            .selected
+            .values()
+            .any(|name| !engines.row(name).is_some_and(|row| row.installed))
+    {
+        return None;
+    }
+    engines
+        .upgrade(&left)
+        .map(|(from, to)| (from.spec.clone(), to.clone()))
 }
 
 /// Removes a newer build this update downloaded, unless the family
@@ -416,7 +562,7 @@ async fn replace(
         if cancel.load(Ordering::Relaxed) {
             return Err(Ended::Cancelled);
         }
-        return Err(Ended::Failed(format!(
+        return Err(Ended::Unfetched(format!(
             "{} could not be installed{why}. {}",
             to.build,
             state.in_use_words(kind, Some(&from_name))
