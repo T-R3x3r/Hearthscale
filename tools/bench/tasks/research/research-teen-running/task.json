@@ -38,8 +38,7 @@
     },
     {
       "kind": "transcript",
-      "noMarkupInAnswer": true,
-      "maxIdenticalCalls": 2
+      "noMarkupInAnswer": true
     }
   ]
 }
