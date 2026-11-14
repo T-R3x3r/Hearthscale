@@ -6,7 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use contract::index::{IndexPlace, IndexSearch, IndexStatus};
+use contract::index::{IndexPlace, IndexSearch};
 use tokio_util::sync::CancellationToken;
 
 /// Whether the searcher may read a path now.
@@ -36,7 +36,9 @@ pub struct Page {
 #[async_trait]
 pub trait FileIndex: Send + Sync {
     fn places(&self) -> Vec<IndexPlace>;
-    fn status(&self) -> Result<IndexStatus, String>;
+    /// The files that wait to be read in the folders `reads` allows, of
+    /// the place named, or of every place.
+    fn waiting(&self, place: Option<&str>, reads: Reads) -> Result<u64, String>;
     /// The hits of a search for an app: the files `reads` allows, and the
     /// documents the app put when no place is named.
     async fn search(

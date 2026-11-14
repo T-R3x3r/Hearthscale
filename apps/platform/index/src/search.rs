@@ -330,6 +330,22 @@ impl Index {
         }
     }
 
+    /// The files that wait to be read in the folders the asker may read.
+    pub fn waiting_for(&self, asker: &Asker) -> Result<u64, String> {
+        Ok(self
+            .files
+            .waiting_by_folder()?
+            .into_iter()
+            .filter(|(path, _)| {
+                asker
+                    .reads
+                    .as_ref()
+                    .is_none_or(|reads| reads(Path::new(path)))
+            })
+            .map(|(_, count)| count)
+            .sum())
+    }
+
     /// The asker narrowed to one place: the files below its roots, and
     /// none of the documents apps put.
     pub fn in_place(&self, asker: Asker, place: &str) -> Result<Asker, String> {

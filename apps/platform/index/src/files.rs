@@ -548,6 +548,22 @@ impl FilesDb {
         rows.collect::<Result<_, _>>().map_err(sql)
     }
 
+    /// Each folder with files that wait to be read, by its path, with how
+    /// many.
+    pub(crate) fn waiting_by_folder(&self) -> Result<Vec<(String, u64)>, String> {
+        let db = self.reader();
+        let mut statement = db
+            .prepare_cached(
+                "SELECT o.path, COUNT(*) FROM files f JOIN folders o ON o.id = f.folder
+                 WHERE f.state = 'waiting' GROUP BY f.folder",
+            )
+            .map_err(sql)?;
+        let rows = statement
+            .query_map([], |row| Ok((row.get(0)?, row.get::<_, i64>(1)? as u64)))
+            .map_err(sql)?;
+        rows.collect::<Result<_, _>>().map_err(sql)
+    }
+
     /// The ids of a file's passages.
     fn passages_of(tx: &Transaction<'_>, file: i64) -> Result<Vec<i64>, String> {
         let mut statement = tx
