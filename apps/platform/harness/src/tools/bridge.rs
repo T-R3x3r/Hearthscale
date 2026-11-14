@@ -1,7 +1,8 @@
 //! The bridge: the two tools through which an agent reaches every deferred
 //! tool, so the `tools` array a model sees stays fixed. Search reads the
-//! catalogue, never asks, and answers each match's whole definition, so a
-//! found tool can be called at once; `tool_call` takes any deferred tool by
+//! catalogue and the agent's own tools that the array leaves out, never
+//! asks, and answers each match's whole definition, so a found tool can be
+//! called at once; `tool_call` takes any deferred tool by
 //! name, found or not, and is expanded by the loop into calls on the
 //! underlying tools, so this file holds only its definition.
 
@@ -10,6 +11,7 @@ use ports::contract::events::PlatformEvent;
 use ports::contract::session::Structured;
 use serde_json::{Value, json};
 use toolkit::js;
+use toolkit::schema_text::declaration_of;
 
 use crate::dispatch::ToolRun;
 use crate::tools::{Answer, Args, Body, Outcome, Tool, definition};
@@ -43,9 +45,32 @@ impl Body for Search {
                 name,
             });
         }
+        // A tool of the agent's own that the request does not list is
+        // found by its exact name.
+        let named: Vec<_> = harness
+            .unlisted(&run.session)
+            .into_iter()
+            .filter(|t| queries.iter().any(|q| js::trim(q) == t.name()))
+            .collect();
+        let mut found: Vec<String> = named.iter().map(|t| t.name().to_string()).collect();
+        let mut texts: Vec<String> = named
+            .iter()
+            .map(|t| {
+                declaration_of(
+                    t.name(),
+                    &t.definition.description,
+                    &t.definition.parameters,
+                    t.declared.as_ref().and_then(|d| d.output.as_ref()),
+                )
+            })
+            .collect();
+        if texts.is_empty() || !answer.found.is_empty() {
+            texts.push(answer.text);
+        }
+        found.extend(answer.found);
         Ok(Answer {
-            content: crate::tools::text(answer.text),
-            structured: json!({ "found": answer.found })
+            content: crate::tools::text(texts.join("\n\n")),
+            structured: json!({ "found": found })
                 .as_object()
                 .cloned()
                 .map(Structured),

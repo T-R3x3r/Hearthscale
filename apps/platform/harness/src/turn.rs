@@ -2228,6 +2228,19 @@ impl Harness {
         if told { Vec::new() } else { vec![fact] }
     }
 
+    /// The tools a session's prefix holds that its requests do not list,
+    /// which tool_call runs.
+    pub(crate) fn unlisted(&self, session: &str) -> Vec<Arc<Tool>> {
+        let Some(held) = self.turns().prefixes.get(session).cloned() else {
+            return Vec::new();
+        };
+        held.tools
+            .iter()
+            .filter(|t| !held.listed.iter().any(|d| d.name == t.name()))
+            .cloned()
+            .collect()
+    }
+
     /// The names of the tools the model of a session calls: those of its
     /// own list, and, where the list holds tool_call, those beyond it that
     /// tool_call runs.
