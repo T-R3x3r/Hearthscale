@@ -64,16 +64,13 @@ commit fails, it does not slow the computer.
 To make a model fit, the Server can unload idle models, put more of the model
 in system memory, wait for busy models or shorten the context. It never goes
 below a request's minimum context; automatic reductions also respect
-**Minimum automatic context** in [Model defaults](/docs/server/runtime/defaults):
-32,768 tokens unless you set another, or a model's own longest context where
-that is shorter.
+**Minimum automatic context**.
 
 With no context set, a model gets the longest context at which every layer
 fits on the graphics card. Where no context fits that way, the model keeps
 the context it gets with no other model loaded, with the memory other
-programs use as it is, and at least the minimum automatic context. The
-layers that do not fit on the card go to system memory, which makes the
-model slower. The context gets shorter only where
+programs use as it is. The layers that do not fit on the card go to system
+memory, which makes the model slower. The context gets shorter only where
 system memory cannot hold those layers either. Once the other models free
 the card, the model loads again with every layer on the card at its next
 request. A prompt longer than the context loads the model again with more.

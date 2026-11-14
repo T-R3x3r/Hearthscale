@@ -31,8 +31,6 @@ pub struct Settings {
     /// Models may take all of the computer's memory: nothing is kept free and
     /// no limit above applies.
     pub all_memory: bool,
-    /// The shortest context the Server sizes a load to by itself, at most
-    /// the model's own longest.
     pub fit_min_context: u32,
     /// The model with vision support that describes images for a text-only
     /// chat model, or null.
@@ -71,7 +69,7 @@ impl Default for Settings {
             device_limit_mib: None,
             system_limit_mib: None,
             all_memory: false,
-            fit_min_context: 32768,
+            fit_min_context: 4096,
             vision_model: None,
             jit: true,
             verbose_logs: false,
