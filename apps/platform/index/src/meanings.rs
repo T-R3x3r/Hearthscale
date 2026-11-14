@@ -91,21 +91,26 @@ pub(crate) async fn run(index: Weak<Index>) {
             match embedded {
                 Ok(vectors) => {
                     me.unavailable(None);
-                    let made: Vec<(Row, Vec<u8>, Vec<u8>)> = batch
+                    let kept: Vec<(Vec<u8>, Vec<u8>)> = batch
                         .into_iter()
                         .zip(vectors)
-                        .map(|(missing, vector)| (missing.row, missing.hash, vector_bytes(&vector)))
-                        .collect();
-                    let kept: Vec<(Vec<u8>, Vec<u8>)> = made
-                        .iter()
-                        .map(|(_, hash, bytes)| (hash.clone(), bytes.clone()))
+                        .map(|(missing, vector)| (missing.hash, vector_bytes(&vector)))
                         .collect();
                     if let Err(e) = me.files.keep_vectors(&identity, &kept) {
                         me.warn(&e);
                         continue;
                     }
                     if !switching {
-                        me.matrix_add(made.iter().map(|(row, _, bytes)| (*row, bytes.as_slice())));
+                        let hashes: Vec<&[u8]> =
+                            kept.iter().map(|(hash, _)| hash.as_slice()).collect();
+                        match me.files.rows_with(&hashes) {
+                            Ok(rows) => me.matrix_add(
+                                &identity,
+                                rows.into_iter()
+                                    .map(|(row, at)| (row, kept[at].1.as_slice())),
+                            ),
+                            Err(e) => me.warn(&e),
+                        }
                     }
                     cursor = after;
                 }
@@ -170,15 +175,43 @@ impl Index {
         }
     }
 
-    fn matrix_add<'a>(&self, rows: impl IntoIterator<Item = (Row, &'a [u8])>) {
+    /// Adds rows of a model's vectors to the matrix, while it holds that
+    /// model's.
+    fn matrix_add<'a>(&self, model: &str, rows: impl IntoIterator<Item = (Row, &'a [u8])>) {
         let mut matrix = self.matrix.write().unwrap_or_else(|e| e.into_inner());
-        if let Some(matrix) = matrix.as_mut() {
+        if let Some(matrix) = matrix.as_mut().filter(|matrix| matrix.model == model) {
             for (row, bytes) in rows {
                 if let Err(e) = matrix.add(row, bytes) {
                     self.warn(&e);
                 }
             }
         }
+    }
+
+    /// Puts the passages of a file whose vectors the matrix's model made
+    /// into the matrix, in place of the rows they had: a file read again
+    /// keeps the meanings of its passages that did not change.
+    pub(crate) fn refill(&self, file: i64) {
+        let Some(model) = self
+            .matrix
+            .read()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .map(|matrix| matrix.model.clone())
+        else {
+            return;
+        };
+        let mut rows: Vec<(Row, Vec<u8>)> = Vec::new();
+        if let Err(e) = self.files.load(&model, Some(file), |row, bytes| {
+            rows.push((row, bytes.to_vec()))
+        }) {
+            self.warn(&e);
+            return;
+        }
+        self.matrix_add(
+            &model,
+            rows.iter().map(|(row, bytes)| (*row, bytes.as_slice())),
+        );
     }
 
     /// Reads every vector of the model into a new matrix, which then
@@ -196,7 +229,7 @@ impl Index {
                     failed.get_or_insert(e);
                 }
             };
-            index.files.load(&model, &mut add)?;
+            index.files.load(&model, None, &mut add)?;
             index.puts.load(&model, &mut add)?;
             if let Some(e) = failed {
                 index.warn(&e);
@@ -241,7 +274,10 @@ impl Index {
                 .map(|(row, bytes)| (row.key.id(), bytes.clone()))
                 .collect::<Vec<_>>(),
         )?;
-        self.matrix_add(made.iter().map(|(row, bytes)| (*row, bytes.as_slice())));
+        self.matrix_add(
+            model,
+            made.iter().map(|(row, bytes)| (*row, bytes.as_slice())),
+        );
         Ok(true)
     }
 

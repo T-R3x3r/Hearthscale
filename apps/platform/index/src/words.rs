@@ -273,6 +273,7 @@ impl Index {
         match self.files.read(file.id, &hash, blank.as_deref(), &kept) {
             Ok(lost) => {
                 self.matrix_remove(lost.into_iter().map(Key::Passage));
+                self.refill(file.id);
                 Read::Done
             }
             Err(e) => Read::Unread {
@@ -318,6 +319,7 @@ impl Index {
             lost.push(Key::Passage(passage.id));
         }
         self.matrix_remove(lost);
+        self.refill(gone);
         Read::Done
     }
 

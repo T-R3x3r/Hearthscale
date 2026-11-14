@@ -140,7 +140,6 @@ impl Waiting {
 
 /// A passage whose vector the model has not made.
 pub(crate) struct Missing {
-    pub row: Row,
     pub hash: Vec<u8>,
     pub header: String,
     pub text: String,
@@ -851,8 +850,9 @@ impl FilesDb {
 
     // The meanings queue.
 
-    /// Passages after a hash whose vector the model has not made, in
-    /// hash order; only the passages it answers are read whole.
+    /// Hashes after a hash whose vector the model has not made, in hash
+    /// order, each with one passage that has it; only the passages it
+    /// answers are read whole.
     pub(crate) fn missing(
         &self,
         model: &str,
@@ -862,30 +862,53 @@ impl FilesDb {
         let db = self.reader();
         let mut statement = db
             .prepare_cached(
-                "SELECT p.id, f.folder, p.file, p.hash, p.header, p.text
-                 FROM (SELECT p.id FROM passages AS p INDEXED BY passages_hash
+                "SELECT p.hash, p.header, p.text
+                 FROM (SELECT MIN(p.id) AS id FROM passages AS p INDEXED BY passages_hash
                        WHERE p.hash > ?1 AND NOT EXISTS
                          (SELECT 1 FROM vectors v WHERE v.hash = p.hash AND v.model = ?2)
-                       ORDER BY p.hash LIMIT ?3) m
-                 JOIN passages p ON p.id = m.id JOIN files f ON f.id = p.file
+                       GROUP BY p.hash ORDER BY p.hash LIMIT ?3) m
+                 JOIN passages p ON p.id = m.id
                  ORDER BY p.hash",
             )
             .map_err(sql)?;
         let rows = statement
             .query_map(params![after, model, limit as i64], |row| {
                 Ok(Missing {
-                    row: Row {
-                        key: Key::Passage(row.get(0)?),
-                        owner: row.get(1)?,
-                        doc: row.get(2)?,
-                    },
-                    hash: row.get(3)?,
-                    header: row.get(4)?,
-                    text: row.get(5)?,
+                    hash: row.get(0)?,
+                    header: row.get(1)?,
+                    text: row.get(2)?,
                 })
             })
             .map_err(sql)?;
         rows.collect::<Result<_, _>>().map_err(sql)
+    }
+
+    /// Every passage with one of the hashes, for the matrix: each with the
+    /// place of its hash among them.
+    pub(crate) fn rows_with(&self, hashes: &[&[u8]]) -> Result<Vec<(Row, usize)>, String> {
+        let db = self.reader();
+        let mut statement = db
+            .prepare_cached(
+                "SELECT p.id, f.folder, p.file FROM passages p JOIN files f ON f.id = p.file
+                 WHERE p.hash = ?1",
+            )
+            .map_err(sql)?;
+        let mut out = Vec::with_capacity(hashes.len());
+        for (at, hash) in hashes.iter().enumerate() {
+            let rows = statement
+                .query_map(params![hash], |row| {
+                    Ok(Row {
+                        key: Key::Passage(row.get(0)?),
+                        owner: row.get(1)?,
+                        doc: row.get(2)?,
+                    })
+                })
+                .map_err(sql)?;
+            for row in rows {
+                out.push((row.map_err(sql)?, at));
+            }
+        }
+        Ok(out)
     }
 
     pub(crate) fn keep_vectors(
@@ -947,17 +970,28 @@ impl FilesDb {
             .map_err(sql)
     }
 
-    /// Every passage with the model's vector, for the matrix.
-    pub(crate) fn load(&self, model: &str, mut each: impl FnMut(Row, &[u8])) -> Result<(), String> {
+    /// Every passage with the model's vector, of one file or of all, for
+    /// the matrix.
+    pub(crate) fn load(
+        &self,
+        model: &str,
+        file: Option<i64>,
+        mut each: impl FnMut(Row, &[u8]),
+    ) -> Result<(), String> {
+        const ALL: &str = "SELECT p.id, f.folder, p.file, v.vector FROM passages p
+                           JOIN files f ON f.id = p.file
+                           JOIN vectors v ON v.hash = p.hash AND v.model = ?1";
         let db = self.reader();
-        let mut statement = db
-            .prepare(
-                "SELECT p.id, f.folder, p.file, v.vector FROM passages p
-                 JOIN files f ON f.id = p.file
-                 JOIN vectors v ON v.hash = p.hash AND v.model = ?1",
-            )
-            .map_err(sql)?;
-        let mut rows = statement.query(params![model]).map_err(sql)?;
+        let mut statement = match file {
+            Some(_) => db.prepare_cached(&format!("{ALL} WHERE p.file = ?2")),
+            None => db.prepare_cached(ALL),
+        }
+        .map_err(sql)?;
+        let mut rows = match file {
+            Some(file) => statement.query(params![model, file]),
+            None => statement.query(params![model]),
+        }
+        .map_err(sql)?;
         while let Some(row) = rows.next().map_err(sql)? {
             let vector: &[u8] = row
                 .get_ref(3)
