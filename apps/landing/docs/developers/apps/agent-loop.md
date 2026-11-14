@@ -28,8 +28,8 @@ Hearthscale sets no limit of its own on the requests of a turn. Set
 
 ## The prompt {#prompt}
 
-The system prompt holds Hearthscale's rules, your prompt files, the roots
-with their paths, the skills, the shared tools, the user's own instructions,
+The system prompt holds Hearthscale's rules, your prompt files, the shared
+tools, the skills, the roots with their paths, the user's own instructions,
 the project's instructions and the memory index, in that order. The system
 prompt and the tool list stay as the conversation's first turn built them,
 so the model's runtime can reuse its prompt cache from turn to turn. They are
@@ -58,6 +58,25 @@ message:
 
 A folder's entries, the window's apps and the places appear only when they
 differ from what an earlier block that the model still sees says.
+
+## Small models {#small}
+
+A model with fewer than 15 billion parameters gets a shorter prompt. The
+count comes from the model's card, as the total of a mixture of experts, and
+the limit from `small.json` in the platform's harness. A card that states no
+count gets the full prompt. The prompt follows the model, so it changes only
+when the conversation moves to another model.
+
+- Core tools with a short description, such as `read`, `bash`, `python` and
+  `file_search`, carry it in place of the full one.
+- An agent with `tool_call` reaches `generate`, the helper tools and
+  `exec_wait` through `tool_call`. The prompt names each of them in one line,
+  with what it does and its arguments, in place of a definition in the tool
+  list. `tool_search` with the exact name of one of them answers its whole
+  definition.
+- Each skill gets the first 160 characters of its description, the skills
+  take at most 400 tokens, and a line before them says to read the
+  `SKILL.md` of a skill that fits the task first.
 
 ## Tool calls written out of form {#repair}
 
@@ -97,6 +116,15 @@ reads.
   paragraph of 300 characters or more, or one that ends with a question, is
   never asked about, and neither is a reply of a model that reasons and
   cannot turn its thinking off.
+- **Figures no program worked out.** For an agent with `python`, `bash` or
+  `exec`, a reply that ends the turn with no call is set aside once a turn
+  when it states a figure, such as a sum or an average, that no tool result
+  or message of the user holds, while the tool results hold data and no
+  program ran in the turn. A whole number of one or two digits is never
+  held against a reply. The request goes again, with a reminder to work the
+  figures out with a program that reads the data from its file, and every
+  later request keeps the reminder there. Both reminders can come in one
+  turn, in the order they were sent.
 - **The same call again and again.** The third call in a row with the same
   name and arguments is refused, and so is a call that repeats another call
   of the same reply. `bash_wait` and `exec_wait` may repeat from reply to
@@ -174,7 +202,10 @@ results of that round (`compaction.clipped`).
 ## Paths and commands {#paths}
 
 The prompt lists the conversation's roots with their paths, the attached
-folders first, and says where `bash` starts. Small models often mix up
+folders first, and says where `bash` starts. On Windows, the roots' paths
+use forward slashes, such as `C:/Users/…`, the form that `bash`, Python and
+every tool read, in the prompt, in the turn block and in the answers of
+`write`, `bash` and `file_search`. Small models often mix up
 handles, paths and tools, so a command gets a line beside its output when it:
 
 - Names a root's handle as a path. The line gives the handle's path.
@@ -187,4 +218,6 @@ handles, paths and tools, so a command gets a line beside its output when it:
   to use forward slashes or quotes.
 
 A file tool's path that names its root itself is answered with the call
-that reaches the root.
+that reaches the root. A call to a skill's name, as if the skill were a
+tool, is refused with the `read` call that opens its `SKILL.md`: the skill's
+root and the path `SKILL.md`.
