@@ -2006,7 +2006,7 @@
   background: var(--hov);
   font: inherit;
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   color: var(--text);
 }
 
@@ -2107,6 +2107,23 @@
 
 .hs-ask[data-narrow='true'] .hs-ask-actions {
   flex-wrap: wrap;
+}
+
+/* A narrow card shows its title whole, and who asks on a line under it. */
+.hs-ask[data-narrow='true'] .hs-ask-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: calc(var(--space) * 2);
+}
+
+.hs-ask[data-narrow='true'] .hs-ask-title {
+  white-space: normal;
+}
+
+.hs-ask[data-narrow='true'] .hs-ask-app {
+  grid-row: 2;
+  grid-column: 2 / -1;
+  margin-left: 0;
 }
 
 .hs-ask-options {
