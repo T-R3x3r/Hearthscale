@@ -25,13 +25,15 @@
 //! result a tool gives the third time in one turn says that calling it
 //! again will not change it. A reply that answered the reminder of an
 //! announced step follows the message that carried it, reminder and all.
+//! A reply that reached its length limit inside its reasoning, and that
+//! its turn continues, is followed by a message that asks to go on.
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use ports::contract::harness::{ChatContent, ChatContentPart, ChatMessage, ChatRole, SkillRow};
 use ports::contract::session::{
-    AgentPart, Content, DescriptionFailure, Entry, EntryBody, MentionItem, RetryReason,
+    AgentPart, AgentStop, Content, DescriptionFailure, Entry, EntryBody, MentionItem, RetryReason,
     SessionRoot, ToolCall, UserPart,
 };
 use ports::policy::Target;
@@ -429,6 +431,49 @@ fn message(role: ChatRole, content: ChatContent) -> ChatMessage {
 /// and every later request carries there too.
 pub(crate) const ANNOUNCED: &str = "Your last reply was set aside: it announced a next step or wrote out a call, but made no tool call, so nothing ran. If a step remains, make its tool call now. If the work is done, answer the person.";
 
+/// What follows a reply that reached its length limit inside its
+/// reasoning, in the request that continues it and in every later one.
+pub(crate) const CUT: &str = "Your last reply reached its length limit while you were still thinking, so it holds no answer and no tool call. Go on from where it stopped: make the next tool call, or answer the person.";
+
+/// The turn of the newest message of a path, where that message is a reply
+/// that reached its length limit inside its reasoning: its only words are
+/// its reasoning, and it made no call.
+pub(crate) fn cut_off(path: &[Entry]) -> Option<&str> {
+    let newest = path.iter().rev().find(|e| {
+        matches!(
+            &e.body,
+            EntryBody::UserMessage { .. }
+                | EntryBody::AgentMessage { .. }
+                | EntryBody::AppEntry {
+                    context: Some(_),
+                    ..
+                }
+        )
+    })?;
+    match &newest.body {
+        EntryBody::AgentMessage {
+            parts,
+            tool_calls: None,
+            stop: AgentStop::Length,
+            turn,
+            ..
+        } if !parts.is_empty()
+            && parts.iter().all(|p| {
+                matches!(
+                    p,
+                    AgentPart::Text {
+                        reasoning: Some(_),
+                        ..
+                    }
+                )
+            }) =>
+        {
+            Some(turn)
+        }
+        _ => None,
+    }
+}
+
 /// The words a result carries the third time and after that a tool gives
 /// it in one turn.
 const REPEATED: &str =
@@ -461,7 +506,7 @@ pub fn messages_of(path: &[Entry], pending_block: &str, options: &ViewOptions) -
             )),
         ));
     }
-    for entry in path {
+    for (at, entry) in path.iter().enumerate() {
         match &entry.body {
             EntryBody::UserMessage { parts, .. } => {
                 let pixels = pixelled.contains(&entry.id);
@@ -534,6 +579,9 @@ pub fn messages_of(path: &[Entry], pending_block: &str, options: &ViewOptions) -
                 retries,
                 ..
             } => {
+                if cut_off(&path[..at]) == Some(turn.as_str()) {
+                    messages.push(message(ChatRole::User, ChatContent::Text(CUT.into())));
+                }
                 if retries
                     .iter()
                     .flatten()
@@ -627,6 +675,9 @@ pub fn messages_of(path: &[Entry], pending_block: &str, options: &ViewOptions) -
         && !pending_block.is_empty()
     {
         append_block(&mut messages[at], pending_block);
+    }
+    if options.turn.is_some() && cut_off(path) == options.turn {
+        messages.push(message(ChatRole::User, ChatContent::Text(CUT.into())));
     }
     merged(messages)
 }

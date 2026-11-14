@@ -12,7 +12,10 @@
 //! aside once a turn, and the request sent again carries a reminder in
 //! its last tool result or message of the person, so two messages of the
 //! person never follow each other; every later request carries it there
-//! too, so the history stays as it was sent.
+//! too, so the history stays as it was sent. A reply cut at its length
+//! limit inside its reasoning stays in the log, and up to two requests
+//! after it, each with the reasoning off, ask to go on from it, unless
+//! its reasoning runs in a loop.
 //!
 //! A round that proposes calls persists every `call.prepared` before any
 //! runs, climbs the ladder per call, writes `call.dispatched` before a body
@@ -79,8 +82,8 @@ use crate::roots::{
 use crate::skills::{SkillOrigin, merge_skills, scan_skills, skill_roots, skills_index};
 use crate::tools::{Args, Tool, search};
 use crate::view::{
-    ANNOUNCED, ViewOptions, descriptions_of, messages_of, pixel_entries, remind, reply_text,
-    words_of,
+    ANNOUNCED, ViewOptions, cut_off, descriptions_of, messages_of, pixel_entries, remind,
+    reply_text, words_of,
 };
 use toolkit::tokens::tokens_of;
 
@@ -130,6 +133,15 @@ const QUESTION_MARKS: [char; 3] = ['?', '？', '؟'];
 
 /// How long the question about a reply may take before the reply stands.
 const ANNOUNCED_DEADLINE: Duration = Duration::from_secs(20);
+
+/// How many times a turn continues replies that reached their length
+/// limit inside their reasoning, each with the reasoning off.
+const CONTINUATIONS: usize = 2;
+
+/// The characters at the end of a text that, found this many times in it,
+/// mark it as repeating itself.
+const LOOP_TAIL: usize = 100;
+const LOOP_TIMES: usize = 3;
 
 /// The share of the window the turn block's lines of the shown apps' tools
 /// take at most; past it, the rest go by name.
@@ -2599,6 +2611,7 @@ impl Harness {
         let mut recent: Vec<String> = Vec::new();
         let mut stuck = 0;
         let mut overflows = 0;
+        let mut continued = 0;
         // The window the runtime stated when it refused a request as too
         // large, which this turn plans with from then on.
         let mut stated: Option<u64> = None;
@@ -2633,10 +2646,10 @@ impl Harness {
                         return Ok(());
                     }
                 }
-                // A reply cut at its length limit ends the turn once its
-                // calls are answered: a model that ran out of room is often
-                // repeating itself, and another round would run to the
-                // limit again.
+                // A reply cut at its length limit that is not continued
+                // ends the turn once its calls are answered: a model that
+                // ran out of room is often repeating itself, and another
+                // round would run to the limit again.
                 if stop == StopReason::Length {
                     return Ok(());
                 }
@@ -2769,10 +2782,14 @@ impl Harness {
                     tools: (!held.sent.tools.is_empty()).then(|| held.sent.tools.clone()),
                     format: None,
                     sampling,
-                    reasoning: state
-                        .reasoning
-                        .filter(|_| card.reasoning_levels.len() > 1)
-                        .or(agent.agent.model.reasoning),
+                    reasoning: if cut_off(&path) == Some(turn_id.as_str()) {
+                        Some(Reasoning::None)
+                    } else {
+                        state
+                            .reasoning
+                            .filter(|_| card.reasoning_levels.len() > 1)
+                            .or(agent.agent.model.reasoning)
+                    },
                     repeatable: None,
                     context: asked_context(&card, &held),
                     model: None,
@@ -2945,6 +2962,19 @@ impl Harness {
                     AgentStop::Error => {
                         stop = StopReason::Error;
                         return Ok(());
+                    }
+                    // A reply cut inside its reasoning goes on with the
+                    // reasoning off, unless its reasoning runs in a loop.
+                    AgentStop::Length
+                        if reasoned
+                            && answer.is_empty()
+                            && tool_calls.is_empty()
+                            && continued < CONTINUATIONS
+                            && card.reasoning_levels.contains(&Reasoning::None)
+                            && !repeats_itself(&outcome.reasoning) =>
+                    {
+                        continued += 1;
+                        continue;
                     }
                     AgentStop::Length => stop = StopReason::Length,
                     _ => {}
@@ -3883,6 +3913,15 @@ fn asks(paragraph: &str) -> bool {
         .rev()
         .find(|c| c.is_alphanumeric() || QUESTION_MARKS.contains(c))
         .is_some_and(|c| QUESTION_MARKS.contains(&c))
+}
+
+/// Whether a text runs in a loop: its last `LOOP_TAIL` characters occur
+/// in it `LOOP_TIMES` times or more.
+fn repeats_itself(text: &str) -> bool {
+    let Some((at, _)) = text.char_indices().rev().nth(LOOP_TAIL - 1) else {
+        return false;
+    };
+    text.matches(&text[at..]).count() >= LOOP_TIMES
 }
 
 /// The entries of a branch the model still sees under the session's
