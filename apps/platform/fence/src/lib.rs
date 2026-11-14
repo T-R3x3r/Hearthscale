@@ -62,7 +62,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{Notify, OnceCell};
 use toolkit::ids::{hex, random_hex};
 use toolkit::locked;
-use toolkit::paths::{is_inside_any, resolve};
+use toolkit::paths::{is_inside, is_inside_any, resolve};
 
 #[cfg(target_os = "linux")]
 use crate::linux as sandbox;
@@ -385,6 +385,8 @@ pub struct Fenced {
     write: Vec<PathBuf>,
     /// What it reads beyond what it writes.
     read: Vec<PathBuf>,
+    /// What no fenced process reads, even inside what it reads.
+    hidden: Vec<PathBuf>,
     data_root: PathBuf,
 }
 
@@ -985,6 +987,13 @@ impl Fence {
             cwd: options.cwd,
             write,
             read: policy.folders.read,
+            hidden: self
+                .options
+                .deny_read
+                .iter()
+                .chain([&self.temp_dir])
+                .cloned()
+                .collect(),
             data_root: self.options.data_root.clone(),
         })
     }
@@ -1029,8 +1038,8 @@ impl Fenced {
     /// a write only where something shows one: a code or words that only a
     /// write meets, a writing program, or a path `shows_write` finds; a
     /// reading program's or builtin's refusal, and any other, is a read. A
-    /// path inside the data root or its own write set, or a read inside
-    /// what it reads, is a plain error of the program rather than the
+    /// path inside the data root or one the process writes, or a read of
+    /// one it reads, is a plain error of the program rather than the
     /// fence's, and is left out.
     pub fn violations(&self, stderr: &str, failed: bool) -> Violations {
         let refusal = Refusal::of(&self.env);
@@ -1042,8 +1051,8 @@ impl Fenced {
             let mut path = self.path_of(raw);
             let at = Path::new(&path);
             if is_inside_any(at, floor)
-                || is_inside_any(at, &self.write)
-                || (read && is_inside_any(at, &self.read))
+                || self.reaches(at, &self.write)
+                || (read && self.reaches(at, &self.read))
             {
                 return false;
             }
@@ -1175,8 +1184,8 @@ impl Fenced {
             .collect()
     }
 
-    /// Whether a refused path shows a write by where it lies: inside what
-    /// the process reads, so that its read was allowed; at a path that does
+    /// Whether a refused path shows a write by where it lies: where the
+    /// process reads, so that its read was allowed; at a path that does
     /// not exist, which only a write makes; or where the command sends
     /// output, `> path`.
     fn shows_write(&self, raw: &str) -> bool {
@@ -1187,7 +1196,21 @@ impl Fenced {
                 .trim_end()
                 .ends_with('>')
         });
-        is_inside_any(&at, &self.read) || !at.exists() || sent
+        self.reaches(&at, &self.read) || !at.exists() || sent
+    }
+
+    /// Whether the fence lets the process reach a path through `folders`:
+    /// the deepest of them that holds it lies deeper than each hidden
+    /// folder that holds it, since a folder given inside a hidden one is
+    /// reached again.
+    fn reaches(&self, at: &Path, folders: &[PathBuf]) -> bool {
+        let deepest = |set: &[PathBuf]| {
+            set.iter()
+                .filter(|folder| is_inside(at, folder))
+                .map(|folder| resolve(folder).components().count())
+                .max()
+        };
+        deepest(folders) > deepest(&self.hidden)
     }
 
     /// The new files the command names by absolute paths: each path, quoted
