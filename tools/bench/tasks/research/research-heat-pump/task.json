@@ -16,7 +16,7 @@
   "client": true,
   "skill": "deep-research",
   "sets": [],
-  "timeoutS": 1800,
+  "timeoutS": 900,
   "graders": [
     {
       "kind": "cites",
