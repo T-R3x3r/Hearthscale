@@ -37,8 +37,8 @@ explicitly selected model that cannot run produces an error.
 "agent": { "prompt": ["prompt/system.md", "prompt/style.md"] }
 ```
 
-Prompt files load in order, after Hearthscale's rules and before the roots,
-skills, shared tools, user instructions and conversation context. Project or
+Prompt files load in order, after Hearthscale's rules and before the shared
+tools, roots, skills, user instructions and conversation context. Project or
 workspace `AGENTS.md` and the memory index supply conversation context.
 
 Prompt files and the skills list are reread each turn. Each turn appends the
