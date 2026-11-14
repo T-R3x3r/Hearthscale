@@ -59,7 +59,7 @@ impl Body for Search {
         let index = &run.harness().ports.index;
         let places = index.places();
         if places.is_empty() {
-            return Err("The file index holds no folder yet. The person adds a folder or the whole device to the index first.".into());
+            return Ok(Answer::text(unindexed(run)));
         }
         let place = run.search_place().map(String::from);
         let scope = match &place {
@@ -205,6 +205,42 @@ impl Body for Search {
             ..Answer::default()
         })
     }
+}
+
+/// What a search answers while the index holds no place: the tools that
+/// search the files themselves, the folders the person attached first,
+/// then the home folder, each by its handle and its path as the roots
+/// list gives them.
+fn unindexed(run: &ToolRun) -> String {
+    let (own, _) = run.harness().tools_seen(&run.session, &run.app);
+    let holds = |name: &str| own.iter().any(|n| n == name);
+    let places: Vec<&SessionRoot> = [RootKind::Folder, RootKind::Home]
+        .iter()
+        .flat_map(|kind| run.roots.iter().filter(move |root| root.kind == *kind))
+        .collect();
+    let mut lines = vec![
+        "The file index holds no place yet, so file_search reads nothing. Search the files themselves instead.".to_string(),
+    ];
+    if places.is_empty() {
+        return lines.join(" ");
+    }
+    if holds("grep") && holds("find") {
+        let wheres: Vec<String> = places
+            .iter()
+            .map(|root| format!("root \"{}\" ({})", root.handle, root.path))
+            .collect();
+        lines.push(format!(
+            "grep finds words inside files and find finds files by name, in {}.",
+            wheres.join(" or ")
+        ));
+    }
+    if holds("bash") {
+        let path = &places[0].path;
+        lines.push(format!(
+            "In bash: grep -ril \"<word>\" \"{path}\" lists the files that hold a word, and find \"{path}\" -iname \"*<name>*\" finds files by name."
+        ));
+    }
+    lines.join(" ")
 }
 
 // The queries a call names: an array of them, or one as a string.

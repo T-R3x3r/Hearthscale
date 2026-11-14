@@ -6,7 +6,8 @@
 //! again as they grow and removed once the reply is in the log, and
 //! `queued/` keeps each message posted to a running turn in a file of its
 //! own, numbered in the order they came, until the log holds it, and
-//! `seen.json` keeps what the last turn saw, which the next turn compares.
+//! `seen.json` keeps the prefix the conversation sends and what its model
+//! was told, which the next turn sends and compares.
 
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, OpenOptions};

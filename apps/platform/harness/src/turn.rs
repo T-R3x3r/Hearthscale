@@ -11,7 +11,8 @@
 //! what it wrote. A reply that announces a step and makes no call is set
 //! aside once a turn, and the request sent again carries a reminder in
 //! its last tool result or message of the person, so two messages of the
-//! person never follow each other.
+//! person never follow each other; every later request carries it there
+//! too, so the history stays as it was sent.
 //!
 //! A round that proposes calls persists every `call.prepared` before any
 //! runs, climbs the ladder per call, writes `call.dispatched` before a body
@@ -38,7 +39,7 @@ use ports::contract::backend::TurnOutcome;
 use ports::contract::events::PlatformEvent;
 use ports::contract::harness::{
     ChatContent, ChatMessage, ChatRole, CompactResult, CompletionFormat, CompletionRequest,
-    ContextEstimate, FoundTools, HarnessView, SkillRow, SpentTokens,
+    ContextEstimate, FoundTools, HarnessView, SkillRow, SpentTokens, ToolDefinition,
 };
 use ports::contract::models::CompletionStop;
 use ports::contract::principal::{Origin, PrincipalRef};
@@ -66,7 +67,9 @@ use crate::compaction::{
 };
 use crate::dispatch::{CallSession, Invocation, TurnScope, context_of, failed, path_key, skipped};
 use crate::projection::{FoldMark, in_view};
-use crate::prompt::{Prefix, PrefixInput, build_prefix, now_fact, sha256, turn_block, unwrapped};
+use crate::prompt::{
+    Prefix, PrefixInput, build_prefix, definition_json, now_fact, sha256, turn_block, unwrapped,
+};
 use crate::recovery::Resumed;
 use crate::repair::{Wrote, own_markup, repaired, written_calls};
 use crate::roots::{
@@ -76,7 +79,8 @@ use crate::roots::{
 use crate::skills::{SkillOrigin, merge_skills, scan_skills, skill_roots, skills_index};
 use crate::tools::{Args, Tool, search};
 use crate::view::{
-    ViewOptions, appended, descriptions_of, messages_of, pixel_entries, reply_text, words_of,
+    ANNOUNCED, ViewOptions, descriptions_of, messages_of, pixel_entries, remind, reply_text,
+    words_of,
 };
 use toolkit::tokens::tokens_of;
 
@@ -112,10 +116,6 @@ pub(crate) const COLLECTING: [&str; 2] = ["exec_wait", "bash_wait"];
 
 /// The tools that start and steer helpers, which a helper never gets.
 const HELPER_TOOLS: [&str; 4] = ["spawn_agent", "message_agent", "wait_agents", "stop_agent"];
-
-/// What the request after a reply that announced a step and made no call
-/// carries in its last tool result or message of the person, once a turn.
-const ANNOUNCED: &str = "Your last reply was set aside: it announced a next step or wrote out a call, but made no tool call, so nothing ran. If a step remains, make its tool call now. If the work is done, answer the person.";
 
 /// What the model is asked of the end of a reply that made no call.
 const ANNOUNCED_ASK: &str = "You read the end of a reply that an assistant wrote to a person, in any language, after which it made no tool call. Say whether it announces a step the assistant is about to take now, such as reading, searching, running or writing something, rather than giving a result, an answer or a question to the person.";
@@ -217,33 +217,58 @@ impl ActiveTurn {
     }
 }
 
-/// What a turn's prefix carried that the next turn of its session tells
-/// the model about when it changed.
+/// The prefix a conversation sends: the system string and the tool
+/// definitions its first turn built, built again only for another revision
+/// of its agent, another card, another window on a card that does not size
+/// its context, or after a fold.
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Seen {
-    /// A hash of the memory index the prefix carries.
-    memory_key: String,
-    /// A hash of the deferred listing the prefix carries.
-    listing_key: String,
-    /// The bridge tools the app could call when the prefix was built.
+struct Sent {
+    revision: String,
+    model: String,
+    context_tokens: u64,
+    /// The fold whose history the prefix was built beside.
+    fold: Option<String>,
+    prefix: Prefix,
+    tools: Vec<ToolDefinition>,
+}
+
+/// What the model of a session was told as its newest turn began: a hash
+/// of each layer's text and of each tool's definition as they stood then,
+/// and the bridge tools the app could call.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Told {
+    layers: Vec<(String, String)>,
+    tools: Vec<(String, String)>,
     bridge: Arc<[Callable]>,
 }
 
-/// One session's prefix while its turn runs, kept while its definition
-/// and roots hold.
+/// What a session's model was sent and told, from turn to turn.
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Seen {
+    sent: Arc<Sent>,
+    told: Told,
+}
+
+/// One session's prefix while its turn runs: the prefix it sends, and what
+/// the agent's definition, roots and tools make now, which calls run on.
 pub struct HeldPrefix {
     revision: String,
     model: String,
     context_tokens: u64,
-    roots_key: String,
-    seen: Seen,
-    prefix: Prefix,
+    inputs_key: String,
+    sent: Arc<Sent>,
+    /// The prefix the current instructions, roots and tools make.
+    live: Prefix,
+    /// The bridge tools the app can call now.
+    bridge: Arc<[Callable]>,
     tools: Vec<Arc<Tool>>,
     /// The folder bash starts in, where it is not the workspace.
     start: Option<PathBuf>,
     roots: Vec<SessionRoot>,
-    /// The skills the agent carried when the prefix was built.
+    /// The skills the agent carries now.
     skills: Vec<SkillRow>,
 }
 
@@ -251,6 +276,85 @@ impl HeldPrefix {
     fn tool(&self, name: &str) -> Option<Arc<Tool>> {
         self.tools.iter().find(|t| t.name() == name).cloned()
     }
+
+    /// What the model learns of the instructions and tools as they stand.
+    fn told(&self) -> Told {
+        Told {
+            layers: self
+                .live
+                .layers
+                .iter()
+                .map(|l| (l.name.clone(), sha256(&l.text)))
+                .collect(),
+            tools: self
+                .tools
+                .iter()
+                .map(|t| {
+                    (
+                        t.name().to_string(),
+                        sha256(&definition_json(&t.definition)),
+                    )
+                })
+                .collect(),
+            bridge: self.bridge.clone(),
+        }
+    }
+}
+
+/// The hash a told set holds for one name.
+fn told_hash<'a>(told: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    told.iter()
+        .find(|(n, _)| n == name)
+        .map(|(_, hash)| hash.as_str())
+}
+
+/// What the turn block says when the instructions of a conversation that
+/// keeps its prefix changed.
+const CHANGED_LAYER: &str = "Part of your instructions changed since this conversation began, and this replaces what they say on it:";
+
+/// The layers of the instructions and the tools that changed since the
+/// model was last told, for a conversation that still sends the prefix it
+/// was told beside: each changed layer whole, each changed tool's whole
+/// definition, and the tools it may no longer call. The deferred listing
+/// is told by its changes of the bridge.
+fn prefix_changes(before: &Told, held: &HeldPrefix) -> Vec<String> {
+    let mut facts = Vec::new();
+    for layer in held.live.layers.iter().filter(|l| l.name != "deferred") {
+        if told_hash(&before.layers, &layer.name) != Some(sha256(&layer.text).as_str()) {
+            facts.push(format!("{CHANGED_LAYER}\n{}", layer.text));
+        }
+    }
+    for (name, _) in before.layers.iter().filter(|(n, _)| n != "deferred") {
+        if !held.live.layers.iter().any(|l| &l.name == name) {
+            facts.push(format!(
+                "Part of your instructions changed since this conversation began: what they say under \"{name}\" no longer applies."
+            ));
+        }
+    }
+    let mut gone = Vec::new();
+    for definition in &held.sent.tools {
+        let told = told_hash(&before.tools, &definition.name);
+        match held.tool(&definition.name) {
+            Some(tool) => {
+                let now = definition_json(&tool.definition);
+                if told != Some(sha256(&now).as_str()) {
+                    facts.push(format!(
+                        "The tool {} changed since this conversation began. Its definition now:\n{now}",
+                        definition.name
+                    ));
+                }
+            }
+            None if told.is_some() => gone.push(definition.name.as_str()),
+            None => {}
+        }
+    }
+    if !gone.is_empty() {
+        facts.push(format!(
+            "These tools can no longer be called: {}.",
+            gone.join(", ")
+        ));
+    }
+    facts
 }
 
 /// The context a request on a card states: the window that leaves the
@@ -258,7 +362,7 @@ impl HeldPrefix {
 /// the context a request states.
 fn asked_context(card: &Card, held: &HeldPrefix) -> Option<u64> {
     card.sized
-        .then(|| window_for(held.prefix.tokens(), ASKED_ROOM_TOKENS))
+        .then(|| window_for(held.sent.prefix.tokens(), ASKED_ROOM_TOKENS))
 }
 
 /// The block each turn keeps, by the message it follows; a later turn after
@@ -324,8 +428,9 @@ type Waiter = oneshot::Sender<Result<TurnOutcome, String>>;
 pub struct Turns {
     active: HashMap<String, Arc<ActiveTurn>>,
     prefixes: HashMap<String, Arc<HeldPrefix>>,
-    /// What the newest turn of each session saw, from its end on, while
-    /// the session is in memory; `seen.json` keeps it beside the log.
+    /// What each session's model was sent and told, from the start of its
+    /// newest turn on, while the session is in memory; `seen.json` keeps
+    /// it beside the log from the end of that turn.
     seen: HashMap<String, Seen>,
     /// The bridge tools each app could call when a prefix was last built,
     /// which the sessions that saw the same tools share.
@@ -898,13 +1003,23 @@ impl Harness {
         }
     }
 
-    /// What the session's last turn saw, as kept beside its log; a file
-    /// that does not read or parse is logged and taken as none.
-    fn kept_seen(&self, session: &str) -> Option<Seen> {
+    /// What the session's model was sent and told, as the harness holds it
+    /// or else as kept beside its log; a file that does not read or parse
+    /// is logged and taken as none.
+    fn seen_of(&self, session: &str) -> Option<Seen> {
+        if session.is_empty() {
+            return None;
+        }
+        if let Some(seen) = self.turns().seen.get(session) {
+            return Some(seen.clone());
+        }
         let words = match self.ports.sessions.seen(session) {
             Ok(None) => return None,
-            Ok(Some(kept)) => match serde_json::from_value(kept) {
-                Ok(seen) => return Some(seen),
+            Ok(Some(kept)) => match serde_json::from_value::<Seen>(kept) {
+                Ok(seen) => {
+                    self.turns().seen.insert(session.to_string(), seen.clone());
+                    return Some(seen);
+                }
                 Err(e) => format!("did not parse: {e}"),
             },
             Err(e) => format!("was not read: {e}"),
@@ -1006,16 +1121,21 @@ impl Harness {
             }
             // The turn ends under one guard, so a message posted or a wait
             // begun meanwhile reaches this turn's queue and waiters or
-            // finds the following turn or none. Of the prefix, only what
-            // the next turn's facts compare stays, also beside the log.
+            // finds the following turn or none. Of the prefix, what the
+            // conversation sends and what its model was told stay, also
+            // beside the log.
             // A message still queued when no turn follows is one the daemon's
             // shutdown cut off: its kept file stays for the next start.
             let (late, mut queued, following, seen) = {
                 let mut turns = self.turns();
                 let mut seen = None;
                 if let Some(held) = turns.prefixes.remove(&session) {
-                    seen = Some(json!(held.seen));
-                    turns.seen.insert(session.clone(), held.seen.clone());
+                    let kept = turns.seen.entry(session.clone()).or_insert_with(|| Seen {
+                        sent: held.sent.clone(),
+                        told: held.told(),
+                    });
+                    kept.sent = held.sent.clone();
+                    seen = Some(json!(kept));
                 }
                 let late = turns.waiters.remove(&session);
                 let queued: Vec<KeptMessage> = turn.queue().drain(..).collect();
@@ -1498,6 +1618,7 @@ impl Harness {
             .open(session)?
             .ok_or_else(|| format!("no session {session}"))?;
         let (agent, card) = self.definition_of(&state)?;
+        let before = self.seen_of(session);
         let (card, held) = self.sized(session, &state, &agent, card, false)?;
         let path = self.ports.sessions.leaf_path(session)?;
         let visible = visible(&state, &path);
@@ -1513,20 +1634,21 @@ impl Harness {
             &visible,
         );
         facts.extend(window_facts);
+        facts.extend(self.told_changes(&state.created.app, before.as_ref(), &held));
         let block = turn_block(&facts);
-        let t = thresholds_of(card.context_tokens, held.prefix.tokens());
+        let t = thresholds_of(card.context_tokens, held.sent.prefix.tokens());
         let (_, _, history) = self.view_of(session, &state, &card, &held, &t, &block)?;
         let running = self.turns().active.contains_key(session);
         Ok(HarnessView {
             model: card.id.clone(),
             context_tokens: card.context_tokens,
-            layers: held.prefix.layers.clone(),
-            tools: held.prefix.tool_costs.clone(),
+            layers: held.sent.prefix.layers.clone(),
+            tools: held.sent.prefix.tool_costs.clone(),
             deferred: FoundTools {
                 found: found_tools(&state.entries),
             },
             turn_block: block,
-            prefix_hash: held.prefix.hash.clone(),
+            prefix_hash: held.sent.prefix.hash.clone(),
             estimate: ContextEstimate {
                 prompt: t.prompt,
                 history,
@@ -1583,7 +1705,7 @@ impl Harness {
         again: Option<&str>,
     ) -> Result<(), String> {
         let path = self.ports.sessions.leaf_path(session)?;
-        let usable = thresholds_of(card.context_tokens, held.prefix.tokens()).usable;
+        let usable = thresholds_of(card.context_tokens, held.sent.prefix.tokens()).usable;
         // A card that sees gets these pictures' pixels; each is described
         // once it leaves that window, which is when its words are first
         // read.
@@ -1817,8 +1939,16 @@ impl Harness {
         card: Card,
         keep: bool,
     ) -> Result<(Card, Arc<HeldPrefix>), String> {
-        let held = self.readable(session, state, agent, &card, keep)?;
-        let prompt = held.prefix.tokens();
+        let held = self.readable(session, state, agent, &card, false)?;
+        let kept = |held: Arc<HeldPrefix>| {
+            if keep {
+                self.turns()
+                    .prefixes
+                    .insert(session.to_string(), held.clone());
+            }
+            held
+        };
+        let prompt = held.sent.prefix.tokens();
         if !card.sized {
             let least = window_for(prompt, LEAST_ROOM_TOKENS);
             if least > card.context_tokens {
@@ -1830,11 +1960,11 @@ impl Harness {
                     grouped(least)
                 ));
             }
-            return Ok((card, held));
+            return Ok((card, kept(held)));
         }
         let asked = window_for(prompt, ASKED_ROOM_TOKENS);
         if asked <= card.context_tokens {
-            return Ok((card, held));
+            return Ok((card, kept(held)));
         }
         // The prefix lists more of the tools in a larger window, so it is
         // held again at the window it asks for.
@@ -1843,7 +1973,7 @@ impl Harness {
             ..card
         };
         let held = self.readable(session, state, agent, &card, keep)?;
-        card.context_tokens = asked.max(window_for(held.prefix.tokens(), ASKED_ROOM_TOKENS));
+        card.context_tokens = asked.max(window_for(held.sent.prefix.tokens(), ASKED_ROOM_TOKENS));
         Ok((card, held))
     }
 
@@ -1860,10 +1990,11 @@ impl Harness {
         asked_context(card, held).map_or(now, |asked| now.max(asked))
     }
 
-    /// The prefix for a definition, rebuilt when the revision, the card,
-    /// its window or the roots differ from the one the running turn holds.
-    /// A turn keeps what it builds until it ends; a look at the prefix from
-    /// outside a turn does not.
+    /// The prefix for a definition: the one the conversation sends, while
+    /// `Sent` says it holds, beside what the definition, the roots and the
+    /// tools make now, which is built again when they differ from what the
+    /// running turn holds. A turn keeps what it holds until it ends; a look
+    /// at the prefix from outside a turn does not.
     fn hold(
         &self,
         session: &str,
@@ -1980,41 +2111,73 @@ impl Harness {
             Some(words) => format!("{listed}\n\n{words}"),
             None => listed,
         };
-        let roots_key = sha256(&format!(
+        let inputs_key = sha256(&format!(
             "{roots_text}{roots_json}{tool_text}{project}{memory_key}{listing_key}"
         ));
-        if let Some(held) = self.turns().prefixes.get(session)
-            && held.revision == agent.revision
-            && held.model == card.id
-            && held.context_tokens == card.context_tokens
-            && held.roots_key == roots_key
-        {
-            return Ok(held.clone());
-        }
-        let app_dir = self.ports.agents.dir(app).unwrap_or_default();
-        let prefix = build_prefix(PrefixInput {
-            agent: &agent.agent,
-            app_dir: &app_dir,
-            person_dir: &self.config.data_root.join("prompt"),
-            context_tokens: card.context_tokens,
-            tools: tools.iter().map(|t| &t.definition).collect(),
-            roots: roots_text,
-            skills: skills_index(&skills, (card.context_tokens as f64 * 0.05).floor() as u64),
-            deferred: listing,
-            project,
-            memory,
-        })?;
+        let fold = state
+            .fold
+            .and_then(|at| state.entries.get(at))
+            .map(|e| e.id.clone());
+        let sends = |sent: &Sent| {
+            sent.revision == agent.revision
+                && sent.model == card.id
+                && sent.fold == fold
+                && (card.sized || sent.context_tokens == card.context_tokens)
+        };
+        let previous = self.turns().prefixes.get(session).cloned();
+        let live = match &previous {
+            Some(held)
+                if held.revision == agent.revision
+                    && held.model == card.id
+                    && held.context_tokens == card.context_tokens
+                    && held.inputs_key == inputs_key =>
+            {
+                if sends(&held.sent) {
+                    return Ok(held.clone());
+                }
+                held.live.clone()
+            }
+            _ => {
+                let app_dir = self.ports.agents.dir(app).unwrap_or_default();
+                build_prefix(PrefixInput {
+                    agent: &agent.agent,
+                    app_dir: &app_dir,
+                    person_dir: &self.config.data_root.join("prompt"),
+                    context_tokens: card.context_tokens,
+                    tools: tools.iter().map(|t| &t.definition).collect(),
+                    roots: roots_text,
+                    skills: skills_index(
+                        &skills,
+                        (card.context_tokens as f64 * 0.05).floor() as u64,
+                    ),
+                    deferred: listing,
+                    project,
+                    memory,
+                })?
+            }
+        };
+        let sent = previous
+            .map(|held| held.sent.clone())
+            .or_else(|| self.seen_of(session).map(|seen| seen.sent))
+            .filter(|sent| sends(sent))
+            .unwrap_or_else(|| {
+                Arc::new(Sent {
+                    revision: agent.revision.clone(),
+                    model: card.id.clone(),
+                    context_tokens: card.context_tokens,
+                    fold,
+                    prefix: live.clone(),
+                    tools: tools.iter().map(|t| t.definition.clone()).collect(),
+                })
+            });
         let fresh = Arc::new(HeldPrefix {
             revision: agent.revision.clone(),
             model: card.id.clone(),
             context_tokens: card.context_tokens,
-            roots_key,
-            seen: Seen {
-                memory_key,
-                listing_key,
-                bridge,
-            },
-            prefix,
+            inputs_key,
+            sent,
+            live,
+            bridge,
             tools,
             start: start.map(|r| PathBuf::from(&r.path)),
             roots,
@@ -2068,7 +2231,6 @@ impl Harness {
         let mut apps = shown.apps.clone();
         js::sort(&mut apps);
         let mut tools: Vec<&str> = held
-            .seen
             .bridge
             .iter()
             .filter(|t| !t.connector && shown.apps.contains(&t.source))
@@ -2142,9 +2304,9 @@ impl Harness {
         }
     }
 
-    /// The places of the file index the conversation's search reads, for
-    /// an agent that holds file_search, unless a block the model still sees
-    /// names the same.
+    /// The places of the file index the conversation's search reads, or
+    /// that the index holds none yet, for an agent that holds file_search,
+    /// unless a block the model still sees says the same.
     fn index_facts(
         &self,
         state: &SessionState,
@@ -2159,12 +2321,18 @@ impl Harness {
             self.ports.policy.level(&state.created.app),
             &self.config.deny_read,
         );
-        let Some(fact) = search::places_fact(
-            &self.ports.index.places(),
-            state.place.as_deref(),
-            &held.roots,
-            &reads,
-        ) else {
+        let places = self.ports.index.places();
+        let fact = if places.is_empty() {
+            Some(if held.tool("grep").is_some() && held.tool("find").is_some() {
+                "The file index holds no place yet, so file_search reads nothing: search the person's files with grep for words and find for names."
+            } else {
+                "The file index holds no place yet, so file_search reads nothing."
+            }
+            .to_string())
+        } else {
+            search::places_fact(&places, state.place.as_deref(), &held.roots, &reads)
+        };
+        let Some(fact) = fact else {
             return Vec::new();
         };
         let told = state.entries.iter().any(|e| {
@@ -2197,6 +2365,35 @@ impl Harness {
             Vec::new()
         };
         (own, deferred)
+    }
+
+    /// What changed since the model of a session was last told: the layers
+    /// and the tools of a prefix the conversation still sends, and the
+    /// bridge tools when the listing changed.
+    fn told_changes(&self, app: &str, before: Option<&Seen>, held: &HeldPrefix) -> Vec<String> {
+        let Some(before) = before else {
+            return Vec::new();
+        };
+        let mut facts = Vec::new();
+        if before.sent.prefix.hash == held.sent.prefix.hash {
+            facts.extend(prefix_changes(&before.told, held));
+        }
+        let listing = held
+            .live
+            .layers
+            .iter()
+            .find(|l| l.name == "deferred")
+            .map(|l| sha256(&l.text));
+        if told_hash(&before.told.layers, "deferred") != listing.as_deref() {
+            let waiting = |name: &str| {
+                self.ports
+                    .capabilities
+                    .resolve(app, name)
+                    .is_some_and(|e| e.state == ports::contract::harness::CapabilityState::Pending)
+            };
+            facts.extend(bridge_changes(&before.told.bridge, &held.bridge, waiting));
+        }
+        facts
     }
 
     /// One line per helper that ended while its parent had no turn running,
@@ -2286,8 +2483,7 @@ impl Harness {
             }),
         );
 
-        let held_before = self.turns().seen.get(session).cloned();
-        let before = held_before.or_else(|| self.kept_seen(session));
+        let before = self.seen_of(session);
         let (card, mut held) = match self.sized(session, &state, &agent, card, true) {
             Ok(sized) => sized,
             Err(words) => return self.refuse(session, &turn_id, origin, &words),
@@ -2307,22 +2503,14 @@ impl Harness {
         );
         facts.extend(window_facts);
         facts.extend(self.hinted_facts(&app, &held, &path));
-        if let Some(before) = &before {
-            if before.memory_key != held.seen.memory_key {
-                facts.push("Your memory index changed since your previous turn.".into());
-            }
-            if before.listing_key != held.seen.listing_key {
-                let waiting = |name: &str| {
-                    self.ports
-                        .capabilities
-                        .resolve(&app, name)
-                        .is_some_and(|e| {
-                            e.state == ports::contract::harness::CapabilityState::Pending
-                        })
-                };
-                facts.extend(bridge_changes(&before.bridge, &held.seen.bridge, waiting));
-            }
-        }
+        facts.extend(self.told_changes(&app, before.as_ref(), &held));
+        self.turns().seen.insert(
+            session.to_string(),
+            Seen {
+                sent: held.sent.clone(),
+                told: held.told(),
+            },
+        );
         let block = turn_block(&facts);
         let started_by = path.iter().rev().find_map(|e| match e.body {
             EntryBody::UserMessage { .. } => Some(e.id.clone()),
@@ -2396,7 +2584,7 @@ impl Harness {
         );
         if let Some(pending) = batch.as_ref().filter(|b| !b.is_empty()) {
             let window = self.planned(&card, &held);
-            let t = thresholds_of(window, held.prefix.tokens());
+            let t = thresholds_of(window, held.sent.prefix.tokens());
             let history = self.view_of(session, &state, &card, &held, &t, "")?.2;
             scope.set_room(room_of(window, &t, t.prompt + history, pending.len()));
         }
@@ -2462,8 +2650,8 @@ impl Harness {
                     .sessions
                     .open(session)?
                     .ok_or_else(|| format!("no session {session}"))?;
-                // Roots granted mid-turn change the prefix for the next
-                // round.
+                // Roots granted mid-turn reach the next round's calls; a
+                // fold mid-turn gives the next round a prefix of its own.
                 held = self.hold(session, &state, &agent, &card, true)?;
                 scope.set_roots(held.roots.clone(), held.start.clone());
                 self.describe_images(session, &state, &card, &held, &signal, None)
@@ -2473,7 +2661,7 @@ impl Harness {
                 // span that leaves the view is folded, and the view is built
                 // again.
                 let window = stated.unwrap_or_else(|| self.planned(&card, &held));
-                let t = thresholds_of(window, held.prefix.tokens());
+                let t = thresholds_of(window, held.sent.prefix.tokens());
                 let fresh = |s: &str| -> Result<SessionState, String> {
                     self.ports
                         .sessions
@@ -2566,27 +2754,19 @@ impl Harness {
                 };
                 let mut all = vec![ChatMessage {
                     role: ChatRole::System,
-                    content: ChatContent::Text(held.prefix.system()),
+                    content: ChatContent::Text(held.sent.prefix.system()),
                     tool_calls: None,
                     tool_call_id: None,
                     reasoning: None,
                 }];
                 all.extend(messages);
                 let nudged = std::mem::take(&mut nudge);
-                if nudged
-                    && let Some(last) = all
-                        .iter_mut()
-                        .rev()
-                        .find(|m| matches!(m.role, ChatRole::Tool | ChatRole::User))
-                {
-                    let content =
-                        std::mem::replace(&mut last.content, ChatContent::Text(String::new()));
-                    last.content = appended(content, ANNOUNCED, "\n\n");
+                if nudged {
+                    remind(&mut all, ANNOUNCED);
                 }
                 let request = CompletionRequest {
                     messages: all,
-                    tools: (!held.tools.is_empty())
-                        .then(|| held.tools.iter().map(|t| t.definition.clone()).collect()),
+                    tools: (!held.sent.tools.is_empty()).then(|| held.sent.tools.clone()),
                     format: None,
                     sampling,
                     reasoning: state
@@ -3462,7 +3642,7 @@ impl Harness {
             Ok(sized) => sized,
             Err(words) => return refused(words),
         };
-        let t = thresholds_of(card.context_tokens, held.prefix.tokens());
+        let t = thresholds_of(card.context_tokens, held.sent.prefix.tokens());
         let (_, _, history) = self.view_of(session, &state, &card, &held, &t, "")?;
         self.fold(
             session,

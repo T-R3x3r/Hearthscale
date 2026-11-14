@@ -689,12 +689,13 @@ test('a provider switched off is listed by its summary only and refused until it
 test('the next turn tells the model that a provider switched on can be called now', async () => {
   await daemon.client.apps.disable('lookup');
   let session = '';
+  let system = '';
   try {
     const first = await runSession(daemon, model, 'reader', 'Before the desk is on.', [
       { text: 'one' },
     ]);
     session = first.session.id;
-    const system = systemOf(model.turnRequests.at(-1)!);
+    system = systemOf(model.turnRequests.at(-1)!);
     assert.ok(
       system.includes(
         '- lookup_find_word: Finds the meaning of one word in the local glossary. (not enabled)',
@@ -716,7 +717,7 @@ test('the next turn tells the model that a provider switched on can be called no
     ),
     lastUser(second),
   );
-  assert.ok(systemOf(second).includes(FIND_DECLARATION));
+  assert.equal(systemOf(second), system, 'the conversation keeps its prefix');
 });
 
 test("a turn finds another app's tool with its definition and calls it through the bridge, and by its own name", async () => {

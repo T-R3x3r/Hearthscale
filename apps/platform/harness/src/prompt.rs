@@ -1,11 +1,11 @@
 //! Prompt composition. The system string and the tool schemas are the same
-//! bytes while what they are built from is the same: built for each turn,
-//! and again within it on a change of the agent's revision, its card, its
-//! window or its roots, so a runtime's prefix cache holds across ordinary
-//! turns. What changed since the turns before goes into one turn block
-//! fenced after the message that starts the turn, and stays there in every
-//! later request, so the history before the newest message never changes
-//! either. Layers come in a fixed order, most stable
+//! bytes while what they are built from is the same. A conversation sends
+//! the prefix its first turn built until its agent's revision, its card or
+//! its window changes or a fold replaces its history, so a runtime's prefix
+//! cache holds for the whole conversation. What changed since goes into one
+//! turn block fenced after the message that starts the turn, and stays
+//! there in every later request, so the history before the newest message
+//! never changes either. Layers come in a fixed order, most stable
 //! first, each under a ceiling measured by the shared estimator and cut
 //! with a visible marker when over it; every derived or untrusted block is
 //! fenced with a per-block nonce, and the core rules say what a fence
@@ -53,7 +53,8 @@ const MEMORY_CEILING: f64 = 0.05;
 /// The composed prefix: what every request of the turn sends while the
 /// definition holds. The tool schemas it was built from stay with the
 /// tools.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Prefix {
     pub layers: Vec<PromptLayer>,
     pub tool_costs: Vec<ToolCost>,
@@ -165,7 +166,7 @@ fn memory_under(text: &str, ceiling: u64) -> String {
 
 /// A tool definition as JSON, the way the window counts it and the hash
 /// reads it.
-fn definition_json(definition: &ToolDefinition) -> String {
+pub(crate) fn definition_json(definition: &ToolDefinition) -> String {
     js::stringify(&serde_json::to_value(definition).expect("a definition is JSON"))
 }
 

@@ -1084,9 +1084,13 @@ test('the harness view is the prompt the next turn sends, layer by layer', async
     await writeFile(join(extra, '.hidden'), 'hidden\n');
     await client().sessions.attachRoot(s.id, extra, 'read');
     const widened = await client().sessions.harness(s.id);
-    assert.equal(
-      widened.layers.find((l) => l.name === 'roots')!.text,
-      `The folders your file tools reach, each by the root handle you pass as "root":\n- folder-${pathHash(extra)}: the folder "harness-extra" at ${extra} (read only). The person attached it to this conversation: their files are here.\n- workspace: your private scratch folder at ${ws} (read and write). The person does not see it. Your bash commands start here.`,
+    assert.deepEqual(widened.layers, next.layers, 'the conversation keeps its prefix');
+    assert.equal(widened.prefixHash, next.prefixHash);
+    assert.ok(
+      widened.turnBlock.includes(
+        `Part of your instructions changed since this conversation began, and this replaces what they say on it:\nThe folders your file tools reach, each by the root handle you pass as "root":\n- folder-${pathHash(extra)}: the folder "harness-extra" at ${extra} (read only). The person attached it to this conversation: their files are here.\n- workspace: your private scratch folder at ${ws} (read and write). The person does not see it. Your bash commands start here.`,
+      ),
+      widened.turnBlock,
     );
     const handle = `folder-${pathHash(extra)}`;
     assert.match(
@@ -1096,7 +1100,6 @@ test('the harness view is the prompt the next turn sends, layer by layer', async
       ),
       'the names of the folder’s entries reach the model fenced',
     );
-    assert.notEqual(widened.prefixHash, next.prefixHash);
   } finally {
     await rm(personFile, { force: true });
   }

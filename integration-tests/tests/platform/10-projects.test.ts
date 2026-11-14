@@ -20,6 +20,7 @@ import {
   fencedBlocks,
   hostView,
   isRefusal,
+  lastUser,
   runTurn,
   startSession,
   systemOf,
@@ -551,18 +552,23 @@ test('new instructions reach the next turn of a filed session', async () => {
   )!;
   await daemon.client.projects.patch(cuisine.id, { instructions: 'Answer as a baker would.' });
   const baker = await runTurn(daemon, model, filed.id, 'Bread?');
-  const system = systemOf(baker.requests[0]!);
-  assert.deepEqual(fencedBlocks(system, PROJECT_SOURCE), [
+  const block = lastUser(baker.requests[0]!);
+  assert.deepEqual(fencedBlocks(block, PROJECT_SOURCE), [
     'Answer as a baker would.\n\nUse metric units. MARK-AGENTS',
   ]);
-  assert.ok(!system.includes('chef'));
+  assert.ok(!block.includes('chef'));
 
   await daemon.client.projects.patch(cuisine.id, { instructions: '' });
   await rm(join(cuisine.folder, 'AGENTS.md'));
   const bare = await runTurn(daemon, model, filed.id, 'Anything else?');
-  const bareSystem = systemOf(bare.requests[0]!);
-  assert.deepEqual(fencedBlocks(bareSystem, PROJECT_SOURCE), [], 'no text, no project layer');
-  assert.ok(bareSystem.includes(`- project: ${cuisine.folder} (read and write)`));
+  const bareBlock = lastUser(bare.requests[0]!);
+  assert.deepEqual(fencedBlocks(bareBlock, PROJECT_SOURCE), [], 'no text, no project layer');
+  assert.ok(bareBlock.includes('what they say under "project" no longer applies'), bareBlock);
+  assert.equal(
+    systemOf(bare.requests[0]!),
+    systemOf(baker.requests[0]!),
+    'the conversation keeps its prefix',
+  );
 });
 
 test('deleting a project unfiles its sessions, keeps its folder and says so on the stream', async () => {
