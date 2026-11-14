@@ -1387,7 +1387,7 @@
   pointer-events: none;
 }
 
-.hs-composer[data-answering='true'] .hs-composer-field {
+.hs-composer[data-answering='true'] .hs-composer-field:last-child {
   margin-bottom: calc(var(--space) * 2.5);
 }
 
