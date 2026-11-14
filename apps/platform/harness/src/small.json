@@ -1,13 +1,6 @@
 {
   "paramsBelow": 15000000000,
-  "deferredTools": [
-    "generate",
-    "spawn_agent",
-    "message_agent",
-    "wait_agents",
-    "stop_agent",
-    "exec_wait"
-  ],
+  "deferredTools": ["generate", "exec_wait"],
   "skillChars": 160,
   "skillTokens": 400
 }

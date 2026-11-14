@@ -73,10 +73,10 @@ when the conversation moves to another model.
 
 - Core tools with a short description, such as `read`, `bash`, `python` and
   `file_search`, carry it in place of the full one.
-- An agent with `tool_call` reaches `generate`, the helper tools and
-  `exec_wait` through `tool_call`. The prompt names each of them in one line,
-  with what it does and its arguments, in place of a definition in the tool
-  list. `tool_search` with the exact name of one of them answers its whole
+- An agent with `tool_call` reaches `generate` and `exec_wait` through
+  `tool_call`. The prompt names each of them in one line, with what it does
+  and its arguments, in place of a definition in the tool list.
+  `tool_search` with the exact name of one of them answers its whole
   definition.
 - Each skill gets at most 160 characters of its description, the skills
   take at most 400 tokens, and a line before them says to read the
