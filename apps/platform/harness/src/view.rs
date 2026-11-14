@@ -23,15 +23,16 @@
 //! turn a request continues carry their reasoning, as the chat templates
 //! keep it for the turn they render; an earlier turn's is left out. A
 //! result a tool gives the third time in one turn says that calling it
-//! again will not change it.
+//! again will not change it. A reply that answered the reminder of an
+//! announced step follows the message that carried it, reminder and all.
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 use ports::contract::harness::{ChatContent, ChatContentPart, ChatMessage, ChatRole, SkillRow};
 use ports::contract::session::{
-    AgentPart, Content, DescriptionFailure, Entry, EntryBody, MentionItem, SessionRoot, ToolCall,
-    UserPart,
+    AgentPart, Content, DescriptionFailure, Entry, EntryBody, MentionItem, RetryReason,
+    SessionRoot, ToolCall, UserPart,
 };
 use ports::policy::Target;
 use ports::sessions::SessionState;
@@ -423,6 +424,11 @@ fn message(role: ChatRole, content: ChatContent) -> ChatMessage {
     }
 }
 
+/// What the request after a reply that announced a step and made no call
+/// carries in its last tool result or message of the person, once a turn,
+/// and every later request carries there too.
+pub(crate) const ANNOUNCED: &str = "Your last reply was set aside: it announced a next step or wrote out a call, but made no tool call, so nothing ran. If a step remains, make its tool call now. If the work is done, answer the person.";
+
 /// The words a result carries the third time and after that a tool gives
 /// it in one turn.
 const REPEATED: &str =
@@ -525,8 +531,16 @@ pub fn messages_of(path: &[Entry], pending_block: &str, options: &ViewOptions) -
                 parts,
                 tool_calls,
                 turn,
+                retries,
                 ..
             } => {
+                if retries
+                    .iter()
+                    .flatten()
+                    .any(|r| r.reason == RetryReason::Announced)
+                {
+                    remind(&mut messages, ANNOUNCED);
+                }
                 let text = reply_text(parts);
                 let calls = tool_calls.as_deref().unwrap_or_default();
                 if text.is_empty() && calls.is_empty() {
@@ -615,6 +629,19 @@ pub fn messages_of(path: &[Entry], pending_block: &str, options: &ViewOptions) -
         append_block(&mut messages[at], pending_block);
     }
     merged(messages)
+}
+
+/// A reminder on the end of the newest tool result or message of the
+/// person.
+pub(crate) fn remind(messages: &mut [ChatMessage], reminder: &str) {
+    if let Some(last) = messages
+        .iter_mut()
+        .rev()
+        .find(|m| matches!(m.role, ChatRole::Tool | ChatRole::User))
+    {
+        let content = std::mem::replace(&mut last.content, ChatContent::Text(String::new()));
+        last.content = appended(content, reminder, "\n\n");
+    }
 }
 
 /// A turn block after the words of the message it belongs to.

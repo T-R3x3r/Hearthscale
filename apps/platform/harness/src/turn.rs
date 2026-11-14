@@ -11,7 +11,8 @@
 //! what it wrote. A reply that announces a step and makes no call is set
 //! aside once a turn, and the request sent again carries a reminder in
 //! its last tool result or message of the person, so two messages of the
-//! person never follow each other.
+//! person never follow each other; every later request carries it there
+//! too, so the history stays as it was sent.
 //!
 //! A round that proposes calls persists every `call.prepared` before any
 //! runs, climbs the ladder per call, writes `call.dispatched` before a body
@@ -78,7 +79,8 @@ use crate::roots::{
 use crate::skills::{SkillOrigin, merge_skills, scan_skills, skill_roots, skills_index};
 use crate::tools::{Args, Tool, search};
 use crate::view::{
-    ViewOptions, appended, descriptions_of, messages_of, pixel_entries, reply_text, words_of,
+    ANNOUNCED, ViewOptions, descriptions_of, messages_of, pixel_entries, remind, reply_text,
+    words_of,
 };
 use toolkit::tokens::tokens_of;
 
@@ -114,10 +116,6 @@ pub(crate) const COLLECTING: [&str; 2] = ["exec_wait", "bash_wait"];
 
 /// The tools that start and steer helpers, which a helper never gets.
 const HELPER_TOOLS: [&str; 4] = ["spawn_agent", "message_agent", "wait_agents", "stop_agent"];
-
-/// What the request after a reply that announced a step and made no call
-/// carries in its last tool result or message of the person, once a turn.
-const ANNOUNCED: &str = "Your last reply was set aside: it announced a next step or wrote out a call, but made no tool call, so nothing ran. If a step remains, make its tool call now. If the work is done, answer the person.";
 
 /// What the model is asked of the end of a reply that made no call.
 const ANNOUNCED_ASK: &str = "You read the end of a reply that an assistant wrote to a person, in any language, after which it made no tool call. Say whether it announces a step the assistant is about to take now, such as reading, searching, running or writing something, rather than giving a result, an answer or a question to the person.";
@@ -2763,15 +2761,8 @@ impl Harness {
                 }];
                 all.extend(messages);
                 let nudged = std::mem::take(&mut nudge);
-                if nudged
-                    && let Some(last) = all
-                        .iter_mut()
-                        .rev()
-                        .find(|m| matches!(m.role, ChatRole::Tool | ChatRole::User))
-                {
-                    let content =
-                        std::mem::replace(&mut last.content, ChatContent::Text(String::new()));
-                    last.content = appended(content, ANNOUNCED, "\n\n");
+                if nudged {
+                    remind(&mut all, ANNOUNCED);
                 }
                 let request = CompletionRequest {
                     messages: all,
