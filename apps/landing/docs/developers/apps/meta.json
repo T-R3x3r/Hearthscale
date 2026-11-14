@@ -5,6 +5,7 @@
     "manifest",
     "surfaces",
     "agent",
+    "agent-loop",
     "tools",
     "mcp",
     "capabilities",

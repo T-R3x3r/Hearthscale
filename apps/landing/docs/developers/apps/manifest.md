@@ -179,7 +179,7 @@ Undeclared namespaces are unavailable to backends and views.
 | `models`                | `ctx.models`: completions, live transcription, the models the user can run, and models to find and install.                                                            | `hearthscale/models/*` and MCP sampling.              |
 | `jobs`                  | `ctx.jobs`: jobs of every kind but chat, such as pictures, video, music, stems, speech, transcriptions and embeddings.                                                 | `hearthscale/jobs/*`.                                 |
 | `peers`                 | `ctx.peers`: the app's rooms on other devices.                                                                                                                         | `hearthscale/peers/*`.                                |
-| `index`                 | `ctx.index`: the app's documents in the shared index, and search over them.                                                                                            |                                                       |
+| `index`                 | `ctx.index`: the app's documents in the device's file index, and search over them and the files of the places the app may read.                                        |                                                       |
 | `capture.microphone`    | `ctx.capture`: the microphone of the person's device.                                                                                                                  |                                                       |
 | `capture.system-sound`  | `ctx.capture`: the sound the device plays.                                                                                                                             |                                                       |
 | `capture.program-sound` | `ctx.capture`: the sound one program plays.                                                                                                                            |                                                       |
@@ -231,8 +231,8 @@ a folder the user granted it needs `roots`; `ctx.net` follows
 Users can share a reader with other apps under **File readers** in settings.
 Hearthscale handles PDF itself and ignores `.pdf` claims. It also reads Word,
 Excel, OpenDocument spreadsheet and PowerPoint files, and shows PNG, JPEG, GIF
-and WebP files to the model as pictures; a reader you register for one of their
-extensions takes its place.
+and WebP files to the model as pictures. A reader you register for one of
+their extensions takes the place of the built-in reading.
 
 ## Recommended packages and introduction cards {#other-packages}
 

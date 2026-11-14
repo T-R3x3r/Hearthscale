@@ -60,17 +60,19 @@ bundled MCP servers do not start.
 
 ## Python in commands {#python}
 
-On Windows and Linux, the agent's `bash` commands and `python` tool and the
-programs your backend runs find Python 3.14 first on the path, as `python`
-and `python3`, with uv and these packages: NumPy, pandas, Matplotlib,
-Pillow, openpyxl, XlsxWriter, python-docx, python-pptx, pypdf, pdfplumber,
-Requests, Beautiful Soup and tabulate. Matplotlib draws into files, and text
-is UTF-8.
+On Windows and Linux, every command your agent and your backend run finds
+Python 3.14 first on the path, as `python` and `python3`, with uv and these
+packages: NumPy, pandas, Matplotlib, Pillow, openpyxl, XlsxWriter,
+python-docx, python-pptx, pypdf, pdfplumber, Requests, Beautiful Soup and
+tabulate. Matplotlib draws into files, and text is UTF-8. The agent's
+[`python` tool](/docs/developers/apps/agent#python) runs code with the same
+Python.
 
 Each app has one Python environment in its own data folder, over that
-Python. `pip install` adds a package to it, and the package stays for the
-app's later commands. PyPI is a host like any other: `pypi.org` and
-`files.pythonhosted.org` need the person's allowance.
+Python. A package that `pip install` adds stays for the app's later
+commands. A command reaches `pypi.org` and `files.pythonhosted.org` as it
+reaches any other host, under the app's
+[permission level](/docs/developers/apps/permissions#levels).
 
 In the Windows sandbox, `asyncio` and the libraries built on it hang until a
 Windows update fixes that, and a program cannot listen on a port, so a

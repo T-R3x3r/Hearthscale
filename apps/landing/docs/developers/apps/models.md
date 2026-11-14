@@ -20,8 +20,9 @@ Each key is a kind word: the word for what a model does, a lowercase
 letter, then lowercase letters, digits and dashes. Use `chat` for
 completions and the kind of each job you run, such as `embedding`, `image`,
 `video`, `music`, `speech`, `transcription`, `separation`, `upscale`, `diarization`,
-or any kind a runtime adds. The shared index searches with the app's
-`embedding` and `rerank` models; see [Search text](/docs/developers/apps/search).
+or any kind a runtime adds. The [file index](/docs/developers/apps/search)
+searches with the device's own `embedding` and `rerank` models, not with your
+app's.
 `required: true` adds a model requirement to the enable card and listing.
 `input` names the [setting](/docs/developers/apps/settings#options-from) that holds
 the name of the microphone for a transcription model. **Test** on your app's page
