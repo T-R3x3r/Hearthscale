@@ -95,7 +95,7 @@ Each event also carries the Server's version, the operating system and its versi
 
 ### Identifiers {#identifiers}
 
-Each event carries a random ID made at the first start: one for Hearthscale on this device, and one for each Server. The Server's events also carry the ID of Hearthscale on the same device, and a message answered by a Hearthscale Server carries that Server's ID. While a device is linked to your account, its events also carry your account's usage ID. This is a random ID that hearthscale.com keeps for your account, not the account's own ID. Events never carry your name or email address. hearthscale.com adds the country the request came from and stores no IP address.
+Each event carries a random ID made at the first start: one for Hearthscale on this device, and one for each Server. Each event also carries a device ID: a SHA-256 hash of the machine ID that Windows, Linux or macOS keeps for this device. Hearthscale and the Server on one device send the same device ID, and it stays the same when you update or reinstall. The machine ID itself never leaves your device. A Server in a container hashes its own random ID instead. The Server's events also carry the ID of Hearthscale on the same device, and a message answered by a Hearthscale Server carries that Server's ID. While a device is linked to your account, its events also carry your account's usage ID. This is a random ID that hearthscale.com keeps for your account, not the account's own ID. Events never carry your name or email address. hearthscale.com adds the country the request came from and stores no IP address.
 
 Usage data never contains your conversations, prompts, answers, files or file names, passwords, keys or tokens, or anything you type. Hearthscale and the Server record no screen and no replay.
 
@@ -135,7 +135,7 @@ On a device with no screen, `hearthd telemetry` prints whether the Server shares
 
 Turning off **Share usage data** deletes the events that wait to be sent.
 
-When you delete your account on hearthscale.com, its usage ID is deleted with it. The usage data already sent then has nothing that links it to you, and it stays only as anonymous statistics.
+When you delete your account on hearthscale.com, its usage ID is deleted with it. The usage data already sent then has nothing that links it to your account.
 
 hearthscale.com keeps nothing in your browser for analytics, so there is nothing to delete there. To object to the website's analytics, write to the address in the [privacy policy](/legal/privacy), or turn on Do Not Track or Global Privacy Control in your browser: the website then does not record your visits.
 
