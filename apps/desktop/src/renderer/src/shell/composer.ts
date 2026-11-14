@@ -54,6 +54,13 @@ export interface ChatThinking {
   pick(level: Reasoning | null): void;
 }
 
+/** Whether an app's agent lists `file_search` among its tools: the named
+ *  agent whose key is `agent`, or the default agent, keyed `agent`. */
+export function searchesFiles(app: AppRecord, agent = 'agent'): boolean {
+  const definition = agent === 'agent' ? app.manifest.agent : app.manifest.agents?.[agent];
+  return definition?.tools?.includes('file_search') ?? false;
+}
+
 /** Gives a conversation read access to a folder of the file index that
  *  none of its roots holds, as attaching the folder read-only does, so its
  *  search reaches the place. */
@@ -194,11 +201,11 @@ export function useComposer({
 
   /** The places of the file index the search of an app's agent may keep
    *  to on one of its conversations, the one it keeps to, or the one picked
-   *  for the new one under `key`, and the pick; none for an app with no
-   *  agent or an index with no place. */
+   *  for the new one under `key`, and the pick; none for a conversation
+   *  whose agent does not list file_search, or an index with no place. */
   const placesOf = (app: AppRecord, session: string | null, key: string) => {
-    if (!app.manifest.agent || places.length === 0) return undefined;
     const row = session ? rows.find((s) => s.id === session) : undefined;
+    if (places.length === 0 || !searchesFiles(app, row?.agent)) return undefined;
     const chosen = row ? row.place : held[key]?.place;
     const offered: SearchPlaces = {
       places: places.map((place) => ({

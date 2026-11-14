@@ -68,9 +68,9 @@ The Attach menu also lets you switch attached connectors on or off and open
 ## Search in one place {#search-in}
 
 When you have added places to [File search](/docs/app/settings/file-search),
-an agent that searches your files searches every place it may read. To
-search one place in this conversation, choose **Attach → Search in**, then
-the place. **Search in:** and the place's name appear above your text. Click
+an agent that searches your files, such as Ash, searches every place it may
+read. To search one place in this conversation, choose
+**Attach → Search in**, then the place. **Search in:** and the place's name appear above your text. Click
 **×** on it, or choose **Search in → All places**, to search every place
 again.
 

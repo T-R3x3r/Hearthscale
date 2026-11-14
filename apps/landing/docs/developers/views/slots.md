@@ -132,9 +132,9 @@ the picker. Only `chat` and `composer` slots take it.
 
 ## Search in one place {#search-place}
 
-When the [file index](/docs/developers/apps/search) holds places, the
-attach menu (**+**) of every chat and composer slot lists them under
-**Search in**, after **All places**. Choosing a place keeps your agent's
+When the [file index](/docs/developers/apps/search) holds places, and the
+conversation's agent lists `file_search`, the attach menu (**+**) of a chat
+or composer slot lists them under **Search in**, after **All places**. Choosing a place keeps your agent's
 [`file_search`](/docs/developers/apps/search#file-search) to it for that
 conversation, and the composer shows the chip **Search in:** with the
 place's name. Removing the chip, or choosing **All places**, searches every
