@@ -51,6 +51,8 @@ A `"batch"` request waits until no request without it runs on the model, and bat
 
 With `context_tokens`, the Server loads the model with at least that much context, with part of it in system memory if graphics memory is short. If the device cannot hold that context, the Server refuses the request with a message that says why. A model already loaded with less context is loaded again once it is idle.
 
+A prompt longer than the context the model is loaded with has the Server load the model again with room for the prompt and its answer, and the request runs once more. Where memory cannot hold that context, the Server refuses the request in words that say why. Where the requests that run at once on a model fill the context they share, a request ends with `context_overflow`, in words that name the model and its context.
+
 To get a JSON object, send `"response_format": {"type": "json_object"}`. For a fixed shape, send `{"type": "json_schema", "json_schema": {"name": "answer", "schema": {...}}}`.
 
 ## Embeddings {#embeddings}

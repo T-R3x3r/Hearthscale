@@ -39,6 +39,12 @@ other room, and only an idle model that is not kept loaded and has answered
 no request for 2 minutes. Its context is one batch, 2,048 tokens, unless
 its [Load settings](/docs/server/models/settings#load) set another.
 
+Once its request has ended, such a model gives way to the others. A chat
+model plans its context as though the idle model had unloaded, and unloads
+it where it needs that room. A chat model that loaded with less context
+while such a model ran loads again with its full context at its next
+request.
+
 Hearthscale starts loading the selected model when you type or attach a file
 or folder, so it can be ready when you send.
 

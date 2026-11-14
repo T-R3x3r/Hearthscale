@@ -70,6 +70,13 @@ pub(crate) fn body_limit(path: &str) -> (usize, String) {
 /// learn whether the model's process ended.
 const ENDED_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
 
+/// The room for a chat answer whose request names no length, in tokens,
+/// beside a prompt that a model is loaded again to hold.
+const ANSWER_ROOM: u32 = 4096;
+
+/// llama.cpp's words for requests that filled the context its slots share.
+const SHARED_OVERFLOW: &str = "Context size has been exceeded.";
+
 /// Who asked, for the surfaces list.
 pub(crate) fn principal_of(peer: &Option<axum::Extension<Peer>>) -> (&str, &'static str) {
     match peer {
@@ -1150,26 +1157,6 @@ async fn chat(
         .turns
         .begin(&model, batch.then_some(crate::turns::Yield::Model))
         .await;
-    let lease = match state.serve(&model, least).await {
-        Ok(lease) => lease,
-        Err(e) => return refuse(e),
-    };
-    // llama.cpp takes each request's adapter weights by the order of the load.
-    let loras = state.loaded_loras(&model);
-    if !loras.is_empty() {
-        req.as_object_mut()
-            .expect("model field requires an object")
-            .entry("lora")
-            .or_insert_with(|| {
-                serde_json::Value::Array(
-                    loras
-                        .iter()
-                        .enumerate()
-                        .map(|(id, lora)| serde_json::json!({ "id": id, "scale": lora.weight }))
-                        .collect(),
-                )
-            });
-    }
     let (principal, kind) = principal_of(&peer);
     state.note_surface(principal, kind, &model);
     let origin = if peer.is_some() {
@@ -1177,30 +1164,61 @@ async fn chat(
     } else {
         crate::telemetry::Origin::ThisComputer
     };
-    let (url, bearer) = match state
-        .router_target(&record.engine, "/v1/chat/completions")
-        .await
-    {
-        Ok(target) => target,
-        Err(e) => return refuse(e),
-    };
-
-    let upstream = state
-        .loopback
-        .post(url)
-        .header("content-type", "application/json")
-        .header("authorization", bearer)
-        .json(&req)
-        .send()
-        .await;
-
-    let resp = match upstream {
-        Ok(resp) => resp,
-        Err(e) => return error(StatusCode::BAD_GATEWAY, crate::router::stopped(e)),
-    };
-
-    let status = resp.status();
-    if !status.is_success() {
+    let label = state.label(&record);
+    let answer_room = ["max_tokens", "max_completion_tokens"]
+        .iter()
+        .find_map(|key| req.get(*key).and_then(serde_json::Value::as_u64))
+        .map_or(ANSWER_ROOM, |tokens| {
+            u32::try_from(tokens).unwrap_or(u32::MAX)
+        });
+    // A prompt longer than the context the model is loaded with loads the
+    // model again with room for the prompt and its answer, once.
+    let mut need = least;
+    let mut again = true;
+    let (resp, lease) = loop {
+        let lease = match state.serve(&model, need).await {
+            Ok(lease) => lease,
+            Err(e) => return refuse(e),
+        };
+        // llama.cpp takes each request's adapter weights by the order of the load.
+        let loras = state.loaded_loras(&model);
+        if !loras.is_empty() {
+            req.as_object_mut()
+                .expect("model field requires an object")
+                .entry("lora")
+                .or_insert_with(|| {
+                    serde_json::Value::Array(
+                        loras
+                            .iter()
+                            .enumerate()
+                            .map(|(id, lora)| serde_json::json!({ "id": id, "scale": lora.weight }))
+                            .collect(),
+                    )
+                });
+        }
+        let (url, bearer) = match state
+            .router_target(&record.engine, "/v1/chat/completions")
+            .await
+        {
+            Ok(target) => target,
+            Err(e) => return refuse(e),
+        };
+        let upstream = state
+            .loopback
+            .post(url)
+            .header("content-type", "application/json")
+            .header("authorization", bearer)
+            .json(&req)
+            .send()
+            .await;
+        let resp = match upstream {
+            Ok(resp) => resp,
+            Err(e) => return error(StatusCode::BAD_GATEWAY, crate::router::stopped(e)),
+        };
+        let status = resp.status();
+        if status.is_success() {
+            break (resp, lease);
+        }
         let text = resp.text().await.unwrap_or_default();
         let engine: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
         let kind = engine
@@ -1212,9 +1230,27 @@ async fn chat(
             .and_then(|m| m.as_str())
             .unwrap_or(&text)
             .to_string();
-        return if kind == "exceed_context_size_error" {
-            overflow(&engine, message)
-        } else if status.is_server_error()
+        if kind == "exceed_context_size_error" {
+            let prompt = engine
+                .pointer("/error/n_prompt_tokens")
+                .and_then(serde_json::Value::as_u64)
+                .map(|tokens| u32::try_from(tokens).unwrap_or(u32::MAX));
+            if let Some(prompt) = prompt.filter(|_| again) {
+                again = false;
+                drop(lease);
+                need = Some(
+                    prompt
+                        .saturating_add(answer_room)
+                        .max(least.unwrap_or_default()),
+                );
+                continue;
+            }
+            return overflow(&engine, &label, message);
+        }
+        if message == SHARED_OVERFLOW {
+            return shared_overflow(&label, state.loaded_context(&model));
+        }
+        return if status.is_server_error()
             && state
                 .model_ended(&record.engine, &model, ENDED_WITHIN)
                 .await
@@ -1226,7 +1262,7 @@ async fn chat(
         } else {
             error(StatusCode::BAD_GATEWAY, fail("engine_failed", message))
         };
-    }
+    };
     let content_type = resp
         .headers()
         .get("content-type")
@@ -1234,51 +1270,69 @@ async fn chat(
         .unwrap_or("application/json")
         .to_string();
     let events = content_type.starts_with("text/event-stream");
+    let status = resp.status();
+    // The runtime ends a stream whose requests filled the shared context
+    // with an error event in its own words; the requester gets the
+    // contract's overflow instead.
+    let filled = format!(
+        "\n\ndata: {}\n\n",
+        json!({ "error": filled_error(&label, state.loaded_context(&model)) })
+    );
 
     let stream = futures_util::stream::unfold(
         Some((resp, (lease, turn), state, model, Closing::default())),
-        move |open| async move {
-            let (mut resp, held, state, model, mut closing) = open?;
-            let cut = match resp.chunk().await {
-                Ok(Some(chunk)) => {
-                    closing.feed(&chunk);
-                    if let Some(timings) = timings(&chunk) {
-                        state.touch(&model, |r| {
-                            r.tokens_per_second = Some(timings.predicted_per_second)
-                        });
-                        let completion = crate::measurements::Record::Completion {
-                            at: crate::clock::unix_now(),
-                            model: model.clone(),
-                            prompt_tokens: timings.prompt_n,
-                            cached_tokens: timings.cache_n,
-                            prompt_per_second: timings.prompt_per_second,
-                            answer_tokens: timings.predicted_n,
-                            answer_per_second: timings.predicted_per_second,
-                            first_token_ms: timings.prompt_ms,
-                        };
-                        crate::measurements::append(&completion);
-                        crate::telemetry::count(&state, origin, &completion);
+        move |open| {
+            let filled = filled.clone();
+            async move {
+                let (mut resp, held, state, model, mut closing) = open?;
+                let cut = match resp.chunk().await {
+                    Ok(Some(chunk)) => {
+                        if events
+                            && std::str::from_utf8(&chunk).is_ok_and(|text| {
+                                text.contains("\"error\"") && text.contains(SHARED_OVERFLOW)
+                            })
+                        {
+                            return Some((Ok(filled.into()), None));
+                        }
+                        closing.feed(&chunk);
+                        if let Some(timings) = timings(&chunk) {
+                            state.touch(&model, |r| {
+                                r.tokens_per_second = Some(timings.predicted_per_second)
+                            });
+                            let completion = crate::measurements::Record::Completion {
+                                at: crate::clock::unix_now(),
+                                model: model.clone(),
+                                prompt_tokens: timings.prompt_n,
+                                cached_tokens: timings.cache_n,
+                                prompt_per_second: timings.prompt_per_second,
+                                answer_tokens: timings.predicted_n,
+                                answer_per_second: timings.predicted_per_second,
+                                first_token_ms: timings.prompt_ms,
+                            };
+                            crate::measurements::append(&completion);
+                            crate::telemetry::count(&state, origin, &completion);
+                        }
+                        return Some((
+                            Ok::<_, std::io::Error>(chunk),
+                            Some((resp, held, state, model, closing)),
+                        ));
                     }
-                    return Some((
-                        Ok::<_, std::io::Error>(chunk),
-                        Some((resp, held, state, model, closing)),
-                    ));
-                }
-                Ok(None) if closing.done || !events => return None,
-                Ok(None) => crate::router::stopped(anyhow::anyhow!(
-                    "the event stream ended before its closing event"
-                )),
-                Err(_) if !events => return None,
-                Err(e) => crate::router::stopped(e),
-            };
-            let failure = json!({
-                "error": {
-                    "code": crate::fail::code(&cut),
-                    "message": crate::fail::message(&cut),
-                }
-            });
-            // A blank line first ends whatever the runtime left of an event.
-            Some((Ok(format!("\n\ndata: {failure}\n\n").into()), None))
+                    Ok(None) if closing.done || !events => return None,
+                    Ok(None) => crate::router::stopped(anyhow::anyhow!(
+                        "the event stream ended before its closing event"
+                    )),
+                    Err(_) if !events => return None,
+                    Err(e) => crate::router::stopped(e),
+                };
+                let failure = json!({
+                    "error": {
+                        "code": crate::fail::code(&cut),
+                        "message": crate::fail::message(&cut),
+                    }
+                });
+                // A blank line first ends whatever the runtime left of an event.
+                Some((Ok(format!("\n\ndata: {failure}\n\n").into()), None))
+            }
         },
     );
 
@@ -3409,12 +3463,21 @@ pub(crate) fn error(status: StatusCode, e: anyhow::Error) -> Response {
 /// The answer to a request longer than the window its model loaded with:
 /// `context_overflow`, with the runtime's words and the sizes its own
 /// error states, `n_prompt_tokens` and `n_ctx` in llama.cpp's.
-fn overflow(engine: &serde_json::Value, message: String) -> Response {
+fn overflow(engine: &serde_json::Value, label: &str, message: String) -> Response {
     let size = |key: &str| {
         engine
             .get("error")
             .and_then(|error| error.get(key))
             .and_then(serde_json::Value::as_u64)
+    };
+    let (request_tokens, context_tokens) = (size("n_prompt_tokens"), size("n_ctx"));
+    let message = match request_tokens.zip(context_tokens) {
+        Some((request, window)) => format!(
+            "The request takes {} tokens, more than the {} tokens of context {label} is loaded with.",
+            crate::memory::grouped(request),
+            crate::memory::grouped(window)
+        ),
+        None => message,
     };
     (
         StatusCode::BAD_REQUEST,
@@ -3422,12 +3485,46 @@ fn overflow(engine: &serde_json::Value, message: String) -> Response {
             error: InferenceErrorBody {
                 code: "context_overflow",
                 message,
-                request_tokens: size("n_prompt_tokens"),
-                context_tokens: size("n_ctx"),
+                request_tokens,
+                context_tokens,
             },
         }),
     )
         .into_response()
+}
+
+/// The answer to a request the runtime refused because the requests that
+/// run at once on the model filled the context its slots share.
+fn shared_overflow(label: &str, window: Option<u32>) -> Response {
+    (
+        StatusCode::BAD_REQUEST,
+        Json(InferenceError {
+            error: filled_error(label, window),
+        }),
+    )
+        .into_response()
+}
+
+/// The `context_overflow` of requests that filled the context a model's
+/// slots share, in words that name the model and its context.
+fn filled_error(label: &str, window: Option<u32>) -> InferenceErrorBody {
+    let context = window.map_or_else(
+        || "the context".to_owned(),
+        |window| {
+            format!(
+                "the {} tokens of context",
+                crate::memory::grouped(window.into())
+            )
+        },
+    );
+    InferenceErrorBody {
+        code: "context_overflow",
+        message: format!(
+            "The requests that run at once on {label} filled {context} it is loaded with."
+        ),
+        request_tokens: None,
+        context_tokens: window.map(u64::from),
+    }
 }
 
 #[derive(serde::Deserialize)]

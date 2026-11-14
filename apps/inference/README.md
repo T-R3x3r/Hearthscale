@@ -384,7 +384,11 @@ back by none of them, the context is longer, or where the survey has no
 such estimate, from the fit tool's exact read. Where that plan loads it
 larger, the instance unloads and loads again under the settings it ran
 with, its pin kept. Every other request, and a token count,
-takes the resident instance as it is. Any reload of a resident instance
+takes the resident instance as it is. A chat prompt the runtime refuses
+as longer than the loaded context loads the model again with at least
+the prompt's tokens and room for its answer and runs once more; requests
+that fill the context their slots share end in `context_overflow`, which
+names the model and its context, as llama.cpp's own words do not. Any reload of a resident instance
 unloads it only once the plan that counts its memory as free loads. The
 sweeper unloads an idle model whose process lost graphics
 memory to the driver since it loaded: Windows
@@ -815,7 +819,10 @@ index's own work, waits until no request a person waits on runs on the
 Server; an embedding or rerank model waits
 for no model, takes what the graphics devices have left, and unloads only
 an idle model not kept loaded and unused for two minutes, where the count
-of models or system memory leaves no other room (`Need::beside`), takes
+of models or system memory leaves no other room (`Need::beside`), and
+gives way once idle: another load plans its window as though the idle
+index model had unloaded, and the end of its request has every instance
+it held back weigh a larger load at its next request, takes
 one batch of context unless its
 settings set one, reads each input in one physical batch, and runs below
 normal priority, so the processor goes to the person's chat model first), and one queue

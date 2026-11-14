@@ -127,7 +127,15 @@ fn fitted(estimate: &Estimate, load: &Load, inputs: &Inputs, name: &str) -> Plan
             .collect();
         (estimate.longest_on_devices(load, &room, least, most) / CELLS * CELLS).max(least)
     };
-    let start = inputs.asked.unwrap_or_else(|| longest(&[]));
+    // An idle embedding or ranking model gives way: the window counts the
+    // room it holds, and the load unloads it where it needs that room.
+    let yielding: Vec<String> = inputs
+        .holders
+        .iter()
+        .filter(|holder| holder.beside && !holder.busy && !holder.pinned)
+        .map(|holder| holder.id.clone())
+        .collect();
+    let start = inputs.asked.unwrap_or_else(|| longest(&yielding));
     let at = |tokens: u32| at_context(estimate, tokens, load, inputs, name);
     let first = at(start);
     // A load that unloads idle models first takes the room they leave,
