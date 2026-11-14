@@ -676,11 +676,12 @@ impl Index {
             let deeper = deeper.clone();
             let mounts = mounts.clone();
             let walked = tokio::task::spawn_blocking(move || {
+                let held = || index.places.get(&place_id).is_some();
                 let stopped = || {
                     while index.paused().is_some() {
                         std::thread::sleep(PAUSE_LOOK);
                     }
-                    index.places.get(&place_id).is_none()
+                    !held()
                 };
                 let walk = Walk {
                     place: &place_id,
@@ -690,6 +691,7 @@ impl Index {
                     deeper: &deeper,
                     mounts: &mounts,
                     stopped: &stopped,
+                    held: &held,
                     seen: stamp(),
                 };
                 if walk.leaves_out(&target) {

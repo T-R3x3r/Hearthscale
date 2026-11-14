@@ -39,6 +39,9 @@ pub(crate) struct Walk<'a> {
     pub mounts: &'a [PathBuf],
     /// Whether to stop the walk; it waits while the index pauses.
     pub stopped: &'a (dyn Fn() -> bool + Sync),
+    /// Whether the place is still held, asked at once inside each write,
+    /// so no write lands after the place's files were let go.
+    pub held: &'a (dyn Fn() -> bool + Sync),
     pub seen: i64,
 }
 
@@ -168,32 +171,46 @@ impl Walk<'_> {
             let listed = self.list(&folder, device, deep.then_some(&mut folders));
             batch.extend(listed.ok());
             if batch.len() >= BATCH {
-                waiting += self.write(db, &mut batch)?;
+                let Some(written) = self.write(db, &mut batch)? else {
+                    return Ok(None);
+                };
+                waiting += written;
             }
         }
-        waiting += self.write(db, &mut batch)?;
+        let Some(written) = self.write(db, &mut batch)? else {
+            return Ok(None);
+        };
+        waiting += written;
         if deep {
             let mut writer = db.writer();
             let tx = writer.transaction().map_err(|e| e.to_string())?;
+            if !(self.held)() {
+                return Ok(None);
+            }
             FilesDb::lose_unseen(&tx, self.place, &from.to_string_lossy(), self.seen)?;
             tx.commit().map_err(|e| e.to_string())?;
         }
         Ok(Some(waiting))
     }
 
-    fn write(&self, db: &FilesDb, batch: &mut Vec<Listed>) -> Result<usize, String> {
+    /// Notes a batch of listed folders; answers how many files now wait
+    /// to be read, or none when the place is no longer held.
+    fn write(&self, db: &FilesDb, batch: &mut Vec<Listed>) -> Result<Option<usize>, String> {
         if batch.is_empty() {
-            return Ok(0);
+            return Ok(Some(0));
         }
         let mut writer = db.writer();
         let tx = writer.transaction().map_err(|e| e.to_string())?;
+        if !(self.held)() {
+            return Ok(None);
+        }
         let mut waiting = 0;
         for listed in batch.drain(..) {
             let folder = FilesDb::folder(&tx, &listed.path, self.seen)?;
             waiting += FilesDb::apply(&tx, self.place, folder, &listed.parent, &listed.found)?;
         }
         tx.commit().map_err(|e| e.to_string())?;
-        Ok(waiting)
+        Ok(Some(waiting))
     }
 
     /// One folder's files, and its folders pushed to walk next.
