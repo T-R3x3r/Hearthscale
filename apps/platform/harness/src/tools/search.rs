@@ -195,7 +195,7 @@ impl Body for Search {
         content.extend(links);
         Ok(Answer {
             content,
-            structured: json!({ "whole": whole.is_some() })
+            structured: json!({ "whole": whole.is_some().then_some(&first.source) })
                 .as_object()
                 .cloned()
                 .map(Structured),

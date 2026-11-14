@@ -74,9 +74,9 @@ read. To search one place in this conversation, choose
 **×** on it, or choose **Search in → All places**, to search every place
 again.
 
-If the conversation cannot read the folder yet, choosing it gives this
-conversation read-only access to the folder, which then shows above your
-text.
+If the conversation cannot read the folder yet, choosing it also gives this
+conversation read-only access to the folder. The access stays when you
+search every place again, and the folder then shows above your text.
 
 ## Dictate a message {#dictate}
 

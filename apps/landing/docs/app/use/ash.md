@@ -20,7 +20,8 @@ Type **/** in the composer to choose one yourself: **Data**, **Documents**,
 
 Ash searches the places you added to
 [File search](/docs/app/settings/file-search) and names the file and the
-page it found. **Sources** under the answer opens the file at that page.
+page it found. **Sources** under the answer opens each file Ash read at
+its page.
 Without File search, Ash looks for the words and the names of files in the
 folders you attached and in your home folder.
 

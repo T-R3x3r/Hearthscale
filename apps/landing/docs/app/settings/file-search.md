@@ -72,5 +72,5 @@ and in the folders you attach to the conversation. At **Full access** and
 **Bypass all permissions**, an agent searches every place.
 
 Under the answer, [Sources](/docs/app/use/files#sources) lists the files
-and pages the agent found and read. To search only one place, see
+and pages the agent read. To search only one place, see
 [Search in one place](/docs/app/use/composer#search-in).

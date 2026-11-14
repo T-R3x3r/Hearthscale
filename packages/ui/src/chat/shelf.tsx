@@ -8,7 +8,7 @@
  * before a conversation exists is held by the host until the first send
  * makes it part of the conversation.
  */
-import type { ContextChip, UserPart } from '@hearthscale/contract';
+import type { ContextChip, MountMode, UserPart } from '@hearthscale/contract';
 import { AppIcon } from '../AppIcon.js';
 import { SystemIcon } from '../fileIcons.js';
 import { useFloatingTips } from '../ShellMenu.js';
@@ -182,7 +182,7 @@ export function Shelf({
 }: {
   items: ShelfItem[];
   /** The folders and files the conversation reaches beyond its own. */
-  folders: { handle: string; path: string; kind: 'folder' | 'file' }[];
+  folders: { handle: string; path: string; kind: 'folder' | 'file'; mode: MountMode }[];
   /** What the window's views add to the model's context. */
   context: ContextChip[];
   /** The place the conversation's search keeps to. */
@@ -199,9 +199,11 @@ export function Shelf({
   const pictures = items.filter(isPicture);
   const files = items.filter((i) => (i.kind === 'part' || i.kind === 'held') && !isPicture(i));
   const chips = items.filter((i) => i.kind === 'folder' || i.kind === 'selection');
-  // A file granted for an attachment on the shelf shows as that card alone.
+  // A file granted for an attachment on the shelf shows as that card alone,
+  // and the folder read for the search place as the place's chip.
   const reach = folders.filter(
     (root) =>
+      !(root.kind === 'folder' && root.mode === 'read' && root.path === place?.path) &&
       !files.some(
         (f) => f.kind === 'part' && f.part.kind === 'file' && f.part.root === root.handle,
       ),

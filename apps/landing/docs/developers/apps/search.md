@@ -76,9 +76,11 @@ When the best two hits, or the only one, lie in one file whose text fits in
 file whole first. The answer fits in that room and says how many hits did
 not fit. Its first line says what was searched and how.
 
-Each hit of a file comes with a link to the file at its page, so the files
-the agent found show under the answer in
-[Sources](/docs/developers/apps/files#cited). The
+Each hit of a file comes with a link to the file at its page, which the
+agent opens with `read` for more. A file the answer gives whole, which its
+structured result names in `whole`, shows under the answer in
+[Sources](/docs/developers/apps/files#cited), and so does each file the
+agent reads; the other hits show none. The
 [turn block](/docs/developers/apps/agent-loop#prompt) names the places the
 conversation can search, and says to use `file_search` for what files say
 and `find` for file names.
