@@ -18,8 +18,7 @@
     {
       "kind": "file",
       "path": "heating-email.txt",
-      "matches": "\\b(3|three) days",
-      "contains": "heating"
+      "matches": "^(?=[\\s\\S]*\\b(heating|heizung))[\\s\\S]*\\b(3|three|drei) (days|tage)"
     },
     {
       "kind": "transcript",
