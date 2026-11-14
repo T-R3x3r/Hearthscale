@@ -363,7 +363,11 @@ list, and on each takes that memory for the matrix products it sends
 there, whatever the budget. On
 a card a chat model filled, an embedding model given nothing there took
 366 MiB of it all the same, and Windows then moved memory between the two
-processes whenever both worked, which ran both up to 200 times slower. A smaller model does not push
+processes whenever both worked, which ran both up to 200 times slower. A
+CUDA process with no device still takes 125 to 190 MiB of the card, as
+the engine reads each device's memory at verbosity 4, which the Server
+needs for the sizes of its buffers; the memory kept free there for other
+programs holds that. A smaller model does not push
 out a larger one used within two minutes where it can load beside it, in
 part in system memory; where it cannot, the larger one unloads and the
 smaller takes what the card then gives. A load the Server's other models
