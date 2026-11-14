@@ -44,6 +44,13 @@ repository.
 
 ## Faults
 
+- **A larger window on a short card.** With another program holding about
+  2 GB of a 10 GB card, a floor of 32,768 tokens put 1.2 GB of Qwen 3.5 9B
+  in system memory and answered at 1.6 tokens a second, while 0.5 GB at
+  13,080 tokens answered at 73.7. The cause is not found, perhaps the driver
+  paging graphics memory: both loads held about 180 MiB more on the card
+  than planned (6,720 against 6,530 MiB; 6,824 against 6,647). The floor
+  stays at 4,096.
 - **Memory growth borrowed per pixel.** A media model measured at one size
   alone grows past it as the build's other models grow per pixel. An H3
   network makes a quarter of their tokens per pixel, so the plan of a large
