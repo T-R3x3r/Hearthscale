@@ -263,6 +263,9 @@ export const EyeGlyph = remix('eye', 'eye-fill');
 export const TerminalGlyph = remix('terminal', 'terminal-box-fill');
 /** Thinking. @category Icons */
 export const BrainGlyph = remix('brain', 'brain-fill');
+/** The thinking level of a conversation's model, in the composer's
+ *  footer. @category Icons */
+export const ThinkingGlyph = remix('thinking', 'brain-line');
 /** Something recommended. @category Icons */
 export const StarGlyph = remix('star', 'star-fill');
 /** The light scheme. @category Icons */
