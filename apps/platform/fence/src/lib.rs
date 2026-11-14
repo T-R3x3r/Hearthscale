@@ -44,6 +44,7 @@ mod windows;
 
 use std::collections::HashMap;
 use std::ffi::OsString;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -91,6 +92,22 @@ const NO_PROFILE: &str = " On Ubuntu 23.10 or later, an AppImage needs an AppArm
 
 /// The marks a program quotes a path with, in any language.
 const QUOTES: [char; 12] = ['\'', '"', '`', '‘', '’', '“', '”', '„', '«', '»', '‹', '›'];
+
+/// Whether a quote mark closes the stretch another opened, as each
+/// language pairs them.
+fn closes(open: char, mark: char) -> bool {
+    match open {
+        '`' => matches!(mark, '`' | '\''),
+        '‘' => mark == '’',
+        '“' => mark == '”',
+        '„' => matches!(mark, '“' | '”'),
+        '«' => mark == '»',
+        '»' => mark == '«',
+        '‹' => mark == '›',
+        '›' => mark == '‹',
+        _ => mark == open,
+    }
+}
 
 /// The shell's builtins whose refusal is a read.
 const READING_BUILTINS: [&str; 3] = ["cd", "source", "."];
@@ -225,34 +242,45 @@ impl Refusal {
     }
 }
 
-/// The paths a text names: each stretch between two quote marks, and each
-/// bare absolute path outside the stretches that are absolute paths
-/// themselves, with the doubled backslashes of a Python string taken as one.
-fn paths_in(text: &str) -> Vec<String> {
+/// The stretches of a text between two quote marks that pair, with the
+/// doubled backslashes of a Python string taken as one, and the text
+/// outside the stretches that are absolute paths, each of which a line
+/// break stands for.
+fn quoted(text: &str) -> (Vec<String>, String) {
     let mut found = Vec::new();
-    let mut bare = String::new();
-    let mut open: Option<(usize, usize)> = None;
+    let mut outside = String::new();
+    let mut open: Option<(char, usize, usize)> = None;
     let mut rest_from = 0;
     for (at, c) in text.char_indices() {
         if !QUOTES.contains(&c) {
             continue;
         }
-        match open.take() {
-            None => open = Some((at, at + c.len_utf8())),
-            Some((quote, start)) => {
+        match open {
+            None => open = Some((c, at, at + c.len_utf8())),
+            Some((mark, quote, start)) if closes(mark, c) => {
+                open = None;
                 let stretch = unescaped(text[start..at].trim());
                 if is_absolute_like(&stretch) {
-                    bare.push_str(&text[rest_from..quote]);
-                    bare.push(' ');
+                    outside.push_str(&text[rest_from..quote]);
+                    outside.push('\n');
                     rest_from = at + c.len_utf8();
                 }
                 found.push(stretch);
             }
+            Some(_) => {}
         }
     }
-    bare.push_str(&text[rest_from..]);
+    outside.push_str(&text[rest_from..]);
+    (found, outside)
+}
+
+/// The paths a command names: each quoted stretch, and each absolute path
+/// among the words outside the quoted paths, as the shell splits them.
+fn paths_in(command: &str) -> Vec<String> {
+    let (mut found, outside) = quoted(command);
     found.extend(
-        bare.split_whitespace()
+        outside
+            .split_whitespace()
             .map(|word| {
                 unescaped(
                     word.trim_matches(|c: char| QUOTES.contains(&c) || "()[]{},;:".contains(c))
@@ -262,6 +290,24 @@ fn paths_in(text: &str) -> Vec<String> {
             .filter(|word| is_absolute_like(word)),
     );
     found
+}
+
+/// A field of a refusing line from where an absolute path starts in it,
+/// at its start or after white space, to its end, and whether that is the
+/// whole field.
+fn field_path(field: &str) -> Option<(String, bool)> {
+    let field = field
+        .trim_matches(|c: char| c.is_whitespace() || QUOTES.contains(&c) || "()[]{},;:".contains(c))
+        .trim_end_matches('.');
+    let start = std::iter::once(0)
+        .chain(
+            field
+                .char_indices()
+                .filter(|(_, c)| c.is_whitespace())
+                .map(|(at, c)| at + c.len_utf8()),
+        )
+        .find(|&at| is_absolute_like(&field[at..]))?;
+    Some((unescaped(&field[start..]), start == 0))
 }
 
 fn unescaped(text: &str) -> String {
@@ -980,7 +1026,7 @@ impl Fenced {
             let line = raw.trim();
             if let Some(found) = refusal.said.find(line) {
                 let fields = Fields::of(line, found.start());
-                let paths = self.named_in(line, &fields);
+                let paths = self.named_in(line, found.range(), &fields);
                 if paths.is_empty() {
                     unnamed.push(line);
                 }
@@ -1044,11 +1090,36 @@ impl Fenced {
         }
     }
 
-    /// The paths a refusing line names: its quoted stretches, its path
-    /// field and its bare absolute paths; a relative one only where the
-    /// command names it too.
-    fn named_in(&self, line: &str, fields: &Fields) -> Vec<String> {
-        let mut found: IndexSet<String> = paths_in(past_program(line)).into_iter().collect();
+    /// The paths a refusing line names past its program: its quoted
+    /// stretches, and its bare absolute paths. Programs print a bare path
+    /// as a field of `program: …: path: words`, which the refusal ends too,
+    /// so a bare path runs from where it starts to the end of its field,
+    /// white space included. It counts where it is the whole field, and
+    /// where it starts inside one, only where it exists or the command names
+    /// it. A relative path counts where the command names it.
+    fn named_in(&self, line: &str, refused: Range<usize>, fields: &Fields) -> Vec<String> {
+        let from = line.len() - past_program(line).len();
+        let pieces = [
+            line.get(from..refused.start).unwrap_or_default(),
+            line.get(refused.end.max(from)..).unwrap_or_default(),
+        ];
+        let mut found: IndexSet<String> = IndexSet::new();
+        for piece in pieces {
+            let (stretches, outside) = quoted(piece);
+            found.extend(stretches);
+            found.extend(
+                outside
+                    .split(": ")
+                    .flat_map(|field| field.split('\n'))
+                    .filter_map(field_path)
+                    .filter(|(path, whole)| {
+                        *whole
+                            || self.command.contains(path.as_str())
+                            || Path::new(&self.path_of(path)).exists()
+                    })
+                    .map(|(path, _)| path),
+            );
+        }
         found.extend(
             fields
                 .path

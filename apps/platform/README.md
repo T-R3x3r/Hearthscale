@@ -381,7 +381,8 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   only where something shows it: a read-only file system's code, a program
   that only writes, a path inside the folders it reads, a path that does not
   exist, or a `>` to it. Any other refusal is a read, which raises no card;
-  a card's write grant on a folder lasts.
+  a card's write grant on a folder lasts. A bare path in a refusal runs to
+  the end of its `: ` field, since a folder name can hold a space.
 - The macOS profile is written by `fence/src/seatbelt.rs`, which every
   system compiles; nothing of it has run on a Mac.
 - The keychain crates are the ones `@napi-rs/keyring` 2 links
