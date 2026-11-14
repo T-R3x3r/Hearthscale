@@ -144,11 +144,15 @@ reads.
   of the same reply. `bash_wait` and `exec_wait` may repeat from reply to
   reply. When a tool gives the same result for the third time in a turn, the
   result carries a line saying that another call will not change it.
-- **A stuck turn.** Three replies whose calls are all refused, each with at
-  least one call refused as a repeat, end the turn with the stop reason
-  `repeated`. A reply that runs a call, or makes none, starts the count
-  again. The chat asks the user to send a message or choose another model,
-  and a helper that ends this way shows as **Stuck**.
+- **A stuck turn.** A call repeats when it is refused as a repeat, or when
+  it gets the same result as an earlier call of the turn with the same name
+  and arguments, such as the same error again or output that does not
+  change. Three replies in a row whose calls all repeat end the turn with the
+  stop reason `repeated`. A reply with a call that does not repeat, or with
+  no call, starts the count again. A command that still runs answers how
+  long it has run, so `bash_wait` and `exec_wait` on it never repeat. The
+  chat asks the user to send a message or choose another model, and a
+  helper that ends this way shows as **Stuck**.
 - **A reply cut at its length limit** ends the turn once its calls have
   their results. A reply cut while the model was still thinking, with no
   answer and no call, stays in the conversation and goes on instead: the

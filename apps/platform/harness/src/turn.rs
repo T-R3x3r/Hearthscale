@@ -25,7 +25,8 @@
 //! changes something or reaches out runs on its own in call order, and a
 //! batch whose writer touches a path another call touches runs one at a
 //! time. Three calls in a row with one name and one set of arguments are
-//! refused. A turn the log holds open after a restart resumes at its batch
+//! refused, and three replies in a row whose calls only repeat end the
+//! turn. A turn the log holds open after a restart resumes at its batch
 //! when every dispatched call has a result.
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
@@ -108,8 +109,8 @@ const MAX_RETRIES: u32 = 3;
 /// The same call this many times in a row is refused.
 const LOOP_LIMIT: usize = 3;
 
-/// The replies in a row whose calls were all refused, one or more as a
-/// repeat, that end a turn.
+/// The replies in a row whose calls only repeat, that end a turn: see
+/// `stalled`.
 const STUCK_REPLIES: usize = 3;
 
 /// What a turn that the model's runtime failed says to the person; the
@@ -119,7 +120,7 @@ const RUNTIME_FAILED: &str =
 
 /// The calls that collect a command, whose answer changes while it runs,
 /// so asking again with the same arguments is no loop.
-pub(crate) const COLLECTING: [&str; 2] = ["exec_wait", "bash_wait"];
+const COLLECTING: [&str; 2] = ["exec_wait", "bash_wait"];
 
 /// The tools that start and steer helpers, which a helper never gets.
 const HELPER_TOOLS: [&str; 4] = ["spawn_agent", "message_agent", "wait_agents", "stop_agent"];
@@ -660,6 +661,58 @@ fn result_of(entries: &[Entry], turn: &str) -> Option<Structured> {
     })
 }
 
+/// Whether a reply's calls, all answered, only repeat: each was refused as
+/// a repeat, or got the same result as an earlier call of the turn with the
+/// same name and arguments. A failure given again, or an answer that does
+/// not change, is no progress; a command that still runs says how long it
+/// has run, so collecting it is never the same twice.
+fn stalled(entries: &[Entry], turn: &str, calls: &[String], refused: &HashSet<String>) -> bool {
+    let mut prepared: Vec<(&str, (&str, &str))> = Vec::new();
+    let mut results = HashMap::new();
+    for entry in entries {
+        match &entry.body {
+            EntryBody::CallPrepared {
+                call_id,
+                turn: t,
+                under: None,
+                ..
+            } if t == turn => {
+                if let Some(run) = entry.call_run() {
+                    prepared.push((call_id.as_str(), run));
+                }
+            }
+            EntryBody::ToolResult {
+                call_id,
+                turn: t,
+                under: None,
+                content,
+                structured,
+                is_error,
+                ..
+            } if t == turn => {
+                results.insert(call_id.as_str(), (content, structured, is_error));
+            }
+            _ => {}
+        }
+    }
+    !calls.is_empty()
+        && calls.iter().all(|call| {
+            if refused.contains(call) {
+                return true;
+            }
+            let Some(at) = prepared.iter().position(|(id, _)| id == call) else {
+                return false;
+            };
+            let Some(result) = results.get(call.as_str()) else {
+                return false;
+            };
+            let run = prepared[at].1;
+            prepared[..at]
+                .iter()
+                .any(|(id, earlier)| *earlier == run && results.get(id) == Some(result))
+        })
+}
+
 /// How a turn ended, with the text of its newest reply, empty when it
 /// replied nothing, and the result it answered.
 fn end_of(entries: &[Entry], turn: &str, stop_reason: StopReason) -> TurnOutcome {
@@ -698,7 +751,7 @@ fn helper_end(reason: StopReason) -> Option<&'static str> {
         StopReason::Cancelled => Some("was stopped"),
         StopReason::Error => Some("failed"),
         StopReason::Budget => Some("reached its budget"),
-        StopReason::Repeated => Some("stopped after repeating a refused call"),
+        StopReason::Repeated => Some("stopped after repeating the same step"),
         _ => None,
     }
 }
@@ -2750,6 +2803,9 @@ impl Harness {
         let mut announced = false;
         let mut figured = false;
         let mut recent: Vec<String> = Vec::new();
+        // The calls of the newest reply, and those of them refused as
+        // repeats, until their results are in.
+        let mut answered: Option<(Vec<String>, HashSet<String>)> = None;
         let mut stuck = 0;
         let mut overflows = 0;
         let mut continued = 0;
@@ -2762,21 +2818,27 @@ impl Harness {
         let mut fold_failed = false;
         let looped: Result<(), String> = async {
             loop {
-                if let Some(pending) = batch.take().filter(|b| !b.is_empty()) {
-                    match self
-                        .run_batch(session, &turn_id, &scope, pending, &signal)
-                        .await
-                    {
-                        Err(Interrupted) => {
-                            stop = StopReason::Interrupted;
-                            return Ok(());
+                let ran = match batch.take().filter(|b| !b.is_empty()) {
+                    Some(pending) => {
+                        match self
+                            .run_batch(session, &turn_id, &scope, pending, &signal)
+                            .await
+                        {
+                            Err(Interrupted) => {
+                                stop = StopReason::Interrupted;
+                                return Ok(());
+                            }
+                            Ok(true) => {
+                                stop = StopReason::Cancelled;
+                                return Ok(());
+                            }
+                            Ok(false) => {}
                         }
-                        Ok(true) => {
-                            stop = StopReason::Cancelled;
-                            return Ok(());
-                        }
-                        Ok(false) => {}
+                        true
                     }
+                    None => false,
+                };
+                if ran || answered.is_some() {
                     let entries = self
                         .ports
                         .sessions
@@ -2785,6 +2847,17 @@ impl Harness {
                         .unwrap_or_default();
                     if result_of(&entries, &turn_id).is_some() {
                         return Ok(());
+                    }
+                    if let Some((calls, refused)) = answered.take() {
+                        stuck = if stalled(&entries, &turn_id, &calls, &refused) {
+                            stuck + 1
+                        } else {
+                            0
+                        };
+                        if stuck >= STUCK_REPLIES {
+                            stop = StopReason::Repeated;
+                            return Ok(());
+                        }
                     }
                 }
                 // A reply cut at its length limit that is not continued
@@ -3138,7 +3211,8 @@ impl Harness {
                             u.input + u.output
                         });
                     scope.set_room(room_of(window, &t, used, expanded.len()));
-                    let (prepared, repeated) = self
+                    let calls = expanded.iter().map(|c| c.id.clone()).collect();
+                    let (prepared, refused) = self
                         .prepare(
                             session,
                             &turn_id,
@@ -3151,16 +3225,8 @@ impl Harness {
                             &signal,
                         )
                         .await?;
-                    if !prepared.is_empty() {
-                        stuck = 0;
-                    } else if repeated {
-                        stuck += 1;
-                    }
-                    if stuck >= STUCK_REPLIES {
-                        stop = StopReason::Repeated;
-                        return Ok(());
-                    }
                     batch = Some(prepared);
+                    answered = Some((calls, refused));
                     continue;
                 }
                 recent.clear();
@@ -3380,7 +3446,7 @@ impl Harness {
     /// an earlier call of the same message is a model loop inside one reply
     /// and never runs. A refused call is answered right after it is
     /// prepared, so a resumed turn finds its result. Answers the calls to
-    /// run, and whether any was refused as a repeat.
+    /// run, and the ids of those refused as repeats.
     #[allow(clippy::too_many_arguments)]
     async fn prepare(
         &self,
@@ -3393,9 +3459,9 @@ impl Harness {
         expanded: Vec<Proposed>,
         recent: &mut Vec<String>,
         signal: &CancellationToken,
-    ) -> Result<(Vec<Pending>, bool), String> {
+    ) -> Result<(Vec<Pending>, HashSet<String>), String> {
         let mut batch = Vec::new();
-        let mut repeated = false;
+        let mut repeated = HashSet::new();
         let mut seen = HashSet::new();
         for call in expanded {
             let key = format!("{}\0{}", call.name, call.arguments);
@@ -3463,8 +3529,8 @@ impl Harness {
                 core_options(origin, true),
             )?;
             self.emit_entry(entry);
-            repeated |= looping;
             let refusal = if looping {
+                repeated.insert(call.id.clone());
                 Some(format!(
                     "refused: the same call {LOOP_LIMIT} times in a row"
                 ))

@@ -44,7 +44,6 @@ use toolkit::kinds::is_image;
 use crate::projection::structured_text;
 use crate::roots::resolve_in;
 use crate::skills::skill_handle;
-use crate::turn::COLLECTING;
 use toolkit::fence::fenced;
 
 /// How many of the newest user turns a vision card gets pixels for.
@@ -636,7 +635,7 @@ pub fn messages_of(path: &[Entry], pending_block: &str, options: &ViewOptions) -
                                 .entry((turn.as_str(), call.name.as_str(), hasher.finish()))
                                 .or_default();
                             *times += 1;
-                            if *times >= 3 && !COLLECTING.contains(&call.name.as_str()) {
+                            if *times >= 3 {
                                 format!("{text}\n\n{REPEATED}")
                             } else {
                                 text
