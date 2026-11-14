@@ -83,8 +83,11 @@ the agent found show under the answer in
 conversation can search, and says to use `file_search` for what files say
 and `find` for file names.
 
-An index with no place answers every search with an error that tells the
-agent the user must add a folder or the whole device first.
+While the index holds no place, the turn block says so, and a search
+answers that it reads nothing. The answer sends the agent to the files
+themselves, in the attached folders and the home folder that the
+conversation reaches: to `grep` for words and `find` for names, when the
+agent has both, and to the same commands in `bash`, when it has `bash`.
 
 ## Search from your app {#search}
 

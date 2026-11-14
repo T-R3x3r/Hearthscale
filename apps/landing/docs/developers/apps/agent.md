@@ -66,9 +66,11 @@ Prompt files load in order, after Hearthscale's rules and before the roots,
 skills, shared tools, user instructions and conversation context. Project or
 workspace `AGENTS.md` and the memory index supply conversation context.
 
-Prompt files and the skills list are reread each turn. What changes between
-turns, such as the date and the time, goes into a turn block after the
-user's message. See [The prompt](/docs/developers/apps/agent-loop#prompt).
+Prompt files and the skills list are reread each turn. The system prompt
+stays as the conversation's first turn built it, so a change to them goes
+into a turn block after the user's message, with what changes between
+turns, such as the date and the time. See
+[The prompt](/docs/developers/apps/agent-loop#prompt).
 `compaction.focus` specifies what summaries of long conversations must preserve.
 
 ## Give the agent tools {#tools}

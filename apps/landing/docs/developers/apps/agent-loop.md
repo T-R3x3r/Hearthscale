@@ -30,9 +30,11 @@ Hearthscale sets no limit of its own on the requests of a turn. Set
 
 The system prompt holds Hearthscale's rules, your prompt files, the roots
 with their paths, the skills, the shared tools, the user's own instructions,
-the project's instructions and the memory index, in that order. It stays the
-same text while what it is built from does not change, so the model's
-runtime can reuse its prompt cache from turn to turn.
+the project's instructions and the memory index, in that order. The system
+prompt and the tool list stay as the conversation's first turn built them,
+so the model's runtime can reuse its prompt cache from turn to turn. They are
+built again when the conversation moves to another version of your app or
+another model, and when its older part is folded into a summary.
 
 What changes from turn to turn goes into a turn block after the user's
 message:
@@ -41,13 +43,18 @@ message:
 - The first 20 entries of each folder attached to the conversation.
 - The apps the window shows, and for an agent with `tool_call`, their tools.
 - For an agent with [`file_search`](/docs/developers/apps/search#file-search),
-  the places of the file index the conversation can search.
+  the places of the file index the conversation can search, or that the
+  index holds no place yet.
 - For an agent with `tool_call`, up to five tools beyond its own list that
   best match the user's message, found by the same search as `tool_search`.
   The agent calls them with `tool_call` by name.
 - The helpers that ended while no turn ran.
-- A line when the memory index changed, and the shared tools of other apps
-  and connectors that came or went, since the previous turn.
+- Each part of the system prompt that changed since the conversation began,
+  in full, such as your prompt files, the skills or the memory index; each
+  tool whose definition changed, with its new definition; and the tools the
+  agent can no longer call.
+- The shared tools of other apps and connectors that came or went since the
+  previous turn.
 
 A folder's entries, the window's apps and the places appear only when they
 differ from what an earlier block that the model still sees says.
@@ -83,7 +90,8 @@ reads.
 - **A step announced but not taken.** A reply that ends the turn with no
   call, but writes out a call or announces a next step, such as "Let me read
   the file", is set aside once a turn. The request goes again, with a
-  reminder inside the last tool result or message to make the call. To tell
+  reminder inside the last tool result or message to make the call, and
+  every later request keeps the reminder there. To tell
   an announced step from an answer, Hearthscale asks the same model about
   the reply's last paragraph, in a short request with thinking off. A
   paragraph of 300 characters or more, or one that ends with a question, is
