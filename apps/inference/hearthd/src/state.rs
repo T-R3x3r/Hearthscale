@@ -114,8 +114,7 @@ fn with_layers(
     budget
         .iter()
         .map(|(device, mib)| {
-            let fixed =
-                contexts.get(device).copied().unwrap_or(0) + estimate.compute_mib(device);
+            let fixed = contexts.get(device).copied().unwrap_or(0) + estimate.compute_mib(device);
             (device.clone(), if *mib > fixed { *mib } else { 0 })
         })
         .collect()
