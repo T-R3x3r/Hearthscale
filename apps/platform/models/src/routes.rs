@@ -497,6 +497,7 @@ async fn manage(
             body: net::http::Body::streamed(body),
             media_type,
         }),
+        headers: Vec::new(),
         cancel: None,
         deadline: None,
     };

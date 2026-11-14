@@ -1,19 +1,20 @@
 //! Embedding and document-ranking requests use their family's router,
 //! sharing its load policy, residency limit and active-request accounting.
-//! A request takes at most `BATCH_LIMIT` texts. One of `batch` priority, an
-//! index's own work, runs once no request a person waits on runs on the
-//! Server, one at a time on its model.
+//! A request takes at most `BATCH_LIMIT` texts. One whose priority header
+//! names `batch`, an index's own work, runs once no request a person waits
+//! on runs on the Server, one at a time on its model.
 
 use anyhow::Result;
 use axum::body::Body;
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Json, Router};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use crate::contract::PRIORITY_HEADER;
 use crate::fail::fail;
 use crate::server::{error, principal_of, refuse, Peer};
 use crate::state::{Lease, SharedState};
@@ -40,8 +41,6 @@ struct EmbeddingRequest {
     dimensions: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     user: Option<String>,
-    #[serde(default, skip_serializing)]
-    priority: Option<String>,
 }
 
 /// The texts an embedding input holds: one for a text or a token array, one
@@ -53,8 +52,11 @@ fn texts(value: &Value) -> usize {
     }
 }
 
-/// What a request of this priority word yields to.
-fn yields(priority: Option<&str>) -> Option<Yield> {
+/// What a request yields to by the priority its header names.
+fn yields(headers: &HeaderMap) -> Option<Yield> {
+    let priority = headers
+        .get(PRIORITY_HEADER)
+        .and_then(|value| value.to_str().ok());
     (priority == Some("batch")).then_some(Yield::Server)
 }
 
@@ -76,6 +78,7 @@ fn valid_input(value: &Value) -> bool {
 async fn embeddings(
     State(state): State<SharedState>,
     peer: Option<axum::Extension<Peer>>,
+    headers: HeaderMap,
     Json(mut request): Json<EmbeddingRequest>,
 ) -> Response {
     if !valid_input(&request.input)
@@ -115,7 +118,7 @@ async fn embeddings(
         "embedding",
         "/v1/embeddings",
         body,
-        yields(request.priority.as_deref()),
+        yields(&headers),
     )
     .await
     {
@@ -206,12 +209,12 @@ struct RerankRequest {
     top_n: Option<usize>,
     #[serde(default)]
     return_documents: bool,
-    priority: Option<String>,
 }
 
 async fn rerank(
     State(state): State<SharedState>,
     peer: Option<axum::Extension<Peer>>,
+    headers: HeaderMap,
     Json(request): Json<RerankRequest>,
 ) -> Response {
     if request.query.trim().is_empty()
@@ -244,7 +247,7 @@ async fn rerank(
         "rerank",
         "/v1/rerank",
         body,
-        yields(request.priority.as_deref()),
+        yields(&headers),
     )
     .await
     {

@@ -806,8 +806,8 @@ read the same with the person's token), and
 `publisher-pictures/`, a found one checked again after seven days and a
 publisher without one after a day; chat, `/v1/embeddings` and
 `/v1/rerank` (`vectors.rs`: at most 64 texts a request; one whose
-`priority` is `batch`, an index's own work, waits until no request a
-person waits on runs on the Server; an embedding or rerank model unloads
+`x-hearthscale-priority` header is `batch`, an index's own work, waits
+until no request a person waits on runs on the Server; an embedding or rerank model unloads
 no other model, waits for none, takes one batch of context unless its
 settings set one, reads each input in one physical batch, and runs below
 normal priority, so the processor goes to the person's chat model first), and one queue
