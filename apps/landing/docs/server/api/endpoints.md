@@ -55,7 +55,7 @@ To get a JSON object, send `"response_format": {"type": "json_object"}`. For a f
 
 ## Embeddings {#embeddings}
 
-Send `model` and `input`: a string, a list of at most 64 strings, or token ids. `encoding_format` can be `float` or `base64`. `dimensions` keeps only the first values of each vector, up to the model's full length, and scales the vector back to length one. Use this with a model trained to produce shorter vectors. Shortening other models' vectors can reduce matching quality.
+Send `model` and `input`: a string, a list of strings, or token ids. The Server embeds a long list 64 texts at a time. `encoding_format` can be `float` or `base64`. `dimensions` keeps only the first values of each vector, up to the model's full length, and scales the vector back to length one. Use this with a model trained to produce shorter vectors. Shortening other models' vectors can reduce matching quality.
 
 Send each text in the form its model was trained on. For a model from the recommended list, the catalogue of `GET /control/models` states the form in the model's `embedding`: the `query` template for a search, and the `document` template for a passage, with `untitled` for a passage of a document with no title. Put the text where the template says `{text}`, and the document's title where it says `{title}`.
 

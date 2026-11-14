@@ -1,11 +1,11 @@
 //! Embedding and document-ranking requests use their family's router,
 //! sharing its load policy, residency limit and active-request accounting.
-//! A request takes at most `BATCH_LIMIT` texts. One whose priority header
-//! names `batch`, an index's own work, runs once no request a person waits
-//! on runs on the Server, one at a time on its model.
+//! The runtime embeds an input `BATCH_LIMIT` texts at a time, and a ranking
+//! request takes at most `BATCH_LIMIT` documents. A request whose priority
+//! header names `batch`, an index's own work, runs once no request a person
+//! waits on runs on the Server, one at a time on its model.
 
 use anyhow::Result;
-use axum::body::Body;
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -20,8 +20,8 @@ use crate::server::{error, principal_of, refuse, Peer};
 use crate::state::{Lease, SharedState};
 use crate::turns::{Turn, Yield};
 
-/// The most texts one embedding request embeds, and the most documents one
-/// ranking request ranks.
+/// The most texts the runtime embeds in one request, and the most documents
+/// one ranking request ranks.
 const BATCH_LIMIT: usize = 64;
 
 pub fn router() -> Router<SharedState> {
@@ -43,12 +43,15 @@ struct EmbeddingRequest {
     user: Option<String>,
 }
 
-/// The texts an embedding input holds: one for a text or a token array, one
-/// for each item of an array of texts or of token arrays.
-fn texts(value: &Value) -> usize {
-    match value.as_array() {
-        Some(items) if items.iter().all(|item| item.is_string() || item.is_array()) => items.len(),
-        _ => 1,
+/// An embedding input in parts of at most `BATCH_LIMIT` texts: an array of
+/// texts or of token arrays in slices, a text or a token array whole.
+fn parts(input: &Value) -> Vec<Value> {
+    match input.as_array() {
+        Some(items) if items.iter().all(|item| item.is_string() || item.is_array()) => items
+            .chunks(BATCH_LIMIT)
+            .map(|part| Value::Array(part.to_vec()))
+            .collect(),
+        _ => vec![input.clone()],
     }
 }
 
@@ -90,15 +93,6 @@ async fn embeddings(
     {
         return error(StatusCode::BAD_REQUEST, fail("invalid_request", "Embedding input must be nonempty text, texts, tokens or token arrays; dimensions must be positive and encoding_format float or base64"));
     }
-    if texts(&request.input) > BATCH_LIMIT {
-        return error(
-            StatusCode::BAD_REQUEST,
-            fail(
-                "invalid_request",
-                format!("One embedding request takes at most {BATCH_LIMIT} texts"),
-            ),
-        );
-    }
     // The runtime answers each embedding at the model's full length; one
     // shortened to `dimensions` is read back as numbers, cut and scaled
     // again to length one here.
@@ -107,47 +101,91 @@ async fn embeddings(
     if dimensions.is_some() {
         request.encoding_format = None;
     }
-    let body = match serde_json::to_value(&request) {
+    let mut body = match serde_json::to_value(&request) {
         Ok(body) => body,
         Err(reason) => return error(StatusCode::BAD_REQUEST, reason.into()),
     };
-    let (response, held) = match upstream(
-        &state,
-        &peer,
-        &request.model,
-        "embedding",
-        "/v1/embeddings",
-        body,
-        yields(&headers),
-    )
-    .await
-    {
-        Ok(response) => response,
-        Err(reason) => return refuse(reason),
-    };
-    if let Some(dimensions) = dimensions {
-        let answer = match response.json::<Value>().await {
-            Ok(answer) => answer,
+    // Each part takes a turn of its own, so a request a person waits on
+    // runs between the parts of a batch one.
+    let mut answers = Vec::new();
+    for input in parts(&request.input) {
+        body["input"] = input;
+        let (response, held) = match upstream(
+            &state,
+            &peer,
+            &request.model,
+            "embedding",
+            "/v1/embeddings",
+            body.clone(),
+            yields(&headers),
+        )
+        .await
+        {
+            Ok(response) => response,
+            Err(reason) => return refuse(reason),
+        };
+        match response.json::<Value>().await {
+            Ok(answer) => answers.push(answer),
             Err(reason) => return error(StatusCode::BAD_GATEWAY, reason.into()),
-        };
+        }
         drop(held);
-        return match shortened(answer, dimensions as usize, encoding.as_deref()) {
-            Ok(answer) => Json(answer).into_response(),
-            Err(reason) => refuse(reason),
-        };
     }
-    let stream =
-        futures_util::stream::unfold((response, held), |(mut response, held)| async move {
-            match response.chunk().await {
-                Ok(Some(bytes)) => Some((Ok::<_, std::io::Error>(bytes), (response, held))),
-                Ok(None) => None,
-                Err(reason) => Some((Err(std::io::Error::other(reason)), (response, held))),
+    let answer = joined(answers).and_then(|answer| match dimensions {
+        Some(dimensions) => shortened(answer, dimensions as usize, encoding.as_deref()),
+        None => Ok(answer),
+    });
+    match answer {
+        Ok(answer) => Json(answer).into_response(),
+        Err(reason) => refuse(reason),
+    }
+}
+
+/// The runtime's answers to an input's parts as one answer: each part's
+/// embeddings after those of the parts before it, indexed by their place
+/// in the whole input, and the tokens of every part counted together.
+fn joined(answers: Vec<Value>) -> Result<Value> {
+    let unreadable = || {
+        fail(
+            "engine_failed",
+            "The runtime returned unreadable embeddings",
+        )
+    };
+    let mut answers = answers.into_iter();
+    let mut whole = answers.next().ok_or_else(unreadable)?;
+    for (part, mut answer) in answers.enumerate() {
+        let offset = ((part + 1) * BATCH_LIMIT) as u64;
+        let items = answer
+            .get_mut("data")
+            .and_then(Value::as_array_mut)
+            .ok_or_else(unreadable)?;
+        for item in items.iter_mut() {
+            let index = item
+                .get("index")
+                .and_then(Value::as_u64)
+                .ok_or_else(unreadable)?;
+            item["index"] = json!(index + offset);
+        }
+        let items = std::mem::take(items);
+        whole
+            .get_mut("data")
+            .and_then(Value::as_array_mut)
+            .ok_or_else(unreadable)?
+            .extend(items);
+        let counted = answer.get("usage").and_then(Value::as_object);
+        if let (Some(usage), Some(counted)) = (
+            whole.get_mut("usage").and_then(Value::as_object_mut),
+            counted,
+        ) {
+            for (key, count) in counted {
+                if let (Some(sum), Some(count)) =
+                    (usage.get(key).and_then(Value::as_u64), count.as_u64())
+                {
+                    usage.insert(key.clone(), json!(sum + count));
+                }
             }
-        });
-    Response::builder()
-        .header("content-type", "application/json")
-        .body(Body::from_stream(stream))
-        .expect("fixed embedding response headers")
+        }
+    }
+    Ok(whole)
 }
 
 /// The runtime's embeddings answer with each embedding cut to its first
