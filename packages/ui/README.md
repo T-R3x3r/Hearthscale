@@ -499,7 +499,7 @@ thinking level in force and a menu of **Default**, with the level it
 stands for, and the levels the model's card lists, the names from
 `REASONING_LABELS`. `UsageData` is the Share usage data switch and the
 dialog of what each sender sends: its queued and sent events exactly as
-they leave, and a Server's weekly performance reports.
+they leave, and a Server's daily performance reports.
 
 `ModelFit`, `ModelExecution` and `ServerLog` provide shared memory estimates,
 live inference progress and bounded diagnostic views. Unknown progress does

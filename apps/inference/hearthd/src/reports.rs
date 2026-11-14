@@ -1,6 +1,6 @@
-//! Performance reports: one calendar week (Monday to Monday, UTC) of the
+//! Performance reports: one day (midnight to midnight, UTC) of the
 //! measurement record, summed up per model with the computer's hardware,
-//! and sent to the api once the week is over while the person's Share
+//! and sent to the api once the day is over while the person's Share
 //! usage data switch is on. A report names no person, account, device or
 //! file, and a model imported from disk is only `custom`. Every report sent
 //! is kept in `<data>/reports/` exactly as it left, and the next one can be
@@ -22,13 +22,12 @@ use crate::{
     state::{AppState, SharedState},
 };
 
-pub const FORMAT: u32 = 1;
+pub const FORMAT: u32 = 2;
 
 const DAY: u64 = 24 * 3600;
-const WEEK: u64 = 7 * DAY;
 
-/// How many sent reports the computer keeps: half a year of weeks.
-const KEPT: usize = 26;
+/// How many sent reports the computer keeps: a month of days.
+const KEPT: usize = 30;
 
 /// The fewest new prompt tokens an answer reads for its prompt speed to
 /// count, and the fewest tokens it writes for its answer speed to: shorter
@@ -41,7 +40,7 @@ pub(crate) const ANSWER_TOKENS: u32 = 32;
 pub struct Report {
     pub format: u32,
     pub nonce: String,
-    pub week: String,
+    pub day: String,
     pub server: String,
     pub system: System,
     pub models: Vec<ModelRow>,
@@ -130,9 +129,9 @@ pub struct Jobs {
 struct Sharing {
     /// When the switch turned on: nothing measured before it is sent.
     since: u64,
-    /// The end of the last week reported, or 0 before the first.
+    /// The end of the last day reported, or 0 before the first.
     through: u64,
-    /// A finished week's report that has not reached the api yet, kept so
+    /// A finished day's report that has not reached the api yet, kept so
     /// a retry sends the same report with the same nonce.
     pending: Option<Pending>,
 }
@@ -141,7 +140,7 @@ struct Sharing {
 #[serde(rename_all = "camelCase")]
 struct Pending {
     report: Report,
-    /// The end of the week it covers.
+    /// The end of the day it covers.
     end: u64,
 }
 
@@ -157,14 +156,13 @@ fn sharing() -> Option<Sharing> {
     serde_json::from_slice(&std::fs::read(sharing_file()).ok()?).ok()
 }
 
-/// The start of the week `at` falls in: 1 January 1970 was a Thursday.
-fn monday(at: u64) -> u64 {
-    let days = at / DAY;
-    (days - (days + 3) % 7) * DAY
+/// The start of the day `at` falls in, in UTC.
+fn midnight(at: u64) -> u64 {
+    at / DAY * DAY
 }
 
-/// The report the Server sends next: a finished week that waits to be
-/// sent, else the week so far, from the moment the switch turned on. None
+/// The report the Server sends next: a finished day that waits to be
+/// sent, else the day so far, from the moment the switch turned on. None
 /// while the switch is off.
 pub fn next(state: &AppState) -> Option<Report> {
     let now = unix_now();
@@ -173,16 +171,16 @@ pub fn next(state: &AppState) -> Option<Report> {
             pending: Some(pending),
             ..
         } => Some(pending.report),
-        on => build(state, on.since.max(on.through).max(monday(now)), now + 1),
+        on => build(state, on.since.max(on.through).max(midnight(now)), now + 1),
     }
 }
 
 /// Follows the switch: on starts the reports from now where they had not
-/// started, off drops a report not yet sent. The caller holds
-/// `state.reports`, or runs before the daemon serves.
+/// started or their file does not parse, off drops a report not yet sent.
+/// The caller holds `state.reports`, or runs before the daemon serves.
 pub fn follow(on: bool) -> Result<()> {
-    match (on, sharing_file().exists()) {
-        (true, false) => crate::atomic::write_json(
+    match (on, sharing().is_some(), sharing_file().exists()) {
+        (true, false, _) => crate::atomic::write_json(
             &sharing_file(),
             &Sharing {
                 since: unix_now(),
@@ -190,7 +188,7 @@ pub fn follow(on: bool) -> Result<()> {
                 pending: None,
             },
         ),
-        (false, true) => Ok(std::fs::remove_file(sharing_file())?),
+        (false, _, true) => Ok(std::fs::remove_file(sharing_file())?),
         _ => Ok(()),
     }
 }
@@ -203,14 +201,14 @@ pub fn sent() -> Vec<Report> {
         .flatten()
         .filter_map(|entry| serde_json::from_slice(&std::fs::read(entry.path()).ok()?).ok())
         .collect();
-    reports.sort_by(|a, b| b.week.cmp(&a.week));
+    reports.sort_by(|a, b| b.day.cmp(&a.day));
     reports
 }
 
 fn keep(report: &Report) -> Result<()> {
     let dir = sent_dir();
     std::fs::create_dir_all(&dir)?;
-    crate::atomic::write_json(&dir.join(format!("{}.json", report.week)), report)?;
+    crate::atomic::write_json(&dir.join(format!("{}.json", report.day)), report)?;
     let mut names: Vec<_> = std::fs::read_dir(&dir)?
         .flatten()
         .map(|entry| entry.path())
@@ -223,7 +221,7 @@ fn keep(report: &Report) -> Result<()> {
     Ok(())
 }
 
-/// Five minutes after the start, then every hour: sends each finished week
+/// Five minutes after the start, then every hour: sends each finished day
 /// the computer has not reported yet.
 pub async fn run(state: SharedState) {
     tokio::time::sleep(Duration::from_secs(300)).await;
@@ -241,7 +239,7 @@ async fn send_due(state: &SharedState) -> Result<()> {
         // The file keeps the pending report until the api has answered.
         let Some(pending) = on.pending.take() else {
             let start = on.since.max(on.through);
-            let end = monday(start) + WEEK;
+            let end = midnight(start) + DAY;
             if unix_now() < end {
                 return Ok(());
             }
@@ -267,14 +265,11 @@ async fn send_due(state: &SharedState) -> Result<()> {
         }
         if status.is_success() {
             keep(&pending.report)?;
-            tracing::info!(
-                "performance report for the week of {} sent",
-                pending.report.week
-            );
+            tracing::info!("performance report for {} sent", pending.report.day);
         } else {
             tracing::warn!(
-                "the api refused the performance report for the week of {} ({status}); it is dropped",
-                pending.report.week
+                "the api refused the performance report for {} ({status}); it is dropped",
+                pending.report.day
             );
         }
         on.through = pending.end;
@@ -308,7 +303,7 @@ fn build(state: &AppState, start: u64, end: u64) -> Option<Report> {
     Some(Report {
         format: FORMAT,
         nonce: hex::encode(rand::random::<[u8; 16]>()),
-        week: date(monday(start)),
+        day: date(midnight(start)),
         server: env!("CARGO_PKG_VERSION").to_owned(),
         system: system(state),
         models,
@@ -337,7 +332,7 @@ pub(crate) fn identity(record: &ModelRecord) -> String {
     }
 }
 
-/// One model's week, or none when no build that ran it is known.
+/// One model's day, or none when no build that ran it is known.
 fn row(state: &AppState, record: &ModelRecord, records: &[Record]) -> Option<ModelRow> {
     let mut loads = Loads {
         ok: 0,

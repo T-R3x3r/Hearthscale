@@ -17,9 +17,9 @@ import {
   ToggleRow,
 } from './settings.js';
 
-/** A report's week in words: "28 September". */
-function weekWords(report: PerformanceReport): string {
-  return new Date(`${report.week}T00:00:00Z`).toLocaleDateString(undefined, {
+/** A report's day in words: "28 September". */
+function dayWords(report: PerformanceReport): string {
+  return new Date(`${report.day}T00:00:00Z`).toLocaleDateString(undefined, {
     day: 'numeric',
     month: 'long',
     timeZone: 'UTC',
@@ -52,7 +52,7 @@ function modelWords(model: string): string {
   return at === -1 ? model : model.slice(at + 1);
 }
 
-/** What one model did in the week, a line for each thing the report
+/** What one model did in the day, a line for each thing the report
  *  holds of it. */
 function modelLines(m: ReportModel): string[] {
   const lines = [
@@ -188,7 +188,7 @@ export interface UsageSender {
   queue: TelemetryEvent[];
   /** The last events sent, newest first, as they left. */
   sent: TelemetryEvent[];
-  /** A Server's weekly performance reports: the one it sends next, null
+  /** A Server's daily performance reports: the one it sends next, null
    *  while there is nothing to report, and the ones it sent, newest
    *  first. */
   reports?: { next: PerformanceReport | null; sent: PerformanceReport[] };
@@ -204,7 +204,7 @@ function Events({ events, none }: { events: TelemetryEvent[]; none: string }) {
   );
 }
 
-/** What one sender sends: its events, and a Server's weekly reports; or,
+/** What one sender sends: its events, and a Server's daily reports; or,
  *  while its own switch is off, that it sends nothing. */
 function SenderData({ sender }: { sender: UsageSender }) {
   const { reports } = sender;
@@ -218,9 +218,7 @@ function SenderData({ sender }: { sender: UsageSender }) {
       {reports && (
         <>
           <SettingsSection>
-            {reports.next
-              ? `Next weekly report, week of ${weekWords(reports.next)}`
-              : 'Next weekly report'}
+            {reports.next ? `Next daily report, ${dayWords(reports.next)}` : 'Next daily report'}
           </SettingsSection>
           {reports.next ? (
             <ReportWords report={reports.next} />
@@ -229,7 +227,7 @@ function SenderData({ sender }: { sender: UsageSender }) {
           )}
           {reports.sent.map((report) => (
             <Fragment key={report.nonce}>
-              <SettingsSection>Sent weekly report, week of {weekWords(report)}</SettingsSection>
+              <SettingsSection>Sent daily report, {dayWords(report)}</SettingsSection>
               <ReportWords report={report} />
             </Fragment>
           ))}
@@ -242,7 +240,7 @@ function SenderData({ sender }: { sender: UsageSender }) {
 /**
  * The Share usage data switch as a settings section, and behind See what
  * is sent a dialog of what each sender sends: the events that wait and
- * the last ones sent, exactly as they leave, and a Server's weekly
+ * the last ones sent, exactly as they leave, and a Server's daily
  * performance reports. `sharing` is null until it is read.
  * @category Settings
  */

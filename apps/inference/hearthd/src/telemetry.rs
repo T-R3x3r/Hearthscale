@@ -1,6 +1,6 @@
 //! Usage data: the Server's identity, the person's Share usage data switch
 //! and the Server's usage events. The switch covers the events and the
-//! weekly performance reports; it is on from the first start and stays as
+//! daily performance reports; it is on from the first start and stays as
 //! the person set it across restarts. An event is recorded only while it is
 //! on, into `<data>/telemetry/queue.jsonl`, and sent in batches to the
 //! api's `POST /api/telemetry` at start, every few minutes and at quit;
@@ -223,9 +223,11 @@ fn machine_id() -> Option<String> {
 #[cfg(windows)]
 fn machine_id() -> Option<String> {
     use windows_sys::Win32::System::Registry::{
-        HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY, RegGetValueW,
+        RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY,
     };
-    let key: Vec<u16> = "SOFTWARE\\Microsoft\\Cryptography\0".encode_utf16().collect();
+    let key: Vec<u16> = "SOFTWARE\\Microsoft\\Cryptography\0"
+        .encode_utf16()
+        .collect();
     let name: Vec<u16> = "MachineGuid\0".encode_utf16().collect();
     let mut value = [0u16; 64];
     let mut bytes = std::mem::size_of_val(&value) as u32;
@@ -416,7 +418,7 @@ impl Telemetry {
     /// The record, made at the first start with a new Server id and the
     /// switch on. A switch the desktop client left in `client-switch.json`
     /// is taken first. A first start records `server_installed`, a start of
-    /// another version `server_updated`. The weekly reports follow the
+    /// another version `server_updated`. The daily reports follow the
     /// switch.
     pub fn open(local: tokio::sync::broadcast::Sender<LocalEvent>) -> Result<Telemetry> {
         std::fs::create_dir_all(dir())?;
@@ -593,7 +595,7 @@ pub fn state(state: &AppState) -> TelemetryState {
 }
 
 /// Turns the switch on from now, or off: off deletes the events not sent
-/// yet, the requests not summed up yet and a weekly report not sent yet.
+/// yet, the requests not summed up yet and a daily report not sent yet.
 pub async fn share(state: &AppState, on: bool) -> Result<TelemetryState> {
     {
         let _turn = state.reports.lock().await;
@@ -728,7 +730,7 @@ async fn send(state: &AppState) -> Result<()> {
     }
 }
 
-/// `server_started`: this computer's hardware, as the weekly reports state
+/// `server_started`: this computer's hardware, as the daily reports state
 /// it. The caller waits until the default runtimes are in, so the
 /// graphics devices are known.
 pub fn started(state: &AppState) {
@@ -855,7 +857,7 @@ pub fn runtime_failed(
 }
 
 /// Counts one chat request toward its model's next `model_usage`, while
-/// the switch is on. Its speeds count as the weekly reports count them.
+/// the switch is on. Its speeds count as the daily reports count them.
 pub fn count(state: &AppState, origin: Origin, completion: &Measured) {
     let Measured::Completion {
         model,
@@ -988,7 +990,7 @@ fn fits_model(name: &str) -> bool {
             }))
 }
 
-/// A model as the weekly reports name it, where that fits the contract;
+/// A model as the daily reports name it, where that fits the contract;
 /// else its source alone, the Hugging Face repository or the GitHub
 /// release, without the file; else `custom`.
 fn model_name(model: &ModelRecord) -> String {

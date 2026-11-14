@@ -246,7 +246,7 @@ pub struct AppState {
     /// Whether each present model's load or job starts now, by model id,
     /// as the catalogue stated it last.
     ready: std::sync::Mutex<BTreeMap<String, bool>>,
-    /// Serialises the Share usage data switch with sending the weekly
+    /// Serialises the Share usage data switch with sending the daily
     /// reports.
     pub reports: tokio::sync::Mutex<()>,
     /// The Server's id and the Share usage data switch.

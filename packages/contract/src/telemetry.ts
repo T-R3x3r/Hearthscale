@@ -464,7 +464,7 @@ export interface TelemetryAnswer {
  * events then carry.
  */
 export interface TelemetryState {
-  /** The Share usage data switch: the Server's usage events and its weekly
+  /** The Share usage data switch: the Server's usage events and its daily
    *  performance reports. */
   sharing: boolean;
   /** The Server's id, the `distinct_id` of its events. */

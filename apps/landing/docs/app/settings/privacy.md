@@ -99,9 +99,9 @@ Each event carries a random ID made at the first start: one for Hearthscale on t
 
 Usage data never contains your conversations, prompts, answers, files or file names, passwords, keys or tokens, or anything you type. Hearthscale and the Server record no screen and no replay.
 
-### Weekly performance reports {#weekly-reports}
+### Daily performance reports {#daily-reports}
 
-While sharing is on, the Server also sends one performance report to hearthscale.com for each week in which a model ran. Reports stay with Hearthscale and do not go to PostHog. A week runs from Monday to Monday in UTC. Hearthscale uses the reports to learn which models run well on which hardware, so it can recommend better models for each device.
+While sharing is on, the Server also sends one performance report to hearthscale.com for each day on which a model ran. Reports stay with Hearthscale and do not go to PostHog. A day runs from midnight to midnight in UTC. Hearthscale uses the reports to learn which models run well on which hardware, so it can recommend better models for each device.
 
 Each report contains:
 
@@ -110,7 +110,7 @@ Each report contains:
 - Your memory in whole gigabytes.
 - Your operating system and its version.
 - The Server's version, and the runtime build each model ran with.
-- For each model that ran that week:
+- For each model that ran that day:
   - which model it is, its format, quantization, size and parameter count
   - how many loads succeeded and failed, with the median load time, context and memory
   - the median reading and writing speed
@@ -125,11 +125,11 @@ Usage events and reports name a recommended model, a model from Hugging Face or 
 
 - **Waiting to be sent** lists the events in the order they will leave.
 - **Sent** lists the last 200 events sent, newest first.
-- On the Server's tab, **Next weekly report** shows the report the Server sends next, in words. Each **Sent weekly report** below it shows one of the last 26 reports this device sent. **Show the details** shows a report exactly as it is sent.
+- On the Server's tab, **Next daily report** shows the report the Server sends next, in words. Each **Sent daily report** below it shows one of the last 30 reports this device sent. **Show the details** shows a report exactly as it is sent.
 
 While a sender's switch is off, the dialog shows **Sharing is off.** in place of its lists.
 
-On a device with no screen, `hearthd telemetry` prints whether the Server shares usage data and the Server's ID. While sharing is on, it also prints the events not sent yet and the next weekly report. `hearthd telemetry sent` prints the sent events and reports as JSON.
+On a device with no screen, `hearthd telemetry` prints whether the Server shares usage data and the Server's ID. While sharing is on, it also prints the events not sent yet and the next daily report. `hearthd telemetry sent` prints the sent events and reports as JSON.
 
 ### Deleting your data {#deleting-your-data}
 

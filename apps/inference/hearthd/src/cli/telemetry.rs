@@ -1,5 +1,5 @@
 //! Usage data: whether this Server shares it, and while it does, the
-//! events not sent yet and the next weekly report; and what it sent. Each
+//! events not sent yet and the next daily report; and what it sent. Each
 //! is printed exactly as it leaves.
 
 use anyhow::Result;
@@ -18,7 +18,7 @@ pub enum Command {
     /// Stop sharing this Server's usage data, and delete the events not sent
     /// yet.
     Off,
-    /// Print the events and the weekly reports this Server sent, as JSON.
+    /// Print the events and the daily reports this Server sent, as JSON.
     Sent,
 }
 
@@ -49,7 +49,7 @@ pub async fn run(command: Option<Command>) -> Result<()> {
                 print_json(&telemetry.queue)?;
             }
             println!();
-            println!("{}", out::bold("Next weekly report"));
+            println!("{}", out::bold("Next daily report"));
             match &telemetry.next_report {
                 Some(report) => print_json(report),
                 None => {
