@@ -103,6 +103,9 @@ export interface Task {
   /** A desktop client attached to the trial's daemon runs the page
    *  commands of the trial's apps. */
   client?: true;
+  /** The skill the person picks from the composer's `/` menu for the
+   *  first message. */
+  skill?: string;
   /** The task's `site/` folder, served while it runs. */
   site?: string;
   graders: Grader[];
@@ -123,6 +126,7 @@ const TASK_KEYS = [
   'place',
   'project',
   'client',
+  'skill',
 ];
 
 /** The place in a message where the address of the task's site goes. */

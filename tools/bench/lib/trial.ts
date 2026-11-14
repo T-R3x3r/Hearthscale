@@ -241,7 +241,7 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
     let session = '';
     let done = 0;
     let timedOut = false;
-    const say = async (text: string, fresh: boolean) => {
+    const say = async (text: string, fresh: boolean, first = false) => {
       if (fresh) {
         session = (await d.client.sessions.create({ app, ...(project && { project }) })).id;
         if (plan.reasoning) await d.client.sessions.patch(session, { reasoning: plan.reasoning });
@@ -251,7 +251,10 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
       }
       await d.client.sessions.post(session, {
         type: 'user.message',
-        parts: [{ kind: 'text', text }],
+        parts: [
+          ...(first && task.skill ? [{ kind: 'skill' as const, name: task.skill }] : []),
+          { kind: 'text', text },
+        ],
       });
       if (fresh) await desktop?.open(session, text);
       done++;
@@ -264,7 +267,7 @@ export async function runTrial(plan: TrialPlan): Promise<TrialRecord> {
     const started = Date.now();
     for (const [i, step] of steps.entries()) {
       if (timedOut) break;
-      await say(typeof step === 'string' ? step : step.text, typeof step !== 'string');
+      await say(typeof step === 'string' ? step : step.text, typeof step !== 'string', i === 0);
       // A scripted message that follows in the same conversation is the
       // person's reply to any question the agent ended with.
       if (typeof steps[i + 1] === 'string') continue;

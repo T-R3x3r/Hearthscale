@@ -151,6 +151,7 @@ site's address, such as `http://127.0.0.1:52011`.
 | `place`                      | A folder of the bench, such as `retrieval/corpus`, copied to the home as `folder` and added to the file index instead of a fixture that is attached. |
 | `project`                    | `true` files every conversation in one project, which the app's memory needs.                                                                        |
 | `client`                     | `true` attaches a desktop client to the trial, for apps whose tools act on a web page, such as the Browser.                                          |
+| `skill`                      | The skill the person picks from the composer's `/` menu for the first message, such as `deep-research`.                                              |
 | `sets`                       | The named sets the task belongs to (`pilot`, `smoke`).                                                                                               |
 | `timeoutS`                   | The time limit of the whole trial.                                                                                                                   |
 | `graders`                    | The checks, at least one; the trial passes when every one passes.                                                                                    |
