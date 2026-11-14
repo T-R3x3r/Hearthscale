@@ -136,7 +136,12 @@ reads.
   again. The chat asks the user to send a message or choose another model,
   and a helper that ends this way shows as **Stuck**.
 - **A reply cut at its length limit** ends the turn once its calls have
-  their results.
+  their results. A reply cut while the model was still thinking, with no
+  answer and no call, stays in the conversation and goes on instead: the
+  next request, with thinking off, carries a message that asks the model to
+  go on from where it stopped, and every later request keeps it. This
+  happens up to twice a turn, for a model that can turn its thinking off,
+  and not when the thinking repeats itself.
 - **An empty reply, or a passing provider error before any text,** such as a
   lost connection, a rate limit, a busy Server or a failed runtime, is sent
   again up to three times, after about 1, 2 and 4 seconds. The
