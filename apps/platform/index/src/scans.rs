@@ -175,8 +175,9 @@ impl Index {
     }
 
     fn mark(&self, scan: &Scan, passages: &[(Passage, String, Vec<u8>)], left: &[u32], why: &str) {
-        match self.files.scanned(scan.id, passages, left, why) {
-            Ok(()) => self.refill(scan.id),
+        match self.files.scanned(scan.id, &scan.hash, passages, left, why) {
+            Ok(true) => self.refill(scan.id),
+            Ok(false) => {}
             Err(e) => self.warn(&e),
         }
         self.live().reading = None;

@@ -806,16 +806,29 @@ impl FilesDb {
     }
 
     /// Keeps the passages of the pages a vision model read; the pages it
-    /// did not read stay listed with why.
+    /// did not read stay listed with why. Answers whether they were kept:
+    /// they are not when the file was read again with other content
+    /// meanwhile, or no longer counts as read.
     pub(crate) fn scanned(
         &self,
         id: i64,
+        hash: &[u8],
         passages: &[(Passage, String, Vec<u8>)],
         blank: &[u32],
         why: &str,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         let mut db = self.writer();
         let tx = db.transaction().map_err(sql)?;
+        let same: bool = tx
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM files WHERE id = ?1 AND hash = ?2 AND state = 'read')",
+                params![id, hash],
+                |row| row.get(0),
+            )
+            .map_err(sql)?;
+        if !same {
+            return Ok(false);
+        }
         {
             let mut insert = tx
                 .prepare_cached(
@@ -851,7 +864,8 @@ impl FilesDb {
             params![blank, why, id],
         )
         .map_err(sql)?;
-        tx.commit().map_err(sql)
+        tx.commit().map_err(sql)?;
+        Ok(true)
     }
 
     /// Lets the pages with no text of a place be tried again.
