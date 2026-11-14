@@ -62,7 +62,7 @@ use crate::rules::{Rules, comparable};
 use crate::walk::Walk;
 
 pub use routes::{routes, search_routes};
-pub use search::{Asker, Query, Reads};
+pub use search::{Asker, Query};
 
 /// Whether an app may read a place on disk now.
 pub type Reach = Arc<dyn Fn(&str, &Path) -> bool + Send + Sync>;

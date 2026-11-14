@@ -26,7 +26,7 @@ use contract::index::{IndexLeg, IndexLegs, IndexSearch, IndexUnavailable};
 use contract::schema::JsNumber;
 use ports::CancellationToken;
 use ports::index::Page;
-pub use ports::index::Reads;
+use ports::index::Reads;
 use tokio::time::Instant;
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
