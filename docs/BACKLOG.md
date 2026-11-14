@@ -44,6 +44,11 @@ repository.
 
 ## Faults
 
+- **A side button just after a text read.** On Windows, the helper does not
+  hear the first press of a watched mouse side button within a few seconds
+  of reading the text around the cursor through UI Automation; a press
+  8 seconds later is heard. The cause is not found. The mouse case of
+  `34-helper-input` fails when the whole file runs, after its text cases.
 - **A larger window on a short card.** With another program holding about
   2 GB of a 10 GB card, a floor of 32,768 tokens put 1.2 GB of Qwen 3.5 9B
   in system memory and answered at 1.6 tokens a second, while 0.5 GB at
