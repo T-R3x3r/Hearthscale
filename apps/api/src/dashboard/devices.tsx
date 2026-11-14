@@ -162,16 +162,6 @@ export async function deviceList(said?: Said): Promise<Page> {
       <>
         {said && <DashboardSaid ok={said.ok}>{said.words}</DashboardSaid>}
         <Bento>
-          <Figures
-            figures={[
-              { label: 'Devices', value: count(counted.length) },
-              {
-                label: 'Excluded',
-                value: count(excluded.length),
-                tip: 'An excluded device is left out of every figure of the dashboard. A device signed in to an admin account is excluded on its own.',
-              },
-            ]}
-          />
           <Table
             title="Devices"
             label={`The ${LISTED} devices seen last that the figures count`}
