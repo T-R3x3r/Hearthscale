@@ -121,17 +121,13 @@ const HELPER_TOOLS: [&str; 4] = ["spawn_agent", "message_agent", "wait_agents", 
 /// carries in its last tool result or message of the person, once a turn.
 const ANNOUNCED: &str = "Your last reply was set aside: it announced a next step or wrote out a call, but made no tool call, so nothing ran. If a step remains, make its tool call now. If the work is done, answer the person.";
 
-/// The tools that run a program, in the order a reminder names the first
-/// one an agent holds.
+/// The tools that run a program.
 const PROGRAMS: [&str; 3] = ["python", "bash", "exec"];
 
 /// What the request after a reply that stated figures that nothing it was
-/// given holds, with no program run in the turn, carries, once a turn.
-fn unworked(program: &str) -> String {
-    format!(
-        "Your last reply was set aside: it states figures, such as a sum, that no tool result holds, and no program ran in this turn. Work them out with the {program} tool: a program that reads the data from its file, filters the rows in code and prints the result, with no figure of the data typed into it. Then answer with what it printed."
-    )
-}
+/// given holds, with no program run in the turn, carries in its last tool
+/// result or message of the person, once a turn.
+const UNWORKED: &str = "Your last reply was set aside: it states figures, such as a sum, that no tool result holds, and no program ran in this turn. Work them out with a program, such as Python: one that reads the data from its file, filters the rows in code and prints the result, with no figure of the data typed into it. Then answer with what it printed.";
 
 /// Whether a call of the turn, at any depth, ran a program.
 fn ran_program(path: &[Entry], turn: &str) -> bool {
@@ -2474,7 +2470,7 @@ impl Harness {
         // after it carries the reminder.
         let mut announced = false;
         let mut figured = false;
-        let mut nudge: Option<String> = None;
+        let mut nudge: Option<&str> = None;
         let mut recent: Vec<String> = Vec::new();
         let mut stuck = 0;
         let mut overflows = 0;
@@ -2640,7 +2636,7 @@ impl Harness {
                 }];
                 all.extend(messages);
                 let nudged = nudge.take();
-                if let Some(reminder) = &nudged
+                if let Some(reminder) = nudged
                     && let Some(last) = all
                         .iter_mut()
                         .rev()
@@ -2762,7 +2758,7 @@ impl Harness {
                         .await
                 {
                     announced = true;
-                    nudge = Some(ANNOUNCED.into());
+                    nudge = Some(ANNOUNCED);
                     self.drop_reply(session);
                     retries.push(retry(RetryReason::Announced));
                     continue;
@@ -2771,12 +2767,12 @@ impl Harness {
                     && outcome.stop == AgentStop::EndTurn
                     && !figured
                     && turn.queue().is_empty()
-                    && let Some(program) = PROGRAMS.iter().find(|n| held.tool(n).is_some())
+                    && PROGRAMS.iter().any(|n| held.tool(n).is_some())
                     && !ran_program(&path, &turn_id)
                     && figures::unheld(&answer, &request.messages)
                 {
                     figured = true;
-                    nudge = Some(unworked(program));
+                    nudge = Some(UNWORKED);
                     self.drop_reply(session);
                     retries.push(retry(RetryReason::Figures));
                     continue;
