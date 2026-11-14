@@ -39,7 +39,7 @@ return [{ kind: 'text', text: JSON.parse(String(text.result)) }];
 
 Every result except `close` includes `url` and `title` after the command, plus `shown` to indicate whether the page is shown.
 
-The page receives `click`, `type` and `press` as the browser's own input: its events are trusted, they run their default actions, such as focusing a field or submitting a form, and they work while the page is hidden and the window does not have focus. Use them for pages that ignore events a script dispatches, such as menus that open when the pointer goes down. To click an element, scroll it into view with `evaluate`, take the middle of its box and send `click` with that point.
+The page receives `click`, `type` and `press` as the browser's own input: its events are trusted, they run their default actions, such as focusing a field or submitting a form, and they work while the page is hidden and the window does not have focus. Before `type` and `press`, the page takes the focus inside the window, as a click into it does, so the keys reach the page even when the person last used another part of the window. Use them for pages that ignore events a script dispatches, such as menus that open when the pointer goes down. To click an element, scroll it into view with `evaluate`, take the middle of its box and send `click` with that point.
 
 ## Page selection {#which-page-a-command-drives}
 
