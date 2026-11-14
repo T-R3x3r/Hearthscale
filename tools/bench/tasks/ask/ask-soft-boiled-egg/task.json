@@ -7,11 +7,7 @@
   "sets": ["smoke"],
   "timeoutS": 300,
   "graders": [
-    {
-      "kind": "answer",
-      "matches": "\\b[5-7]\\b",
-      "all": ["min"]
-    },
+    { "kind": "custom" },
     {
       "kind": "transcript",
       "asked": false,
