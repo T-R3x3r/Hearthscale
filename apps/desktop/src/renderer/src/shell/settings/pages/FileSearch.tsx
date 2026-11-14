@@ -219,7 +219,7 @@ function PlaceCard({
                 {counted(s.blank, 'page')}
                 <SettingsButton
                   label="Read pages"
-                  tip="The vision model on the Server reads the words on these pages. Without a graphics card, this takes a while."
+                  tip="Read the words on these pages with the vision model on the Server. Without a graphics card, this takes a while."
                   onClick={() =>
                     void client.index
                       .readPages(place.id)
@@ -369,7 +369,7 @@ export function FileSearchPage({ apps }: { apps: AppRecord[] }) {
       {doomed && (
         <ShellConfirm
           title={`Remove ${placeName(doomed.place)} from file search?`}
-          body="The index forgets what it read there. The files stay where they are."
+          body="The words and meanings read there are deleted from the index. The files stay where they are."
           action="Remove"
           onConfirm={() => {
             const { id } = doomed.place;
