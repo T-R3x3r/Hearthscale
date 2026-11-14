@@ -3,7 +3,7 @@ import { Bento, DashboardActions } from '@hearthscale/ui/server';
 import type { InstallReport, InstallSystem, LibraryState } from '@hearthscale/contract';
 import { installReport } from '@hearthscale/db';
 import { getDb } from '../db/client.js';
-import { Table, count, type Page } from './parts.js';
+import { Table, count, minute, type Page } from './parts.js';
 
 /** How many reports the list shows, the newest first. */
 const NEWEST = 100;
@@ -31,9 +31,6 @@ const LIBRARY_STATES: Record<LibraryState, string> = {
   damaged: 'Damaged',
   missing: 'Missing',
 };
-
-/** A time to the minute, in UTC: "2026-10-31 14:03 UTC". */
-const minute = (at: Date): string => `${at.toISOString().slice(0, 16).replace('T', ' ')} UTC`;
 
 const mebibytes = (value: number): string => `${count(value)} MiB`;
 
