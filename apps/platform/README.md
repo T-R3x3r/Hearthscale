@@ -338,10 +338,12 @@ wires it to `EventBus::emit`, the one funnel every stream reads.
   app's data folder, which the backend writes with no fence, because a
   command outside the fence finds its programs first on the path.
   `fence/src/python.rs` makes it with the shipped uv when it is missing or
-  was made over another Python. pip installs into it; uv installs the base
-  packages into it again, because it does not read the packages of the
-  Python under it. The bytecode of the shipped Python checks no source: an
-  install does not keep the files' times.
+  was made over another version of Python, and points it at the shipped
+  Python again, with its packages, when that Python moved: an AppImage
+  mounts at a new folder at each start. pip installs into it; uv installs
+  the base packages into it again, because it does not read the packages of
+  the Python under it. The bytecode of the shipped Python checks no source:
+  an install does not keep the files' times.
 - A Windows container cannot enter a folder it only reads, and `git` enters
   its work tree, so a fenced git read for a view writes the repository's
   top. Every git read therefore turns off what the repository's config can

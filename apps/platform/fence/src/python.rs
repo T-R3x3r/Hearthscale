@@ -109,11 +109,19 @@ async fn version(bin: &Path) -> Result<&'static String, String> {
         .await
 }
 
-/// Whether an environment was made over this interpreter folder and this
-/// version of it.
-fn current(environment: &Path, bin: &Path, version: &str) -> bool {
+/// What an environment was made over, by its `pyvenv.cfg`.
+enum Made {
+    /// Nothing, or another version of Python.
+    Other,
+    /// This version of Python, in another interpreter folder.
+    Moved,
+    /// This version, in this interpreter folder.
+    Current,
+}
+
+fn made_over(environment: &Path, bin: &Path, version: &str) -> Made {
     let Ok(config) = std::fs::read_to_string(environment.join("pyvenv.cfg")) else {
-        return false;
+        return Made::Other;
     };
     let value = |key: &str| {
         config.lines().find_map(|line| {
@@ -121,23 +129,34 @@ fn current(environment: &Path, bin: &Path, version: &str) -> bool {
             (k.trim() == key).then(|| v.trim().to_string())
         })
     };
-    let same_home = value("home")
-        .is_some_and(|home| std::fs::canonicalize(home).ok() == std::fs::canonicalize(bin).ok());
     let same_version = value("version_info")
         .is_some_and(|v| v == version || v.starts_with(&format!("{version}.")));
-    same_home && same_version
+    let same_home = value("home").is_some_and(|home| {
+        std::fs::canonicalize(home)
+            .ok()
+            .is_some_and(|home| std::fs::canonicalize(bin).is_ok_and(|bin| home == bin))
+    });
+    match (same_version, same_home) {
+        (false, _) => Made::Other,
+        (true, false) => Made::Moved,
+        (true, true) => Made::Current,
+    }
 }
 
-/// Makes an app's environment where it is missing or was made over another
-/// Python, with pip, from the wheel the Python that ships carries.
+/// Makes an app's environment, with pip from the wheel the Python that
+/// ships carries: anew where it is missing or was made over another
+/// version, and over its own packages where the same version moved, as the
+/// Python of an AppImage does at each start.
 async fn make(root: &Path, environment: &Path, cache: &Path) -> Result<(), String> {
     let _making = MAKING.lock().await;
     let bin = root.join(BIN);
     let version = version(&bin).await?;
-    if current(environment, &bin, version) {
-        return Ok(());
-    }
-    if environment.exists() {
+    let keep = match made_over(environment, &bin, version) {
+        Made::Current => return Ok(()),
+        Made::Moved => true,
+        Made::Other => false,
+    };
+    if !keep && environment.exists() {
         std::fs::remove_dir_all(environment)
             .map_err(|e| format!("{}: {e}", environment.display()))?;
     }
@@ -148,27 +167,29 @@ async fn make(root: &Path, environment: &Path, cache: &Path) -> Result<(), Strin
     };
     let wheels = stdlib.join("ensurepip").join("_bundled");
     let uv_cache = cache.join("uv");
-    output(
-        &bin.join(UV),
-        &[
-            "venv".as_ref(),
-            "--quiet".as_ref(),
-            "--no-config".as_ref(),
-            "--system-site-packages".as_ref(),
-            "--seed".as_ref(),
-            "--offline".as_ref(),
-            "--no-index".as_ref(),
-            "--find-links".as_ref(),
-            wheels.as_os_str(),
-            "--cache-dir".as_ref(),
-            uv_cache.as_os_str(),
-            "--python".as_ref(),
-            bin.join(INTERPRETER).as_os_str(),
-            environment.as_os_str(),
-        ],
-    )
-    .await
-    .map_err(|why| {
+    let mut args: Vec<&std::ffi::OsStr> = vec![
+        "venv".as_ref(),
+        "--quiet".as_ref(),
+        "--no-config".as_ref(),
+        "--system-site-packages".as_ref(),
+        "--seed".as_ref(),
+        "--offline".as_ref(),
+        "--no-index".as_ref(),
+        "--find-links".as_ref(),
+        wheels.as_os_str(),
+        "--cache-dir".as_ref(),
+        uv_cache.as_os_str(),
+    ];
+    if keep {
+        args.push("--allow-existing".as_ref());
+    }
+    let interpreter = bin.join(INTERPRETER);
+    args.extend([
+        "--python".as_ref(),
+        interpreter.as_os_str(),
+        environment.as_os_str(),
+    ]);
+    output(&bin.join(UV), &args).await.map_err(|why| {
         format!(
             "the Python environment {} was not made: {why}",
             environment.display()
