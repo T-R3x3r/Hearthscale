@@ -151,6 +151,11 @@ repository.
 - **Get more models on another Server.** In every model picker, **Get more
   models** opens the Server window of this computer, with no choice of a
   paired Server.
+- **A surface command from a conversation no window shows.** A command such
+  as `click` from a helper's conversation waits for a window until the call
+  times out, 630 s for the Browser's tools, where a refusal would answer at
+  once. The surface docs promise that wait, so a refusal waits for a
+  decision.
 
 ## Foundations
 
