@@ -122,6 +122,8 @@ pub struct Tool {
     pub capability: Option<CapabilityPin>,
     /// The providers a call runs through beyond the caller.
     pub chain: Vec<PrincipalRef>,
+    /// The description a small model reads in place of the definition's.
+    pub brief: Option<String>,
     pub executor: Executor,
 }
 
@@ -145,6 +147,7 @@ impl Tool {
             label: None,
             capability: None,
             chain: Vec::new(),
+            brief: None,
             executor: Executor::Core(Box::new(body)),
         }
     }
@@ -170,12 +173,31 @@ impl Tool {
             label: Some(remote.label.clone()),
             capability: remote.capability.clone(),
             chain: remote.chain.clone(),
+            brief: None,
             executor: Executor::Remote(Box::new(remote)),
         }
     }
 
+    /// The same tool, described to a small model in these words.
+    pub fn brief(mut self, words: impl Into<String>) -> Tool {
+        self.brief = Some(words.into());
+        self
+    }
+
     pub fn name(&self) -> &str {
         &self.definition.name
+    }
+
+    /// The definition the request lists: for a small model, with the
+    /// brief description where the tool has one.
+    pub fn listed(&self, small: bool) -> ToolDefinition {
+        match &self.brief {
+            Some(brief) if small => ToolDefinition {
+                description: brief.clone(),
+                ..self.definition.clone()
+            },
+            _ => self.definition.clone(),
+        }
     }
 
     /// The path a call would touch; arguments a core tool cannot read name

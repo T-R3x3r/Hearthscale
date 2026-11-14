@@ -31,6 +31,7 @@ use toolkit::addresses::address_words;
 
 use crate::dispatch::{ToolRun, Violation};
 use crate::processes::{Exit, Got, HostAsks, Proc, Spec};
+use crate::roots::slashed;
 use crate::tools::{
     Answer, Args, Body, Failure, Outcome, Tool, definition, number_arg, output_cap, string_arg,
 };
@@ -50,6 +51,10 @@ const SHELL_ENV: [(&str, &str); 4] = [
 
 /// What bash on Windows needs of a command and of a Windows path.
 const ON_WINDOWS: &str = " The shell is bash on Windows: use bash commands such as rm, cp and ls, not cmd commands such as del or dir, and write Windows paths with forward slashes (C:/Users/…) or in quotes.";
+
+/// The same, in short.
+const ON_WINDOWS_BRIEF: &str =
+    " The shell is bash on Windows: use rm, cp and ls, and write paths with forward slashes.";
 
 /// POSIX single-quoting, for a path inside a bash command.
 fn shell_quote(arg: &str) -> String {
@@ -150,7 +155,7 @@ fn handle_words(command: &str, roots: &[SessionRoot], cwd: &std::path::Path) -> 
             format!(
                 "\"{}\" is a root handle, not a path: in bash, use its path \"{}\".",
                 r.handle,
-                bash_path(&r.path)
+                slashed(&r.path)
             )
         })
         .collect::<Vec<_>>()
@@ -197,15 +202,6 @@ fn tool_words(
         .join("\n")
 }
 
-/// A path as a bash command names it.
-fn bash_path(path: &str) -> String {
-    if cfg!(windows) {
-        path.replace('\\', "/")
-    } else {
-        path.to_string()
-    }
-}
-
 /// The line for a fenced command that names `~` or `$HOME`, which in the
 /// fence are a new folder of the command alone: what they are, and the
 /// path of the person's home folder where the session reaches it.
@@ -222,7 +218,7 @@ fn home_words(command: &str, roots: &[SessionRoot]) -> Option<String> {
     Some(match roots.iter().find(|r| r.kind == RootKind::Home) {
         Some(home) => format!(
             "{here} The person's home folder is \"{}\".",
-            bash_path(&home.path)
+            slashed(&home.path)
         ),
         None => here.to_string(),
     })
@@ -676,7 +672,11 @@ impl Body for BashWait {
 }
 
 pub fn bash_tools() -> Vec<Tool> {
-    let on_windows = if cfg!(windows) { ON_WINDOWS } else { "" };
+    let (on_windows, on_windows_brief) = if cfg!(windows) {
+        (ON_WINDOWS, ON_WINDOWS_BRIEF)
+    } else {
+        ("", "")
+    };
     vec![
         Tool::core(
             definition(
@@ -704,7 +704,8 @@ pub fn bash_tools() -> Vec<Tool> {
             true,
             true,
             Bash,
-        ),
+        )
+        .brief(format!("Runs a bash command and answers its output and exit code. It starts in the folder where the roots list says your commands start; name folders by their paths, never by root handles. A command still running after yield_s seconds goes on in the background and bash_wait reads it, so never add &, nohup or a redirect to a file.{on_windows_brief}")),
         Tool::core(
             definition(
                 "bash_wait",
@@ -727,7 +728,8 @@ pub fn bash_tools() -> Vec<Tool> {
             false,
             false,
             BashWait,
-        ),
+        )
+        .brief("Reads a command that runs in the background: its new output, and its exit code once it has ended. input answers what it asks; stop ends it."),
         Tool::core(
             definition(
                 "python",
@@ -746,6 +748,7 @@ pub fn bash_tools() -> Vec<Tool> {
             true,
             true,
             Python,
-        ),
+        )
+        .brief(format!("Runs Python code in a new process and answers what it prints. It starts in the folder where the roots list says your commands start: save files there and print the results you need. pandas, numpy, matplotlib, openpyxl, python-docx, python-pptx, pypdf and pdfplumber are installed. Code still running after {YIELD_DEFAULT_S} seconds goes on in the background and bash_wait reads it.")),
     ]
 }

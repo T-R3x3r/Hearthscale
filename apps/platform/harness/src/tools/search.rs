@@ -25,7 +25,7 @@ use toolkit::paths::{is_inside, is_inside_any, resolve};
 use toolkit::tokens::tokens_of;
 
 use crate::dispatch::ToolRun;
-use crate::roots::root_holds;
+use crate::roots::{root_holds, slashed};
 use crate::tools::{
     Answer, Args, Body, Outcome, Tool, definition, file_link, number_arg, page_words,
 };
@@ -227,7 +227,7 @@ fn unindexed(run: &ToolRun) -> String {
     if holds("grep") && holds("find") {
         let wheres: Vec<String> = places
             .iter()
-            .map(|root| format!("root \"{}\" ({})", root.handle, root.path))
+            .map(|root| format!("root \"{}\" ({})", root.handle, slashed(&root.path)))
             .collect();
         lines.push(format!(
             "grep finds words inside files and find finds files by name, in {}.",
@@ -235,7 +235,7 @@ fn unindexed(run: &ToolRun) -> String {
         ));
     }
     if holds("bash") {
-        let path = &places[0].path;
+        let path = slashed(&places[0].path);
         lines.push(format!(
             "In bash: grep -ril \"<word>\" \"{path}\" lists the files that hold a word, and find \"{path}\" -iname \"*<name>*\" finds files by name."
         ));
@@ -447,4 +447,5 @@ pub fn search_tool() -> Tool {
         false,
         Search,
     )
+    .brief("Searches the text of the person's indexed documents and answers the best passages with their file and page. Use it first for what their documents say. Each query holds several key words of the question, in the language of the files.")
 }

@@ -31,6 +31,7 @@ import {
   only,
   refused,
   requestsWith,
+  shownPath,
   textOf,
   tokensOf,
   turnsDone,
@@ -349,7 +350,7 @@ test('every core tool runs through the model with its exact result and its effec
     string,
     { text: string; wrote?: string[]; read?: string[]; link?: string }
   > = {
-    write: { text: `Wrote 18 bytes to ${hello}`, wrote: [hello], read: [hello] },
+    write: { text: `Wrote 18 bytes to ${shownPath(hello)}`, wrote: [hello], read: [hello] },
     read: { text: '1|line one\n2|line two', read: [hello], link: hello },
     edit: {
       text: 'Replaced 1 line with 2 at line 2.\n1|line one\n2|line 2\n3|line three\n4|',

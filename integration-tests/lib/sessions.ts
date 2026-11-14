@@ -86,6 +86,12 @@ export async function exchange(
   return turnsDone(daemon, session, before + 1, ms);
 }
 
+/** A path as the harness shows it to a model: with forward slashes on
+ *  Windows. */
+export function shownPath(path: string): string {
+  return process.platform === 'win32' ? path.replaceAll('\\', '/') : path;
+}
+
 /** Awaits a call the daemon must refuse, and checks the status, the code
  *  and the message of the refusal. */
 export async function refused(

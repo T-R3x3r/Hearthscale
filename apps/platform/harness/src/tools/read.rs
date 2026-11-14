@@ -492,4 +492,5 @@ pub fn read_tool() -> Tool {
         false,
         Read,
     )
+    .brief("Reads a file as numbered lines (N|text), a PDF, Word, Excel or PowerPoint file page by page, a picture, a folder's listing, or an attachment (root \"asset\"). A long file goes on with offset, or with pages for a paged file.")
 }

@@ -29,6 +29,7 @@ impl Models {
             label: card.label,
             location: card.location,
             context_tokens,
+            params: card.params,
             vision: card.vision == Some(true),
             reasoning: card.reasoning == Some(true),
             reasoning_levels: card.reasoning_levels.unwrap_or_default(),

@@ -23,6 +23,9 @@ pub struct Card {
     pub location: ModelLocation,
     /// The window one request gets.
     pub context_tokens: u64,
+    /// The model's parameter count, a mixture's total, where its provider
+    /// states it.
+    pub params: Option<u64>,
     /// Whether the model reads a picture's pixels.
     pub vision: bool,
     /// Whether the model reasons before it answers, as its provider

@@ -30,6 +30,7 @@ import {
   pathHash,
   refused,
   requestsWith,
+  shownPath,
   textOf,
   tokensOf,
   turnsDone,
@@ -975,7 +976,7 @@ test('the harness view is the prompt the next turn sends, layer by layer', async
     assert.equal(h.contextTokens, 32_768);
     assert.deepEqual(
       h.layers.map((l) => l.name),
-      ['core', 'app', 'roots', 'skills', 'person', 'project'],
+      ['core', 'app', 'skills', 'roots', 'person', 'project'],
     );
     const layer = (name: string) => h.layers.find((l) => l.name === name)!.text;
     assert.ok(
@@ -987,7 +988,7 @@ test('the harness view is the prompt the next turn sends, layer by layer', async
     assert.equal(layer('app'), 'You keep the harness honest.\n\nAnswer in one sentence.');
     assert.equal(
       layer('roots'),
-      `The folders your file tools reach, each by the root handle you pass as "root":\n- workspace: your private scratch folder at ${ws} (read and write). The person does not see it. Your bash commands start here.`,
+      `The folders your file tools reach, each by the root handle you pass as "root":\n- workspace: your private scratch folder at ${shownPath(ws)} (read and write). The person does not see it. Your bash commands start here.`,
     );
     assert.equal(
       layer('skills'),
@@ -1088,7 +1089,7 @@ test('the harness view is the prompt the next turn sends, layer by layer', async
     assert.equal(widened.prefixHash, next.prefixHash);
     assert.ok(
       widened.turnBlock.includes(
-        `Part of your instructions changed since this conversation began, and this replaces what they say on it:\nThe folders your file tools reach, each by the root handle you pass as "root":\n- folder-${pathHash(extra)}: the folder "harness-extra" at ${extra} (read only). The person attached it to this conversation: their files are here.\n- workspace: your private scratch folder at ${ws} (read and write). The person does not see it. Your bash commands start here.`,
+        `Part of your instructions changed since this conversation began, and this replaces what they say on it:\nThe folders your file tools reach, each by the root handle you pass as "root":\n- folder-${pathHash(extra)}: the folder "harness-extra" at ${shownPath(extra)} (read only). The person attached it to this conversation: their files are here.\n- workspace: your private scratch folder at ${shownPath(ws)} (read and write). The person does not see it. Your bash commands start here.`,
       ),
       widened.turnBlock,
     );

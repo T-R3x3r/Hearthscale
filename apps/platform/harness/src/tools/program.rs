@@ -211,7 +211,8 @@ pub fn program_tools(own: &[Arc<Tool>]) -> Vec<Tool> {
             false,
             false,
             Exec { own },
-        ),
+        )
+        .brief("Runs a JavaScript program that calls your tools as await tools.<name>({ ...arguments }) and answers only what it passes to text(). It is not Python and has no import, fs, process or console. Use it for many calls, or for calls that depend on each other."),
         Tool::core(
             definition(
                 "exec_wait",

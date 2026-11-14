@@ -62,8 +62,8 @@ the template has a switch for it. Another provider gets the level as
 "agent": { "prompt": ["prompt/system.md", "prompt/style.md"] }
 ```
 
-Prompt files load in order, after Hearthscale's rules and before the roots,
-skills, shared tools, user instructions and conversation context. Project or
+Prompt files load in order, after Hearthscale's rules and before the shared
+tools, skills, roots, user instructions and conversation context. Project or
 workspace `AGENTS.md` and the memory index supply conversation context.
 
 Prompt files and the skills list are reread each turn. The system prompt
@@ -72,6 +72,18 @@ into a turn block after the user's message, with what changes between
 turns, such as the date and the time. See
 [The prompt](/docs/developers/apps/agent-loop#prompt).
 `compaction.focus` specifies what summaries of long conversations must preserve.
+
+On a model under 15 billion parameters, as its card states, the prompt is
+shorter. Core tools carry short descriptions, and an agent with `tool_call`
+reaches `generate`, the helper tools and `exec_wait` through it, from one line
+each in the prompt instead of the tool list. Each skill gets a shorter line.
+The prompt follows the conversation's model, so it changes only when the model
+does.
+
+A reply that would end the turn is set aside once, and the request sent again
+carries a reminder, when it announces a step without making a call, or when it
+states figures, such as a sum, that no tool result or user message holds while
+no `python`, `bash` or `exec` call ran in the turn.
 
 ## Give the agent tools {#tools}
 

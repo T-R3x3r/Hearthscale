@@ -38,6 +38,17 @@ pub fn resolved(path: &Path) -> String {
     resolve(path).to_string_lossy().into_owned()
 }
 
+/// A path as the model is shown it: with forward slashes on Windows, the
+/// form bash, Python and every tool read, and one a quote in a command
+/// does not break.
+pub fn slashed(path: &str) -> String {
+    if cfg!(windows) {
+        path.replace('\\', "/")
+    } else {
+        path.to_string()
+    }
+}
+
 /// `rest` joined beneath `base` and resolved; a leading separator of
 /// `rest` still joins beneath `base`.
 pub fn joined(base: &Path, rest: &str) -> PathBuf {
@@ -414,7 +425,7 @@ pub fn listing_words(root: &SessionRoot, deny: &[PathBuf]) -> Option<String> {
     entries.sort_by(|a, b| toolkit::js::locale_compare(&a.0, &b.0));
     let named = match folder_name(root) {
         Some(name) => format!("The folder \"{name}\" ({})", root.handle),
-        None => format!("The folder {} ({})", root.path, root.handle),
+        None => format!("The folder {} ({})", slashed(&root.path), root.handle),
     };
     if entries.is_empty() {
         return Some(format!("{named} is empty."));
@@ -478,28 +489,29 @@ pub fn root_words(roots: &[SessionRoot], attached: &[SessionRoot], start: Option
             } else {
                 "read only"
             };
+            let path = slashed(&r.path);
             let head = match (r.kind, folder_name(r)) {
                 (RootKind::File, _) => {
                     let name = base_name(&r.path).unwrap_or_default();
                     format!(
-                        "- {}: the one file {} ({mode}); its path is \"{name}\"",
-                        r.handle, r.path
+                        "- {}: the one file {path} ({mode}); its path is \"{name}\"",
+                        r.handle
                     )
                 }
                 (RootKind::Home, _) => {
                     format!(
-                        "- {}: the person's home folder, where their files are, at {} ({mode})",
-                        r.handle, r.path
+                        "- {}: the person's home folder, where their files are, at {path} ({mode})",
+                        r.handle
                     )
                 }
                 (RootKind::Workspace, _) => {
-                    format!("- {}: your private scratch folder at {} ({mode})", r.handle, r.path)
+                    format!("- {}: your private scratch folder at {path} ({mode})", r.handle)
                 }
                 (_, Some(name)) => format!(
-                    "- {}: the folder \"{name}\" at {} ({mode})",
-                    r.handle, r.path
+                    "- {}: the folder \"{name}\" at {path} ({mode})",
+                    r.handle
                 ),
-                (_, None) => format!("- {}: {} ({mode})", r.handle, r.path),
+                (_, None) => format!("- {}: {path} ({mode})", r.handle),
             };
             let mut more: Vec<&str> = Vec::new();
             if r.kind == RootKind::Folder && is_attached(r) {

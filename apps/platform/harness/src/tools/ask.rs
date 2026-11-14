@@ -59,4 +59,5 @@ pub fn ask_tool() -> Tool {
         Ask,
     )
     .declared(None)
+    .brief("Asks the person one question on a card and waits for the answer. Use it when you need their decision or a fact only they know; offer short choices when the answer is likely one of them.")
 }
