@@ -111,6 +111,7 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
         mark: tabMark(tab.icon, record),
         title: appTabTitle(tab, record, sessions),
         surface: tab.id,
+        ...(tab.driven && { driven: true }),
       };
     }
     return {

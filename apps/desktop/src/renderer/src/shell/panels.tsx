@@ -441,7 +441,7 @@ export function usePanels({
         tiles.map((t) => t.active).find(shows) ?? tiles.flatMap((t) => t.tabs).find(shows) ?? null
       );
     },
-    drive: (tab) => workspaceRef.current.patchSurface(tab, { driven: true }),
+    drive: (tab) => workspaceRef.current.drive(tab),
     closeTab: (tab) => workspaceRef.current.closeTab(tab),
     list: (session, hidden) =>
       workspaceRef.current.openNear(

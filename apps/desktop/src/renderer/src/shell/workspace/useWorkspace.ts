@@ -317,9 +317,9 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     return tab.id;
   };
 
-  /** Changes a surface's tab as its page or an agent's command reports. */
+  /** Changes a surface's tab as its page reports. */
   const patchSurface = useCallback(
-    (tab: string, patch: Partial<Pick<SurfaceContent, 'title' | 'icon' | 'driven'>>) => {
+    (tab: string, patch: Partial<Pick<SurfaceContent, 'title' | 'icon'>>) => {
       setState((s) => {
         const held = s.tabs[tab];
         return held?.kind === 'surface' ? setTab(s, { ...held, ...patch }) : s;
@@ -327,6 +327,17 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     },
     [],
   );
+
+  /** Marks a tab an agent's command drives: a surface's tab, or an app's
+   *  own tab that shows the surface it places in the rail. */
+  const drive = useCallback((tab: string) => {
+    setState((s) => {
+      const held = s.tabs[tab];
+      return held?.kind === 'surface' || held?.kind === 'app'
+        ? setTab(s, { ...held, driven: true })
+        : s;
+    });
+  }, []);
 
   /** Opens a page of the shell's own at a place: its tab comes forward
    *  there where one is open; otherwise a launcher in front of the focused
@@ -466,6 +477,7 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     openHere,
     openBy,
     patchSurface,
+    drive,
     openPage,
     setPage,
     titlePage,
