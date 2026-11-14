@@ -176,8 +176,10 @@ lexicon file or phonemes made outside it. Its Windows builds are the MT
 ones, which link the C++ runtime in and load only system libraries; an
 MD build needs the Visual C++ runtime installed. Before an x64 CPU or
 Vulkan build is pinned, its programs and libraries are scanned for
-AVX-512 instructions: only a `ggml-cpu-*` variant, which ggml picks for
-the processor at run time, may hold them.
+AVX-512 instructions: only code picked for the processor at run time may
+hold them, as a `ggml-cpu-*` variant, which ggml loads for it, or the
+Earshot VAD kernels in audio.cpp's programs, which run only where
+`cpuid` and `xgetbv` report AVX-512.
 
 The selected build reads every present model of its family with its fit
 tool (`reads.rs`): at start, after each change of the library or the
