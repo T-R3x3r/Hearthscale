@@ -49,6 +49,8 @@ pub enum IndexPlaceAdd {
 pub enum IndexPause {
     /// A conversation's turn runs.
     Chat,
+    /// The device runs on its battery.
+    Battery,
     BatterySaver,
 }
 

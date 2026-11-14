@@ -14,7 +14,8 @@
 //! within minutes; the meanings queue sends each passage without a vector
 //! to the Server, so meanings follow; the pages queue has the device's
 //! vision model read the pictures of pages with no text. All three wait
-//! while a conversation's turn runs and while the device saves power. File events are hints: the
+//! while a conversation's turn runs, while the device runs on its battery
+//! and while it saves power. File events are hints: the
 //! index also walks each place when its watch starts, after a lost event,
 //! on a resume from sleep and every 30 minutes. A changed file is read
 //! again only when its content's hash changed, and a new file with the
@@ -263,10 +264,8 @@ impl Index {
     fn paused(&self) -> Option<IndexPause> {
         if (self.busy)() {
             Some(IndexPause::Chat)
-        } else if power::saving() {
-            Some(IndexPause::BatterySaver)
         } else {
-            None
+            power::pause()
         }
     }
 

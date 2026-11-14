@@ -2030,7 +2030,7 @@ export type IndexPlaceKind = 'folder' | 'device';
 /**
  * Why the index waits.
  */
-export type IndexPause = 'battery-saver' | 'chat';
+export type IndexPause = 'battery-saver' | 'chat' | 'battery';
 /**
  * The parts of a search: the words of the passages and the names of the
  * files, the meanings, and the rerank model's order of the best.

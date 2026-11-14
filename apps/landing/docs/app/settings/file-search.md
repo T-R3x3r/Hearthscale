@@ -30,7 +30,8 @@ hours. When you add your first place, your Server downloads the embedding
 model it recommends, unless you have set one already, and on a device with
 a graphics card the rerank model too.
 
-Reading pauses while an agent writes a reply, and while battery saver is on.
+Reading pauses while an agent writes a reply, while the device runs on battery,
+and while battery saver is on.
 
 ## See how far a place is read {#status}
 

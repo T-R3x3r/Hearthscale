@@ -161,7 +161,7 @@ index/       the device's index: the places in `places.json` (folders the
              the words, meanings and pages queues (the last has the vision
              model read pages with no text, in the background on a
              graphics card, else for a place the person asks for), which
-             pause for a turn and for battery saver; the watches, the 30-minute sweep and the walk
+             pause for a turn, on battery and for battery saver; the watches, the 30-minute sweep and the walk
              after a resume; the meanings in memory as int8, or bits with
              a rescore below 10 GB; the search that fuses both stores,
              filtered by what its asker may read now; the routes under
