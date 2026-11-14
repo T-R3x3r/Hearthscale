@@ -84,6 +84,9 @@ pub(crate) async fn run(index: Weak<Index>) {
             }
         };
         let switching = active != identity;
+        if !switching {
+            me.live().switching = None;
+        }
         let batch = match me.files.missing(&identity, &cursor, BATCH) {
             Ok(batch) => batch,
             Err(e) => {
