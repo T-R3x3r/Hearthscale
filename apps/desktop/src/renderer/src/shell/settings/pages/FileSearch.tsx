@@ -361,7 +361,7 @@ export function FileSearchPage({ apps }: { apps: AppRecord[] }) {
       {addingDevice && (
         <ShellConfirm
           title="Search every file on this device?"
-          body="The index reads every fixed drive, apart from system and program folders, caches and the folders that hold passwords. The first pass can take hours."
+          body="Adding this device includes every fixed drive, except system and program folders, caches, hidden files and folders, dependency and build folders, and the folders that hold passwords and browser profiles. The first pass can take hours."
           action="Add this device"
           tone="primary"
           icon={<ThisDeviceGlyph size={13} />}
