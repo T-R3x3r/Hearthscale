@@ -174,9 +174,10 @@ impl Index {
             Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Read::Missing,
             Err(e) => {
+                self.warn(&format!("{path} could not be opened: {e}"));
                 return Read::Unread {
                     hash: None,
-                    reason: sentence(&format!("the file could not be opened: {e}")),
+                    reason: "The file could not be opened.".into(),
                 };
             }
         };
@@ -207,6 +208,13 @@ impl Index {
         let pages = match Format::of(&file.name) {
             Some(format) => match format.pages(&bytes).await {
                 Ok(pages) => pages,
+                Err(extract::Error::Unreadable(why)) => {
+                    self.warn(&format!("{path} cannot be read: {why}"));
+                    return Read::Unread {
+                        hash: Some(hash),
+                        reason: "The file is damaged or cannot be read.".into(),
+                    };
+                }
                 Err(e) => {
                     return Read::Unread {
                         hash: Some(hash),
