@@ -8,6 +8,7 @@ import {
   DashboardFrame,
   DashboardNote,
   GlobeGlyph,
+  GraphicsGlyph,
   LaptopGlyph,
   MarketGlyph,
   NetworkGlyph,
@@ -58,6 +59,7 @@ import {
   unpin,
 } from '../models/admin.js';
 import { overview } from '../dashboard/overview.js';
+import { performance } from '../dashboard/performance.js';
 import type { Page } from '../dashboard/parts.js';
 import { Unread } from '../dashboard/read.js';
 import { servers } from '../dashboard/servers.js';
@@ -139,6 +141,13 @@ const PAGES: {
     icon: <BrainGlyph size={14} />,
     needsUsage: true,
     read: models,
+  },
+  {
+    path: '/performance',
+    name: 'Model performance',
+    icon: <GraphicsGlyph size={14} />,
+    needsUsage: true,
+    read: performance,
   },
   {
     path: '/recommended-models',

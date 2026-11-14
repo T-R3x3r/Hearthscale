@@ -45,7 +45,8 @@ export interface Scope {
   byAdmin: ReadonlySet<string>;
 }
 
-const quoted = (ids: Iterable<string>) => [...ids].map((id) => `'${id}'`).join(', ');
+/** Ids of `DEVICE_ID` or `USAGE_ID` as a list of HogQL strings. */
+export const quoted = (ids: Iterable<string>) => [...ids].map((id) => `'${id}'`).join(', ');
 
 /** The usage ids of the admins' accounts. */
 function adminUsageIds(): Promise<string[]> {

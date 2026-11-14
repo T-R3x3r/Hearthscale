@@ -34,6 +34,7 @@ export {
   ChartGlyph,
   ClockGlyph,
   GlobeGlyph,
+  GraphicsGlyph,
   LaptopGlyph,
   MarketGlyph,
   NetworkGlyph,
