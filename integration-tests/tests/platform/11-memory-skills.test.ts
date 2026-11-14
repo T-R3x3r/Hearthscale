@@ -552,7 +552,7 @@ test('the memory routes reach no file outside the roots folder', async () => {
   );
 });
 
-test('switching memory off takes the root, the tool and the index away; the files stay', async () => {
+test('switching memory off takes the root, the tool and the index away, a conversation hears it in the turn block, and the files stay', async () => {
   const indexBefore = readFileSync(join(balconyStore, 'index.md'), 'utf8');
   await daemon.client.memory.setEnabled(false);
   assert.deepEqual(JSON.parse(readFileSync(join(daemon.dataRoot, 'memory.json'), 'utf8')), {
