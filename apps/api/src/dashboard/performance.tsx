@@ -70,7 +70,7 @@ export async function performance(): Promise<Page> {
     db.execute(sql`select
         count(*) filter (where ${counted}) as model_days,
         count(distinct ${row.model}) filter (where ${counted}) as models,
-        count(distinct ${GPU}) filter (where ${counted}) as gpus,
+        count(distinct nullif(${GPU}, '')) filter (where ${counted}) as gpus,
         max(${row.day}) filter (where ${counted}) as last_day,
         count(*) filter (where ${recent} and ${excluded}) as excluded
       from ${row}`),

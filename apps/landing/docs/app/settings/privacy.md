@@ -117,7 +117,7 @@ Each report contains:
   - for image, video, music, speech and transcription jobs, how many ran, how many failed and the median time they took
 - A random number that identifies the report.
 
-Usage events and reports name a recommended model, a model from Hugging Face or one from a GitHub release by that public source. A model you imported from your disk is named only `custom`, because a file name can be personal. A report never contains your conversations, prompts, answers, files or file names, your account, a device ID or your device's name.
+Usage events and reports name a recommended model, a model from Hugging Face or one from a GitHub release by that public source. A model you imported from your disk is named only `custom`, because a file name can be personal. A report never contains your conversations, prompts, answers, files or file names, your account, a device ID or your device's name. A report holds no identifier. Its hardware can match the hardware that a device's usage events state, and this match is used only to leave the devices of the people who make Hearthscale out of the usage figures.
 
 ### See what is sent {#see-what-is-sent}
 

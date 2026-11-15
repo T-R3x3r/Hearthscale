@@ -77,8 +77,12 @@ export const platform: Platform = {
     return build ? `Windows ${eleven ? '11' : major} (${build})` : null;
   },
   async machineId() {
+    if (!process.env.SystemRoot) {
+      console.log('MachineGuid not read: SystemRoot is not set');
+      return null;
+    }
     const { stdout } = await run(
-      'reg',
+      join(process.env.SystemRoot, 'System32', 'reg.exe'),
       ['query', 'HKLM\\SOFTWARE\\Microsoft\\Cryptography', '/v', 'MachineGuid', '/reg:64'],
       { windowsHide: true },
     ).catch((e: Error) => {

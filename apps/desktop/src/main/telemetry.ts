@@ -161,7 +161,9 @@ export class Telemetry {
     private account: string | null,
     private sharing: boolean,
     private readonly osVersion: string | null,
-    private readonly device: string | null,
+    /** This computer's device id: read at a start with the switch on, or
+     *  when the switch turns on. */
+    private device: string | null,
     /** The platform on the window's attachment, while it answers. */
     private readonly client: () => Client | null,
   ) {}
@@ -189,7 +191,7 @@ export class Telemetry {
       account,
       sharing,
       await systemVersion(),
-      await deviceId(),
+      sharing ? await deviceId() : null,
       client,
     );
     if (telemetry.sharing) {
@@ -325,6 +327,7 @@ export class Telemetry {
     this.sharing = on;
     this.serverSwitch = on;
     if (on) {
+      this.device ??= await deviceId();
       this.usage = {
         since: Date.now(),
         focused: 0,

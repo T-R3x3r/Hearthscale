@@ -102,6 +102,13 @@ reportsRouter.post('/reports', async (req, res) => {
     res.setHeader('Retry-After', '60');
     return res.status(429).json({ ok: false, error: 'Too many requests; wait a minute' });
   }
+  const format = (req.body as { format?: unknown } | undefined)?.format;
+  if (typeof format === 'number' && format < REPORT_FORMAT) {
+    return res.status(410).json({
+      ok: false,
+      error: `Report format ${format} is no longer accepted. Update the Server.`,
+    });
+  }
   const parsed = report.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ ok: false, error: 'Malformed report' });
   const { nonce, day, server, system, models } = parsed.data;

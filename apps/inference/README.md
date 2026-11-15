@@ -606,7 +606,10 @@ last 30 sent reports in `<data>/reports/`.
 `telemetry.rs` keeps the Server's id (a random UUID made at the first
 start, never the iroh key), the switch (on from the first start), the
 installation id the desktop on this device tells it and the version
-that ran last, in `<data>/telemetry/server.json`. `/hello` names the
+that ran last, in `<data>/telemetry/server.json`. Every event also carries
+`device_id`, the SHA-256 of `hearthscale-device:` and the system's machine
+id in lowercase (`MachineGuid`, `/etc/machine-id` or `IOPlatformUUID`; the
+Server's id under `HEARTHSCALE_CONTAINER`), the same as the desktop's. `/hello` names the
 Server's id, so a platform knows which Server a model runs on. While the
 switch is on, the Server records the usage events of
 `packages/contract/src/telemetry.ts`: `server_installed` and

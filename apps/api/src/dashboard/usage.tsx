@@ -2,7 +2,6 @@ import { Bento, BentoTile, Figures } from '@hearthscale/ui/server';
 import { ONBOARDING_STEPS } from '@hearthscale/contract';
 import { hogql } from './read.js';
 import {
-  ACTIVE,
   Countries,
   Daily,
   LAST_30_DAYS,
@@ -119,7 +118,11 @@ export async function usage(): Promise<Page> {
       <Bento>
         <Figures
           figures={[
-            { label: 'Ran Hearthscale in 30 days', value: count(totals[0]), tip: ACTIVE },
+            {
+              label: 'Ran Hearthscale in 30 days',
+              value: count(totals[0]),
+              tip: 'Devices on which Hearthscale ran in the last 30 days, in the foreground or in the background, and sent usage data.',
+            },
             { label: 'Linked to an account in 30 days', value: count(totals[1]) },
             { label: 'Finished the first start in 30 days', value: count(totals[2]) },
           ]}
