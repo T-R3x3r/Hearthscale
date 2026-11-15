@@ -11,12 +11,13 @@
  * quit. A send that fails doubles the wait up to
  * `TELEMETRY_BACKOFF_SECONDS`, and the queue keeps the events.
  */
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { appendFile, mkdir, readFile, rm } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { app, powerMonitor, session } from 'electron';
 import { ClientError, type Client } from '@hearthscale/client';
 import {
+  DEVICE_ID_PREFIX,
   TELEMETRY_BACKOFF_SECONDS,
   TELEMETRY_BATCH_EVENTS,
   TELEMETRY_QUEUE_DAYS,
@@ -66,6 +67,17 @@ async function systemVersion(): Promise<string | null> {
   const name = await platform.systemVersion();
   const clean = name?.replace(SYSTEM_NAME, ' ').trim().slice(0, 128);
   return clean ? clean : null;
+}
+
+/** This computer's device id, which the contract's `device_id` makes from
+ *  the system's machine id; null where the system states none. */
+async function deviceId(): Promise<string | null> {
+  const machine = await platform.machineId();
+  return machine === null
+    ? null
+    : createHash('sha256')
+        .update(`${DEVICE_ID_PREFIX}${machine.trim().toLowerCase()}`)
+        .digest('hex');
 }
 
 /** The events of a JSON-lines file; a line that does not parse is left
@@ -149,6 +161,9 @@ export class Telemetry {
     private account: string | null,
     private sharing: boolean,
     private readonly osVersion: string | null,
+    /** This computer's device id: read at a start with the switch on, or
+     *  when the switch turns on. */
+    private device: string | null,
     /** The platform on the window's attachment, while it answers. */
     private readonly client: () => Client | null,
   ) {}
@@ -176,6 +191,7 @@ export class Telemetry {
       account,
       sharing,
       await systemVersion(),
+      sharing ? await deviceId() : null,
       client,
     );
     if (telemetry.sharing) {
@@ -311,6 +327,7 @@ export class Telemetry {
     this.sharing = on;
     this.serverSwitch = on;
     if (on) {
+      this.device ??= await deviceId();
       this.usage = {
         since: Date.now(),
         focused: 0,
@@ -404,6 +421,7 @@ export class Telemetry {
       os: platform.os,
       ...(this.osVersion && { os_version: this.osVersion }),
       arch: process.arch,
+      ...(this.device && { device_id: this.device }),
       ...(this.account && { account_id: this.account }),
     };
   }

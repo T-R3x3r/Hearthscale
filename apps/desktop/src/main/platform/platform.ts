@@ -192,6 +192,9 @@ export interface Platform {
   /** The system's name for its release, in the form the Server's reports
    *  give it; null where the system states none. */
   systemVersion(): Promise<string | null>;
+  /** The system's machine id, which the usage events' device id hashes;
+   *  null where the system states none. */
+  machineId(): Promise<string | null>;
   /** Gives a file the system's mark of a file from the internet, which the
    *  programs that open it read; nothing on a system the client marks no
    *  file on. */

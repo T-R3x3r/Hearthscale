@@ -1,21 +1,21 @@
 /**
- * Performance reports: one week of how models ran on one computer, which
- * its Server sends to hearthscale.com once a week while the person's Share
+ * Performance reports: one day of how models ran on one computer, which
+ * its Server sends to hearthscale.com once a day while the person's Share
  * usage data switch is on. A report names no person, account, device or
  * file; a model imported from disk is only `custom`. The Server's
  * `/local/telemetry` shows the next report and every sent one, and the
  * api's `POST /api/reports` takes them.
  */
 
-export const REPORT_FORMAT = 1;
+export const REPORT_FORMAT = 2;
 
 export interface PerformanceReport {
   /** The api refuses a format it does not read. */
   format: typeof REPORT_FORMAT;
   /** 32 random hex digits, so the api keeps a report sent twice once. */
   nonce: string;
-  /** The Monday, in UTC, of the week the report covers: `2026-09-28`. */
-  week: string;
+  /** The day, in UTC, the report covers: `2026-09-28`. */
+  day: string;
   /** The Server's version. */
   server: string;
   system: ReportSystem;
@@ -51,7 +51,7 @@ export interface ReportDevice {
   driver?: string;
 }
 
-/** One model that loaded, answered or ran a job in the week. */
+/** One model that loaded, answered or ran a job in the day. */
 export interface ReportModel {
   /** `catalogue:<id>` for a model from Hearthscale's catalogue,
    *  `huggingface:<repo>` for one from the Hub and `github:<repo>/<release>`

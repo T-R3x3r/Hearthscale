@@ -4,6 +4,7 @@ import { linkedDevice, liveLink, user } from '@hearthscale/db';
 import { getDb } from '../db/client.js';
 import { hogql, kept } from './read.js';
 import { Daily, LAST_30_DAYS, Table, count, named, text, type Page } from './parts.js';
+import { scope } from './scope.js';
 
 const KINDS: Record<string, string> = { platform: 'Desktop', inference: 'Server' };
 
@@ -19,6 +20,7 @@ const METHODS: Record<string, string> = {
  *  from the usage events. */
 export async function accounts(): Promise<Page> {
   const db = getDb()!;
+  const { counted } = await scope();
   const day = sql<string>`to_char(${user.createdAt} at time zone 'UTC', 'YYYY-MM-DD')`;
   const [[totals], [linked], devices, perDay, methods, [desktop = []]] = await Promise.all([
     kept('accounts', () =>
@@ -62,7 +64,7 @@ export async function accounts(): Promise<Page> {
       GROUP BY method
       ORDER BY sign_ins DESC, method`),
     hogql(`SELECT count(DISTINCT properties.account_id)
-      FROM events
+      FROM (${counted})
       WHERE properties.source = 'desktop' AND coalesce(properties.account_id, '') != '' AND ${LAST_30_DAYS}`),
   ]);
 

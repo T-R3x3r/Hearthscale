@@ -24,6 +24,7 @@ migrations — without it `drizzle-kit` would offer to drop their tables.
 | `install_report`                                        | api         | one row per report a person sent from a failed installation, whole, with its time; no sender or address; not deleted on its own                                                                                        |
 | `model_offer`, `model_part`, `model_setting`            | api         | the models a Server may be offered, the usual parts of each model family and how the models rank; an admin's pin, hide and graphics floor survive a refresh, and only a pin keeps a row canirun.ai marks as superseded |
 | `usage_id`                                              | api         | one random id per account that its usage events carry; deleted with the account                                                                                                                                        |
+| `excluded_device`                                       | api         | the device ids an admin left out of the usage dashboard's figures                                                                                                                                                      |
 | `telemetry_outbox`                                      | api         | the api's own usage events until PostHog takes them; deleted after 30 days or with the account                                                                                                                         |
 
 ## Migrations

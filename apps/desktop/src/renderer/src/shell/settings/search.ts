@@ -181,7 +181,7 @@ const FIXED: SettingsHit[] = [
     title: 'Share usage data',
     sub: 'Which features you use and how models run, and see what is sent',
     keywords:
-      'telemetry data statistics usage share send report weekly performance hardware analytics benchmark speed off',
+      'telemetry data statistics usage share send report daily performance hardware analytics benchmark speed off',
   },
   {
     id: 'stop-all',

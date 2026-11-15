@@ -456,7 +456,7 @@ export interface Client {
     /** The cards Hearthscale recommends of a kind, best first, in every state. */
     recommended(kind: ModelKind): Promise<ModelCard[]>;
     /** This device's Server's usage data: its Share usage data switch, its
-     *  id, its events not sent yet and the last ones sent, the weekly
+     *  id, its events not sent yet and the last ones sent, the daily
      *  report it sends next and every one it sent. */
     telemetry(): Promise<TelemetryState>;
     shareTelemetry(on: boolean): Promise<TelemetryState>;

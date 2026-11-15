@@ -591,21 +591,25 @@ buffers, in system memory and on each device, prompt and answer speed from the e
 `timings`, job seconds with the request's size, the plan and what the
 process held. No prompt, answer, file name or path. The broker weighs an eviction by the model's last measured load time.
 
-`reports.rs` builds the weekly performance report from that record: the
+`reports.rs` builds the daily performance report from that record: the
 hardware (`sysinfo`, the probe, the driver versions), and per model its
 public identity (a catalogue id or its Hub or GitHub source, else
 `custom`), load counts and medians, prompt and answer speed, and job times.
 The reports follow the Share usage data switch (`telemetry.rs`): while it
 is on, `<data>/telemetry/reports.json` holds when it turned on, the last
-week reported and a report the api has not taken yet; the Server posts
-each finished week, Monday to Monday in UTC, to the api's `/api/reports`,
-tries again within the hour when it cannot, and keeps the last 26 sent
-reports in `<data>/reports/`.
+day reported and a report the api has not taken yet, and a file that does
+not parse starts the reports again from the next start; the Server posts
+each finished day, midnight to midnight in UTC, to the api's
+`/api/reports`, tries again within the hour when it cannot, and keeps the
+last 30 sent reports in `<data>/reports/`.
 
 `telemetry.rs` keeps the Server's id (a random UUID made at the first
 start, never the iroh key), the switch (on from the first start), the
 installation id the desktop on this device tells it and the version
-that ran last, in `<data>/telemetry/server.json`. `/hello` names the
+that ran last, in `<data>/telemetry/server.json`. Every event also carries
+`device_id`, the SHA-256 of `hearthscale-device:` and the system's machine
+id in lowercase (`MachineGuid`, `/etc/machine-id` or `IOPlatformUUID`; the
+Server's id under `HEARTHSCALE_CONTAINER`), the same as the desktop's. `/hello` names the
 Server's id, so a platform knows which Server a model runs on. While the
 switch is on, the Server records the usage events of
 `packages/contract/src/telemetry.ts`: `server_installed` and

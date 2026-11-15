@@ -392,7 +392,7 @@ export const reportNonce = hs.table(
 );
 
 /**
- * How one model ran on one computer in one week, from a performance report,
+ * How one model ran on one computer in one day, from a performance report,
  * with that computer's system copied onto the row. A row names no report,
  * no nonce, no address and no time of arrival.
  */
@@ -400,8 +400,8 @@ export const modelPerformance = hs.table(
   'model_performance',
   {
     id: text('id').primaryKey(),
-    /** The Monday, in UTC, of the week the report covers. */
-    week: date('week', { mode: 'string' }).notNull(),
+    /** The day, in UTC, the report covers. */
+    day: date('day', { mode: 'string' }).notNull(),
     /** The Server's version. */
     server: text('server').notNull(),
     os: text('os').notNull(),
@@ -423,7 +423,7 @@ export const modelPerformance = hs.table(
   },
   (table) => [
     index('model_performance_model_idx').on(table.model),
-    index('model_performance_week_idx').on(table.week),
+    index('model_performance_day_idx').on(table.day),
   ],
 );
 
@@ -618,6 +618,16 @@ export const usageId = hs.table('usage_id', {
     .notNull()
     .unique()
     .references(() => user.id, { onDelete: 'cascade' }),
+});
+
+/**
+ * A device, by the `device_id` of its usage events, that an admin left out
+ * of the usage dashboard's figures: a computer of the people who make
+ * Hearthscale, where its tests and builds run.
+ */
+export const excludedDevice = hs.table('excluded_device', {
+  deviceId: text('device_id').primaryKey(),
+  excludedAt: timestamp('excluded_at', { withTimezone: true }).notNull().defaultNow(),
 });
 
 /**

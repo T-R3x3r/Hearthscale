@@ -16,6 +16,8 @@ import {
   text,
   type Page,
 } from './parts.js';
+import { short } from './devices.js';
+import { scope } from './scope.js';
 
 const ORIGINS: Record<string, string> = {
   this_computer: 'This device',
@@ -34,108 +36,102 @@ function exitWords(code: unknown, signal: unknown): string {
   return value > 255 ? `0x${value.toString(16).toUpperCase().padStart(8, '0')}` : String(value);
 }
 
-/** Each Server's hardware as its last start in the last 30 days told it:
- *  its system, its memory, and its graphics device with the most memory. */
-const HARDWARE = `SELECT distinct_id,
-    argMax(properties.os, timestamp) AS os,
-    argMax(toFloat(properties.memory_gb), timestamp) AS memory,
-    argMax(${GPU_NAME}, timestamp) AS gpu,
-    argMax(${GPU_MEMORY}, timestamp) AS gpu_memory
-  FROM events
-  WHERE event = 'server_started' AND ${LAST_30_DAYS}
-  GROUP BY distinct_id`;
-
-/** The Servers: how many run, how many someone owns (a desktop on the
- *  same computer told the Server its installation) and how many someone
- *  uses (a desktop's message went to it), the requests they answer, their
- *  hardware and version, and how their runtimes fail. */
+/** The Servers by the devices they run on: how many run, how many run
+ *  with no Hearthscale on the same device, how many answer requests, the
+ *  requests they answer, their hardware and version, and how their
+ *  runtimes fail. */
 export async function servers(): Promise<Page> {
-  const [
-    [all = []],
-    [recent = []],
-    [used = []],
-    perDay,
-    origins,
-    versions,
-    systems,
-    graphics,
-    failures,
-    newest,
-  ] = await Promise.all([
-    hogql(`SELECT count(DISTINCT distinct_id) FROM events WHERE properties.source = 'server'`),
-    hogql(`SELECT
-          count(DISTINCT distinct_id),
-          uniqExactIf(distinct_id, coalesce(properties.installation_id, '') != '')
-        FROM events
-        WHERE properties.source = 'server' AND ${LAST_30_DAYS}`),
-    hogql(`SELECT
-          count(DISTINCT properties.server_id),
-          uniqExactIf(properties.server_id, properties.model_location = 'another_computer')
-        FROM events
-        WHERE event = 'message_sent' AND coalesce(properties.server_id, '') != '' AND ${LAST_30_DAYS}`),
-    hogql(`SELECT toDate(timestamp) AS day, count(DISTINCT distinct_id)
-        FROM events
-        WHERE properties.source = 'server' AND ${DAYS}
+  const { counted } = await scope();
+  const server = `FROM (${counted}) WHERE properties.source = 'server'`;
+  /** Each device's hardware as its Server's last start in the last 30 days
+   *  told it: its system, its memory, and its graphics device with the
+   *  most memory. */
+  const hardware = `SELECT device,
+      argMax(properties.os, timestamp) AS os,
+      argMax(toFloat(properties.memory_gb), timestamp) AS memory,
+      argMax(${GPU_NAME}, timestamp) AS gpu,
+      argMax(${GPU_MEMORY}, timestamp) AS gpu_memory
+    FROM (${counted})
+    WHERE event = 'server_started' AND ${LAST_30_DAYS}
+    GROUP BY device`;
+  const [[recent = []], perDay, origins, versions, systems, graphics, failures, newest] =
+    await Promise.all([
+      hogql(`SELECT
+          countIf(servers > 0),
+          countIf(servers > 0 AND desktops = 0),
+          countIf(answered > 0),
+          countIf(remote > 0)
+        FROM (
+          SELECT device,
+            countIf(properties.source = 'server') AS servers,
+            countIf(properties.source = 'desktop') AS desktops,
+            countIf(event = 'model_usage') AS answered,
+            countIf(event = 'model_usage' AND properties.origin = 'another_computer') AS remote
+          FROM (${counted})
+          WHERE ${LAST_30_DAYS}
+          GROUP BY device
+        )`),
+      hogql(`SELECT toDate(timestamp) AS day, count(DISTINCT device)
+        ${server} AND ${DAYS}
         GROUP BY day`),
-    hogql(`SELECT origin, sum(requests) AS total, sum(prompt), sum(answer), count(DISTINCT server)
+      hogql(`SELECT origin, sum(requests) AS total, sum(prompt), sum(answer), count(DISTINCT device)
         FROM (
           SELECT uuid,
-            any(distinct_id) AS server,
+            any(device) AS device,
             any(properties.origin) AS origin,
             any(toFloat(properties.requests)) AS requests,
             any(toFloat(properties.prompt_tokens)) AS prompt,
             any(toFloat(properties.answer_tokens)) AS answer
-          FROM events
+          FROM (${counted})
           WHERE event = 'model_usage' AND ${LAST_30_DAYS}
           GROUP BY uuid
         )
         GROUP BY origin
         ORDER BY total DESC, origin`),
-    hogql(`SELECT version, count() AS servers
+      hogql(`SELECT version, count() AS devices
         FROM (
-          SELECT distinct_id, argMax(properties.app_version, timestamp) AS version
-          FROM events
-          WHERE properties.source = 'server' AND ${LAST_30_DAYS}
-          GROUP BY distinct_id
+          SELECT device, argMax(properties.app_version, timestamp) AS version
+          ${server} AND timestamp > subtractDays(now(), 7)
+          GROUP BY device
         )
         GROUP BY version
-        ORDER BY servers DESC, version
+        ORDER BY devices DESC, version
         LIMIT 20`),
-    hogql(`SELECT os, memory, count() AS servers
-        FROM (${HARDWARE})
+      hogql(`SELECT os, memory, count() AS devices
+        FROM (${hardware})
         GROUP BY os, memory
-        ORDER BY servers DESC, os, memory
+        ORDER BY devices DESC, os, memory
         LIMIT 20`),
-    hogql(`SELECT gpu, gpu_memory, count() AS servers
-        FROM (${HARDWARE})
+      hogql(`SELECT gpu, gpu_memory, count() AS devices
+        FROM (${hardware})
         GROUP BY gpu, gpu_memory
-        ORDER BY servers DESC, gpu, gpu_memory
+        ORDER BY devices DESC, gpu, gpu_memory
         LIMIT 20`),
-    hogql(`SELECT properties.build AS build, properties.error_kind AS kind,
-          count(DISTINCT uuid) AS failures, count(DISTINCT distinct_id)
-        FROM events
+      hogql(`SELECT properties.build AS build, properties.error_kind AS kind,
+          count(DISTINCT uuid) AS failures, count(DISTINCT device)
+        FROM (${counted})
         WHERE event = 'runtime_failed' AND ${LAST_30_DAYS}
         GROUP BY build, kind
         ORDER BY failures DESC, build, kind
         LIMIT 20`),
-    hogql(`SELECT f.at, f.server, f.build, f.model, f.kind, f.exit_code, f.signal, f.place,
+      hogql(`SELECT f.at, f.device, f.build, f.model, f.kind, f.exit_code, f.signal, f.place,
           h.gpu, h.gpu_memory, h.memory
         FROM (
-          SELECT timestamp AS at, distinct_id AS server,
+          SELECT timestamp AS at, device,
             properties.build AS build,
             properties.model AS model,
             properties.error_kind AS kind,
             properties.exit_code AS exit_code,
             properties.signal AS signal,
             properties.place AS place
-          FROM events
+          FROM (${counted})
           WHERE event = 'runtime_failed' AND ${LAST_30_DAYS}
           ORDER BY timestamp DESC
           LIMIT ${NEWEST_FAILURES}
         ) AS f
-        LEFT JOIN (${HARDWARE}) AS h ON h.distinct_id = f.server
+        LEFT JOIN (${hardware}) AS h ON h.device = f.device
         ORDER BY f.at DESC`),
-  ]);
+    ]);
 
   return {
     title: 'Servers',
@@ -143,29 +139,28 @@ export async function servers(): Promise<Page> {
       <Bento>
         <Figures
           figures={[
-            { label: 'Servers', value: count(all[0]) },
             { label: 'Running in 30 days', value: count(recent[0]) },
-            { label: 'Owned in 30 days', value: count(recent[1]) },
-            { label: 'Used in 30 days', value: count(used[0]) },
-            { label: 'Used from another device in 30 days', value: count(used[1]) },
+            { label: 'Without Hearthscale in 30 days', value: count(recent[1]) },
+            { label: 'Answered requests in 30 days', value: count(recent[2]) },
+            { label: 'Answered another device in 30 days', value: count(recent[3]) },
           ]}
         />
         <Daily
           title="Servers running per day"
-          label="Servers that sent an event, per day, last 30 days"
+          label="Devices whose Server sent an event, per day, last 30 days"
           rows={perDay}
           span={8}
         />
         <Table
-          title="Versions, last 30 days"
+          title="Versions, last 7 days"
           span={4}
-          label="Servers by the version they ran last"
-          columns={[{ label: 'Version' }, { label: 'Servers', numeric: true }]}
+          label="Devices by the version of the Server they ran last"
+          columns={[{ label: 'Version' }, { label: 'Devices', numeric: true }]}
           rows={versions.map(([version, n]) => ({
             key: text(version),
             cells: [named(version, 'Unknown'), count(n)],
           }))}
-          empty="No Server sent an event in the last 30 days"
+          empty="No Server sent an event in the last 7 days"
         />
         <Table
           title="Requests, last 30 days"
@@ -176,7 +171,7 @@ export async function servers(): Promise<Page> {
             { label: 'Requests', numeric: true },
             { label: 'Prompt tokens', numeric: true },
             { label: 'Answer tokens', numeric: true },
-            { label: 'Servers', numeric: true },
+            { label: 'Devices', numeric: true },
           ]}
           rows={origins.map(([origin, requests, prompt, answer, n]) => ({
             key: text(origin),
@@ -198,20 +193,20 @@ export async function servers(): Promise<Page> {
             { label: 'Build' },
             { label: 'Kind' },
             { label: 'Failures', numeric: true },
-            { label: 'Servers', numeric: true },
+            { label: 'Devices', numeric: true },
           ]}
-          rows={failures.map(([build, kind, n, servers]) => ({
+          rows={failures.map(([build, kind, n, devices]) => ({
             key: `${text(build)} ${text(kind)}`,
-            cells: [text(build), text(kind), count(n), count(servers)],
+            cells: [text(build), text(kind), count(n), count(devices)],
           }))}
           empty="No runtime failed in the last 30 days"
         />
         <Table
           title="Newest runtime failures"
-          label="The newest runtime failures, with how the runtime ended and the hardware of the Server"
+          label="The newest runtime failures, with how the runtime ended and the hardware of the device"
           columns={[
             { label: 'Time' },
-            { label: 'Server' },
+            { label: 'Device' },
             { label: 'Build' },
             { label: 'Model' },
             { label: 'Kind' },
@@ -221,11 +216,11 @@ export async function servers(): Promise<Page> {
             { label: 'Memory', numeric: true },
           ]}
           rows={newest.map(
-            ([at, server, build, model, kind, code, signal, place, gpu, gpuMemory, memory]) => ({
-              key: `${text(at)} ${text(server)}`,
+            ([at, device, build, model, kind, code, signal, place, gpu, gpuMemory, memory]) => ({
+              key: `${text(at)} ${text(device)}`,
               cells: [
                 minute(new Date(text(at))),
-                text(server).slice(0, 8),
+                short(text(device)),
                 text(build),
                 text(model),
                 text(kind),
@@ -241,11 +236,11 @@ export async function servers(): Promise<Page> {
         <Table
           title="Systems, last 30 days"
           span={6}
-          label="Servers by system and memory, as they last started"
+          label="Devices by system and memory, as their Server last started"
           columns={[
             { label: 'System' },
             { label: 'Memory', numeric: true },
-            { label: 'Servers', numeric: true },
+            { label: 'Devices', numeric: true },
           ]}
           rows={systems.map(([os, memory, n]) => ({
             key: `${text(os)} ${num(memory)}`,
@@ -256,11 +251,11 @@ export async function servers(): Promise<Page> {
         <Table
           title="Graphics, last 30 days"
           span={6}
-          label="Servers by their graphics device with the most memory, as they last started"
+          label="Devices by their graphics device with the most memory, as their Server last started"
           columns={[
             { label: 'Graphics device' },
             { label: 'Graphics memory', numeric: true },
-            { label: 'Servers', numeric: true },
+            { label: 'Devices', numeric: true },
           ]}
           rows={graphics.map(([gpu, memory, n]) => ({
             key: `${text(gpu)} ${num(memory)}`,

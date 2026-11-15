@@ -293,7 +293,7 @@ async fn device_settings_put(
 }
 
 /// The usage data of this device's Server: its Share usage data switch,
-/// its id, its events not sent yet and the last ones sent, the weekly
+/// its id, its events not sent yet and the last ones sent, the daily
 /// report it sends next and every one it sent.
 async fn telemetry(State(models): State<Shared>, method: Method, uri: Uri) -> Response {
     from_server(&models, &method, &uri, Call::get("/local/telemetry")).await

@@ -95,13 +95,13 @@ Each event also carries the Server's version, the operating system and its versi
 
 ### Identifiers {#identifiers}
 
-Each event carries a random ID made at the first start: one for Hearthscale on this device, and one for each Server. The Server's events also carry the ID of Hearthscale on the same device, and a message answered by a Hearthscale Server carries that Server's ID. While a device is linked to your account, its events also carry your account's usage ID. This is a random ID that hearthscale.com keeps for your account, not the account's own ID. Events never carry your name or email address. hearthscale.com adds the country the request came from and stores no IP address.
+Each event carries a random ID made at the first start: one for Hearthscale on this device, and one for each Server. Each event also carries a device ID: a SHA-256 hash of the machine ID that Windows, Linux or macOS keeps for this device. Hearthscale and the Server on one device send the same device ID, and it stays the same when you update or reinstall. The machine ID itself never leaves your device. A Server in a container hashes its own random ID instead. The Server's events also carry the ID of Hearthscale on the same device, and a message answered by a Hearthscale Server carries that Server's ID. While a device is linked to your account, its events also carry your account's usage ID. This is a random ID that hearthscale.com keeps for your account, not the account's own ID. Events never carry your name or email address. hearthscale.com adds the country the request came from and stores no IP address.
 
 Usage data never contains your conversations, prompts, answers, files or file names, passwords, keys or tokens, or anything you type. Hearthscale and the Server record no screen and no replay.
 
-### Weekly performance reports {#weekly-reports}
+### Daily performance reports {#daily-reports}
 
-While sharing is on, the Server also sends one performance report to hearthscale.com for each week in which a model ran. Reports stay with Hearthscale and do not go to PostHog. A week runs from Monday to Monday in UTC. Hearthscale uses the reports to learn which models run well on which hardware, so it can recommend better models for each device.
+While sharing is on, the Server also sends one performance report to hearthscale.com for each day on which a model ran. Reports stay with Hearthscale and do not go to PostHog. A day runs from midnight to midnight in UTC. Hearthscale uses the reports to learn which models run well on which hardware, so it can recommend better models for each device.
 
 Each report contains:
 
@@ -110,14 +110,14 @@ Each report contains:
 - Your memory in whole gigabytes.
 - Your operating system and its version.
 - The Server's version, and the runtime build each model ran with.
-- For each model that ran that week:
+- For each model that ran that day:
   - which model it is, its format, quantization, size and parameter count
   - how many loads succeeded and failed, with the median load time, context and memory
   - the median reading and writing speed
   - for image, video, music, speech and transcription jobs, how many ran, how many failed and the median time they took
 - A random number that identifies the report.
 
-Usage events and reports name a recommended model, a model from Hugging Face or one from a GitHub release by that public source. A model you imported from your disk is named only `custom`, because a file name can be personal. A report never contains your conversations, prompts, answers, files or file names, your account, a device ID or your device's name.
+Usage events and reports name a recommended model, a model from Hugging Face or one from a GitHub release by that public source. A model you imported from your disk is named only `custom`, because a file name can be personal. A report never contains your conversations, prompts, answers, files or file names, your account, a device ID or your device's name. A report holds no identifier. Its hardware can match the hardware that a device's usage events state, and this match is used only to leave the devices of the people who make Hearthscale out of the usage figures.
 
 ### See what is sent {#see-what-is-sent}
 
@@ -125,17 +125,17 @@ Usage events and reports name a recommended model, a model from Hugging Face or 
 
 - **Waiting to be sent** lists the events in the order they will leave.
 - **Sent** lists the last 200 events sent, newest first.
-- On the Server's tab, **Next weekly report** shows the report the Server sends next, in words. Each **Sent weekly report** below it shows one of the last 26 reports this device sent. **Show the details** shows a report exactly as it is sent.
+- On the Server's tab, **Next daily report** shows the report the Server sends next, in words. Each **Sent daily report** below it shows one of the last 30 reports this device sent. **Show the details** shows a report exactly as it is sent.
 
 While a sender's switch is off, the dialog shows **Sharing is off.** in place of its lists.
 
-On a device with no screen, `hearthd telemetry` prints whether the Server shares usage data and the Server's ID. While sharing is on, it also prints the events not sent yet and the next weekly report. `hearthd telemetry sent` prints the sent events and reports as JSON.
+On a device with no screen, `hearthd telemetry` prints whether the Server shares usage data and the Server's ID. While sharing is on, it also prints the events not sent yet and the next daily report. `hearthd telemetry sent` prints the sent events and reports as JSON.
 
 ### Deleting your data {#deleting-your-data}
 
 Turning off **Share usage data** deletes the events that wait to be sent.
 
-When you delete your account on hearthscale.com, its usage ID is deleted with it. The usage data already sent then has nothing that links it to you, and it stays only as anonymous statistics.
+When you delete your account on hearthscale.com, its usage ID is deleted with it. The usage data already sent then has nothing that links it to your account.
 
 hearthscale.com keeps nothing in your browser for analytics, so there is nothing to delete there. To object to the website's analytics, write to the address in the [privacy policy](/legal/privacy), or turn on Do Not Track or Global Privacy Control in your browser: the website then does not record your visits.
 

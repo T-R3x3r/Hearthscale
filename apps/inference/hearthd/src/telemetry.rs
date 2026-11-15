@@ -1,6 +1,6 @@
 //! Usage data: the Server's identity, the person's Share usage data switch
 //! and the Server's usage events. The switch covers the events and the
-//! weekly performance reports; it is on from the first start and stays as
+//! daily performance reports; it is on from the first start and stays as
 //! the person set it across restarts. An event is recorded only while it is
 //! on, into `<data>/telemetry/queue.jsonl`, and sent in batches to the
 //! api's `POST /api/telemetry` at start, every few minutes and at quit;
@@ -18,6 +18,7 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
+use sha2::{Digest, Sha256};
 
 use crate::events::LocalEvent;
 use crate::library::ModelRecord;
@@ -185,9 +186,82 @@ struct Common {
     os_version: Option<String>,
     arch: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
+    device_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     account_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     installation_id: Option<String>,
+}
+
+/// What a device id hashes before the machine id.
+const DEVICE_ID_PREFIX: &str = "hearthscale-device:";
+
+/// This computer's device id, as the contract's `device_id` makes it: from
+/// the Server's id in a container, else from the system's machine id. None
+/// where the system states none.
+fn device_id(server_id: &str) -> Option<String> {
+    let machine = if std::env::var_os("HEARTHSCALE_CONTAINER").is_some() {
+        server_id.to_owned()
+    } else {
+        machine_id()?
+    };
+    let text = format!("{DEVICE_ID_PREFIX}{}", machine.trim().to_lowercase());
+    Some(hex::encode(Sha256::digest(text)))
+}
+
+#[cfg(target_os = "linux")]
+fn machine_id() -> Option<String> {
+    match std::fs::read_to_string("/etc/machine-id") {
+        Ok(id) => Some(id.trim().to_owned()).filter(|id| !id.is_empty()),
+        Err(e) => {
+            tracing::info!("/etc/machine-id not read: {e}");
+            None
+        }
+    }
+}
+
+#[cfg(windows)]
+fn machine_id() -> Option<String> {
+    use windows_sys::Win32::System::Registry::{
+        RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY,
+    };
+    let key: Vec<u16> = "SOFTWARE\\Microsoft\\Cryptography\0"
+        .encode_utf16()
+        .collect();
+    let name: Vec<u16> = "MachineGuid\0".encode_utf16().collect();
+    let mut value = [0u16; 64];
+    let mut bytes = std::mem::size_of_val(&value) as u32;
+    // SAFETY: both names end in a NUL, and `bytes` is the size of `value`.
+    let status = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            key.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY,
+            std::ptr::null_mut(),
+            value.as_mut_ptr().cast(),
+            &mut bytes,
+        )
+    };
+    if status != 0 {
+        tracing::info!("MachineGuid not read: error {status}");
+        return None;
+    }
+    // `bytes` counts the closing NUL.
+    let chars = (bytes as usize / 2).saturating_sub(1);
+    Some(String::from_utf16_lossy(&value[..chars]))
+}
+
+#[cfg(target_os = "macos")]
+fn machine_id() -> Option<String> {
+    let output = std::process::Command::new("ioreg")
+        .args(["-rd1", "-c", "IOPlatformExpertDevice"])
+        .output()
+        .inspect_err(|e| tracing::info!("IOPlatformUUID not read: {e}"))
+        .ok()?;
+    let text = String::from_utf8_lossy(&output.stdout);
+    let rest = text.split("\"IOPlatformUUID\" = \"").nth(1)?;
+    Some(rest.split('"').next()?.to_owned())
 }
 
 /// The answer of `POST /api/telemetry` with status 200.
@@ -238,6 +312,7 @@ pub struct Telemetry {
     sending: tokio::sync::Mutex<()>,
     /// The system's release, as an event names it.
     os_version: Option<String>,
+    device_id: Option<String>,
     usage: Mutex<BTreeMap<(String, Origin), Usage>>,
     /// Where `telemetry/changed` goes.
     local: tokio::sync::broadcast::Sender<LocalEvent>,
@@ -343,7 +418,7 @@ impl Telemetry {
     /// The record, made at the first start with a new Server id and the
     /// switch on. A switch the desktop client left in `client-switch.json`
     /// is taken first. A first start records `server_installed`, a start of
-    /// another version `server_updated`. The weekly reports follow the
+    /// another version `server_updated`. The daily reports follow the
     /// switch.
     pub fn open(local: tokio::sync::broadcast::Sender<LocalEvent>) -> Result<Telemetry> {
         std::fs::create_dir_all(dir())?;
@@ -377,6 +452,7 @@ impl Telemetry {
         });
         crate::reports::follow(record.sharing)?;
         let telemetry = Telemetry {
+            device_id: device_id(&record.server_id),
             record: Mutex::new(record),
             files: Mutex::new(()),
             sending: tokio::sync::Mutex::new(()),
@@ -451,6 +527,7 @@ impl Telemetry {
             os: std::env::consts::OS,
             os_version: self.os_version.clone(),
             arch: crate::reports::arch(),
+            device_id: self.device_id.clone(),
             account_id: crate::link::stored_token()
                 .and_then(|stored| stored.account_id)
                 .filter(|id| id.len() == 32 && id.bytes().all(|b| b.is_ascii_alphanumeric())),
@@ -518,7 +595,7 @@ pub fn state(state: &AppState) -> TelemetryState {
 }
 
 /// Turns the switch on from now, or off: off deletes the events not sent
-/// yet, the requests not summed up yet and a weekly report not sent yet.
+/// yet, the requests not summed up yet and a daily report not sent yet.
 pub async fn share(state: &AppState, on: bool) -> Result<TelemetryState> {
     {
         let _turn = state.reports.lock().await;
@@ -653,7 +730,7 @@ async fn send(state: &AppState) -> Result<()> {
     }
 }
 
-/// `server_started`: this computer's hardware, as the weekly reports state
+/// `server_started`: this computer's hardware, as the daily reports state
 /// it. The caller waits until the default runtimes are in, so the
 /// graphics devices are known.
 pub fn started(state: &AppState) {
@@ -780,7 +857,7 @@ pub fn runtime_failed(
 }
 
 /// Counts one chat request toward its model's next `model_usage`, while
-/// the switch is on. Its speeds count as the weekly reports count them.
+/// the switch is on. Its speeds count as the daily reports count them.
 pub fn count(state: &AppState, origin: Origin, completion: &Measured) {
     let Measured::Completion {
         model,
@@ -913,7 +990,7 @@ fn fits_model(name: &str) -> bool {
             }))
 }
 
-/// A model as the weekly reports name it, where that fits the contract;
+/// A model as the daily reports name it, where that fits the contract;
 /// else its source alone, the Hugging Face repository or the GitHub
 /// release, without the file; else `custom`.
 fn model_name(model: &ModelRecord) -> String {

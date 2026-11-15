@@ -14,51 +14,52 @@ import {
   text,
   type Page,
 } from './parts.js';
+import { scope } from './scope.js';
 
-/** Each model download of the last 30 days, once. */
-const DOWNLOADS = `SELECT uuid,
-    any(distinct_id) AS server,
+/** Each model download of the last 30 days among the events `from`, once. */
+const downloadsOf = (from: string) => `SELECT uuid,
+    any(device) AS device,
     any(properties.model) AS model,
     any(properties.format) AS format,
     any(properties.outcome) AS outcome,
     any(toFloat(properties.size_gb)) AS size
-  FROM events
+  FROM (${from})
   WHERE event = 'model_download_finished' AND ${LAST_30_DAYS}
   GROUP BY uuid`;
 
-/** Each model load of the last 30 days, once. */
-const LOADS = `SELECT uuid,
-    any(distinct_id) AS server,
+/** Each model load of the last 30 days among the events `from`, once. */
+const loadsOf = (from: string) => `SELECT uuid,
+    any(device) AS device,
     any(properties.model) AS model,
     any(properties.quantization) AS quantization,
     any(properties.outcome) AS outcome,
     any(toFloat(properties.seconds)) AS seconds
-  FROM events
+  FROM (${from})
   WHERE event = 'model_load_finished' AND ${LAST_30_DAYS}
   GROUP BY uuid`;
 
-/** Each hour of a model's chat requests on a Server in the last 30 days,
- *  once. The speeds are the hour's medians. */
-const USAGE = `SELECT uuid,
-    any(distinct_id) AS server,
+/** Each hour of a model's chat requests on a Server in the last 30 days
+ *  among the events `from`, once. The speeds are the hour's medians. */
+const usageOf = (from: string) => `SELECT uuid,
+    any(device) AS device,
     any(properties.model) AS model,
     any(toFloat(properties.requests)) AS requests,
     any(toFloat(properties.answer_per_second)) AS answer,
     any(toFloat(properties.prompt_per_second)) AS prompt
-  FROM events
+  FROM (${from})
   WHERE event = 'model_usage' AND ${LAST_30_DAYS}
   GROUP BY uuid`;
 
-/** Each Server's graphics device with the most memory, its name and
- *  memory, as its last start told it. `known` is 1 for every Server that
- *  sent a start. */
-const GRAPHICS = `SELECT distinct_id,
+/** Each device's graphics device with the most memory, its name and
+ *  memory, as its Server's last start told it. `known` is 1 for every
+ *  device whose Server sent a start. */
+const graphicsOf = (from: string) => `SELECT device,
     1 AS known,
     argMax(${GPU_NAME}, timestamp) AS gpu,
     argMax(${GPU_MEMORY}, timestamp) AS gpu_memory
-  FROM events
+  FROM (${from})
   WHERE event = 'server_started'
-  GROUP BY distinct_id`;
+  GROUP BY device`;
 
 /** Medians of hours, each weighed by its requests: the sum of speed times
  *  requests, over the requests of the hours that measured a speed. */
@@ -72,6 +73,11 @@ const STEPS: Record<string, string> = {
 
 /** Model downloads, loads and their speeds, by model and by hardware. */
 export async function models(): Promise<Page> {
+  const { counted } = await scope();
+  const DOWNLOADS = downloadsOf(counted);
+  const LOADS = loadsOf(counted);
+  const USAGE = usageOf(counted);
+  const GRAPHICS = graphicsOf(counted);
   const [
     [downloads = []],
     [loads = []],
@@ -89,13 +95,13 @@ export async function models(): Promise<Page> {
       FROM (${DOWNLOADS})`),
     hogql(`SELECT countIf(outcome = 'completed'), countIf(outcome = 'failed') FROM (${LOADS})`),
     hogql(`SELECT model, format, countIf(outcome = 'completed'), countIf(outcome = 'failed'),
-        countIf(outcome = 'cancelled'), count(DISTINCT server)
+        countIf(outcome = 'cancelled'), count(DISTINCT device)
       FROM (${DOWNLOADS})
       GROUP BY model, format
       ORDER BY count() DESC, model, format
       LIMIT 20`),
     hogql(`SELECT model, countIf(outcome = 'completed'), countIf(outcome = 'failed'),
-        avgIf(seconds, outcome = 'completed'), count(DISTINCT server)
+        avgIf(seconds, outcome = 'completed'), count(DISTINCT device)
       FROM (${LOADS})
       GROUP BY model
       ORDER BY count() DESC, model
@@ -103,14 +109,14 @@ export async function models(): Promise<Page> {
     hogql(`SELECT graphics.known, graphics.gpu, graphics.gpu_memory,
         countIf(loads.outcome = 'completed'), countIf(loads.outcome = 'failed')
       FROM (${LOADS}) AS loads
-      LEFT JOIN (${GRAPHICS}) AS graphics ON loads.server = graphics.distinct_id
+      LEFT JOIN (${GRAPHICS}) AS graphics ON loads.device = graphics.device
       GROUP BY graphics.known, graphics.gpu, graphics.gpu_memory
       ORDER BY count() DESC, graphics.gpu
       LIMIT 20`),
     hogql(`SELECT graphics.known, graphics.gpu_memory,
         countIf(loads.outcome = 'completed'), countIf(loads.outcome = 'failed')
       FROM (${LOADS}) AS loads
-      LEFT JOIN (${GRAPHICS}) AS graphics ON loads.server = graphics.distinct_id
+      LEFT JOIN (${GRAPHICS}) AS graphics ON loads.device = graphics.device
       GROUP BY graphics.known, graphics.gpu_memory
       ORDER BY graphics.gpu_memory DESC, graphics.known
       LIMIT 20`),
@@ -120,14 +126,14 @@ export async function models(): Promise<Page> {
       ORDER BY count() DESC, quantization
       LIMIT 20`),
     hogql(`SELECT event, properties.error_kind AS kind, count(DISTINCT uuid) AS failures,
-        count(DISTINCT distinct_id)
-      FROM events
+        count(DISTINCT device)
+      FROM (${counted})
       WHERE event IN ('model_download_finished', 'model_load_finished')
         AND properties.outcome = 'failed' AND ${LAST_30_DAYS}
       GROUP BY event, kind
       ORDER BY failures DESC, event, kind
       LIMIT 20`),
-    hogql(`SELECT model, sum(requests) AS total, ${SPEEDS}, count(DISTINCT server)
+    hogql(`SELECT model, sum(requests) AS total, ${SPEEDS}, count(DISTINCT device)
       FROM (${USAGE})
       GROUP BY model
       ORDER BY total DESC, model
@@ -135,7 +141,7 @@ export async function models(): Promise<Page> {
     hogql(`SELECT graphics.known, graphics.gpu, graphics.gpu_memory, sum(requests) AS total,
         ${SPEEDS}
       FROM (${USAGE}) AS hours
-      LEFT JOIN (${GRAPHICS}) AS graphics ON hours.server = graphics.distinct_id
+      LEFT JOIN (${GRAPHICS}) AS graphics ON hours.device = graphics.device
       GROUP BY graphics.known, graphics.gpu, graphics.gpu_memory
       ORDER BY total DESC, graphics.gpu
       LIMIT 20`),
@@ -178,7 +184,7 @@ export async function models(): Promise<Page> {
             { label: 'Completed', numeric: true },
             { label: 'Failed', numeric: true },
             { label: 'Cancelled', numeric: true },
-            { label: 'Servers', numeric: true },
+            { label: 'Devices', numeric: true },
           ]}
           rows={downloaded.map(([model, format, done, failed, cancelled, n]) => ({
             key: `${text(model)} ${text(format)}`,
@@ -200,7 +206,7 @@ export async function models(): Promise<Page> {
             { label: 'Model' },
             ...outcomes,
             { label: 'Seconds to load', numeric: true },
-            { label: 'Servers', numeric: true },
+            { label: 'Devices', numeric: true },
           ]}
           rows={loaded.map(([model, done, failed, seconds, n]) => ({
             key: text(model),
@@ -276,15 +282,15 @@ export async function models(): Promise<Page> {
             { label: 'Step' },
             { label: 'Kind' },
             { label: 'Failures', numeric: true },
-            { label: 'Servers', numeric: true },
+            { label: 'Devices', numeric: true },
           ]}
-          rows={failures.map(([event, kind, n, servers]) => ({
+          rows={failures.map(([event, kind, n, devices]) => ({
             key: `${text(event)} ${text(kind)}`,
             cells: [
               STEPS[text(event)] ?? text(event),
               named(kind, 'Not given'),
               count(n),
-              count(servers),
+              count(devices),
             ],
           }))}
           empty="No download or load failed in the last 30 days"
@@ -297,7 +303,7 @@ export async function models(): Promise<Page> {
             { label: 'Requests', numeric: true },
             { label: 'Answer tokens a second', numeric: true },
             { label: 'Prompt tokens a second', numeric: true },
-            { label: 'Servers', numeric: true },
+            { label: 'Devices', numeric: true },
           ]}
           rows={speeds.map(([model, requests, answer, answerWeight, prompt, promptWeight, n]) => ({
             key: text(model),

@@ -42,6 +42,18 @@ const version = z.string().regex(/^\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)
 /** A random UUID: an installation, a Server, an event. */
 const uuid = z.uuid();
 
+/** What a device id hashes before the machine id. */
+export const DEVICE_ID_PREFIX = 'hearthscale-device:';
+
+/** A computer, the same for its desktop client and its Server across
+ *  updates, installs and data folders: the SHA-256, in lowercase hex, of
+ *  `DEVICE_ID_PREFIX` followed by the system's machine id, trimmed and in
+ *  lowercase. The machine id is Windows's `MachineGuid`, Linux's
+ *  `/etc/machine-id` or macOS's `IOPlatformUUID`; in a container, whose
+ *  data volume is all of it that lasts, it is the Server's id. A sender
+ *  that reads no machine id sends none. */
+const deviceId = z.string().regex(/^[0-9a-f]{64}$/);
+
 /** An account's usage id: random, made by the api, and never the account's
  *  own id or its email. The api deletes it with the account, which leaves
  *  the events that carry it with nothing that names the account. */
@@ -95,6 +107,7 @@ const desktopCommon = {
   os: z.enum(['windows', 'macos', 'linux']),
   os_version: systemName.exactOptional(),
   arch: z.enum(['x64', 'arm64']),
+  device_id: deviceId.exactOptional(),
   /** While the installation is linked to an account. */
   account_id: accountId.exactOptional(),
 };
@@ -451,7 +464,7 @@ export interface TelemetryAnswer {
  * events then carry.
  */
 export interface TelemetryState {
-  /** The Share usage data switch: the Server's usage events and its weekly
+  /** The Share usage data switch: the Server's usage events and its daily
    *  performance reports. */
   sharing: boolean;
   /** The Server's id, the `distinct_id` of its events. */

@@ -121,7 +121,7 @@ enum Command {
         command: Option<huggingface::Command>,
     },
     /// Whether this Server shares usage data, and what it sends: its usage
-    /// events and a weekly report of how models ran here.
+    /// events and a daily report of how models ran here.
     Telemetry {
         #[command(subcommand)]
         command: Option<telemetry::Command>,

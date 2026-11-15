@@ -24,7 +24,7 @@ publisher's GitHub releases (`GITHUB_TOKEN`), an hourly count of how many
 times GitHub served each entry's zips over every release, the scan that
 withholds a failing version, and build verification in `GITHUB_VERIFY_REPO` through
 the GitHub App (`GITHUB_APP_SLUG`, `GITHUB_VERIFY_TOKEN`). `/api/reports`
-stores the Servers' weekly performance reports, one row per model, and
+stores the Servers' daily performance reports, one row per model, and
 `/api/install-reports` the report the Windows installer sends of a failed
 installation when the person presses Send report, one row per report,
 answering 201.
@@ -69,13 +69,23 @@ icons, under a Content Security Policy of the page's own inline scripts
 
 The usage dashboard is every request for `admin.` + `PUBLIC_URL`'s host
 (`admin.hearthscale.com`), and that host gets nothing else but the
-stylesheet under `/ui`: eight pages the api draws from
+stylesheet under `/ui`: eleven pages the api draws from
 `@hearthscale/ui/server` (`src/routes/dashboard.tsx`, one module per page
 in `src/dashboard/`), for admins only. Each page reads PostHog's query API
 with HogQL (`POSTHOG_APP_HOST`, `POSTHOG_PROJECT_ID`,
 `POSTHOG_PERSONAL_API_KEY`, which no response carries), the Accounts page
-also the accounts from Postgres, and keeps each answer five minutes. On a
-world map by country, the Installations page shows the installations by
+also the accounts from Postgres, and keeps each answer five minutes. The
+pages count devices, not installations or Servers: each installation and
+Server takes the `device_id` it sent last (`src/dashboard/scope.ts`), one
+that never sent one is in no figure, and the figures leave out the devices
+in `hearthscale.excluded_device` and every device that sent an admin's usage
+id. The Devices page lists every device, each whole at `/devices/<id>`,
+with forms that post to `/devices/<id>/exclude` and `/devices/<id>/include`.
+The Model performance page reads the daily performance reports of the
+last 30 days from Postgres. A report names no device, so a row is left out
+when its processor, memory and largest graphics device match those an
+excluded device's Server started with last.
+On a world map by country, the Usage page shows the devices by
 the country Cloudflare names, and the Website page the site's visitors by
 the country of their browser's time zone; a count of visitors over more
 than a day adds up each day's visitors, since PostHog gives a visitor a

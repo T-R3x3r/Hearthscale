@@ -161,8 +161,27 @@ repository.
   times out, 630 s for the Browser's tools, where a refusal would answer at
   once. The surface docs promise that wait, so a refusal waits for a
   decision.
+- **The hardware match of the Model performance page.** A report is left out
+  when its processor, memory and largest graphics device equal the last
+  Server start of an excluded device, so a person with the same hardware is
+  left out too, and an excluded device whose hardware changed is counted. The
+  match could add threads and `os_version`, take every hardware set a device
+  started with, and break ties.
+- **Excluded devices past the newest 500.** The Devices page lists the 500
+  devices seen last, so an excluded device beyond them is not listed and
+  cannot be included again from the page.
+- **The machine id on Linux without systemd.** The desktop and the Server
+  read only `/etc/machine-id`, so a system that keeps the id only in
+  `/var/lib/dbus/machine-id` sends no device id.
+- **Device id patterns in the api.** `DEVICE_ID` and `USAGE_ID` in
+  `apps/api/src/dashboard/scope.ts` repeat the patterns of the contract
+  instead of importing them.
 
 ## Foundations
+
+- **MachineGuid without reg.exe.** The desktop reads Windows's machine id by
+  running `reg.exe`; the Server reads it with `RegGetValueW`. A shipped
+  native read in the client would spare the process.
 
 - **PDF files on the web.** The Browser's `read_pages` and `extract` read
   HTML and text only, so a PDF reaches an agent only as a download.
@@ -230,6 +249,10 @@ repository.
 
 - **How long install reports are kept.** They are kept with no end, and the
   privacy policy names no period.
+- **The weekly rows of `model_performance`.** Migration 0032 renamed `week`
+  to `day`, so the rows of weekly reports from before 0.4.1 stand under
+  their Monday as if they covered one day. Deleting them needs the owner's
+  word.
 
 ## Blocked on something outside the repository
 

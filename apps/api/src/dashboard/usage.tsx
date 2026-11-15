@@ -4,18 +4,18 @@ import { hogql } from './read.js';
 import {
   Countries,
   Daily,
-  FIRST_SEEN,
-  INSTALLATIONS,
   LAST_30_DAYS,
   Table,
   count,
   decimal,
+  firstSeen,
   named,
   num,
   SYSTEMS,
   text,
   type Page,
 } from './parts.js';
+import { scope } from './scope.js';
 
 const PLACES: Record<string, string> = {
   this_computer: 'This device',
@@ -23,77 +23,76 @@ const PLACES: Record<string, string> = {
   provider: 'A provider',
 };
 
-/** The desktop installations: how many, where, how far through the
+/** How the devices use Hearthscale: where they are, how far through the
  *  first start, how long in use, and what they open, send and install. */
-export async function installations(): Promise<Page> {
+export async function usage(): Promise<Page> {
+  const { counted } = await scope();
+  const desktop = `FROM (${counted}) WHERE properties.source = 'desktop' AND ${LAST_30_DAYS}`;
   const [
     [totals = []],
     perDay,
-    [linked = []],
     systems,
     countries,
-    [usage = []],
+    [time = []],
     steps,
     opened,
     messages,
     packages,
   ] = await Promise.all([
-    hogql(INSTALLATIONS),
+    hogql(`SELECT
+        uniqExact(device),
+        uniqExactIf(device, coalesce(properties.account_id, '') != ''),
+        uniqExactIf(device, event = 'onboarding_finished')
+      ${desktop}`),
     hogql(`SELECT toDate(first_seen) AS day, count()
-      FROM (${FIRST_SEEN})
+      FROM (${firstSeen(counted)})
       WHERE first_seen >= subtractDays(today(), 29)
       GROUP BY day`),
-    hogql(`SELECT
-        uniqExactIf(distinct_id, coalesce(properties.account_id, '') != ''),
-        uniqExactIf(distinct_id, event = 'onboarding_finished')
-      FROM events
-      WHERE properties.source = 'desktop' AND ${LAST_30_DAYS}`),
-    hogql(`SELECT os, arch, count() AS installations
+    hogql(`SELECT os, arch, count() AS devices
       FROM (
-        SELECT distinct_id,
+        SELECT device,
           argMax(properties.os, timestamp) AS os,
           argMax(properties.arch, timestamp) AS arch
-        FROM events
-        WHERE properties.source = 'desktop' AND ${LAST_30_DAYS}
-        GROUP BY distinct_id
+        ${desktop}
+        GROUP BY device
       )
       GROUP BY os, arch
-      ORDER BY installations DESC, os, arch
+      ORDER BY devices DESC, os, arch
       LIMIT 20`),
-    hogql(`SELECT country, count() AS installations
+    hogql(`SELECT country, count() AS devices
       FROM (
-        SELECT distinct_id, argMax(properties.country, timestamp) AS country
-        FROM events
-        WHERE properties.source = 'desktop' AND ${LAST_30_DAYS}
-        GROUP BY distinct_id
+        SELECT device, argMax(properties.country, timestamp) AS country
+        FROM (${counted})
+        WHERE ${LAST_30_DAYS}
+        GROUP BY device
       )
       GROUP BY country
-      ORDER BY installations DESC, country
+      ORDER BY devices DESC, country
       LIMIT 20`),
-    hogql(`SELECT sum(foreground), sum(running), count(DISTINCT installation)
+    hogql(`SELECT sum(foreground), sum(running), count(DISTINCT device)
       FROM (
         SELECT uuid,
-          any(distinct_id) AS installation,
+          any(device) AS device,
           any(toFloat(properties.foreground_seconds)) AS foreground,
           any(toFloat(properties.running_seconds)) AS running
-        FROM events
+        FROM (${counted})
         WHERE event = 'app_usage' AND ${LAST_30_DAYS}
         GROUP BY uuid
       )`),
     hogql(`SELECT properties.step AS step,
-        uniqExactIf(distinct_id, properties.outcome = 'completed'),
-        uniqExactIf(distinct_id, properties.outcome = 'skipped')
-      FROM events
+        uniqExactIf(device, properties.outcome = 'completed'),
+        uniqExactIf(device, properties.outcome = 'skipped')
+      FROM (${counted})
       WHERE event = 'onboarding_step' AND ${LAST_30_DAYS}
       GROUP BY step`),
-    hogql(`SELECT properties.app_id AS app, count(DISTINCT uuid) AS opens, count(DISTINCT distinct_id)
-      FROM events
+    hogql(`SELECT properties.app_id AS app, count(DISTINCT uuid) AS opens, count(DISTINCT device)
+      FROM (${counted})
       WHERE event = 'app_opened' AND ${LAST_30_DAYS}
       GROUP BY app
       ORDER BY opens DESC, app
       LIMIT 20`),
-    hogql(`SELECT properties.model_location AS place, count(DISTINCT uuid) AS messages, count(DISTINCT distinct_id)
-      FROM events
+    hogql(`SELECT properties.model_location AS place, count(DISTINCT uuid) AS messages, count(DISTINCT device)
+      FROM (${counted})
       WHERE event = 'message_sent' AND ${LAST_30_DAYS}
       GROUP BY place
       ORDER BY messages DESC, place`),
@@ -102,7 +101,7 @@ export async function installations(): Promise<Page> {
         uniqExactIf(uuid, event = 'package_removed'),
         uniqExactIf(uuid, event = 'package_enabled'),
         uniqExactIf(uuid, event = 'package_disabled')
-      FROM events
+      FROM (${counted})
       WHERE event IN ('package_installed', 'package_removed', 'package_enabled', 'package_disabled')
         AND ${LAST_30_DAYS}
       GROUP BY package
@@ -114,58 +113,61 @@ export async function installations(): Promise<Page> {
   const hours = (seconds: unknown) => decimal(num(seconds) / 3600);
 
   return {
-    title: 'Installations',
+    title: 'Usage',
     body: (
       <Bento>
         <Figures
           figures={[
-            { label: 'Installations', value: count(totals[0]) },
-            { label: 'New in 30 days', value: count(totals[1]) },
-            { label: 'Linked to an account in 30 days', value: count(linked[0]) },
-            { label: 'Finished the first start in 30 days', value: count(linked[1]) },
+            {
+              label: 'Ran Hearthscale in 30 days',
+              value: count(totals[0]),
+              tip: 'Devices on which Hearthscale ran in the last 30 days, in the foreground or in the background, and sent usage data.',
+            },
+            { label: 'Linked to an account in 30 days', value: count(totals[1]) },
+            { label: 'Finished the first start in 30 days', value: count(totals[2]) },
           ]}
         />
         <Daily
-          title="New installations per day"
-          label="New installations per day, last 30 days"
+          title="New devices per day"
+          label="New devices per day, last 30 days"
           rows={perDay}
           span={8}
         />
         <BentoTile title="Time in use, last 30 days" span={4}>
           <Figures
             figures={[
-              { label: 'Hours in use', value: hours(usage[0]) },
-              { label: 'Hours running', value: hours(usage[1]) },
-              { label: 'Installations that reported', value: count(usage[2]) },
+              { label: 'Hours in use', value: hours(time[0]) },
+              { label: 'Hours running', value: hours(time[1]) },
+              { label: 'Devices that reported', value: count(time[2]) },
             ]}
           />
         </BentoTile>
         <Countries
           title="Countries, last 30 days"
-          label="Installations by country"
-          column="Installations"
+          label="Devices by country"
+          column="Devices"
           rows={countries}
-          empty="No installation sent an event in the last 30 days"
+          empty="No device sent an event in the last 30 days"
         />
         <Table
           title="Systems, last 30 days"
           span={6}
-          label="Installations by system and processor architecture"
+          label="Devices by system and processor architecture"
           columns={[
             { label: 'System' },
             { label: 'Architecture' },
-            { label: 'Installations', numeric: true },
+            { label: 'Devices', numeric: true },
           ]}
           rows={systems.map(([os, arch, n]) => ({
             key: `${text(os)} ${text(arch)}`,
             cells: [SYSTEMS[text(os)] ?? named(os, 'Unknown'), named(arch, 'Unknown'), count(n)],
           }))}
-          empty="No installation sent an event in the last 30 days"
+          empty="No device ran Hearthscale in the last 30 days"
         />
         <Table
           title="First start, last 30 days"
           span={6}
-          label="Installations that completed or skipped each card of the first start"
+          label="Devices that completed or skipped each card of the first start"
           columns={[
             { label: 'Card' },
             { label: 'Completed', numeric: true },
@@ -184,7 +186,7 @@ export async function installations(): Promise<Page> {
           columns={[
             { label: 'App' },
             { label: 'Opened', numeric: true },
-            { label: 'Installations', numeric: true },
+            { label: 'Devices', numeric: true },
           ]}
           rows={opened.map(([app, opens, n]) => ({
             key: text(app),
@@ -199,7 +201,7 @@ export async function installations(): Promise<Page> {
           columns={[
             { label: 'Model on' },
             { label: 'Messages', numeric: true },
-            { label: 'Installations', numeric: true },
+            { label: 'Devices', numeric: true },
           ]}
           rows={messages.map(([place, sent, n]) => ({
             key: text(place),

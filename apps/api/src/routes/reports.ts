@@ -8,7 +8,7 @@ import { getDb } from '../db/client.js';
 import { perMinute } from '../throttle.js';
 
 /**
- * The weekly performance reports of the Servers whose Share usage data
+ * The daily performance reports of the Servers whose Share usage data
  * switch is on. Each model of a report is stored as a row of its own that names no
  * report and no sender; the nonce is kept apart, for 30 days, only so that a
  * report sent twice is stored once. The caller's address feeds the throttle
@@ -72,7 +72,7 @@ const model = z.strictObject({
 const report = z.strictObject({
   format: z.literal(REPORT_FORMAT),
   nonce: z.string().regex(/^[0-9a-f]{32}$/),
-  week: z.iso.date().refine((week) => new Date(`${week}T00:00:00Z`).getUTCDay() === 1),
+  day: z.iso.date(),
   server: text,
   system: z.strictObject({
     os: text,
@@ -102,9 +102,16 @@ reportsRouter.post('/reports', async (req, res) => {
     res.setHeader('Retry-After', '60');
     return res.status(429).json({ ok: false, error: 'Too many requests; wait a minute' });
   }
+  const format = (req.body as { format?: unknown } | undefined)?.format;
+  if (typeof format === 'number' && format < REPORT_FORMAT) {
+    return res.status(410).json({
+      ok: false,
+      error: `Report format ${format} is no longer accepted. Update the Server.`,
+    });
+  }
   const parsed = report.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ ok: false, error: 'Malformed report' });
-  const { nonce, week, server, system, models } = parsed.data;
+  const { nonce, day, server, system, models } = parsed.data;
   try {
     await db.transaction(async (tx) => {
       const taken = await tx
@@ -116,7 +123,7 @@ reportsRouter.post('/reports', async (req, res) => {
       await tx.insert(modelPerformance).values(
         models.map((entry) => ({
           id: randomUUID(),
-          week,
+          day,
           server,
           os: system.os,
           osVersion: system.osVersion ?? null,

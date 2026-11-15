@@ -17,19 +17,21 @@ export const LAST_30_DAYS = 'timestamp > subtractDays(now(), 30)';
  *  series. */
 export const DAYS = 'timestamp >= subtractDays(today(), 29)';
 
-/** Each installation with the time of its first event. */
-export const FIRST_SEEN = `SELECT distinct_id, min(timestamp) AS first_seen
-  FROM events
-  WHERE properties.source = 'desktop'
-  GROUP BY distinct_id`;
+/** Each device of the events `from` with the time of its first event. */
+export const firstSeen = (from: string) => `SELECT device, min(timestamp) AS first_seen
+  FROM (${from})
+  GROUP BY device`;
 
-/** The installations, and those first seen in the last 30 days. */
-export const INSTALLATIONS = `SELECT count(), countIf(first_seen > subtractDays(now(), 30))
-  FROM (${FIRST_SEEN})`;
+/** The devices of the events `from`, and those first seen in the last 30
+ *  days. */
+export const devices = (
+  from: string,
+) => `SELECT count(), countIf(first_seen > subtractDays(now(), 30))
+  FROM (${firstSeen(from)})`;
 
-/** An hour of an installation in which its window was in front: what makes
- *  an installation active. */
-export const IN_USE = `event = 'app_usage' AND toFloat(properties.foreground_seconds) > 0`;
+/** The rule of an active device, in the words of its figures' tip. */
+export const ACTIVE =
+  'Active: Hearthscale or the Server ran on the device in the period, in the foreground or in the background, and sent usage data.';
 
 /** The graphics device with the most memory in the `gpus` of a
  *  `server_started` event, as a tuple of its memory in GB and its name, and
