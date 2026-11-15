@@ -245,10 +245,6 @@ repository.
 
 - **How long install reports are kept.** They are kept with no end, and the
   privacy policy names no period.
-- **The weekly rows of `model_performance`.** Migration 0032 renamed `week`
-  to `day`, so the rows of weekly reports from before 0.4.1 stand under
-  their Monday as if they covered one day. Deleting them needs the owner's
-  word.
 
 ## Blocked on something outside the repository
 
