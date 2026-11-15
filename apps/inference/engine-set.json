@@ -639,7 +639,6 @@
       "formats": ["gguf"],
       "roles": ["transcription", "diarization"],
       "default": false,
-      "upgrade": true,
       "path": "nemo-speech-v0.3.0-win32-x64-cuda",
       "assets": [
         {

@@ -46,7 +46,7 @@ The Diffusers runtime also installs its own copy of Python and CUDA packages, wh
 
 ## Faster builds {#faster}
 
-Some runtimes have a faster build for your graphics card. On Windows with an NVIDIA graphics card, these are the CUDA builds of llama.cpp, stable-diffusion.cpp, NeMo-Speech.cpp and audio.cpp. Each is a larger download than the Vulkan build, and also installs NVIDIA's CUDA libraries unless they are already on the computer's path. The first start therefore installs the Vulkan builds, so setup stays short.
+Some runtimes have a faster build for your graphics card. On Windows with an NVIDIA graphics card, these are the CUDA builds of llama.cpp, stable-diffusion.cpp and audio.cpp. Each is a larger download than the Vulkan build, and also installs NVIDIA's CUDA libraries unless they are already on the computer's path. The first start therefore installs the Vulkan builds, so setup stays short.
 
 When setup is done, Server moves each runtime to its faster build, one runtime at a time, with the steps of [Install an update](#install). A move starts only when no model downloads and no runtime installs, and only for a runtime that uses a build the first start installs. llama.cpp moves first, and the other runtimes move only where its CUDA build finds the graphics card. A runtime that a later Server update adds moves too. While a runtime moves, its card shows the download and each step. To stop the move, choose **Cancel update**: the runtime keeps its build, and Server does not move it again.
 
