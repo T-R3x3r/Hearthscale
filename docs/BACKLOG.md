@@ -173,16 +173,12 @@ repository.
 - **The machine id on Linux without systemd.** The desktop and the Server
   read only `/etc/machine-id`, so a system that keeps the id only in
   `/var/lib/dbus/machine-id` sends no device id.
-- **Device id patterns in the api.** `DEVICE_ID` and `USAGE_ID` in
-  `apps/api/src/dashboard/scope.ts` repeat the patterns of the contract
-  instead of importing them.
 
 ## Foundations
 
 - **MachineGuid without reg.exe.** The desktop reads Windows's machine id by
   running `reg.exe`; the Server reads it with `RegGetValueW`. A shipped
   native read in the client would spare the process.
-
 - **PDF files on the web.** The Browser's `read_pages` and `extract` read
   HTML and text only, so a PDF reaches an agent only as a download.
 - **More formats in the index.** The index reads PDF, Word, Excel, PowerPoint,

@@ -6,6 +6,7 @@ import {
   type DashboardAction,
 } from '@hearthscale/ui/server';
 import { eq } from 'drizzle-orm';
+import { DEVICE_ID } from '@hearthscale/contract';
 import { excludedDevice } from '@hearthscale/db';
 import { getDb } from '../db/client.js';
 import type { Change } from '../market/admin.js';
@@ -28,7 +29,7 @@ import {
   text,
   type Page,
 } from './parts.js';
-import { DEVICE_ID, scope, type Scope } from './scope.js';
+import { scope, type Scope } from './scope.js';
 
 /** What the dashboard knows of each device, one row per device. */
 const FACTS = `SELECT device,

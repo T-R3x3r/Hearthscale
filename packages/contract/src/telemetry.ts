@@ -52,12 +52,14 @@ export const DEVICE_ID_PREFIX = 'hearthscale-device:';
  *  `/etc/machine-id` or macOS's `IOPlatformUUID`; in a container, whose
  *  data volume is all of it that lasts, it is the Server's id. A sender
  *  that reads no machine id sends none. */
-const deviceId = z.string().regex(/^[0-9a-f]{64}$/);
+export const DEVICE_ID = /^[0-9a-f]{64}$/;
+const deviceId = z.string().regex(DEVICE_ID);
 
 /** An account's usage id: random, made by the api, and never the account's
  *  own id or its email. The api deletes it with the account, which leaves
  *  the events that carry it with nothing that names the account. */
-const accountId = z.string().regex(/^[A-Za-z0-9]{32}$/);
+export const USAGE_ID = /^[A-Za-z0-9]{32}$/;
+const accountId = z.string().regex(USAGE_ID);
 
 /** A name the system gives a release, a processor, a graphics device or a
  *  driver: `Windows 11 (26200)`, `AMD Ryzen 9 7950X 16-Core Processor`. */

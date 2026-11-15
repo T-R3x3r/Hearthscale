@@ -1,15 +1,10 @@
 import { eq, inArray, or, sql } from 'drizzle-orm';
+import { DEVICE_ID, USAGE_ID } from '@hearthscale/contract';
 import { excludedDevice, usageId, user } from '@hearthscale/db';
 import { config } from '../config.js';
 import { getDb } from '../db/client.js';
 import { hogql, kept } from './read.js';
 import { text } from './parts.js';
-
-/** A device id as the contract makes it. */
-export const DEVICE_ID = /^[0-9a-f]{64}$/;
-
-/** An account's usage id as the contract makes it. */
-const USAGE_ID = /^[A-Za-z0-9]{32}$/;
 
 /** Each installation and Server that sent a device id, with the last one
  *  it sent. */
