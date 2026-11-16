@@ -54,6 +54,7 @@ export const PAGES: {
   { page: 'imageGenerator', path: '/ai-image-generator', file: 'ai-image-generator' },
   { page: 'musicGenerator', path: '/ai-music-generator', file: 'ai-music-generator' },
   { page: 'files', path: '/chat-with-your-files', file: 'chat-with-your-files' },
+  { page: 'run', path: '/what-can-i-run', file: 'what-can-i-run' },
   { page: 'about', path: '/about', file: 'about' },
   { page: 'contact', path: '/contact', file: 'contact' },
   {

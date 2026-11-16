@@ -103,6 +103,8 @@ Usage data never contains your conversations, prompts, answers, files or file na
 
 While sharing is on, the Server also sends one performance report to hearthscale.com for each day on which a model ran. Reports stay with Hearthscale and do not go to PostHog. A day runs from midnight to midnight in UTC. Hearthscale uses the reports to learn which models run well on which hardware, so it can recommend better models for each device.
 
+The website publishes medians of the writing speeds on [What can I run?](/what-can-i-run): for one model, the median over the computers with the same graphics memory or the same graphics card, only where at least five computers reported the model in the last 30 days. A published figure names no computer and no report.
+
 Each report contains:
 
 - Your graphics cards, with their memory, driver version and whether they share memory with the processor.
@@ -117,7 +119,7 @@ Each report contains:
   - for image, video, music, speech and transcription jobs, how many ran, how many failed and the median time they took
 - A random number that identifies the report.
 
-Usage events and reports name a recommended model, a model from Hugging Face or one from a GitHub release by that public source. A model you imported from your disk is named only `custom`, because a file name can be personal. A report never contains your conversations, prompts, answers, files or file names, your account, a device ID or your device's name. A report holds no identifier. Its hardware can match the hardware that a device's usage events state, and this match is used only to leave the devices of the people who make Hearthscale out of the usage figures.
+Usage events and reports name a recommended model, a model from Hugging Face or one from a GitHub release by that public source. A model you imported from your disk is named only `custom`, because a file name can be personal. A report never contains your conversations, prompts, answers, files or file names, your account, a device ID or your device's name. A report holds no identifier. Its hardware can match the hardware that a device's usage events state, and this match is used only to leave the devices of the people who make Hearthscale out of the usage figures and the published speeds.
 
 ### See what is sent {#see-what-is-sent}
 

@@ -1,5 +1,6 @@
 import { api } from './api';
 import { track } from './analytics.ts';
+import { useNear } from './near.ts';
 import { pictureSet } from './pictures.ts';
 import { reveal } from './reveal.ts';
 import {
@@ -87,8 +88,8 @@ import { headOf, isLanding, localPath, pageIn, type Page } from './pages.ts';
 import { COMPARE, isCompare } from './compare.ts';
 
 /** The modules of the pages that only their own addresses load: the
- *  documentation, the changelog, the blog, the account, the Marketplace and
- *  the device link. */
+ *  documentation, the changelog, the blog, the account, the Marketplace,
+ *  the device link and the models a computer can run. */
 const MODULES = {
   docs: () => import('./docs/Docs.tsx'),
   changelog: () => import('./Changelog.tsx'),
@@ -97,6 +98,7 @@ const MODULES = {
   publishing: () => import('./Publishing.tsx'),
   marketplace: () => import('./Marketplace.tsx'),
   link: () => import('./DeviceLink.tsx'),
+  run: () => import('./Run.tsx'),
 };
 
 const Docs = lazy(() => MODULES.docs().then((m) => ({ default: m.Docs })));
@@ -109,6 +111,7 @@ const MarketplaceEntry = lazy(() =>
   MODULES.marketplace().then((m) => ({ default: m.MarketplaceEntry })),
 );
 const DeviceLink = lazy(() => MODULES.link().then((m) => ({ default: m.DeviceLink })));
+const Run = lazy(() => MODULES.run().then((m) => ({ default: m.Run })));
 
 /** Starts loading a page's own module, so that it arrives while the rest
  *  of the page's script does. */
@@ -686,27 +689,6 @@ function artSizes(share: number): string {
   ].join(', ');
 }
 
-/** Whether an element has come within half a screen of the view; once
- *  it has, it stays true. */
-function useNear(ref: RefObject<HTMLElement | null>): boolean {
-  const [near, setNear] = useState(false);
-  useEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        setNear(true);
-        observer.disconnect();
-      },
-      { rootMargin: '50% 0px' },
-    );
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [ref]);
-  return near;
-}
-
 /** The name of one of the front page's rows, as the messages hold it. */
 type RowName = keyof Messages['home']['rows'];
 
@@ -1046,6 +1028,7 @@ function Footer({
           <a href="/marketplace">{m.nav.marketplace}</a>
           <a href={to('/server')}>{m.footer.server}</a>
           <a href="/docs/app/extend/models">{m.footer.models}</a>
+          <a href={to('/what-can-i-run')}>{m.footer.run}</a>
           <a href={to('/pricing')}>{m.nav.pricing}</a>
         </div>
         <div className="site-footer-col">
@@ -2122,7 +2105,14 @@ function App({
           {page === 'publishing' && <Publishing />}
           {page === 'marketplace' && <Marketplace path={path} onStuck={setJoined} />}
           {page === 'marketplace-entry' && <MarketplaceEntry path={path} />}
+          {page === 'run' && <Run />}
         </Suspense>
+        {page === 'run' && (
+          <>
+            <Faq note={m.run.faqNote} questions={m.run.faq} />
+            <Close os={os} />
+          </>
+        )}
         {page === 'enterprise' && <Enterprise />}
         {page === 'privacy' && <Legal text={PRIVACY} />}
         {page === 'terms' && <Legal text={TERMS} />}

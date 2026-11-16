@@ -22,8 +22,11 @@ of `public/shots` and `public/docs/images` at the smaller widths of
 A built page shows its HTML and plays its reveal before its script loads:
 `src/main.tsx` is the small entry, and `src/mount.tsx`, which hydrates the
 page, loads once the reveal has played and the browser has painted it. The
-documentation, the changelog, the blog, the account, the Marketplace and the device link are modules
-of their own, which only their pages load. Until `mount.tsx` has hydrated
+documentation, the changelog, the blog, the account, the Marketplace, the device link and
+`/what-can-i-run` are modules of their own, which only their pages load.
+`/what-can-i-run` prerenders its words and fills in its models in the browser from
+`/api/models/recommend` and `/api/models/measured`, asking for the runtimes that
+`apps/inference/engine-set.json` lists for Windows and Linux x64. Until `mount.tsx` has hydrated
 the page, no React handler answers a press, so the narrow screen's menus,
 the nav's sheet and the documentation's drawer, open and close in
 `src/menus.ts`, which the entry starts at once.

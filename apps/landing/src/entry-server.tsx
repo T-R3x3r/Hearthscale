@@ -153,6 +153,7 @@ export function structuredData(
   }
   if (page === 'pricing') return graph(faqPage(m.pricing.faq, lang));
   if (page === 'enterprise') return graph(faqPage(m.enterprise.faq, lang));
+  if (page === 'run') return graph(faqPage(m.run.faq, lang));
   if (isLanding(page)) return graph(faqPage(m.landing[page].faq, lang));
   if (isCompare(page)) return graph(faqPage(COMPARE[page].words.faq, lang));
   return null;

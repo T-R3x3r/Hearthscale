@@ -102,6 +102,59 @@ export interface ModelsRecommendAnswer {
    *  only once its own planning holds the row with this context, or with more
    *  where the platform asked more of it. */
   contextTokens: number;
+  /** The writing speed of each text model of `kinds` on this computer, in
+   *  tokens a second, as the ranking estimates it from the parameters a token
+   *  uses, by the model's id. A model that states no parameters has none. */
+  estimatedSpeeds: Record<string, number>;
+}
+
+/** The most graphics memory each group of measured speeds holds, in GB, one
+ *  group a bound; one more group holds the computers with more. */
+const MEASURED_BANDS = [8, 12, 16, 24] as const;
+
+/** The computers a measured speed stands for: those with no graphics card of
+ *  their own, integrated graphics counting as none; those whose largest
+ *  graphics card of its own has more than `aboveGb` and at most `upToGb` of
+ *  memory, with no bound in the last group; or those whose largest graphics
+ *  card of its own is one card, by the name its driver gives and its memory. */
+export type MeasuredGraphics =
+  | { kind: 'none' }
+  | { kind: 'memory'; aboveGb: number; upToGb?: number }
+  | { kind: 'card'; name: string; gb: number };
+
+/** The group of `MEASURED_BANDS` that a computer's largest graphics card of
+ *  its own falls in, by its memory in GB, 0 for none. */
+export function graphicsGroup(gb: number): MeasuredGraphics {
+  if (gb <= 0) return { kind: 'none' };
+  const band = MEASURED_BANDS.findIndex((upTo) => gb <= upTo);
+  return band < 0
+    ? { kind: 'memory', aboveGb: MEASURED_BANDS[MEASURED_BANDS.length - 1]! }
+    : { kind: 'memory', aboveGb: MEASURED_BANDS[band - 1] ?? 0, upToGb: MEASURED_BANDS[band]! };
+}
+
+/** How fast one model wrote on one group of computers, from the daily
+ *  performance reports. */
+export interface MeasuredSpeed {
+  /** The model as a performance report names it: `reportedModel`. */
+  model: string;
+  /** Empty where the model states none. */
+  quantization: string;
+  graphics: MeasuredGraphics;
+  /** The computers the figure stands on, each a processor, a system memory
+   *  and a largest graphics device of its own: a report names no device. */
+  computers: number;
+  /** The median, over the computers, of each one's median writing speed, in
+   *  tokens a second. */
+  answerPerSecond: number;
+}
+
+/** What `GET /api/models/measured` answers: every measured speed that at
+ *  least `leastComputers` computers stand on, from the reports of the last
+ *  `days` days, today included. */
+export interface MeasuredSpeedsAnswer {
+  days: number;
+  leastComputers: number;
+  speeds: MeasuredSpeed[];
 }
 
 /** One computer's memory, as its Server measures it. */
