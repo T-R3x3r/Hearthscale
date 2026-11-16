@@ -51,6 +51,18 @@ export interface ReportDevice {
   driver?: string;
 }
 
+/** How a report names a model from Hugging Face: `huggingface:<repo>`,
+ *  followed by `/<file>` where one file holds its weights. The Server's
+ *  `reports::identity` names every model it reports by the same rule. */
+export function reportedModel(model: {
+  source: { repo: string };
+  files: { path: string; part: string }[];
+}): string {
+  const weights = model.files.filter((file) => file.part === 'weights' || file.part === 'archive');
+  const place = `huggingface:${model.source.repo}`;
+  return weights.length === 1 ? `${place}/${weights[0]!.path}` : place;
+}
+
 /** One model that loaded, answered or ran a job in the day. */
 export interface ReportModel {
   /** `catalogue:<id>` for a model from Hearthscale's catalogue,

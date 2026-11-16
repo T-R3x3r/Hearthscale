@@ -7,6 +7,7 @@ import { config } from './config.js';
 import { runMigrations } from './db/client.js';
 import { startCodeMail } from './auth/code-mail.js';
 import { startWatch } from './market/registry.js';
+import { startMeasuredSpeeds } from './models/measured.js';
 import { startModelRefresh } from './models/refresh.js';
 import { startReportSweep } from './routes/reports.js';
 import { startTelemetryOutbox } from './telemetry/outbox.js';
@@ -17,12 +18,15 @@ const MIGRATE_RETRY_MS = 30_000;
 // Auth and product routes need the shared schema, but a database outage must
 // not stop the process: the health check answers 503 until the migration
 // lands, so a deployment that cannot migrate is not taken into service. The
-// model refresh, which puts in the first data, starts once the schema is there.
+// model refresh, which puts in the first data, and the hourly read of the
+// measured speeds start once the schema is there.
 let stopModelRefresh = (): void => undefined;
+let stopMeasuredSpeeds = (): void => undefined;
 const migrate = (): Promise<void> =>
   runMigrations().then(
     () => {
       stopModelRefresh = startModelRefresh();
+      stopMeasuredSpeeds = startMeasuredSpeeds();
     },
     (err: unknown) => {
       console.error('[api] database migration failed; product routes are unavailable:', err);
@@ -50,6 +54,7 @@ const shutdown = (sig: string): void => {
   stopReportSweep();
   stopTelemetryOutbox();
   stopModelRefresh();
+  stopMeasuredSpeeds();
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(1), 10_000).unref(); // hard-exit if close hangs
 };

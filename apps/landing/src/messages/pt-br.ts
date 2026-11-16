@@ -46,6 +46,11 @@ const messages: Messages = {
       description:
         'IA para redes isoladas (air-gapped) e on-premise. O Hearthscale funciona sem conexão com a internet, e um único Server fornece modelos para a equipe inteira.',
     },
+    run: {
+      title: 'What AI models can my computer run? - Hearthscale',
+      description:
+        'Choose your graphics memory and system memory to see the local AI models recommended for your computer, with their speed on real computers.',
+    },
   },
   nav: {
     label: 'Site',
@@ -205,6 +210,7 @@ const messages: Messages = {
     offline: 'IA offline',
     private: 'IA privada',
     airGapped: 'IA air-gapped',
+    run: 'What can I run?',
     developers: 'Desenvolvedores',
     build: 'Crie um app',
     publish: 'Publique',
@@ -334,6 +340,135 @@ const messages: Messages = {
       send: 'Enviar',
       failed: 'A solicitação não foi enviada.',
     },
+  },
+  // The page of the models a computer can run: the form and its answer, what
+  // decides which models run, the chat models for the usual graphics memory,
+  // how the speeds are measured, and the questions of a visitor who searched
+  // for it.
+  run: {
+    h1: 'What AI models can your computer run?',
+    lead: 'Choose the memory of your graphics card and of your computer to see the recommended models, with their size and speed.',
+    form: {
+      label: 'Your computer',
+      graphics: 'Graphics memory',
+      none: 'None or integrated graphics',
+      memory: 'Memory',
+      cards: 'Graphics cards',
+      // {0} is a number.
+      gigabytes: '{0} GB',
+      // {0} is the name of a graphics card, {1} its memory in gigabytes.
+      card: '{0}, {1}',
+      system: 'System memory',
+    },
+    kinds: {
+      chat: 'Chat models',
+      transcription: 'Transcription models',
+      speech: 'Speech models',
+      image: 'Image models',
+      music: 'Music models',
+      video: 'Video models',
+    },
+    fit: {
+      whole: {
+        label: 'All on the graphics card',
+        tip: 'Your graphics card holds the whole model and room for its work.',
+      },
+      part: {
+        label: 'Partly on the graphics card',
+        tip: 'Your graphics card holds part of the model, and the rest is in system memory, which is slower.',
+      },
+      processor: {
+        label: 'On the processor',
+        tip: 'The model is in system memory, and the processor does the work.',
+      },
+    },
+    // {0} is a number.
+    speed: '{0} tokens a second',
+    // {0} is a number of computers, five or more.
+    measured: 'Measured on {0} computers',
+    estimated: 'Estimated',
+    open: 'Open in Hearthscale',
+    failed: 'The recommended models could not be loaded. Try again later.',
+    explain: {
+      title: 'What decides which models your computer can run',
+      body: [
+        'Memory. While you use a model, its weights, the files you download, stay in memory. A chat model also keeps its context there: the conversation and the files you give it.',
+        'A graphics card does the work fastest from its own memory, also called VRAM. Hearthscale Server keeps 512 MB of it for other programs, and a chat model’s context takes 15% of the size of its files, at least 1.5 GB. Where the graphics card cannot hold the whole model, the rest goes to system memory, which is slower.',
+        'With no graphics card, the processor does the work, and half of system memory is the most a model can use. Integrated graphics share system memory, so they count as no graphics card.',
+        'Quantization stores the weights at lower precision. A smaller quantization needs less memory and disk space, with some loss of quality.',
+        'The models are recommended by the same estimate as the Recommended list of Hearthscale Server. Before it loads a model, the Server plans the memory from what is free at that moment.',
+      ],
+      more: 'How the Server plans a load',
+    },
+    // Each section: the chat models recommended for one computer, filled in
+    // by the browser under words that state that computer.
+    sections: {
+      '8-gb': {
+        title: 'Chat models for 8 GB of VRAM',
+        body: 'The local LLMs recommended for a graphics card with 8 GB of memory and 16 GB of system memory. The card holds a chat model of up to 6 GB whole, with room for its context.',
+      },
+      '12-gb': {
+        title: 'Chat models for 12 GB of VRAM',
+        body: 'The local LLMs recommended for a graphics card with 12 GB of memory and 32 GB of system memory. The card holds a chat model of up to 10 GB whole, with room for its context.',
+      },
+      '16-gb': {
+        title: 'Chat models for 16 GB of VRAM',
+        body: 'The local LLMs recommended for a graphics card with 16 GB of memory and 32 GB of system memory. The card holds a chat model of up to about 13 GB whole, with room for its context.',
+      },
+      '24-gb': {
+        title: 'Chat models for 24 GB of VRAM',
+        body: 'The local LLMs recommended for a graphics card with 24 GB of memory and 64 GB of system memory. The card holds a chat model of up to about 20 GB whole, with room for its context.',
+      },
+      'no-graphics-card': {
+        title: 'Chat models without a graphics card',
+        body: 'The local LLMs recommended for a computer with no graphics card, or with integrated graphics, and 16 GB of system memory. Half of system memory, 8 GB, holds the model, and the processor does the work.',
+      },
+    },
+    speeds: {
+      title: 'How the speeds are measured',
+      body: [
+        'Hearthscale Server measures the writing speed of each chat model, and sends the median of the day in a daily performance report while Share usage data is on.',
+        'A speed is shown as measured where at least five computers with the same graphics memory, or the same graphics card, reported the model in the last 30 days. It is the median of their speeds. A report names no device, so two computers count as different where their processor, system memory or largest graphics device differ. Elsewhere, the speed is estimated from the size of the model and the memory it is in.',
+      ],
+      more: 'What a daily report holds',
+    },
+    faqNote: 'Frequently asked questions about running AI on your computer.',
+    faq: [
+      {
+        question: 'Can I run AI without a graphics card?',
+        answer:
+          'Yes. Without a graphics card, the processor does the work in system memory, which is slower. Choose None or integrated graphics above to see the models recommended for your memory.',
+      },
+      {
+        question: 'How much VRAM do I need for a local LLM?',
+        answer:
+          'Your graphics card must hold the model’s files and its context, which takes 15% of the size of the files and at least 1.5 GB. Hearthscale Server also keeps 512 MB of the card for other programs. So an 8 GB card holds a chat model of up to 6 GB whole, and a 24 GB card one of about 20 GB. Where the card holds less, the rest goes to system memory, which is slower.',
+      },
+      {
+        question: 'Does it work with AMD graphics cards?',
+        answer:
+          'Yes. On Windows and Linux, Hearthscale Server runs models on AMD, Intel and NVIDIA graphics cards with the Vulkan build of each runtime. On Windows with an NVIDIA graphics card, the Server then moves to the faster CUDA builds.',
+      },
+      {
+        question: 'Can I run AI on a laptop?',
+        answer:
+          'Yes. Integrated graphics share system memory, so a laptop with integrated graphics gets the recommendations for no graphics card. A laptop with a graphics card of its own gets those for the memory of that card.',
+      },
+      {
+        question: 'What does tokens a second mean?',
+        answer:
+          'A token is a short piece of text, often part of a word. An answer is written one token at a time, so the tokens a second tell you how fast it appears.',
+      },
+      {
+        question: 'Can I run a model that is not on this page?',
+        answer:
+          'Yes. Explore in Hearthscale Server searches all of Hugging Face, and the mark below each file shows whether your graphics card holds it. Any model that a runtime of Hearthscale Server can run is supported.',
+      },
+      {
+        question: 'Which systems does Hearthscale run on?',
+        answer: 'A 64-bit computer with Windows 10 or 11, or Linux. macOS is coming soon.',
+      },
+    ],
   },
   missing: {
     title: 'Página não encontrada - Hearthscale',

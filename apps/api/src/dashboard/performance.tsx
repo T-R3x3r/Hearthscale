@@ -2,32 +2,14 @@ import { sql } from 'drizzle-orm';
 import { Bento, Figures } from '@hearthscale/ui/server';
 import { modelPerformance as row } from '@hearthscale/db';
 import { getDb } from '../db/client.js';
-import { hogql } from './read.js';
-import {
-  GPU_NAME,
-  Table,
-  count,
-  dayWords,
-  decimal,
-  gigabytes,
-  num,
-  text,
-  type Page,
-} from './parts.js';
-import { quoted, scope } from './scope.js';
+import { Table, count, dayWords, decimal, gigabytes, num, text, type Page } from './parts.js';
+import { REPORT_GPU as GPU, REPORT_GPU_GB as GPU_GB, leftOutReports, scope } from './scope.js';
 
 /** How many days of reports the page reads, today included. */
 const DAYS_READ = 30;
 
 /** How many rows each table shows, the most reported first. */
 const ROWS = 50;
-
-/** The name of a row's graphics device with the most memory, '' for none. */
-const GPU = sql`coalesce((select d->>'name' from jsonb_array_elements(${row.devices}) d
-  order by (d->>'memoryGb')::int desc limit 1), '')`;
-
-/** The memory of a row's graphics device with the most memory, in GB. */
-const GPU_GB = sql`coalesce((select max((d->>'memoryGb')::int) from jsonb_array_elements(${row.devices}) d), 0)`;
 
 /** The median of a number in a jsonb column, over the rows that hold it. */
 const median = (column: unknown, key: string) =>
@@ -42,27 +24,7 @@ const median = (column: unknown, key: string) =>
  */
 export async function performance(): Promise<Page> {
   const db = getDb()!;
-  const known = await scope();
-  const out = [...known.byHand, ...known.byAdmin];
-  const hardware =
-    out.length === 0
-      ? []
-      : await hogql(`SELECT
-            argMax(properties.cpu, timestamp),
-            argMax(toInt(properties.memory_gb), timestamp),
-            argMax(${GPU_NAME}, timestamp)
-          FROM (${known.all})
-          WHERE event = 'server_started' AND device IN (${quoted(out)})
-          GROUP BY device`);
-  const excluded =
-    hardware.length === 0
-      ? sql`false`
-      : sql`(coalesce(${row.cpu}, ''), ${row.memoryGb}, ${GPU}) in (${sql.join(
-          hardware.map(
-            ([cpu, memory, gpu]) => sql`(${text(cpu)}, ${num(memory)}::int, ${text(gpu)})`,
-          ),
-          sql`, `,
-        )})`;
+  const excluded = await leftOutReports(await scope());
   const recent = sql`${row.day} > current_date - ${DAYS_READ}::int`;
   const counted = sql`${recent} and not ${excluded}`;
 

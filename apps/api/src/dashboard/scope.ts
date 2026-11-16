@@ -1,10 +1,10 @@
-import { eq, inArray, or, sql } from 'drizzle-orm';
+import { eq, inArray, or, sql, type SQL } from 'drizzle-orm';
 import { DEVICE_ID, USAGE_ID } from '@hearthscale/contract';
-import { excludedDevice, usageId, user } from '@hearthscale/db';
+import { excludedDevice, modelPerformance as report, usageId, user } from '@hearthscale/db';
 import { config } from '../config.js';
 import { getDb } from '../db/client.js';
 import { hogql, kept } from './read.js';
-import { text } from './parts.js';
+import { GPU_NAME, num, text } from './parts.js';
 
 /** Each installation and Server that sent a device id, with the last one
  *  it sent. */
@@ -80,4 +80,39 @@ export async function scope(): Promise<Scope> {
     byHand,
     byAdmin,
   };
+}
+
+/** The name of a performance report's graphics device with the most memory,
+ *  '' for none. */
+export const REPORT_GPU = sql`coalesce((select d->>'name' from jsonb_array_elements(${report.devices}) d
+  order by (d->>'memoryGb')::int desc limit 1), '')`;
+
+/** The memory of a performance report's graphics device with the most
+ *  memory, in GB. */
+export const REPORT_GPU_GB = sql`coalesce((select max((d->>'memoryGb')::int) from jsonb_array_elements(${report.devices}) d), 0)`;
+
+/** Whether a row of the daily performance reports is one of a device the
+ *  scope leaves out. A report names no device, so a row is left out when its
+ *  processor, memory and largest graphics device are those the device's
+ *  Server started with last. */
+export async function leftOutReports(known: Scope): Promise<SQL> {
+  const out = [...known.byHand, ...known.byAdmin];
+  const hardware =
+    out.length === 0
+      ? []
+      : await hogql(`SELECT
+            argMax(properties.cpu, timestamp),
+            argMax(toInt(properties.memory_gb), timestamp),
+            argMax(${GPU_NAME}, timestamp)
+          FROM (${known.all})
+          WHERE event = 'server_started' AND device IN (${quoted(out)})
+          GROUP BY device`);
+  return hardware.length === 0
+    ? sql`false`
+    : sql`(coalesce(${report.cpu}, ''), ${report.memoryGb}, ${REPORT_GPU}) in (${sql.join(
+        hardware.map(
+          ([cpu, memory, gpu]) => sql`(${text(cpu)}, ${num(memory)}::int, ${text(gpu)})`,
+        ),
+        sql`, `,
+      )})`;
 }

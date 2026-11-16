@@ -45,6 +45,7 @@ export const PAGES: {
   { page: 'offline', path: '/offline-ai', file: 'offline-ai' },
   { page: 'private', path: '/private-ai', file: 'private-ai' },
   { page: 'airGapped', path: '/air-gapped-ai', file: 'air-gapped-ai' },
+  { page: 'run', path: '/what-can-i-run', file: 'what-can-i-run' },
   { page: 'about', path: '/about', file: 'about' },
   { page: 'contact', path: '/contact', file: 'contact' },
   {

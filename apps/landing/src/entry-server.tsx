@@ -150,6 +150,7 @@ export function structuredData(
       : null;
   }
   if (page === 'pricing') return graph(faqPage(m.pricing.faq, lang));
+  if (page === 'run') return graph(faqPage(m.run.faq, lang));
   if (isLanding(page)) return graph(faqPage(m.landing[page].faq, lang));
   return null;
 }

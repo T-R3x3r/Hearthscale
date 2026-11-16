@@ -222,6 +222,8 @@ card would be: at the processor's rate, within half of system
 memory, a text model at its best variant there and any other at its smallest, and
 only where its admin floor of graphics memory asks for none. A graphics card so
 never takes away a row. It then orders by an admin's pin, the quality score and the release.
+The answer's `estimatedSpeeds` holds the writing speed the ranking estimates for each text
+model it offers, which the site's `/what-can-i-run` shows where no measured speed stands.
 `models/refresh.ts` runs once the migration succeeds and once a day. It puts in each
 piece of `models/first-data.json` whose `version` is newer than the one the database
 took in: a row by its id, a part by its file and the ranking by its key, each version
@@ -251,3 +253,14 @@ the parts. A gated repository is refused when
 a part is added, because a person with no token could not download the file. The
 first data comes from stable-diffusion.cpp's docs, and `family` is the Server's own
 name of the family (`hearthd/src/diffusion_families.rs`).
+
+`GET /api/models/measured` publishes the writing speeds of the daily performance reports
+for `/what-can-i-run`, as `MeasuredSpeedsAnswer` of `@hearthscale/contract`: for each
+model and quantization, the median over the computers of one group, no graphics card of
+their own, a band of graphics memory or one graphics card, and only a group that at least
+five computers stand on in the last 30 days. A report names no device, so a computer is
+its processor, memory and largest graphics device, and the reports of the devices the
+dashboard leaves out stay out by the same match. `models/measured.ts` reads them once the
+migration succeeds and once an hour, so a request never waits on PostHog; the route takes
+300 calls a minute from one address, answers 503 until the first read succeeds, and may
+be kept 10 minutes.
