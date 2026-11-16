@@ -37,17 +37,41 @@ const SHIPPED: Record<string, Terminal[]> = {
 };
 
 /** Goes to the folder, runs the rest of its arguments as a command, then
- *  becomes the person's shell, which stays in the folder. */
+ *  becomes the account's login shell, which stays in the folder. */
 const SCRIPT = 'dir=$1 shell=$2; shift 2; if cd -- "$dir"; then "$@"; fi; exec "$shell"';
 
-/** A program on the `PATH` by its name; null where none is. */
-function onPath(name: string): string | null {
-  for (const folder of (process.env.PATH ?? '').split(delimiter)) {
+/** The lists of folders an AppImage's runtime puts its own folders in. */
+const APPIMAGE_LISTS = ['PATH', 'LD_LIBRARY_PATH', 'XDG_DATA_DIRS', 'GSETTINGS_SCHEMA_DIR'];
+
+/** The variables an AppImage's runtime sets for its own program. */
+const APPIMAGE_OWN = ['APPDIR', 'APPIMAGE', 'ARGV0', 'OWD'];
+
+/** This process's environment as a terminal app takes it: under an
+ *  AppImage, without the image's folders and variables, which would
+ *  load the image's libraries into the terminal. */
+function terminalEnvironment(): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  const image = env.APPDIR;
+  if (!image) return env;
+  for (const name of APPIMAGE_LISTS) {
+    const kept = (env[name] ?? '')
+      .split(delimiter)
+      .filter((folder) => folder && folder !== image && !folder.startsWith(`${image}/`));
+    if (kept.length > 0) env[name] = kept.join(delimiter);
+    else delete env[name];
+  }
+  for (const name of APPIMAGE_OWN) delete env[name];
+  return env;
+}
+
+/** A program on a `PATH` by its name; null where none is. */
+function onPath(name: string, path: string | undefined): string | null {
+  for (const folder of (path ?? '').split(delimiter)) {
     if (!folder) continue;
-    const path = join(folder, name);
+    const program = join(folder, name);
     try {
-      accessSync(path, constants.X_OK);
-      return path;
+      accessSync(program, constants.X_OK);
+      return program;
     } catch {
       continue;
     }
@@ -55,33 +79,28 @@ function onPath(name: string): string | null {
   return null;
 }
 
-/** The first terminal app found, with its program's path. */
-function terminal(): { path: string; before: string[] } | null {
+/** The first terminal app found on a `PATH`, with its program's path. */
+function terminal(path: string | undefined): { path: string; before: string[] } | null {
   const sessions = (process.env.XDG_CURRENT_DESKTOP ?? '').toLowerCase().split(':');
   const shipped = sessions.flatMap((session) => SHIPPED[session] ?? []);
   for (const candidate of [...STANDARD, ...shipped]) {
-    const path = onPath(candidate.name);
-    if (path) return { path, before: candidate.before };
+    const program = onPath(candidate.name, path);
+    if (program) return { path: program, before: candidate.before };
   }
   return null;
 }
 
-export function openTerminal(launch: TerminalLaunch): Promise<TerminalRefusal | null> {
-  const found = terminal();
+export async function openTerminal(launch: TerminalLaunch): Promise<TerminalRefusal | null> {
+  const env = terminalEnvironment();
+  const found = terminal(env.PATH);
   const shell = userInfo().shell;
   if (!found) {
-    return Promise.resolve({
-      reason: 'No terminal app was found on this device.',
-      command: posixCommand(launch),
-    });
+    return { reason: 'No terminal app was found on this device.', command: posixCommand(launch) };
   }
   if (!shell) {
-    return Promise.resolve({
-      reason: 'This account names no login shell.',
-      command: posixCommand(launch),
-    });
+    return { reason: 'This account has no login shell.', command: posixCommand(launch) };
   }
-  const env = Object.entries(launch.env).map(([name, value]) => `${name}=${value}`);
+  const variables = Object.entries(launch.env).map(([name, value]) => `${name}=${value}`);
   const command = [
     '/bin/sh',
     '-c',
@@ -90,13 +109,14 @@ export function openTerminal(launch: TerminalLaunch): Promise<TerminalRefusal | 
     launch.cwd,
     shell,
     'env',
-    ...env,
+    ...variables,
     launch.program,
     ...launch.args,
   ];
   return new Promise((resolve, reject) => {
     const child = spawn(found.path, [...found.before, ...command], {
       cwd: launch.cwd,
+      env,
       detached: true,
       stdio: 'ignore',
     });

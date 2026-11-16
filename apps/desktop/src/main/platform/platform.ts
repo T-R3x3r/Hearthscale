@@ -65,8 +65,8 @@ export interface TerminalRefusal {
   command: string;
 }
 
-/** A launch as one line of a POSIX shell, which fish reads alike: every
- *  word in single quotes, a quote inside one as `'\''`. */
+/** A launch as one line of a POSIX shell: every word in single quotes, a
+ *  quote inside one as `'\''`. */
 export function posixCommand(launch: TerminalLaunch): string {
   const quoted = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;
   const env = Object.entries(launch.env).map(([name, value]) => `${name}=${quoted(value)}`);
@@ -269,8 +269,11 @@ export interface Platform {
   /** Other programs, opened at the first call, through the native helper
    *  where the system needs it. */
   desktop(helper: Helper): Desktop;
-  /** Opens the person's default terminal app on the launch's folder, where
-   *  the person's own shell runs the program and stays open once it ends;
-   *  null once one opened, or why none opened here. */
+  /** Opens the person's default terminal app on the launch's folder and
+   *  runs the program there with its arguments and variables; once the
+   *  program ends, a shell stays open in the folder: Windows PowerShell on
+   *  Windows, the account's login shell elsewhere. Null once one opened,
+   *  else why none opened, with the command line that runs the program by
+   *  hand. */
   openTerminal(launch: TerminalLaunch): Promise<TerminalRefusal | null>;
 }

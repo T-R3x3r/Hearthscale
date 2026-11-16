@@ -272,9 +272,17 @@
   gap: var(--gap-inline);
   min-width: 0;
 }
-/* Machine text among a row's controls, such as an id beside its copy
-   press, breaks anywhere rather than spilling out of the row. */
-.hs-setting-controls > .hs-mono {
+/* A value in machine text and its copy press, at a row's end: the text
+   breaks anywhere rather than spilling out of the row. */
+.hs-copy-value {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: var(--gap-inline);
+  min-width: 0;
+}
+.hs-copy-value > .hs-mono {
   overflow-wrap: anywhere;
 }
 

@@ -65,12 +65,15 @@ src/
                         Wayland the helper's keys and both selections), and
                         the person's default terminal app opened on a
                         folder for a program, which Settings, Model API
-                        starts the coding tools in (terminal.ts: on Windows
-                        a new console of PowerShell, which Windows hands to
-                        the default terminal app; on Linux the terminal
+                        starts the coding tools in with the program and
+                        arguments the platform's launch names (terminal.ts:
+                        on Windows a new console of PowerShell with the
+                        person's environment read fresh, which Windows hands
+                        to the default terminal app; on Linux the terminal
                         `xdg-terminal-exec`, `x-terminal-emulator` or the
                         desktop session names, with every value an argument
-                        of `sh`)
+                        of `sh` and, under an AppImage, none of the image's
+                        folders and variables)
       platform.ts         the interface every OS module implements
       index.ts            the module of the OS the client runs on
       windows/ macos/ linux/

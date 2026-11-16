@@ -3,8 +3,9 @@
  * names the trail shows for pages with a name of their own. The fixed rows
  * are written here; the rest come from the apps, from the commands and
  * the keys bound to them, from the themes, icon sets and fonts on the
- * machine and from the connectors, grants, skills, providers and removed
- * apps' leftovers the platform holds, read on every page while Settings is open. A hit names
+ * machine and from the connectors, grants, skills, providers, removed
+ * apps' leftovers and coding tools of the model API the platform holds,
+ * read on every page while Settings is open. A hit names
  * the row it lands on through `data-row`.
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -14,6 +15,7 @@ import type {
   AppRecord,
   ConnectorInfo,
   Grant,
+  ModelApiState,
   PlatformEvent,
   ProviderSummary,
   SkillRow,
@@ -223,7 +225,7 @@ const FIXED: SettingsHit[] = [
     id: 'settings',
     page: 'model-api',
     title: 'Let programs on this device use your models',
-    keywords: 'model api local server port openai anthropic programs tools claude code codex',
+    keywords: 'model api local server port openai anthropic programs coding tools',
   },
   // The address and the token show only while the model API is on, so
   // their hits land on its switch, which heads their card.
@@ -238,18 +240,6 @@ const FIXED: SettingsHit[] = [
     page: 'model-api',
     title: 'Model API token',
     keywords: 'model api token key secret bearer copy new',
-  },
-  {
-    id: 'model-api-claude',
-    page: 'model-api',
-    title: 'Claude Code',
-    keywords: 'claude code coding tool terminal folder anthropic',
-  },
-  {
-    id: 'model-api-codex',
-    page: 'model-api',
-    title: 'Codex',
-    keywords: 'codex coding tool terminal folder openai',
   },
   {
     id: 'roles',
@@ -319,6 +309,7 @@ export function useSettingsIndex(
   const [skills, setSkills] = useState<SkillRow[]>([]);
   const [providers, setProviders] = useState<ProviderSummary[]>([]);
   const [leftovers, setLeftovers] = useState<AppLeftover[]>([]);
+  const [codingTools, setCodingTools] = useState<ModelApiState['tools']>([]);
   const load = useCallback(() => {
     void client.connectors
       .list()
@@ -344,6 +335,10 @@ export function useSettingsIndex(
       .leftovers()
       .then(setLeftovers)
       .catch(() => {});
+    void client.modelApi
+      .state()
+      .then((state) => setCodingTools(state.tools))
+      .catch(() => {});
   }, []);
   useEffect(() => {
     if (page === null) return;
@@ -354,7 +349,8 @@ export function useSettingsIndex(
         event.type === 'connector.changed' ||
         event.type === 'accounts.changed' ||
         event.type === 'app.changed' ||
-        event.type === 'provider.changed'
+        event.type === 'provider.changed' ||
+        event.type === 'model-api.changed'
       ) {
         load();
       }
@@ -485,6 +481,12 @@ export function useSettingsIndex(
         sub: 'Left behind by a removed app',
         keywords: 'left behind removed app leftovers data delete',
       })),
+      ...codingTools.map((t) => ({
+        id: `model-api-${t.tool}`,
+        page: 'model-api',
+        title: t.name,
+        keywords: `coding tool terminal folder ${t.tool}`,
+      })),
       ...providers
         .filter((p) => p.kind !== 'hearthd' || p.remote)
         .map((p) => ({
@@ -517,6 +519,7 @@ export function useSettingsIndex(
     skills,
     providers,
     leftovers,
+    codingTools,
     overrides,
     fileDefaults,
   ]);

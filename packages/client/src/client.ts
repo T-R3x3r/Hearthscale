@@ -25,7 +25,6 @@ import type {
   CapabilityEntry,
   CaptureChunk,
   CardState,
-  CodingTool,
   CompactResult,
   CompletionDelta,
   CompletionRequest,
@@ -571,7 +570,7 @@ export interface Client {
     newToken(): Promise<ModelApiState>;
     /** The program and the arguments that start a coding tool on a model
      *  the model API serves. */
-    launch(tool: CodingTool, model: string): Promise<ModelApiLaunch>;
+    launch(tool: string, model: string): Promise<ModelApiLaunch>;
   };
   apps: {
     list(): Promise<AppRecord[]>;

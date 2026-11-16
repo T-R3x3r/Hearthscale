@@ -1,28 +1,47 @@
 /**
  * A terminal app in a folder, through `CreateProcessW`: Windows PowerShell
  * in a console of its own, which Windows shows in the default terminal app
- * the person set (Windows Terminal or the console host).
+ * the person set (Windows Terminal or the console host). The console gets
+ * the person's environment as a terminal opened from the Start menu does,
+ * read fresh, so a program installed since the client started is found
+ * and no variable of the client's own reaches it.
  */
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import type * as Koffi from 'koffi';
-import type { TerminalLaunch } from '../platform.ts';
+import type { TerminalLaunch, TerminalRefusal } from '../platform.ts';
 
 const CREATE_NEW_CONSOLE = 0x10;
+const CREATE_UNICODE_ENVIRONMENT = 0x400;
+const TOKEN_DUPLICATE = 0x2;
+const TOKEN_IMPERSONATE = 0x4;
+const TOKEN_QUERY = 0x8;
 
-/** A word as PowerShell reads it: in single quotes, a quote inside it
- *  doubled. */
-const quoted = (word: string) => `'${word.replaceAll("'", "''")}'`;
+/** A word as PowerShell reads it: in single quotes, with each character
+ *  PowerShell ends such a string at doubled, the curly ones among them. */
+const quoted = (word: string) => `'${word.replace(/['‘’‚‛]/g, '$&$&')}'`;
+
+/** The launch as PowerShell's commands: to the folder, the variables, the
+ *  program with its arguments. */
+function script(launch: TerminalLaunch): string {
+  return [
+    `Set-Location -LiteralPath ${quoted(launch.cwd)} -ErrorAction Stop`,
+    ...Object.entries(launch.env).map(([name, value]) => `\${env:${name}} = ${quoted(value)}`),
+    `& ${[launch.program, ...launch.args].map(quoted).join(' ')}`,
+  ].join('; ');
+}
 
 type Start = (program: string, commandLine: string, cwd: string) => void;
 
 let start: Start | null = null;
 
 /** Starts a console program in a new console that holds none of this
- *  process's handles, so the program reads and writes that console. */
+ *  process's handles, with the person's environment read fresh. */
 function starter(): Start {
   const koffi = createRequire(import.meta.url)('koffi') as typeof Koffi;
   const kernel32 = koffi.load('kernel32.dll');
+  const advapi32 = koffi.load('advapi32.dll');
+  const userenv = koffi.load('userenv.dll');
   const startup = koffi.struct('HS_STARTUPINFOW', {
     cb: 'uint32',
     reserved: 'void *',
@@ -52,26 +71,48 @@ function starter(): Start {
   const create = kernel32.func(
     'bool __stdcall CreateProcessW(str16 program, void *commandLine, void *processAttributes, void *threadAttributes, bool inherit, uint32 flags, void *environment, str16 cwd, HS_STARTUPINFOW *startup, _Out_ HS_PROCESS_INFORMATION *info)',
   );
+  const currentProcess = kernel32.func('void * __stdcall GetCurrentProcess()');
+  const openToken = advapi32.func(
+    'bool __stdcall OpenProcessToken(void *process, uint32 access, _Out_ void **token)',
+  );
+  const createBlock = userenv.func(
+    'bool __stdcall CreateEnvironmentBlock(_Out_ void **environment, void *token, bool inherit)',
+  );
+  const destroyBlock = userenv.func('bool __stdcall DestroyEnvironmentBlock(void *environment)');
   const lastError = kernel32.func('uint32 __stdcall GetLastError()');
   const close = kernel32.func('bool __stdcall CloseHandle(void *handle)');
+  const failed = (what: string) => new Error(`Windows did not ${what} (error ${lastError()}).`);
   return (program, commandLine, cwd) => {
-    const info: { process?: unknown; thread?: unknown } = {};
-    const line = Buffer.from(`${commandLine}\0`, 'utf16le');
-    const created = create(
-      program,
-      line,
-      null,
-      null,
-      false,
-      CREATE_NEW_CONSOLE,
-      null,
-      cwd,
-      { cb: koffi.sizeof(startup) },
-      info,
-    ) as boolean;
-    if (!created) throw new Error(`Windows did not start PowerShell (error ${lastError()}).`);
-    close(info.process);
-    close(info.thread);
+    const token: unknown[] = [null];
+    if (!openToken(currentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_IMPERSONATE, token)) {
+      throw failed('read the account of Hearthscale');
+    }
+    const block: unknown[] = [null];
+    try {
+      if (!createBlock(block, token[0], false)) throw failed('read your environment');
+    } finally {
+      close(token[0]);
+    }
+    try {
+      const info: { process?: unknown; thread?: unknown } = {};
+      const created = create(
+        program,
+        Buffer.from(`${commandLine}\0`, 'utf16le'),
+        null,
+        null,
+        false,
+        CREATE_NEW_CONSOLE | CREATE_UNICODE_ENVIRONMENT,
+        block[0],
+        cwd,
+        { cb: koffi.sizeof(startup) },
+        info,
+      ) as boolean;
+      if (!created) throw failed('start PowerShell');
+      close(info.process);
+      close(info.thread);
+    } finally {
+      destroyBlock(block[0]);
+    }
   };
 }
 
@@ -79,21 +120,21 @@ function starter(): Start {
  * Opens Windows PowerShell on the folder in a new console. The shell sets
  * the variables and runs the program, and stays open in the folder once
  * the program ends. Its commands travel encoded, so no other program
- * parses them.
+ * parses them. A start Windows refuses, such as one an application
+ * control policy blocks, answers the commands to run by hand.
  */
-export function openTerminal(launch: TerminalLaunch): Promise<null> {
+export async function openTerminal(launch: TerminalLaunch): Promise<TerminalRefusal | null> {
+  const commands = script(launch);
   const root = process.env.SystemRoot;
-  if (!root) return Promise.reject(new Error('SystemRoot is not set, so PowerShell is not found.'));
+  if (!root)
+    return { reason: 'SystemRoot is not set, so PowerShell is not found.', command: commands };
   const powershell = join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-  const script = [
-    `Set-Location -LiteralPath ${quoted(launch.cwd)} -ErrorAction Stop`,
-    ...Object.entries(launch.env).map(
-      ([name, value]) => `[Environment]::SetEnvironmentVariable(${quoted(name)}, ${quoted(value)})`,
-    ),
-    `& ${[launch.program, ...launch.args].map(quoted).join(' ')}`,
-  ].join('\n');
-  const encoded = Buffer.from(script, 'utf16le').toString('base64');
-  start ??= starter();
-  start(powershell, `"${powershell}" -NoExit -EncodedCommand ${encoded}`, launch.cwd);
-  return Promise.resolve(null);
+  const encoded = Buffer.from(commands, 'utf16le').toString('base64');
+  try {
+    start ??= starter();
+    start(powershell, `"${powershell}" -NoExit -EncodedCommand ${encoded}`, launch.cwd);
+    return null;
+  } catch (e) {
+    return { reason: e instanceof Error ? e.message : String(e), command: commands };
+  }
 }

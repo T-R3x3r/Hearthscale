@@ -332,11 +332,11 @@ const bridge = {
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke('hs:pick-folder'),
   /** The OS file picker for one file; null when the person cancelled. */
   pickFile: (): Promise<string | null> => ipcRenderer.invoke('hs:pick-file'),
-  /** Opens the person's default terminal app in a folder, where their own
-   *  shell runs a program with its arguments and stays open; null once one
-   *  opened, else why none opened and the command line to run by hand. */
-  openTerminal: (cwd: string, program: string, args: string[]): Promise<TerminalRefusal | null> =>
-    ipcRenderer.invoke('hs:open-terminal', cwd, program, args),
+  /** Starts a coding tool of the model API on one of its models in the
+   *  person's default terminal app, in a folder; null once one opened,
+   *  else why none opened and the command line to run by hand. */
+  openCodingTool: (tool: string, model: string, cwd: string): Promise<TerminalRefusal | null> =>
+    ipcRenderer.invoke('hs:model-api:open', tool, model, cwd),
   /** The conversations of a ChatGPT or Claude data export the person
    *  picks; null when the person cancelled. */
   readConversationExport: (): Promise<ConversationExport | null> =>

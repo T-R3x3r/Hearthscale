@@ -35,6 +35,7 @@
     "CodeBlock": "src/CodeBlock.tsx",
     "CodeGlyph": "src/shell-icons.tsx",
     "CopyButton": "src/CopyButton.tsx",
+    "CopyValue": "src/CopyValue.tsx",
     "CopyGlyph": "src/shell-icons.tsx",
     "Diagram": "src/Diagram.tsx",
     "DiagramGlyph": "src/shell-icons.tsx",

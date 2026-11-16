@@ -71,6 +71,11 @@ export const BRAND_NAMES = {
   docker: 'Docker',
 } as const;
 
+/** Whether a word names a brand whose mark the package draws. */
+export function isBrand(word: string): word is Brand {
+  return Object.hasOwn(BRAND_NAMES, word);
+}
+
 /** A brand's logo, square, at `size`: its markup inline, or, for a mark
  *  vendored whole, its file, which the stylesheet draws. @category Icons */
 export function BrandMark({

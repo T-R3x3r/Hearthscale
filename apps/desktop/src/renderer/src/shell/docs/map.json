@@ -18,7 +18,7 @@
     },
     "model-api": {
       "path": "app/extend/coding-tools",
-      "rows": ["settings", "api", "install"]
+      "rows": ["settings", "api"]
     },
     "connectors": {
       "path": "app/extend/connectors",

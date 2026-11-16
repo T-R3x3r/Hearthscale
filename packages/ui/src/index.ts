@@ -274,6 +274,7 @@ export type { RailApp, RailProps, RailRung } from './rail/types.js';
 export { tokenMs } from './motion/motion.js';
 export { useCopy } from './copy.js';
 export { CopyButton } from './CopyButton.js';
+export { CopyValue } from './CopyValue.js';
 export { Markdown } from './chat/markdown.js';
 export {
   SettingsBreadcrumbs,
@@ -292,7 +293,14 @@ export {
   type ModelOfferRow,
 } from './ModelOffer.js';
 export { UiIcon, type UiIconName } from './ui-icons.js';
-export { BrandMark, BRAND_NAMES, brandOfModel, brandOfHost, type Brand } from './brand-marks.js';
+export {
+  BrandMark,
+  BRAND_NAMES,
+  brandOfModel,
+  brandOfHost,
+  isBrand,
+  type Brand,
+} from './brand-marks.js';
 export { ChatIcon, setChatIconSet } from './chat-icons.js';
 /* The roles `ChatIcon` draws, as the contract lists them. */
 export { CHAT_ICON_NAMES } from '@hearthscale/contract';
