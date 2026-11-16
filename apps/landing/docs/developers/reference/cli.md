@@ -294,7 +294,7 @@ model number: 2
 
 - If the model API is off, `launch` turns it on first and prints the line above. If its port does not open, the command fails with the reason, such as `Another program uses port 7286.`
 - Without `--model`, `launch` lists the models and asks for a number. When standard input or output is not a terminal, it fails with ``name a model with --model <id>; `hearthscale model-api` lists the models``.
-- `launch` changes no file of the tool, so `claude` and `codex` started on their own keep your usual setup. Claude Code gets `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL` and `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL` and `ANTHROPIC_DEFAULT_HAIKU_MODEL`, and runs without your `ANTHROPIC_API_KEY`. Codex gets a provider `hearthscale` through `-c` options (the Responses API at `http://127.0.0.1:7286/v1`, the token in `HEARTHSCALE_MODEL_API_TOKEN`) and the model through `-m`.
+- `launch` changes no file of the tool, so `claude` and `codex` started on their own keep your usual setup. Claude Code gets `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL` and `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL` and `ANTHROPIC_DEFAULT_HAIKU_MODEL`, and runs without your `ANTHROPIC_API_KEY`. Codex gets a provider `hearthscale` through `-c` options (the Responses API at `http://127.0.0.1:7286/v1`, the token in `HEARTHSCALE_MODEL_API_TOKEN`) and the model through `-m`. Each tool also gets the tokens one request of the model may hold as its context window, `CLAUDE_CODE_MAX_CONTEXT_TOKENS` for Claude Code and `-c model_context_window=<n>` for Codex, so it compacts a long conversation before the Server refuses it. The number is the context the Server loaded the model with, or else the one it plans to load it with in the memory free now.
 - A tool that is not on your `PATH` fails with `Claude Code is not installed on this device; to install it, see https://hearthscale.com/docs/app/extend/coding-tools`.
 - Ctrl-C reaches the tool; `launch` waits for the tool to end.
 
@@ -303,13 +303,13 @@ $ hearthscale model-api
 on at http://127.0.0.1:7286
 token 3f9c…
 models:
-  hearthd/qwen/qwen3.5-9b: Qwen 3.5 9B, This device
-  hearthd-6f1c2d3e/qwen/qwen3.6-35b-a3b: Qwen 3.6 35B-A3B, studio
+  qwen-3.5-9b: Qwen 3.5 9B, This device, 65536 tokens
+  qwen-3.6-35b-a3b@studio: Qwen 3.6 35B-A3B, studio, 131072 tokens
 ```
 
-`model-api` prints the switch, the token and each model with its id, its name and its device. `on` and `off` turn the model API on and off; it stays as you leave it across restarts. `new-token` replaces the token, and a tool that still sends the old one is refused. While the port does not listen, the first line says why and the command exits with status 1.
+`model-api` prints the switch, the token and each model with its id, its name, its device and the tokens one request may hold. `on` and `off` turn the model API on and off; it stays as you leave it across restarts. `new-token` replaces the token, and a tool that still sends the old one is refused. While the port does not listen, the first line says why and the command exits with status 1.
 
-The model API listens on `127.0.0.1:7286` alone, only while it is on, and takes requests that carry the token as `Authorization: Bearer <token>` or `x-api-key: <token>`. It serves `GET /v1/models` and `POST /v1/chat/completions`, `/v1/messages`, `/v1/messages/count_tokens` and `/v1/responses`. A model's id is its Server, then the model's id on that Server: `hearthd/…` on this device, `hearthd-<first 8 characters of the endpoint id>/…` on another device. Each request goes to the Server of the model it names, and comes back as that Server answers it. A model that no Server serves answers 404, and a Server that does not answer 503, in the error shape of the route. Apps and the commands an agent runs cannot reach the port. See [Use Claude Code and Codex with your models](/docs/app/extend/coding-tools).
+The model API listens on `127.0.0.1:7286` alone, only while it is on, and takes requests that carry the token as `Authorization: Bearer <token>` or `x-api-key: <token>`. It serves `GET /v1/models` and `POST /v1/chat/completions`, `/v1/messages`, `/v1/messages/count_tokens` and `/v1/responses`. A model's id is its name in lower case with each run of spaces one hyphen, such as `qwen-3.5-9b`. A model on another device adds `@` and that device's name made the same way, such as `qwen-3.6-35b-a3b@studio`. When two models come to the same id, the one first in the order of Hearthscale's own model ids keeps it, and each next one gets `-2`, `-3` and so on before the `@`, so the same models keep the same ids. Each request goes to the Server of the model it names, and comes back as that Server answers it. A model that no Server serves answers 404, and a Server that does not answer 503, in the error shape of the route. Apps and the commands an agent runs cannot reach the port. See [Use Claude Code and Codex with your models](/docs/app/extend/coding-tools).
 
 ## Answer cards (`cards`) {#cards}
 

@@ -11,7 +11,7 @@
 //! and comes back as the Server answered it. The port is held from every
 //! fenced process and app while it listens.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -26,7 +26,7 @@ use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use contract::model_api::{CodingTool, ModelApiLaunch, ModelApiState, ModelApiTool};
+use contract::model_api::{CodingTool, ModelApiLaunch, ModelApiModel, ModelApiState, ModelApiTool};
 use contract::models::ModelEvent;
 use contract::surface::ErrorCode;
 use fence::hosts::Served;
@@ -79,6 +79,82 @@ pub(crate) struct Serving {
 pub(crate) enum Unserved {
     Unknown(String),
     Away(String),
+}
+
+/// A model the model API names, as the registry reads it: its card, its
+/// name, its device's name, whether that device is this one, whether it
+/// serves now, and the tokens one request may hold.
+pub(crate) struct ApiModel {
+    pub card: String,
+    pub name: String,
+    pub device: String,
+    pub here: bool,
+    pub ready: bool,
+    pub context_tokens: Option<u64>,
+}
+
+/// Words as an id: lower case, with each run of white space one hyphen.
+fn readable(words: &str) -> String {
+    words
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join("-")
+        .to_lowercase()
+}
+
+/// Each model with the id the model API names it by: its name readable,
+/// then, for a model on another device, `@` and that device's name
+/// readable. Where models come to the same id, the one whose card id sorts
+/// first keeps it, and each next one takes `-2`, `-3` and on before its
+/// `@`, past every id another model holds, so the same models keep the
+/// same ids.
+fn named(models: Vec<ApiModel>) -> Vec<(String, ApiModel)> {
+    let parts: Vec<(String, String)> = models
+        .iter()
+        .map(|model| {
+            let at = if model.here {
+                String::new()
+            } else {
+                format!("@{}", readable(&model.device))
+            };
+            (readable(&model.name), at)
+        })
+        .collect();
+    let bases: Vec<String> = parts
+        .iter()
+        .map(|(name, at)| format!("{name}{at}"))
+        .collect();
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for base in &bases {
+        *counts.entry(base).or_default() += 1;
+    }
+    let mut taken: HashSet<String> = bases
+        .iter()
+        .filter(|base| counts[base.as_str()] == 1)
+        .cloned()
+        .collect();
+    let mut ids: Vec<String> = bases
+        .iter()
+        .map(|base| match counts[base.as_str()] {
+            1 => base.clone(),
+            _ => String::new(),
+        })
+        .collect();
+    let mut clashing: Vec<usize> = (0..models.len()).filter(|at| ids[*at].is_empty()).collect();
+    clashing.sort_by(|a, b| models[*a].card.cmp(&models[*b].card));
+    for at in clashing {
+        let (name, device) = &parts[at];
+        let id = (1..)
+            .map(|n| match n {
+                1 => bases[at].clone(),
+                n => format!("{name}-{n}{device}"),
+            })
+            .find(|id| !taken.contains(id))
+            .expect("some number is free");
+        taken.insert(id.clone());
+        ids[at] = id;
+    }
+    ids.into_iter().zip(models).collect()
 }
 
 /// The program of a coding tool on this device's path, or none.
@@ -242,6 +318,25 @@ impl ModelApi {
         })
     }
 
+    /// Every model the model API names, with its id there.
+    fn named(&self) -> Vec<(String, ApiModel)> {
+        named(self.registry.api_models())
+    }
+
+    /// The models the model API serves now, in catalogue order.
+    fn served(&self) -> Vec<ModelApiModel> {
+        self.named()
+            .into_iter()
+            .filter(|(_, model)| model.ready)
+            .map(|(id, model)| ModelApiModel {
+                id,
+                name: model.name,
+                device: model.device,
+                context_tokens: model.context_tokens,
+            })
+            .collect()
+    }
+
     pub async fn state(&self) -> ModelApiState {
         let control = self.control.lock().await;
         ModelApiState {
@@ -249,7 +344,7 @@ impl ModelApi {
             address: format!("http://127.0.0.1:{MODEL_API_PORT}"),
             problem: control.problem.clone(),
             token: locked(&self.token).clone(),
-            models: self.registry.served(),
+            models: self.served(),
             tools: CodingTool::ALL
                 .into_iter()
                 .map(|tool| ModelApiTool {
@@ -429,7 +524,6 @@ async fn unknown(method: Method, uri: Uri) -> Response {
 /// of its device beside its id.
 async fn models(State(api): State<Shared>) -> Response {
     let data: Vec<_> = api
-        .registry
         .served()
         .into_iter()
         .map(|model| {
@@ -459,7 +553,16 @@ async fn forward(State(api): State<Shared>, uri: Uri, body: Bytes) -> Response {
     let Some(named) = named else {
         return rejected(shape, Refusal::Body, "model is required.");
     };
-    let serving = match api.registry.serving(&named) {
+    let card = api
+        .named()
+        .into_iter()
+        .find(|(id, _)| *id == named)
+        .map(|(_, model)| model.card);
+    let Some(card) = card else {
+        let words = format!("The model API serves no model \"{named}\".");
+        return rejected(shape, Refusal::Model, &words);
+    };
+    let serving = match api.registry.serving(&card, &named) {
         Ok(serving) => serving,
         Err(Unserved::Unknown(words)) => return rejected(shape, Refusal::Model, &words),
         Err(Unserved::Away(words)) => return rejected(shape, Refusal::Away, &words),
@@ -530,7 +633,7 @@ async fn launch(
     let Some(tool) = CodingTool::named(tool) else {
         return refused(ErrorCode::Invalid, format!("no coding tool \"{tool}\""));
     };
-    if !api.registry.served().iter().any(|m| m.id == *model) {
+    if !api.served().iter().any(|m| m.id == *model) {
         return refused(
             ErrorCode::NotFound,
             format!("the model API serves no model \"{model}\""),

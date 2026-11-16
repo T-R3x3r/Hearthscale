@@ -17,7 +17,6 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use authority::secrets::{KeychainStore, iroh_secret};
 use contract::app::{AgentDefinition, ModelKind};
-use contract::model_api::ModelApiModel;
 use contract::models::{
     ADAPTER, AppCards, AppEffective, AppEffectiveModel, CHAT, CardState, CatalogModelState,
     CompletionDelta, Effective, EffectiveModel, HubListing, HubRepository, HubSearch,
@@ -44,7 +43,7 @@ use crate::hearthd::{
     ModelCatalog, PreparedPlan, Residency, ServerAccount, VisionRow, cards_of, cramped,
     endpoint_id_of, hello, plans, ranked, recommended, role_kind, vision_rows,
 };
-use crate::model_api::{Serving, Unserved};
+use crate::model_api::{ApiModel, Serving, Unserved};
 use crate::openai::{
     Call, Endpoint, Hold, Key, ModelError, Progress, body_json, data_url, refusal_of, send,
     stream_chat, truthy,
@@ -3486,49 +3485,58 @@ impl Registry {
             .collect()
     }
 
-    /// The models the model API serves, in catalogue order: of every
-    /// Hearthscale Server that answers, each ready chat card and each model
-    /// on its device that reads pictures and is no card, as a model of the
-    /// Server's vision role is, with the name of its device and the tokens
-    /// one request may hold, as that Server plans the model's load.
-    pub fn served(&self) -> Vec<ModelApiModel> {
+    /// The models the model API names, in catalogue order: of every
+    /// Hearthscale Server this device uses, each chat card on its device and
+    /// each model there that reads pictures and is no card, as a model of
+    /// the Server's vision role is; each with its name, its device's name,
+    /// whether that device is this one, whether it serves now, and the
+    /// tokens one request may hold, as its Server plans the model's load.
+    pub(crate) fn api_models(&self) -> Vec<ApiModel> {
         let inner = self.lock();
-        let mut served = Vec::new();
+        let mut named = Vec::new();
         for state in inner
             .states
             .values()
-            .filter(|s| s.record.kind == ProviderKind::Hearthd && s.status == ProviderStatus::Ready)
+            .filter(|s| s.record.kind == ProviderKind::Hearthd)
         {
-            let model = |id: String, name: &str, context_tokens: Option<u64>| ModelApiModel {
-                id,
-                name: name.to_string(),
-                device: state.record.label.clone(),
-                context_tokens,
-            };
-            served.extend(
+            let answers = state.status == ProviderStatus::Ready;
+            let model =
+                |card: String, name: &str, ready: bool, context_tokens: Option<u64>| ApiModel {
+                    card,
+                    name: name.to_string(),
+                    device: state.record.label.clone(),
+                    here: state.record.id == LOCAL_ENGINE_ID,
+                    ready: answers && ready,
+                    context_tokens,
+                };
+            named.extend(
                 state
                     .cards
                     .iter()
-                    .filter(|c| c.kind == *CHAT && c.state == CardState::Ready)
-                    .map(|c| model(c.id.clone(), &c.label, c.context_tokens)),
+                    .filter(|c| c.kind == *CHAT && c.state != CardState::Absent)
+                    .map(|c| {
+                        let ready = c.state == CardState::Ready;
+                        model(c.id.clone(), &c.label, ready, c.context_tokens)
+                    }),
             );
-            served.extend(
+            named.extend(
                 state
                     .vision_rows
                     .iter()
                     .map(|row| (format!("{}/{}", state.record.id, row.id), row))
-                    .filter(|(id, _)| !state.cards.iter().any(|c| c.id == *id))
-                    .map(|(id, row)| model(id, &row.label, row.context_tokens)),
+                    .filter(|(card, _)| !state.cards.iter().any(|c| c.id == *card))
+                    .map(|(card, row)| model(card, &row.label, true, row.context_tokens)),
             );
         }
-        served
+        named
     }
 
-    /// Where the model API sends a request that names a model it serves:
-    /// its Server's endpoint and the model's id there; or why it cannot, in
-    /// words, which name the device of a Server that does not answer.
-    pub(crate) fn serving(&self, id: &str) -> Result<Serving, Unserved> {
-        let unknown = || Unserved::Unknown(format!("The model API serves no model \"{id}\"."));
+    /// Where the model API sends a request for the model of a card, which
+    /// the request named `shown`: its Server's endpoint and the model's id
+    /// there; or why it cannot, in words, which name the device of a Server
+    /// that does not answer.
+    pub(crate) fn serving(&self, id: &str, shown: &str) -> Result<Serving, Unserved> {
+        let unknown = || Unserved::Unknown(format!("The model API serves no model \"{shown}\"."));
         let (provider, model) = id.split_once('/').ok_or_else(unknown)?;
         let inner = self.lock();
         let state = inner
@@ -3564,7 +3572,7 @@ impl Registry {
                     .unwrap_or_else(|| "its Server cannot run it".into()),
             };
             return Err(Unserved::Unknown(format!(
-                "The model API serves no model \"{id}\": {why}."
+                "The model API serves no model \"{shown}\": {why}."
             )));
         }
         Ok(Serving {

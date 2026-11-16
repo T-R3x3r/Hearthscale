@@ -141,7 +141,7 @@ impl Shells {
             .terminals
             .snapshot(id)
             .ok_or_else(|| Error::refused(ErrorCode::NotFound, "no such terminal"))?;
-        caller.own_app(&snapshot.app)?;
+        reaches(caller, snapshot.app.as_deref())?;
         if self.terminals.holder_of(id).as_deref() != Some(caller.attachment.id.as_str()) {
             return Err(Error::refused(ErrorCode::TerminalBound, BOUND_WORDS));
         }
@@ -309,6 +309,19 @@ impl Shells {
     }
 }
 
+/// Whether a caller reaches a terminal of an app, or one a window opened
+/// for the person itself, which no view reaches.
+fn reaches(caller: &Caller, app: Option<&str>) -> Result<(), Error> {
+    match app {
+        Some(app) => Ok(caller.own_app(app)?),
+        None if caller.view.is_some() => Err(Error::refused(
+            ErrorCode::Scope,
+            "a view reaches its own app only",
+        )),
+        None => Ok(()),
+    }
+}
+
 fn option(id: &str, label: &str, grant: Option<OptionGrant>) -> AskOption {
     AskOption {
         id: id.into(),
@@ -330,15 +343,15 @@ async fn open(
             .filter(|t| !t.is_empty())
     };
     let id = text("id").ok_or_else(|| Error::refused(ErrorCode::Invalid, "id is required"))?;
-    let app = text("app").ok_or_else(|| Error::refused(ErrorCode::Invalid, "app is required"))?;
-    caller.own_app(app)?;
+    let app = text("app");
+    reaches(&caller, app)?;
     let cwd = text("cwd").ok_or_else(|| Error::refused(ErrorCode::Invalid, "cwd is required"))?;
     let (cols, rows) = size_of(&body)?;
     let cwd = resolve(Path::new(cwd)).to_string_lossy().into_owned();
     let existing = s.terminals.snapshot(id);
     if let Some(existing) = &existing {
-        caller.own_app(&existing.app)?;
-        if existing.app != app {
+        reaches(&caller, existing.app.as_deref())?;
+        if existing.app.as_deref() != app {
             return Err(Error::refused(
                 ErrorCode::Invalid,
                 "this terminal belongs to another app",
@@ -360,6 +373,7 @@ async fn open(
     }
     if caller.view.is_some()
         && holding.is_none()
+        && let Some(app) = app
         && let Some(refusal) = s.view_opens(app, &cwd, &shell.to_string_lossy()).await
     {
         return Err(Error::refused(ErrorCode::Refused, refusal));
