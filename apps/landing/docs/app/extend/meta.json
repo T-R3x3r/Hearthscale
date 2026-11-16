@@ -1,5 +1,11 @@
 {
   "title": "Models and extensions",
   "defaultOpen": true,
-  "pages": ["models", "connectors", "skills", "[Make a theme](/docs/developers/themes)"]
+  "pages": [
+    "models",
+    "coding-tools",
+    "connectors",
+    "skills",
+    "[Make a theme](/docs/developers/themes)"
+  ]
 }

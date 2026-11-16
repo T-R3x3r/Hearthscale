@@ -16,6 +16,7 @@ use **Search settings**. **Ctrl+W** closes the tab.
 | [Appearance](/docs/app/settings/appearance)   | Theme, colours, fonts and sizing.                                 |
 | [Keybindings](/docs/app/settings/keyboard)    | Keyboard shortcuts.                                               |
 | [Providers](/docs/app/extend/models)          | Providers and default models.                                     |
+| [Model API](/docs/app/extend/coding-tools)    | Your models for Claude Code, Codex and other programs.            |
 | [Permissions](/docs/app/settings/permissions) | Sandbox, permission levels and grants.                            |
 | [Connectors](/docs/app/extend/connectors)     | Tool servers, accounts and the apps they attach to.               |
 | [Memory](/docs/app/settings/memory)           | Notes kept between conversations.                                 |
