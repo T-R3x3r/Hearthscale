@@ -101,10 +101,10 @@ export type Reasoning = 'none' | 'low' | 'medium' | 'high' | 'max';
 
 /** What the engine allocated for a loaded model, and the load settings it
  *  was asked for; present only while it is loaded. `contextLength` here is
- *  the effective window, which `--fit` may have made smaller than the plan;
- *  a model that reads no window, such as a speech engine's, has none. A
- *  setting no layer of the resolution order stated is absent, because the
- *  value is the engine's own and the host does not know it. */
+ *  the effective window of one slot, which `--fit` may have made smaller
+ *  than the plan; a model that reads no window, such as a speech engine's,
+ *  has none. A setting no layer of the resolution order stated is absent,
+ *  because the value is the engine's own and the host does not know it. */
 export interface ModelInstance {
   contextLength?: number;
   gpuOffload?: GpuOffload;
@@ -173,8 +173,9 @@ export interface CatalogModel {
   params: number | null;
   /** What the weights support, never a budget. */
   maxContextLength: number | null;
-  /** The window one request gets: the pool divided by the slots, from
-   *  the loaded instance while one is resident and from the plan before. */
+  /** The window one request gets: a slot's, as the loaded instance states
+   *  it while one is resident, and before that the plan's pool divided by
+   *  the slots. */
   contextTokens: number | null;
   capabilities: {
     vision: boolean;

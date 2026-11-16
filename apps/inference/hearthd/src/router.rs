@@ -477,15 +477,18 @@ impl Router {
             .json()
             .await?;
         let mut changed = Vec::new();
+        let mut contexts_moved = false;
         {
             let mut models = self.models.lock().unwrap();
             let mut seen = HashMap::new();
             for row in list.data {
                 let status = status_of(&row.status.value, row.status.exit_code);
+                let n_ctx = row.meta.and_then(|m| m.n_ctx);
                 let previous = models.get(&row.id);
                 if previous.map(|p| p.status) != Some(status) {
                     changed.push((row.id.clone(), status));
                 }
+                contexts_moved |= previous.and_then(|p| p.n_ctx) != n_ctx;
                 seen.insert(
                     row.id,
                     RouterModel {
@@ -495,7 +498,7 @@ impl Router {
                             _ => None,
                         },
                         exit_code: row.status.exit_code,
-                        n_ctx: row.meta.and_then(|m| m.n_ctx),
+                        n_ctx,
                     },
                 );
             }
@@ -509,6 +512,12 @@ impl Router {
                 load: None,
                 waiting: None,
             });
+        }
+        // The router's event stream marks a model loaded before the listing
+        // states the context it allocated, and a catalogue row states that
+        // context, so its clients read the catalogue again.
+        if contexts_moved {
+            let _ = self.events.send(ControlEvent::CatalogChanged);
         }
         self.changed.notify_waiters();
         Ok(())

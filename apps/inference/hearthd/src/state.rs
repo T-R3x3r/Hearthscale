@@ -1881,9 +1881,9 @@ impl AppState {
                     });
                 let (_, reasoning_levels, reasoning_level) =
                     self.reasoning_of(&m, &resolved.prompt);
-                // The window one request gets: the pool over its slots, the
-                // loaded one while resident and the one the memory plan
-                // loads before, else the per-slot window the settings plan.
+                // The window one request gets: a slot's while resident, as
+                // the runtime states it, else the pool the memory plan loads
+                // over its slots, else the per-slot window the settings plan.
                 let context_tokens = instance
                     .as_ref()
                     .and_then(|i| i.context_length)
@@ -1892,8 +1892,8 @@ impl AppState {
                             .as_ref()
                             .filter(|plan| plan.ready)
                             .and_then(|plan| plan.context_tokens)
+                            .map(|context| context / streams)
                     })
-                    .map(|context| context / streams)
                     .filter(|context| *context > 0)
                     .or(planned_context_length);
                 CatalogModel {
