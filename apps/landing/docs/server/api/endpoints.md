@@ -34,6 +34,8 @@ Server does not support every route offered by other providers.
 
 Set `stream` to `true` to receive the answer as server-sent events. Tool calls need a model that supports tools. Your application runs the tools. The model's saved settings apply when the request omits a supported generation or prompt option.
 
+A system or developer message after the first message reaches the model at the start of the user turn it belongs to: the user message before it, else the user message after it, else a user message of its own. Many chat templates take a system message only first, and a system prompt that stays the same from turn to turn lets the model reuse what it already read.
+
 Pictures for a model that reads them go in the request in base64, as `image_url` parts in chat. A request to `/v1/chat/completions`, `/v1/messages`, `/v1/messages/count_tokens` or `/v1/responses`, its pictures included, holds at most 50 MiB. Every other route reads a JSON body of at most 2 MiB.
 
 | Option                 | What it does                                                                                                                                             |
@@ -64,17 +66,18 @@ Applications made for Anthropic's Messages API or OpenAI's Responses API use you
 
 `/v1/messages/count_tokens` takes a Messages request and answers the tokens its input takes, as `input_tokens`. Like a chat request, it loads the model.
 
-The model's saved settings apply as they do in chat. So do `context_tokens` and `priority` at the top level of the request, the reload for a prompt longer than the context, and `context_overflow`.
+The model's saved settings apply as they do in chat. So do `context_tokens` and `priority` at the top level of the request, the reload for a prompt longer than the context, `context_overflow`, and the place of a system message after the first turn. A Messages request's `system` and a Responses request's `instructions` come first.
 
-| Option             | What it does                                                                                                                                             |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `reasoning.effort` | In a Responses request, how much a model that reasons thinks, with the values of `reasoning_effort`.                                                     |
-| `thinking`         | In a Messages request, `{"type": "disabled"}` turns thinking off, and `{"type": "enabled", "budget_tokens": 4096}` thinks at `"max"` within that budget. |
-| `extra_params`     | Runtime options the shape does not name, by their names in chat, such as `{"min_p": 0.05}` or `{"lora": [{"id": 0, "scale": 0.5}]}`.                     |
+| Option                 | What it does                                                                                                                                                                                                                                                                                                    |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reasoning.effort`     | In a Responses request, how much a model that reasons thinks, with the values of `reasoning_effort`.                                                                                                                                                                                                            |
+| `output_config.effort` | In a Messages request, how much a model that reasons thinks, with the values of `reasoning_effort`, unless `thinking` turns thinking off.                                                                                                                                                                       |
+| `thinking`             | In a Messages request, `{"type": "disabled"}` turns thinking off. Without `output_config.effort`, `{"type": "enabled", "budget_tokens": 4096}` thinks at `"max"` within that budget, and `{"type": "adaptive"}` at the level the model's settings name. As in Anthropic's API, `enabled` needs `budget_tokens`. |
+| `extra_params`         | Runtime options the shape does not name, by their names in chat, such as `{"min_p": 0.05}` or `{"lora": [{"id": 0, "scale": 0.5}]}`.                                                                                                                                                                            |
 
 A Responses request carries the whole conversation in `input`. Server keeps no responses, so it refuses `previous_response_id`. Only function tools reach the model.
 
-Errors have the same form as on every route: an `error` object with a `code` and a `message`. A stream that ends early ends with an `error` event in the form of its API.
+Errors have the same form as on every route: an `error` object with a `code` and a `message`. A Messages request that Anthropic's API refuses, such as `thinking` enabled without `budget_tokens`, also gets that API's `type` fields. A stream that ends early ends with an `error` event in the form of its API.
 
 ## Embeddings {#embeddings}
 

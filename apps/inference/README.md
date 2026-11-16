@@ -772,11 +772,15 @@ budget of thinking tokens where its runtime publishes `--reasoning-budget`,
 and at `max` with none. The catalogue row lists the levels and the one a
 request without `reasoning_effort` gets under the model's settings. A
 request names a level in Hearthscale's words or OpenAI's, `minimal` being
-`low` and `xhigh` being `max`, in `reasoning_effort`, or in
-`reasoning.effort` on `/v1/responses`, and runs at the nearest level the
-model has; `auto` runs at the level of a request that names none. On
-`/v1/messages`, Anthropic's `thinking` of type `disabled` is `none`, and
-`enabled` is `max` within the budget it states.
+`low` and `xhigh` being `max`, in `reasoning_effort`, in
+`reasoning.effort` on `/v1/responses`, or in Anthropic's
+`output_config.effort` on `/v1/messages`, and runs at the nearest level
+the model has; `auto` runs at the level of a request that names none. On
+`/v1/messages`, Anthropic's `thinking` of type `disabled` is `none`
+whatever the effort; without an effort, `enabled` is `max` within the
+budget it states and `adaptive` is the level the model's settings name;
+`enabled` without `budget_tokens` is refused, as Anthropic's API refuses
+it, in that API's error shape with the Server's code beside its type.
 A template the renderer refuses has no `none` and no words, and the
 library's load logs it with the model's id.
 
@@ -856,9 +860,17 @@ parameters by the chat completion it becomes and puts the model's
 settings the request leaves out where llama.cpp reads them: the top level
 of a chat completion, a Messages request's `system` or a Responses
 request's `instructions` for the system prompt, and the other shapes'
-`extra_params` for the rest. Every shape loads the model, takes a turn,
-carries the adapters' weights, and loads again once for a prompt longer
-than the context, whose refusal llama.cpp states alike on every route.
+`extra_params` for the rest. A system or developer message after the
+start of the chat (after a Messages request's `system`, a Responses
+request's `instructions`, or the first message) opens the user turn it
+belongs to, the user message before it, else the one after it, else a
+user message of its own: many chat templates take a system message only
+first; its text goes before the user's own text, so the model reads it as
+the context of the request; and the turn stays the same from request to
+request, so the runtime's cache of the conversation holds. Every shape
+loads the model, takes a turn, carries the adapters' weights, and loads
+again once for a prompt longer than the context, whose refusal llama.cpp
+states alike on every route.
 A stream ends at its shape's closing event (`[DONE]`, `message_stop`,
 `response.completed`), and one cut short ends with the failure as an
 error event of its shape.

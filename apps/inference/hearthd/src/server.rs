@@ -1130,9 +1130,11 @@ impl ChatRoute {
 
     /// The thinking level a request names, with the field that names it:
     /// a chat completion's `reasoning_effort` and a Responses request's
-    /// `reasoning.effort`, which leave the request, and Anthropic's
-    /// `thinking`, whose `disabled` is `none` and whose `enabled` is `max`
-    /// within the budget it states.
+    /// `reasoning.effort`, which leave the request, and on a Messages
+    /// request Anthropic's `thinking` and `output_config.effort`. There
+    /// `disabled` is `none` whatever the effort; otherwise the effort names
+    /// the level, and without one `enabled` is `max` within the budget it
+    /// states and `adaptive` is the level the model's settings name.
     fn effort(self, request: &mut Map<String, Value>) -> (&'static str, Option<Value>) {
         match self {
             ChatRoute::Completions => ("reasoning_effort", request.remove("reasoning_effort")),
@@ -1143,14 +1145,104 @@ impl ChatRoute {
                     .and_then(Value::as_object_mut)
                     .and_then(|reasoning| reasoning.remove("effort")),
             ),
-            ChatRoute::Messages | ChatRoute::CountTokens => (
-                "thinking",
-                match nested(request, "thinking", "type").and_then(Value::as_str) {
-                    Some("disabled") => Some(json!("none")),
-                    Some("enabled") => Some(json!("max")),
-                    _ => None,
-                },
-            ),
+            ChatRoute::Messages | ChatRoute::CountTokens => {
+                let effort = nested(request, "output_config", "effort").cloned();
+                (
+                    "output_config.effort",
+                    match nested(request, "thinking", "type").and_then(Value::as_str) {
+                        Some("disabled") => Some(json!("none")),
+                        _ if effort.is_some() => effort,
+                        Some("enabled") => Some(json!("max")),
+                        _ => None,
+                    },
+                )
+            }
+        }
+    }
+
+    /// Why the API whose shape the route takes refuses a request that the
+    /// router would run: Anthropic's requires a budget with `thinking`
+    /// enabled. The refusal is in that API's error shape, with the
+    /// Server's code beside its type.
+    fn refusal(self, request: &Map<String, Value>) -> Option<Response> {
+        let unbudgeted = self.anthropic()
+            && nested(request, "thinking", "type").and_then(Value::as_str) == Some("enabled")
+            && nested(request, "thinking", "budget_tokens").is_none();
+        unbudgeted.then(|| {
+            let error = json!({
+                "type": "error",
+                "error": {
+                    "type": "invalid_request_error",
+                    "code": "invalid_request",
+                    "message": "thinking.budget_tokens is required when thinking is enabled.",
+                }
+            });
+            (StatusCode::BAD_REQUEST, Json(error)).into_response()
+        })
+    }
+
+    /// The field that lists a request's turns.
+    fn turns(self) -> &'static str {
+        if self == ChatRoute::Responses {
+            "input"
+        } else {
+            "messages"
+        }
+    }
+
+    /// Whether a field of the request's own opens the chat as its system
+    /// message: a Messages request's `system` and a Responses request's
+    /// `instructions`.
+    fn leads(self, request: &Map<String, Value>) -> bool {
+        match self {
+            ChatRoute::Completions => false,
+            ChatRoute::Messages | ChatRoute::CountTokens => request
+                .get("system")
+                .is_some_and(|system| !system.is_null()),
+            ChatRoute::Responses => request.contains_key("instructions"),
+        }
+    }
+
+    /// Makes each system message after the start of the chat part of the
+    /// user turn it belongs to: the user message before it, where no other
+    /// turn stands between, else the user message after it, else a user
+    /// message of its own. Many chat templates take a system message only
+    /// first. Its text goes before the user's own text, so the model reads
+    /// it as the context of the request, and the turn stays the same from
+    /// request to request, so the runtime's cache of it holds.
+    fn fold_late_system(self, request: &mut Map<String, Value>) {
+        let part = if self == ChatRoute::Responses {
+            "input_text"
+        } else {
+            "text"
+        };
+        let leads = self.leads(request);
+        let Some(items) = request.get_mut(self.turns()).and_then(Value::as_array_mut) else {
+            return;
+        };
+        let is_user = |item: &Value| item.get("role").and_then(Value::as_str) == Some("user");
+        let mut at = usize::from(!leads && items.first().is_some_and(is_system));
+        while at < items.len() {
+            if !is_system(&items[at]) {
+                at += 1;
+                continue;
+            }
+            let mut late = content_parts(items.remove(at).get("content"), part);
+            let user = if at > 0 && is_user(&items[at - 1]) {
+                Some(at - 1)
+            } else {
+                items.get(at).is_some_and(is_user).then_some(at)
+            };
+            match user {
+                Some(user) => {
+                    late.extend(content_parts(items[user].get("content"), part));
+                    items[user]["content"] = Value::Array(late);
+                }
+                None => {
+                    items.insert(at, json!({ "role": "user", "content": late }));
+                    at += 1;
+                }
+            }
         }
     }
 
@@ -1158,25 +1250,17 @@ impl ChatRoute {
     /// names; its `messages` holds only a system message, where the
     /// request has one.
     fn params(self, request: &Map<String, Value>) -> Map<String, Value> {
-        let system_role = |message: &Value| {
-            matches!(
-                message.get("role").and_then(Value::as_str),
-                Some("system" | "developer")
-            )
-        };
-        let has_system = |key: &str| {
-            request
-                .get(key)
-                .and_then(Value::as_array)
-                .is_some_and(|items| items.iter().any(system_role))
-        };
         let mut params = Map::new();
-        let system = match self {
+        let system = self.leads(request)
+            || request
+                .get(self.turns())
+                .and_then(Value::as_array)
+                .is_some_and(|items| items.iter().any(is_system));
+        match self {
             ChatRoute::Completions => {
                 for (key, value) in request.iter().filter(|(key, _)| *key != "messages") {
                     params.insert(key.clone(), value.clone());
                 }
-                has_system("messages")
             }
             ChatRoute::Messages | ChatRoute::CountTokens => {
                 for (from, to) in [
@@ -1191,18 +1275,11 @@ impl ChatRoute {
                         params.insert(to.into(), value.clone());
                     }
                 }
-                // The router's own budget where `enabled` states none.
                 if nested(request, "thinking", "type").and_then(Value::as_str) == Some("enabled") {
-                    params.insert(
-                        "thinking_budget_tokens".into(),
-                        nested(request, "thinking", "budget_tokens")
-                            .cloned()
-                            .unwrap_or(json!(10000)),
-                    );
+                    if let Some(budget) = nested(request, "thinking", "budget_tokens") {
+                        params.insert("thinking_budget_tokens".into(), budget.clone());
+                    }
                 }
-                request
-                    .get("system")
-                    .is_some_and(|system| !system.is_null())
             }
             ChatRoute::Responses => {
                 for (key, value) in request.iter().filter(|(key, _)| {
@@ -1225,9 +1302,8 @@ impl ChatRoute {
                 if let Some(format) = nested(request, "text", "format") {
                     params.insert("response_format".into(), format.clone());
                 }
-                request.contains_key("instructions") || has_system("input")
             }
-        };
+        }
         if self != ChatRoute::Completions {
             if let Some(extra) = request.get("extra_params").and_then(Value::as_object) {
                 params.extend(extra.clone());
@@ -1333,6 +1409,24 @@ fn nested<'a>(request: &'a Map<String, Value>, key: &str, inner: &str) -> Option
     request.get(key)?.get(inner)
 }
 
+/// Whether a turn is a system message, which the runtime reads a
+/// developer message as.
+fn is_system(turn: &Value) -> bool {
+    matches!(
+        turn.get("role").and_then(Value::as_str),
+        Some("system" | "developer")
+    )
+}
+
+/// A turn's content as a list of parts, a text as one part of type `part`.
+fn content_parts(content: Option<&Value>, part: &str) -> Vec<Value> {
+    match content {
+        Some(Value::String(text)) => vec![json!({ "type": part, "text": text })],
+        Some(Value::Array(parts)) => parts.clone(),
+        _ => Vec::new(),
+    }
+}
+
 /// Proxy a chat request to the router, loading the model first if needed.
 /// The engine's response streams through untouched, except that its final
 /// timings are read for the catalogue where it states them; the model's
@@ -1377,6 +1471,10 @@ async fn generate(
     }
     let mut settings = state.resolved_settings(&record);
     let request = req.as_object_mut().expect("model field requires an object");
+    if let Some(refused) = route.refusal(request) {
+        return refused;
+    }
+    route.fold_late_system(request);
     let batch = request.remove("priority").as_ref().and_then(|p| p.as_str()) == Some("batch");
     let least = request
         .remove("context_tokens")
