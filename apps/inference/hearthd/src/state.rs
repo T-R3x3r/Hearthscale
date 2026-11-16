@@ -55,7 +55,8 @@ pub struct Runtime {
     /// once it had loaded, in MiB; what it loses of it later, the driver
     /// has moved off the device.
     pub resident_at_load: Option<u64>,
-    /// The context the engine allocated for the resident instance.
+    /// The context the engine allocated for one slot of the resident
+    /// instance, the most one request holds.
     pub context_length: Option<u32>,
     /// How the Server's other models and jobs held the resident instance
     /// back as it loaded, where they did.
@@ -81,8 +82,9 @@ pub struct Runtime {
 }
 
 /// A load config and the settings with the context a model's requests
-/// needed as their floor: over the context the config asks for, and over
-/// the shortest context the Server sizes a load to by itself.
+/// needed as their floor, a slot's: over the context the config asks for
+/// over all its slots, and over the shortest context the Server sizes a
+/// load to by itself, which is a slot's.
 pub fn floored(
     config: &LoadConfig,
     settings: &crate::settings::Settings,
@@ -93,7 +95,9 @@ pub fn floored(
     };
     (
         LoadConfig {
-            context_length: config.context_length.map(|asked| asked.max(least)),
+            context_length: config
+                .context_length
+                .map(|asked| asked.max(least.saturating_mul(config.slots()))),
             ..config.clone()
         },
         crate::settings::Settings {
@@ -1118,7 +1122,9 @@ impl AppState {
             overrides,
             loaded: self.runtime.lock().unwrap().get(id).and_then(|r| {
                 r.loaded_config.clone().map(|config| LoadConfig {
-                    context_length: r.context_length,
+                    context_length: r
+                        .context_length
+                        .map(|slot| slot.saturating_mul(config.slots())),
                     ..config
                 })
             }),
@@ -1852,11 +1858,7 @@ impl AppState {
                     self.memory_plan(&m, &config, &estimate, &snapshot, &holders, &settings)
                 })
                 .flatten();
-                let streams = if config.unified_kv == Some(true) {
-                    1
-                } else {
-                    config.parallel.unwrap_or(1).max(1)
-                };
+                let streams = config.slots();
                 // Explicit context is a total pool; the auto-fit minimum is per sequence.
                 let planned_context_length = config
                     .context_length
@@ -3530,7 +3532,8 @@ impl AppState {
     }
 
     /// Records a model its router holds as resident under a config, and
-    /// answers the config with the context the engine allocated.
+    /// answers the config with the context the engine allocated over its
+    /// slots.
     fn resident_under(
         &self,
         id: &str,
@@ -3538,18 +3541,19 @@ impl AppState {
         config: LoadConfig,
         prompt: PromptConfig,
     ) -> LoadConfig {
-        let context_length = router.status(id).and_then(|m| m.n_ctx);
+        let slot = router.status(id).and_then(|m| m.n_ctx);
+        let slots = config.slots();
         self.touch(id, |r| {
             r.failed = None;
             r.loaded_config = Some(config.clone());
             r.loaded_prompt = Some(prompt);
-            r.context_length = context_length;
+            r.context_length = slot;
             if r.loaded_at.is_none() {
                 r.loaded_at = Some(unix_now());
             }
         });
         LoadConfig {
-            context_length,
+            context_length: slot.map(|slot| slot.saturating_mul(slots)),
             ..config
         }
     }

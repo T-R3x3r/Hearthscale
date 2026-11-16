@@ -182,6 +182,16 @@ impl LoadConfig {
         self == &Self::default()
     }
 
+    /// The slots that split the context between them: one where the slots
+    /// share a unified KV cache, as they do when the runtime sets their
+    /// number itself.
+    pub fn slots(&self) -> u32 {
+        match (self.unified_kv, self.parallel) {
+            (Some(true), _) | (_, None) => 1,
+            (_, Some(parallel)) => parallel.max(1),
+        }
+    }
+
     /// This set with every field `over` states replacing it — one step of
     /// the resolution order. A layer that names GPU layers or an offload
     /// fraction clears the other, since the two exclude each other.

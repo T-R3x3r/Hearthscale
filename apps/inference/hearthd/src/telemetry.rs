@@ -880,10 +880,10 @@ pub fn count(state: &AppState, origin: Origin, completion: &Measured) {
     sum.prompt_tokens += u64::from(*prompt_tokens);
     sum.answer_tokens += u64::from(*answer_tokens);
     if prompt_tokens.saturating_sub(*cached_tokens) >= crate::reports::PROMPT_TOKENS {
-        sum.prompt_speeds.push(*prompt_per_second);
+        sum.prompt_speeds.extend(*prompt_per_second);
     }
     if *answer_tokens >= crate::reports::ANSWER_TOKENS {
-        sum.answer_speeds.push(*answer_per_second);
+        sum.answer_speeds.extend(*answer_per_second);
     }
 }
 

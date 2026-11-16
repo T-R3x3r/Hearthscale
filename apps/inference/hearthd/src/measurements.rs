@@ -47,12 +47,16 @@ pub enum Record {
         prompt_tokens: u32,
         /// Prompt tokens the engine reused from its cache and did not read.
         cached_tokens: u32,
-        prompt_per_second: f64,
+        /// The engine's speeds and its time to the first answer token, where
+        /// the answer states the engine's timings; an answer that states only
+        /// the usage of its API has none.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        prompt_per_second: Option<f64>,
         answer_tokens: u32,
-        answer_per_second: f64,
-        /// How long the engine read the prompt before its first answer
-        /// token.
-        first_token_ms: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        answer_per_second: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        first_token_ms: Option<f64>,
     },
     #[serde(rename_all = "camelCase")]
     Job {

@@ -351,16 +351,18 @@ pub async fn audit(mut req: Request, next: Next) -> Response {
             .is_some_and(|v| v.to_str().unwrap_or("").starts_with("application/json"));
         if json {
             let mut body = std::mem::replace(req.body_mut(), Body::empty());
-            let (limit, words) = crate::server::body_limit(req.uri().path());
+            let path = req.uri().path().to_owned();
+            let (limit, words) = crate::server::body_limit(&path);
             let mut read = Vec::new();
             let larger = loop {
                 match body.frame().await {
                     None => break false,
                     Some(Err(e)) => {
-                        return crate::server::error(
+                        let refused = crate::server::error(
                             axum::http::StatusCode::BAD_REQUEST,
                             anyhow::anyhow!("the request's body could not be read: {e}"),
-                        )
+                        );
+                        return crate::server::shaped(&path, refused).await;
                     }
                     Some(Ok(frame)) => {
                         let Ok(data) = frame.into_data() else {
@@ -375,10 +377,11 @@ pub async fn audit(mut req: Request, next: Next) -> Response {
             };
             if larger {
                 crate::uploads::linger(body);
-                return crate::server::error(
+                let refused = crate::server::error(
                     axum::http::StatusCode::PAYLOAD_TOO_LARGE,
                     crate::fail::fail("invalid_request", words),
                 );
+                return crate::server::shaped(&path, refused).await;
             }
             let bytes = axum::body::Bytes::from(read);
             if let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes) {

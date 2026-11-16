@@ -224,11 +224,12 @@ async fn require_token(State(token): State<Arc<String>>, req: Request, next: Nex
     if presented == Some(token.as_str()) {
         return next.run(req).await;
     }
-    (
+    let refused = (
         StatusCode::UNAUTHORIZED,
         Json(json!({ "error": { "code": "not_approved", "message": "this route needs the install's bearer token" } })),
     )
-        .into_response()
+        .into_response();
+    server::shaped(req.uri().path(), refused).await
 }
 
 impl Daemon {

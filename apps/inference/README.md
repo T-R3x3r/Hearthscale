@@ -853,27 +853,46 @@ Chat takes three request shapes, each on its own route of the contract
 plane and answered by the router in its own shape: OpenAI's Chat
 Completions (`/v1/chat/completions`), Anthropic's Messages
 (`/v1/messages`, and `/v1/messages/count_tokens`, which counts a request's
-input tokens), and OpenAI's Responses (`/v1/responses`). The Server
-translates neither requests nor answers: llama.cpp makes a chat completion
-of the other two shapes, so `server::ChatRoute` reads a request's
-parameters by the chat completion it becomes and puts the model's
-settings the request leaves out where llama.cpp reads them: the top level
-of a chat completion, a Messages request's `system` or a Responses
-request's `instructions` for the system prompt, and the other shapes'
-`extra_params` for the rest. A system or developer message after the
-start of the chat (after a Messages request's `system`, a Responses
-request's `instructions`, or the first message) opens the user turn it
-belongs to, the user message before it, else the one after it, else a
-user message of its own: many chat templates take a system message only
-first; its text goes before the user's own text, so the model reads it as
-the context of the request; and the turn stays the same from request to
-request, so the runtime's cache of the conversation holds. Every shape
+input tokens), and OpenAI's Responses (`/v1/responses`). llama.cpp makes
+a chat completion of the other two shapes and answers each in its own;
+`server::ChatRoute` holds what the Server does beside it. It reads a
+request's parameters by the
+chat completion it becomes and puts the model's settings the request
+leaves out where llama.cpp reads them: the top level of a chat
+completion, a Messages request's `system` or a Responses request's
+`instructions` for the system prompt, and the other shapes'
+`extra_params` for the rest. It turns the thinking level a request names
+(`reasoning_effort`, `reasoning.effort`, Anthropic's `thinking` and
+`output_config.effort`) into what the model's chat template takes. It
+moves each run of system or developer messages after the start of the
+chat (after a Messages request's `system`, a Responses request's
+`instructions`, or the first message), in its order, to the start of the
+user turn it belongs to, the user message right after the run, else the
+one right before it, else a user message of its own: many chat templates
+take a system message only first; the run's text goes before the user's
+own text, so the model reads it as the context of the request; and the
+turn stays the same from request to request, so the runtime's cache of
+the conversation holds. It refuses what Anthropic's API refuses and
+llama.cpp would not refuse as the request's fault: a Messages request
+without `messages`, and `thinking` enabled without a budget. Every shape
 loads the model, takes a turn, carries the adapters' weights, and loads
 again once for a prompt longer than the context, whose refusal llama.cpp
-states alike on every route.
-A stream ends at its shape's closing event (`[DONE]`, `message_stop`,
-`response.completed`), and one cut short ends with the failure as an
-error event of its shape.
+states alike on every route; a request llama.cpp refuses as its fault
+keeps llama.cpp's status. The answer it changes is a refusal of its own,
+which takes the route's shape (`ChatRoute::shape`): the Server's error on
+a chat completion, Anthropic's on Messages with the Server's `code`
+beside Anthropic's `type`, OpenAI's on Responses. An overflow reads as
+each API states one, on which its clients shorten the conversation:
+Anthropic's `prompt is too long: <tokens> tokens > <context> maximum`,
+and OpenAI's `context_length_exceeded`, which a streamed Responses
+request receives in a `response.failed` event. A stream ends at its
+shape's closing event (`[DONE]`, `message_stop`, `response.completed`),
+and one cut short ends with the failure as the error event of its shape:
+a `data` line with the error on a chat completion, `event: error` on
+Messages, `event: response.failed` on Responses. An answer's tokens count
+toward the usage from llama.cpp's own timings where the answer carries
+them, a chat completion and a streamed Responses answer, and otherwise
+from the usage of its API, which states no speeds.
 
 The contract plane carries Discover's reads of Hugging Face,
 read-only and with no token, so an app or a paired platform finds the

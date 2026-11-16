@@ -378,10 +378,10 @@ fn row(state: &AppState, record: &ModelRecord, records: &[Record]) -> Option<Mod
                 ..
             } => {
                 if prompt_tokens.saturating_sub(*cached_tokens) >= PROMPT_TOKENS {
-                    prompt.push(*prompt_per_second);
+                    prompt.extend(*prompt_per_second);
                 }
                 if *answer_tokens >= ANSWER_TOKENS {
-                    answer.push(*answer_per_second);
+                    answer.extend(*answer_per_second);
                 }
             }
             Record::Job {

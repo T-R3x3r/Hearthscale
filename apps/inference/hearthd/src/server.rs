@@ -1160,25 +1160,30 @@ impl ChatRoute {
         }
     }
 
+    /// What the route answers.
+    fn serves(self) -> &'static str {
+        match self {
+            ChatRoute::Completions => "chat completions",
+            ChatRoute::Messages | ChatRoute::CountTokens => "Anthropic's Messages API",
+            ChatRoute::Responses => "OpenAI's Responses API",
+        }
+    }
+
     /// Why the API whose shape the route takes refuses a request that the
-    /// router would run: Anthropic's requires a budget with `thinking`
-    /// enabled. The refusal is in that API's error shape, with the
-    /// Server's code beside its type.
-    fn refusal(self, request: &Map<String, Value>) -> Option<Response> {
-        let unbudgeted = self.anthropic()
-            && nested(request, "thinking", "type").and_then(Value::as_str) == Some("enabled")
+    /// router would not refuse as a request's fault: Anthropic's requires
+    /// `messages`, whose absence the router answers as a fault of its own,
+    /// and a budget with `thinking` enabled, where the router sets one.
+    fn refused(self, request: &Map<String, Value>) -> Option<&'static str> {
+        if !self.anthropic() {
+            return None;
+        }
+        if !request.get("messages").is_some_and(Value::is_array) {
+            return Some("messages is required, as a list of turns.");
+        }
+        let unbudgeted = nested(request, "thinking", "type").and_then(Value::as_str)
+            == Some("enabled")
             && nested(request, "thinking", "budget_tokens").is_none();
-        unbudgeted.then(|| {
-            let error = json!({
-                "type": "error",
-                "error": {
-                    "type": "invalid_request_error",
-                    "code": "invalid_request",
-                    "message": "thinking.budget_tokens is required when thinking is enabled.",
-                }
-            });
-            (StatusCode::BAD_REQUEST, Json(error)).into_response()
-        })
+        unbudgeted.then_some("thinking.budget_tokens is required when thinking is enabled.")
     }
 
     /// The field that lists a request's turns.
@@ -1203,13 +1208,13 @@ impl ChatRoute {
         }
     }
 
-    /// Makes each system message after the start of the chat part of the
-    /// user turn it belongs to: the user message before it, where no other
-    /// turn stands between, else the user message after it, else a user
+    /// Makes each run of system messages after the start of the chat part
+    /// of the user turn it belongs to, in its order: the user message right
+    /// after the run, else the user message right before it, else a user
     /// message of its own. Many chat templates take a system message only
-    /// first. Its text goes before the user's own text, so the model reads
-    /// it as the context of the request, and the turn stays the same from
-    /// request to request, so the runtime's cache of it holds.
+    /// first. The run's text goes before the user's own text, so the model
+    /// reads it as the context of the request, and the turn stays the same
+    /// from request to request, so the runtime's cache of it holds.
     fn fold_late_system(self, request: &mut Map<String, Value>) {
         let part = if self == ChatRoute::Responses {
             "input_text"
@@ -1227,19 +1232,26 @@ impl ChatRoute {
                 at += 1;
                 continue;
             }
-            let mut late = content_parts(items.remove(at).get("content"), part);
-            let user = if at > 0 && is_user(&items[at - 1]) {
-                Some(at - 1)
+            let end = items[at..]
+                .iter()
+                .position(|item| !is_system(item))
+                .map_or(items.len(), |length| at + length);
+            let mut run: Vec<Value> = items
+                .drain(at..end)
+                .flat_map(|item| content_parts(item.get("content"), part))
+                .collect();
+            let user = if items.get(at).is_some_and(is_user) {
+                Some(at)
             } else {
-                items.get(at).is_some_and(is_user).then_some(at)
+                (at > 0 && is_user(&items[at - 1])).then(|| at - 1)
             };
             match user {
                 Some(user) => {
-                    late.extend(content_parts(items[user].get("content"), part));
-                    items[user]["content"] = Value::Array(late);
+                    run.extend(content_parts(items[user].get("content"), part));
+                    items[user]["content"] = Value::Array(run);
                 }
                 None => {
-                    items.insert(at, json!({ "role": "user", "content": late }));
+                    items.insert(at, json!({ "role": "user", "content": run }));
                     at += 1;
                 }
             }
@@ -1393,14 +1405,188 @@ impl ChatRoute {
         }
     }
 
-    /// An event that ends a stream with `failure`, after a blank line that
-    /// ends whatever the runtime left of an event.
-    fn failure(self, failure: Value) -> String {
-        if self.anthropic() {
-            format!("\n\nevent: error\ndata: {failure}\n\n")
-        } else {
-            format!("\n\ndata: {failure}\n\n")
+    /// A refusal in the shape of the route's API: the Server's own on a
+    /// chat completion; Anthropic's on Messages, with the Server's code
+    /// beside Anthropic's type; OpenAI's on Responses. A context overflow
+    /// reads as each API states one, on which its clients shorten the
+    /// conversation.
+    fn error_body(self, refusal: &Refusal) -> Value {
+        match self {
+            ChatRoute::Completions => {
+                let mut error = json!({ "code": refusal.code, "message": refusal.message });
+                if let Some(tokens) = refusal.request_tokens {
+                    error["requestTokens"] = json!(tokens);
+                }
+                if let Some(tokens) = refusal.context_tokens {
+                    error["contextTokens"] = json!(tokens);
+                }
+                json!({ "error": error })
+            }
+            ChatRoute::Messages | ChatRoute::CountTokens => json!({
+                "type": "error",
+                "error": {
+                    "type": anthropic_type(refusal.status),
+                    "code": refusal.code,
+                    "message": refusal.anthropic_words(),
+                }
+            }),
+            ChatRoute::Responses => json!({
+                "error": {
+                    "type": if refusal.status.is_server_error() {
+                        "server_error"
+                    } else {
+                        "invalid_request_error"
+                    },
+                    "code": refusal.openai_code(),
+                    "message": refusal.message,
+                    "param": null,
+                }
+            }),
         }
+    }
+
+    /// An event that ends a stream with a refusal, as the route's API ends
+    /// one, after a blank line that ends whatever the runtime left of an
+    /// event.
+    fn failure(self, refusal: &Refusal) -> String {
+        let body = self.error_body(refusal);
+        match self {
+            ChatRoute::Completions => format!("\n\ndata: {body}\n\n"),
+            ChatRoute::Messages | ChatRoute::CountTokens => {
+                format!("\n\nevent: error\ndata: {body}\n\n")
+            }
+            ChatRoute::Responses => {
+                let failed = json!({
+                    "type": "response.failed",
+                    "response": {
+                        "status": "failed",
+                        "error": {
+                            "code": body["error"]["code"],
+                            "message": body["error"]["message"],
+                        },
+                    },
+                });
+                format!("\n\nevent: response.failed\ndata: {failed}\n\n")
+            }
+        }
+    }
+
+    /// An answer of the route with its refusal in the shape of the route's
+    /// API, where the Server's own error body states one; a streamed
+    /// Responses request learns of an overflow from a failed response in a
+    /// stream, as OpenAI's streams state one. Any other answer passes as it
+    /// is.
+    async fn shape(self, response: Response, streamed: bool) -> Response {
+        if self == ChatRoute::Completions || response.status().is_success() {
+            return response;
+        }
+        let (parts, body) = response.into_parts();
+        let bytes = axum::body::to_bytes(body, MAX_REQUEST_BYTES)
+            .await
+            .unwrap_or_default();
+        let Some(refusal) = serde_json::from_slice(&bytes)
+            .ok()
+            .and_then(|body| Refusal::of(parts.status, &body))
+        else {
+            return Response::from_parts(parts, Body::from(bytes));
+        };
+        if streamed && self == ChatRoute::Responses && refusal.overflows() {
+            return (
+                [(axum::http::header::CONTENT_TYPE, "text/event-stream")],
+                self.failure(&refusal),
+            )
+                .into_response();
+        }
+        (parts.status, Json(self.error_body(&refusal))).into_response()
+    }
+}
+
+/// A refusal of a chat route's own layers, such as a body larger than the
+/// route reads, in the shape of the route's API; any other answer passes as
+/// it is.
+pub(crate) async fn shaped(path: &str, response: Response) -> Response {
+    match ChatRoute::ALL
+        .into_iter()
+        .find(|route| route.path() == path)
+    {
+        Some(route) => route.shape(response, false).await,
+        None => response,
+    }
+}
+
+/// A refusal in the Server's words, as its error body states it: the
+/// contract's code and message, and the sizes of a context overflow where
+/// the runtime counts them.
+struct Refusal {
+    status: StatusCode,
+    code: String,
+    message: String,
+    request_tokens: Option<u64>,
+    context_tokens: Option<u64>,
+}
+
+impl Refusal {
+    /// The refusal an error body of the Server's states.
+    fn of(status: StatusCode, body: &Value) -> Option<Refusal> {
+        let error = body.get("error")?;
+        Some(Refusal {
+            status,
+            code: error.get("code")?.as_str()?.to_owned(),
+            message: error.get("message")?.as_str()?.to_owned(),
+            request_tokens: error.get("requestTokens").and_then(Value::as_u64),
+            context_tokens: error.get("contextTokens").and_then(Value::as_u64),
+        })
+    }
+
+    fn of_body(status: StatusCode, body: InferenceErrorBody) -> Refusal {
+        Refusal {
+            status,
+            code: body.code.to_owned(),
+            message: body.message,
+            request_tokens: body.request_tokens,
+            context_tokens: body.context_tokens,
+        }
+    }
+
+    fn overflows(&self) -> bool {
+        self.code == "context_overflow"
+    }
+
+    /// The message in Anthropic's words, which state an overflow as a
+    /// prompt too long, with its tokens and the most the model reads where
+    /// the runtime counts them.
+    fn anthropic_words(&self) -> String {
+        if !self.overflows() {
+            return self.message.clone();
+        }
+        match (self.request_tokens, self.context_tokens) {
+            (Some(request), Some(context)) => {
+                format!("prompt is too long: {request} tokens > {context} maximum")
+            }
+            _ => format!("prompt is too long: {}", self.message),
+        }
+    }
+
+    /// The code in OpenAI's words, where OpenAI's API names the refusal.
+    fn openai_code(&self) -> &str {
+        match self.code.as_str() {
+            "context_overflow" => "context_length_exceeded",
+            "model_unknown" => "model_not_found",
+            code => code,
+        }
+    }
+}
+
+/// Anthropic's type of an error with this status.
+fn anthropic_type(status: StatusCode) -> &'static str {
+    match status {
+        StatusCode::UNAUTHORIZED => "authentication_error",
+        StatusCode::FORBIDDEN => "permission_error",
+        StatusCode::NOT_FOUND => "not_found_error",
+        StatusCode::PAYLOAD_TOO_LARGE => "request_too_large",
+        StatusCode::TOO_MANY_REQUESTS => "rate_limit_error",
+        status if status.is_server_error() => "api_error",
+        _ => "invalid_request_error",
     }
 }
 
@@ -1427,27 +1613,44 @@ fn content_parts(content: Option<&Value>, part: &str) -> Vec<Value> {
     }
 }
 
-/// Proxy a chat request to the router, loading the model first if needed.
-/// The engine's response streams through untouched, except that its final
-/// timings are read for the catalogue where it states them; the model's
-/// active count drops when the stream ends. The engine's own overflow
-/// answer becomes `context_overflow`, with the sizes the engine states. A
-/// runtime that stops before it answers fails in words a person reads, and
-/// an event stream it ends part way closes with that failure as its last
-/// event. A thinking level, in Hearthscale's words or OpenAI's, runs at the
-/// nearest level the model has, over the model's thinking settings, and
-/// `auto` at the level those settings name; an `enable_thinking` in the
-/// request's own template parameters and a budget of its own still win.
-/// The model's settings fill what the request leaves out.
+/// Answers a chat request as `answer` runs it, with a refusal of the
+/// Server's in the shape of the route's API.
 async fn generate(
     route: ChatRoute,
     State(state): State<SharedState>,
     peer: Option<axum::Extension<Peer>>,
     body: axum::body::Bytes,
 ) -> Response {
-    let Ok(mut req) = serde_json::from_slice::<serde_json::Value>(&body) else {
-        return error(StatusCode::BAD_REQUEST, anyhow::anyhow!("body is not JSON"));
+    let Ok(req) = serde_json::from_slice::<Value>(&body) else {
+        let refused = error(StatusCode::BAD_REQUEST, anyhow::anyhow!("body is not JSON"));
+        return route.shape(refused, false).await;
     };
+    let streamed = req.get("stream").and_then(Value::as_bool) == Some(true);
+    route
+        .shape(answer(route, state, peer, req).await, streamed)
+        .await
+}
+
+/// Proxy a chat request to the router, loading the model first if needed.
+/// The engine's response streams through untouched, except that what it
+/// states of its tokens is read for the catalogue and the usage counts;
+/// the model's active count drops when the stream ends. The engine's own
+/// overflow answer becomes `context_overflow`, with the sizes the engine
+/// states, and a request the engine refuses as the request's fault keeps
+/// the engine's status. A runtime that stops before it answers fails in
+/// words a person reads, and an event stream it ends part way closes with
+/// that failure as its last event. A thinking level, in Hearthscale's
+/// words or OpenAI's, runs at the nearest level the model has, over the
+/// model's thinking settings, and `auto` at the level those settings name;
+/// an `enable_thinking` in the request's own template parameters and a
+/// budget of its own still win. The model's settings fill what the request
+/// leaves out.
+async fn answer(
+    route: ChatRoute,
+    state: SharedState,
+    peer: Option<axum::Extension<Peer>>,
+    mut req: Value,
+) -> Response {
     let Some(model) = req.get("model").and_then(|m| m.as_str()).map(String::from) else {
         return error(
             StatusCode::BAD_REQUEST,
@@ -1465,14 +1668,14 @@ async fn generate(
             StatusCode::BAD_REQUEST,
             fail(
                 "invalid_request",
-                format!("{model} does not serve chat completions"),
+                format!("{model} does not serve {}", route.serves()),
             ),
         );
     }
     let mut settings = state.resolved_settings(&record);
     let request = req.as_object_mut().expect("model field requires an object");
-    if let Some(refused) = route.refusal(request) {
-        return refused;
+    if let Some(words) = route.refused(request) {
+        return error(StatusCode::BAD_REQUEST, fail("invalid_request", words));
     }
     route.fold_late_system(request);
     let batch = request.remove("priority").as_ref().and_then(|p| p.as_str()) == Some("batch");
@@ -1600,12 +1803,14 @@ async fn generate(
                 );
                 continue;
             }
-            return overflow(&engine, &label, message);
+            return overflow(&engine, &label, message, record.max_context_length);
         }
         if message == SHARED_OVERFLOW {
             return shared_overflow(&label, state.loaded_context(&model));
         }
-        return if status.is_server_error()
+        return if status.is_client_error() {
+            error(status, fail("invalid_request", message))
+        } else if status.is_server_error()
             && state
                 .model_ended(&record.engine, &model, ENDED_WITHIN)
                 .await
@@ -1628,10 +1833,11 @@ async fn generate(
     let status = resp.status();
     // The runtime ends a stream whose requests filled the shared context
     // with an error event in its own words; the requester gets the
-    // contract's overflow instead.
-    let filled = route.failure(json!({
-        "error": filled_error(&label, state.loaded_context(&model))
-    }));
+    // overflow instead.
+    let filled = route.failure(&Refusal::of_body(
+        StatusCode::BAD_REQUEST,
+        filled_error(&label, state.loaded_context(&model)),
+    ));
 
     let stream = futures_util::stream::unfold(
         Some((
@@ -1640,11 +1846,12 @@ async fn generate(
             state,
             model,
             Closing::new(route.closing()),
+            Meter::new(route, events),
         )),
         move |open| {
             let filled = filled.clone();
             async move {
-                let (mut resp, held, state, model, mut closing) = open?;
+                let (mut resp, held, state, model, mut closing, mut meter) = open?;
                 let cut = match resp.chunk().await {
                     Ok(Some(chunk)) => {
                         if events
@@ -1655,42 +1862,30 @@ async fn generate(
                             return Some((Ok(filled.into()), None));
                         }
                         closing.feed(&chunk);
-                        if let Some(timings) = timings(&chunk) {
-                            state.touch(&model, |r| {
-                                r.tokens_per_second = Some(timings.predicted_per_second)
-                            });
-                            let completion = crate::measurements::Record::Completion {
-                                at: crate::clock::unix_now(),
-                                model: model.clone(),
-                                prompt_tokens: timings.prompt_n,
-                                cached_tokens: timings.cache_n,
-                                prompt_per_second: timings.prompt_per_second,
-                                answer_tokens: timings.predicted_n,
-                                answer_per_second: timings.predicted_per_second,
-                                first_token_ms: timings.prompt_ms,
-                            };
-                            crate::measurements::append(&completion);
-                            crate::telemetry::count(&state, origin, &completion);
-                        }
+                        meter.feed(&chunk);
                         return Some((
                             Ok::<_, std::io::Error>(chunk),
-                            Some((resp, held, state, model, closing)),
+                            Some((resp, held, state, model, closing, meter)),
                         ));
                     }
-                    Ok(None) if closing.done || !events => return None,
+                    Ok(None) if closing.done || !events => {
+                        meter.record(&state, &model, origin);
+                        return None;
+                    }
                     Ok(None) => crate::router::stopped(anyhow::anyhow!(
                         "the event stream ended before its closing event"
                     )),
                     Err(_) if !events => return None,
                     Err(e) => crate::router::stopped(e),
                 };
-                let failure = json!({
-                    "error": {
-                        "code": crate::fail::code(&cut),
-                        "message": crate::fail::message(&cut),
-                    }
-                });
-                Some((Ok(route.failure(failure).into()), None))
+                let refusal = Refusal {
+                    status: StatusCode::BAD_GATEWAY,
+                    code: crate::fail::code(&cut).to_owned(),
+                    message: crate::fail::message(&cut),
+                    request_tokens: None,
+                    context_tokens: None,
+                };
+                Some((Ok(route.failure(&refusal).into()), None))
             }
         },
     );
@@ -1732,8 +1927,8 @@ impl Closing {
     }
 }
 
-/// The engine's own timings of a completion, as its final chunk states
-/// them.
+/// The engine's own timings of a completion: `prompt_n` counts the prompt
+/// tokens it read, and `cache_n` those it took from its cache instead.
 #[derive(serde::Deserialize)]
 struct Timings {
     #[serde(default)]
@@ -1745,13 +1940,140 @@ struct Timings {
     predicted_per_second: f64,
 }
 
-/// The timings where a chunk carries them: a flat object, the last in the
-/// chunk.
-fn timings(chunk: &[u8]) -> Option<Timings> {
-    let text = std::str::from_utf8(chunk).ok()?;
-    let rest = &text[text.rfind("\"timings\":")? + "\"timings\":".len()..];
-    let end = rest.find('}')?;
-    serde_json::from_str(&rest[..=end]).ok()
+/// What a chat answer states of its tokens, read as it passes: the
+/// engine's own timings where the answer carries them, as a chat
+/// completion and a streamed Responses answer do, else the usage of the
+/// route's API, which states no speeds.
+struct Meter {
+    route: ChatRoute,
+    events: bool,
+    /// The answer's bytes not read yet: the rest of an event, or the whole
+    /// body of an answer that is not a stream.
+    pending: Vec<u8>,
+    timings: Option<Timings>,
+    prompt_tokens: Option<u32>,
+    cached_tokens: u32,
+    answer_tokens: Option<u32>,
+}
+
+impl Meter {
+    fn new(route: ChatRoute, events: bool) -> Meter {
+        Meter {
+            route,
+            events,
+            pending: Vec::new(),
+            timings: None,
+            prompt_tokens: None,
+            cached_tokens: 0,
+            answer_tokens: None,
+        }
+    }
+
+    fn feed(&mut self, chunk: &[u8]) {
+        self.pending.extend_from_slice(chunk);
+        if !self.events {
+            return;
+        }
+        while let Some(cut) = self.pending.windows(2).position(|pair| pair == b"\n\n") {
+            let event: Vec<u8> = self.pending.drain(..cut + 2).collect();
+            for line in event.split(|byte| *byte == b'\n') {
+                if let Some(value) = line
+                    .strip_prefix(b"data: ")
+                    .and_then(|data| serde_json::from_slice::<Value>(data).ok())
+                {
+                    self.read(&value);
+                }
+            }
+        }
+    }
+
+    /// Reads the timings and the usage an event or a body states. A
+    /// Messages answer counts the prompt tokens read from the cache apart
+    /// from its input tokens; OpenAI's shapes count them among the prompt's.
+    fn read(&mut self, value: &Value) {
+        if let Some(timings) = value
+            .get("timings")
+            .and_then(|timings| serde_json::from_value(timings.clone()).ok())
+        {
+            self.timings = Some(timings);
+        }
+        let Some(usage) = ["/usage", "/message/usage", "/response/usage"]
+            .into_iter()
+            .find_map(|path| value.pointer(path))
+        else {
+            return;
+        };
+        let tokens = |path: &str| {
+            usage
+                .pointer(path)
+                .and_then(Value::as_u64)
+                .map(|tokens| u32::try_from(tokens).unwrap_or(u32::MAX))
+        };
+        let cached = tokens("/cache_read_input_tokens")
+            .or_else(|| tokens("/input_tokens_details/cached_tokens"))
+            .or_else(|| tokens("/prompt_tokens_details/cached_tokens"));
+        if let Some(cached) = cached {
+            self.cached_tokens = cached;
+        }
+        let prompt = match self.route {
+            ChatRoute::Messages | ChatRoute::CountTokens => tokens("/input_tokens")
+                .map(|input| input.saturating_add(cached.unwrap_or_default())),
+            ChatRoute::Responses => tokens("/input_tokens"),
+            ChatRoute::Completions => tokens("/prompt_tokens"),
+        };
+        if let Some(prompt) = prompt {
+            self.prompt_tokens = Some(prompt);
+        }
+        if let Some(answer) = tokens("/output_tokens").or_else(|| tokens("/completion_tokens")) {
+            self.answer_tokens = Some(answer);
+        }
+    }
+
+    /// Records the completion the answer stated, once it has ended.
+    fn record(mut self, state: &SharedState, model: &str, origin: crate::telemetry::Origin) {
+        if !self.events {
+            let body = std::mem::take(&mut self.pending);
+            if let Ok(value) = serde_json::from_slice::<Value>(&body) {
+                self.read(&value);
+            }
+        }
+        let completion = match self.timings {
+            Some(timings) => {
+                state.touch(model, |r| {
+                    r.tokens_per_second = Some(timings.predicted_per_second)
+                });
+                crate::measurements::Record::Completion {
+                    at: crate::clock::unix_now(),
+                    model: model.to_owned(),
+                    prompt_tokens: timings.prompt_n.saturating_add(timings.cache_n),
+                    cached_tokens: timings.cache_n,
+                    prompt_per_second: Some(timings.prompt_per_second),
+                    answer_tokens: timings.predicted_n,
+                    answer_per_second: Some(timings.predicted_per_second),
+                    first_token_ms: Some(timings.prompt_ms),
+                }
+            }
+            None => {
+                let (Some(prompt_tokens), Some(answer_tokens)) =
+                    (self.prompt_tokens, self.answer_tokens)
+                else {
+                    return;
+                };
+                crate::measurements::Record::Completion {
+                    at: crate::clock::unix_now(),
+                    model: model.to_owned(),
+                    prompt_tokens,
+                    cached_tokens: self.cached_tokens,
+                    prompt_per_second: None,
+                    answer_tokens,
+                    answer_per_second: None,
+                    first_token_ms: None,
+                }
+            }
+        };
+        crate::measurements::append(&completion);
+        crate::telemetry::count(state, origin, &completion);
+    }
 }
 
 #[derive(serde::Deserialize)]
@@ -3841,22 +4163,38 @@ pub(crate) fn error(status: StatusCode, e: anyhow::Error) -> Response {
 
 /// The answer to a request longer than the window its model loaded with:
 /// `context_overflow`, with the runtime's words and the sizes its own
-/// error states, `n_prompt_tokens` and `n_ctx` in llama.cpp's.
-fn overflow(engine: &serde_json::Value, label: &str, message: String) -> Response {
+/// error states, `n_prompt_tokens` and `n_ctx` in llama.cpp's. A request
+/// longer than `most`, the longest context the model reads, states that
+/// context, since no load of the model holds the request.
+fn overflow(
+    engine: &serde_json::Value,
+    label: &str,
+    message: String,
+    most: Option<u32>,
+) -> Response {
     let size = |key: &str| {
         engine
             .get("error")
             .and_then(|error| error.get(key))
             .and_then(serde_json::Value::as_u64)
     };
-    let (request_tokens, context_tokens) = (size("n_prompt_tokens"), size("n_ctx"));
-    let message = match request_tokens.zip(context_tokens) {
-        Some((request, window)) => format!(
+    let request_tokens = size("n_prompt_tokens");
+    let longest = most
+        .map(u64::from)
+        .filter(|most| request_tokens.is_some_and(|request| request >= *most));
+    let context_tokens = longest.or_else(|| size("n_ctx"));
+    let message = match (request_tokens, context_tokens) {
+        (Some(request), Some(window)) if longest.is_some() => format!(
+            "The request takes {} tokens, more than the {} tokens of context {label} reads at most.",
+            crate::memory::grouped(request),
+            crate::memory::grouped(window)
+        ),
+        (Some(request), Some(window)) => format!(
             "The request takes {} tokens, more than the {} tokens of context {label} is loaded with.",
             crate::memory::grouped(request),
             crate::memory::grouped(window)
         ),
-        None => message,
+        _ => message,
     };
     (
         StatusCode::BAD_REQUEST,

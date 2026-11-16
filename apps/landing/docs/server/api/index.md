@@ -51,7 +51,7 @@ The token also protects the Server's settings. Do not put it in a web page, a sh
 
 ## If a request fails
 
-A refused request returns an `error` object with a `code` and a `message`. Show the message unchanged so the user can read the reason.
+A refused request returns an `error` object with a `code` and a `message`. Show the message unchanged so the user can read the reason. On `/v1/messages` and `/v1/responses`, the error takes the form of those APIs: see [Messages and Responses](/docs/server/api/endpoints#messages-responses).
 
 | Status and `code`       | What it means, and what to do                                                                                                                                                                                                                                                                                                        |
 | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

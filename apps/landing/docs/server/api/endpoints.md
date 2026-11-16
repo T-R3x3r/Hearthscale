@@ -66,7 +66,7 @@ Applications made for Anthropic's Messages API or OpenAI's Responses API use you
 
 `/v1/messages/count_tokens` takes a Messages request and answers the tokens its input takes, as `input_tokens`. Like a chat request, it loads the model.
 
-The model's saved settings apply as they do in chat. So do `context_tokens` and `priority` at the top level of the request, the reload for a prompt longer than the context, `context_overflow`, and the place of a system message after the first turn. A Messages request's `system` and a Responses request's `instructions` come first.
+The model's saved settings apply as they do in chat. So do `context_tokens` and `priority` at the top level of the request, the reload for a prompt longer than the context, and the place of a system message after the first turn. A Messages request's `system` and a Responses request's `instructions` come first. A run of system or developer messages after them goes, in its order, to the start of the user turn that follows it.
 
 | Option                 | What it does                                                                                                                                                                                                                                                                                                    |
 | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -75,9 +75,11 @@ The model's saved settings apply as they do in chat. So do `context_tokens` and 
 | `thinking`             | In a Messages request, `{"type": "disabled"}` turns thinking off. Without `output_config.effort`, `{"type": "enabled", "budget_tokens": 4096}` thinks at `"max"` within that budget, and `{"type": "adaptive"}` at the level the model's settings name. As in Anthropic's API, `enabled` needs `budget_tokens`. |
 | `extra_params`         | Runtime options the shape does not name, by their names in chat, such as `{"min_p": 0.05}` or `{"lora": [{"id": 0, "scale": 0.5}]}`.                                                                                                                                                                            |
 
-A Responses request carries the whole conversation in `input`. Server keeps no responses, so it refuses `previous_response_id`. Only function tools reach the model.
+A Responses request carries the whole conversation in `input`. Server keeps no responses, so a request with `previous_response_id` gets 400. Of the Responses tools, only functions reach the model.
 
-Errors have the same form as on every route: an `error` object with a `code` and a `message`. A Messages request that Anthropic's API refuses, such as `thinking` enabled without `budget_tokens`, also gets that API's `type` fields. A stream that ends early ends with an `error` event in the form of its API.
+Errors take the form of each API. On `/v1/messages` and `/v1/messages/count_tokens`, an error is Anthropic's, `{"type": "error", "error": {"type": "...", "code": "...", "message": "..."}}`, with the Server's `code` beside Anthropic's `type`. On `/v1/responses`, it is OpenAI's, `{"error": {"type": "...", "code": "...", "message": "...", "param": null}}`. A request that the runtime refuses keeps the runtime's status, such as 400.
+
+A prompt longer than the context the model can read ends as each API states it, so a tool that shortens its conversation on one does so here. On Messages, the status is 400 and the message is `prompt is too long: <tokens> tokens > <context> maximum`. On Responses, the code is `context_length_exceeded`: in a `response.failed` event when the request streams, and with 400 when it does not. A stream that ends early ends with the error event of its API: `event: error` on Messages, and `event: response.failed` on Responses.
 
 ## Embeddings {#embeddings}
 

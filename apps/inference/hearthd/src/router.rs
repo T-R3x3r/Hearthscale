@@ -36,7 +36,8 @@ pub struct RouterModel {
     /// progress events have said.
     pub load: Option<f64>,
     pub exit_code: Option<i64>,
-    /// The context the child allocated, while loaded.
+    /// The context the child allocated for one slot, as the router lists
+    /// it, while loaded.
     pub n_ctx: Option<u32>,
 }
 
