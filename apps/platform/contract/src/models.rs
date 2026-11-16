@@ -951,6 +951,10 @@ pub enum ModelEvent {
         kind: ModelKind,
         chosen: EffectiveModel,
     },
+    /// The model API was turned on or off, its port opened or failed to,
+    /// or its token was replaced; `GET /model-api` reads it now.
+    #[serde(rename = "model-api.changed")]
+    ApiChanged,
 }
 
 /// The fields a person may write on a provider record.

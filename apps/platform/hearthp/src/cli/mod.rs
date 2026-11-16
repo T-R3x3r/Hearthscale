@@ -8,6 +8,9 @@
 //!   hearthscale authority                                tail the authority log
 //!   hearthscale cards [<card> <option>|no]               the open cards; answer one
 //!   hearthscale model role <kind> [card]                 read or set the card a kind runs on
+//!   hearthscale model-api [on|off|new-token]             the model API's switch, address, token and models
+//!   hearthscale launch <claude|codex> [--model <id>] [-- <arguments>]
+//!                                                        a coding tool in this folder on the model API
 //!   hearthscale level [app] [level] [--confirm]          read or set an app's permission level
 //!   hearthscale account [link|unlink|cancel]             the account link and the account's computers
 //!   hearthscale connector login <id>                     sign an http connector in with no window
@@ -46,6 +49,7 @@ mod import;
 mod level;
 mod logs;
 mod model;
+mod model_api;
 mod pack;
 mod pair;
 mod profile;
@@ -66,7 +70,7 @@ use toolkit::paths::resolve;
 use crate::paths::{platform_data_root, shared_root};
 use attach::Target;
 
-pub const USAGE: &str = "usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | cards [<card> <option>|no] | model role <kind> [card] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | app login <app> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox [status] | fsck | backup <file> | restore [--replace] <file> | pair [endpoint id] | unpair <device>>, or --on <device> <command>";
+pub const USAGE: &str = "usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | cards [<card> <option>|no] | model role <kind> [card] | model-api [on|off|new-token] | launch <claude|codex> [--model <id>] [-- <arguments>] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | app login <app> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox [status] | fsck | backup <file> | restore [--replace] <file> | pair [endpoint id] | unpair <device>>, or --on <device> <command>";
 
 #[derive(Parser)]
 #[command(
@@ -94,6 +98,10 @@ enum Command {
         #[arg(trailing_var_arg = true, allow_hyphen_values = true)]
         words: Vec<String>,
     },
+    ModelApi {
+        verb: Option<String>,
+    },
+    Launch(LaunchArgs),
     Level(LevelArgs),
     Account {
         verb: Option<String>,
@@ -159,6 +167,17 @@ pub struct ServeArgs {
 
 #[derive(Args)]
 #[command(args_override_self = true)]
+struct LaunchArgs {
+    tool: String,
+    #[arg(long, value_name = "id")]
+    model: Option<String>,
+    /// The words after `--`, which the tool takes as they are.
+    #[arg(last = true, allow_hyphen_values = true)]
+    rest: Vec<String>,
+}
+
+#[derive(Args)]
+#[command(args_override_self = true)]
 struct LevelArgs {
     app: Option<String>,
     level: Option<String>,
@@ -168,13 +187,15 @@ struct LevelArgs {
 
 /// The names of the commands, so a word that names none prints the usage
 /// as an answer rather than as a refusal.
-const COMMANDS: [&str; 22] = [
+const COMMANDS: [&str; 24] = [
     "serve",
     "stop",
     "doctor",
     "authority",
     "cards",
     "model",
+    "model-api",
+    "launch",
     "level",
     "account",
     "connector",
@@ -245,9 +266,14 @@ pub fn run(mut argv: Vec<String>) -> ExitCode {
         ));
     }
     // A chat's text may hold the word "help", so only the switches count
-    // among a command's words.
+    // among a command's words, and none of the words after `--`, which a
+    // command hands on as they are.
     let first = argv.first().map(String::as_str);
-    if first.is_none_or(|word| word == "help") || argv.iter().any(|a| a == "--help" || a == "-h") {
+    let asks_help = argv
+        .iter()
+        .take_while(|a| *a != "--")
+        .any(|a| a == "--help" || a == "-h");
+    if first.is_none_or(|word| word == "help") || asks_help {
         println!("{USAGE}");
         return ExitCode::SUCCESS;
     }
@@ -335,6 +361,10 @@ async fn dispatch(command: Command, on: Option<String>) -> Outcome {
             let card = words.get(2).cloned();
             let kind = kind.clone();
             with_target(on, |target| model::role(target, kind, card)).await
+        }
+        Command::ModelApi { verb } => with_root(|root| model_api::model_api(root, verb)).await,
+        Command::Launch(args) => {
+            with_root(|root| model_api::launch(root, args.tool, args.model, args.rest)).await
         }
         Command::Level(args) => {
             with_target(on, |target| {

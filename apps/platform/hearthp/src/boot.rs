@@ -925,6 +925,7 @@ async fn boot(
     .merge(apps::triggers::inbound_route(triggers.clone()))
     .merge(models::open_routes(models.clone()));
     let (rejoining, members) = (peers.clone(), catalogue.clone());
+    let model_api = models.api_routes();
     let emit = events.clone();
     // The routes a view reaches through the window that hosts it, which a
     // window reaches itself too.
@@ -994,6 +995,7 @@ async fn boot(
     let modules = Router::new()
         .merge(views)
         .nest("/remote", remote::routes(remote.clone()))
+        .nest("/model-api", model_api)
         .merge(consent::routes(Consent {
             asks,
             levels: levels.clone(),

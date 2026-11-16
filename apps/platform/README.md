@@ -78,7 +78,17 @@ models/      the model registry (providers.json, this device's Server, a
              device's Server's usage data, the Servers nearby, each
              Hearthscale Server's Discover, the Servers on other devices
              this device manages and the window's relay of their
-             management routes, its body and answer streamed, among them
+             management routes, its body and answer streamed, among them;
+             and the model API, off until the person turns it on in
+             `model-api.json`: a listener on 127.0.0.1:7286, held from
+             every fenced process, that takes its token from the keychain
+             as a bearer token or `x-api-key`, lists the chat models of
+             the Hearthscale Servers this device uses at `/v1/models`, and
+             sends `/v1/chat/completions`, `/v1/messages`,
+             `/v1/messages/count_tokens` and `/v1/responses` to the Server
+             of the model a request names, with that model's id there,
+             streaming the answer back as it came; with the routes under
+             `/model-api`, which no view reaches
 net/         the connections the platform makes: the HTTP client, over TCP
              or over one iroh connection, and the iroh dialer that reaches
              a peer by its endpoint id from one endpoint per key, which
@@ -218,10 +228,14 @@ hearthp/     the binary and the `hearthscale` command: `serve` boots the
              `backup` and `restore` carrying a profile, the data root and
              the `shared` settings, to another device without this
              device's discovery, lock, logs, runs, staging, pairings,
-             the remote control switch, the companion sync's reading,
+             the remote control switch, the model API's switch, the
+             companion sync's reading,
              rooms, triggers, render jobs, sensor log, walkthroughs and
              Server start, and without its keychain secrets; `restore
-             --replace` puts the profile it replaces aside; every other
+             --replace` puts the profile it replaces aside; `launch`
+             starts Claude Code or Codex in the person's terminal on the
+             model API, set up by its environment and command line alone,
+             so no file of the tool changes; every other
              command attaches to the running
              daemon through the discovery file and the bootstrap token, or
              with `--on` to a paired device's daemon over iroh as its

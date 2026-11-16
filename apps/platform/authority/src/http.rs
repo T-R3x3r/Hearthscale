@@ -72,6 +72,26 @@ pub fn fault(message: impl std::fmt::Display) -> Response {
     Error::Failed(message.to_string()).into_response()
 }
 
+/// The `Host` a request names when it is not a loopback name, so a page
+/// in a browser on this machine cannot reach a loopback listener through
+/// a name it controls; none for `127.0.0.1`, `localhost` and `[::1]`,
+/// with or without a port.
+pub fn foreign_host(headers: &HeaderMap) -> Option<String> {
+    let host = headers
+        .get(header::HOST)
+        .and_then(|h| h.to_str().ok())
+        .unwrap_or("");
+    let name = match host.rfind(':') {
+        Some(at)
+            if !host[at + 1..].is_empty() && host[at + 1..].bytes().all(|b| b.is_ascii_digit()) =>
+        {
+            &host[..at]
+        }
+        _ => host,
+    };
+    (!matches!(name, "127.0.0.1" | "localhost" | "[::1]")).then(|| host.to_string())
+}
+
 /// A request's body as JSON; one that does not parse reads as `{}`.
 pub fn body_of(bytes: &[u8]) -> Value {
     serde_json::from_slice(bytes).unwrap_or_else(|_| json!({}))

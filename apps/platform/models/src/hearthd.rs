@@ -231,14 +231,26 @@ fn is_present(row: &CatalogModel) -> bool {
     )
 }
 
-/// The rows of a catalogue that read pictures and are on the machine, with
-/// the names they show under, in catalogue order.
-pub fn vision_rows(catalog: &ModelCatalog) -> Vec<(String, String)> {
+/// A row of a catalogue that reads pictures and is on the machine: its id,
+/// the name it shows under, and the tokens one request of it may hold.
+pub struct VisionRow {
+    pub id: String,
+    pub label: String,
+    pub context_tokens: Option<u64>,
+}
+
+/// The rows of a catalogue that read pictures and are on the machine, in
+/// catalogue order.
+pub fn vision_rows(catalog: &ModelCatalog) -> Vec<VisionRow> {
     catalog
         .models
         .iter()
         .filter(|row| row.capabilities.vision && is_present(row))
-        .map(|row| (row.id.clone(), row.label.clone()))
+        .map(|row| VisionRow {
+            id: row.id.clone(),
+            label: row.label.clone(),
+            context_tokens: row.context_tokens,
+        })
         .collect()
 }
 

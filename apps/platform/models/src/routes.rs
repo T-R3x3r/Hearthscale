@@ -187,8 +187,8 @@ fn card_of(body: &Value) -> Option<Option<&str>> {
     }
 }
 
-/// Relays one answer of the Server's plane as it came.
-fn relayed(res: Answer) -> Response {
+/// Relays one answer of a Server as it came.
+pub(crate) fn relayed(res: Answer) -> Response {
     let status = StatusCode::from_u16(res.status).unwrap_or(StatusCode::BAD_GATEWAY);
     let kind = res
         .content_type

@@ -107,6 +107,7 @@ pub fn protected_data_root_entries(data_root: &Path) -> Vec<PathBuf> {
         "paired.json",
         "remotes.json",
         "remote-control.json",
+        "model-api.json",
         "companion.json",
         "places.json",
         "files.db",

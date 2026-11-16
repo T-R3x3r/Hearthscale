@@ -17,6 +17,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use authority::secrets::{KeychainStore, iroh_secret};
 use contract::app::{AgentDefinition, ModelKind};
+use contract::model_api::ModelApiModel;
 use contract::models::{
     ADAPTER, AppCards, AppEffective, AppEffectiveModel, CHAT, CardState, CatalogModelState,
     CompletionDelta, Effective, EffectiveModel, HubListing, HubRepository, HubSearch,
@@ -40,9 +41,10 @@ use crate::adapters::{
 };
 use crate::hearthd::{
     EngineLink, IROH_ALPN, KNOCK_ALPN, LOOPBACK_PORT, LinkError, LinkEvents, MDNS_SERVICE,
-    ModelCatalog, PreparedPlan, Residency, ServerAccount, cards_of, cramped, endpoint_id_of, hello,
-    plans, ranked, recommended, role_kind, vision_rows,
+    ModelCatalog, PreparedPlan, Residency, ServerAccount, VisionRow, cards_of, cramped,
+    endpoint_id_of, hello, plans, ranked, recommended, role_kind, vision_rows,
 };
+use crate::model_api::{Serving, Unserved};
 use crate::openai::{
     Call, Endpoint, Hold, Key, ModelError, Progress, body_json, data_url, refusal_of, send,
     stream_chat, truthy,
@@ -502,10 +504,9 @@ struct State {
     /// reports a load, and kept by the frames its streams receive.
     hold: Arc<Hold>,
     /// The row a Server names as its image describer, and the rows on the
-    /// machine that read pictures, with the names they show under, in
-    /// catalogue order.
+    /// machine that read pictures, in catalogue order.
     vision_model: Option<String>,
-    vision_rows: Vec<(String, String)>,
+    vision_rows: Vec<VisionRow>,
     /// The card a Server recommends for its computer for each role, by
     /// role.
     recommended: HashMap<String, String>,
@@ -3098,13 +3099,13 @@ impl Registry {
         let mut rows: Vec<(String, String)> = state
             .vision_rows
             .iter()
-            .filter(|(model, _)| {
+            .filter(|row| {
                 state
                     .vision_model
                     .as_ref()
-                    .is_none_or(|chosen| chosen == model)
+                    .is_none_or(|chosen| *chosen == row.id)
             })
-            .map(|(model, label)| (format!("{LOCAL_ENGINE_ID}/{model}"), label.clone()))
+            .map(|row| (format!("{LOCAL_ENGINE_ID}/{}", row.id), row.label.clone()))
             .collect();
         let at = match state.vision_model {
             Some(_) => 0,
@@ -3483,6 +3484,94 @@ impl Registry {
                 message: s.away(),
             })
             .collect()
+    }
+
+    /// The models the model API serves, in catalogue order: of every
+    /// Hearthscale Server that answers, each ready chat card and each model
+    /// on its device that reads pictures and is no card, as a model of the
+    /// Server's vision role is, with the name of its device and the tokens
+    /// one request may hold, as that Server plans the model's load.
+    pub fn served(&self) -> Vec<ModelApiModel> {
+        let inner = self.lock();
+        let mut served = Vec::new();
+        for state in inner
+            .states
+            .values()
+            .filter(|s| s.record.kind == ProviderKind::Hearthd && s.status == ProviderStatus::Ready)
+        {
+            let model = |id: String, name: &str, context_tokens: Option<u64>| ModelApiModel {
+                id,
+                name: name.to_string(),
+                device: state.record.label.clone(),
+                context_tokens,
+            };
+            served.extend(
+                state
+                    .cards
+                    .iter()
+                    .filter(|c| c.kind == *CHAT && c.state == CardState::Ready)
+                    .map(|c| model(c.id.clone(), &c.label, c.context_tokens)),
+            );
+            served.extend(
+                state
+                    .vision_rows
+                    .iter()
+                    .map(|row| (format!("{}/{}", state.record.id, row.id), row))
+                    .filter(|(id, _)| !state.cards.iter().any(|c| c.id == *id))
+                    .map(|(id, row)| model(id, &row.label, row.context_tokens)),
+            );
+        }
+        served
+    }
+
+    /// Where the model API sends a request that names a model it serves:
+    /// its Server's endpoint and the model's id there; or why it cannot, in
+    /// words, which name the device of a Server that does not answer.
+    pub(crate) fn serving(&self, id: &str) -> Result<Serving, Unserved> {
+        let unknown = || Unserved::Unknown(format!("The model API serves no model \"{id}\"."));
+        let (provider, model) = id.split_once('/').ok_or_else(unknown)?;
+        let inner = self.lock();
+        let state = inner
+            .states
+            .get(provider)
+            .filter(|s| s.record.kind == ProviderKind::Hearthd)
+            .ok_or_else(unknown)?;
+        let card = state.cards.iter().find(|c| c.id == id);
+        let listed = match card {
+            Some(card) => card.kind == *CHAT,
+            None => state.vision_rows.iter().any(|row| row.id == model),
+        };
+        if !listed {
+            return Err(unknown());
+        }
+        let device = if provider == LOCAL_ENGINE_ID {
+            "this device".to_string()
+        } else {
+            state.record.label.clone()
+        };
+        let away = format!("The Server on {device} is not reachable.");
+        let endpoint = match (&state.endpoint, state.status) {
+            (Some(endpoint), ProviderStatus::Ready) => endpoint.clone(),
+            _ => return Err(Unserved::Away(away)),
+        };
+        if let Some(card) = card.filter(|c| c.state != CardState::Ready) {
+            let why = match card.state {
+                CardState::Downloading => "it is still downloading".to_string(),
+                CardState::Absent => "it is not downloaded".to_string(),
+                _ => card
+                    .reason
+                    .clone()
+                    .unwrap_or_else(|| "its Server cannot run it".into()),
+            };
+            return Err(Unserved::Unknown(format!(
+                "The model API serves no model \"{id}\": {why}."
+            )));
+        }
+        Ok(Serving {
+            endpoint,
+            model: model.to_string(),
+            away,
+        })
     }
 
     /// A search of a Hearthscale Server's Discover: the Hugging Face

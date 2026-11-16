@@ -17,6 +17,7 @@ pub mod files;
 pub mod harness;
 pub mod index;
 pub mod manifest;
+pub mod model_api;
 pub mod models;
 pub mod names;
 pub mod peers;

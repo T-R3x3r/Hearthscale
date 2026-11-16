@@ -7,6 +7,7 @@ mod embedder;
 mod hearthd;
 mod jobs;
 mod listen;
+mod model_api;
 mod nearby;
 mod openai;
 mod port;
@@ -34,19 +35,22 @@ pub use embedder::{Embedder, PageReader, Passage};
 pub use hearthd::{INFERENCE_FOLDER, LOOPBACK_PORT, ServerAccount, read_inference_token};
 pub use jobs::{JobOrder, Saved};
 pub use listen::{ListenOptions, Tell};
+pub use model_api::{MODEL_API_PORT, tool_program};
 pub use openai::SseFrames;
 pub use registry::Emit;
 pub use registry::InstallCard;
 pub use routes::{completion_of, open_routes, options_refusal, pictures_of, routes};
 
 use crate::jobs::Jobs;
+use crate::model_api::ModelApi;
 use crate::registry::{Registry, RegistryOptions};
 
-/// The loopback ports of the model programs on this computer that the
-/// platform sends a person's prompts to, the Server's with its token, by
-/// the program's name: no app listens on one.
-pub const PROVIDER_PORTS: [(u16, &str); 3] = [
+/// The loopback ports a person's prompts reach models through on this
+/// computer, the Server's and the model API's with their tokens, by the
+/// program's name: no app listens on one.
+pub const PROVIDER_PORTS: [(u16, &str); 4] = [
     (LOOPBACK_PORT, "the Hearthscale Server"),
+    (MODEL_API_PORT, "the Hearthscale model API"),
     (adapters::OLLAMA_PORT, "Ollama"),
     (adapters::LM_STUDIO_PORT, "LM Studio"),
 ];
@@ -116,6 +120,7 @@ pub struct Models {
     /// The installs that wait for an answer, each by its app and its
     /// target.
     installing: Mutex<HashSet<String>>,
+    api: Arc<ModelApi>,
 }
 
 /// One install that waits for an answer, held until it ends.
@@ -142,15 +147,23 @@ impl Models {
     pub async fn start(options: ModelsOptions) -> Result<Arc<Models>, String> {
         let renders = options.data_root.join("renders.json");
         let registry = Registry::start(RegistryOptions {
-            data_root: options.data_root,
+            data_root: options.data_root.clone(),
             inference_root: options.inference_root,
-            secrets: options.secrets,
+            secrets: options.secrets.clone(),
             assets: options.assets.clone(),
             apps: options.apps.clone(),
             emit: options.emit.clone(),
             log: options.log.clone(),
         })
         .await?;
+        let api = ModelApi::start(
+            registry.clone(),
+            options.secrets,
+            &options.data_root,
+            options.log.clone(),
+            options.emit.clone(),
+        )
+        .await;
         let jobs = Arc::new(Jobs::new(
             registry.clone(),
             options.assets.clone(),
@@ -179,12 +192,21 @@ impl Models {
             dictations,
             nearby,
             installing: Mutex::default(),
+            api,
         }))
     }
 
-    /// Ends every Server link and dial.
+    /// Closes the model API's port and ends every Server link and dial.
     pub async fn close(&self) {
+        self.api.close().await;
         self.registry.close().await;
+    }
+
+    /// The routes under `/model-api`, which no view reaches: the model
+    /// API's state with its token, its switch, a new token, and the command
+    /// line that starts a coding tool on it.
+    pub fn api_routes(&self) -> axum::Router {
+        model_api::session_routes(self.api.clone())
     }
 
     /// The card a session's next turn runs on, as a session's answer

@@ -32,11 +32,12 @@ use crate::discovery::describe_holder;
 /// discovery file and lock, its logs, the programs and processes it ran,
 /// the apps' Python environments, made over this computer's Python, the
 /// Marketplace's staging, the pairings and the switch that lets paired
-/// computers control this one, the companion reading, the room memberships
+/// computers control this one, the switch that opens the model API's port
+/// on this computer, the companion reading, the room memberships
 /// and the inbound
 /// triggers, which hold this computer's keys and secrets, the Server render
 /// jobs it follows, and the log of its sensors' uses.
-const LEFT_OUT: [&str; 16] = [
+const LEFT_OUT: [&str; 17] = [
     DISCOVERY_FILE,
     "hearthp.lock",
     "hearthp.lock-journal",
@@ -48,6 +49,7 @@ const LEFT_OUT: [&str; 16] = [
     "paired.json",
     "remotes.json",
     "remote-control.json",
+    "model-api.json",
     "companion.json",
     "rooms.json",
     "triggers.json",

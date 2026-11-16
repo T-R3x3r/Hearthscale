@@ -25,7 +25,7 @@ use std::sync::{Arc, Mutex};
 
 use ::authority::Error;
 use ::authority::grants::GrantStore;
-use ::authority::http::refused;
+use ::authority::http::{foreign_host, refused};
 use ::authority::log::AuthorityLog;
 use ::authority::principals::{Caller, Peer, bearer_of};
 use ::authority::tokens::Attachments;
@@ -185,21 +185,7 @@ pub fn router(platform: Shared, open: Router, modules: Router) -> Router {
 /// A request under a `Host` that is not loopback is refused before
 /// anything else.
 async fn loopback_host(request: Request, next: Next) -> Response {
-    let host = request
-        .headers()
-        .get(header::HOST)
-        .and_then(|h| h.to_str().ok())
-        .unwrap_or("")
-        .to_string();
-    let name = match host.rfind(':') {
-        Some(at)
-            if !host[at + 1..].is_empty() && host[at + 1..].bytes().all(|b| b.is_ascii_digit()) =>
-        {
-            &host[..at]
-        }
-        _ => host.as_str(),
-    };
-    if !matches!(name, "127.0.0.1" | "localhost" | "[::1]") {
+    if let Some(host) = foreign_host(request.headers()) {
         return refused(
             ErrorCode::Refused,
             format!("the daemon does not answer to the host {host}"),

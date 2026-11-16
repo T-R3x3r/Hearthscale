@@ -11,6 +11,7 @@ ports.workspace = true
 store.workspace = true
 authority.workspace = true
 net.workspace = true
+fence.workspace = true
 indexmap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -26,3 +27,4 @@ hyper = { version = "1.11.1", features = ["client", "http1"] }
 http-body-util = "0.1.5"
 url = "2.5.8"
 gethostname = "1.1.0"
+which = "6.0.3"

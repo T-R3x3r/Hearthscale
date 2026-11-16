@@ -7,30 +7,32 @@ description: hearthscale commands, arguments, output and exit status.
 
 The Windows installer adds the command to your user `PATH`. See [Set up your environment](/docs/developers/start/setup). The command includes the bundler and the JavaScript host, so `dev`, `pack`, `publish` and `import` need nothing else. `dev` needs a daemon started with `--dev`.
 
-| Command                                                      | What it does                                                                                                                                                                |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `hearthscale serve [--data-root <dir>] [--port <n>] [--dev]` | Starts the daemon using the selected data root. Uses a free port unless you set `--port`. `--dev` allows development links.                                                 |
-| `hearthscale stop`                                           | Asks the daemon to close.                                                                                                                                                   |
-| `hearthscale doctor`                                         | Reports the daemon's state: attachments, the sandbox, each environment, every app, the providers, what each kind runs on, and the engine.                                   |
-| `hearthscale authority`                                      | Prints the authority log, one line per act and who did it, then follows it until Ctrl-C.                                                                                    |
-| `hearthscale cards [<card> <option>\|no]`                    | Lists the open cards with their options, or answers one with an option or `no`.                                                                                             |
-| `hearthscale model role <kind> [card]`                       | Lists the model role and available cards for a kind, or assigns a card to that role.                                                                                        |
-| `hearthscale level [app] [level] [--confirm]`                | Lists permission levels, shows one app's level, or sets it. See [level](#level).                                                                                            |
-| `hearthscale account [link\|unlink\|cancel]`                 | Shows, links or unlinks the Hearthscale account of this device. The installed Server signs in and out with it. `cancel` stops a link that waits for approval.               |
-| `hearthscale connector login <id>`                           | Signs a connector in from a device with no desktop window. See [connector login](#connector-login).                                                                         |
-| `hearthscale app login <app>`                                | Signs an app in to a service from a device with no desktop window. See [app login](#app-login).                                                                             |
-| `hearthscale chat <text>`                                    | Runs one completion on the model of the chat role, and streams it to the terminal.                                                                                          |
-| `hearthscale dev [dir]`                                      | Links an app folder into the daemon, and links it again on every save.                                                                                                      |
-| `hearthscale logs [app]`                                     | Follows the daemon's log, or only the lines of one app or connector, by its id. **Standalone.**                                                                             |
-| `hearthscale pack [dir]`                                     | Writes the release zips of an app, a headless app, a connector, a theme, or of every package in a folder. **Standalone.**                                                   |
-| `hearthscale publish [dir]`                                  | Packs, tags the commit and creates the GitHub release. **Standalone.**                                                                                                      |
-| `hearthscale import <dir>`                                   | Writes the `app.json` of a ChatGPT app's folder and lists what it could not carry over. See [Port an OpenAI app](/docs/developers/start/port). **Standalone.**              |
-| `hearthscale sandbox status`                                 | Shows what the sandbox enforces, from the running daemon, or from a local check when none runs, **Standalone**.                                                             |
-| `hearthscale fsck`                                           | Checks and repairs a data root while no daemon runs on it. **Standalone.**                                                                                                  |
-| `hearthscale backup <file>`                                  | Writes the profile of the data root and the shared settings to a `.tar.gz` file while no daemon runs on it. See [backup and restore](#backup). **Standalone.**              |
-| `hearthscale restore [--replace] <file>`                     | Unpacks a backup into an empty data root, or with `--replace` in place of the profile there, while no daemon runs on it. See [backup and restore](#backup). **Standalone.** |
-| `hearthscale pair [endpoint id]`                             | With an endpoint id, pairs this device with another, so it can drive that device's Hearthscale, **Standalone**. Alone, lists the pairings. See [pair](#pair).               |
-| `hearthscale unpair <device>`                                | Forgets a paired device on both sides. See [pair](#pair).                                                                                                                   |
+| Command                                                              | What it does                                                                                                                                                                |
+| -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hearthscale serve [--data-root <dir>] [--port <n>] [--dev]`         | Starts the daemon using the selected data root. Uses a free port unless you set `--port`. `--dev` allows development links.                                                 |
+| `hearthscale stop`                                                   | Asks the daemon to close.                                                                                                                                                   |
+| `hearthscale doctor`                                                 | Reports the daemon's state: attachments, the sandbox, each environment, every app, the providers, what each kind runs on, and the engine.                                   |
+| `hearthscale authority`                                              | Prints the authority log, one line per act and who did it, then follows it until Ctrl-C.                                                                                    |
+| `hearthscale cards [<card> <option>\|no]`                            | Lists the open cards with their options, or answers one with an option or `no`.                                                                                             |
+| `hearthscale model role <kind> [card]`                               | Lists the model role and available cards for a kind, or assigns a card to that role.                                                                                        |
+| `hearthscale model-api [on\|off\|new-token]`                         | Shows the model API's switch, address, token and models, turns it on or off, or replaces the token. See [launch](#launch).                                                  |
+| `hearthscale launch <claude\|codex> [--model <id>] [-- <arguments>]` | Starts Claude Code or Codex in the current folder on a model of your Hearthscale Servers, through the model API. See [launch](#launch).                                     |
+| `hearthscale level [app] [level] [--confirm]`                        | Lists permission levels, shows one app's level, or sets it. See [level](#level).                                                                                            |
+| `hearthscale account [link\|unlink\|cancel]`                         | Shows, links or unlinks the Hearthscale account of this device. The installed Server signs in and out with it. `cancel` stops a link that waits for approval.               |
+| `hearthscale connector login <id>`                                   | Signs a connector in from a device with no desktop window. See [connector login](#connector-login).                                                                         |
+| `hearthscale app login <app>`                                        | Signs an app in to a service from a device with no desktop window. See [app login](#app-login).                                                                             |
+| `hearthscale chat <text>`                                            | Runs one completion on the model of the chat role, and streams it to the terminal.                                                                                          |
+| `hearthscale dev [dir]`                                              | Links an app folder into the daemon, and links it again on every save.                                                                                                      |
+| `hearthscale logs [app]`                                             | Follows the daemon's log, or only the lines of one app or connector, by its id. **Standalone.**                                                                             |
+| `hearthscale pack [dir]`                                             | Writes the release zips of an app, a headless app, a connector, a theme, or of every package in a folder. **Standalone.**                                                   |
+| `hearthscale publish [dir]`                                          | Packs, tags the commit and creates the GitHub release. **Standalone.**                                                                                                      |
+| `hearthscale import <dir>`                                           | Writes the `app.json` of a ChatGPT app's folder and lists what it could not carry over. See [Port an OpenAI app](/docs/developers/start/port). **Standalone.**              |
+| `hearthscale sandbox status`                                         | Shows what the sandbox enforces, from the running daemon, or from a local check when none runs, **Standalone**.                                                             |
+| `hearthscale fsck`                                                   | Checks and repairs a data root while no daemon runs on it. **Standalone.**                                                                                                  |
+| `hearthscale backup <file>`                                          | Writes the profile of the data root and the shared settings to a `.tar.gz` file while no daemon runs on it. See [backup and restore](#backup). **Standalone.**              |
+| `hearthscale restore [--replace] <file>`                             | Unpacks a backup into an empty data root, or with `--replace` in place of the profile there, while no daemon runs on it. See [backup and restore](#backup). **Standalone.** |
+| `hearthscale pair [endpoint id]`                                     | With an endpoint id, pairs this device with another, so it can drive that device's Hearthscale, **Standalone**. Alone, lists the pairings. See [pair](#pair).               |
+| `hearthscale unpair <device>`                                        | Forgets a paired device on both sides. See [pair](#pair).                                                                                                                   |
 
 `dir` is the current folder when you leave it out. `HEARTHSCALE_DATA_ROOT` names the data root for every command that uses one, and `serve --data-root` overrides it.
 
@@ -44,7 +46,7 @@ If a command needs the daemon and finds none, it fails with ``no daemon is runni
 - An unknown command prints the usage line and exits with status 1. Rejected command arguments also exit with status 1.
 - A flag with no value fails with `<flag> needs a value`, such as `--port needs a value`.
 - A command that fails prints its reason on standard error and exits with status 1.
-- These commands also exit with status 1 when they report a problem: `doctor` when the data root is in a synced folder, `fsck` when it finds a problem, `level <app> bypass` without `--confirm`, `sandbox status` when the sandbox is not enforced, `account link` when the link ends without approval, `app login` when the app is not signed in, `import` when the new `app.json` needs fixes, and `serve` when another daemon holds the data root (it prints `refused: <holder>`).
+- These commands also exit with status 1 when they report a problem: `doctor` when the data root is in a synced folder, `fsck` when it finds a problem, `level <app> bypass` without `--confirm`, `sandbox status` when the sandbox is not enforced, `model-api` when the model API's port does not listen, `account link` when the link ends without approval, `app login` when the app is not signed in, `import` when the new `app.json` needs fixes, and `serve` when another daemon holds the data root (it prints `refused: <holder>`).
 
 ## Link an app for development (`dev`) {#dev}
 
@@ -236,6 +238,7 @@ It leaves out what belongs to one device, and every secret:
 - the pairings with other devices, the switch that lets them control
   this one, and the rooms that apps joined, which hold this device's
   keys;
+- the model API's switch, which opens a port on this device;
 - the inbound triggers' secret addresses, which the new device makes
   again, and the hotkeys this device's apps hold;
 - the Server render jobs this device follows, and the log of what apps
@@ -276,6 +279,37 @@ paired with studio; run a command there with `hearthscale --on studio <command>`
 - `unpair` takes a name or the first characters of an endpoint id. For a device this one drives, it asks that device to forget this one, then forgets it here. For a device that drives this one, it unpairs it in this daemon. **Unpair** in **Paired devices** does the same, and the other device forgets this one the next time it runs a command here with `--on`, which then asks you to pair again.
 - Unpairing ends the other device's access. What it changed while it was paired stays: permission levels, grants, providers, sign-ins and conversations.
 - The devices find each other on the same network, and through the relay elsewhere.
+
+## Use Claude Code or Codex on your models (`launch`, `model-api`) {#launch}
+
+```text
+$ hearthscale launch claude
+the model API is now on at http://127.0.0.1:7286
+  1  Qwen 3.5 9B, This device
+  2  Qwen 3.6 35B-A3B, studio
+model number: 2
+```
+
+`launch` starts Claude Code (`claude`) or Codex (`codex`) in the current folder, in your terminal, on a model of a Hearthscale Server this device uses: its own, or one on another device that it reaches. The tool sends its requests to the model API, and the command exits with the tool's exit status. Words after `--` go to the tool as they are, such as `hearthscale launch codex --model <id> -- exec "Add a README"`.
+
+- If the model API is off, `launch` turns it on first and prints the line above. If its port does not open, the command fails with the reason, such as `Another program uses port 7286.`
+- Without `--model`, `launch` lists the models and asks for a number. When standard input or output is not a terminal, it fails with ``name a model with --model <id>; `hearthscale model-api` lists the models``.
+- `launch` changes no file of the tool, so `claude` and `codex` started on their own keep your usual setup. Claude Code gets `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL` and `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL` and `ANTHROPIC_DEFAULT_HAIKU_MODEL`, and runs without your `ANTHROPIC_API_KEY`. Codex gets a provider `hearthscale` through `-c` options (the Responses API at `http://127.0.0.1:7286/v1`, the token in `HEARTHSCALE_MODEL_API_TOKEN`) and the model through `-m`.
+- A tool that is not on your `PATH` fails with `Claude Code is not installed on this device; to install it, see https://hearthscale.com/docs/app/extend/coding-tools`.
+- Ctrl-C reaches the tool; `launch` waits for the tool to end.
+
+```text
+$ hearthscale model-api
+on at http://127.0.0.1:7286
+token 3f9c…
+models:
+  hearthd/qwen/qwen3.5-9b: Qwen 3.5 9B, This device
+  hearthd-6f1c2d3e/qwen/qwen3.6-35b-a3b: Qwen 3.6 35B-A3B, studio
+```
+
+`model-api` prints the switch, the token and each model with its id, its name and its device. `on` and `off` turn the model API on and off; it stays as you leave it across restarts. `new-token` replaces the token, and a tool that still sends the old one is refused. While the port does not listen, the first line says why and the command exits with status 1.
+
+The model API listens on `127.0.0.1:7286` alone, only while it is on, and takes requests that carry the token as `Authorization: Bearer <token>` or `x-api-key: <token>`. It serves `GET /v1/models` and `POST /v1/chat/completions`, `/v1/messages`, `/v1/messages/count_tokens` and `/v1/responses`. A model's id is its Server, then the model's id on that Server: `hearthd/…` on this device, `hearthd-<first 8 characters of the endpoint id>/…` on another device. Each request goes to the Server of the model it names, and comes back as that Server answers it. A model that no Server serves answers 404, and a Server that does not answer 503, in the error shape of the route. Apps and the commands an agent runs cannot reach the port. See [Use Claude Code and Codex with your models](/docs/app/extend/coding-tools).
 
 ## Answer cards (`cards`) {#cards}
 

@@ -41,6 +41,7 @@ use crate::harness::{
     SkillIndex,
 };
 use crate::index::{IndexPlaceAdd, IndexSearch, IndexSearchRequest, IndexStatus, IndexUnread};
+use crate::model_api::{ModelApiLaunch, ModelApiState};
 use crate::models::{
     AppLanguages, CompletionDelta, DictationOpened, HubSearch, Job, JobRequest, ModelEvent,
     ModelInstall, ModelInstalled, ModelList, ModelServer, ModelsAnswer, NewDictation, NewProvider,
@@ -337,6 +338,8 @@ const ROOTS: &[fn(&mut SchemaGenerator) -> Schema] = &[
     SchemaGenerator::subschema_for::<Job>,
     SchemaGenerator::subschema_for::<PairedInstall>,
     SchemaGenerator::subschema_for::<ModelServer>,
+    SchemaGenerator::subschema_for::<ModelApiState>,
+    SchemaGenerator::subschema_for::<ModelApiLaunch>,
     SchemaGenerator::subschema_for::<HubSearch>,
     SchemaGenerator::subschema_for::<ModelInstall>,
     SchemaGenerator::subschema_for::<ModelInstalled>,

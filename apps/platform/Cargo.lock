@@ -3706,6 +3706,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "contract",
+ "fence",
  "futures-util",
  "gethostname",
  "http-body-util",
@@ -3723,6 +3724,7 @@ dependencies = [
  "tokio-util",
  "toolkit",
  "url",
+ "which",
 ]
 
 [[package]]
