@@ -1,6 +1,6 @@
 ---
-title: Work with code
-description: Give an agent a repository, review its changes in Diff, and run your own commands in Terminal.
+title: Use Ash as a coding agent
+description: Give Ash, a coding agent that works with local models, a repository, review its changes in Diff, and run your own commands in Terminal.
 ---
 
 Give Ash access to a repository, then use Diff to review changes and Terminal

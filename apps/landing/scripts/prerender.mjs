@@ -38,6 +38,7 @@ const {
   docs,
   posts,
   LOCALES,
+  pageAt,
   PAGES,
   PICTURE_WIDTHS,
 } = await import(pathToFileURL(join(SSR_DIR, 'entry-server.js')).href);
@@ -583,6 +584,9 @@ function isBroken({ href, base }) {
   const url = new URL(href, base);
   if (url.origin !== ORIGIN) return false;
   const path = decodeURIComponent(url.pathname).replace(/(.)\/$/, '$1');
+  // A Marketplace entry's page comes from the live catalogue, so only the
+  // shape of its address can be checked here.
+  if (pageAt(path) === 'marketplace-entry') return url.hash !== '';
   const ids = anchors.get(path);
   if (ids) return url.hash !== '' && !ids.has(decodeURIComponent(url.hash.slice(1)));
   const file = new URL(`.${path}`, dist);

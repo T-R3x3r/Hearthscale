@@ -39,7 +39,7 @@ On each of your devices, every Server on your account appears in **Settings → 
 
 In a conversation's model picker, these models show **On** and the device's name. See [Choose a model](/docs/app/extend/models#computers).
 
-A Server that is not on your account still needs approval on that device. See [Share models between devices](/docs/server/sharing#elsewhere).
+A Server that is not on your account still needs approval on that device. See [Use your models from another device](/docs/server/sharing#elsewhere).
 
 ## Your devices are missing {#if-your-computers-are-missing}
 

@@ -30,7 +30,7 @@ Follow the import in **My models**. **Cancel** pauses it until you choose **Resu
 
 Deleting an imported model removes only Server's copy.
 
-## Use a model from another app {#in-place}
+## Use models from LM Studio, Ollama and other apps {#in-place}
 
 Server finds the language models that LM Studio, Ollama, Msty, Jan and GPT4All keep on this device, and those in the Hugging Face and llama.cpp download caches. **Import model** lists them under **Models in other apps**. Choose **Use in place** beside one to add it to your library with no copy: Server reads the file where it is, and the other app doesn't need to run.
 

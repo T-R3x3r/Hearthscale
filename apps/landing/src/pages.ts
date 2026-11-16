@@ -1,5 +1,6 @@
 import { KIND_SEGMENTS, entryAt } from '@hearthscale/ui';
 import { en } from './messages/en.ts';
+import { COMPARE, type ComparePage } from './compare.ts';
 import type { Locale, Messages } from './locales.ts';
 
 /** A page written in every locale: its title and description are words. */
@@ -9,6 +10,7 @@ type LocalPage = keyof typeof en.pages;
  *  status. */
 export type Page =
   | LocalPage
+  | ComparePage
   | 'account'
   | 'publishing'
   | 'marketplace'
@@ -45,6 +47,13 @@ export const PAGES: {
   { page: 'offline', path: '/offline-ai', file: 'offline-ai' },
   { page: 'private', path: '/private-ai', file: 'private-ai' },
   { page: 'airGapped', path: '/air-gapped-ai', file: 'air-gapped-ai' },
+  { page: 'server', path: '/server', file: 'server' },
+  { page: 'agent', path: '/local-ai-agent', file: 'local-ai-agent' },
+  { page: 'dictation', path: '/dictation', file: 'dictation' },
+  { page: 'meetingNotes', path: '/ai-meeting-notes', file: 'ai-meeting-notes' },
+  { page: 'imageGenerator', path: '/ai-image-generator', file: 'ai-image-generator' },
+  { page: 'musicGenerator', path: '/ai-music-generator', file: 'ai-music-generator' },
+  { page: 'files', path: '/chat-with-your-files', file: 'chat-with-your-files' },
   { page: 'about', path: '/about', file: 'about' },
   { page: 'contact', path: '/contact', file: 'contact' },
   {
@@ -118,6 +127,13 @@ export const PAGES: {
     description:
       'The terms for using Hearthscale, Hearthscale Server, the Marketplace and an account: the free licence, acceptable use, third-party models and liability.',
   },
+  ...(Object.keys(COMPARE) as ComparePage[]).map((page) => ({
+    page,
+    path: COMPARE[page].path,
+    file: COMPARE[page].path.slice(1).replace('/', '-'),
+    title: COMPARE[page].title,
+    description: COMPARE[page].description,
+  })),
 ];
 
 const isLocal = (page: Page): page is LocalPage => page in en.pages;

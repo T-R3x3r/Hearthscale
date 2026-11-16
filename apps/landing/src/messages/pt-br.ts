@@ -3,9 +3,9 @@ import type { Messages } from '../locales.ts';
 const messages: Messages = {
   pages: {
     home: {
-      title: 'Hearthscale - IA local no seu dispositivo',
+      title: 'Hearthscale - App de IA local grátis para Windows e Linux',
       description:
-        'A plataforma de IA local feita para todos, não só para desenvolvedores. Modelos de texto, voz, imagem, vídeo e música. Grátis, privada e sem configuração.',
+        'O app de IA local grátis para Windows e Linux, feito para todos, não só para desenvolvedores. Modelos de texto, voz, imagem, vídeo e música, privados no seu PC.',
     },
     pricing: {
       title: 'Preços - Hearthscale',
@@ -18,9 +18,9 @@ const messages: Messages = {
         'Hearthscale para Windows e Linux, Hearthscale Server e instalação com um comando para máquinas sem interface gráfica. Grátis. Ainda sem versão para macOS.',
     },
     enterprise: {
-      title: 'Hearthscale para empresas - IA privada e on-premise',
+      title: 'IA privada e on-premise para empresas - Hearthscale',
       description:
-        'IA privada e on-premise para organizações: modelos locais em cada estação de trabalho e licença Enterprise a 20 USD por usuário/mês ou 200 USD por usuário/ano.',
+        'LLMs privados e apps de IA para empresas, no seu próprio hardware. Um só Server atende toda a equipe, com ou sem internet. 20 USD por usuário por mês.',
     },
     about: {
       title: 'Sobre - Hearthscale',
@@ -32,19 +32,54 @@ const messages: Messages = {
       description: 'Como entrar em contato com o Hearthscale.',
     },
     offline: {
-      title: 'IA offline e sem internet no seu dispositivo - Hearthscale',
+      title: 'App de IA offline para PC Windows e Linux - Hearthscale',
       description:
         'Use IA sem conexão com a internet. O Hearthscale roda modelos de chat, voz, imagem, vídeo e música no seu próprio dispositivo. Grátis, para Windows e Linux.',
     },
     private: {
-      title: 'IA privada no seu dispositivo - Hearthscale',
+      title: 'Chat de IA privado no seu dispositivo - Hearthscale',
       description:
         'IA privada para chat, voz, imagens e música. Os modelos rodam no seu próprio dispositivo, e suas conversas e arquivos ficam nele. Grátis, sem precisar de conta.',
     },
     airGapped: {
-      title: 'IA air-gapped no seu próprio hardware - Hearthscale',
+      title: 'IA e LLMs air-gapped no seu próprio hardware - Hearthscale',
       description:
         'IA para redes isoladas (air-gapped) e on-premise. O Hearthscale funciona sem conexão com a internet, e um único Server fornece modelos para a equipe inteira.',
+    },
+    server: {
+      title: 'Servidor de IA em casa para seus dispositivos - Hearthscale',
+      description:
+        'Rode modelos de IA em um dispositivo e use-os em todos os outros. Um servidor de LLM self-hosted e grátis, com criptografia de ponta a ponta e sem abrir portas.',
+    },
+    agent: {
+      title: 'Agente de IA local para Windows e Linux - Hearthscale',
+      description:
+        'O Ash é um agente de IA local e assistente pessoal grátis para PC. Peça ao Ash que trabalhe nos seus arquivos, documentos e código, com um modelo no seu PC.',
+    },
+    dictation: {
+      title: 'Voz para texto offline no Windows e Linux - Hearthscale',
+      description:
+        'Ditado para Windows e Linux: segure uma tecla, fale, e o texto aparece limpo em qualquer programa. Voz para texto no seu dispositivo. Grátis e sem conta.',
+    },
+    meetingNotes: {
+      title: 'IA grátis para anotações de reunião, sem bot - Hearthscale',
+      description:
+        'Anotações de reunião com IA e sem bot: transcrição ao vivo dos dois lados da chamada e notas claras, no seu dispositivo. Grátis, para Windows e Linux.',
+    },
+    imageGenerator: {
+      title: 'Gerador de imagens IA local no Windows e Linux - Hearthscale',
+      description:
+        'Crie e edite imagens no seu computador com o Image studio e modelos como FLUX, Qwen-Image e Stable Diffusion. Grátis, offline e sem conta.',
+    },
+    musicGenerator: {
+      title: 'Gerador de música IA grátis no Windows e Linux - Hearthscale',
+      description:
+        'Crie músicas a partir de poucas palavras com o Music studio, mixe em faixas e separe qualquer música em stems. Grátis e offline, no Windows e no Linux.',
+    },
+    files: {
+      title: 'Converse com seus PDFs e documentos offline - Hearthscale',
+      description:
+        'Faça perguntas sobre seus arquivos PDF, Word, Excel e PowerPoint no seu dispositivo. Cada resposta indica o arquivo e a página. Grátis e privado.',
     },
   },
   nav: {
@@ -126,6 +161,11 @@ const messages: Messages = {
     faqNote: 'Perguntas frequentes sobre o Hearthscale.',
     faq: [
       {
+        question: 'O que é IA local?',
+        answer:
+          'IA local é o uso de modelos de IA que rodam no seu próprio dispositivo, e não nos servidores de uma empresa. Seus prompts e arquivos ficam com você, e os modelos funcionam sem conexão com a internet. O Hearthscale Server baixa e roda modelos locais para você, e mostra quais deles seu dispositivo consegue rodar.',
+      },
+      {
         question: 'O que é o Hearthscale?',
         answer:
           'O Hearthscale é um app gratuito para Windows e Linux que roda modelos de IA no seu próprio dispositivo. A versão para macOS chega em breve. Instale apps para conversar, fazer anotações de reuniões, criar músicas, gerar imagens e muito mais. Você não precisa saber nada sobre IA.',
@@ -199,12 +239,23 @@ const messages: Messages = {
     close: 'Traga sua IA para casa.',
   },
   faq: 'Perguntas frequentes',
+  landingApp: 'Veja o {0} no Marketplace',
+  sources: 'Fontes',
   footer: {
     product: 'Produto',
+    server: 'Hearthscale Server',
     models: 'Modelos',
+    uses: 'Casos de uso',
+    dictation: 'Ditado',
+    meetingNotes: 'Notas de reunião com IA',
+    imageGenerator: 'Gerador de imagens com IA',
+    musicGenerator: 'Gerador de música com IA',
+    agent: 'Agente de IA local',
+    files: 'Converse com seus arquivos',
     offline: 'IA offline',
     private: 'IA privada',
     airGapped: 'IA air-gapped',
+    compare: 'Comparativos',
     developers: 'Desenvolvedores',
     build: 'Crie um app',
     publish: 'Publique',
@@ -334,6 +385,60 @@ const messages: Messages = {
       send: 'Enviar',
       failed: 'A solicitação não foi enviada.',
     },
+    points: [
+      {
+        title: 'LLMs privados para toda a equipe.',
+        body: 'Rode o Hearthscale Server na sua máquina mais potente, e todos os computadores com Windows ou Linux que tenham o Hearthscale usam os modelos que estão nela. Cada pessoa trabalha com o Ash e os outros apps em modelos locais, e nada vai para um serviço na nuvem, a menos que você adicione um.',
+      },
+      {
+        title: 'On-premise, com ou sem internet.',
+        body: 'Na mesma rede, os computadores encontram o Server por descoberta local e se conectam diretamente a ele, sem conta e sem acesso à internet. De outra rede, eles se conectam com o endpoint ID do Server.',
+      },
+      {
+        title: 'Criptografia e aprovação, dispositivo por dispositivo.',
+        body: 'As conexões têm criptografia de ponta a ponta com o iroh, e o Server pede sua confirmação antes de cada novo dispositivo se conectar. Um dispositivo conectado pode usar os modelos e nunca tem acesso aos arquivos, processos ou credenciais da máquina do Server.',
+      },
+      {
+        title: 'Seus dados não saem da empresa.',
+        body: 'Com modelos locais, prompts, arquivos e gravações ficam nos seus próprios dispositivos, e nós nunca os vemos. Os dados de uso não incluem nenhum conteúdo, e cada dispositivo pode desativar o envio em Settings → Privacy.',
+      },
+      {
+        title: 'Instale do seu jeito.',
+        body: 'Use o instalador em cada desktop, a instalação com um comando em um servidor sem tela ou a imagem Docker com uma placa de vídeo NVIDIA, AMD ou Intel.',
+      },
+      {
+        title: 'Cada app em sandbox.',
+        body: 'Agentes e apps agem no computador de cada pessoa, em sandbox, com acesso apenas às pastas que essa pessoa liberar e no nível de permissão definido para cada app.',
+      },
+    ],
+    faqNote: 'Perguntas frequentes sobre o Hearthscale para empresas.',
+    faq: [
+      {
+        question: 'Podemos rodar o Hearthscale on-premise sem acesso à internet?',
+        answer:
+          'Sim. Instale o Hearthscale, inicie o Hearthscale Server uma vez com conexão, para que ele baixe os runtimes, e baixe seus modelos. Depois disso, nada precisa da internet, e os computadores na mesma rede encontram o Server por descoberta local.',
+      },
+      {
+        question: 'Quais modelos podemos usar?',
+        answer:
+          'Qualquer modelo que um runtime do Hearthscale Server consiga rodar, do Hugging Face ou dos seus próprios arquivos: modelos de chat como Qwen e Gemma, e modelos de transcrição, fala, imagem e música.',
+      },
+      {
+        question: 'O Hearthscale está em conformidade com a LGPD e o GDPR?',
+        answer:
+          'A conformidade depende de como a sua organização usa o Hearthscale. Com modelos locais, prompts, arquivos e gravações ficam nos seus próprios dispositivos, e nós nunca os recebemos. Os dados de uso não incluem nenhum conteúdo, e o envio pode ser desativado em cada dispositivo em Settings → Privacy.',
+      },
+      {
+        question: 'O Hearthscale roda no Mac?',
+        answer:
+          'Ainda não. O Hearthscale roda no Windows 10 e 11 e no Linux, 64 bits. A versão para macOS está a caminho.',
+      },
+      {
+        question: 'Quanto custa a licença Enterprise?',
+        answer:
+          'O acesso antecipado é gratuito, inclusive no trabalho. A licença Enterprise chega depois: 20 USD por usuário por mês, ou 200 USD por usuário por ano.',
+      },
+    ],
   },
   missing: {
     title: 'Página não encontrada - Hearthscale',
@@ -343,7 +448,7 @@ const messages: Messages = {
   },
   landing: {
     offline: {
-      h1: 'IA que funciona offline.',
+      h1: 'IA offline no seu computador.',
       lead: [
         'Baixe um modelo uma vez e use-o sem conexão com a internet.',
         'Modelos de chat, voz, imagem, vídeo e música no seu próprio dispositivo.',
@@ -374,9 +479,14 @@ const messages: Messages = {
             'Sim. Depois de instalar o Hearthscale e um modelo, você pode desligar a conexão. Seus chats, apps e modelos continuam funcionando.',
         },
         {
+          question: 'Posso usar o ChatGPT offline?',
+          answer:
+            'Não. O ChatGPT roda nos servidores da OpenAI e precisa de conexão com a internet. Com o Hearthscale, você conversa com um modelo como Qwen ou Gemma, que roda no seu próprio computador, sem nenhuma conexão.',
+        },
+        {
           question: 'O que precisa de conexão com a internet?',
           answer:
-            'Instalar o Hearthscale e baixar modelos, apps e atualizações. Navegar na web e usar conectores e serviços na nuvem também exigem conexão.',
+            'Instalar o Hearthscale e iniciá-lo pela primeira vez, e baixar modelos, apps e atualizações. Navegar na web e usar conectores e serviços na nuvem também exigem conexão.',
         },
         {
           question: 'Quais modelos posso usar offline?',
@@ -395,7 +505,7 @@ const messages: Messages = {
       ],
     },
     private: {
-      h1: 'IA privada, no seu próprio dispositivo.',
+      h1: 'Chat de IA privado, no seu próprio dispositivo.',
       lead: [
         'Use IA sem enviar suas conversas ou arquivos para ninguém.',
         'Grátis e sem precisar de conta.',
@@ -434,6 +544,11 @@ const messages: Messages = {
           question: 'O Hearthscale é uma alternativa privada ao ChatGPT?',
           answer:
             'Sim. Com o Ash, o assistente feito para o Hearthscale, você conversa, planeja e trabalha nos seus arquivos com um modelo no seu próprio dispositivo.',
+        },
+        {
+          question: 'A IA local é segura?',
+          answer:
+            'Seus dados ficam no seu dispositivo, e o Hearthscale limita o que os apps podem fazer. Cada app roda em sandbox, com acesso apenas aos arquivos e pastas que você liberar, e você define um nível de permissão para cada app. Um dispositivo que usa os modelos do seu Server nunca tem acesso aos arquivos daquela máquina.',
         },
         {
           question: 'Também posso usar modelos na nuvem?',
@@ -480,7 +595,7 @@ const messages: Messages = {
         {
           question: 'O que precisa de conexão com a internet?',
           answer:
-            'Instalar o Hearthscale e baixar modelos, apps e atualizações. Depois disso, o Hearthscale funciona sem conexão.',
+            'Instalar o Hearthscale, a primeira inicialização do Hearthscale Server, quando ele baixa os runtimes adequados ao seu hardware, e baixar modelos, apps e atualizações. Depois disso, o Hearthscale funciona sem conexão.',
         },
         {
           question: 'Como os dispositivos encontram o Server sem acesso à internet?',
@@ -501,6 +616,803 @@ const messages: Messages = {
           question: 'Quanto custa a licença Enterprise?',
           answer:
             'O acesso antecipado é gratuito, inclusive no trabalho. A licença Enterprise chega depois: 20 USD por usuário por mês, ou 200 USD por usuário por ano.',
+        },
+      ],
+    },
+    server: {
+      h1: 'Um servidor de IA em casa para todos os seus dispositivos.',
+      lead: [
+        'Rode modelos de IA no seu dispositivo mais potente e use-os em todos os outros.',
+        'Grátis, com criptografia de ponta a ponta e sem abrir portas.',
+      ],
+      points: [
+        {
+          title: 'Sem abrir portas.',
+          body: 'Seus dispositivos se conectam ao Server com criptografia de ponta a ponta, e só os dois dispositivos conseguem ler o que enviam. Você não abre nenhuma porta no roteador. Em casa, um dispositivo encontra o Server na rede local, sem conta e sem conexão com a internet. De qualquer outro lugar, os dispositivos se conectam por um servidor de retransmissão público, que não consegue ler o que passa por ele.',
+        },
+        {
+          title: 'Você aprova cada novo dispositivo.',
+          body: 'Cada dispositivo em que você entra na sua conta Hearthscale é aprovado uma vez, no navegador, e depois usa o Server sem mais nada para configurar. Qualquer outro dispositivo precisa pedir antes: a janela do Server mostra o nome do dispositivo e o início e o fim do ID dele, e você escolhe Allow ou Deny. Revoke encerra na hora o acesso de um dispositivo.',
+        },
+        {
+          title: 'Seus modelos, nunca seus arquivos.',
+          body: 'Um dispositivo conectado pode listar os modelos do Server e enviar prompts para eles. Ele não consegue acessar os arquivos, comandos, senhas ou outras credenciais do dispositivo do Server. Os apps e as ferramentas dos agentes deles sempre rodam no dispositivo em que você trabalha.',
+        },
+        {
+          title: 'Todo tipo de modelo em um só lugar.',
+          body: 'O Hearthscale Server baixa, carrega e roda os modelos de todos os seus apps: chat, visão, transcrição, fala, imagem, música e vídeo. O Explore pesquisa no Hugging Face e indica se cada arquivo cabe na sua placa de vídeo. O Server instala a build de cada runtime, o programa que roda um modelo, adequada ao seu hardware.',
+        },
+        {
+          title: 'Um servidor doméstico sem tela.',
+          body: 'No Linux ou no Windows, um único comando instala o Server com o hearthd, o comando de terminal, que também pode iniciar o Server toda vez que você faz login. Em um servidor doméstico ou em um NAS, rode o Server no Docker, com uma placa de vídeo NVIDIA, AMD ou Intel, ou só no processador. Você configura tudo uma vez, no navegador.',
+        },
+        {
+          title: 'Gerencie de qualquer dispositivo.',
+          body: 'Abra a janela do Server do seu servidor doméstico no Hearthscale, no seu notebook. Ela funciona igual à janela no próprio dispositivo do Server: baixe, carregue e exclua modelos, e troque as builds dos runtimes. Quando um app em outro dispositivo precisa de um modelo, nada é baixado até você aprovar o pedido na janela do Server.',
+        },
+      ],
+      steps: {
+        title: 'Monte seu servidor de IA em casa.',
+        items: [
+          {
+            title: 'Instale o Server.',
+            body: 'No dispositivo com a placa de vídeo mais potente e mais memória, instale o Hearthscale ou só o Hearthscale Server. Em um dispositivo sem tela, use a instalação com um comando ou o Docker. A primeira inicialização baixa os runtimes para este dispositivo, então precisa de conexão com a internet uma vez.',
+          },
+          {
+            title: 'Baixe um modelo.',
+            body: 'Abra o Explore na janela do Server. Recommended mostra primeiro os modelos para este dispositivo. Escolha um modelo e um arquivo e depois Download.',
+          },
+          {
+            title: 'Conecte seus outros dispositivos.',
+            body: 'Entre na mesma conta Hearthscale em cada dispositivo, ou adicione o Server em Settings → Providers → Add a device e escolha Allow no Server. No seletor de modelos, os modelos do Server aparecem com On e o nome do dispositivo, como On homelab.',
+          },
+        ],
+      },
+      faqNote: 'Perguntas frequentes sobre o Hearthscale Server.',
+      faq: [
+        {
+          question: 'O que é um servidor de IA em casa?',
+          answer:
+            'Um servidor de IA em casa é um dispositivo na sua casa que roda modelos de IA para os seus outros dispositivos, e assim um notebook pode usar modelos maiores do que conseguiria rodar sozinho. Ele também é chamado de servidor de LLM self-hosted: um LLM, ou grande modelo de linguagem, é o tipo de modelo por trás de um chat. Com o Hearthscale, qualquer dispositivo Windows ou Linux de 64 bits com o Hearthscale Server pode ser um, como um desktop com uma placa de vídeo potente, um mini PC ou um NAS.',
+        },
+        {
+          question: 'Como uso um LLM local a partir de outro computador?',
+          answer:
+            'Instale o Hearthscale no outro computador. Entre na mesma conta Hearthscale nos dois, ou adicione o Server com o endpoint id da janela do Server e autorize o novo dispositivo nela. Depois, escolha um dos modelos do Server em uma conversa, e as respostas vêm do Server.',
+        },
+        {
+          question: 'Posso usar meu servidor de IA fora de casa?',
+          answer:
+            'Sim. Um dispositivo na sua conta acessa o Server de qualquer rede, sem abrir portas e sem configurar VPN. Um dispositivo que não está na sua conta precisa do endpoint id do Server, que reúne o endereço e a chave, em API & access, na janela do Server. O dispositivo do Server precisa ficar ligado, fora do modo de suspensão e conectado.',
+        },
+        {
+          question: 'O Server tem uma API de LLM local?',
+          answer:
+            'Sim. Outros programas no dispositivo do Server podem usar os modelos por uma API compatível com a da OpenAI em http://127.0.0.1:7283/v1, com o token de API & access. O endereço só funciona nesse dispositivo, então os outros dispositivos usam o Server pelo Hearthscale. A API oferece Chat Completions, e não a Responses API da OpenAI.',
+        },
+        {
+          question: 'Posso rodar o Server no Docker?',
+          answer:
+            'Sim. A imagem hearthscale/server roda em dispositivos x86 de 64 bits (x64) e guarda modelos e configurações em um único volume. Para uma placa de vídeo NVIDIA, instale o NVIDIA Container Toolkit no host; para uma placa AMD ou Intel, dê ao contêiner acesso a /dev/dri. Sem placa de vídeo, os modelos rodam no processador.',
+        },
+        {
+          question: 'De que hardware um servidor de IA em casa precisa?',
+          answer:
+            'Um dispositivo de 64 bits com Windows 10 ou 11, ou com Linux, que fique ligado: um dispositivo em suspensão não consegue responder. Quanto mais memória a placa de vídeo tiver, maiores os modelos que cabem nela, e o Explore indica se cada arquivo cabe antes de você baixá-lo. Sem placa de vídeo, os modelos rodam no processador.',
+        },
+        {
+          question: 'O Hearthscale Server roda no Mac?',
+          answer: 'Ainda não. O Hearthscale Server roda no Windows 10 e 11 e no Linux, 64 bits.',
+        },
+        {
+          question: 'O Hearthscale Server é gratuito?',
+          answer:
+            'Sim, assim como o Hearthscale, e não exige conta. Durante o acesso antecipado, o Server também é gratuito no trabalho.',
+        },
+      ],
+    },
+    agent: {
+      h1: 'Um agente de IA local para o seu computador.',
+      lead: [
+        'Peça ao Ash, um agente de IA gratuito, que trabalhe nos seus arquivos, documentos e código.',
+        'Com privacidade, usando um modelo no seu próprio computador.',
+      ],
+      points: [
+        {
+          title: 'Um agente de IA que roda localmente.',
+          body: 'O Ash usa um modelo de chat que roda neste computador ou em outro dispositivo com o Hearthscale Server e é capaz de usar ferramentas, como ler um arquivo ou executar um comando. Com um modelo local, seus prompts e arquivos ficam nos seus dispositivos, e você pode trabalhar sem conexão com a internet. Só a pesquisa na web e os conectores para serviços online precisam de conexão.',
+        },
+        {
+          title: 'Pergunte sobre seus arquivos e seus números.',
+          body: 'O Ash lê os arquivos da sua pasta pessoal e das pastas que você anexa a uma conversa. Para um total, uma média ou um gráfico, o Ash escreve um pequeno programa em Python que lê o arquivo CSV ou a planilha e depois informa o número com o período e a quantidade de linhas por trás dele. Experimente “Quanto gastei com mercado no mês passado? O arquivo exportado está em Downloads.”',
+        },
+        {
+          title: 'Crie documentos e organize pastas.',
+          body: 'Peça um arquivo Word, Excel ou PowerPoint, e o Ash cria o arquivo e depois lê de novo o arquivo salvo para conferir se ele atende ao seu pedido. Para organizar uma pasta, o Ash separa os arquivos por tipo, encontra duplicatas pelo conteúdo e conta os arquivos no final, para que nenhum se perca. O Ash só exclui uma duplicata quando você pede. Experimente “Separe as notas fiscais da minha pasta Downloads em uma pasta chamada Notas fiscais.”',
+        },
+        {
+          title: 'Pesquise na web, com fontes.',
+          body: 'Com o app Browser, que é instalado com o Ash, uma pergunta vira de duas a cinco perguntas menores, e o Ash lê páginas da web para cada uma. Uma informação só fica no relatório quando o trecho citado que a sustenta está em uma página que o Ash leu, e cada informação traz o link da página. Experimente “Pesquise se bombas de calor funcionam bem em casas antigas com radiadores.”',
+        },
+        {
+          title: 'Um agente de programação local.',
+          body: 'Dê ao Ash uma pasta de repositório com acesso de leitura e escrita, e depois descreva a mudança e como verificá-la. Revise as mudanças no Diff, comente linhas para a sua próxima mensagem e rode seus próprios comandos no Terminal, ao lado da conversa. Experimente “Encontre onde os timeouts das requisições são configurados, melhore a mensagem de erro e mostre os arquivos alterados.”',
+        },
+        {
+          title: 'Uma sandbox e os níveis de permissão que você escolhe.',
+          body: 'Os comandos rodam em uma sandbox que os limita às pastas em que o Ash trabalha. No Supervised, o nível em que uma nova instalação começa, o Ash pergunta antes de cada passo fora do acesso que você deu. No Auto, uma revisão verifica esse passo e recusa o que não passa nela; no Full access, o passo é executado.',
+        },
+      ],
+      steps: {
+        title: 'Da instalação à primeira tarefa.',
+        items: [
+          {
+            title: 'Instale o Hearthscale.',
+            body: 'Baixe o Hearthscale para Windows ou Linux e siga os primeiros passos. Baixe um modelo recomendado quando a configuração oferecer um, ou depois, pelo seletor de modelos.',
+          },
+          {
+            title: 'Instale o Ash.',
+            body: 'Escolha Marketplace na barra lateral, abra o Ash e escolha Install. O Browser vem com o Ash para pesquisas na web; desative-o no cartão de instalação se não quiser.',
+          },
+          {
+            title: 'Dê uma tarefa ao Ash.',
+            body: 'Escolha um modelo no canto inferior direito do campo de mensagem, digite um pedido e pressione Enter. Comece com uma tarefa cujo resultado seja fácil de conferir, como “Me ajude a planejar três jantares com arroz, espinafre, limão e grão-de-bico.”',
+          },
+        ],
+      },
+      faqNote: 'Perguntas frequentes sobre o Ash e agentes de IA locais.',
+      faq: [
+        {
+          question: 'Existe um agente de IA gratuito para Windows?',
+          answer:
+            'Sim. O Ash é gratuito, assim como o Hearthscale e os outros apps próprios do Hearthscale, e roda no Windows 10 e 11 e no Linux. Você não precisa de conta, e o acesso antecipado é gratuito para todos, inclusive no trabalho.',
+        },
+        {
+          question: 'Quais modelos o Ash pode usar?',
+          answer:
+            'Qualquer modelo de chat capaz de usar ferramentas: neste computador, em outro dispositivo com o Hearthscale Server, no Ollama ou no LM Studio, ou em um serviço na nuvem que você adicionar. No Explore, na janela do Server, um ícone em cada modelo mostra se ele é capaz de usar ferramentas. Com um serviço na nuvem, o que você enviar vai para esse serviço.',
+        },
+        {
+          question: 'Do que eu preciso para rodar um agente de IA local?',
+          answer:
+            'Windows 10 ou 11, ou Linux, em um computador de 64 bits. A placa de vídeo é opcional; com uma, as respostas chegam mais rápido. No Windows, a sandbox de comandos precisa do Windows 11 24H2 com a atualização de agosto de 2026 ou posterior. Em uma versão mais antiga, Settings → Permissions mostra Not enforced, e os comandos rodam com o seu próprio acesso.',
+        },
+        {
+          question: 'O Ash funciona offline?',
+          answer:
+            'Sim, com um modelo local. Perguntas sobre seus arquivos, números, documentos e código funcionam sem conexão com a internet. A pesquisa na web precisa de conexão, assim como os conectores para serviços online e os modelos na nuvem.',
+        },
+        {
+          question: 'O Ash pode controlar meu mouse ou outros programas?',
+          answer:
+            'Não. O Ash não move o mouse nem usa as janelas de outros programas. O Ash trabalha com arquivos, com comandos na sandbox e com o app Browser, onde pode clicar e digitar em páginas da web, em uma aba que você pode abrir ao lado da conversa.',
+        },
+        {
+          question: 'O Ash roda no Mac?',
+          answer: 'Ainda não. O Hearthscale e o Ash rodam no Windows 10 e 11 e no Linux, 64 bits.',
+        },
+        {
+          question: 'O Ash pode executar tarefas agendadas?',
+          answer:
+            'Sim, com o app gratuito Schedules. Peça em uma conversa, como “Toda sexta às 17h, liste as tarefas pendentes das minhas notas em Documentos”, ou crie a tarefa no Schedules. As tarefas rodam enquanto o Hearthscale estiver em execução, mesmo com a janela fechada.',
+        },
+        {
+          question: 'O Ash se lembra das coisas entre conversas?',
+          answer:
+            'Sim, em um projeto. O Ash guarda notas sobre o seu trabalho no projeto e as lê no início de cada conversa desse projeto. Leia, edite ou desative as notas em Settings → Memory.',
+        },
+      ],
+    },
+    dictation: {
+      h1: 'Ditado por voz que funciona offline.',
+      lead: [
+        'Segure uma tecla e fale, e o texto aparece onde você estiver digitando.',
+        'Voz para texto grátis para Windows e Linux, no seu próprio dispositivo.',
+      ],
+      points: [
+        {
+          title: 'Voz em texto em qualquer programa.',
+          body: 'Segure Ctrl+Shift+Space em um documento, um e-mail, um chat ou um terminal e fale. Solte, e o texto aparece onde você estava digitando. Se o modelo de fala tiver streaming, as palavras aparecem enquanto você fala. Escolha outras teclas em Settings, ou uma tecla só, como Right Ctrl (o Ctrl direito).',
+        },
+        {
+          title: 'Voz para texto offline.',
+          body: 'O Hearthscale Server roda o modelo de fala no seu próprio dispositivo, então você pode ditar sem conexão com a internet. O áudio fica na memória só até o próximo texto aparecer. Um modelo na nuvem só é usado se você escolher um para o Dictation.',
+        },
+        {
+          title: 'Texto limpo, não uma transcrição crua.',
+          body: 'O Clean up remove palavras de preenchimento e falsos começos, mantém sua última correção e corrige a pontuação, com um modelo de chat no seu dispositivo. O estilo se ajusta ao programa em que você escreve: um chat, um e-mail ou uma ferramenta de programação. Sem um modelo de chat, sons como “uh” e “hmm” continuam sendo removidos.',
+        },
+        {
+          title: 'Seus nomes e termos, escritos do jeito certo.',
+          body: 'Adicione ao dicionário os nomes e termos que você fala. Para uma palavra que sempre sai errada, escreva uma linha como “Parakeet = para keet”. Com um modelo de fala que tem tradução, o Translate to English gera texto em inglês a partir de qualquer idioma.',
+        },
+        {
+          title: 'Escolha seu modelo de fala.',
+          body: 'Escolha seus idiomas, e a lista mostra os modelos de fala para eles, como Whisper e Parakeet. Cada linha mostra uma nota de A a F para os erros e quanto tempo 30 segundos de fala levaram em um hardware de referência. Get more models abre o Hearthscale Server, com os modelos de fala para os seus idiomas.',
+        },
+        {
+          title: 'Ditado no Linux.',
+          body: 'O Dictation funciona no X11 e no Wayland. Na primeira vez, digite sua senha para dar ao Hearthscale acesso ao teclado. O texto entra pela área de transferência, que é restaurada logo depois. Em um terminal, o Ctrl direito ou um botão do mouse funciona bem como tecla, porque não digita nada ali.',
+        },
+      ],
+      steps: {
+        title: 'Comece a ditar em três passos.',
+        items: [
+          {
+            title: 'Instale o Hearthscale.',
+            body: 'Baixe o Hearthscale para Windows 10 ou 11, ou Linux. É gratuito, não exige conta e vem com o Hearthscale Server, que roda o modelo de fala.',
+          },
+          {
+            title: 'Instale o Dictation.',
+            body: 'No Hearthscale, abra o Marketplace, escolha Dictation e depois Install. O Dictation é gratuito e não tem janela para abrir: as teclas funcionam em todos os programas.',
+          },
+          {
+            title: 'Baixe um modelo e fale.',
+            body: 'Baixe o modelo de fala que a introdução oferece para o seu idioma e, se quiser, um modelo de chat para limpar o texto. Depois, segure Ctrl+Shift+Space, fale e solte.',
+          },
+        ],
+      },
+      compare: {
+        title: 'Como o Dictation se compara.',
+        note: 'Dados das páginas de cada fabricante, verificados em 16 de novembro de 2026. A digitação por voz vem com o Windows, o Wispr Flow também roda no Mac e em celulares, e com o Dragon você também pode controlar o computador por voz.',
+        columns: ['Dictation', 'Digitação por voz do Windows', 'Wispr Flow', 'Dragon Professional'],
+        rows: [
+          {
+            label: 'Onde a fala vira texto',
+            cells: [
+              'No seu dispositivo',
+              'No serviço online da Microsoft',
+              'Na nuvem da Wispr',
+              'No computador',
+            ],
+          },
+          {
+            label: 'Sem conexão com a internet',
+            cells: ['Funciona', 'Não funciona', 'Não funciona', 'Funciona depois de ativado'],
+          },
+          {
+            label: 'Sistemas',
+            cells: ['Windows e Linux', 'Windows', 'Mac, Windows, iPhone e Android', 'Windows'],
+          },
+          {
+            label: 'Preço',
+            cells: [
+              'Grátis',
+              'Incluída no Windows',
+              'Grátis com limite semanal de palavras, ou 15 USD por mês',
+              'Licença paga',
+            ],
+          },
+          {
+            label: 'Comandos de voz',
+            cells: [
+              'Não',
+              'Edições, como “delete that”',
+              'Reescreve o texto selecionado, no Pro',
+              'Comandos e macros para qualquer programa',
+            ],
+          },
+        ],
+        sources: [
+          {
+            label: 'Microsoft: digitação por voz no PC',
+            url: 'https://support.microsoft.com/en-us/windows/use-voice-typing-to-talk-instead-of-type-on-your-pc-fec94565-c4bd-329d-e59a-af033fa5689f',
+          },
+          { label: 'Wispr Flow: preços', url: 'https://wisprflow.ai/pricing' },
+          { label: 'Wispr Flow: controle de dados', url: 'https://wisprflow.ai/data-controls' },
+          {
+            label: 'Wispr Flow: como usar o Command Mode',
+            url: 'https://docs.wisprflow.ai/articles/4816967992-how-to-use-command-mode',
+          },
+          {
+            label: 'Nuance: Dragon Professional',
+            url: 'https://dragon.nuance.com/en-us/dragon-professional',
+          },
+          {
+            label: 'Nuance: ficha técnica do Dragon Professional v16',
+            url: 'https://dragon.nuance.com/shared/data-sheets/ds-dragon-professional-v16-en-us.pdf',
+          },
+        ],
+      },
+      faqNote: 'Perguntas frequentes sobre ditado por voz.',
+      faq: [
+        {
+          question: 'Existe um programa de ditado gratuito para Windows?',
+          answer:
+            'Sim. O Dictation é gratuito, assim como o Hearthscale, e não exige conta. Os dois funcionam no Windows 10 e 11 e no Linux, 64 bits.',
+        },
+        {
+          question: 'É possível converter voz em texto offline no Windows 11?',
+          answer:
+            'Com o Dictation, sim: depois de baixar o modelo de fala, você pode desligar a conexão com a internet. A digitação por voz do Windows, que começa com a tecla Windows+H, precisa de conexão, porque usa o reconhecimento de fala online da Microsoft.',
+        },
+        {
+          question: 'Como transformo voz em texto no meu computador?',
+          answer:
+            'Segure Ctrl+Shift+Space onde você puder digitar, de um editor de texto a um navegador ou um terminal, fale e solte. Um campo de senha nunca é lido, e as palavras que você dita em um deles ficam fora do History.',
+        },
+        {
+          question: 'Em quais idiomas posso ditar?',
+          answer:
+            'Nos idiomas do modelo de fala que você escolher. Escolha seus idiomas em Models, em Settings → Apps → Dictation, e a lista mostra os modelos para eles. O app Hearthscale em si está em inglês.',
+        },
+        {
+          question: 'Preciso de placa de vídeo para converter voz em texto?',
+          answer:
+            'Não. O Hearthscale Server roda modelos Whisper no processador. Uma placa de vídeo deixa mais rápida a limpeza do texto com um modelo de chat.',
+        },
+        {
+          question: 'O ditado funciona no Wayland?',
+          answer:
+            'Sim. As teclas funcionam do mesmo jeito no X11 e no Wayland. No Wayland, não é possível saber qual programa está em primeiro plano, então o estilo do texto não se ajusta a ele.',
+        },
+        {
+          question: 'Onde fica o histórico de ditados?',
+          answer:
+            'No seu dispositivo. O History guarda cada ditado para que você possa copiá-lo de novo, e você o abre em Settings ou pelo ícone na bandeja do sistema. Desative Keep history, e o histórico é apagado.',
+        },
+        {
+          question: 'Existe versão para Mac?',
+          answer:
+            'Ainda não. O Hearthscale está disponível para Windows 10 e 11 e para Linux, 64 bits.',
+        },
+      ],
+    },
+    meetingNotes: {
+      h1: 'Anotações de reunião com IA, sem bot na chamada.',
+      lead: [
+        'Cada palavra no momento em que é dita, e notas claras quando a reunião termina.',
+        'No seu próprio dispositivo, para Windows e Linux. Grátis e sem conta.',
+      ],
+      points: [
+        {
+          title: 'IA para anotações de reunião, sem bot.',
+          body: 'Os dois lados da chamada são captados pelo seu microfone e pelo som que o seu dispositivo reproduz. Nada entra na reunião, então qualquer programa de chamadas funciona, e uma reunião presencial também. Quando um programa de chamadas começa a usar o seu microfone, aparece a pergunta se você quer fazer anotações.',
+        },
+        {
+          title: 'Notas no formato da sua reunião.',
+          body: 'Escreva tópicos curtos em My notes enquanto as pessoas falam e depois escolha Stop. Seus tópicos e a transcrição viram notas nas seções de um tipo de reunião, como uma reunião 1:1 ou uma ligação de vendas. Suas próprias palavras ficam como você escreveu, e o horário depois de cada linha acrescentada abre aquele momento da transcrição.',
+        },
+        {
+          title: 'Transcrição ao vivo, com nomes.',
+          body: 'Cada linha aparece enquanto as pessoas falam, com quem disse e quando. Dê um nome a cada pessoa uma única vez, e todas as linhas dela recebem esse nome. Para distinguir as vozes, é preciso um modelo de identificação de falantes, chamado modelo de diarização, que é opcional.',
+        },
+        {
+          title: 'Pergunte sobre uma reunião ou sobre todas.',
+          body: 'O Ask responde a perguntas sobre uma reunião, ou sobre todas as reuniões a partir da página inicial. Salve os pedidos que você faz com frequência, como um e-mail de acompanhamento ou os próximos passos, e digite / para usar um deles. O Search encontra reuniões pelo título, pelas notas ou pela transcrição.',
+        },
+        {
+          title: 'Transcreva a gravação de uma reunião.',
+          body: 'Já tem uma gravação? Escolha Transcribe a recording e selecione o arquivo de áudio. Ele vira uma reunião como qualquer outra, com transcrição e notas.',
+        },
+        {
+          title: 'Transcrição de reuniões local e offline.',
+          body: 'Com os modelos de transcrição e de chat no seu dispositivo, a transcrição e as notas não precisam de conexão com a internet. O áudio não é guardado: cada reunião é uma pasta de arquivos de texto (Markdown) no seu dispositivo. Nada sai dele, a menos que você escolha um modelo na nuvem.',
+        },
+      ],
+      steps: {
+        title: 'Suas primeiras notas em três passos.',
+        items: [
+          {
+            title: 'Baixe o Hearthscale.',
+            body: 'O Hearthscale é gratuito para Windows 10 e 11 e para Linux, e não exige conta. O Hearthscale Server, que é instalado junto, roda os modelos.',
+          },
+          {
+            title: 'Adicione o Meeting notes.',
+            body: 'Instale o Meeting notes pelo Marketplace. A introdução oferece um modelo de transcrição e um modelo de chat recomendados para o seu dispositivo: baixe os dois.',
+          },
+          {
+            title: 'Grave uma reunião.',
+            body: 'Abra o Meeting notes pela barra lateral e escolha Record. Escolha Stop quando a reunião terminar, e suas notas aparecem.',
+          },
+        ],
+      },
+      compare: {
+        title: 'Como o Meeting notes se compara.',
+        note: 'Dados das páginas de cada fabricante, verificados em 16 de novembro de 2026. Otter, Granola e Fireflies também rodam no Mac e em celulares, e permitem que uma equipe compartilhe notas.',
+        columns: ['Meeting notes', 'Otter', 'Granola', 'Fireflies'],
+        rows: [
+          {
+            label: 'Grava sem bot na chamada',
+            cells: ['Sim', 'Sim, no app para desktop', 'Sim', 'Sim, no app para desktop'],
+          },
+          {
+            label: 'Onde a fala vira texto',
+            cells: ['No seu dispositivo', 'Na nuvem', 'Na nuvem', 'Na nuvem'],
+          },
+          {
+            label: 'Sem conexão com a internet',
+            cells: [
+              'Funciona',
+              'Grava, e transcreve quando houver conexão',
+              'A transcrição precisa de conexão',
+              'A transcrição precisa de conexão',
+            ],
+          },
+          {
+            label: 'Sistemas',
+            cells: [
+              'Windows e Linux',
+              'Mac, Windows, iPhone, Android e Chrome',
+              'Mac, Windows, iPhone e Android',
+              'Mac, Windows, iPhone, Android e Chrome',
+            ],
+          },
+          {
+            label: 'Plano gratuito',
+            cells: [
+              'Grátis, sem limite de minutos',
+              '300 minutos por mês, 30 minutos por reunião',
+              'Notas com mais de 30 dias exigem um plano pago',
+              'Resumos de IA limitados, 400 minutos de armazenamento',
+            ],
+          },
+          { label: 'Conta', cells: ['Não é necessária', 'Necessária', 'Necessária', 'Necessária'] },
+        ],
+        sources: [
+          { label: 'Otter: preços', url: 'https://otter.ai/pricing' },
+          { label: 'Otter: página inicial', url: 'https://otter.ai/' },
+          { label: 'Otter: app para desktop', url: 'https://otter.ai/integrations/desktop' },
+          {
+            label: 'Ajuda do Otter: gravar offline',
+            url: 'https://help.otter.ai/hc/en-us/articles/44008744581271-Record-with-Otter-offline-or-without-an-internet-connection',
+          },
+          { label: 'Granola: página inicial', url: 'https://www.granola.ai/' },
+          { label: 'Granola: preços', url: 'https://www.granola.ai/pricing' },
+          { label: 'Granola: segurança', url: 'https://www.granola.ai/security' },
+          { label: 'Fireflies: preços', url: 'https://fireflies.ai/pricing' },
+          { label: 'Fireflies: app para desktop', url: 'https://fireflies.ai/desktop' },
+          {
+            label: 'Fireflies: lançamento do app para desktop',
+            url: 'https://fireflies.ai/blog/fireflies-launches-live-assist-and-desktop-app',
+          },
+          {
+            label: 'Guia do Fireflies: enviar arquivos no app para celular',
+            url: 'https://guide.fireflies.ai/articles/1360888790-how-to-upload-unprocessed-files-in-the-fireflies-mobile-app',
+          },
+        ],
+      },
+      faqNote: 'Perguntas frequentes sobre anotações de reunião com IA.',
+      faq: [
+        {
+          question: 'Um bot entra na minha reunião?',
+          answer:
+            'Não. Nada entra na chamada, então as outras pessoas não veem nenhum bot nem participante extra. O seu próprio dispositivo grava a reunião.',
+        },
+        {
+          question: 'Funciona com Zoom, Microsoft Teams e Google Meet?',
+          answer:
+            'Sim, e com qualquer outro programa de chamadas, no navegador ou como app. O áudio é captado do seu próprio dispositivo, não do serviço de chamadas.',
+        },
+        {
+          question: 'Preciso de consentimento para gravar uma reunião?',
+          answer:
+            'Peça sempre. Avise a todos que você faz anotações a partir de uma gravação e obtenha o consentimento deles antes de escolher Record. Como nenhum bot entra na chamada, as outras pessoas não veem nenhum sinal da gravação. As regras sobre gravação variam de país para país.',
+        },
+        {
+          question: 'Posso usar em reuniões com pacientes ou clientes?',
+          answer:
+            'Com os modelos no seu dispositivo, o áudio, a transcrição e as notas ficam nele, e o áudio não é guardado. Com um modelo em outro dos seus dispositivos, o que esse modelo precisa vai para lá por uma conexão criptografada. Com um modelo na nuvem, vai para o provedor. Os dados de uso nunca incluem suas conversas ou arquivos, e você pode desativar o envio em Settings → Privacy.',
+        },
+        {
+          question: 'Existe IA para anotações de reunião grátis e sem limites?',
+          answer:
+            'O Meeting notes é gratuito e não exige conta. Não há minutos para contar nem limite de reuniões, porque o trabalho acontece no seu próprio dispositivo.',
+        },
+        {
+          question: 'Em quais idiomas é possível transcrever?',
+          answer:
+            'Nos idiomas do modelo de transcrição que você escolher. Em Settings → Apps → Meeting notes, escolha seus idiomas em Models e depois um modelo para eles. Os menus do Hearthscale estão em inglês.',
+        },
+        {
+          question: 'Do que eu preciso para usar?',
+          answer:
+            'Windows 10 ou 11, ou Linux, em um computador de 64 bits. A introdução oferece os modelos recomendados para o seu dispositivo. As notas de um modelo de chat com menos de cerca de 4 bilhões de parâmetros, uma medida do tamanho de um modelo, muitas vezes repetem a transcrição, então escolha um maior se o seu dispositivo conseguir rodá-lo.',
+        },
+        {
+          question: 'Existe versão para Mac?',
+          answer: 'Ainda não. O Hearthscale e o Meeting notes rodam no Windows 10 e 11 e no Linux.',
+        },
+      ],
+    },
+    imageGenerator: {
+      h1: 'Crie e edite imagens com IA local.',
+      lead: [
+        'Escreva o que você quer ver, e a imagem é criada no seu próprio computador.',
+        'Grátis para Windows e Linux, sem créditos e sem conta.',
+      ],
+      points: [
+        {
+          title: 'Imagens a partir de poucas palavras.',
+          body: 'Descreva a imagem e escolha Make. Escolha o formato e o tamanho e, se quiser, adicione um estilo como Photo, Watercolour ou Pixel art. Depois, varie uma imagem um pouco ou bastante, ou crie outras parecidas.',
+        },
+        {
+          title: 'Edite suas fotos com palavras.',
+          body: 'Abra uma foto sua ou uma imagem que você criou e diga o que mudar, como a estação do ano ou a luz. Para mudar uma parte, marque-a com o pincel ou com uma caixa e diga o que vai ali; tudo o que estiver fora das marcas continua como estava. Com um modelo feito para edição, como Qwen-Image-Edit ou FLUX.1 Kontext, um clique remove todo o texto ou o fundo. Você também pode estender uma imagem além das bordas ou ampliá-la em uma cópia maior e mais nítida.',
+        },
+        {
+          title: 'Rode Stable Diffusion e FLUX localmente.',
+          body: 'O Hearthscale Server roda as famílias de modelos de imagem Stable Diffusion, FLUX, Qwen-Image e Z-Image, entre outras, com modelos como FLUX.3 Image Klein e Qwen-Image 2.1. Escolha um modelo no seletor abaixo do prompt ou pesquise, a partir do Server, no Hugging Face, o site onde modelos abertos são compartilhados. Compare de dois a quatro modelos com o mesmo texto, lado a lado, para escolher o que você prefere.',
+        },
+        {
+          title: 'Um gerador de imagens com IA offline.',
+          body: 'Depois dos primeiros downloads, o Image studio não precisa de conexão com a internet. Seus textos e imagens vão só para os seus próprios Hearthscale Servers, nunca para um serviço na nuvem, e as imagens ficam na pasta do próprio Image studio.',
+        },
+        {
+          title: 'Veja o que o seu computador consegue rodar.',
+          body: 'Um modelo grande demais para o seu computador nunca é recomendado. Antes de você baixar um arquivo no Server, uma marca abaixo dele mostra se a sua placa de vídeo comporta o modelo inteiro ou parte dele, ou se o arquivo provavelmente é grande demais para o seu computador.',
+        },
+        {
+          title: 'Use a placa de vídeo de outro computador.',
+          body: 'As imagens são criadas neste computador ou em um Hearthscale Server que você pareou com ele. Pareie um notebook com o Server do seu desktop e crie imagens no notebook com a placa de vídeo do desktop. A conexão entre eles tem criptografia de ponta a ponta.',
+        },
+      ],
+      steps: {
+        title: 'Sua primeira imagem em três passos.',
+        items: [
+          {
+            title: 'Instale o Hearthscale.',
+            body: 'Baixe o Hearthscale para Windows 10 ou 11, ou Linux de 64 bits, e abra-o. O Hearthscale Server vem junto e instala os programas que rodam modelos de imagem, então não há configuração para seguir. A primeira inicialização precisa de conexão com a internet.',
+          },
+          {
+            title: 'Instale o Image studio.',
+            body: 'Abra o Image studio no Marketplace e escolha Install. O Image studio é gratuito e não exige conta.',
+          },
+          {
+            title: 'Baixe um modelo e escolha Make.',
+            body: 'Quando abrir o Image studio pela primeira vez, baixe o modelo de imagem recomendado para o seu computador. Depois, escreva o que você quer ver e escolha Make.',
+          },
+        ],
+      },
+      faqNote: 'Perguntas frequentes sobre criar imagens com IA local.',
+      faq: [
+        {
+          question: 'Este gerador de imagens com IA é gratuito?',
+          answer:
+            'Sim. O Hearthscale e o Image studio são gratuitos e não exigem conta. As imagens são criadas no seu próprio computador, então não há créditos para comprar nem limite de quantas você cria.',
+        },
+        {
+          question: 'Posso gerar imagens com IA offline?',
+          answer:
+            'Sim. Você só precisa de conexão com a internet para instalar o Hearthscale e o Image studio e para baixar modelos. Depois, desligue a conexão: criar e editar imagens continua funcionando.',
+        },
+        {
+          question: 'Preciso de placa de vídeo (GPU)?',
+          answer:
+            'Não, mas com uma as imagens levam menos tempo. Sem placa de vídeo, as imagens são criadas no processador. No Windows com uma placa de vídeo NVIDIA, o Server instala em segundo plano uma build mais rápida para essa placa.',
+        },
+        {
+          question: 'Quais modelos de imagem posso usar?',
+          answer:
+            'Stable Diffusion 1.x, 2.x, XL e 3, FLUX.1, FLUX.1 Kontext e FLUX.2, Qwen-Image e Qwen-Image-Edit, Z-Image Turbo e as outras famílias do stable-diffusion.cpp, o programa do Hearthscale Server que roda modelos de imagem. O Server encontra os arquivos extras de que cada modelo precisa, como um text encoder, e os baixa junto com ele.',
+        },
+        {
+          question: 'Como rodar o Stable Diffusion localmente no Windows?',
+          answer:
+            'Instale o Hearthscale e o Image studio. Depois, escolha Get more models no seletor de modelos do Image studio e baixe um modelo Stable Diffusion do Hugging Face no Server. O Hearthscale Server instala o programa que roda o modelo, então não há nada para instalar manualmente nem grafo de nós para montar. Escolha o arquivo .safetensors ou GGUF do modelo, porque um arquivo .ckpt não pode ser lido.',
+        },
+        {
+          question: 'Posso usar as imagens comercialmente?',
+          answer:
+            'Depende da licença do modelo com que você criou a imagem. Algumas licenças permitem uso comercial e outras o limitam. Quando a licença de um modelo limita o uso comercial, uma nota no seletor de modelos indica essa licença. Leia a licença na página do modelo no Hugging Face antes de vender ou publicar uma imagem.',
+        },
+        {
+          question: 'Funciona no Linux ou no Mac?',
+          answer:
+            'No Linux, sim. No Mac, ainda não. O Hearthscale roda no Windows 10 e 11 e no Linux de 64 bits, e o Image studio funciona nos dois, exceto na versão para Windows on Arm, em que imagem, música e vídeo estão desativados.',
+        },
+      ],
+    },
+    musicGenerator: {
+      h1: 'Crie músicas com IA no seu próprio computador.',
+      lead: [
+        'Descreva uma música em poucas palavras e depois dê forma a ela em faixas no Music studio.',
+        'Grátis e offline, sem precisar de conta.',
+      ],
+      points: [
+        {
+          title: 'Um gerador de músicas com IA grátis.',
+          body: 'Descreva uma música, escolha um estilo e escolha Make. Cada novo trecho pode vir em até quatro takes: ouça cada um e fique com o que preferir. Para uma música com vocal, escreva a letra por seção ou escolha Write lyrics para ter um rascunho do seu modelo de chat.',
+        },
+        {
+          title: 'Mude qualquer parte de uma música.',
+          body: 'Mude o estilo de um clipe, refaça alguns compassos, estenda o clipe ou adicione um instrumento. Cada modelo de música faz coisas diferentes, e só aparece o que o modelo escolhido consegue fazer. Com um modelo de chat, você também pode digitar o que mudar ao lado da linha do tempo e desfazer cada mudança em um só passo.',
+        },
+        {
+          title: 'Mixe em faixas.',
+          body: 'Mova, coloque em loop, apare, corte e aplique fade nos clipes, e ajuste o volume e o pan de cada faixa. Importe uma gravação ou grave pelo microfone com uma contagem antes de gravar. Salve um clipe como snippet e solte-o em outra música, no andamento e no tom dela. Exporte a música como arquivo WAV, ou cada faixa como um arquivo separado.',
+        },
+        {
+          title: 'Separe uma música em stems.',
+          body: 'Solte um arquivo WAV, MP3, FLAC, OGG ou M4A no Music studio, abra o menu do clipe e escolha Split into stems. Os vocais, a bateria, o baixo e o resto vão para faixas próprias, então você pode silenciar os vocais ou exportá-los sozinhos. A separação acontece no seu computador, sem limite de minutos, com o modelo de separação que você escolher na página do Music studio em Settings → Apps, como o HTDemucs.',
+        },
+        {
+          title: 'Rode o ACE-Step 1.5 e outros modelos de música.',
+          body: 'Crie músicas com modelos como ACE-Step 1.5, Stable Audio 3 e MiniMax Music 3. No seletor ao lado de Make, veja de quanta memória cada modelo precisa e baixe um que ainda não está no seu computador.',
+        },
+        {
+          title: 'Um gerador de música com IA local.',
+          body: 'As músicas são criadas com modelos de música no seu próprio computador, ou em um Hearthscale Server que você pareou com ele, nunca em um serviço na nuvem. Suas músicas, versões e snippets ficam no banco de dados do Music studio, no seu computador.',
+        },
+      ],
+      steps: {
+        title: 'Do zero a uma música pronta.',
+        items: [
+          {
+            title: 'Instale o Hearthscale.',
+            body: 'Baixe o Hearthscale e instale no seu computador com Windows ou Linux. O Hearthscale Server, que roda os modelos de música, vem junto.',
+          },
+          {
+            title: 'Instale o Music studio.',
+            body: 'Encontre o Music studio no Marketplace e escolha Install. Quando ele abrir, escolha Download no cartão com o modelo de música recomendado para o seu computador.',
+          },
+          {
+            title: 'Descreva uma música e escolha Make.',
+            body: 'Digite algumas palavras, como “batida lo-fi aconchegante com piano suave e chuva”, escolha um estilo e escolha Make. Fique com o take de que você gostar e depois mixe e exporte a música.',
+          },
+        ],
+      },
+      compare: {
+        title: 'Como o Music studio se compara ao Suno.',
+        note: 'O Suno é um serviço online que funciona no navegador, também no Mac, e em apps para iPhone e Android. Com o Music studio, as músicas são criadas no seu próprio computador. Os dados sobre o Suno vêm do suno.com, em 16 de novembro de 2026.',
+        columns: ['Music studio', 'Suno Free', 'Suno Pro'],
+        rows: [
+          { label: 'Preço', cells: ['Grátis', 'Grátis', '10 USD por mês, ou 96 USD por ano'] },
+          { label: 'Músicas', cells: ['Sem créditos nem limite', 'Até 10 por dia', '500 por mês'] },
+          {
+            label: 'Onde as músicas são criadas',
+            cells: ['No seu computador', 'No serviço online do Suno', 'No serviço online do Suno'],
+          },
+          { label: 'Funciona offline', cells: ['Sim', 'Não', 'Não'] },
+          {
+            label: 'Onde você usa',
+            cells: [
+              'Windows e Linux',
+              'Navegador, iPhone e Android',
+              'Navegador, iPhone e Android',
+            ],
+          },
+          {
+            label: 'Uso comercial',
+            cells: ['Depende da licença do modelo', 'Não', 'Sim, para músicas baixadas'],
+          },
+          { label: 'Separação de stems', cells: ['Sim', 'Não', 'Sim'] },
+        ],
+        sources: [
+          { label: 'Suno: preços', url: 'https://suno.com/pricing' },
+          { label: 'Suno: página inicial e perguntas', url: 'https://suno.com/' },
+          { label: 'Suno: Termos de Serviço', url: 'https://suno.com/terms' },
+        ],
+      },
+      faqNote: 'Perguntas frequentes sobre criar músicas com IA local.',
+      faq: [
+        {
+          question: 'Este gerador de música com IA é grátis?',
+          answer:
+            'Sim. O Hearthscale e o Music studio não custam nada e não exigem conta. Não há créditos para comprar: o único limite de quantas músicas você cria é o tempo que o seu computador leva.',
+        },
+        {
+          question: 'Posso criar música com IA offline?',
+          answer:
+            'Sim. Depois de baixar o Hearthscale, o Music studio e seus modelos, você pode criar, mudar, separar e mixar músicas sem conexão com a internet.',
+        },
+        {
+          question: 'Posso criar músicas com vocal?',
+          answer:
+            'Sim, com um modelo feito para canto, que precisa de mais memória do que alguns computadores têm. Para músicas sem vocal, ative Instrumental.',
+        },
+        {
+          question: 'Posso usar as músicas comercialmente?',
+          answer:
+            'Só na medida em que a licença do modelo de música permitir. As licenças variam de modelo para modelo, e os modelos cuja licença limita o uso comercial aparecem marcados no seletor de modelos. Leia a licença na página do modelo no Hugging Face antes de publicar ou vender uma música.',
+        },
+        {
+          question: 'Existe uma alternativa gratuita e de código aberto ao Suno?',
+          answer:
+            'O Music studio é gratuito, e o código do app é aberto, sob a licença MIT. As músicas são criadas com modelos de música que você baixa, como o ACE-Step 1.5, no seu próprio computador, e não em um serviço online. A comparação nesta página mostra como o Music studio e o Suno diferem.',
+        },
+        {
+          question: 'Posso usar para separar voz e instrumental de graça?',
+          answer:
+            'Sim. Separe uma música em stems e depois exporte só os vocais, ou silencie-os e pratique junto com o resto. O Music studio é gratuito, assim como cada separação, sem limite de minutos nem de músicas.',
+        },
+        {
+          question: 'Preciso de placa de vídeo para criar música?',
+          answer:
+            'Não, mas com uma as músicas levam menos tempo. O Hearthscale Server roda o ACE-Step e o Stable Audio 3 com o audio.cpp, um programa para modelos de música que tem builds para placas de vídeo e só para o processador.',
+        },
+        {
+          question: 'O Music studio está disponível para Mac?',
+          answer:
+            'Ainda não. O Music studio precisa do Hearthscale, que roda no Windows 10 e 11 e no Linux de 64 bits. A versão para Windows on Arm tem a música desativada.',
+        },
+      ],
+    },
+    files: {
+      h1: 'Converse com seus documentos, no seu próprio dispositivo.',
+      lead: [
+        'Pergunte o que dizem seus PDFs, arquivos do Word e planilhas, e veja a página por trás de cada resposta.',
+        'Grátis, privado e offline depois que seus modelos forem baixados.',
+      ],
+      points: [
+        {
+          title: 'Pergunte com suas próprias palavras.',
+          body: 'Adicione uma pasta ao File search, a busca com IA integrada ao Hearthscale, e pergunte ao Ash, o assistente gratuito do Hearthscale. O Ash pesquisa seus arquivos pelas palavras e pelo significado, lê os trechos que respondem à pergunta e indica o arquivo e a página. Experimente “O que meu contrato de aluguel diz sobre animais de estimação?”',
+        },
+        {
+          title: 'Cada resposta mostra suas fontes.',
+          body: 'Abaixo de cada resposta, Sources lista todos os arquivos que o Ash leu, com um marcador para cada página. Clique em uma página, e o arquivo abre nessa página no app Files, ao lado da conversa, para você conferir a resposta.',
+        },
+        {
+          title: 'PDF, Word, Excel, PowerPoint e mais.',
+          body: 'O Hearthscale lê o texto de arquivos PDF, Word, Excel, PowerPoint e de planilhas OpenDocument, e de arquivos de texto como Markdown e CSV. Páginas sem texto, como documentos escaneados, são lidas pelo modelo de visão do Server neste computador, um modelo que lê imagens. Fotos e outros arquivos são encontrados pelo nome, pasta, tamanho e data.',
+        },
+        {
+          title: 'Uma pasta ou o computador inteiro.',
+          body: 'Adicione uma pasta ou todas as unidades fixas deste computador. O Hearthscale deixa de fora as pastas do sistema e de programas, os arquivos ocultos e as pastas que guardam senhas e perfis de navegador. O Ash pesquisa os locais da sua pasta pessoal e das pastas que você anexa; para um local em outra unidade, escolha Attach → Search in.',
+        },
+        {
+          title: 'Busca por significado, sem nada para configurar.',
+          body: 'Um modelo de embedding, um modelo que transforma texto em números que representam o seu significado, permite que uma busca encontre um trecho pelo que ele diz, e não só pelas palavras exatas. Quando você adiciona seu primeiro local, o seu Server baixa um modelo de embedding recomendado e, em um dispositivo com placa de vídeo, também um modelo de rerank, que coloca os melhores trechos primeiro. Você não configura nenhum banco de dados nem escreve código.',
+        },
+      ],
+      steps: {
+        title: 'Faça sua primeira pergunta.',
+        items: [
+          {
+            title: 'Instale o Hearthscale e o Ash.',
+            body: 'Baixe o Hearthscale para Windows ou Linux. Instale o Ash pelo Marketplace, na barra lateral, e escolha um modelo de chat no campo de mensagem.',
+          },
+          {
+            title: 'Adicione uma pasta ao File search.',
+            body: 'Abra Settings → File search, escolha Add → Folder… e selecione a pasta. A busca por palavras funciona em poucos minutos, e os significados vêm depois.',
+          },
+          {
+            title: 'Pergunte e confira as fontes.',
+            body: 'Comece uma conversa com o Ash e faça sua pergunta. Abaixo da resposta, clique em uma página em Sources para lê-la no arquivo.',
+          },
+        ],
+      },
+      faqNote: 'Perguntas frequentes sobre conversar com seus documentos.',
+      faq: [
+        {
+          question: 'Posso conversar com um PDF offline?',
+          answer:
+            'Sim. Anexe o PDF a uma conversa com o Ash, ou adicione a pasta do PDF ao File search, e pergunte. Com um modelo local, o PDF é lido página por página no seu dispositivo, e nenhuma etapa precisa de conexão com a internet.',
+        },
+        {
+          question: 'O que é RAG local?',
+          answer:
+            'RAG, ou geração aumentada por recuperação (retrieval-augmented generation), significa que primeiro são encontrados os trechos dos seus documentos que se relacionam com uma pergunta, e depois a resposta é escrita a partir deles. O RAG local faz a busca e a resposta nos seus próprios dispositivos, então os documentos nunca vão para um serviço online. No Hearthscale, o File search encontra os trechos e o Ash responde com base neles.',
+        },
+        {
+          question: 'Meus documentos saem do meu dispositivo?',
+          answer:
+            'Não com modelos locais. O texto dos seus arquivos vai só para os Servers que rodam seus modelos, neste dispositivo ou em outro dos seus dispositivos, e a conexão entre dispositivos é criptografada. Se você escolher um serviço na nuvem como modelo do Ash, os trechos que o Ash lê vão para esse serviço.',
+        },
+        {
+          question: 'Quais arquivos não são lidos?',
+          answer:
+            'Fotos e outros arquivos sem texto são encontrados pelo nome, pasta, tamanho e data, não pelo que mostram. Arquivos que o OneDrive guarda só online não são baixados, e documentos com mais de 200 MiB e arquivos de texto com mais de 20 MiB são ignorados. Settings → File search lista cada arquivo que não foi lido por completo, com o motivo.',
+        },
+        {
+          question: 'O Hearthscale é uma alternativa local ao NotebookLM?',
+          answer:
+            'Para perguntas sobre os seus próprios arquivos, sim. O NotebookLM, agora chamado Gemini Notebook, é um serviço online: você o usa no navegador ou no app para celular, com uma Conta do Google, e adiciona até 50 fontes a um notebook no plano gratuito. Com o Hearthscale, o File search lê pastas inteiras onde elas estão, no seu dispositivo, sem conta. O Gemini Notebook faz mais com as fontes, como resumos em áudio e mapas mentais, e funciona no Mac, onde o Hearthscale ainda não está disponível.',
+        },
+        {
+          question: 'Quanto tempo leva para ler meus arquivos?',
+          answer:
+            'A busca por palavras funciona poucos minutos depois de você adicionar uma pasta. Os significados levam mais tempo e, para uma pasta grande em um dispositivo sem placa de vídeo, podem levar horas. A leitura pausa enquanto um agente escreve uma resposta e enquanto o dispositivo está na bateria. O Status em Settings → File search mostra quanto de cada local já foi lido.',
+        },
+        {
+          question: 'Posso pesquisar só em uma pasta?',
+          answer:
+            'Sim. No campo de mensagem, escolha Attach → Search in e depois o local. As buscas nessa conversa leem só esse local até você escolher All places.',
+        },
+        {
+          question: 'É gratuito?',
+          answer: 'Sim. O Hearthscale, o File search e o Ash são gratuitos e não exigem conta.',
         },
       ],
     },

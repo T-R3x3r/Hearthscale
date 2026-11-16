@@ -18,10 +18,30 @@ import {
   Button,
   Carousel,
   AppsGlyph,
+  BrainGlyph,
+  ChartGlyph,
+  ChatGlyph,
+  ClockGlyph,
+  LevelAutoGlyph,
   CheckGlyph,
   ChevronDownGlyph,
   Chip,
+  CodeGlyph,
+  DocGlyph,
   DownloadGlyph,
+  EditGlyph,
+  FolderGlyph,
+  GlobeGlyph,
+  GraphicsGlyph,
+  HelpGlyph,
+  ImageGlyph,
+  KeyboardGlyph,
+  PencilGlyph,
+  LaptopGlyph,
+  SplitGlyph,
+  TerminalGlyph,
+  ThisDeviceGlyph,
+  TuneGlyph,
   IconButton,
   CloseGlyph,
   DeviceGlyph,
@@ -34,7 +54,10 @@ import {
   MoonGlyph,
   OfflineGlyph,
   PairedGlyph,
+  PlayGlyph,
+  SearchGlyph,
   PersonGlyph,
+  ServerGlyph,
   ShieldGlyph,
   SunGlyph,
   TextField,
@@ -61,6 +84,7 @@ import { BRUSH_LOCALES } from './brush-strokes.ts';
 import { LOCALES, LocaleContext, fill, useLocale, type Locale, type Messages } from './locales.ts';
 import { en } from './messages/en.ts';
 import { headOf, isLanding, localPath, pageIn, type Page } from './pages.ts';
+import { COMPARE, isCompare } from './compare.ts';
 
 /** The modules of the pages that only their own addresses load: the
  *  documentation, the changelog, the blog, the account, the Marketplace and
@@ -481,8 +505,10 @@ interface Model {
  * colour scheme, its words under `key` in the messages, and the local models
  * the line under it names, in the order of the line's places.
  */
+type SlideName = 'music-studio' | 'side-by-side' | 'meeting-notes' | 'image-studio' | 'ash';
+
 interface Slide {
-  name: string;
+  name: SlideName;
   key: keyof Messages['home']['slides'];
   models: Model[];
 }
@@ -531,23 +557,29 @@ const SLIDES: Slide[] = [
 ];
 
 /** The top of a page. A `brush` headline is painted in Hearthscale
- *  Rebellion where the face has the locale's letters. */
+ *  Rebellion where the face has the locale's letters; the carousel opens on
+ *  the `first` slide and keeps the others' order. */
 function Hero({
   scheme,
   os,
   h1,
   lead,
   brush = false,
+  first,
 }: {
   scheme: Scheme;
   os: Os | null;
   h1: string;
   lead: readonly string[];
   brush?: boolean;
+  first?: SlideName;
 }) {
   const { locale, m } = useLocale();
   const [shown, setShown] = useState(0);
-  const slide = SLIDES[shown]!;
+  const slides = first
+    ? [...SLIDES.filter((s) => s.name === first), ...SLIDES.filter((s) => s.name !== first)]
+    : SLIDES;
+  const slide = slides[shown]!;
   return (
     <section className="site-hero site-reveal">
       <div className="site-wrap site-hero-copy">
@@ -576,11 +608,11 @@ function Hero({
       >
         <Carousel
           label={m.home.carousel}
-          names={SLIDES.map((s) => m.home.slides[s.key].app)}
+          names={slides.map((s) => m.home.slides[s.key].app)}
           className="site-hero-carousel"
           onShow={setShown}
         >
-          {SLIDES.map((s, i) => (
+          {slides.map((s, i) => (
             <img
               key={s.name}
               {...shotSources(
@@ -678,23 +710,34 @@ function useNear(ref: RefObject<HTMLElement | null>): boolean {
 /** The name of one of the front page's rows, as the messages hold it. */
 type RowName = keyof Messages['home']['rows'];
 
+/** The front page's rows, in their order. */
+const ROWS: RowName[] = ['apps', 'server', 'secure', 'yours'];
+
+/** A picture a row stands beside: a front page row's, or a carousel
+ *  slide's. */
+type Picture = RowName | SlideName;
+
 /** The grounds' shaders hold still: one frame of each, chosen by eye. */
 const STILL = { speed: 0 } as const;
 
+/** Where a carousel slide's capture stands on a row's ground. */
+const SLIDE_PLACE = { x: '9%', y: '12%', w: '150%' };
+
 /**
  * The picture of each row: a still shader in the row's own colours, and the
- * part of the app drawn over it, with its size in pixels. `place` sets where
- * the part's top left corner sits on the ground and how wide it is drawn, as
- * shares of the ground.
+ * part of the app drawn over it, with its size in pixels and the words for a
+ * reader who cannot see it. `place` sets where the part's top left corner
+ * sits on the ground and how wide it is drawn, as shares of the ground.
  */
 const ART: Record<
-  RowName,
+  Picture,
   {
     ground: ReactNode;
     shot: string;
     width: number;
     height: number;
     place: { x: string; y: string; w: string };
+    alt: (m: Messages) => string;
   }
 > = {
   apps: {
@@ -713,6 +756,7 @@ const ART: Record<
     width: 1900,
     height: 1500,
     place: { x: '9%', y: '12%', w: '128%' },
+    alt: (m) => m.home.rows.apps.alt,
   },
   server: {
     ground: (
@@ -731,6 +775,7 @@ const ART: Record<
     width: 1500,
     height: 1300,
     place: { x: '9%', y: '11%', w: '118%' },
+    alt: (m) => m.home.rows.server.alt,
   },
   secure: {
     ground: (
@@ -751,6 +796,7 @@ const ART: Record<
     width: 1636,
     height: 1270,
     place: { x: '9%', y: '12%', w: '128%' },
+    alt: (m) => m.home.rows.secure.alt,
   },
   yours: {
     ground: (
@@ -770,6 +816,103 @@ const ART: Record<
     width: 1600,
     height: 1700,
     place: { x: '-12%', y: '12%', w: '104%' },
+    alt: (m) => m.home.rows.yours.alt,
+  },
+  'music-studio': {
+    ground: (
+      <StaticMeshGradient
+        colors={['#ff8fb1', '#ff7a3d', '#7b4dff', '#2a1650']}
+        positions={17}
+        waveX={0.5}
+        waveXShift={0.2}
+        waveY={0.6}
+        waveYShift={0.4}
+        mixing={0.6}
+        grainMixer={0.2}
+        grainOverlay={0.2}
+      />
+    ),
+    shot: 'hero-music-studio',
+    width: 2560,
+    height: 1600,
+    place: SLIDE_PLACE,
+    alt: (m) => m.home.slides.musicStudio.alt,
+  },
+  'meeting-notes': {
+    ground: (
+      <GrainGradient
+        {...STILL}
+        frame={2000}
+        colorBack="#1a1206"
+        colors={['#ffb347', '#ffd074', '#ff7a3d', '#7a3c12']}
+        softness={0.7}
+        intensity={0.35}
+        noise={0.35}
+        shape="blob"
+      />
+    ),
+    shot: 'hero-meeting-notes',
+    width: 2560,
+    height: 1600,
+    place: SLIDE_PLACE,
+    alt: (m) => m.home.slides.meetingNotes.alt,
+  },
+  'image-studio': {
+    ground: (
+      <MeshGradient
+        {...STILL}
+        frame={9000}
+        colors={['#2fd4c4', '#7a3cff', '#ff8fb1', '#0e1a3a', '#9be7ff']}
+        distortion={0.8}
+        swirl={0.35}
+        grainMixer={0.25}
+        grainOverlay={0.25}
+      />
+    ),
+    shot: 'hero-image-studio',
+    width: 2560,
+    height: 1600,
+    place: SLIDE_PLACE,
+    alt: (m) => m.home.slides.imageStudio.alt,
+  },
+  ash: {
+    ground: (
+      <Warp
+        {...STILL}
+        frame={7000}
+        colors={['#2a1650', '#ff7a3d', '#ffd074', '#7b4dff']}
+        proportion={0.4}
+        softness={1}
+        distortion={0.25}
+        swirl={0.8}
+        swirlIterations={10}
+        shape="checks"
+        shapeScale={0.08}
+      />
+    ),
+    shot: 'hero-ash',
+    width: 2560,
+    height: 1600,
+    place: SLIDE_PLACE,
+    alt: (m) => m.home.slides.ash.alt,
+  },
+  'side-by-side': {
+    ground: (
+      <MeshGradient
+        {...STILL}
+        frame={12000}
+        colors={['#1b3a8c', '#2f7bff', '#ffb347', '#06121f', '#9be7ff']}
+        distortion={0.8}
+        swirl={0.35}
+        grainMixer={0.25}
+        grainOverlay={0.25}
+      />
+    ),
+    shot: 'hero-side-by-side',
+    width: 2560,
+    height: 1600,
+    place: SLIDE_PLACE,
+    alt: (m) => m.home.slides.sideBySide.alt,
   },
 };
 
@@ -778,9 +921,9 @@ const ART: Record<
  * the edge of its ground. The shader starts once the row comes near the
  * view, so a page compiles none it does not show.
  */
-function Art({ scheme, name }: { scheme: Scheme; name: RowName }) {
+function Art({ scheme, name }: { scheme: Scheme; name: Picture }) {
   const { m } = useLocale();
-  const { ground, shot, width, height, place } = ART[name];
+  const { ground, shot, width, height, place, alt } = ART[name];
   const frame = useRef<HTMLDivElement>(null);
   const near = useNear(frame);
   return (
@@ -804,7 +947,7 @@ function Art({ scheme, name }: { scheme: Scheme; name: RowName }) {
         {...shotSources(shot, width, scheme, artSizes(parseFloat(place.w) / 100))}
         width={width}
         height={height}
-        alt={m.home.rows[name].alt}
+        alt={alt(m)}
         loading="lazy"
       />
     </div>
@@ -822,7 +965,7 @@ function Row({
   heading: Heading = 'h3',
 }: {
   scheme: Scheme;
-  art: RowName;
+  art: Picture;
   title: string;
   body: string;
   flip?: boolean;
@@ -848,7 +991,7 @@ function Rows({ scheme }: { scheme: Scheme }) {
   const { m } = useLocale();
   return (
     <section className="site-wrap site-rows">
-      {(Object.keys(ART) as RowName[]).map((name, index) => (
+      {ROWS.map((name, index) => (
         <Row
           key={name}
           scheme={scheme}
@@ -901,11 +1044,29 @@ function Footer({
           <strong>{m.footer.product}</strong>
           <a href={to('/download')}>{m.nav.download}</a>
           <a href="/marketplace">{m.nav.marketplace}</a>
+          <a href={to('/server')}>{m.footer.server}</a>
           <a href="/docs/app/extend/models">{m.footer.models}</a>
           <a href={to('/pricing')}>{m.nav.pricing}</a>
+        </div>
+        <div className="site-footer-col">
+          <strong>{m.footer.uses}</strong>
+          <a href={to('/dictation')}>{m.footer.dictation}</a>
+          <a href={to('/ai-meeting-notes')}>{m.footer.meetingNotes}</a>
+          <a href={to('/ai-image-generator')}>{m.footer.imageGenerator}</a>
+          <a href={to('/ai-music-generator')}>{m.footer.musicGenerator}</a>
+          <a href={to('/local-ai-agent')}>{m.footer.agent}</a>
+          <a href={to('/chat-with-your-files')}>{m.footer.files}</a>
           <a href={to('/offline-ai')}>{m.footer.offline}</a>
           <a href={to('/private-ai')}>{m.footer.private}</a>
           <a href={to('/air-gapped-ai')}>{m.footer.airGapped}</a>
+        </div>
+        <div className="site-footer-col">
+          <strong>{m.footer.compare}</strong>
+          {Object.values(COMPARE).map(({ path, name }) => (
+            <a key={path} href={path}>
+              {name}
+            </a>
+          ))}
         </div>
         <div className="site-footer-col">
           <strong>{m.footer.developers}</strong>
@@ -1481,171 +1642,387 @@ function Enterprise() {
   };
 
   return (
-    <section className="site-wrap site-enterprise site-reveal">
-      <div className="site-enterprise-copy">
-        <h1 className="site-h2 site-reveal-item">{words.h1}</h1>
-        <p
-          className="site-tier-lead site-reveal-item"
-          style={{ '--delay': '0.1s' } as React.CSSProperties}
-        >
-          {words.lead}
-        </p>
-        <div
-          className="site-enterprise-block site-reveal-item"
-          style={{ '--delay': '0.2s' } as React.CSSProperties}
-        >
-          <h2 className="site-plan-name">{words.supporting.title}</h2>
-          <p className="site-note">
-            <Lines lines={words.supporting.note} />
-          </p>
-          <ul className="site-list">
-            {m.pricing.plans.enterprise.points.map((point) => (
-              <li key={point}>
-                <span className="site-list-mark">
-                  <CheckGlyph size={14} />
-                </span>
-                <span>{point}</span>
-              </li>
-            ))}
-          </ul>
-          <a href={to('/pricing#plans')} className="site-glass-link">
-            {words.supporting.licence}
-          </a>
-        </div>
-      </div>
-      <div
-        className="site-request site-glass site-reveal-item"
-        style={{ '--delay': '0.25s' } as React.CSSProperties}
-      >
-        <h2 className="site-plan-name">{words.request.title}</h2>
-        <p className="site-note">{words.request.note}</p>
-        {sent ? (
-          <p className="site-note">{fill(words.request.thanks, email)}</p>
-        ) : (
-          <form
-            className="site-signin-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void send();
-            }}
+    <>
+      <section className="site-wrap site-enterprise site-reveal">
+        <div className="site-enterprise-copy">
+          <h1 className="site-h2 site-reveal-item">{words.h1}</h1>
+          <p
+            className="site-tier-lead site-reveal-item"
+            style={{ '--delay': '0.1s' } as React.CSSProperties}
           >
-            <div className="site-request-pair">
-              <TextField
-                label={words.request.firstName}
-                placeholder={words.request.firstName}
-                autoComplete="given-name"
-                required
-                value={firstName}
-                onChange={(event) => setFirstName(event.target.value)}
-              />
-              <TextField
-                label={words.request.lastName}
-                placeholder={words.request.lastName}
-                autoComplete="family-name"
-                required
-                value={lastName}
-                onChange={(event) => setLastName(event.target.value)}
-              />
-            </div>
-            <TextField
-              label={words.request.email}
-              placeholder={words.request.email}
-              type="email"
-              autoComplete="email"
-              required
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-            />
-            <TextField
-              label={words.request.organisation}
-              placeholder={words.request.organisation}
-              autoComplete="organization"
-              required
-              value={organisation}
-              onChange={(event) => setOrganisation(event.target.value)}
-            />
-            <label className="site-request-field">
-              <span>{words.request.teamSize}</span>
-              <span className="site-request-select">
-                <select
-                  className="hs-field-input"
+            {words.lead}
+          </p>
+          <div
+            className="site-enterprise-block site-reveal-item"
+            style={{ '--delay': '0.2s' } as React.CSSProperties}
+          >
+            <h2 className="site-plan-name">{words.supporting.title}</h2>
+            <p className="site-note">
+              <Lines lines={words.supporting.note} />
+            </p>
+            <ul className="site-list">
+              {m.pricing.plans.enterprise.points.map((point) => (
+                <li key={point}>
+                  <span className="site-list-mark">
+                    <CheckGlyph size={14} />
+                  </span>
+                  <span>{point}</span>
+                </li>
+              ))}
+            </ul>
+            <a href={to('/pricing#plans')} className="site-glass-link">
+              {words.supporting.licence}
+            </a>
+          </div>
+        </div>
+        <div
+          className="site-request site-glass site-reveal-item"
+          style={{ '--delay': '0.25s' } as React.CSSProperties}
+        >
+          <h2 className="site-plan-name">{words.request.title}</h2>
+          <p className="site-note">{words.request.note}</p>
+          {sent ? (
+            <p className="site-note">{fill(words.request.thanks, email)}</p>
+          ) : (
+            <form
+              className="site-signin-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void send();
+              }}
+            >
+              <div className="site-request-pair">
+                <TextField
+                  label={words.request.firstName}
+                  placeholder={words.request.firstName}
+                  autoComplete="given-name"
                   required
-                  value={teamSize}
-                  onChange={(event) => setTeamSize(event.target.value)}
-                >
-                  <option value="" disabled>
-                    {words.request.teamSize}
-                  </option>
-                  {/* The api takes a size in its English words. */}
-                  {en.enterprise.request.sizes.map((size, index) => (
-                    <option key={size} value={size}>
-                      {words.request.sizes[index]}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDownGlyph size={14} />
-              </span>
-            </label>
-            <label className="site-request-field site-request-message">
-              <span>{words.request.message}</span>
-              <textarea
-                className="hs-field-input"
-                placeholder={words.request.placeholder}
+                  value={firstName}
+                  onChange={(event) => setFirstName(event.target.value)}
+                />
+                <TextField
+                  label={words.request.lastName}
+                  placeholder={words.request.lastName}
+                  autoComplete="family-name"
+                  required
+                  value={lastName}
+                  onChange={(event) => setLastName(event.target.value)}
+                />
+              </div>
+              <TextField
+                label={words.request.email}
+                placeholder={words.request.email}
+                type="email"
+                autoComplete="email"
                 required
-                rows={4}
-                maxLength={4000}
-                value={message}
-                onChange={(event) => setMessage(event.target.value)}
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
               />
-            </label>
-            {error && <p className="site-form-error">{error}</p>}
-            <SignInMethod className="site-glass-link" type="submit" disabled={busy}>
-              <MailGlyph size={16} />
-              {words.request.send}
-            </SignInMethod>
-          </form>
-        )}
-      </div>
+              <TextField
+                label={words.request.organisation}
+                placeholder={words.request.organisation}
+                autoComplete="organization"
+                required
+                value={organisation}
+                onChange={(event) => setOrganisation(event.target.value)}
+              />
+              <label className="site-request-field">
+                <span>{words.request.teamSize}</span>
+                <span className="site-request-select">
+                  <select
+                    className="hs-field-input"
+                    required
+                    value={teamSize}
+                    onChange={(event) => setTeamSize(event.target.value)}
+                  >
+                    <option value="" disabled>
+                      {words.request.teamSize}
+                    </option>
+                    {/* The api takes a size in its English words. */}
+                    {en.enterprise.request.sizes.map((size, index) => (
+                      <option key={size} value={size}>
+                        {words.request.sizes[index]}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDownGlyph size={14} />
+                </span>
+              </label>
+              <label className="site-request-field site-request-message">
+                <span>{words.request.message}</span>
+                <textarea
+                  className="hs-field-input"
+                  placeholder={words.request.placeholder}
+                  required
+                  rows={4}
+                  maxLength={4000}
+                  value={message}
+                  onChange={(event) => setMessage(event.target.value)}
+                />
+              </label>
+              {error && <p className="site-form-error">{error}</p>}
+              <SignInMethod className="site-glass-link" type="submit" disabled={busy}>
+                <MailGlyph size={16} />
+                {words.request.send}
+              </SignInMethod>
+            </form>
+          )}
+        </div>
+      </section>
+      <Points
+        points={words.points.map((point, index) => ({ ...point, mark: ENTERPRISE_MARKS[index]! }))}
+      />
+      <Faq note={words.faqNote} questions={words.faq} />
+    </>
+  );
+}
+
+type Glyph = typeof PersonGlyph;
+
+/** A list as long as `Points`, of what stands for each one: the glyph on
+ *  the point's card, or the picture the point stands beside as a row. */
+type Marks<Points> = { [Index in keyof Points]: Glyph | Picture };
+
+/** A list as long as `Points`, of the glyph on each one's card. */
+type Glyphs<Points> = { [Index in keyof Points]: Glyph };
+
+interface Point {
+  title: string;
+  body: string;
+}
+
+/** The words of a landing page: the headline and the two lines under it,
+ *  the points, the steps from nothing to the job done, a comparison with
+ *  the sources of its cells, and the questions a visitor who searched for
+ *  the page's subject asks. */
+interface LandingWords {
+  h1: string;
+  lead: readonly string[];
+  points: readonly Point[];
+  steps?: { title: string; items: readonly Point[] };
+  compare?: {
+    title: string;
+    note: string;
+    columns: readonly string[];
+    rows: readonly { label: string; cells: readonly string[] }[];
+    sources: readonly { label: string; url: string }[];
+  };
+  faqNote: string;
+  faq: readonly { question: string; answer: string }[];
+}
+
+/** What a landing page shows beside its words: what stands for each point,
+ *  the carousel slide its top opens on, the Marketplace app its steps
+ *  install, and whether its comparison comes before everything else. */
+interface LandingArt<Points> {
+  marks: Marks<Points>;
+  slide?: SlideName;
+  app?: { name: string; path: string };
+  compareFirst?: true;
+}
+
+/** Glass cards, two abreast, each headed by its glyph and its title. */
+function Points({ points }: { points: readonly (Point & { mark: Glyph })[] }) {
+  return (
+    <section className="site-wrap site-points site-reveal">
+      {points.map(({ title, body, mark: Mark }) => (
+        <article key={title} className="site-point site-glass site-reveal-item">
+          <div className="site-point-head">
+            <span className="site-point-mark">
+              <Mark size={24} />
+            </span>
+            <h2 className="site-section-title">{title}</h2>
+          </div>
+          <p className="site-body">{body}</p>
+        </article>
+      ))}
     </section>
   );
 }
 
-/** A list as long as `Points`, of what stands for each one. */
-type Marks<Points> = { [Index in keyof Points]: typeof PersonGlyph | RowName };
+/** The numbered steps from nothing to the job done, then the way to the
+ *  app they install. */
+function Steps({
+  steps,
+  app,
+}: {
+  steps: NonNullable<LandingWords['steps']>;
+  app?: { name: string; path: string };
+}) {
+  const { m } = useLocale();
+  return (
+    <section className="site-wrap site-steps site-reveal">
+      <h2 className="site-section-title site-reveal-item">{steps.title}</h2>
+      <ol className="site-steps-list">
+        {steps.items.map(({ title, body }, index) => (
+          <li
+            key={title}
+            className="site-step site-glass site-reveal-item"
+            style={{ '--delay': `${0.1 * index}s` } as React.CSSProperties}
+          >
+            <span className="site-point-mark site-step-number">{index + 1}</span>
+            <h3 className="site-step-title">{title}</h3>
+            <p className="site-body">{body}</p>
+          </li>
+        ))}
+      </ol>
+      {app && (
+        <a href={app.path} className="site-glass-link site-reveal-item">
+          {fill(m.landingApp, app.name)}
+        </a>
+      )}
+    </section>
+  );
+}
+
+/** A table that sets Hearthscale beside other products, row by row, with
+ *  the pages its cells come from. */
+function Compare({ compare }: { compare: NonNullable<LandingWords['compare']> }) {
+  const { m } = useLocale();
+  return (
+    <section className="site-wrap site-compare site-reveal">
+      <h2 className="site-section-title site-reveal-item">{compare.title}</h2>
+      <p className="site-note site-reveal-item">{compare.note}</p>
+      <div className="site-compare-scroll site-glass site-reveal-item">
+        <table className="site-compare-table">
+          <thead>
+            <tr>
+              <td />
+              {compare.columns.map((column) => (
+                <th key={column} scope="col">
+                  {column}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {compare.rows.map(({ label, cells }) => (
+              <tr key={label}>
+                <th scope="row">{label}</th>
+                {cells.map((cell, index) => (
+                  <td key={index}>{cell}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="site-compare-sources site-reveal-item">
+        <span>{m.sources}</span>
+        {compare.sources.map(({ label, url }) => (
+          <a key={url} href={url} rel="noopener">
+            {label}
+          </a>
+        ))}
+      </p>
+    </section>
+  );
+}
 
 /**
- * What stands for each point of a landing page, in the order of its points:
- * the glyph on the point's card, or the name of the row whose picture the
- * point stands beside.
+ * What stands for each point of a landing page written in every locale, in
+ * the order of its points, with the slide and the app of the page.
  */
-const LANDING_MARKS: {
-  [Name in keyof typeof en.landing]: Marks<(typeof en.landing)[Name]['points']>;
+const LANDING_ART: {
+  [Name in keyof typeof en.landing]: LandingArt<(typeof en.landing)[Name]['points']>;
 } = {
-  offline: [OfflineGlyph, AppsGlyph, LockClosedGlyph, 'server'],
-  private: [LockClosedGlyph, PersonGlyph, 'secure', PairedGlyph],
-  airGapped: [OfflineGlyph, 'server', LockClosedGlyph, DeviceGlyph, ShieldGlyph],
+  offline: { marks: [OfflineGlyph, AppsGlyph, LockClosedGlyph, 'server'] },
+  private: { marks: [LockClosedGlyph, PersonGlyph, 'secure', PairedGlyph] },
+  airGapped: { marks: [OfflineGlyph, 'server', LockClosedGlyph, DeviceGlyph, ShieldGlyph] },
+  server: {
+    marks: [LockClosedGlyph, DeviceGlyph, ShieldGlyph, 'server', TerminalGlyph, LaptopGlyph],
+  },
+  agent: {
+    marks: [OfflineGlyph, ChartGlyph, FolderGlyph, 'side-by-side', CodeGlyph, 'secure'],
+    slide: 'ash',
+    app: { name: 'Ash', path: '/marketplace/apps/ash' },
+  },
+  dictation: {
+    marks: [KeyboardGlyph, OfflineGlyph, EditGlyph, DocGlyph, 'server', TerminalGlyph],
+    slide: 'meeting-notes',
+    app: { name: 'Dictation', path: '/marketplace/apps/dictation' },
+  },
+  meetingNotes: {
+    marks: ['meeting-notes', PencilGlyph, ChatGlyph, HelpGlyph, PlayGlyph, OfflineGlyph],
+    slide: 'meeting-notes',
+    app: { name: 'Meeting notes', path: '/marketplace/apps/meeting-notes' },
+  },
+  imageGenerator: {
+    marks: ['image-studio', EditGlyph, BrainGlyph, OfflineGlyph, GraphicsGlyph, 'server'],
+    slide: 'image-studio',
+    app: { name: 'Image studio', path: '/marketplace/apps/image-studio' },
+  },
+  musicGenerator: {
+    marks: ['music-studio', EditGlyph, TuneGlyph, SplitGlyph, PlayGlyph, ThisDeviceGlyph],
+    slide: 'music-studio',
+    app: { name: 'Music studio', path: '/marketplace/apps/music-studio' },
+  },
+  files: {
+    marks: [ChatGlyph, 'ash', DocGlyph, FolderGlyph, SearchGlyph],
+    slide: 'ash',
+    app: { name: 'Ash', path: '/marketplace/apps/ash' },
+  },
 };
 
-/** A landing page of one subject, from its words under `m.landing`: the
- *  points with a picture as rows, then the others as cards. */
+/** What stands for each point of a comparison page, with the slide and the
+ *  app of the page; the comparison comes first. */
+const COMPARE_ART: {
+  [Name in keyof typeof COMPARE]: LandingArt<(typeof COMPARE)[Name]['words']['points']>;
+} = {
+  compareOllama: {
+    marks: ['ash', LaptopGlyph, 'image-studio', PlayGlyph, LockClosedGlyph, GlobeGlyph],
+    slide: 'ash',
+    app: { name: 'Ash', path: '/marketplace/apps/ash' },
+    compareFirst: true,
+  },
+  compareLmStudio: {
+    marks: [FolderGlyph, ImageGlyph, 'music-studio', PairedGlyph, 'secure'],
+    slide: 'image-studio',
+    app: { name: 'Ash', path: '/marketplace/apps/ash' },
+    compareFirst: true,
+  },
+  compareCowork: {
+    marks: ['ash', LockClosedGlyph, BrainGlyph, DownloadGlyph, ClockGlyph, ShieldGlyph],
+    slide: 'ash',
+    app: { name: 'Ash', path: '/marketplace/apps/ash' },
+    compareFirst: true,
+  },
+  compareOpenclaw: {
+    marks: [ChatGlyph, ShieldGlyph, 'secure', CheckGlyph, LevelAutoGlyph, 'server'],
+    slide: 'ash',
+    app: { name: 'Ash', path: '/marketplace/apps/ash' },
+    compareFirst: true,
+  },
+};
+
+/** What stands for each point of the Enterprise page. */
+const ENTERPRISE_MARKS: Glyphs<typeof en.enterprise.points> = [
+  ServerGlyph,
+  OfflineGlyph,
+  LockClosedGlyph,
+  ShieldGlyph,
+  DownloadGlyph,
+  DeviceGlyph,
+];
+
+/** A landing page of one subject: the points with a picture as rows, the
+ *  steps, the other points as cards, the comparison, and the questions. */
 function Landing({
-  name,
+  words,
+  art,
   scheme,
   os,
 }: {
-  name: keyof Messages['landing'];
+  words: LandingWords;
+  art: LandingArt<readonly Point[]>;
   scheme: Scheme;
   os: Os | null;
 }) {
-  const { m } = useLocale();
-  const words = m.landing[name];
-  const points = words.points.map((point, index) => ({
-    ...point,
-    mark: LANDING_MARKS[name][index]!,
-  }));
+  const points = words.points.map((point, index) => ({ ...point, mark: art.marks[index]! }));
   return (
     <>
-      <Hero scheme={scheme} os={os} h1={words.h1} lead={words.lead} />
+      <Hero scheme={scheme} os={os} h1={words.h1} lead={words.lead} first={art.slide} />
+      {art.compareFirst && words.compare && <Compare compare={words.compare} />}
       <section className="site-wrap site-rows">
         {points.map(
           ({ title, body, mark }) =>
@@ -1654,22 +2031,13 @@ function Landing({
             ),
         )}
       </section>
-      <section className="site-wrap site-points site-reveal">
-        {points.map(
-          ({ title, body, mark: Glyph }) =>
-            typeof Glyph !== 'string' && (
-              <article key={title} className="site-point site-glass site-reveal-item">
-                <div className="site-point-head">
-                  <span className="site-point-mark">
-                    <Glyph size={24} />
-                  </span>
-                  <h2 className="site-section-title">{title}</h2>
-                </div>
-                <p className="site-body">{body}</p>
-              </article>
-            ),
+      {words.steps && <Steps steps={words.steps} app={art.app} />}
+      <Points
+        points={points.flatMap((point) =>
+          typeof point.mark === 'string' ? [] : [{ ...point, mark: point.mark }],
         )}
-      </section>
+      />
+      {!art.compareFirst && words.compare && <Compare compare={words.compare} />}
       <Faq note={words.faqNote} questions={words.faq} />
       <Close os={os} />
     </>
@@ -1738,7 +2106,12 @@ function App({
             <Close os={os} />
           </>
         )}
-        {isLanding(page) && <Landing name={page} scheme={scheme} os={os} />}
+        {isLanding(page) && (
+          <Landing words={m.landing[page]} art={LANDING_ART[page]} scheme={scheme} os={os} />
+        )}
+        {isCompare(page) && (
+          <Landing words={COMPARE[page].words} art={COMPARE_ART[page]} scheme={scheme} os={os} />
+        )}
         {page === 'pricing' && <Pricing />}
         {page === 'download' && <Download />}
         <Suspense>

@@ -5,7 +5,8 @@ import { docsPageAt, docsTitle } from './docs/Docs.tsx';
 import { FontSite } from './font/FontSite.tsx';
 import { CONTACT_URL } from './legal.tsx';
 import { LOCALES, messages, type Locale, type Messages } from './locales.ts';
-import { headOf, isLanding, localPath, PAGES, type Page } from './pages.ts';
+import { headOf, isLanding, localPath, pageAt, PAGES, type Page } from './pages.ts';
+import { COMPARE, isCompare } from './compare.ts';
 import { PICTURE_WIDTHS } from './pictures.ts';
 import { roots } from 'virtual:hearthscale-docs';
 
@@ -59,9 +60,10 @@ export function docs() {
 /** The blog's posts, for the build to write one by one. */
 export { posts } from './Blog.tsx';
 
-/** The pages, the locales and their words, and the smaller widths the pages
- *  name for each picture, for the build to write each from. */
-export { headOf, localPath, LOCALES, messages, PAGES, PICTURE_WIDTHS };
+/** The pages, the locales and their words, the page at an address, and the
+ *  smaller widths the pages name for each picture, for the build to write
+ *  and check each from. */
+export { headOf, localPath, LOCALES, messages, pageAt, PAGES, PICTURE_WIDTHS };
 
 /** A page's schema.org structured data, from the same lists the page
  *  renders, so the two cannot disagree; a page without any gets none. The
@@ -150,6 +152,8 @@ export function structuredData(
       : null;
   }
   if (page === 'pricing') return graph(faqPage(m.pricing.faq, lang));
+  if (page === 'enterprise') return graph(faqPage(m.enterprise.faq, lang));
   if (isLanding(page)) return graph(faqPage(m.landing[page].faq, lang));
+  if (isCompare(page)) return graph(faqPage(COMPARE[page].words.faq, lang));
   return null;
 }

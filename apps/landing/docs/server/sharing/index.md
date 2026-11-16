@@ -1,6 +1,6 @@
 ---
-title: Share models between devices
-description: Run models on one device and use them from Hearthscale on another.
+title: Use your models from another device
+description: Run models on one device and use them from Hearthscale on your other devices, on the same network or from another one.
 ---
 
 A device with a strong graphics card can run the models for your other devices. That device must stay on and connected to the network, with Server running.

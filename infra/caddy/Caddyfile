@@ -17,6 +17,12 @@ http://www.{$SITE_DOMAIN} {
 	redir https://{$SITE_DOMAIN}{uri} permanent
 }
 
+# ── app., chat. and broker. hold nothing of their own either; each
+#    address goes to the same path on the apex. ─────────────────────────────
+http://app.{$SITE_DOMAIN}, http://chat.{$SITE_DOMAIN}, http://broker.{$SITE_DOMAIN} {
+	redir https://{$SITE_DOMAIN}{uri} permanent
+}
+
 # ── The site, its API, the Lightsail health check and the raw
 #    *.cs.amazonlightsail.com URL (whose Host header isn't a custom domain). ──────
 :80 {

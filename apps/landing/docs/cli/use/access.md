@@ -3,7 +3,7 @@ title: Other devices
 description: Allow devices to use this Server, and answer their install requests.
 ---
 
-A device on this Server's account can use the models right away. Any other device with Hearthscale can use them once you allow it. [Share models between devices](/docs/server/sharing) explains the whole flow.
+A device on this Server's account can use the models right away. Any other device with Hearthscale can use them once you allow it. [Use your models from another device](/docs/server/sharing) explains the whole flow.
 
 ## Allow a device {#allow}
 

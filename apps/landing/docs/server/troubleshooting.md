@@ -63,7 +63,7 @@ Use the address and the token from **API & access**. The desktop app's token doe
 :::
 
 :::accordion{title="Another device cannot connect"}
-Check that the Server is running and that both devices are online. For a device on the Server's account, check that both are signed in to the same account. It needs nothing more. Any other device must be allowed. Open **API & access**, find it under **Waiting requests** or **Refused requests**, and choose **Allow**. See [Share models between devices](/docs/server/sharing).
+Check that the Server is running and that both devices are online. For a device on the Server's account, check that both are signed in to the same account. It needs nothing more. Any other device must be allowed. Open **API & access**, find it under **Waiting requests** or **Refused requests**, and choose **Allow**. See [Use your models from another device](/docs/server/sharing).
 :::
 
 :::accordion{title="The window waits for the Server"}

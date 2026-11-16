@@ -7,9 +7,9 @@
 export const en = {
   pages: {
     home: {
-      title: 'Hearthscale - Local AI on your own device',
+      title: 'Hearthscale - Free local AI app for Windows and Linux',
       description:
-        'The local AI platform, built for everyone, not just developers. Text, voice, image, video and music models. Free, private, no setup needed.',
+        'The free local AI app for Windows and Linux, built for everyone, not just developers. Text, voice, image, video and music models, private on your device.',
     },
     pricing: {
       title: 'Pricing - Hearthscale',
@@ -22,9 +22,9 @@ export const en = {
         'Hearthscale for Windows and Linux, Hearthscale Server, and one-line installs for machines with no desktop. Free. The macOS build is not released yet.',
     },
     enterprise: {
-      title: 'Hearthscale for organisations - Private, on-premises AI',
+      title: 'Private, on-premises AI for business - Hearthscale',
       description:
-        'Private, on-premises AI for organisations: local models on every desk, and the Enterprise licence at 20 USD per user a month or 200 USD per user a year.',
+        'Private LLMs and AI apps for business, on your own hardware. One Server serves the whole team, with or without internet. 20 USD per user a month.',
     },
     about: {
       title: 'About - Hearthscale',
@@ -36,19 +36,54 @@ export const en = {
       description: 'How to reach Hearthscale.',
     },
     offline: {
-      title: 'Offline AI on your own device - Hearthscale',
+      title: 'Offline AI app for Windows and Linux - Hearthscale',
       description:
         'Use AI with no internet connection. Hearthscale runs chat, voice, image, video and music models on your own device. Free, for Windows and Linux.',
     },
     private: {
-      title: 'Private AI on your own device - Hearthscale',
+      title: 'Private AI chat on your own device - Hearthscale',
       description:
         'Private AI for chat, voice, pictures and music. Models run on your own device, and your conversations and files stay there. Free, no account needed.',
     },
     airGapped: {
-      title: 'Air-gapped AI on your own hardware - Hearthscale',
+      title: 'Air-gapped AI and LLMs on your own hardware - Hearthscale',
       description:
         'AI for air-gapped and on-premises networks. Hearthscale works with no internet connection, and one Server serves models to a whole team.',
+    },
+    server: {
+      title: 'Home AI server for all your devices - Hearthscale',
+      description:
+        'Run AI models on one device and use them from every other one. A free, self-hosted LLM server, end-to-end encrypted, with no port to open.',
+    },
+    agent: {
+      title: 'Local AI agent for Windows and Linux - Hearthscale',
+      description:
+        'Ash is a free local AI agent and personal assistant for your PC. Ask Ash to work on your files, documents and code, with a model on your own computer.',
+    },
+    dictation: {
+      title: 'Offline speech to text for Windows and Linux - Hearthscale',
+      description:
+        'Dictation for Windows and Linux: hold a key, speak, and clean text appears in any program. Speech to text on your own device. Free, with no account.',
+    },
+    meetingNotes: {
+      title: 'Free AI note taker for meetings, with no bot - Hearthscale',
+      description:
+        'An AI meeting note taker with no bot: a live transcript of both sides of a call and clear notes, on your own device. Free, for Windows and Linux.',
+    },
+    imageGenerator: {
+      title: 'Local AI image generator on Windows and Linux - Hearthscale',
+      description:
+        'Make and edit pictures on your own computer with Image studio and models such as FLUX, Qwen-Image and Stable Diffusion. Free, offline, no account.',
+    },
+    musicGenerator: {
+      title: 'Free AI music generator for Windows and Linux - Hearthscale',
+      description:
+        'Make songs from a few words with Music studio, then mix them on tracks and split any song into stems. Free and offline, on Windows and Linux.',
+    },
+    files: {
+      title: 'Chat with your documents and PDFs offline - Hearthscale',
+      description:
+        'Ask questions about your PDF, Word, Excel and PowerPoint files on your own device. Each answer names the file and the page. Free and private.',
     },
   },
   nav: {
@@ -134,6 +169,11 @@ export const en = {
     faqNote: 'Frequently asked questions about Hearthscale.',
     faq: [
       {
+        question: 'What is local AI?',
+        answer:
+          'Local AI means AI models that run on your own device instead of on a company’s servers. Your prompts and files stay with you, and the models work with no internet connection. Hearthscale Server downloads and runs local models for you, and shows which ones your device can run.',
+      },
+      {
         question: 'What is Hearthscale?',
         answer:
           'Hearthscale is a free app for Windows and Linux for running AI models on your own device. macOS is coming soon. Install apps to chat, take meeting notes, make music, create pictures and more. You don’t need to know anything about AI.',
@@ -207,12 +247,24 @@ export const en = {
     close: 'Bring your AI home.',
   },
   faq: 'FAQ',
+  // {0} is the name of a Marketplace app.
+  landingApp: 'See {0} in the Marketplace',
+  sources: 'Sources',
   footer: {
     product: 'Product',
+    server: 'Hearthscale Server',
     models: 'Models',
+    uses: 'Use cases',
+    dictation: 'Dictation',
+    meetingNotes: 'AI meeting notes',
+    imageGenerator: 'AI image generator',
+    musicGenerator: 'AI music generator',
+    agent: 'Local AI agent',
+    files: 'Chat with your files',
     offline: 'Offline AI',
     private: 'Private AI',
     airGapped: 'Air-gapped AI',
+    compare: 'Compare',
     developers: 'Developers',
     build: 'Build an app',
     publish: 'Publish',
@@ -354,6 +406,60 @@ export const en = {
       send: 'Send',
       failed: 'The request was not sent.',
     },
+    points: [
+      {
+        title: 'Private LLMs for the whole team.',
+        body: 'Run Hearthscale Server on your most capable machine, and every Windows or Linux computer with Hearthscale uses the models there. Each person works with Ash and the other apps on local models, and nothing goes to a cloud service unless you add one.',
+      },
+      {
+        title: 'On-premises, with or without internet.',
+        body: 'On the same network, computers find the Server through local discovery and connect to it directly, with no account and no internet access. From another network, they connect with the Server’s endpoint ID.',
+      },
+      {
+        title: 'Encrypted and approved, device by device.',
+        body: 'Connections are end-to-end encrypted with iroh, and the Server asks before each new device connects. A connected device can use the models and never gets access to the files, processes or credentials of the Server’s machine.',
+      },
+      {
+        title: 'Your data stays in-house.',
+        body: 'With local models, prompts, files and recordings stay on your own devices, and we never see them. Usage data holds no content, and each device can turn it off in Settings → Privacy.',
+      },
+      {
+        title: 'Install it your way.',
+        body: 'Use the installer on each desktop, the one-line install on a server with no screen, or the Docker image with an NVIDIA, AMD or Intel graphics card.',
+      },
+      {
+        title: 'Every app in a sandbox.',
+        body: 'Agents and apps act on each person’s own computer, in a sandbox, with access only to the folders that person grants and at the permission level set for each app.',
+      },
+    ],
+    faqNote: 'Frequently asked questions about Hearthscale for business.',
+    faq: [
+      {
+        question: 'Can we run Hearthscale on-premises without internet access?',
+        answer:
+          'Yes. Install Hearthscale, start Hearthscale Server once with a connection so that it downloads its runtimes, and download your models. After that, nothing needs the internet, and computers on the same network find the Server through local discovery.',
+      },
+      {
+        question: 'Which models can we use?',
+        answer:
+          'Any model that a runtime of Hearthscale Server can run, from Hugging Face or from your own files: chat models such as Qwen and Gemma, and models for transcription, speech, pictures and music.',
+      },
+      {
+        question: 'Is Hearthscale GDPR compliant?',
+        answer:
+          'Compliance depends on how your organisation uses Hearthscale. With local models, prompts, files and recordings stay on your own devices, and we never receive them. Usage data holds no content and can be turned off on each device in Settings → Privacy.',
+      },
+      {
+        question: 'Does Hearthscale run on Mac?',
+        answer:
+          'Not yet. Hearthscale runs on Windows 10 and 11 and on Linux, 64-bit. macOS is coming.',
+      },
+      {
+        question: 'What does the Enterprise licence cost?',
+        answer:
+          'Early access is free, at work too. The Enterprise licence comes later: 20 USD per user a month, or 200 USD per user a year.',
+      },
+    ],
   },
   missing: {
     title: 'Page not found - Hearthscale',
@@ -365,7 +471,7 @@ export const en = {
   // and the questions a visitor who searched for the page's subject asks.
   landing: {
     offline: {
-      h1: 'AI that works offline.',
+      h1: 'Offline AI on your computer.',
       lead: [
         'Download a model once, then use it with no internet connection.',
         'Chat, voice, image, video and music models, on your own device.',
@@ -396,9 +502,14 @@ export const en = {
             'Yes. Once Hearthscale and a model are installed, you can turn the connection off. Your chats, apps and models keep working.',
         },
         {
+          question: 'Can I use ChatGPT offline?',
+          answer:
+            'No. ChatGPT runs on OpenAI’s servers and needs an internet connection. With Hearthscale, you chat with a model such as Qwen or Gemma that runs on your own computer, with no connection at all.',
+        },
+        {
           question: 'What needs an internet connection?',
           answer:
-            'Installing Hearthscale, and downloading models, apps and updates. Browsing the web, connectors and cloud services need one too.',
+            'Installing Hearthscale and starting it for the first time, and downloading models, apps and updates. Browsing the web, connectors and cloud services need one too.',
         },
         {
           question: 'Which models can I use offline?',
@@ -418,7 +529,7 @@ export const en = {
       ],
     },
     private: {
-      h1: 'Private AI, on your own device.',
+      h1: 'Private AI chat, on your own device.',
       lead: [
         'Use AI without sending your conversations or files to anyone.',
         'Free, with no account needed.',
@@ -457,6 +568,11 @@ export const en = {
           question: 'Is Hearthscale a private alternative to ChatGPT?',
           answer:
             'Yes. With Ash, the assistant made for Hearthscale, you chat, plan and get work done on your files with a model on your own device.',
+        },
+        {
+          question: 'Is local AI safe?',
+          answer:
+            'Your data stays on your device, and Hearthscale limits what apps can do. Every app runs in a sandbox with access only to the files and folders you grant it, and you set a permission level for each app. A device that uses your Server’s models never gets access to the files on that machine.',
         },
         {
           question: 'Can I use cloud models too?',
@@ -503,7 +619,7 @@ export const en = {
         {
           question: 'What needs an internet connection?',
           answer:
-            'Installing Hearthscale, and downloading models, apps and updates. After that, Hearthscale works without one.',
+            'Installing Hearthscale, the first start of Hearthscale Server, when it downloads the runtimes that suit your hardware, and downloading models, apps and updates. After that, Hearthscale works without one.',
         },
         {
           question: 'How do devices find the Server with no internet access?',
@@ -524,6 +640,802 @@ export const en = {
           question: 'What does the Enterprise licence cost?',
           answer:
             'Early access is free, at work too. The Enterprise licence comes later: 20 USD per user a month, or 200 USD per user a year.',
+        },
+      ],
+    },
+    server: {
+      h1: 'A home AI server for all your devices.',
+      lead: [
+        'Run AI models on your strongest device, and use them from every other one.',
+        'Free, end-to-end encrypted, with no port to open.',
+      ],
+      points: [
+        {
+          title: 'No port to open.',
+          body: 'Your devices connect to the Server with end-to-end encryption, so only the two devices can read what they send. You open no port on your router. At home, a device finds the Server on the local network with no account and no internet connection. From anywhere else, devices connect through a public relay that cannot read what passes through it.',
+        },
+        {
+          title: 'You approve every new device.',
+          body: 'Each device you sign in to your Hearthscale account is approved once, in your browser, and then uses the Server with nothing more to set up. Any other device must ask first: the Server window shows the device’s name and the start and end of the device’s id, and you choose Allow or Deny. Revoke ends a device’s access at once.',
+        },
+        {
+          title: 'Your models, never your files.',
+          body: 'A connected device can list the Server’s models and send them prompts. It cannot reach the files, commands, passwords or other credentials on the Server’s device. Apps and the tools of their agents always run on the device you work on.',
+        },
+        {
+          title: 'Every kind of model in one place.',
+          body: 'Hearthscale Server downloads, loads and runs the models for all your apps: chat, vision, transcription, speech, pictures, music and video. Explore searches Hugging Face and marks whether each file fits your graphics card. The Server installs the build of each runtime, the program that runs a model, that suits your hardware.',
+        },
+        {
+          title: 'A home server with no screen.',
+          body: 'On Linux or Windows, one command installs the Server with hearthd, the terminal command, which can also start the Server each time you sign in. On a home server or a NAS, run the Server in Docker, with an NVIDIA, AMD or Intel graphics card or on the processor alone. You set it up once in a browser.',
+        },
+        {
+          title: 'Manage it from any device.',
+          body: 'Open the Server window of your home server in Hearthscale on your laptop. It works just like the window on the Server’s own device: download, load and delete models, and change runtime builds. When an app on another device needs a model, nothing downloads until you approve the request in the Server window.',
+        },
+      ],
+      steps: {
+        title: 'Set up your home AI server.',
+        items: [
+          {
+            title: 'Install the Server.',
+            body: 'On the device with the strongest graphics card and the most memory, install Hearthscale, or Hearthscale Server alone. On a device with no screen, use the one-line install or Docker. The first start downloads the runtimes for this device, so it needs an internet connection once.',
+          },
+          {
+            title: 'Download a model.',
+            body: 'Open Explore in the Server window. Recommended lists the models for this device first. Choose a model and a file, then choose Download.',
+          },
+          {
+            title: 'Connect your other devices.',
+            body: 'Sign in to the same Hearthscale account on each device, or add the Server in Settings → Providers → Add a device and choose Allow on the Server. In the model picker, the Server’s models show On and the device’s name, such as On homelab.',
+          },
+        ],
+      },
+      faqNote: 'Frequently asked questions about Hearthscale Server.',
+      faq: [
+        {
+          question: 'What is a home AI server?',
+          answer:
+            'A home AI server is a device at home that runs AI models for your other devices, so a laptop can use models larger than it could run itself. It is also called a self-hosted LLM server: an LLM, a large language model, is the kind of model behind a chat. With Hearthscale, any 64-bit Windows or Linux device with Hearthscale Server can be one, such as a desktop with a strong graphics card, a mini PC or a NAS.',
+        },
+        {
+          question: 'How do I use a local LLM from another computer?',
+          answer:
+            'Install Hearthscale on the other computer. Sign in to the same Hearthscale account on both, or add the Server with the endpoint id from the Server window and allow the new device there. Then choose one of the Server’s models in a conversation, and the replies come from the Server.',
+        },
+        {
+          question: 'Can I use my home AI server away from home?',
+          answer:
+            'Yes. A device on your account reaches the Server from any network, with no port to open and no VPN to set up. A device that is not on your account needs the Server’s endpoint id, the address and key in one, from API & access in the Server window. The Server’s device must stay on, awake and connected.',
+        },
+        {
+          question: 'Does the Server have a local LLM API?',
+          answer:
+            'Yes. Other programs on the Server’s device can use the models through an OpenAI-compatible API at http://127.0.0.1:7283/v1, with the token from API & access. The address works only on that device, so other devices use the Server through Hearthscale. The API offers Chat Completions, not OpenAI’s Responses API.',
+        },
+        {
+          question: 'Can I run the Server in Docker?',
+          answer:
+            'Yes. The image hearthscale/server runs on 64-bit x86 (x64) devices and keeps models and settings in one volume. For an NVIDIA graphics card, install the NVIDIA Container Toolkit on the host; for an AMD or Intel card, give the container /dev/dri. Without a graphics card, models run on the processor.',
+        },
+        {
+          question: 'What hardware does a home AI server need?',
+          answer:
+            'A 64-bit device with Windows 10 or 11, or Linux, that stays on: a device that sleeps cannot answer. The more memory the graphics card has, the larger the models that fit on it, and Explore marks whether each file fits before you download it. Without a graphics card, models run on the processor.',
+        },
+        {
+          question: 'Does Hearthscale Server run on a Mac?',
+          answer: 'Not yet. Hearthscale Server runs on Windows 10 and 11 and on Linux, 64-bit.',
+        },
+        {
+          question: 'Is Hearthscale Server free?',
+          answer:
+            'Yes, like Hearthscale, with no account needed. During early access, the Server is free at work too.',
+        },
+      ],
+    },
+    agent: {
+      h1: 'A local AI agent for your computer.',
+      lead: [
+        'Ask Ash, a free AI agent, to work on your files, documents and code.',
+        'Private, with a model on your own computer.',
+      ],
+      points: [
+        {
+          title: 'An AI agent that runs locally.',
+          body: 'Ash uses a chat model that can use tools, such as reading a file or running a command, on this computer or on another device with Hearthscale Server. With a local model, your prompts and files stay on your devices, and you can work with no internet connection. Only web research and connectors to online services need one.',
+        },
+        {
+          title: 'Ask about your files and your figures.',
+          body: 'Ash reads the files in your home folder and in the folders you attach to a conversation. For a total, an average or a chart, Ash writes a short Python program that reads the CSV file or spreadsheet, then gives the figure with the period and the number of rows behind it. Try “How much did I spend on groceries last month? The export is in Downloads.”',
+        },
+        {
+          title: 'Make documents and tidy folders.',
+          body: 'Ask for a Word, Excel or PowerPoint file, and Ash makes it, then reads the saved file again to check it against your request. To tidy a folder, Ash sorts the files by kind, finds duplicates by their content and counts the files at the end, so none is lost. Ash deletes a duplicate only when you ask. Try “Sort the invoices in my Downloads folder into a folder called Invoices.”',
+        },
+        {
+          title: 'Research the web, with sources.',
+          body: 'With the Browser app, which installs with Ash, a question becomes two to five smaller ones, and Ash reads web pages for each. A finding stays in the report only when the quote behind it is on a page Ash read, and each finding links to the page. Try “Research how well heat pumps work in old houses with radiators.”',
+        },
+        {
+          title: 'A local coding agent.',
+          body: 'Give Ash a repository folder with read and write access, then describe the change and how to check it. Review the changes in Diff, comment on lines for your next message, and run your own commands in Terminal beside the conversation. Try “Find where request timeouts are configured, improve the error message and show the changed files.”',
+        },
+        {
+          title: 'A sandbox, and permission levels you choose.',
+          body: 'Commands run in a sandbox that keeps them to the folders Ash works in. On Supervised, where a new install starts, Ash asks before each step outside the access you gave. On Auto, a review checks that step and refuses what fails it; on Full access, the step runs.',
+        },
+      ],
+      steps: {
+        title: 'From install to a first task.',
+        items: [
+          {
+            title: 'Install Hearthscale.',
+            body: 'Download Hearthscale for Windows or Linux and follow the first steps. Download a recommended model when setup offers one, or later from the model picker.',
+          },
+          {
+            title: 'Install Ash.',
+            body: 'Choose Marketplace on the rail, open Ash and choose Install. The Browser comes with Ash for web research; switch it off on the install card if you don’t want it.',
+          },
+          {
+            title: 'Give Ash a task.',
+            body: 'Choose a model at the bottom right of the composer, type a request and press Enter. Start with a task whose result is easy to check, such as “Help me plan three dinners using rice, spinach, lemons and chickpeas.”',
+          },
+        ],
+      },
+      faqNote: 'Frequently asked questions about Ash and local AI agents.',
+      faq: [
+        {
+          question: 'Is there a free AI agent for Windows?',
+          answer:
+            'Yes. Ash is free, like Hearthscale and the other apps made by Hearthscale, and runs on Windows 10 and 11 and on Linux. You need no account, and early access is free for everyone, at work too.',
+        },
+        {
+          question: 'Which models can Ash use?',
+          answer:
+            'Any chat model that can use tools: on this computer, on another device with Hearthscale Server, in Ollama or LM Studio, or at a cloud service you add. In Explore, in the Server window, an icon on each model shows whether it can use tools. With a cloud service, what you send goes to that service.',
+        },
+        {
+          question: 'What do I need to run a local AI agent?',
+          answer:
+            'Windows 10 or 11, or Linux, on a 64-bit computer. A graphics card is optional; with one, replies come faster. On Windows, the command sandbox needs Windows 11 24H2 with the August 2026 update or later. On an older version, Settings → Permissions shows Not enforced, and commands run with your own access.',
+        },
+        {
+          question: 'Does Ash work offline?',
+          answer:
+            'Yes, with a local model. Questions about your files, figures, documents and code work with no internet connection. Web research needs one, and so do connectors to online services and cloud models.',
+        },
+        {
+          question: 'Can Ash control my mouse or other programs?',
+          answer:
+            'No. Ash does not move the mouse or use the windows of other programs. Ash works through files, commands in the sandbox and the Browser app, where Ash can click and type in web pages, in a tab you can open beside the conversation.',
+        },
+        {
+          question: 'Does Ash run on a Mac?',
+          answer: 'Not yet. Hearthscale and Ash run on Windows 10 and 11 and on Linux, 64-bit.',
+        },
+        {
+          question: 'Can Ash run tasks on a schedule?',
+          answer:
+            'Yes, with the free Schedules app. Ask in a conversation, such as “Every Friday at 17:00, list unfinished tasks from my Documents notes”, or create the task in Schedules. Tasks run while Hearthscale is running, even with the window closed.',
+        },
+        {
+          question: 'Does Ash remember things between conversations?',
+          answer:
+            'Yes, in a project. Ash keeps notes about your work there and reads them at the start of each conversation in that project. Read, edit or switch off the notes in Settings → Memory.',
+        },
+      ],
+    },
+    dictation: {
+      h1: 'Dictation that works offline.',
+      lead: [
+        'Hold a key and speak, and the text appears wherever you type.',
+        'Free voice to text for Windows and Linux, on your own device.',
+      ],
+      points: [
+        {
+          title: 'Talk to text in any program.',
+          body: 'Hold Ctrl+Shift+Space in a document, an email, a chat or a terminal, and speak. Let go, and the text appears where you were typing. With a streaming speech model, the words appear while you speak. Choose other keys in Settings, or one key alone, such as Right Ctrl.',
+        },
+        {
+          title: 'Offline speech to text.',
+          body: 'Hearthscale Server runs the speech model on your own device, so you can dictate with no internet connection. The sound stays in memory until the next text appears. A cloud model is used only if you choose one for Dictation.',
+        },
+        {
+          title: 'Clean text, not a raw transcript.',
+          body: 'Clean up removes filler words and false starts, keeps your last correction and fixes the punctuation, with a chat model on your device. The style suits the program you write in: a chat, an email or a coding tool. With no chat model, sounds such as “um” and “uh” are still taken out.',
+        },
+        {
+          title: 'Your names and terms, spelled right.',
+          body: 'Add the names and terms you say to the dictionary. For a word that keeps coming out wrong, write a line such as “Parakeet = para keet”. With a speech model that has translation, Translate to English gives you English text from any language.',
+        },
+        {
+          title: 'Choose your speech model.',
+          body: 'Choose your languages, and the list shows the speech models for them, such as Whisper and Parakeet. Each row shows a grade from A to F for the errors, and how long 30 seconds of speech took on reference hardware. Get more models opens Hearthscale Server, with the speech models for your languages.',
+        },
+        {
+          title: 'Dictation on Linux.',
+          body: 'Dictation works on X11 and Wayland. The first time, enter your password to give Hearthscale access to the keyboard. The text goes in through the clipboard, which is restored a moment later. In a terminal, Right Ctrl or a mouse button works well as the key, because it types nothing there.',
+        },
+      ],
+      steps: {
+        title: 'Start dictating in three steps.',
+        items: [
+          {
+            title: 'Install Hearthscale.',
+            body: 'Download Hearthscale for Windows 10 or 11, or Linux. It is free, needs no account, and comes with Hearthscale Server, which runs the speech model.',
+          },
+          {
+            title: 'Install Dictation.',
+            body: 'In Hearthscale, open the Marketplace, choose Dictation, then Install. Dictation is free, and there is no window to open: the keys work in every program.',
+          },
+          {
+            title: 'Download a model and speak.',
+            body: 'Download the speech model that the introduction offers for your language, and a chat model for clean up if you want one. Then hold Ctrl+Shift+Space, speak, and let go.',
+          },
+        ],
+      },
+      compare: {
+        title: 'How Dictation compares.',
+        note: 'From each maker’s own pages, checked on 16 November 2026. Voice typing comes with Windows, Wispr Flow also runs on Mac and phones, and with Dragon you can also control the computer by voice.',
+        columns: ['Dictation', 'Windows voice typing', 'Wispr Flow', 'Dragon Professional'],
+        rows: [
+          {
+            label: 'Where speech becomes text',
+            cells: [
+              'On your device',
+              'On Microsoft’s online service',
+              'In Wispr’s cloud',
+              'On the computer',
+            ],
+          },
+          {
+            label: 'With no internet connection',
+            cells: ['Works', 'Does not work', 'Does not work', 'Works once activated'],
+          },
+          {
+            label: 'Systems',
+            cells: ['Windows and Linux', 'Windows', 'Mac, Windows, iPhone and Android', 'Windows'],
+          },
+          {
+            label: 'Price',
+            cells: [
+              'Free',
+              'Included with Windows',
+              'Free with a weekly word limit, or 15 USD a month',
+              'Paid licence',
+            ],
+          },
+          {
+            label: 'Voice commands',
+            cells: [
+              'No',
+              'Edits, such as “delete that”',
+              'Rewrites selected text, on Pro',
+              'Commands and macros for any program',
+            ],
+          },
+        ],
+        sources: [
+          {
+            label: 'Microsoft: Use voice typing to talk instead of type on your PC',
+            url: 'https://support.microsoft.com/en-us/windows/use-voice-typing-to-talk-instead-of-type-on-your-pc-fec94565-c4bd-329d-e59a-af033fa5689f',
+          },
+          { label: 'Wispr Flow: Pricing', url: 'https://wisprflow.ai/pricing' },
+          { label: 'Wispr Flow: Data controls', url: 'https://wisprflow.ai/data-controls' },
+          {
+            label: 'Wispr Flow: How to use Command Mode',
+            url: 'https://docs.wisprflow.ai/articles/4816967992-how-to-use-command-mode',
+          },
+          {
+            label: 'Nuance: Dragon Professional',
+            url: 'https://dragon.nuance.com/en-us/dragon-professional',
+          },
+          {
+            label: 'Nuance: Dragon Professional v16 data sheet',
+            url: 'https://dragon.nuance.com/shared/data-sheets/ds-dragon-professional-v16-en-us.pdf',
+          },
+        ],
+      },
+      faqNote: 'Frequently asked questions about dictation.',
+      faq: [
+        {
+          question: 'Is there free dictation software for Windows?',
+          answer:
+            'Yes. Dictation is free, and so is Hearthscale, with no account. Both work on Windows 10 and 11 and on Linux, 64-bit.',
+        },
+        {
+          question: 'Does speech to text work offline on Windows 11?',
+          answer:
+            'With Dictation, yes: once the speech model is downloaded, you can turn the internet connection off. Windows voice typing, which starts with Windows key+H, needs a connection, because it uses Microsoft’s online speech recognition.',
+        },
+        {
+          question: 'How do I talk to text on my computer?',
+          answer:
+            'Hold Ctrl+Shift+Space wherever you can type, from a word processor to a browser or a terminal, then speak and let go. A password field is never read, and words you speak into one stay out of History.',
+        },
+        {
+          question: 'Which languages can I dictate in?',
+          answer:
+            'The languages of the speech model you choose. Choose your languages under Models in Settings → Apps → Dictation, and the list shows the models for them. The Hearthscale app itself is in English.',
+        },
+        {
+          question: 'Do I need a graphics card for speech to text?',
+          answer:
+            'No. Hearthscale Server runs Whisper models on the processor. A graphics card makes the clean up with a chat model faster.',
+        },
+        {
+          question: 'Does dictation work on Wayland?',
+          answer:
+            'Yes. The keys work the same on X11 and Wayland. On Wayland, the program in front is not known, so the text is not styled for it.',
+        },
+        {
+          question: 'Where is my dictation history kept?',
+          answer:
+            'On your device. History keeps each dictation so that you can copy it again, and opens from Settings or the tray icon. Turn off Keep history, and the history is deleted.',
+        },
+        {
+          question: 'Is there a Mac version?',
+          answer: 'Not yet. Hearthscale is available for Windows 10 and 11 and for Linux, 64-bit.',
+        },
+      ],
+    },
+    meetingNotes: {
+      h1: 'AI meeting notes, with no bot in the call.',
+      lead: [
+        'Every word as people speak, and clear notes when the meeting ends.',
+        'On your own device, for Windows and Linux. Free, with no account.',
+      ],
+      points: [
+        {
+          title: 'An AI note taker without a bot.',
+          body: 'Both sides of a call are heard through your microphone and the sound your device plays. Nothing joins the meeting, so any call program works, and so does a meeting in a room. When a call program starts to use your microphone, you are asked whether to take notes.',
+        },
+        {
+          title: 'Notes in the shape of your meeting.',
+          body: 'Write short points under My notes while people speak, then choose Stop. Your points and the transcript become notes under the sections of a meeting type, such as a one-on-one or a sales call. Your own words stay as you wrote them, and the time after each added line opens that moment of the transcript.',
+        },
+        {
+          title: 'A live transcript, with names.',
+          body: 'Every line shows as people speak, with who said it and when. Name a speaker once, and every line of theirs takes the name. Telling the voices apart needs a speaker model, called a diarization model, which is optional.',
+        },
+        {
+          title: 'Ask about one meeting, or all of them.',
+          body: 'Ask answers questions about one meeting, or about every meeting from the start page. Save the requests you make often, such as a follow-up mail or the next steps, and type / to use one. Search finds meetings by their title, notes or transcript.',
+        },
+        {
+          title: 'Transcribe a meeting recording.',
+          body: 'Have a recording already? Choose Transcribe a recording and pick the sound file. It becomes a meeting like any other, with a transcript and notes.',
+        },
+        {
+          title: 'Local, offline meeting transcription.',
+          body: 'With the transcription and chat models on your device, the transcript and the notes need no internet connection. The sound is not kept: each meeting is a folder of text files (Markdown) on your device. Nothing leaves it unless you choose a cloud model.',
+        },
+      ],
+      steps: {
+        title: 'Your first notes in three steps.',
+        items: [
+          {
+            title: 'Get Hearthscale.',
+            body: 'Hearthscale is free for Windows 10 and 11 and for Linux, with no account. Hearthscale Server, which installs with it, runs the models.',
+          },
+          {
+            title: 'Add Meeting notes.',
+            body: 'Install Meeting notes from the Marketplace. The introduction offers a transcription model and a chat model recommended for your device: download both.',
+          },
+          {
+            title: 'Record a meeting.',
+            body: 'Open Meeting notes from the rail and choose Record. Choose Stop when the meeting ends, and your notes appear.',
+          },
+        ],
+      },
+      compare: {
+        title: 'How Meeting notes compares.',
+        note: 'From each maker’s own pages, checked on 16 November 2026. Otter, Granola and Fireflies also run on Mac and phones, and let a team share notes.',
+        columns: ['Meeting notes', 'Otter', 'Granola', 'Fireflies'],
+        rows: [
+          {
+            label: 'Records with no bot in the call',
+            cells: ['Yes', 'Yes, in the desktop app', 'Yes', 'Yes, in the desktop app'],
+          },
+          {
+            label: 'Where speech becomes text',
+            cells: ['On your device', 'In the cloud', 'In the cloud', 'In the cloud'],
+          },
+          {
+            label: 'With no internet connection',
+            cells: [
+              'Works',
+              'Records, and transcribes once online',
+              'Transcription needs a connection',
+              'Transcription needs a connection',
+            ],
+          },
+          {
+            label: 'Systems',
+            cells: [
+              'Windows and Linux',
+              'Mac, Windows, iPhone, Android and Chrome',
+              'Mac, Windows, iPhone and Android',
+              'Mac, Windows, iPhone, Android and Chrome',
+            ],
+          },
+          {
+            label: 'Free plan',
+            cells: [
+              'Free, with no limit on minutes',
+              '300 minutes a month, 30 minutes a meeting',
+              'Notes older than 30 days need a paid plan',
+              'Limited AI summaries, 400 minutes of storage',
+            ],
+          },
+          { label: 'Account', cells: ['Not needed', 'Needed', 'Needed', 'Needed'] },
+        ],
+        sources: [
+          { label: 'Otter: Pricing', url: 'https://otter.ai/pricing' },
+          { label: 'Otter: Home page', url: 'https://otter.ai/' },
+          { label: 'Otter: Desktop app', url: 'https://otter.ai/integrations/desktop' },
+          {
+            label: 'Otter Help: Record with Otter offline',
+            url: 'https://help.otter.ai/hc/en-us/articles/44008744581271-Record-with-Otter-offline-or-without-an-internet-connection',
+          },
+          { label: 'Granola: Home page', url: 'https://www.granola.ai/' },
+          { label: 'Granola: Pricing', url: 'https://www.granola.ai/pricing' },
+          { label: 'Granola: Security', url: 'https://www.granola.ai/security' },
+          { label: 'Fireflies: Pricing', url: 'https://fireflies.ai/pricing' },
+          { label: 'Fireflies: Desktop app', url: 'https://fireflies.ai/desktop' },
+          {
+            label: 'Fireflies: Desktop app launch',
+            url: 'https://fireflies.ai/blog/fireflies-launches-live-assist-and-desktop-app',
+          },
+          {
+            label: 'Fireflies Guide: Upload files in the mobile app',
+            url: 'https://guide.fireflies.ai/articles/1360888790-how-to-upload-unprocessed-files-in-the-fireflies-mobile-app',
+          },
+        ],
+      },
+      faqNote: 'Frequently asked questions about AI meeting notes.',
+      faq: [
+        {
+          question: 'Does a bot join my meeting?',
+          answer:
+            'No. Nothing joins the call, so the other people see no bot and no extra participant. Your own device records the meeting.',
+        },
+        {
+          question: 'Does it work with Zoom, Microsoft Teams and Google Meet?',
+          answer:
+            'Yes, and with any other call program, in a browser or as an app. The sound is taken from your own device, not from the call service.',
+        },
+        {
+          question: 'Do I need consent to record a meeting?',
+          answer:
+            'Always ask. Tell everyone that you take notes from a recording, and get their consent before you choose Record. Because no bot joins the call, the other people see no sign of the recording. The rules on recording differ from country to country.',
+        },
+        {
+          question: 'Can I use it for meetings with patients or clients?',
+          answer:
+            'With the models on your device, the sound, the transcript and the notes stay on it, and the sound is not kept. With a model on another of your devices, what that model needs goes there over an encrypted connection. With a cloud model, it goes to the provider. Usage data never contains your conversations or files, and you can turn it off in Settings → Privacy.',
+        },
+        {
+          question: 'Is there a free AI note taker with no limits?',
+          answer:
+            'Meeting notes is free and needs no account. There are no minutes to count and no cap on meetings, because the work happens on your own device.',
+        },
+        {
+          question: 'Which languages can it transcribe?',
+          answer:
+            'Those of the transcription model you choose. In Settings → Apps → Meeting notes, choose your languages under Models, then a model for them. Hearthscale’s own menus are in English.',
+        },
+        {
+          question: 'What do I need to run it?',
+          answer:
+            'Windows 10 or 11, or Linux, on a 64-bit computer. The introduction offers the models recommended for your device. Notes from a chat model under about 4 billion parameters, a measure of a model’s size, often repeat the transcript, so choose a larger one if your device can run it.',
+        },
+        {
+          question: 'Is there a version for Mac?',
+          answer: 'Not yet. Hearthscale and Meeting notes run on Windows 10 and 11 and on Linux.',
+        },
+      ],
+    },
+    imageGenerator: {
+      h1: 'Make and edit pictures with local AI.',
+      lead: [
+        'Write what you want to see, and the picture is made on your own computer.',
+        'Free for Windows and Linux, with no credits and no account.',
+      ],
+      points: [
+        {
+          title: 'Pictures from a few words.',
+          body: 'Describe the picture and choose Make. Pick the shape and size, and add a style such as Photo, Watercolour or Pixel art if you like. Then vary a picture a little or a lot, or make more like it.',
+        },
+        {
+          title: 'Edit your photos with words.',
+          body: 'Open a photo of your own, or a picture you made, and say what to change, such as the season or the light. To change one part, mark it with the brush or a box and say what goes there; everything outside the marks stays as it was. With a model made for editing, such as Qwen-Image-Edit or FLUX.1 Kontext, one press removes all text or the background. You can also extend a picture past its edges, or enlarge it into a larger, sharper copy.',
+        },
+        {
+          title: 'Run Stable Diffusion and FLUX locally.',
+          body: 'Hearthscale Server runs the image model families Stable Diffusion, FLUX, Qwen-Image and Z-Image, among others, with models such as FLUX.3 Image Klein and Qwen-Image 2.1. Choose a model in the picker under the prompt, or search Hugging Face, the site where open models are shared, from the Server. Compare two to four models on the same words, side by side, to choose the one you like.',
+        },
+        {
+          title: 'An offline AI image generator.',
+          body: 'After the first downloads, Image studio needs no internet connection. Your words and pictures go only to your own Hearthscale Servers, never to a cloud service, and the pictures stay in Image studio’s own folder.',
+        },
+        {
+          title: 'See what your computer can run.',
+          body: 'A model too large for your computer is never recommended. Before you download a file in the Server, a mark under it shows whether your graphics card can hold all of the model or part of it, or whether the file is likely too large for your computer.',
+        },
+        {
+          title: 'Use the graphics card of another computer.',
+          body: 'Pictures are made on this computer or on a Hearthscale Server you paired with it. Pair a laptop with the Server on your desktop, and make pictures on the laptop with the desktop’s graphics card. The connection between them is end-to-end encrypted.',
+        },
+      ],
+      steps: {
+        title: 'Your first picture in three steps.',
+        items: [
+          {
+            title: 'Install Hearthscale.',
+            body: 'Download Hearthscale for Windows 10 or 11, or 64-bit Linux, and open it. Hearthscale Server comes with it and installs the programs that run image models, so there is no setup to follow. The first start needs an internet connection.',
+          },
+          {
+            title: 'Install Image studio.',
+            body: 'Open Image studio in the Marketplace and choose Install. Image studio is free and needs no account.',
+          },
+          {
+            title: 'Download a model and choose Make.',
+            body: 'When you first open Image studio, download the image model recommended for your computer. Then write what you want to see and choose Make.',
+          },
+        ],
+      },
+      faqNote: 'Frequently asked questions about making pictures with local AI.',
+      faq: [
+        {
+          question: 'Is this AI image generator free?',
+          answer:
+            'Yes. Hearthscale and Image studio are free and need no account. Pictures are made on your own computer, so there are no credits to buy and no limit on how many you make.',
+        },
+        {
+          question: 'Can I generate AI images offline?',
+          answer:
+            'Yes. You need an internet connection only to install Hearthscale and Image studio and to download models. Then turn the connection off: making and editing pictures keeps working.',
+        },
+        {
+          question: 'Do I need a graphics card (GPU)?',
+          answer:
+            'No, but pictures take less time with one. Without a graphics card, pictures are made on the processor. On Windows with an NVIDIA graphics card, the Server installs a faster build for that card in the background.',
+        },
+        {
+          question: 'Which image models can I use?',
+          answer:
+            'Stable Diffusion 1.x, 2.x, XL and 3, FLUX.1, FLUX.1 Kontext and FLUX.2, Qwen-Image and Qwen-Image-Edit, Z-Image Turbo, and the other families of stable-diffusion.cpp, the program in Hearthscale Server that runs image models. The Server finds the extra files each model needs, such as a text encoder, and downloads them with it.',
+        },
+        {
+          question: 'How do I run Stable Diffusion locally on Windows?',
+          answer:
+            'Install Hearthscale and Image studio. Then choose Get more models in Image studio’s model picker, and download a Stable Diffusion model from Hugging Face in the Server. Hearthscale Server installs the program that runs it, so there is nothing to install by hand and no node graph to build. Choose the model’s .safetensors or GGUF file, because a .ckpt file can’t be read.',
+        },
+        {
+          question: 'Can I use the pictures commercially?',
+          answer:
+            'That depends on the licence of the model you made the picture with. Some licences allow commercial use and some limit it. Where a model’s licence limits commercial use, a note in the model picker names that licence. Read the licence on the model’s Hugging Face page before you sell or publish a picture.',
+        },
+        {
+          question: 'Does it work on Linux or Mac?',
+          answer:
+            'On Linux, yes. On a Mac, not yet. Hearthscale runs on Windows 10 and 11 and on 64-bit Linux, and Image studio works on both, except in the Windows on Arm build, where image, music and video are off.',
+        },
+      ],
+    },
+    musicGenerator: {
+      h1: 'Make songs with AI, on your own computer.',
+      lead: [
+        'Describe a song in a few words, then shape it on tracks in Music studio.',
+        'Free and offline, with no account needed.',
+      ],
+      points: [
+        {
+          title: 'A free AI song generator.',
+          body: 'Describe a song, pick a style and choose Make. Each new piece can come as up to four takes: listen to each and keep the one you like. For a song with vocals, write the lyrics by section, or choose Write lyrics for a draft from your chat model.',
+        },
+        {
+          title: 'Change any part of a song.',
+          body: 'Change a clip’s style, redo some of its bars, extend it or add an instrument. Each music model does different things, and only what the chosen model can do appears. With a chat model, you can also type what to change beside the timeline, and undo each change in one step.',
+        },
+        {
+          title: 'Mix it on tracks.',
+          body: 'Move, loop, trim, cut and fade clips, and set each track’s volume and pan. Import a recording, or record from your microphone with a count-in. Save a clip as a snippet and drop it into another song in that song’s tempo and key. Export the song as a WAV file, or each track as a file of its own.',
+        },
+        {
+          title: 'Split a song into stems.',
+          body: 'Drop a WAV, MP3, FLAC, OGG or M4A file on Music studio, open the clip’s menu and choose Split into stems. The vocals, drums, bass and the rest go on tracks of their own, so you can mute the vocals or export them alone. The split happens on your computer with no minute limit, using the separation model you choose on Music studio’s page in Settings → Apps, such as HTDemucs.',
+        },
+        {
+          title: 'Run ACE-Step 1.5 and other music models.',
+          body: 'Make songs with models such as ACE-Step 1.5, Stable Audio 3 and MiniMax Music 3. In the picker beside Make, see how much memory each model needs, and download one that is not on your computer yet.',
+        },
+        {
+          title: 'A local AI music generator.',
+          body: 'Songs are made with music models on your own computer, or on a Hearthscale Server you paired with it, never in a cloud service. Your songs, versions and snippets stay in Music studio’s database on your computer.',
+        },
+      ],
+      steps: {
+        title: 'From nothing to a finished song.',
+        items: [
+          {
+            title: 'Install Hearthscale.',
+            body: 'Download Hearthscale and install it on your Windows or Linux computer. Hearthscale Server, which runs the music models, comes with it.',
+          },
+          {
+            title: 'Install Music studio.',
+            body: 'Find Music studio in the Marketplace and choose Install. When it opens, choose Download on the card with the music model recommended for your computer.',
+          },
+          {
+            title: 'Describe a song and choose Make.',
+            body: 'Type a few words, such as “warm lo-fi beat with soft piano and rain”, pick a style and choose Make. Keep the take you like, then mix the song and export it.',
+          },
+        ],
+      },
+      compare: {
+        title: 'How Music studio compares with Suno.',
+        note: 'Suno is an online service that works in a browser, on a Mac too, and in apps for iPhone and Android. With Music studio, songs are made on your own computer. The facts about Suno come from suno.com on 16 November 2026.',
+        columns: ['Music studio', 'Suno Free', 'Suno Pro'],
+        rows: [
+          { label: 'Price', cells: ['Free', 'Free', '10 USD a month, or 96 USD a year'] },
+          { label: 'Songs', cells: ['No credits or limit', 'Up to 10 a day', '500 a month'] },
+          {
+            label: 'Where songs are made',
+            cells: ['On your computer', 'In Suno’s online service', 'In Suno’s online service'],
+          },
+          { label: 'Works offline', cells: ['Yes', 'No', 'No'] },
+          {
+            label: 'Where you use it',
+            cells: [
+              'Windows and Linux',
+              'Browser, iPhone and Android',
+              'Browser, iPhone and Android',
+            ],
+          },
+          {
+            label: 'Commercial use',
+            cells: ['Depends on the model’s licence', 'No', 'Yes, for downloaded songs'],
+          },
+          { label: 'Stem separation', cells: ['Yes', 'No', 'Yes'] },
+        ],
+        sources: [
+          { label: 'Suno pricing', url: 'https://suno.com/pricing' },
+          { label: 'Suno home page and questions', url: 'https://suno.com/' },
+          { label: 'Suno Terms of Service', url: 'https://suno.com/terms' },
+        ],
+      },
+      faqNote: 'Frequently asked questions about making music with local AI.',
+      faq: [
+        {
+          question: 'Is this AI music generator free?',
+          answer:
+            'Yes. Hearthscale and Music studio cost nothing and need no account. There are no credits to buy: the only limit on how many songs you make is the time your computer takes.',
+        },
+        {
+          question: 'Can I make AI music offline?',
+          answer:
+            'Yes. Once Hearthscale, Music studio and your models are downloaded, you can make, change, split and mix songs with no internet connection.',
+        },
+        {
+          question: 'Can it make songs with vocals?',
+          answer:
+            'Yes, with a model made for singing, which needs more memory than some computers have. For music with no vocals, turn on Instrumental.',
+        },
+        {
+          question: 'Can I use the songs commercially?',
+          answer:
+            'Only as far as the licence of the music model allows. Licences differ from model to model, and models whose licence limits commercial use are marked in the model picker. Read the licence on the model’s Hugging Face page before you publish or sell a song.',
+        },
+        {
+          question: 'Is there a free, open-source Suno alternative?',
+          answer:
+            'Music studio is free, and the code of the app is open source under the MIT licence. Songs are made with music models you download, such as ACE-Step 1.5, on your own computer instead of in an online service. The comparison on this page shows how Music studio and Suno differ.',
+        },
+        {
+          question: 'Can I use it as a free vocal splitter?',
+          answer:
+            'Yes. Split a song into stems, then export the vocals alone, or mute them and practise along with the rest. Music studio is free, and so is every split, with no limit on minutes or songs.',
+        },
+        {
+          question: 'Do I need a graphics card to make music?',
+          answer:
+            'No, but songs take less time with one. Hearthscale Server runs ACE-Step and Stable Audio 3 with audio.cpp, a program for music models that has builds for graphics cards and for the processor alone.',
+        },
+        {
+          question: 'Is Music studio available for Mac?',
+          answer:
+            'Not yet. Music studio needs Hearthscale, which runs on Windows 10 and 11 and on 64-bit Linux. The Windows on Arm build has music turned off.',
+        },
+      ],
+    },
+    files: {
+      h1: 'Chat with your documents, on your own device.',
+      lead: [
+        'Ask what your PDFs, Word files and spreadsheets say, and see the page behind each answer.',
+        'Free, private, and offline once your models are downloaded.',
+      ],
+      points: [
+        {
+          title: 'Ask in your own words.',
+          body: 'Add a folder to File search, the AI search built into Hearthscale, then ask Ash, Hearthscale’s free assistant. Ash searches your files by their words and by their meaning, reads the passages that answer the question, and names the file and the page. Try “What does my rental agreement say about pets?”',
+        },
+        {
+          title: 'Every answer shows its sources.',
+          body: 'Under each answer, Sources lists every file Ash read, with a chip for each page. Click a page, and the file opens at that page in the Files app beside the conversation, so you can check the answer yourself.',
+        },
+        {
+          title: 'PDF, Word, Excel, PowerPoint and more.',
+          body: 'Hearthscale reads the text of PDF, Word, Excel, PowerPoint and OpenDocument spreadsheet files, and of text files such as Markdown and CSV. Pages with no text, such as scans, are read by the vision model of the Server on this computer, a model that reads pictures. Photos and other files are found by their name, folder, size and date.',
+        },
+        {
+          title: 'One folder, or the whole computer.',
+          body: 'Add a folder, or every fixed drive of this computer. Hearthscale leaves out system and program folders, hidden files, and the folders that hold passwords and browser profiles. Ash searches the places in your home folder and in the folders you attach; for a place on another drive, choose Attach → Search in.',
+        },
+        {
+          title: 'Search by meaning, with nothing to set up.',
+          body: 'An embedding model, a model that turns text into numbers that stand for what it means, lets a search find a passage by what it says, not only by its exact words. When you add your first place, your Server downloads a recommended embedding model, and on a device with a graphics card a rerank model too, which puts the best passages first. You set up no database and write no code.',
+        },
+      ],
+      steps: {
+        title: 'Ask your first question.',
+        items: [
+          {
+            title: 'Install Hearthscale and Ash.',
+            body: 'Download Hearthscale for Windows or Linux. Install Ash from the Marketplace on the rail, and choose a chat model in the composer.',
+          },
+          {
+            title: 'Add a folder to File search.',
+            body: 'Open Settings → File search, choose Add → Folder…, and pick the folder. A search by words works within minutes, and the meanings follow.',
+          },
+          {
+            title: 'Ask, then check the sources.',
+            body: 'Start a conversation with Ash and ask your question. Under the answer, click a page in Sources to read it in the file.',
+          },
+        ],
+      },
+      faqNote: 'Frequently asked questions about chatting with your documents.',
+      faq: [
+        {
+          question: 'Can I chat with a PDF offline?',
+          answer:
+            'Yes. Attach the PDF to a conversation with Ash, or add the PDF’s folder to File search, and ask. With a local model, the PDF is read page by page on your device, and no step needs an internet connection.',
+        },
+        {
+          question: 'What is local RAG?',
+          answer:
+            'RAG, retrieval-augmented generation, means that the passages of your documents that fit a question are found first, and the answer is written from them. Local RAG does the search and the answer on your own devices, so the documents never go to an online service. In Hearthscale, File search finds the passages and Ash answers from them.',
+        },
+        {
+          question: 'Do my documents leave my device?',
+          answer:
+            'Not with local models. The text of your files goes only to the Servers that run your models, on this device or another of your devices, and the connection between devices is encrypted. If you choose a cloud service as Ash’s model, the passages Ash reads go to that service.',
+        },
+        {
+          question: 'Which files are not read?',
+          answer:
+            'Photos and other files with no text are found by their name, folder, size and date, not by what they show. Files that OneDrive keeps only online are not downloaded, and documents over 200 MiB and text files over 20 MiB are skipped. Settings → File search lists each file not read in full, with the reason.',
+        },
+        {
+          question: 'Is Hearthscale a local NotebookLM alternative?',
+          answer:
+            'For questions about your own files, yes. NotebookLM, now called Gemini Notebook, is an online service: you use it in a browser or the mobile app, signed in to a Google Account, and add up to 50 sources to a notebook on the free plan. With Hearthscale, File search reads whole folders where they are, on your device, with no account. Gemini Notebook does more with sources, such as audio overviews and mind maps, and works on a Mac, which Hearthscale does not yet.',
+        },
+        {
+          question: 'How long does it take to read my files?',
+          answer:
+            'A search by words works within minutes of adding a folder. The meanings take longer, and for a large folder on a device with no graphics card, they can take hours. Reading pauses while an agent writes a reply and while the device runs on battery. Status in Settings → File search shows how far each place is read.',
+        },
+        {
+          question: 'Can I search only one folder?',
+          answer:
+            'Yes. In the composer, choose Attach → Search in, then the place. Searches in that conversation read only that place until you choose All places.',
+        },
+        {
+          question: 'Is it free?',
+          answer: 'Yes. Hearthscale, File search and Ash are free, with no account needed.',
         },
       ],
     },

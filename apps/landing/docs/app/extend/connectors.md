@@ -1,9 +1,10 @@
 ---
-title: Use connectors
-description: Connect an MCP server, choose which apps can use its tools, and give apps your accounts.
+title: Use connectors and MCP servers
+description: Connect a remote or packaged MCP server, choose which apps can use its tools, and give apps your accounts.
 ---
 
-Connectors give apps tools from MCP servers. Install one, then choose which
+Connectors give apps tools from MCP servers: Hearthscale is an MCP client,
+and the tools work with local models. Install one, then choose which
 apps can use it. Installation alone does not attach it to an app.
 
 ## Install a connector {#install}

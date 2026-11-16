@@ -125,4 +125,4 @@ Unsupported formats show their kind, size and an **Open** button; long text
 files show only their first part.
 
 Below **Bypass all permissions**, Files refuses credential and browser-profile
-folders. For repository changes, see [Work with code](/docs/app/use/coding).
+folders. For repository changes, see [Use Ash as a coding agent](/docs/app/use/coding).

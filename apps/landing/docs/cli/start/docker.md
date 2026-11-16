@@ -1,6 +1,6 @@
 ---
-title: Run in Docker
-description: Run Hearthscale Server on a home server or a NAS, and use the models from every device with Hearthscale.
+title: Run Hearthscale Server in Docker
+description: Run Hearthscale Server on a home server or a NAS, with an NVIDIA, AMD or Intel graphics card, and use the models from every device with Hearthscale.
 ---
 
 Run Hearthscale Server on a home server or a NAS, and every device with Hearthscale can use the models it runs. The home server doesn't need a screen. You set it up once in a browser, then manage it from Hearthscale on any of your devices.
