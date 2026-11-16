@@ -92,15 +92,14 @@ export function ModelApiPage() {
   };
 
   const open = async (tool: string, model: string) => {
-    const folder = await window.hearthscale.pickFolder();
-    if (folder === null) return;
     setOpening(tool);
     setNotice(null);
     try {
-      const refusal = await window.hearthscale.openCodingTool(tool, model, folder);
+      const answer = await window.hearthscale.openCodingTool(tool, model);
+      if (answer === null) return;
       setRefused((now) => {
         const { [tool]: _, ...others } = now;
-        return refusal ? { ...others, [tool]: refusal } : others;
+        return answer === 'opened' ? others : { ...others, [tool]: answer };
       });
     } catch (e) {
       setNotice({ at: tool, words: problemWords(e) });
@@ -231,7 +230,7 @@ export function ModelApiPage() {
                 </SettingsActions>
                 {refusal && (
                   <>
-                    <SettingsNote>{`${refusal.reason} Run this command in a terminal app.`}</SettingsNote>
+                    <SettingsNote>{refusal.reason}</SettingsNote>
                     <InfoRow
                       title="Command"
                       value={<CopyValue value={refusal.command} label="Copy the command" />}

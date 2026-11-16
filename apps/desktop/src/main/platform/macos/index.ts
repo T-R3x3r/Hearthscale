@@ -4,7 +4,13 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { app, nativeImage, systemPreferences } from 'electron';
 import { PLATFORM_NAMES } from '@hearthscale/contract';
-import { posixCommand, regionTag, unbuiltDesktop, type Platform } from '../platform.ts';
+import {
+  IN_A_TERMINAL,
+  posixCommand,
+  regionTag,
+  unbuiltDesktop,
+  type Platform,
+} from '../platform.ts';
 import { killGroup } from '../process-group.ts';
 import { battery } from './battery.ts';
 
@@ -134,7 +140,7 @@ export const platform: Platform = {
   },
   openTerminal: (launch) =>
     Promise.resolve({
-      reason: 'Opening a terminal app is not built for macOS yet.',
+      reason: `Opening a terminal app is not built for macOS yet. ${IN_A_TERMINAL}`,
       command: posixCommand(launch),
     }),
 };

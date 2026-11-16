@@ -335,10 +335,6 @@ export function useSettingsIndex(
       .leftovers()
       .then(setLeftovers)
       .catch(() => {});
-    void client.modelApi
-      .state()
-      .then((state) => setCodingTools(state.tools))
-      .catch(() => {});
   }, []);
   useEffect(() => {
     if (page === null) return;
@@ -349,13 +345,23 @@ export function useSettingsIndex(
         event.type === 'connector.changed' ||
         event.type === 'accounts.changed' ||
         event.type === 'app.changed' ||
-        event.type === 'provider.changed' ||
-        event.type === 'model-api.changed'
+        event.type === 'provider.changed'
       ) {
         load();
       }
     });
   }, [page, load, subscribe]);
+
+  // The coding tools are the platform's own table, which holds while it
+  // runs: they are read once while Settings is open.
+  const open = page !== null;
+  useEffect(() => {
+    if (!open) return;
+    void client.modelApi
+      .state()
+      .then((state) => setCodingTools(state.tools))
+      .catch(() => {});
+  }, [open]);
 
   // The folders on disk, read once for each page: a theme folder is found
   // once for every kind its files make it, and a folder whose sheets failed

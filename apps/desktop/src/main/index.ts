@@ -784,20 +784,25 @@ async function start(): Promise<void> {
     return picked.canceled ? null : (picked.filePaths[0] ?? null);
   });
   // A coding tool on a model of the model API, in the default terminal
-  // app, in a folder the person picked: the platform names the program and
-  // its arguments that start it. The program gets the data root of the
+  // app, in a folder the person picks here: the platform names the program
+  // and its arguments that start it. The program gets the data root of the
   // platform this window attaches to in the terminal's own commands, since
-  // the terminal takes no variable of this process.
-  answer('hs:model-api:open', async (_event, tool: string, model: string, cwd: string) => {
+  // the terminal takes no variable of this process. Null when the person
+  // cancels the pick.
+  answer('hs:model-api:open', async (_event, tool: string, model: string) => {
+    const picked = await whileDialog(dialog.showOpenDialog(win, { properties: ['openDirectory'] }));
+    const cwd = picked.canceled ? undefined : picked.filePaths[0];
+    if (cwd === undefined) return null;
     const client = daemon.windowClient();
     if (!client) throw new Error('The platform is not running.');
     const launch = await client.modelApi.launch(tool, model);
-    return platform.openTerminal({
+    const refusal = await platform.openTerminal({
       cwd,
       program: launch.program,
       args: launch.args,
       env: { [PLATFORM_NAMES.dataRootVariable]: platformDataRoot() },
     });
+    return refusal ?? 'opened';
   });
   // One file the person picks for a request that asks for a file, by the
   // same consent.

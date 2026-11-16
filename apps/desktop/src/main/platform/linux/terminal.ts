@@ -10,7 +10,12 @@ import { spawn } from 'node:child_process';
 import { accessSync, constants } from 'node:fs';
 import { userInfo } from 'node:os';
 import { delimiter, join } from 'node:path';
-import { posixCommand, type TerminalLaunch, type TerminalRefusal } from '../platform.ts';
+import {
+  IN_A_TERMINAL,
+  posixCommand,
+  type TerminalLaunch,
+  type TerminalRefusal,
+} from '../platform.ts';
 
 /** A terminal app by its program's name, with the words before the
  *  command line it runs. */
@@ -95,10 +100,16 @@ export async function openTerminal(launch: TerminalLaunch): Promise<TerminalRefu
   const found = terminal(env.PATH);
   const shell = userInfo().shell;
   if (!found) {
-    return { reason: 'No terminal app was found on this device.', command: posixCommand(launch) };
+    return {
+      reason: `No terminal app was found on this device. ${IN_A_TERMINAL}`,
+      command: posixCommand(launch),
+    };
   }
   if (!shell) {
-    return { reason: 'This account has no login shell.', command: posixCommand(launch) };
+    return {
+      reason: `This account has no login shell. ${IN_A_TERMINAL}`,
+      command: posixCommand(launch),
+    };
   }
   const variables = Object.entries(launch.env).map(([name, value]) => `${name}=${value}`);
   const command = [

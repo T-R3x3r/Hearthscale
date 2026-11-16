@@ -58,12 +58,15 @@ export interface TerminalLaunch {
   env: Record<string, string>;
 }
 
-/** Why no terminal app opened, and the command line that runs the
- *  program by hand in one. */
+/** Why no terminal app opened and where to run the program by hand, in
+ *  words, and the command line that runs it there. */
 export interface TerminalRefusal {
   reason: string;
   command: string;
 }
+
+/** Where a POSIX command line runs by hand, in words. */
+export const IN_A_TERMINAL = 'Run this command in a terminal app.';
 
 /** A launch as one line of a POSIX shell: every word in single quotes, a
  *  quote inside one as `'\''`. */

@@ -14,12 +14,11 @@ import type { TerminalLaunch, TerminalRefusal } from '../platform.ts';
 const CREATE_NEW_CONSOLE = 0x10;
 const CREATE_UNICODE_ENVIRONMENT = 0x400;
 const TOKEN_DUPLICATE = 0x2;
-const TOKEN_IMPERSONATE = 0x4;
 const TOKEN_QUERY = 0x8;
 
 /** A word as PowerShell reads it: in single quotes, with each character
  *  PowerShell ends such a string at doubled, the curly ones among them. */
-const quoted = (word: string) => `'${word.replace(/['‘’‚‛]/g, '$&$&')}'`;
+const quoted = (word: string) => `'${word.replace(/['\u2018\u2019\u201A\u201B]/g, '$&$&')}'`;
 
 /** The launch as PowerShell's commands: to the folder, the variables, the
  *  program with its arguments. */
@@ -69,27 +68,27 @@ function starter(): Start {
     threadId: 'uint32',
   });
   const create = kernel32.func(
-    'bool __stdcall CreateProcessW(str16 program, void *commandLine, void *processAttributes, void *threadAttributes, bool inherit, uint32 flags, void *environment, str16 cwd, HS_STARTUPINFOW *startup, _Out_ HS_PROCESS_INFORMATION *info)',
+    'int __stdcall CreateProcessW(str16 program, void *commandLine, void *processAttributes, void *threadAttributes, int inherit, uint32 flags, void *environment, str16 cwd, HS_STARTUPINFOW *startup, _Out_ HS_PROCESS_INFORMATION *info)',
   );
   const currentProcess = kernel32.func('void * __stdcall GetCurrentProcess()');
   const openToken = advapi32.func(
-    'bool __stdcall OpenProcessToken(void *process, uint32 access, _Out_ void **token)',
+    'int __stdcall OpenProcessToken(void *process, uint32 access, _Out_ void **token)',
   );
   const createBlock = userenv.func(
-    'bool __stdcall CreateEnvironmentBlock(_Out_ void **environment, void *token, bool inherit)',
+    'int __stdcall CreateEnvironmentBlock(_Out_ void **environment, void *token, int inherit)',
   );
-  const destroyBlock = userenv.func('bool __stdcall DestroyEnvironmentBlock(void *environment)');
+  const destroyBlock = userenv.func('int __stdcall DestroyEnvironmentBlock(void *environment)');
   const lastError = kernel32.func('uint32 __stdcall GetLastError()');
-  const close = kernel32.func('bool __stdcall CloseHandle(void *handle)');
+  const close = kernel32.func('int __stdcall CloseHandle(void *handle)');
   const failed = (what: string) => new Error(`Windows did not ${what} (error ${lastError()}).`);
   return (program, commandLine, cwd) => {
     const token: unknown[] = [null];
-    if (!openToken(currentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_IMPERSONATE, token)) {
+    if (openToken(currentProcess(), TOKEN_QUERY | TOKEN_DUPLICATE, token) === 0) {
       throw failed('read the account of Hearthscale');
     }
     const block: unknown[] = [null];
     try {
-      if (!createBlock(block, token[0], false)) throw failed('read your environment');
+      if (createBlock(block, token[0], 0) === 0) throw failed('read your environment');
     } finally {
       close(token[0]);
     }
@@ -100,14 +99,14 @@ function starter(): Start {
         Buffer.from(`${commandLine}\0`, 'utf16le'),
         null,
         null,
-        false,
+        0,
         CREATE_NEW_CONSOLE | CREATE_UNICODE_ENVIRONMENT,
         block[0],
         cwd,
         { cb: koffi.sizeof(startup) },
         info,
-      ) as boolean;
-      if (!created) throw failed('start PowerShell');
+      ) as number;
+      if (created === 0) throw failed('start PowerShell');
       close(info.process);
       close(info.thread);
     } finally {
@@ -125,9 +124,12 @@ function starter(): Start {
  */
 export async function openTerminal(launch: TerminalLaunch): Promise<TerminalRefusal | null> {
   const commands = script(launch);
+  const refused = (why: string) => ({
+    reason: `${why} Run this command in Windows PowerShell.`,
+    command: commands,
+  });
   const root = process.env.SystemRoot;
-  if (!root)
-    return { reason: 'SystemRoot is not set, so PowerShell is not found.', command: commands };
+  if (!root) return refused('SystemRoot is not set, so PowerShell is not found.');
   const powershell = join(root, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
   const encoded = Buffer.from(commands, 'utf16le').toString('base64');
   try {
@@ -135,6 +137,6 @@ export async function openTerminal(launch: TerminalLaunch): Promise<TerminalRefu
     start(powershell, `"${powershell}" -NoExit -EncodedCommand ${encoded}`, launch.cwd);
     return null;
   } catch (e) {
-    return { reason: e instanceof Error ? e.message : String(e), command: commands };
+    return refused(e instanceof Error ? e.message : String(e));
   }
 }

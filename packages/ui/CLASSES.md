@@ -287,6 +287,7 @@ One class per component, named after it: `hs-button`, `hs-card`, `hs-chart`,
 | `hs-lockup-box`, `hs-lockup-mark`, `hs-lockup-word`                                                                                 | the lockup's 38px box, the mark on its floor, the wordmark beside it                                                                                                            |
 | `hs-model-avatar-initial`                                                                                                           | a publisher's first letter where it has no picture                                                                                                                              |
 | `hs-mono`                                                                                                                           | machine text inside a sentence or a row, in the interface font with even digits                                                                                                 |
+| `hs-copy-value`                                                                                                                     | a value in machine text with the press that copies it, at a row's end (`CopyValue`)                                                                                             |
 | `hs-page-title`, `hs-page-lead`                                                                                                     | a page's heading (`data-hero` centres and enlarges it) and the line under it                                                                                                    |
 | `hs-fact-row`, `hs-fact-label`, `hs-fact-value`                                                                                     | a row of an information table, its label and its wrapping value                                                                                                                 |
 | `hs-link-row`, `hs-link-row-chevron`                                                                                                | a row that opens its own page, and its chevron                                                                                                                                  |
@@ -469,7 +470,6 @@ and `hs-model-card`. Selected rows use `aria-pressed="true"`.
 
 Settings grouping: `hs-settings-card` (`SettingsCard`) owns the outer border;
 `hs-settings-cards` (`SettingsCards`) stacks several cards under one section;
-`hs-copy-value` (`CopyValue`) holds a value in machine text and its copy press;
 `hs-settings-group` / `hs-settings-group-title` divide its content.
 `hs-settings-note` and `hs-settings-actions` inset descriptions and buttons;
 `hs-setting-controls` holds several things at the end of a row;
