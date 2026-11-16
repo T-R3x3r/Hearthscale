@@ -1,6 +1,6 @@
 ---
 title: Endpoints
-description: The routes of the local API, and the options for chat, embeddings and reranking.
+description: The routes of the local API, and the options for chat, Anthropic's Messages API, OpenAI's Responses API, embeddings and reranking.
 ---
 
 | Method and path                                | Purpose                                                                 |
@@ -8,6 +8,9 @@ description: The routes of the local API, and the options for chat, embeddings a
 | `GET /v1/models`                               | List downloaded model ids, excluding draft weights and LoRA adapters.   |
 | `GET /v1/publishers/{owner}/picture`           | The picture of a Hugging Face publisher, kept for 7 days; 404 for none. |
 | `POST /v1/chat/completions`                    | Chat, streamed or in one answer.                                        |
+| `POST /v1/messages`                            | Chat in the shape of Anthropic's Messages API.                          |
+| `POST /v1/messages/count_tokens`               | Count the input tokens of a Messages request.                           |
+| `POST /v1/responses`                           | Chat in the shape of OpenAI's Responses API.                            |
 | `POST /v1/embeddings`                          | Vectors from an embedding model.                                        |
 | `POST /v1/rerank`                              | Score documents against a query.                                        |
 | `POST /v1/tokenize`                            | Count the tokens a text takes on a language model.                      |
@@ -25,13 +28,13 @@ description: The routes of the local API, and the options for chat, embeddings a
 | `POST /v1/audio/transcriptions/streams`        | Open a stream that transcribes sound as it comes.                       |
 | `POST /v1/audio/speech`                        | Speech or music as WAV audio.                                           |
 
-Server does not support every route offered by other providers. If your application uses `/v1/responses`, switch it to Chat Completions mode.
+Server does not support every route offered by other providers.
 
 ## Chat {#chat}
 
 Set `stream` to `true` to receive the answer as server-sent events. Tool calls need a model that supports tools. Your application runs the tools. The model's saved settings apply when the request omits a supported generation or prompt option.
 
-Pictures for a model that reads them go in the request as base64 `image_url` parts, so a chat request's body, its pictures included, holds at most 50 MiB. Every other route reads a JSON body of at most 2 MiB.
+Pictures for a model that reads them go in the request in base64, as `image_url` parts in chat. A request to `/v1/chat/completions`, `/v1/messages`, `/v1/messages/count_tokens` or `/v1/responses`, its pictures included, holds at most 50 MiB. Every other route reads a JSON body of at most 2 MiB.
 
 | Option                 | What it does                                                                                                                                             |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -51,9 +54,27 @@ A `"batch"` request waits until no request without it runs on the model, and bat
 
 With `context_tokens`, the Server loads the model with at least that much context, with part of it in system memory if graphics memory is short. If the device cannot hold that context, the Server refuses the request with a message that says why. A model already loaded with less context is loaded again once it is idle.
 
-A prompt longer than the context the model is loaded with has the Server load the model again with room for the prompt and its answer, and the request runs once more. Where memory cannot hold that context, the Server refuses the request in words that say why. Where the requests that run at once on a model fill the context they share, a request ends with `context_overflow`, in words that name the model and its context.
+A prompt longer than the context the model is loaded with has the Server load the model again with room for the prompt and its answer, up to the longest context the model reads, and the request runs once more. A prompt longer than that ends with `context_overflow` at once. Where memory cannot hold that context, the Server refuses the request in words that say why. Where the requests that run at once on a model fill the context they share, a request ends with `context_overflow`, in words that name the model and its context.
 
 To get a JSON object, send `"response_format": {"type": "json_object"}`. For a fixed shape, send `{"type": "json_schema", "json_schema": {"name": "answer", "schema": {...}}}`.
+
+## Messages and Responses {#messages-responses}
+
+Applications made for Anthropic's Messages API or OpenAI's Responses API use your models through `/v1/messages` and `/v1/responses`. Each route answers in the shape of its API, and with `stream` set to `true`, as that API's own server-sent events. Send the token as a bearer token, as on every route. In Anthropic's SDKs, pass it as `auth_token`, not `api_key`, with `http://127.0.0.1:7283` as the base URL.
+
+`/v1/messages/count_tokens` takes a Messages request and answers the tokens its input takes, as `input_tokens`. Like a chat request, it loads the model.
+
+The model's saved settings apply as they do in chat. So do `context_tokens` and `priority` at the top level of the request, the reload for a prompt longer than the context, and `context_overflow`.
+
+| Option             | What it does                                                                                                                                             |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reasoning.effort` | In a Responses request, how much a model that reasons thinks, with the values of `reasoning_effort`.                                                     |
+| `thinking`         | In a Messages request, `{"type": "disabled"}` turns thinking off, and `{"type": "enabled", "budget_tokens": 4096}` thinks at `"max"` within that budget. |
+| `extra_params`     | Runtime options the shape does not name, by their names in chat, such as `{"min_p": 0.05}` or `{"lora": [{"id": 0, "scale": 0.5}]}`.                     |
+
+A Responses request carries the whole conversation in `input`. Server keeps no responses, so it refuses `previous_response_id`. Only function tools reach the model.
+
+Errors have the same form as on every route: an `error` object with a `code` and a `message`. A stream that ends early ends with an `error` event in the form of its API.
 
 ## Embeddings {#embeddings}
 

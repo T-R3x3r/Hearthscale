@@ -17,7 +17,7 @@ use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
-use serde_json::json;
+use serde_json::{json, Map, Value};
 
 use crate::contract::{
     ControlEvent, HelloRequest, HelloResponse, InferenceError, InferenceErrorBody, CONTRACT_VERSION,
@@ -38,16 +38,16 @@ pub struct Peer(pub String);
 /// limit: a media job's files arrive before it as uploads.
 const MAX_REQUEST_BYTES: usize = 2 * 1024 * 1024;
 
-/// The largest body of a chat completion, which carries its pictures
-/// inline in base64 as OpenAI's form does: the 50 MB of pictures and text
-/// one request to OpenAI's chat completions holds.
+/// The largest body of a chat request, which carries its pictures inline
+/// in base64 as OpenAI's and Anthropic's forms do: the 50 MB of pictures
+/// and text one request to OpenAI's chat completions holds.
 const MAX_CHAT_BYTES: usize = 50 * 1024 * 1024;
 
 /// The most a route's JSON body holds, and the words that refuse a larger
 /// one.
 pub(crate) fn body_limit(path: &str) -> (usize, String) {
     let mib = |bytes: usize| bytes / (1024 * 1024);
-    if path == "/v1/chat/completions" {
+    if ChatRoute::ALL.iter().any(|route| route.path() == path) {
         (
             MAX_CHAT_BYTES,
             format!(
@@ -97,10 +97,7 @@ pub fn router(state: SharedState) -> Router {
         .route("/control/health", get(health))
         .route("/control/endpoint", get(endpoint_info))
         .route("/v1/models", get(v1_models))
-        .route(
-            "/v1/chat/completions",
-            post(chat).layer(axum::extract::DefaultBodyLimit::max(MAX_CHAT_BYTES)),
-        )
+        .merge(ChatRoute::router())
         .route("/v1/images/generations", post(images))
         .route("/v1/videos/generations", post(videos))
         .route("/v1/publishers/{owner}/picture", get(publisher_picture))
@@ -1079,19 +1076,277 @@ async fn v1_models(State(state): State<SharedState>) -> Response {
     Json(json!({ "object": "list", "data": data })).into_response()
 }
 
-/// Proxy a chat completion to the router, loading the model first if
-/// needed. The engine's response streams through untouched, except that
-/// its final timings are read for the catalogue; the model's active count
-/// drops when the stream ends. The engine's own overflow answer becomes
-/// `context_overflow`, with the sizes the engine states. A runtime that stops before it answers fails in
-/// words a person reads, and an event stream it ends part way closes with
-/// that failure as its last event. `reasoning_effort` names a thinking
-/// level in Hearthscale's words or OpenAI's, which runs at the nearest
-/// level the model has, over the model's thinking settings, and `auto` at
-/// the level those settings name; an
-/// `enable_thinking` in the request's own template parameters and a budget
-/// of its own still win.
-async fn chat(
+/// The routes that generate with a chat model, each answered by the
+/// router in its own shape. The router makes a chat completion of a
+/// Messages request, Anthropic's shape, and of a Responses request,
+/// OpenAI's: a few of their fields become a chat completion's under other
+/// names, and their `extra_params` carry any other parameter of the
+/// router, merged over what it made.
+#[derive(Clone, Copy, PartialEq)]
+enum ChatRoute {
+    Completions,
+    Messages,
+    CountTokens,
+    Responses,
+}
+
+impl ChatRoute {
+    const ALL: [ChatRoute; 4] = [
+        ChatRoute::Completions,
+        ChatRoute::Messages,
+        ChatRoute::CountTokens,
+        ChatRoute::Responses,
+    ];
+
+    fn path(self) -> &'static str {
+        match self {
+            ChatRoute::Completions => "/v1/chat/completions",
+            ChatRoute::Messages => "/v1/messages",
+            ChatRoute::CountTokens => "/v1/messages/count_tokens",
+            ChatRoute::Responses => "/v1/responses",
+        }
+    }
+
+    fn anthropic(self) -> bool {
+        matches!(self, ChatRoute::Messages | ChatRoute::CountTokens)
+    }
+
+    /// Every route, each reading a body as large as a chat request's.
+    fn router() -> Router<SharedState> {
+        Self::ALL.into_iter().fold(Router::new(), |router, route| {
+            router.route(
+                route.path(),
+                post(
+                    move |state: State<SharedState>,
+                          peer: Option<axum::Extension<Peer>>,
+                          body: axum::body::Bytes| {
+                        generate(route, state, peer, body)
+                    },
+                )
+                .layer(axum::extract::DefaultBodyLimit::max(MAX_CHAT_BYTES)),
+            )
+        })
+    }
+
+    /// The thinking level a request names, with the field that names it:
+    /// a chat completion's `reasoning_effort` and a Responses request's
+    /// `reasoning.effort`, which leave the request, and Anthropic's
+    /// `thinking`, whose `disabled` is `none` and whose `enabled` is `max`
+    /// within the budget it states.
+    fn effort(self, request: &mut Map<String, Value>) -> (&'static str, Option<Value>) {
+        match self {
+            ChatRoute::Completions => ("reasoning_effort", request.remove("reasoning_effort")),
+            ChatRoute::Responses => (
+                "reasoning.effort",
+                request
+                    .get_mut("reasoning")
+                    .and_then(Value::as_object_mut)
+                    .and_then(|reasoning| reasoning.remove("effort")),
+            ),
+            ChatRoute::Messages | ChatRoute::CountTokens => (
+                "thinking",
+                match nested(request, "thinking", "type").and_then(Value::as_str) {
+                    Some("disabled") => Some(json!("none")),
+                    Some("enabled") => Some(json!("max")),
+                    _ => None,
+                },
+            ),
+        }
+    }
+
+    /// The router's parameters a request sets, by a chat completion's
+    /// names; its `messages` holds only a system message, where the
+    /// request has one.
+    fn params(self, request: &Map<String, Value>) -> Map<String, Value> {
+        let system_role = |message: &Value| {
+            matches!(
+                message.get("role").and_then(Value::as_str),
+                Some("system" | "developer")
+            )
+        };
+        let has_system = |key: &str| {
+            request
+                .get(key)
+                .and_then(Value::as_array)
+                .is_some_and(|items| items.iter().any(system_role))
+        };
+        let mut params = Map::new();
+        let system = match self {
+            ChatRoute::Completions => {
+                for (key, value) in request.iter().filter(|(key, _)| *key != "messages") {
+                    params.insert(key.clone(), value.clone());
+                }
+                has_system("messages")
+            }
+            ChatRoute::Messages | ChatRoute::CountTokens => {
+                for (from, to) in [
+                    ("temperature", "temperature"),
+                    ("top_p", "top_p"),
+                    ("top_k", "top_k"),
+                    ("max_tokens", "max_tokens"),
+                    ("chat_template_kwargs", "chat_template_kwargs"),
+                    ("stop_sequences", "stop"),
+                ] {
+                    if let Some(value) = request.get(from) {
+                        params.insert(to.into(), value.clone());
+                    }
+                }
+                // The router's own budget where `enabled` states none.
+                if nested(request, "thinking", "type").and_then(Value::as_str) == Some("enabled") {
+                    params.insert(
+                        "thinking_budget_tokens".into(),
+                        nested(request, "thinking", "budget_tokens")
+                            .cloned()
+                            .unwrap_or(json!(10000)),
+                    );
+                }
+                request
+                    .get("system")
+                    .is_some_and(|system| !system.is_null())
+            }
+            ChatRoute::Responses => {
+                for (key, value) in request.iter().filter(|(key, _)| {
+                    !matches!(
+                        key.as_str(),
+                        "input"
+                            | "instructions"
+                            | "tools"
+                            | "max_output_tokens"
+                            | "reasoning"
+                            | "text"
+                            | "extra_params"
+                    )
+                }) {
+                    params.insert(key.clone(), value.clone());
+                }
+                if let Some(tokens) = request.get("max_output_tokens") {
+                    params.insert("max_tokens".into(), tokens.clone());
+                }
+                if let Some(format) = nested(request, "text", "format") {
+                    params.insert("response_format".into(), format.clone());
+                }
+                request.contains_key("instructions") || has_system("input")
+            }
+        };
+        if self != ChatRoute::Completions {
+            if let Some(extra) = request.get("extra_params").and_then(Value::as_object) {
+                params.extend(extra.clone());
+            }
+        }
+        let messages = if system {
+            vec![json!({ "role": "system" })]
+        } else {
+            Vec::new()
+        };
+        params.insert("messages".into(), Value::Array(messages));
+        params
+    }
+
+    /// Where the router reads its parameters in a request: a chat
+    /// completion's top level, and the other shapes' `extra_params`.
+    fn parameters(
+        self,
+        request: &mut Map<String, Value>,
+    ) -> anyhow::Result<&mut Map<String, Value>> {
+        if self == ChatRoute::Completions {
+            return Ok(request);
+        }
+        request
+            .entry("extra_params")
+            .or_insert_with(|| json!({}))
+            .as_object_mut()
+            .ok_or_else(|| fail("invalid_request", "extra_params must be an object"))
+    }
+
+    /// Puts into the request each of `params` that differs from `own`, the
+    /// parameters the request set itself: a system message in the
+    /// request's own system field, and the rest where the router reads
+    /// its parameters.
+    fn write(
+        self,
+        request: &mut Map<String, Value>,
+        own: &Map<String, Value>,
+        params: Map<String, Value>,
+    ) -> anyhow::Result<()> {
+        for (key, value) in params {
+            if own.get(&key) == Some(&value) {
+                continue;
+            }
+            if key != "messages" {
+                self.parameters(request)?.insert(key, value);
+                continue;
+            }
+            let Some(message) = value.get(0) else {
+                continue;
+            };
+            match self {
+                ChatRoute::Completions => request
+                    .get_mut("messages")
+                    .and_then(Value::as_array_mut)
+                    .ok_or_else(|| fail("invalid_request", "messages must be an array"))?
+                    .insert(0, message.clone()),
+                ChatRoute::Messages | ChatRoute::CountTokens => {
+                    request.insert("system".into(), message["content"].clone());
+                }
+                ChatRoute::Responses => {
+                    request.insert("instructions".into(), message["content"].clone());
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The start of the line that opens the last event of a stream the
+    /// router ends in order.
+    fn closing(self) -> &'static [u8] {
+        if self.anthropic() {
+            b"\nevent: message_stop"
+        } else if self == ChatRoute::Responses {
+            b"\nevent: response.completed"
+        } else {
+            b"\ndata: [DONE]"
+        }
+    }
+
+    /// What marks an event of the router's stream as an error.
+    fn error_mark(self) -> &'static str {
+        if self.anthropic() {
+            "event: error"
+        } else {
+            "\"error\""
+        }
+    }
+
+    /// An event that ends a stream with `failure`, after a blank line that
+    /// ends whatever the runtime left of an event.
+    fn failure(self, failure: Value) -> String {
+        if self.anthropic() {
+            format!("\n\nevent: error\ndata: {failure}\n\n")
+        } else {
+            format!("\n\ndata: {failure}\n\n")
+        }
+    }
+}
+
+/// The value at `inner` in the object a request holds at `key`.
+fn nested<'a>(request: &'a Map<String, Value>, key: &str, inner: &str) -> Option<&'a Value> {
+    request.get(key)?.get(inner)
+}
+
+/// Proxy a chat request to the router, loading the model first if needed.
+/// The engine's response streams through untouched, except that its final
+/// timings are read for the catalogue where it states them; the model's
+/// active count drops when the stream ends. The engine's own overflow
+/// answer becomes `context_overflow`, with the sizes the engine states. A
+/// runtime that stops before it answers fails in words a person reads, and
+/// an event stream it ends part way closes with that failure as its last
+/// event. A thinking level, in Hearthscale's words or OpenAI's, runs at the
+/// nearest level the model has, over the model's thinking settings, and
+/// `auto` at the level those settings name; an `enable_thinking` in the
+/// request's own template parameters and a budget of its own still win.
+/// The model's settings fill what the request leaves out.
+async fn generate(
+    route: ChatRoute,
     State(state): State<SharedState>,
     peer: Option<axum::Extension<Peer>>,
     body: axum::body::Bytes,
@@ -1127,29 +1382,38 @@ async fn chat(
         .remove("context_tokens")
         .and_then(|tokens| tokens.as_u64())
         .map(|tokens| u32::try_from(tokens).unwrap_or(u32::MAX));
+    let (field, effort) = route.effort(request);
+    let own = route.params(request);
+    let mut params = own.clone();
     // `auto` asks for the level the model's settings name, as no word does.
-    if let Some(word) = request
-        .remove("reasoning_effort")
-        .filter(|word| !word.is_null() && word != "auto")
-    {
+    if let Some(word) = effort.filter(|word| !word.is_null() && word != "auto") {
         let Some(level) = word.as_str().and_then(crate::thinking::level_of) else {
             return error(
                 StatusCode::BAD_REQUEST,
                 fail(
                     "invalid_request",
-                    "reasoning_effort is none, minimal, low, medium, high, xhigh, max or auto",
+                    format!("{field} is none, minimal, low, medium, high, xhigh, max or auto"),
                 ),
             );
         };
         let (thinking, levels, _) = state.reasoning_of(&record, &settings.prompt);
         if let Some(at) = crate::thinking::nearest(&levels, level) {
-            if let Err(e) = crate::thinking::apply(at, &thinking, &mut settings, request) {
+            if let Err(e) = crate::thinking::apply(at, &thinking, &mut settings, &mut params) {
                 return error(StatusCode::BAD_REQUEST, e);
             }
         }
     }
-    settings.generation.apply(request);
-    if let Err(e) = settings.prompt.apply(request) {
+    settings.generation.apply(&mut params);
+    if let Err(e) = settings.prompt.apply(&mut params) {
+        return error(StatusCode::BAD_REQUEST, e);
+    }
+    let answer_room = ["max_tokens", "max_completion_tokens"]
+        .iter()
+        .find_map(|key| params.get(*key).and_then(Value::as_u64))
+        .map_or(ANSWER_ROOM, |tokens| {
+            u32::try_from(tokens).unwrap_or(u32::MAX)
+        });
+    if let Err(e) = route.write(request, &own, params) {
         return error(StatusCode::BAD_REQUEST, e);
     }
 
@@ -1165,12 +1429,6 @@ async fn chat(
         crate::telemetry::Origin::ThisComputer
     };
     let label = state.label(&record);
-    let answer_room = ["max_tokens", "max_completion_tokens"]
-        .iter()
-        .find_map(|key| req.get(*key).and_then(serde_json::Value::as_u64))
-        .map_or(ANSWER_ROOM, |tokens| {
-            u32::try_from(tokens).unwrap_or(u32::MAX)
-        });
     // A prompt longer than the context the model is loaded with loads the
     // model again with room for the prompt and its answer, once.
     let mut need = least;
@@ -1182,24 +1440,19 @@ async fn chat(
         };
         // llama.cpp takes each request's adapter weights by the order of the load.
         let loras = state.loaded_loras(&model);
-        if !loras.is_empty() {
-            req.as_object_mut()
-                .expect("model field requires an object")
-                .entry("lora")
-                .or_insert_with(|| {
-                    serde_json::Value::Array(
-                        loras
-                            .iter()
-                            .enumerate()
-                            .map(|(id, lora)| serde_json::json!({ "id": id, "scale": lora.weight }))
-                            .collect(),
-                    )
-                });
+        if !loras.is_empty() && !own.contains_key("lora") {
+            let weights = loras
+                .iter()
+                .enumerate()
+                .map(|(id, lora)| json!({ "id": id, "scale": lora.weight }))
+                .collect();
+            let request = req.as_object_mut().expect("model field requires an object");
+            match route.parameters(request) {
+                Ok(parameters) => parameters.insert("lora".into(), Value::Array(weights)),
+                Err(e) => return error(StatusCode::BAD_REQUEST, e),
+            };
         }
-        let (url, bearer) = match state
-            .router_target(&record.engine, "/v1/chat/completions")
-            .await
-        {
+        let (url, bearer) = match state.router_target(&record.engine, route.path()).await {
             Ok(target) => target,
             Err(e) => return refuse(e),
         };
@@ -1235,12 +1488,16 @@ async fn chat(
                 .pointer("/error/n_prompt_tokens")
                 .and_then(serde_json::Value::as_u64)
                 .map(|tokens| u32::try_from(tokens).unwrap_or(u32::MAX));
-            if let Some(prompt) = prompt.filter(|_| again) {
+            // The answer takes the room the model's longest context leaves
+            // it; a prompt the model cannot read at all loads nothing.
+            let most = record.max_context_length.unwrap_or(u32::MAX);
+            if let Some(prompt) = prompt.filter(|prompt| again && *prompt < most) {
                 again = false;
                 drop(lease);
                 need = Some(
                     prompt
                         .saturating_add(answer_room)
+                        .min(most)
                         .max(least.unwrap_or_default()),
                 );
                 continue;
@@ -1274,13 +1531,18 @@ async fn chat(
     // The runtime ends a stream whose requests filled the shared context
     // with an error event in its own words; the requester gets the
     // contract's overflow instead.
-    let filled = format!(
-        "\n\ndata: {}\n\n",
-        json!({ "error": filled_error(&label, state.loaded_context(&model)) })
-    );
+    let filled = route.failure(json!({
+        "error": filled_error(&label, state.loaded_context(&model))
+    }));
 
     let stream = futures_util::stream::unfold(
-        Some((resp, (lease, turn), state, model, Closing::default())),
+        Some((
+            resp,
+            (lease, turn),
+            state,
+            model,
+            Closing::new(route.closing()),
+        )),
         move |open| {
             let filled = filled.clone();
             async move {
@@ -1289,7 +1551,7 @@ async fn chat(
                     Ok(Some(chunk)) => {
                         if events
                             && std::str::from_utf8(&chunk).is_ok_and(|text| {
-                                text.contains("\"error\"") && text.contains(SHARED_OVERFLOW)
+                                text.contains(route.error_mark()) && text.contains(SHARED_OVERFLOW)
                             })
                         {
                             return Some((Ok(filled.into()), None));
@@ -1330,8 +1592,7 @@ async fn chat(
                         "message": crate::fail::message(&cut),
                     }
                 });
-                // A blank line first ends whatever the runtime left of an event.
-                Some((Ok(format!("\n\ndata: {failure}\n\n").into()), None))
+                Some((Ok(route.failure(failure).into()), None))
             }
         },
     );
@@ -1343,11 +1604,12 @@ async fn chat(
         .unwrap()
 }
 
-/// Watches an event stream for the engine's closing `[DONE]` event, which
-/// the transport may split across chunks. A line break never stands inside
-/// a JSON string, so the event's line start marks it.
-#[derive(Default)]
+/// Watches an event stream for the engine's closing event, which the
+/// transport may split across chunks. A line break never stands inside a
+/// JSON string, so the start of the event's line marks it.
 struct Closing {
+    /// The start of the closing event's line.
+    mark: &'static [u8],
     /// The last bytes of the stream so far, which may hold the event's
     /// start.
     tail: Vec<u8>,
@@ -1355,13 +1617,19 @@ struct Closing {
 }
 
 impl Closing {
-    const DONE: &'static [u8] = b"\ndata: [DONE]";
+    fn new(mark: &'static [u8]) -> Closing {
+        Closing {
+            mark,
+            tail: Vec::new(),
+            done: false,
+        }
+    }
 
     fn feed(&mut self, chunk: &[u8]) {
         let mut window = std::mem::take(&mut self.tail);
         window.extend_from_slice(chunk);
-        self.done |= window.windows(Self::DONE.len()).any(|w| w == Self::DONE);
-        let keep = window.len().saturating_sub(Self::DONE.len() - 1);
+        self.done |= window.windows(self.mark.len()).any(|w| w == self.mark);
+        let keep = window.len().saturating_sub(self.mark.len() - 1);
         self.tail = window.split_off(keep);
     }
 }

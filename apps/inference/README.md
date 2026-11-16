@@ -417,7 +417,10 @@ larger, the instance unloads and loads again under the settings it ran
 with, its pin kept. Every other request, and a token count,
 takes the resident instance as it is. A chat prompt the runtime refuses
 as longer than the loaded context loads the model again with at least
-the prompt's tokens and room for its answer and runs once more; requests
+the prompt's tokens and room for its answer, its `max_tokens` or 4,096,
+up to the longest context the model reads, and runs once more; a prompt
+longer than that context is refused at once, so no request asks more of
+a model than it reads, which every later load would take; requests
 that fill the context their slots share end in `context_overflow`, which
 names the model and its context, as llama.cpp's own words do not. Any reload of a resident instance
 unloads it only once the plan that counts its memory as free loads. The
@@ -769,8 +772,11 @@ budget of thinking tokens where its runtime publishes `--reasoning-budget`,
 and at `max` with none. The catalogue row lists the levels and the one a
 request without `reasoning_effort` gets under the model's settings. A
 request names a level in Hearthscale's words or OpenAI's, `minimal` being
-`low` and `xhigh` being `max`, and runs at the nearest level the model has;
-`auto` runs at the level of a request that names none.
+`low` and `xhigh` being `max`, in `reasoning_effort`, or in
+`reasoning.effort` on `/v1/responses`, and runs at the nearest level the
+model has; `auto` runs at the level of a request that names none. On
+`/v1/messages`, Anthropic's `thinking` of type `disabled` is `none`, and
+`enabled` is `max` within the budget it states.
 A template the renderer refuses has no `none` and no words, and the
 library's load logs it with the model's id.
 
@@ -838,6 +844,24 @@ adds each Server's models, read over iroh from the daemon's own
 endpoint, 5 seconds a Server, with `online` true where it answered (this
 Server always), and to each platform `connected`, whether it holds a
 connection to this Server now.
+
+Chat takes three request shapes, each on its own route of the contract
+plane and answered by the router in its own shape: OpenAI's Chat
+Completions (`/v1/chat/completions`), Anthropic's Messages
+(`/v1/messages`, and `/v1/messages/count_tokens`, which counts a request's
+input tokens), and OpenAI's Responses (`/v1/responses`). The Server
+translates neither requests nor answers: llama.cpp makes a chat completion
+of the other two shapes, so `server::ChatRoute` reads a request's
+parameters by the chat completion it becomes and puts the model's
+settings the request leaves out where llama.cpp reads them: the top level
+of a chat completion, a Messages request's `system` or a Responses
+request's `instructions` for the system prompt, and the other shapes'
+`extra_params` for the rest. Every shape loads the model, takes a turn,
+carries the adapters' weights, and loads again once for a prompt longer
+than the context, whose refusal llama.cpp states alike on every route.
+A stream ends at its shape's closing event (`[DONE]`, `message_stop`,
+`response.completed`), and one cut short ends with the failure as an
+error event of its shape.
 
 The contract plane carries Discover's reads of Hugging Face,
 read-only and with no token, so an app or a paired platform finds the
