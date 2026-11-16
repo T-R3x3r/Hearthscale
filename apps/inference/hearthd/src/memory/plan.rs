@@ -29,9 +29,9 @@ pub struct Inputs<'a> {
     /// The tokens the build leaves at least between two checkpoints of a
     /// slot.
     pub spacing: u32,
-    /// The shortest context a load may take.
+    /// The shortest context a load may take, over all its slots.
     pub least_context: u32,
-    /// The model's longest context.
+    /// The model's longest context, over all the load's slots.
     pub most_context: Option<u32>,
     /// The context the settings ask for; none lets the plan take the
     /// longest that fits the graphics devices, as the runtime would.
@@ -105,11 +105,9 @@ fn graphics(planned: &Planned) -> u64 {
 }
 
 fn fitted(estimate: &Estimate, load: &Load, inputs: &Inputs, name: &str) -> Planned {
-    // An estimate with no context asked for holds the model's own, which
-    // the runtime would take where the devices hold it.
-    let most = inputs.most_context.map_or(estimate.context_tokens, |most| {
-        most.min(estimate.context_tokens)
-    });
+    // A model that states no longest context takes the estimate's own,
+    // which the runtime would take where the devices hold it.
+    let most = inputs.most_context.unwrap_or(estimate.context_tokens);
     let least = inputs.least_context.min(inputs.asked.unwrap_or(most));
     // What the graphics devices give a load beside the runtime's own memory
     // there once the holders in `gone` have let go.

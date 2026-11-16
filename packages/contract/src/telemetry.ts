@@ -380,9 +380,12 @@ const serverEvents = [
     /** Requests from this computer, or from another over iroh. */
     origin: z.enum(['this_computer', 'another_computer']),
     requests: count,
+    /** Every token of the prompts, those the runtime took from its cache
+     *  among them. */
     prompt_tokens: count,
     answer_tokens: count,
-    /** Medians in tokens per second, as the reports measure them. */
+    /** Medians in tokens per second, as the reports measure them, of the
+     *  requests whose answers state the runtime's timings. */
     prompt_per_second: perSecond.exactOptional(),
     answer_per_second: perSecond.exactOptional(),
   }),

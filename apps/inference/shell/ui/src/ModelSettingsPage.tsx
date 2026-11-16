@@ -1345,12 +1345,12 @@ export function ModelSettingsPage({
                     )}
                     <InfoRow title="Runtime" value={model.engine} />
                     {engine && <InfoRow title="Runtime build" value={buildLabel(engine)} />}
-                    {document?.loaded && (
+                    {model.instance && (
                       <InfoRow
-                        title="Loaded context"
+                        title="Loaded context per request"
                         value={
-                          document.loaded.contextLength
-                            ? `${tokens(document.loaded.contextLength)} tokens`
+                          model.instance.contextLength
+                            ? `${tokens(model.instance.contextLength)} tokens`
                             : 'Chosen by runtime'
                         }
                       />

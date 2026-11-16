@@ -531,7 +531,10 @@ async fn holds(
         .plan_load(
             row,
             &config,
-            Some(context),
+            crate::state::Asked {
+                least: Some(context),
+                wish: None,
+            },
             &[],
             None,
             &tool.build,

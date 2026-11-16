@@ -355,7 +355,8 @@ export const INFERENCE_ERROR_CODES = [
 export type InferenceErrorCode = (typeof INFERENCE_ERROR_CODES)[number];
 
 /** Every error body the Server answers. A `context_overflow` states the
- *  tokens the request takes and the window the model loaded with, where
+ *  tokens the request takes and the window the model loaded with, or the
+ *  longest the model reads where the request is longer than that, where
  *  the runtime counts them. */
 export interface InferenceError {
   error: {

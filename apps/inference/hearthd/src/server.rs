@@ -47,11 +47,12 @@ const MAX_CHAT_BYTES: usize = 50 * 1024 * 1024;
 /// one.
 pub(crate) fn body_limit(path: &str) -> (usize, String) {
     let mib = |bytes: usize| bytes / (1024 * 1024);
-    if ChatRoute::ALL.iter().any(|route| route.path() == path) {
+    if let Some(route) = ChatRoute::at(path) {
         (
             MAX_CHAT_BYTES,
             format!(
-                "The request is larger than the Server reads: a chat completion's body, its pictures in base64 among it, holds at most {} MiB.",
+                "The request is larger than the Server reads: {}, its pictures in base64 among it, holds at most {} MiB.",
+                route.body,
                 mib(MAX_CHAT_BYTES)
             ),
         )
@@ -425,7 +426,10 @@ async fn control_model_warm(
     }
     let least = body.and_then(|Json(warm)| warm.context_tokens);
     tokio::spawn(async move {
-        if let Err(e) = state.serve(&id, least).await {
+        if let Err(e) = state
+            .serve(&id, crate::state::Asked { least, wish: None })
+            .await
+        {
             tracing::warn!("warming {id}: {e:#}");
         }
     });
@@ -1076,46 +1080,97 @@ async fn v1_models(State(state): State<SharedState>) -> Response {
     Json(json!({ "object": "list", "data": data })).into_response()
 }
 
-/// The routes that generate with a chat model, each answered by the
-/// router in its own shape. The router makes a chat completion of a
-/// Messages request, Anthropic's shape, and of a Responses request,
-/// OpenAI's: a few of their fields become a chat completion's under other
-/// names, and their `extra_params` carry any other parameter of the
-/// router, merged over what it made.
+/// A route that generates with a chat model, and the shape of its requests
+/// and answers. The router answers each route in its own shape. It makes a
+/// chat completion of a Messages request, Anthropic's shape, and of a
+/// Responses request, OpenAI's: a few of their fields become a chat
+/// completion's under other names, and their `extra_params` carry any other
+/// parameter of the router, merged over what it made.
+struct ChatRoute {
+    path: &'static str,
+    api: Api,
+    /// What the route answers, and a request of it, in words a person reads.
+    serves: &'static str,
+    body: &'static str,
+    /// The field that lists a request's turns, and the type of a text part
+    /// of a turn.
+    turns: &'static str,
+    text: &'static str,
+    /// The field of a request's own that holds its system prompt; a chat
+    /// completion holds it as its first turn.
+    system: Option<&'static str>,
+    /// Whether a system message first among the turns opens the chat; the
+    /// turns of a Messages request hold no system prompt of Anthropic's API.
+    system_in_turns: bool,
+    /// The start of the line that opens the event closing a stream, and of
+    /// the line that marks an error event of the runtime's.
+    closing: &'static str,
+    error: &'static str,
+}
+
+/// The API whose shape a chat route takes.
 #[derive(Clone, Copy, PartialEq)]
-enum ChatRoute {
-    Completions,
-    Messages,
-    CountTokens,
+enum Api {
+    Chat,
+    Anthropic,
     Responses,
 }
 
+const MESSAGES: ChatRoute = ChatRoute {
+    path: "/v1/messages",
+    api: Api::Anthropic,
+    serves: "Anthropic's Messages API",
+    body: "a Messages request's body",
+    turns: "messages",
+    text: "text",
+    system: Some("system"),
+    system_in_turns: false,
+    closing: "event: message_stop",
+    error: "event: error",
+};
+
+static CHAT_ROUTES: [ChatRoute; 4] = [
+    ChatRoute {
+        path: "/v1/chat/completions",
+        api: Api::Chat,
+        serves: "chat completions",
+        body: "a chat completion's body",
+        turns: "messages",
+        text: "text",
+        system: None,
+        system_in_turns: true,
+        closing: "data: [DONE]",
+        error: "data: {\"error\"",
+    },
+    MESSAGES,
+    ChatRoute {
+        path: "/v1/messages/count_tokens",
+        ..MESSAGES
+    },
+    ChatRoute {
+        path: "/v1/responses",
+        api: Api::Responses,
+        serves: "OpenAI's Responses API",
+        body: "a Responses request's body",
+        turns: "input",
+        text: "input_text",
+        system: Some("instructions"),
+        system_in_turns: true,
+        closing: "event: response.completed",
+        error: "data: {\"error\"",
+    },
+];
+
 impl ChatRoute {
-    const ALL: [ChatRoute; 4] = [
-        ChatRoute::Completions,
-        ChatRoute::Messages,
-        ChatRoute::CountTokens,
-        ChatRoute::Responses,
-    ];
-
-    fn path(self) -> &'static str {
-        match self {
-            ChatRoute::Completions => "/v1/chat/completions",
-            ChatRoute::Messages => "/v1/messages",
-            ChatRoute::CountTokens => "/v1/messages/count_tokens",
-            ChatRoute::Responses => "/v1/responses",
-        }
-    }
-
-    fn anthropic(self) -> bool {
-        matches!(self, ChatRoute::Messages | ChatRoute::CountTokens)
+    fn at(path: &str) -> Option<&'static ChatRoute> {
+        CHAT_ROUTES.iter().find(|route| route.path == path)
     }
 
     /// Every route, each reading a body as large as a chat request's.
     fn router() -> Router<SharedState> {
-        Self::ALL.into_iter().fold(Router::new(), |router, route| {
+        CHAT_ROUTES.iter().fold(Router::new(), |router, route| {
             router.route(
-                route.path(),
+                route.path,
                 post(
                     move |state: State<SharedState>,
                           peer: Option<axum::Extension<Peer>>,
@@ -1135,17 +1190,17 @@ impl ChatRoute {
     /// `disabled` is `none` whatever the effort; otherwise the effort names
     /// the level, and without one `enabled` is `max` within the budget it
     /// states and `adaptive` is the level the model's settings name.
-    fn effort(self, request: &mut Map<String, Value>) -> (&'static str, Option<Value>) {
-        match self {
-            ChatRoute::Completions => ("reasoning_effort", request.remove("reasoning_effort")),
-            ChatRoute::Responses => (
+    fn effort(&self, request: &mut Map<String, Value>) -> (&'static str, Option<Value>) {
+        match self.api {
+            Api::Chat => ("reasoning_effort", request.remove("reasoning_effort")),
+            Api::Responses => (
                 "reasoning.effort",
                 request
                     .get_mut("reasoning")
                     .and_then(Value::as_object_mut)
                     .and_then(|reasoning| reasoning.remove("effort")),
             ),
-            ChatRoute::Messages | ChatRoute::CountTokens => {
+            Api::Anthropic => {
                 let effort = nested(request, "output_config", "effort").cloned();
                 (
                     "output_config.effort",
@@ -1160,21 +1215,12 @@ impl ChatRoute {
         }
     }
 
-    /// What the route answers.
-    fn serves(self) -> &'static str {
-        match self {
-            ChatRoute::Completions => "chat completions",
-            ChatRoute::Messages | ChatRoute::CountTokens => "Anthropic's Messages API",
-            ChatRoute::Responses => "OpenAI's Responses API",
-        }
-    }
-
     /// Why the API whose shape the route takes refuses a request that the
     /// router would not refuse as a request's fault: Anthropic's requires
     /// `messages`, whose absence the router answers as a fault of its own,
     /// and a budget with `thinking` enabled, where the router sets one.
-    fn refused(self, request: &Map<String, Value>) -> Option<&'static str> {
-        if !self.anthropic() {
+    fn refused(&self, request: &Map<String, Value>) -> Option<&'static str> {
+        if self.api != Api::Anthropic {
             return None;
         }
         if !request.get("messages").is_some_and(Value::is_array) {
@@ -1186,46 +1232,44 @@ impl ChatRoute {
         unbudgeted.then_some("thinking.budget_tokens is required when thinking is enabled.")
     }
 
-    /// The field that lists a request's turns.
-    fn turns(self) -> &'static str {
-        if self == ChatRoute::Responses {
-            "input"
-        } else {
-            "messages"
-        }
+    /// Whether a system message first among the turns comes after the
+    /// start of the chat: on a route whose turns hold no system prompt, or
+    /// after a system field the request names, which llama.cpp makes a
+    /// system message of even where it is null.
+    fn leads(&self, request: &Map<String, Value>) -> bool {
+        !self.system_in_turns || self.system.is_some_and(|field| request.contains_key(field))
     }
 
-    /// Whether a field of the request's own opens the chat as its system
-    /// message: a Messages request's `system` and a Responses request's
-    /// `instructions`.
-    fn leads(self, request: &Map<String, Value>) -> bool {
-        match self {
-            ChatRoute::Completions => false,
-            ChatRoute::Messages | ChatRoute::CountTokens => request
-                .get("system")
-                .is_some_and(|system| !system.is_null()),
-            ChatRoute::Responses => request.contains_key("instructions"),
-        }
+    /// Whether the request states a system prompt of its own, in its field
+    /// or among its turns.
+    fn has_system(&self, request: &Map<String, Value>) -> bool {
+        self.system
+            .and_then(|field| request.get(field))
+            .is_some_and(|prompt| !prompt.is_null())
+            || request
+                .get(self.turns)
+                .and_then(Value::as_array)
+                .is_some_and(|items| items.iter().any(is_system))
     }
 
     /// Makes each run of system messages after the start of the chat part
-    /// of the user turn it belongs to, in its order: the user message right
-    /// after the run, else the user message right before it, else a user
-    /// message of its own. Many chat templates take a system message only
-    /// first. The run's text goes before the user's own text, so the model
-    /// reads it as the context of the request, and the turn stays the same
-    /// from request to request, so the runtime's cache of it holds.
-    fn fold_late_system(self, request: &mut Map<String, Value>) {
-        let part = if self == ChatRoute::Responses {
-            "input_text"
-        } else {
-            "text"
-        };
+    /// of the user turn it belongs to: the user message right after the
+    /// run, else the user message right before it, else a user message of
+    /// its own; runs that go to one user message keep their order, and a
+    /// run with no text goes. Many chat templates take a system message
+    /// only first. The runs' text goes before the user's own text, so the
+    /// model reads it as the context of the request, and the turn stays
+    /// the same from request to request, so the runtime's cache of it
+    /// holds.
+    fn fold_late_system(&self, request: &mut Map<String, Value>) {
         let leads = self.leads(request);
-        let Some(items) = request.get_mut(self.turns()).and_then(Value::as_array_mut) else {
+        let Some(items) = request.get_mut(self.turns).and_then(Value::as_array_mut) else {
             return;
         };
         let is_user = |item: &Value| item.get("role").and_then(Value::as_str) == Some("user");
+        let mut opens: HashMap<usize, Vec<Value>> = HashMap::new();
+        let mut alone: HashMap<usize, Vec<Value>> = HashMap::new();
+        let mut late = vec![false; items.len()];
         let mut at = usize::from(!leads && items.first().is_some_and(is_system));
         while at < items.len() {
             if !is_system(&items[at]) {
@@ -1236,45 +1280,49 @@ impl ChatRoute {
                 .iter()
                 .position(|item| !is_system(item))
                 .map_or(items.len(), |length| at + length);
-            let mut run: Vec<Value> = items
-                .drain(at..end)
-                .flat_map(|item| content_parts(item.get("content"), part))
+            late[at..end].fill(true);
+            let run: Vec<Value> = items[at..end]
+                .iter()
+                .flat_map(|item| content_parts(item.get("content"), self.text))
                 .collect();
-            let user = if items.get(at).is_some_and(is_user) {
-                Some(at)
-            } else {
-                (at > 0 && is_user(&items[at - 1])).then(|| at - 1)
-            };
-            match user {
-                Some(user) => {
-                    run.extend(content_parts(items[user].get("content"), part));
-                    items[user]["content"] = Value::Array(run);
-                }
-                None => {
-                    items.insert(at, json!({ "role": "user", "content": run }));
-                    at += 1;
+            if !run.is_empty() {
+                if items.get(end).is_some_and(is_user) {
+                    opens.entry(end).or_default().extend(run);
+                } else if at > 0 && is_user(&items[at - 1]) {
+                    opens.entry(at - 1).or_default().extend(run);
+                } else {
+                    alone.insert(at, run);
                 }
             }
+            at = end;
+        }
+        for (index, mut turn) in std::mem::take(items).into_iter().enumerate() {
+            if let Some(run) = alone.remove(&index) {
+                items.push(json!({ "role": "user", "content": run }));
+            }
+            if late[index] {
+                continue;
+            }
+            if let Some(mut content) = opens.remove(&index) {
+                content.extend(content_parts(turn.get("content"), self.text));
+                turn["content"] = Value::Array(content);
+            }
+            items.push(turn);
         }
     }
 
     /// The router's parameters a request sets, by a chat completion's
-    /// names; its `messages` holds only a system message, where the
-    /// request has one.
-    fn params(self, request: &Map<String, Value>) -> Map<String, Value> {
+    /// names; its `messages` holds only a system message, where the request
+    /// states a system prompt of its own.
+    fn params(&self, request: &Map<String, Value>, system: bool) -> Map<String, Value> {
         let mut params = Map::new();
-        let system = self.leads(request)
-            || request
-                .get(self.turns())
-                .and_then(Value::as_array)
-                .is_some_and(|items| items.iter().any(is_system));
-        match self {
-            ChatRoute::Completions => {
+        match self.api {
+            Api::Chat => {
                 for (key, value) in request.iter().filter(|(key, _)| *key != "messages") {
                     params.insert(key.clone(), value.clone());
                 }
             }
-            ChatRoute::Messages | ChatRoute::CountTokens => {
+            Api::Anthropic => {
                 for (from, to) in [
                     ("temperature", "temperature"),
                     ("top_p", "top_p"),
@@ -1293,7 +1341,7 @@ impl ChatRoute {
                     }
                 }
             }
-            ChatRoute::Responses => {
+            Api::Responses => {
                 for (key, value) in request.iter().filter(|(key, _)| {
                     !matches!(
                         key.as_str(),
@@ -1316,7 +1364,7 @@ impl ChatRoute {
                 }
             }
         }
-        if self != ChatRoute::Completions {
+        if self.api != Api::Chat {
             if let Some(extra) = request.get("extra_params").and_then(Value::as_object) {
                 params.extend(extra.clone());
             }
@@ -1332,11 +1380,11 @@ impl ChatRoute {
 
     /// Where the router reads its parameters in a request: a chat
     /// completion's top level, and the other shapes' `extra_params`.
-    fn parameters(
-        self,
-        request: &mut Map<String, Value>,
-    ) -> anyhow::Result<&mut Map<String, Value>> {
-        if self == ChatRoute::Completions {
+    fn parameters<'a>(
+        &self,
+        request: &'a mut Map<String, Value>,
+    ) -> anyhow::Result<&'a mut Map<String, Value>> {
+        if self.api == Api::Chat {
             return Ok(request);
         }
         request
@@ -1347,11 +1395,11 @@ impl ChatRoute {
     }
 
     /// Puts into the request each of `params` that differs from `own`, the
-    /// parameters the request set itself: a system message in the
-    /// request's own system field, and the rest where the router reads
-    /// its parameters.
+    /// parameters the request set itself: a system message in the request's
+    /// own system field, or first among a chat completion's turns, and the
+    /// rest where the router reads its parameters.
     fn write(
-        self,
+        &self,
         request: &mut Map<String, Value>,
         own: &Map<String, Value>,
         params: Map<String, Value>,
@@ -1367,42 +1415,18 @@ impl ChatRoute {
             let Some(message) = value.get(0) else {
                 continue;
             };
-            match self {
-                ChatRoute::Completions => request
-                    .get_mut("messages")
+            match self.system {
+                Some(field) => {
+                    request.insert(field.into(), message["content"].clone());
+                }
+                None => request
+                    .get_mut(self.turns)
                     .and_then(Value::as_array_mut)
                     .ok_or_else(|| fail("invalid_request", "messages must be an array"))?
                     .insert(0, message.clone()),
-                ChatRoute::Messages | ChatRoute::CountTokens => {
-                    request.insert("system".into(), message["content"].clone());
-                }
-                ChatRoute::Responses => {
-                    request.insert("instructions".into(), message["content"].clone());
-                }
             }
         }
         Ok(())
-    }
-
-    /// The start of the line that opens the last event of a stream the
-    /// router ends in order.
-    fn closing(self) -> &'static [u8] {
-        if self.anthropic() {
-            b"\nevent: message_stop"
-        } else if self == ChatRoute::Responses {
-            b"\nevent: response.completed"
-        } else {
-            b"\ndata: [DONE]"
-        }
-    }
-
-    /// What marks an event of the router's stream as an error.
-    fn error_mark(self) -> &'static str {
-        if self.anthropic() {
-            "event: error"
-        } else {
-            "\"error\""
-        }
     }
 
     /// A refusal in the shape of the route's API: the Server's own on a
@@ -1410,29 +1434,20 @@ impl ChatRoute {
     /// beside Anthropic's type; OpenAI's on Responses. A context overflow
     /// reads as each API states one, on which its clients shorten the
     /// conversation.
-    fn error_body(self, refusal: &Refusal) -> Value {
-        match self {
-            ChatRoute::Completions => {
-                let mut error = json!({ "code": refusal.code, "message": refusal.message });
-                if let Some(tokens) = refusal.request_tokens {
-                    error["requestTokens"] = json!(tokens);
-                }
-                if let Some(tokens) = refusal.context_tokens {
-                    error["contextTokens"] = json!(tokens);
-                }
-                json!({ "error": error })
-            }
-            ChatRoute::Messages | ChatRoute::CountTokens => json!({
+    fn error_body(&self, status: StatusCode, refusal: &Refusal) -> Value {
+        match self.api {
+            Api::Chat => json!({ "error": refusal }),
+            Api::Anthropic => json!({
                 "type": "error",
                 "error": {
-                    "type": anthropic_type(refusal.status),
+                    "type": anthropic_type(status),
                     "code": refusal.code,
                     "message": refusal.anthropic_words(),
                 }
             }),
-            ChatRoute::Responses => json!({
+            Api::Responses => json!({
                 "error": {
-                    "type": if refusal.status.is_server_error() {
+                    "type": if status.is_server_error() {
                         "server_error"
                     } else {
                         "invalid_request_error"
@@ -1448,14 +1463,12 @@ impl ChatRoute {
     /// An event that ends a stream with a refusal, as the route's API ends
     /// one, after a blank line that ends whatever the runtime left of an
     /// event.
-    fn failure(self, refusal: &Refusal) -> String {
-        let body = self.error_body(refusal);
-        match self {
-            ChatRoute::Completions => format!("\n\ndata: {body}\n\n"),
-            ChatRoute::Messages | ChatRoute::CountTokens => {
-                format!("\n\nevent: error\ndata: {body}\n\n")
-            }
-            ChatRoute::Responses => {
+    fn failure(&self, status: StatusCode, refusal: &Refusal) -> String {
+        let body = self.error_body(status, refusal);
+        match self.api {
+            Api::Chat => format!("\n\ndata: {body}\n\n"),
+            Api::Anthropic => format!("\n\nevent: error\ndata: {body}\n\n"),
+            Api::Responses => {
                 let failed = json!({
                     "type": "response.failed",
                     "response": {
@@ -1476,28 +1489,39 @@ impl ChatRoute {
     /// Responses request learns of an overflow from a failed response in a
     /// stream, as OpenAI's streams state one. Any other answer passes as it
     /// is.
-    async fn shape(self, response: Response, streamed: bool) -> Response {
-        if self == ChatRoute::Completions || response.status().is_success() {
+    async fn shape(&self, response: Response, streamed: bool) -> Response {
+        if self.api == Api::Chat || response.status().is_success() {
             return response;
         }
         let (parts, body) = response.into_parts();
-        let bytes = axum::body::to_bytes(body, MAX_REQUEST_BYTES)
-            .await
-            .unwrap_or_default();
-        let Some(refusal) = serde_json::from_slice(&bytes)
-            .ok()
-            .and_then(|body| Refusal::of(parts.status, &body))
-        else {
-            return Response::from_parts(parts, Body::from(bytes));
+        let refusal = match axum::body::to_bytes(body, MAX_REQUEST_BYTES).await {
+            Ok(bytes) => {
+                let Some(refusal) = serde_json::from_slice::<Value>(&bytes)
+                    .ok()
+                    .and_then(|body| serde_json::from_value(body.get("error")?.clone()).ok())
+                else {
+                    return Response::from_parts(parts, Body::from(bytes));
+                };
+                refusal
+            }
+            Err(_) => Refusal {
+                code: "engine_failed".to_owned(),
+                message: format!(
+                    "The Server's error is longer than the {} MiB it reads of one.",
+                    MAX_REQUEST_BYTES / (1024 * 1024)
+                ),
+                request_tokens: None,
+                context_tokens: None,
+            },
         };
-        if streamed && self == ChatRoute::Responses && refusal.overflows() {
+        if streamed && self.api == Api::Responses && refusal.overflows() {
             return (
                 [(axum::http::header::CONTENT_TYPE, "text/event-stream")],
-                self.failure(&refusal),
+                self.failure(parts.status, &refusal),
             )
                 .into_response();
         }
-        (parts.status, Json(self.error_body(&refusal))).into_response()
+        (parts.status, Json(self.error_body(parts.status, &refusal))).into_response()
     }
 }
 
@@ -1505,10 +1529,7 @@ impl ChatRoute {
 /// route reads, in the shape of the route's API; any other answer passes as
 /// it is.
 pub(crate) async fn shaped(path: &str, response: Response) -> Response {
-    match ChatRoute::ALL
-        .into_iter()
-        .find(|route| route.path() == path)
-    {
+    match ChatRoute::at(path) {
         Some(route) => route.shape(response, false).await,
         None => response,
     }
@@ -1517,37 +1538,29 @@ pub(crate) async fn shaped(path: &str, response: Response) -> Response {
 /// A refusal in the Server's words, as its error body states it: the
 /// contract's code and message, and the sizes of a context overflow where
 /// the runtime counts them.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct Refusal {
-    status: StatusCode,
     code: String,
     message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     request_tokens: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     context_tokens: Option<u64>,
 }
 
-impl Refusal {
-    /// The refusal an error body of the Server's states.
-    fn of(status: StatusCode, body: &Value) -> Option<Refusal> {
-        let error = body.get("error")?;
-        Some(Refusal {
-            status,
-            code: error.get("code")?.as_str()?.to_owned(),
-            message: error.get("message")?.as_str()?.to_owned(),
-            request_tokens: error.get("requestTokens").and_then(Value::as_u64),
-            context_tokens: error.get("contextTokens").and_then(Value::as_u64),
-        })
-    }
-
-    fn of_body(status: StatusCode, body: InferenceErrorBody) -> Refusal {
+impl From<&anyhow::Error> for Refusal {
+    fn from(error: &anyhow::Error) -> Refusal {
         Refusal {
-            status,
-            code: body.code.to_owned(),
-            message: body.message,
-            request_tokens: body.request_tokens,
-            context_tokens: body.context_tokens,
+            code: crate::fail::code(error).to_owned(),
+            message: crate::fail::message(error),
+            request_tokens: None,
+            context_tokens: None,
         }
     }
+}
 
+impl Refusal {
     fn overflows(&self) -> bool {
         self.code == "context_overflow"
     }
@@ -1616,7 +1629,7 @@ fn content_parts(content: Option<&Value>, part: &str) -> Vec<Value> {
 /// Answers a chat request as `answer` runs it, with a refusal of the
 /// Server's in the shape of the route's API.
 async fn generate(
-    route: ChatRoute,
+    route: &'static ChatRoute,
     State(state): State<SharedState>,
     peer: Option<axum::Extension<Peer>>,
     body: axum::body::Bytes,
@@ -1633,20 +1646,21 @@ async fn generate(
 
 /// Proxy a chat request to the router, loading the model first if needed.
 /// The engine's response streams through untouched, except that what it
-/// states of its tokens is read for the catalogue and the usage counts;
-/// the model's active count drops when the stream ends. The engine's own
-/// overflow answer becomes `context_overflow`, with the sizes the engine
-/// states, and a request the engine refuses as the request's fault keeps
-/// the engine's status. A runtime that stops before it answers fails in
-/// words a person reads, and an event stream it ends part way closes with
-/// that failure as its last event. A thinking level, in Hearthscale's
-/// words or OpenAI's, runs at the nearest level the model has, over the
-/// model's thinking settings, and `auto` at the level those settings name;
-/// an `enable_thinking` in the request's own template parameters and a
-/// budget of its own still win. The model's settings fill what the request
-/// leaves out.
+/// states of its tokens is read for the catalogue and the usage counts,
+/// and an error event of the runtime's own ends the stream as the route's
+/// API ends one; the model's active count drops when the stream ends. The
+/// engine's own overflow answer becomes `context_overflow`, with the sizes
+/// the engine states, and a request the engine refuses as the request's
+/// fault, while the model is loaded, keeps the engine's status. A runtime
+/// that stops before it answers fails in words a person reads, and an
+/// event stream it ends part way closes with that failure as its last
+/// event. A thinking level, in Hearthscale's words or OpenAI's, runs at the
+/// nearest level the model has, over the model's thinking settings, and
+/// `auto` at the level those settings name; an `enable_thinking` in the
+/// request's own template parameters and a budget of its own still win.
+/// The model's settings fill what the request leaves out.
 async fn answer(
-    route: ChatRoute,
+    route: &'static ChatRoute,
     state: SharedState,
     peer: Option<axum::Extension<Peer>>,
     mut req: Value,
@@ -1668,7 +1682,7 @@ async fn answer(
             StatusCode::BAD_REQUEST,
             fail(
                 "invalid_request",
-                format!("{model} does not serve {}", route.serves()),
+                format!("{model} does not serve {}", route.serves),
             ),
         );
     }
@@ -1677,6 +1691,7 @@ async fn answer(
     if let Some(words) = route.refused(request) {
         return error(StatusCode::BAD_REQUEST, fail("invalid_request", words));
     }
+    let system = route.has_system(request);
     route.fold_late_system(request);
     let batch = request.remove("priority").as_ref().and_then(|p| p.as_str()) == Some("batch");
     let least = request
@@ -1684,7 +1699,7 @@ async fn answer(
         .and_then(|tokens| tokens.as_u64())
         .map(|tokens| u32::try_from(tokens).unwrap_or(u32::MAX));
     let (field, effort) = route.effort(request);
-    let own = route.params(request);
+    let own = route.params(request, system);
     let mut params = own.clone();
     // `auto` asks for the level the model's settings name, as no word does.
     if let Some(word) = effort.filter(|word| !word.is_null() && word != "auto") {
@@ -1731,11 +1746,11 @@ async fn answer(
     };
     let label = state.label(&record);
     // A prompt longer than the context the model is loaded with loads the
-    // model again with room for the prompt and its answer, once.
-    let mut need = least;
+    // model again, once.
+    let mut asked = crate::state::Asked { least, wish: None };
     let mut again = true;
     let (resp, lease) = loop {
-        let lease = match state.serve(&model, need).await {
+        let lease = match state.serve(&model, asked).await {
             Ok(lease) => lease,
             Err(e) => return refuse(e),
         };
@@ -1753,7 +1768,7 @@ async fn answer(
                 Err(e) => return error(StatusCode::BAD_REQUEST, e),
             };
         }
-        let (url, bearer) = match state.router_target(&record.engine, route.path()).await {
+        let (url, bearer) = match state.router_target(&record.engine, route.path).await {
             Ok(target) => target,
             Err(e) => return refuse(e),
         };
@@ -1789,18 +1804,19 @@ async fn answer(
                 .pointer("/error/n_prompt_tokens")
                 .and_then(serde_json::Value::as_u64)
                 .map(|tokens| u32::try_from(tokens).unwrap_or(u32::MAX));
-            // The answer takes the room the model's longest context leaves
-            // it; a prompt the model cannot read at all loads nothing.
+            // The load must hold the prompt and one token of its answer;
+            // the room the answer asks for, up to the model's longest
+            // context, is a wish the load takes where memory holds it, and
+            // an answer that finds less ends at the context. A prompt the
+            // model cannot read at all loads nothing.
             let most = record.max_context_length.unwrap_or(u32::MAX);
             if let Some(prompt) = prompt.filter(|prompt| again && *prompt < most) {
                 again = false;
                 drop(lease);
-                need = Some(
-                    prompt
-                        .saturating_add(answer_room)
-                        .min(most)
-                        .max(least.unwrap_or_default()),
-                );
+                asked = crate::state::Asked {
+                    least: Some(prompt.saturating_add(1).max(least.unwrap_or_default())),
+                    wish: Some(prompt.saturating_add(answer_room).min(most)),
+                };
                 continue;
             }
             return overflow(&engine, &label, message, record.max_context_length);
@@ -1808,7 +1824,13 @@ async fn answer(
         if message == SHARED_OVERFLOW {
             return shared_overflow(&label, state.loaded_context(&model));
         }
-        return if status.is_client_error() {
+        // A model whose process has ended is no longer loaded, and the
+        // router refuses a request of it as the request's fault.
+        return if status.is_client_error()
+            && !state
+                .model_ended(&record.engine, &model, std::time::Duration::ZERO)
+                .await
+        {
             error(status, fail("invalid_request", message))
         } else if status.is_server_error()
             && state
@@ -1831,61 +1853,58 @@ async fn answer(
         .to_string();
     let events = content_type.starts_with("text/event-stream");
     let status = resp.status();
-    // The runtime ends a stream whose requests filled the shared context
-    // with an error event in its own words; the requester gets the
-    // overflow instead.
-    let filled = route.failure(&Refusal::of_body(
-        StatusCode::BAD_REQUEST,
-        filled_error(&label, state.loaded_context(&model)),
-    ));
 
     let stream = futures_util::stream::unfold(
-        Some((
-            resp,
-            (lease, turn),
-            state,
-            model,
-            Closing::new(route.closing()),
-            Meter::new(route, events),
-        )),
+        Some((resp, (lease, turn), state, model, Meter::new(route, events))),
         move |open| {
-            let filled = filled.clone();
+            let label = label.clone();
             async move {
-                let (mut resp, held, state, model, mut closing, mut meter) = open?;
-                let cut = match resp.chunk().await {
-                    Ok(Some(chunk)) => {
-                        if events
-                            && std::str::from_utf8(&chunk).is_ok_and(|text| {
-                                text.contains(route.error_mark()) && text.contains(SHARED_OVERFLOW)
-                            })
-                        {
-                            return Some((Ok(filled.into()), None));
+                let (mut resp, held, state, model, mut meter) = open?;
+                let (status, refusal) = match resp.chunk().await {
+                    Ok(Some(chunk)) => match meter.feed(chunk) {
+                        Passed::Bytes(bytes) => {
+                            if meter.closed {
+                                meter.record(&state, &model, origin);
+                            }
+                            return Some((
+                                Ok::<_, std::io::Error>(bytes),
+                                Some((resp, held, state, model, meter)),
+                            ));
                         }
-                        closing.feed(&chunk);
-                        meter.feed(&chunk);
-                        return Some((
-                            Ok::<_, std::io::Error>(chunk),
-                            Some((resp, held, state, model, closing, meter)),
-                        ));
-                    }
-                    Ok(None) if closing.done || !events => {
+                        Passed::Failed(mut bytes, words) => {
+                            // The runtime ends a stream whose requests
+                            // filled the shared context in its own words;
+                            // the requester gets the overflow instead.
+                            let (status, refusal) = if words == SHARED_OVERFLOW {
+                                let window = state.loaded_context(&model);
+                                (StatusCode::BAD_REQUEST, filled_error(&label, window))
+                            } else {
+                                (
+                                    StatusCode::BAD_GATEWAY,
+                                    Refusal::from(&fail("engine_failed", words)),
+                                )
+                            };
+                            bytes.extend_from_slice(route.failure(status, &refusal).as_bytes());
+                            return Some((Ok(bytes.into()), None));
+                        }
+                    },
+                    Ok(None) if meter.closed || !events => {
                         meter.record(&state, &model, origin);
                         return None;
                     }
-                    Ok(None) => crate::router::stopped(anyhow::anyhow!(
-                        "the event stream ended before its closing event"
-                    )),
+                    Ok(None) => (
+                        StatusCode::BAD_GATEWAY,
+                        Refusal::from(&crate::router::stopped(anyhow::anyhow!(
+                            "the event stream ended before its closing event"
+                        ))),
+                    ),
                     Err(_) if !events => return None,
-                    Err(e) => crate::router::stopped(e),
+                    Err(e) => (
+                        StatusCode::BAD_GATEWAY,
+                        Refusal::from(&crate::router::stopped(e)),
+                    ),
                 };
-                let refusal = Refusal {
-                    status: StatusCode::BAD_GATEWAY,
-                    code: crate::fail::code(&cut).to_owned(),
-                    message: crate::fail::message(&cut),
-                    request_tokens: None,
-                    context_tokens: None,
-                };
-                Some((Ok(route.failure(&refusal).into()), None))
+                Some((Ok(route.failure(status, &refusal).into()), None))
             }
         },
     );
@@ -1895,36 +1914,6 @@ async fn answer(
         .header("content-type", content_type)
         .body(Body::from_stream(stream))
         .unwrap()
-}
-
-/// Watches an event stream for the engine's closing event, which the
-/// transport may split across chunks. A line break never stands inside a
-/// JSON string, so the start of the event's line marks it.
-struct Closing {
-    /// The start of the closing event's line.
-    mark: &'static [u8],
-    /// The last bytes of the stream so far, which may hold the event's
-    /// start.
-    tail: Vec<u8>,
-    done: bool,
-}
-
-impl Closing {
-    fn new(mark: &'static [u8]) -> Closing {
-        Closing {
-            mark,
-            tail: Vec::new(),
-            done: false,
-        }
-    }
-
-    fn feed(&mut self, chunk: &[u8]) {
-        let mut window = std::mem::take(&mut self.tail);
-        window.extend_from_slice(chunk);
-        self.done |= window.windows(self.mark.len()).any(|w| w == self.mark);
-        let keep = window.len().saturating_sub(self.mark.len() - 1);
-        self.tail = window.split_off(keep);
-    }
 }
 
 /// The engine's own timings of a completion: `prompt_n` counts the prompt
@@ -1940,28 +1929,44 @@ struct Timings {
     predicted_per_second: f64,
 }
 
-/// What a chat answer states of its tokens, read as it passes: the
-/// engine's own timings where the answer carries them, as a chat
-/// completion and a streamed Responses answer do, else the usage of the
-/// route's API, which states no speeds.
+/// Reads a chat answer as it passes. A stream it reads event by event: the
+/// engine's timings and the usage of the route's API, the event that
+/// closes the stream, and an error event of the runtime's own, which it
+/// holds back. A line break never stands inside a JSON string, so the start
+/// of a line marks what an event is. An answer that is not a stream it
+/// reads whole once it has ended. The engine's timings, where the answer
+/// carries them, as a chat completion and a streamed Responses answer do,
+/// state its tokens; elsewhere the usage of the route's API states them,
+/// with no speeds.
 struct Meter {
-    route: ChatRoute,
+    route: &'static ChatRoute,
     events: bool,
     /// The answer's bytes not read yet: the rest of an event, or the whole
     /// body of an answer that is not a stream.
     pending: Vec<u8>,
+    closed: bool,
+    recorded: bool,
     timings: Option<Timings>,
     prompt_tokens: Option<u32>,
     cached_tokens: u32,
     answer_tokens: Option<u32>,
 }
 
+/// What a chunk of an answer passes on.
+enum Passed {
+    Bytes(axum::body::Bytes),
+    /// The events before an error event of the runtime's, and its words.
+    Failed(Vec<u8>, String),
+}
+
 impl Meter {
-    fn new(route: ChatRoute, events: bool) -> Meter {
+    fn new(route: &'static ChatRoute, events: bool) -> Meter {
         Meter {
             route,
             events,
             pending: Vec::new(),
+            closed: false,
+            recorded: false,
             timings: None,
             prompt_tokens: None,
             cached_tokens: 0,
@@ -1969,22 +1974,32 @@ impl Meter {
         }
     }
 
-    fn feed(&mut self, chunk: &[u8]) {
-        self.pending.extend_from_slice(chunk);
+    /// The whole events a chunk completes, which pass on as they are, up to
+    /// an error event of the runtime's.
+    fn feed(&mut self, chunk: axum::body::Bytes) -> Passed {
+        self.pending.extend_from_slice(&chunk);
         if !self.events {
-            return;
+            return Passed::Bytes(chunk);
         }
+        let mut passed = Vec::new();
         while let Some(cut) = self.pending.windows(2).position(|pair| pair == b"\n\n") {
             let event: Vec<u8> = self.pending.drain(..cut + 2).collect();
-            for line in event.split(|byte| *byte == b'\n') {
-                if let Some(value) = line
-                    .strip_prefix(b"data: ")
-                    .and_then(|data| serde_json::from_slice::<Value>(data).ok())
-                {
-                    self.read(&value);
-                }
+            let text = String::from_utf8_lossy(&event);
+            if text.lines().any(|line| line.starts_with(self.route.error)) {
+                return Passed::Failed(passed, runtime_words(&text));
             }
+            self.closed |= text
+                .lines()
+                .any(|line| line.starts_with(self.route.closing));
+            for value in text
+                .lines()
+                .filter_map(|line| serde_json::from_str::<Value>(line.strip_prefix("data: ")?).ok())
+            {
+                self.read(&value);
+            }
+            passed.extend_from_slice(&event);
         }
+        Passed::Bytes(passed.into())
     }
 
     /// Reads the timings and the usage an event or a body states. A
@@ -2015,11 +2030,11 @@ impl Meter {
         if let Some(cached) = cached {
             self.cached_tokens = cached;
         }
-        let prompt = match self.route {
-            ChatRoute::Messages | ChatRoute::CountTokens => tokens("/input_tokens")
+        let prompt = match self.route.api {
+            Api::Anthropic => tokens("/input_tokens")
                 .map(|input| input.saturating_add(cached.unwrap_or_default())),
-            ChatRoute::Responses => tokens("/input_tokens"),
-            ChatRoute::Completions => tokens("/prompt_tokens"),
+            Api::Responses => tokens("/input_tokens"),
+            Api::Chat => tokens("/prompt_tokens"),
         };
         if let Some(prompt) = prompt {
             self.prompt_tokens = Some(prompt);
@@ -2029,15 +2044,19 @@ impl Meter {
         }
     }
 
-    /// Records the completion the answer stated, once it has ended.
-    fn record(mut self, state: &SharedState, model: &str, origin: crate::telemetry::Origin) {
+    /// Records the completion the answer stated, once: at its closing event
+    /// or, for an answer that is not a stream, at its end.
+    fn record(&mut self, state: &SharedState, model: &str, origin: crate::telemetry::Origin) {
+        if std::mem::replace(&mut self.recorded, true) {
+            return;
+        }
         if !self.events {
             let body = std::mem::take(&mut self.pending);
             if let Ok(value) = serde_json::from_slice::<Value>(&body) {
                 self.read(&value);
             }
         }
-        let completion = match self.timings {
+        let completion = match &self.timings {
             Some(timings) => {
                 state.touch(model, |r| {
                     r.tokens_per_second = Some(timings.predicted_per_second)
@@ -2074,6 +2093,23 @@ impl Meter {
         crate::measurements::append(&completion);
         crate::telemetry::count(state, origin, &completion);
     }
+}
+
+/// The words of an error event of the runtime's: llama.cpp states them in
+/// its error object's `message`, at the top of a Messages event's data and
+/// under `error` elsewhere; an event that states none is its own words.
+fn runtime_words(event: &str) -> String {
+    event
+        .lines()
+        .filter_map(|line| serde_json::from_str::<Value>(line.strip_prefix("data: ")?).ok())
+        .find_map(|value| {
+            value
+                .pointer("/error/message")
+                .or_else(|| value.get("message"))
+                .and_then(Value::as_str)
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| event.trim().to_owned())
 }
 
 #[derive(serde::Deserialize)]
@@ -3152,8 +3188,7 @@ async fn local_models_estimate(
         .into_iter()
         .filter(|holder| holder.id != model.id)
         .collect();
-    let (config, settings) =
-        crate::state::floored(&config, &settings, state.least_context(&model.id));
+    let (config, settings) = crate::state::floored(&config, &settings, state.asked(&model.id));
     match state.memory_plan(&model, &config, &estimate, &snapshot, &holders, &settings) {
         Some(plan) => Json(plan).into_response(),
         None => error(
@@ -4213,18 +4248,13 @@ fn overflow(
 /// The answer to a request the runtime refused because the requests that
 /// run at once on the model filled the context its slots share.
 fn shared_overflow(label: &str, window: Option<u32>) -> Response {
-    (
-        StatusCode::BAD_REQUEST,
-        Json(InferenceError {
-            error: filled_error(label, window),
-        }),
-    )
-        .into_response()
+    let error = filled_error(label, window);
+    (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))).into_response()
 }
 
 /// The `context_overflow` of requests that filled the context a model's
 /// slots share, in words that name the model and its context.
-fn filled_error(label: &str, window: Option<u32>) -> InferenceErrorBody {
+fn filled_error(label: &str, window: Option<u32>) -> Refusal {
     let context = window.map_or_else(
         || "the context".to_owned(),
         |window| {
@@ -4234,8 +4264,8 @@ fn filled_error(label: &str, window: Option<u32>) -> InferenceErrorBody {
             )
         },
     );
-    InferenceErrorBody {
-        code: "context_overflow",
+    Refusal {
+        code: "context_overflow".to_owned(),
         message: format!(
             "The requests that run at once on {label} filled {context} it is loaded with."
         ),

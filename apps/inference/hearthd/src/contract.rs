@@ -40,7 +40,8 @@ pub struct InferenceError {
 }
 
 /// A `context_overflow` states the tokens the request takes and the window
-/// the model loaded with, where the runtime counts them.
+/// the model loaded with, or the longest the model reads where the request
+/// is longer than that, where the runtime counts them.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InferenceErrorBody {

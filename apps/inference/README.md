@@ -416,11 +416,15 @@ such estimate, from the fit tool's exact read. Where that plan loads it
 larger, the instance unloads and loads again under the settings it ran
 with, its pin kept. Every other request, and a token count,
 takes the resident instance as it is. A chat prompt the runtime refuses
-as longer than the loaded context loads the model again with at least
-the prompt's tokens and room for its answer, its `max_tokens` or 4,096,
-up to the longest context the model reads, and runs once more; a prompt
-longer than that context is refused at once, so no request asks more of
-a model than it reads, which every later load would take; requests
+as longer than the loaded context loads the model again and runs once
+more: the load must hold the prompt's tokens and one more, the least it
+asks, and takes the room its answer asks, its `max_tokens` or 4,096, up
+to the longest context the model reads, as a wish where memory holds it
+(`state::Asked`); an answer that finds less room ends at the context. A
+prompt longer than the longest context is refused at once. Every later
+load of the model takes at least the least a request asked and rises to
+the wish where memory holds it, so room that memory cannot hold never
+refuses a later request; requests
 that fill the context their slots share end in `context_overflow`, which
 names the model and its context, as llama.cpp's own words do not. Any reload of a resident instance
 unloads it only once the plan that counts its memory as free loads. The
@@ -889,7 +893,9 @@ request receives in a `response.failed` event. A stream ends at its
 shape's closing event (`[DONE]`, `message_stop`, `response.completed`),
 and one cut short ends with the failure as the error event of its shape:
 a `data` line with the error on a chat completion, `event: error` on
-Messages, `event: response.failed` on Responses. An answer's tokens count
+Messages, `event: response.failed` on Responses. An error event of
+llama.cpp's own, which the start of a line marks, ends the stream the
+same way, with llama.cpp's words. An answer's tokens count
 toward the usage from llama.cpp's own timings where the answer carries
 them, a chat completion and a streamed Responses answer, and otherwise
 from the usage of its API, which states no speeds.

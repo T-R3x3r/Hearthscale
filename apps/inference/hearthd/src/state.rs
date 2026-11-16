@@ -73,35 +73,55 @@ pub struct Runtime {
     pub last_frame: Option<Instant>,
     /// Why the last pull or load failed, until the next attempt.
     pub failed: Option<String>,
-    /// The most context a request has asked of the model since the Server
-    /// started; every load of it takes at least this much.
-    pub least_context: Option<u32>,
+    /// What the model's requests have asked of its loads since the Server
+    /// started.
+    pub asked: Asked,
     /// Raised to stop the running pull at its next chunk, which leaves the
     /// part file for the next pull to carry on from.
     pub cancel: Option<Arc<AtomicBool>>,
 }
 
-/// A load config and the settings with the context a model's requests
-/// needed as their floor, a slot's: over the context the config asks for
-/// over all its slots, and over the shortest context the Server sizes a
-/// load to by itself, which is a slot's.
+/// The context a model's requests ask of its loads, a slot's: `least`, the
+/// most one request must hold, which every load takes or fails; and `wish`,
+/// a prompt longer than the loaded context with room for its answer, which
+/// a load takes where memory holds it.
+#[derive(Clone, Copy, Default)]
+pub struct Asked {
+    pub least: Option<u32>,
+    pub wish: Option<u32>,
+}
+
+impl Asked {
+    /// The larger of each of these and `more`.
+    fn with(self, more: Asked) -> Asked {
+        Asked {
+            least: self.least.max(more.least),
+            wish: self.wish.max(more.wish),
+        }
+    }
+}
+
+/// A load config and the settings with what a model's requests asked: the
+/// context the config sets, over all its slots, rises to the wish, from
+/// which a load short of memory takes less; and the shortest context the
+/// Server sizes a load to by itself, a slot's, rises to the least.
 pub fn floored(
     config: &LoadConfig,
     settings: &crate::settings::Settings,
-    least: Option<u32>,
+    asked: Asked,
 ) -> (LoadConfig, crate::settings::Settings) {
-    let Some(least) = least else {
-        return (config.clone(), settings.clone());
-    };
+    let target = asked.least.max(asked.wish);
     (
         LoadConfig {
-            context_length: config
-                .context_length
-                .map(|asked| asked.max(least.saturating_mul(config.slots()))),
+            context_length: config.context_length.map(|set| {
+                target.map_or(set, |target| set.max(target.saturating_mul(config.slots())))
+            }),
             ..config.clone()
         },
         crate::settings::Settings {
-            fit_min_context: settings.fit_min_context.max(least),
+            fit_min_context: asked.least.map_or(settings.fit_min_context, |least| {
+                settings.fit_min_context.max(least)
+            }),
             ..settings.clone()
         },
     )
@@ -719,14 +739,15 @@ impl AppState {
             .and_then(|r| r.context_length)
     }
 
-    /// The most context a request has asked of a model since the Server
-    /// started, which every load of it takes at least.
-    pub fn least_context(&self, id: &str) -> Option<u32> {
+    /// What a model's requests have asked of its loads since the Server
+    /// started.
+    pub fn asked(&self, id: &str) -> Asked {
         self.runtime
             .lock()
             .unwrap()
             .get(id)
-            .and_then(|r| r.least_context)
+            .map(|r| r.asked)
+            .unwrap_or_default()
     }
 
     pub fn models(&self) -> Vec<ModelRecord> {
@@ -1854,7 +1875,7 @@ impl AppState {
                     let args = load::estimate_args(&config, &m, &library_models).ok()?;
                     let estimate = self.reads.surveyed(&m.id, builds, &args)?;
                     let (config, settings) =
-                        floored(&config, &settings, rt.and_then(|r| r.least_context));
+                        floored(&config, &settings, rt.map(|r| r.asked).unwrap_or_default());
                     self.memory_plan(&m, &config, &estimate, &snapshot, &holders, &settings)
                 })
                 .flatten();
@@ -1878,8 +1899,8 @@ impl AppState {
                     })
                     .filter(|context| *context > 0)
                     .map(|context| {
-                        rt.and_then(|r| r.least_context)
-                            .map_or(context, |least| context.max(least))
+                        rt.and_then(|r| r.asked.least.max(r.asked.wish))
+                            .map_or(context, |asked| context.max(asked))
                     });
                 let (_, reasoning_levels, reasoning_level) =
                     self.reasoning_of(&m, &resolved.prompt);
@@ -2134,13 +2155,9 @@ impl AppState {
             |request| settings.load.with(request),
         );
         let mut prompt = settings.prompt;
-        let least = self
-            .runtime
-            .lock()
-            .unwrap()
-            .get(id)
-            .and_then(|r| r.least_context);
-        if let Some((least, most)) = least
+        let asked = self.asked(id);
+        if let Some((least, most)) = asked
+            .least
             .zip(model.max_context_length)
             .filter(|(least, most)| least > most)
         {
@@ -2172,7 +2189,9 @@ impl AppState {
                 let resident = runtime.get(id);
                 let kept = resident
                     .filter(|r| {
-                        least.is_none_or(|least| r.context_length.is_some_and(|n| n >= least))
+                        asked
+                            .least
+                            .is_none_or(|least| r.context_length.is_some_and(|n| n >= least))
                             && (request.is_none()
                                 || (r.requested_config.as_ref() == Some(&config)
                                     && r.loaded_prompt.as_ref() == Some(&prompt)))
@@ -2195,7 +2214,7 @@ impl AppState {
                     // settings is weighed by the exact plan below.
                     let weighs = match due {
                         Some(held_back) => {
-                            self.regains(model, &requested, least, held_back).await != Some(false)
+                            self.regains(model, &requested, asked, held_back).await != Some(false)
                         }
                         None => false,
                     };
@@ -2265,7 +2284,7 @@ impl AppState {
             .plan_load(
                 model,
                 &config,
-                least,
+                asked,
                 &holders,
                 replaced.map(|_| id),
                 &build,
@@ -2310,7 +2329,9 @@ impl AppState {
             Decision::Crowded(crowded) => {
                 let reason = crowded.words(
                     &label,
-                    &least.map_or_else(String::new, crate::memory::context_words),
+                    &asked
+                        .least
+                        .map_or_else(String::new, crate::memory::context_words),
                 );
                 self.journal.note(format!("Refused {label}: {reason}"));
                 let seconds = began.elapsed().as_secs_f64();
@@ -2379,32 +2400,39 @@ impl AppState {
                 crate::memory::amount(whole)
             ));
         }
-        if let Some(asked) = config
-            .context_length
-            .filter(|asked| *asked > planned.context)
-        {
-            self.journal.note(format!(
-                "Loaded {label} with {} of the {} tokens of context it is set to: {}.",
-                crate::memory::grouped(planned.context.into()),
-                crate::memory::grouped(asked.into()),
-                if limited {
-                    "the limits in Model defaults allow no more"
-                } else {
-                    "the device has too little memory free for more"
-                }
-            ));
-        }
-        if let Some((set, least)) = config
-            .context_length
-            .zip(least)
-            .filter(|(set, least)| least > set)
-        {
-            self.journal.note(format!(
-                "Loaded {label} with {} tokens of context, more than the {} it is set to: a request needs {}.",
-                crate::memory::grouped(planned.context.into()),
-                crate::memory::grouped(set.into()),
-                crate::memory::grouped(least.into())
-            ));
+        if let Some(set) = config.context_length {
+            let short = if limited {
+                "the limits in Model defaults allow no more"
+            } else {
+                "the device has too little memory free for more"
+            };
+            let wanted = asked
+                .least
+                .max(asked.wish)
+                .map_or(0, |wanted| wanted.saturating_mul(config.slots()));
+            let loaded = planned.context;
+            let words = |tokens: u32| crate::memory::grouped(tokens.into());
+            if loaded < set {
+                self.journal.note(format!(
+                    "Loaded {label} with {} of the {} tokens of context it is set to: {short}.",
+                    words(loaded),
+                    words(set)
+                ));
+            } else if loaded < wanted {
+                self.journal.note(format!(
+                    "Loaded {label} with {} tokens of context, more than the {} it is set to and less than the {} its requests ask for: {short}.",
+                    words(loaded),
+                    words(set),
+                    words(wanted)
+                ));
+            } else if wanted > set {
+                self.journal.note(format!(
+                    "Loaded {label} with {} tokens of context, more than the {} it is set to: its requests need {}.",
+                    words(loaded),
+                    words(set),
+                    words(wanted)
+                ));
+            }
         }
         let buffers: std::collections::BTreeMap<String, u64> = budget
             .iter()
@@ -3337,8 +3365,10 @@ impl AppState {
             base_mib,
             checkpoints: config.context_checkpoints,
             spacing,
-            least_context: settings.fit_min_context,
-            most_context: model.max_context_length,
+            least_context: settings.fit_min_context.saturating_mul(config.slots()),
+            most_context: model
+                .max_context_length
+                .map(|most| most.saturating_mul(config.slots())),
             asked: load::asked_context(config, model),
         };
         let planned = crate::memory::plan::plan(estimate, &shape, &inputs, name);
@@ -3365,7 +3395,7 @@ impl AppState {
         &self,
         model: &ModelRecord,
         config: &LoadConfig,
-        least: Option<u32>,
+        asked: Asked,
         held_back: HeldBack,
     ) -> Option<bool> {
         if self.active(&model.id) > 0 {
@@ -3385,7 +3415,7 @@ impl AppState {
             |holder| holder.id == model.id,
         );
         let settings = self.settings.read().unwrap().clone();
-        let (config, settings) = floored(config, &settings, least);
+        let (config, settings) = floored(config, &settings, asked);
         let label = self.label(model);
         Some(
             self.planned(
@@ -3405,8 +3435,8 @@ impl AppState {
         });
     }
 
-    /// The plan of a load of `model` under `config`, at least `least` tokens
-    /// long, beside `holders`, the one `gone` names counted as let go, from
+    /// The plan of a load of `model` under `config` and what its requests
+    /// `asked`, beside `holders`, the one `gone` names counted as let go, from
     /// the selected build's fit tool, read again at the planned context
     /// where the plan weighed another length, so the load follows exact
     /// sizes. The tool reads the library's file, or `weights` where given:
@@ -3416,7 +3446,7 @@ impl AppState {
         &self,
         model: &ModelRecord,
         config: &LoadConfig,
-        least: Option<u32>,
+        asked: Asked,
         holders: &[Holder],
         gone: Option<&str>,
         build: &str,
@@ -3442,7 +3472,7 @@ impl AppState {
             |holder| gone == Some(holder.id.as_str()),
         );
         let limits = crate::memory::limits(&settings_now);
-        let (floor, floor_settings) = floored(config, &settings_now, least);
+        let (floor, floor_settings) = floored(config, &settings_now, asked);
         let inputs = |asked| crate::memory::plan::Inputs {
             snapshot: &snapshot,
             limits: &limits,
@@ -3451,8 +3481,10 @@ impl AppState {
             base_mib,
             checkpoints: config.context_checkpoints,
             spacing,
-            least_context: floor_settings.fit_min_context,
-            most_context: model.max_context_length,
+            least_context: floor_settings.fit_min_context.saturating_mul(floor.slots()),
+            most_context: model
+                .max_context_length
+                .map(|most| most.saturating_mul(floor.slots())),
             asked,
         };
         let first = inputs(load::asked_context(&floor, model));
@@ -3583,14 +3615,15 @@ impl AppState {
     /// not resident is loaded first, unless just-in-time loading is off. One
     /// the Server's other models and jobs held back as it loaded goes
     /// through the load once memory may have come free, which loads it again
-    /// where it loads larger now.
-    pub async fn serve(self: &Arc<Self>, id: &str, least: Option<u32>) -> Result<Lease> {
+    /// where it loads larger now. A resident instance that holds the least a
+    /// request asked serves it, short of the wish or not.
+    pub async fn serve(self: &Arc<Self>, id: &str, asked: Asked) -> Result<Lease> {
         let Some(model) = self.model(id) else {
             return Err(fail("model_unknown", format!("no model named {id}")));
         };
-        if let Some(least) = least {
-            self.touch(id, |r| r.least_context = r.least_context.max(Some(least)));
-            self.recommended.hear(self, least);
+        if let Some(tokens) = asked.least.max(asked.wish) {
+            self.touch(id, |r| r.asked = r.asked.with(asked));
+            self.recommended.hear(self, tokens);
         }
         let jit = self.settings.read().unwrap().jit;
         {
@@ -3598,7 +3631,8 @@ impl AppState {
             self.admit()?;
             self.require_installed(id)?;
             let as_is = self.runtime.lock().unwrap().get(id).is_some_and(|r| {
-                r.least_context
+                r.asked
+                    .least
                     .is_none_or(|least| r.context_length.is_some_and(|n| n >= least))
                     && !(jit && r.held_back.is_some_and(|held_back| held_back.due()))
             });

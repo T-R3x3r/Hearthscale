@@ -172,7 +172,7 @@ export function LoadedPage({
                   <span>{life(model)}</span>
                   <ModelCapabilities capabilities={model.capabilities} />
                   {model.instance?.contextLength !== undefined && (
-                    <span>{tokens(model.instance.contextLength)} context</span>
+                    <span>{tokens(model.instance.contextLength)} context per request</span>
                   )}
                   {!!model.instance?.tokensPerSecond && (
                     <span>{model.instance.tokensPerSecond.toFixed(1)} tokens/s</span>

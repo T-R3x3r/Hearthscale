@@ -354,7 +354,7 @@ async fn upstream(
         ));
     }
     let turn = state.turns.begin(id, batch).await;
-    let lease = state.serve(id, None).await?;
+    let lease = state.serve(id, crate::state::Asked::default()).await?;
     let (principal, kind) = principal_of(peer);
     state.note_surface(principal, kind, id);
     let (url, bearer) = state.router_target(&model.engine, path).await?;

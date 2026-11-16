@@ -17,7 +17,7 @@ Server provides an OpenAI-compatible API, with Chat Completions and Responses, a
 | API key      | The token from **Copy token**            |
 | Model        | A model id, as `GET /v1/models` lists it |
 
-An application made for Anthropic's Messages API takes `http://127.0.0.1:7283` as its base URL, and the token as a bearer token. See [Messages and Responses](/docs/server/api/endpoints#messages-responses).
+In an application made for Anthropic's Messages API, set the base URL to `http://127.0.0.1:7283` and send the token as a bearer token. See [Messages and Responses](/docs/server/api/endpoints#messages-responses).
 
 The address works only on this device. To use the models from another device, see [Other devices](/docs/server/sharing).
 
@@ -59,7 +59,7 @@ A refused request returns an `error` object with a `code` and a `message`. Show 
 | 401 `not_approved`      | The key is not the token from **Copy token**. Another app's key does not work here.                                                                                                                                                                                                                                                  |
 | 404 `model_unknown`     | No model has this id. Check it against `GET /v1/models`.                                                                                                                                                                                                                                                                             |
 | 409 `model_unavailable` | The model cannot run now. The message says why: it is not downloaded, it is not loaded and just-in-time loading is off, it needs another runtime build, or memory is short.                                                                                                                                                          |
-| 400 `context_overflow`  | The request is longer than the model's context. Where the runtime counts them, `requestTokens` states the tokens the request takes and `contextTokens` the context the model loaded with. Send less text, or give the model a longer context.                                                                                        |
+| 400 `context_overflow`  | The request is longer than the model's context. Where the runtime counts them, `requestTokens` states the tokens the request takes and `contextTokens` the context the model loaded with, or the longest the model reads where the request is longer than that. Send less text, or give the model a longer context.                  |
 | 400 `invalid_request`   | The request asks for something this model or route does not do, such as chat from an embedding model.                                                                                                                                                                                                                                |
 | 413 `invalid_request`   | The JSON body is larger than the route reads: 50 MiB for `/v1/chat/completions`, `/v1/messages`, `/v1/messages/count_tokens` and `/v1/responses`, their base64 pictures included, and 2 MiB for every other route. Send the files of a [media job](/docs/server/api/media#uploads) as uploads first, and smaller pictures in a chat. |
 
