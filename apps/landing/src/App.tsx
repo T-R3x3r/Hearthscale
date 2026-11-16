@@ -503,15 +503,15 @@ interface Model {
   name: string;
 }
 
-/**
- * A picture of the front page's carousel: an app at work, one capture per
- * colour scheme, its words under `key` in the messages, and the local models
- * the line under it names, in the order of the line's places.
- */
 type SlideName = 'music-studio' | 'side-by-side' | 'meeting-notes' | 'image-studio' | 'ash';
 
+/**
+ * A picture of a carousel: an app at work, one capture per colour scheme,
+ * its words under `key` in the messages, and the local models the line under
+ * it names, in the order of the line's places.
+ */
 interface Slide {
-  name: SlideName;
+  name: SlideName | 'dictation';
   key: keyof Messages['home']['slides'];
   models: Model[];
 }
@@ -559,6 +559,19 @@ const SLIDES: Slide[] = [
   },
 ];
 
+/** Carousel pictures that only a landing page opens with; the front page's
+ *  carousel leaves them out. */
+const PAGE_SLIDES: Slide[] = [
+  {
+    name: 'dictation',
+    key: 'dictation',
+    models: [
+      { brand: 'openai', name: 'Whisper' },
+      { brand: 'nvidia', name: 'Parakeet' },
+    ],
+  },
+];
+
 /** The top of a page. A `brush` headline is painted in Hearthscale
  *  Rebellion where the face has the locale's letters; the carousel opens on
  *  the `first` slide and keeps the others' order. */
@@ -575,12 +588,15 @@ function Hero({
   h1: string;
   lead: readonly string[];
   brush?: boolean;
-  first?: SlideName;
+  first?: Slide['name'];
 }) {
   const { locale, m } = useLocale();
   const [shown, setShown] = useState(0);
   const slides = first
-    ? [...SLIDES.filter((s) => s.name === first), ...SLIDES.filter((s) => s.name !== first)]
+    ? [
+        ...[...SLIDES, ...PAGE_SLIDES].filter((s) => s.name === first),
+        ...SLIDES.filter((s) => s.name !== first),
+      ]
     : SLIDES;
   const slide = slides[shown]!;
   return (
@@ -1799,7 +1815,7 @@ interface LandingWords {
  *  install, and whether its comparison comes before everything else. */
 interface LandingArt<Points> {
   marks: Marks<Points>;
-  slide?: SlideName;
+  slide?: Slide['name'];
   app?: { name: string; path: string };
   compareFirst?: true;
 }
@@ -1929,6 +1945,7 @@ const LANDING_ART: {
   },
   dictation: {
     marks: [KeyboardGlyph, OfflineGlyph, EditGlyph, DocGlyph, 'server', TerminalGlyph],
+    slide: 'dictation',
     app: { name: 'Dictation', path: '/marketplace/apps/dictation' },
   },
   meetingNotes: {

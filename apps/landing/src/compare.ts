@@ -215,7 +215,7 @@ export const COMPARE = {
         },
         {
           title: 'An alternative to LM Studio Bionic.',
-          body: 'Bionic is LM Studio’s agent for documents, code and computer control. It is free with local models, and Bionic+ adds models hosted in the US for 20 USD a month. Ash is the free agent made for Hearthscale: with Ash, you ask about your files, make Word, Excel and PowerPoint files, tidy folders and research questions on the web, with any chat model you choose. Ash runs in a sandbox, at the permission level you set.',
+          body: 'Bionic is LM Studio’s agent for documents, code and control of the programs on your screen. It is free with local models, and Bionic+ adds models hosted in the US for 20 USD a month. Ash is the free agent made for Hearthscale: with Ash, you ask about your files, make Word, Excel and PowerPoint files, tidy folders and research questions on the web, with any chat model you choose. Ash runs in a sandbox, at the permission level you set.',
         },
       ],
       steps: {
@@ -348,11 +348,11 @@ export const COMPARE = {
         },
         {
           title: 'Your files stay on your device.',
-          body: 'With a local model, the whole task runs on your own computer, and no cloud service receives your files or prompts. Everything except web research, connectors and cloud services works with no internet connection. In Claude Cowork, tasks run on Anthropic’s servers, and the files Claude opens through the desktop app are processed there.',
+          body: 'With a local model, the whole task runs on your own device, and no cloud service receives your files or prompts. Everything except web research, connectors and cloud services works with no internet connection. In Claude Cowork, tasks run on Anthropic’s servers, and the files Claude opens through the desktop app are processed there.',
         },
         {
           title: 'Claude is more capable.',
-          body: 'Claude models are much more capable than the models an ordinary computer can run. Give a local model clear tasks whose result you can check, such as a summary, a table or a sorted folder. For harder work, run a larger model with Hearthscale Server on your most capable device and use it from your other devices, or add a cloud service in Settings → Providers.',
+          body: 'Claude models are much more capable than the models an ordinary device can run. Give a local model clear tasks whose result you can check, such as a summary, a table or a sorted folder. For harder work, run a larger model with Hearthscale Server on your most capable device and use it from your other devices, or add a cloud service in Settings → Providers.',
         },
         {
           title: 'Free, on Windows and Linux.',
@@ -360,7 +360,7 @@ export const COMPARE = {
         },
         {
           title: 'Schedules, connectors and skills.',
-          body: 'With Schedules, a task runs once or on a repeat, in the app and with the model you choose. Runs happen while Hearthscale is running, even with the window closed; in Claude Cowork, scheduled tasks run in the cloud, so they also run while your computer is off. Connectors add tools from MCP servers, and skills hold the steps for a kind of task.',
+          body: 'With Schedules, a task runs once or on a repeat, in the app and with the model you choose. Runs happen while Hearthscale is running, even with the window closed; in Claude Cowork, scheduled tasks run in the cloud, so they also run while your device is off. Connectors add tools from MCP servers, and skills hold the steps for a kind of task.',
         },
         {
           title: 'Commands in a sandbox.',
@@ -372,7 +372,7 @@ export const COMPARE = {
         items: [
           {
             title: 'Install Hearthscale.',
-            body: 'Download Hearthscale for Windows or Linux, then download a chat model from the ones recommended for your computer.',
+            body: 'Download Hearthscale for Windows or Linux, then download a chat model from the ones recommended for your device.',
           },
           {
             title: 'Install Ash.',
@@ -394,7 +394,7 @@ export const COMPARE = {
           { label: 'Research on the web', cells: ['Yes, with the Browser app', 'Yes'] },
           {
             label: 'Scheduled tasks',
-            cells: ['While Hearthscale runs', 'In the cloud, with your computer off'],
+            cells: ['While Hearthscale runs', 'In the cloud, with your device off'],
           },
           {
             label: 'Use other programs on your screen',
@@ -446,7 +446,7 @@ export const COMPARE = {
         {
           question: 'Is there a free alternative to Claude Cowork?',
           answer:
-            'Yes. Ash is free, and so is Hearthscale, the app Ash runs in. With a model on your own computer, you need no subscription and no account. Claude Cowork needs a paid Claude plan: Pro costs 20 USD a month, or 200 USD a year.',
+            'Yes. Ash is free, and so is Hearthscale, the app Ash runs in. With a model on your own device, you need no subscription and no account. Claude Cowork needs a paid Claude plan: Pro costs 20 USD a month, or 200 USD a year.',
         },
         {
           question: 'Is there an open-source Claude Cowork alternative?',
@@ -461,7 +461,7 @@ export const COMPARE = {
         {
           question: 'Is Claude Cowork available on Linux?',
           answer:
-            'Yes, as a beta. The Claude desktop app for Linux supports Ubuntu 22.04 or later and Debian 12 or later, and Cowork there needs hardware virtualisation (KVM) turned on. Computer use and dictation are not available on Linux. Hearthscale runs on 64-bit Linux, from a Debian package or an AppImage.',
+            'Yes, as a beta. The Claude desktop app for Linux supports Ubuntu 22.04 or later and Debian 12 or later, and Cowork there needs hardware virtualisation (KVM) turned on. Control of the screen and dictation are not available on Linux. Hearthscale runs on 64-bit Linux, from a Debian package or an AppImage.',
         },
         {
           question: 'Can Claude Cowork use a local model?',
@@ -471,7 +471,7 @@ export const COMPARE = {
         {
           question: 'Claude Cowork vs Ash: which should I choose?',
           answer:
-            'Choose Claude Cowork for the most capable models, for a Mac or your phone, and for tasks that keep running in the cloud while your computer is off. Choose Ash to keep your files on your own computer, to work offline, and to pay nothing.',
+            'Choose Claude Cowork for the most capable models, for a Mac or your phone, and for tasks that keep running in the cloud while your device is off. Choose Ash to keep your files on your own device, to work offline, and to pay nothing.',
         },
         {
           question: 'Does Ash work offline?',
@@ -496,11 +496,11 @@ export const COMPARE = {
       points: [
         {
           title: 'Made for the desktop, not for chat apps.',
-          body: 'Ash does not work in Telegram, WhatsApp or other chat apps, and does not run on macOS. You use Ash in the Hearthscale window on a Windows or Linux computer. To message an agent from your phone, or to run one on a Mac, choose OpenClaw or Hermes Agent.',
+          body: 'Ash does not work in Telegram, WhatsApp or other chat apps, and does not run on macOS. You use Ash in the Hearthscale window on a Windows or Linux device. To message an agent from your phone, or to run one on a Mac, choose OpenClaw or Hermes Agent.',
         },
         {
           title: 'Full access is a risk.',
-          body: 'An agent reads web pages, emails and files that other people wrote, and any of them can hold instructions meant for the agent. With full access to your computer, one such instruction or one model mistake can delete files or read your passwords. OpenClaw and Hermes Agent run commands directly on your computer by default; a sandbox in Docker or another backend is yours to set up.',
+          body: 'An agent reads web pages, emails and files that other people wrote, and any of them can hold instructions meant for the agent. With full access to your device, one such instruction or one model mistake can delete files or read your passwords. OpenClaw and Hermes Agent run commands directly on your device by default; a sandbox in Docker or another backend is yours to set up.',
         },
         {
           title: 'A sandbox from the start.',
@@ -516,7 +516,7 @@ export const COMPARE = {
         },
         {
           title: 'Local models, ready on Windows.',
-          body: 'One installer for Windows 10 and 11 sets up Hearthscale and lists the models recommended for your computer. Hearthscale Server downloads, loads and runs the models for every app, and your other devices can use them over an end-to-end encrypted connection. Ollama and LM Studio work too.',
+          body: 'One installer for Windows 10 and 11 sets up Hearthscale and lists the models recommended for your device. Hearthscale Server downloads, loads and runs the models for every app, and your other devices can use them over an end-to-end encrypted connection. Ollama and LM Studio work too.',
         },
       ],
       steps: {
@@ -571,7 +571,7 @@ export const COMPARE = {
           },
           {
             label: 'Where commands run',
-            cells: ['In a sandbox, where enforced', 'On your computer', 'On your computer'],
+            cells: ['In a sandbox, where enforced', 'On your device', 'On your device'],
           },
           {
             label: 'Asks before a command',
@@ -652,7 +652,7 @@ export const COMPARE = {
         {
           question: 'Hermes Agent vs OpenClaw: what is the difference?',
           answer:
-            'Both are free, open-source agents under the MIT licence that you host yourself and reach from chat apps. OpenClaw is built around a Gateway that connects more than 20 messaging services and companion apps for desktop and phone. Hermes Agent, from Nous Research, is built around a learning loop: skills are created from finished tasks and improved in use, and memory carries across sessions. Both run commands directly on your computer unless you set up a sandbox.',
+            'Both are free, open-source agents under the MIT licence that you host yourself and reach from chat apps. OpenClaw is built around a Gateway that connects more than 20 messaging services and companion apps for desktop and phone. Hermes Agent, from Nous Research, is built around a learning loop: skills are created from finished tasks and improved in use, and memory carries across sessions. Both run commands directly on your device unless you set up a sandbox.',
         },
         {
           question: 'Is there an OpenClaw desktop app?',
@@ -667,10 +667,10 @@ export const COMPARE = {
         {
           question: 'Can OpenClaw or Hermes Agent use local models?',
           answer:
-            'Yes. In OpenClaw, the llama.cpp plugin sets up a local model, or you connect Ollama, LM Studio or another OpenAI-compatible server. Hermes Desktop has Local Models, which installs llama.cpp and a model sized for your hardware, and Hermes Agent also connects to Ollama and LM Studio. Hearthscale Server offers an OpenAI-compatible API on your computer too, the kind of endpoint both accept.',
+            'Yes. In OpenClaw, the llama.cpp plugin sets up a local model, or you connect Ollama, LM Studio or another OpenAI-compatible server. Hermes Desktop has Local Models, which installs llama.cpp and a model sized for your hardware, and Hermes Agent also connects to Ollama and LM Studio. Hearthscale Server offers an OpenAI-compatible API on your device too, the kind of endpoint both accept.',
         },
         {
-          question: 'Is it safe to give an AI agent full access to my computer?',
+          question: 'Is it safe to give an AI agent full access to my device?',
           answer:
             'It is a risk. A model can make mistakes, and a web page, email or file can hold instructions written to steer it. Keep the agent in a sandbox, grant only the folders a task needs, and keep approvals on for anything you cannot undo. In Hearthscale, Bypass all permissions is the only level without the sandbox, and you set it for one app at a time, after a warning.',
         },

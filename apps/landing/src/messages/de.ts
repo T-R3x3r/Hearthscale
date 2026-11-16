@@ -15,7 +15,7 @@ const messages: Messages = {
     download: {
       title: 'Hearthscale für Windows und Linux herunterladen',
       description:
-        'Hearthscale für Windows und Linux, Hearthscale Server und Installation per Befehl für Rechner ohne Desktop. Kostenlos. Die macOS-Version folgt noch.',
+        'Hearthscale für Windows und Linux, Hearthscale Server und Installation per Befehl für Geräte ohne Desktop. Kostenlos. Die macOS-Version folgt noch.',
     },
     enterprise: {
       title: 'Private, lokale KI für Unternehmen – Hearthscale',
@@ -54,7 +54,7 @@ const messages: Messages = {
     agent: {
       title: 'Lokaler KI-Agent für Windows und Linux – Hearthscale',
       description:
-        'Ash ist ein kostenloser lokaler KI-Agent und persönlicher Assistent für den PC. Lass Ash mit einem lokalen Modell an Dateien, Dokumenten und Code arbeiten.',
+        'Ash ist ein kostenloser lokaler KI-Agent und persönlicher Assistent für dein Gerät. Lass Ash mit einem lokalen Modell an Dateien, Dokumenten und Code arbeiten.',
     },
     dictation: {
       title: 'Offline-Spracherkennung für Windows und Linux – Hearthscale',
@@ -69,10 +69,10 @@ const messages: Messages = {
     imageGenerator: {
       title: 'Lokaler KI-Bildgenerator für Windows und Linux – Hearthscale',
       description:
-        'Erstelle und bearbeite KI-Bilder auf deinem PC, mit Image studio und Modellen wie FLUX, Qwen-Image und Stable Diffusion. Kostenlos, offline, ohne Account.',
+        'Erstelle und bearbeite KI-Bilder auf deinem Gerät, mit Image studio und Modellen wie FLUX, Qwen-Image und Stable Diffusion. Kostenlos, offline, ohne Account.',
     },
     musicGenerator: {
-      title: 'Kostenloser KI-Musikgenerator für deinen PC – Hearthscale',
+      title: 'Kostenloser KI-Musikgenerator für dein Gerät – Hearthscale',
       description:
         'Erstelle mit Music studio Songs aus wenigen Worten, mische sie auf Spuren und zerlege jeden Song in Stems. Kostenlos und offline, für Windows und Linux.',
     },
@@ -82,9 +82,9 @@ const messages: Messages = {
         'Stell Fragen zu deinen PDF-, Word-, Excel- und PowerPoint-Dateien, auf deinem eigenen Gerät. Jede Antwort nennt Datei und Seite. Kostenlos und privat.',
     },
     run: {
-      title: 'Welche KI-Modelle laufen auf meinem PC? – Hearthscale',
+      title: 'Welche KI-Modelle laufen auf meinem Gerät? – Hearthscale',
       description:
-        'Wähle VRAM und Arbeitsspeicher und sieh, welche lokalen KI-Modelle für deinen PC empfohlen sind, mit ihrer auf echten Computern gemessenen Geschwindigkeit.',
+        'Wähle VRAM und Arbeitsspeicher und sieh, welche lokalen KI-Modelle für dein Gerät empfohlen sind, mit ihrer auf echten Geräten gemessenen Geschwindigkeit.',
     },
   },
   nav: {
@@ -134,9 +134,14 @@ const messages: Messages = {
         line: 'Erstelle und bearbeite Bilder in Image studio. Probier {0}, {1} oder jedes andere Bildmodell aus, das du installierst.',
         alt: 'Image studio mit einem Bild des Harbour Street Café, erstellt aus einer Beschreibung, und den übrigen Bildern des Tages',
       },
+      dictation: {
+        app: 'Dictation',
+        line: 'Halte in jedem Programm eine Taste gedrückt und sprich, und die Wörter erscheinen dort, wo du tippst. Wähle das Spracherkennungsmodell, etwa {0} oder {1}.',
+        alt: 'Dictation im Einsatz: Die gesprochenen Wörter erscheinen in einem kleinen Fenster unten auf dem Bildschirm und landen dann dort, wo du tippst',
+      },
       ash: {
         app: 'Ash',
-        line: 'Chatte, plane und arbeite mit Ash an deinen Dateien. Ash funktioniert mit jedem Chatmodell deiner Wahl: {0} und {1} auf einem PC mit Grafikkarte oder {2} auf einem {3}.',
+        line: 'Chatte, plane und arbeite mit Ash an deinen Dateien. Ash funktioniert mit jedem Chatmodell deiner Wahl: {0} und {1} auf einem Gerät mit Grafikkarte oder {2} auf einem {3}.',
         alt: 'Ash mit einer Checkliste für den Eröffnungstag, erstellt aus den Notizen im Ordner Café opening, neben den Projekten und Unterhaltungen',
       },
     },
@@ -188,7 +193,7 @@ const messages: Messages = {
       {
         question: 'Was brauche ich dafür?',
         answer:
-          'Einen 64-Bit-Computer mit Windows 10 oder 11 oder mit Linux. Eine Grafikkarte macht Modelle schneller, ist aber nicht nötig. Der Server zeigt dir, welche Modelle auf deinem Gerät laufen können, bevor du eines herunterlädst.',
+          'Ein 64-Bit-Gerät mit Windows 10 oder 11 oder mit Linux. Eine Grafikkarte macht Modelle schneller, ist aber nicht nötig. Der Server zeigt dir, welche Modelle auf deinem Gerät laufen können, bevor du eines herunterlädst.',
       },
       {
         question: 'Kann ich jedes Modell ausführen?',
@@ -261,7 +266,7 @@ const messages: Messages = {
     private: 'Private KI',
     airGapped: 'Air-Gap-KI',
     compare: 'Vergleiche',
-    run: 'Was läuft auf meinem PC?',
+    run: 'Was läuft auf meinem Gerät?',
     developers: 'Entwickler',
     build: 'App entwickeln',
     publish: 'Veröffentlichen',
@@ -359,7 +364,7 @@ const messages: Messages = {
   },
   about: {
     title: 'Über Hearthscale',
-    body: 'Hearthscale ist eine Desktop-App für Windows und Linux, mit der du KI-Modelle auf deinem eigenen Gerät ausführst, und die Plattform für die Apps und Agenten, die sie nutzen. Hearthscale ist kostenlos und braucht keinen Account. Apps kommen aus dem Marketplace, jede läuft in einer Sandbox mit der Berechtigungsstufe, die du festlegst, und mit Hearthscale Server läuft ein Modell auf einem einzigen Rechner für alle deine Geräte. Hinter Hearthscale steht {0}.',
+    body: 'Hearthscale ist eine Desktop-App für Windows und Linux, mit der du KI-Modelle auf deinem eigenen Gerät ausführst, und die Plattform für die Apps und Agenten, die sie nutzen. Hearthscale ist kostenlos und braucht keinen Account. Apps kommen aus dem Marketplace, jede läuft in einer Sandbox mit der Berechtigungsstufe, die du festlegst, und mit Hearthscale Server läuft ein Modell auf einem einzigen Gerät für alle deine Geräte. Hinter Hearthscale steht {0}.',
   },
   contact: {
     title: 'Kontakt',
@@ -367,7 +372,7 @@ const messages: Messages = {
   },
   enterprise: {
     h1: 'Nur lokal ist wirklich privat.',
-    lead: 'Deine Daten sind wertvoll und sollten bei dir bleiben. Mit Hearthscale kann eine Organisation lokale KI-Anwendungen ganz einfach entwickeln, nutzen und bereitstellen: Agenten und die KI in alltäglichen Werkzeugen wie E-Mail, Autovervollständigung und Diktierfunktion. Hearthscale ist auf Datenschutz, Nachvollziehbarkeit und die Anforderungen von Organisationen ausgelegt. Ein leistungsstarker Rechner mit Hearthscale Server kann ein ganzes Team mit Inferenz versorgen. Alles läuft auf deiner eigenen Hardware, On-Premises, mit oder ohne Internetzugang.',
+    lead: 'Deine Daten sind wertvoll und sollten bei dir bleiben. Mit Hearthscale kann eine Organisation lokale KI-Anwendungen ganz einfach entwickeln, nutzen und bereitstellen: Agenten und die KI in alltäglichen Werkzeugen wie E-Mail, Autovervollständigung und Diktierfunktion. Hearthscale ist auf Datenschutz, Nachvollziehbarkeit und die Anforderungen von Organisationen ausgelegt. Ein leistungsstarkes Gerät mit Hearthscale Server kann ein ganzes Team mit Inferenz versorgen. Alles läuft auf deiner eigenen Hardware, On-Premises, mit oder ohne Internetzugang.',
     supporting: {
       title: 'Organisationen als Unterstützer',
       note: [
@@ -401,15 +406,15 @@ const messages: Messages = {
     points: [
       {
         title: 'Private LLMs für das ganze Team.',
-        body: 'Führe Hearthscale Server auf deinem leistungsstärksten Rechner aus, und jeder Windows- oder Linux-Computer mit Hearthscale nutzt die Modelle dort. Alle arbeiten mit Ash und den anderen Apps auf lokalen Modellen, und nichts geht an einen Cloud-Dienst, solange du keinen hinzufügst.',
+        body: 'Führe Hearthscale Server auf deinem leistungsstärksten Gerät aus, und jedes Windows- oder Linux-Gerät mit Hearthscale nutzt die Modelle dort. Alle arbeiten mit Ash und den anderen Apps auf lokalen Modellen, und nichts geht an einen Cloud-Dienst, solange du keinen hinzufügst.',
       },
       {
         title: 'On-Premises, mit oder ohne Internet.',
-        body: 'Im selben Netzwerk finden Computer den Server über lokale Erkennung und verbinden sich direkt mit ihm, ohne Account und ohne Internetzugang. Aus einem anderen Netzwerk verbinden sie sich über die Endpoint-ID des Servers.',
+        body: 'Im selben Netzwerk finden Geräte den Server über lokale Erkennung und verbinden sich direkt mit ihm, ohne Account und ohne Internetzugang. Aus einem anderen Netzwerk verbinden sie sich über die Endpoint-ID des Servers.',
       },
       {
         title: 'Verschlüsselt und freigegeben, Gerät für Gerät.',
-        body: 'Verbindungen sind mit iroh Ende-zu-Ende-verschlüsselt, und ein Gerät ohne deinen Account braucht deine Zustimmung auf dem Server. Ein verbundenes Gerät kann die Modelle nutzen, erhält aber nie Zugriff auf Dateien, Prozesse oder Zugangsdaten des Rechners, auf dem der Server läuft.',
+        body: 'Verbindungen sind mit iroh Ende-zu-Ende-verschlüsselt, und ein Gerät ohne deinen Account braucht deine Zustimmung auf dem Server. Ein verbundenes Gerät kann die Modelle nutzen, erhält aber nie Zugriff auf Dateien, Prozesse oder Zugangsdaten des Geräts, auf dem der Server läuft.',
       },
       {
         title: 'Deine Daten bleiben im Unternehmen.',
@@ -417,11 +422,11 @@ const messages: Messages = {
       },
       {
         title: 'Installation ganz nach Bedarf.',
-        body: 'Nutze den Installer auf jedem Desktop-Rechner, die Installation per Befehl auf einem Server ohne Bildschirm oder das Docker-Image mit einer Grafikkarte von NVIDIA, AMD oder Intel.',
+        body: 'Nutze den Installer auf jedem Desktop, die Installation per Befehl auf einem Server ohne Bildschirm oder das Docker-Image mit einer Grafikkarte von NVIDIA, AMD oder Intel.',
       },
       {
         title: 'Jede App in einer Sandbox.',
-        body: 'Agenten und Apps arbeiten auf dem Computer der jeweiligen Person, in einer Sandbox, nur mit Zugriff auf die Ordner, die diese Person freigibt, und mit der Berechtigungsstufe, die für jede App festgelegt ist. Unter Windows braucht die Sandbox Windows 11 24H2 mit dem Update vom August 2026.',
+        body: 'Agenten und Apps arbeiten auf dem Gerät der jeweiligen Person, in einer Sandbox, nur mit Zugriff auf die Ordner, die diese Person freigibt, und mit der Berechtigungsstufe, die für jede App festgelegt ist. Unter Windows braucht die Sandbox Windows 11 24H2 mit dem Update vom August 2026.',
       },
     ],
     faqNote: 'Häufige Fragen zu Hearthscale für Unternehmen.',
@@ -429,7 +434,7 @@ const messages: Messages = {
       {
         question: 'Können wir Hearthscale On-Premises ohne Internetzugang betreiben?',
         answer:
-          'Ja. Installiere Hearthscale, starte Hearthscale Server einmal mit Verbindung, damit der Server die Runtimes herunterlädt, und lade deine Modelle herunter. Danach braucht nichts mehr das Internet, und Computer im selben Netzwerk finden den Server über lokale Erkennung.',
+          'Ja. Installiere Hearthscale, starte Hearthscale Server einmal mit Verbindung, damit der Server die Runtimes herunterlädt, und lade deine Modelle herunter. Danach braucht nichts mehr das Internet, und Geräte im selben Netzwerk finden den Server über lokale Erkennung.',
       },
       {
         question: 'Welche Modelle können wir nutzen?',
@@ -454,10 +459,10 @@ const messages: Messages = {
     ],
   },
   run: {
-    h1: 'Welche KI-Modelle laufen auf deinem Computer?',
-    lead: 'Wähle den Speicher deiner Grafikkarte und deines Computers, um die empfohlenen Modelle mit ihrer Größe und ihrer gemessenen Geschwindigkeit zu sehen.',
+    h1: 'Welche KI-Modelle laufen auf deinem Gerät?',
+    lead: 'Wähle den Speicher deiner Grafikkarte und deines Geräts, um die empfohlenen Modelle mit ihrer Größe und ihrer gemessenen Geschwindigkeit zu sehen.',
     form: {
-      label: 'Dein Computer',
+      label: 'Dein Gerät',
       graphics: 'Grafikspeicher',
       none: 'Keine oder integrierte Grafik',
       memory: 'Speicher',
@@ -489,11 +494,11 @@ const messages: Messages = {
       },
     },
     speed: '{0} Tokens pro Sekunde',
-    measured: 'Gemessen auf {0} Computern',
+    measured: 'Gemessen auf {0} Geräten',
     open: 'In Hearthscale öffnen',
     failed: 'Die empfohlenen Modelle konnten nicht geladen werden. Versuche es später noch einmal.',
     explain: {
-      title: 'Was bestimmt, welche Modelle auf deinem Computer laufen',
+      title: 'Was bestimmt, welche Modelle auf deinem Gerät laufen',
       body: [
         'Der Speicher. Solange du ein Modell nutzt, bleiben seine Gewichte, also die Dateien, die du herunterlädst, im Speicher. Ein Chatmodell hält dort auch seinen Kontext: die Unterhaltung und die Dateien, die du ihm gibst.',
         'Am schnellsten arbeitet eine Grafikkarte aus ihrem eigenen Speicher, auch VRAM genannt. Hearthscale Server hält davon 512 MB für andere Programme frei, und der Kontext eines Chatmodells belegt 15 % der Größe seiner Dateien, mindestens 1,5 GB. Kann die Grafikkarte nicht das ganze Modell aufnehmen, kommt der Rest in den Arbeitsspeicher, der langsamer ist.',
@@ -522,18 +527,18 @@ const messages: Messages = {
       },
       'no-graphics-card': {
         title: 'Chatmodelle ohne Grafikkarte',
-        body: 'Diese lokalen LLMs sind für einen Computer ohne Grafikkarte oder mit integrierter Grafik und 16 GB Arbeitsspeicher empfohlen. Die Hälfte des Arbeitsspeichers, 8 GB, nimmt das Modell auf, und der Prozessor übernimmt die Arbeit.',
+        body: 'Diese lokalen LLMs sind für ein Gerät ohne Grafikkarte oder mit integrierter Grafik und 16 GB Arbeitsspeicher empfohlen. Die Hälfte des Arbeitsspeichers, 8 GB, nimmt das Modell auf, und der Prozessor übernimmt die Arbeit.',
       },
     },
     speeds: {
       title: 'So werden die Geschwindigkeiten gemessen',
       body: [
         'Hearthscale Server misst die Ausgabegeschwindigkeit jedes Chatmodells und sendet den Median des Tages in einem täglichen Leistungsbericht, solange Share usage data eingeschaltet ist.',
-        'Eine Geschwindigkeit wird angezeigt, wenn mindestens fünf Computer das Modell in den letzten 30 Tagen gemeldet haben, alle ohne Grafikkarte, alle mit Grafikspeicher im selben Bereich (bis 8, 12, 16 oder 24 GB, oder mehr als 24 GB) oder alle mit derselben Grafikkarte. Sie ist der Median ihrer Geschwindigkeiten. Ein Bericht nennt kein Gerät, deshalb zählen zwei Computer als verschieden, wenn sich ihr Prozessor, ihr Arbeitsspeicher oder ihr größter Grafikprozessor unterscheidet. Haben weniger Computer ein Modell gemeldet, wird noch keine Geschwindigkeit angezeigt.',
+        'Eine Geschwindigkeit wird angezeigt, wenn mindestens fünf Geräte das Modell in den letzten 30 Tagen gemeldet haben, alle ohne Grafikkarte, alle mit Grafikspeicher im selben Bereich (bis 8, 12, 16 oder 24 GB, oder mehr als 24 GB) oder alle mit derselben Grafikkarte. Sie ist der Median ihrer Geschwindigkeiten. Ein Bericht nennt kein Gerät, deshalb zählen zwei Geräte als verschieden, wenn sich ihr Prozessor, ihr Arbeitsspeicher oder ihr größter Grafikprozessor unterscheidet. Haben weniger Geräte ein Modell gemeldet, wird noch keine Geschwindigkeit angezeigt.',
       ],
       more: 'Was ein täglicher Bericht enthält',
     },
-    faqNote: 'Häufige Fragen zum Ausführen von KI auf deinem Computer.',
+    faqNote: 'Häufige Fragen zum Ausführen von KI auf deinem Gerät.',
     faq: [
       {
         question: 'Läuft lokale KI auch ohne Grafikkarte?',
@@ -568,7 +573,7 @@ const messages: Messages = {
       {
         question: 'Auf welchen Systemen läuft Hearthscale?',
         answer:
-          'Auf einem 64-Bit-Computer mit Windows 10 oder 11 oder mit Linux. macOS folgt in Kürze.',
+          'Auf einem 64-Bit-Gerät mit Windows 10 oder 11 oder mit Linux. macOS folgt in Kürze.',
       },
     ],
   },
@@ -580,7 +585,7 @@ const messages: Messages = {
   },
   landing: {
     offline: {
-      h1: 'Offline-KI auf deinem Computer.',
+      h1: 'Offline-KI auf deinem Gerät.',
       lead: [
         'Lade ein Modell einmal herunter und nutze es dann ohne Internetverbindung.',
         'Modelle für Chat, Sprache, Bild, Video und Musik, auf deinem eigenen Gerät.',
@@ -613,7 +618,7 @@ const messages: Messages = {
         {
           question: 'Kann ich ChatGPT offline nutzen?',
           answer:
-            'Nein. ChatGPT läuft auf den Servern von OpenAI und braucht eine Internetverbindung. Mit Hearthscale chattest du mit einem Modell wie Qwen oder Gemma auf deinem eigenen Computer, ganz ohne Verbindung.',
+            'Nein. ChatGPT läuft auf den Servern von OpenAI und braucht eine Internetverbindung. Mit Hearthscale chattest du mit einem Modell wie Qwen oder Gemma auf deinem eigenen Gerät, ganz ohne Verbindung.',
         },
         {
           question: 'Wofür brauche ich eine Internetverbindung?',
@@ -626,7 +631,7 @@ const messages: Messages = {
             'Jedes Modell, das eine Runtime von Hearthscale Server ausführen kann: Chatmodelle wie Qwen und Gemma sowie Modelle für Sprache, Bilder, Musik und Video. Der Server zeigt dir, welche Modelle auf deinem Gerät laufen können, bevor du eines herunterlädst.',
         },
         {
-          question: 'Brauche ich einen leistungsstarken Computer?',
+          question: 'Brauche ich ein leistungsstarkes Gerät?',
           answer:
             'Nein. Eine Grafikkarte macht Modelle schneller, ist aber nicht nötig. Kleinere Modelle laufen auch auf einem gewöhnlichen Laptop.',
         },
@@ -680,7 +685,7 @@ const messages: Messages = {
         {
           question: 'Ist lokale KI sicher?',
           answer:
-            'Deine Daten bleiben auf deinem Gerät, und Hearthscale begrenzt, was Apps tun können. Jede App läuft in einer Sandbox und hat nur Zugriff auf die Dateien und Ordner, die du freigibst, und für jede App legst du eine Berechtigungsstufe fest. Unter Windows braucht die Sandbox Windows 11 24H2 mit dem Update vom August 2026. Ein Gerät, das die Modelle deines Servers nutzt, erhält nie Zugriff auf die Dateien auf diesem Rechner.',
+            'Deine Daten bleiben auf deinem Gerät, und Hearthscale begrenzt, was Apps tun können. Jede App läuft in einer Sandbox und hat nur Zugriff auf die Dateien und Ordner, die du freigibst, und für jede App legst du eine Berechtigungsstufe fest. Unter Windows braucht die Sandbox Windows 11 24H2 mit dem Update vom August 2026. Ein Gerät, das die Modelle deines Servers nutzt, erhält nie Zugriff auf die Dateien auf dem Gerät des Servers.',
         },
         {
           question: 'Kann ich auch Cloud-Modelle nutzen?',
@@ -707,11 +712,11 @@ const messages: Messages = {
         },
         {
           title: 'Ein Server für das ganze Team.',
-          body: 'Führe Hearthscale Server auf deinem leistungsstärksten Rechner aus. Andere Geräte finden ihn im lokalen Netzwerk und verbinden sich direkt mit ihm, ohne Account und ohne Internetzugang. Bevor sich ein neues Gerät verbindet, fragt der Server bei dir nach.',
+          body: 'Führe Hearthscale Server auf deinem leistungsstärksten Gerät aus. Andere Geräte finden ihn im lokalen Netzwerk und verbinden sich direkt mit ihm, ohne Account und ohne Internetzugang. Bevor sich ein neues Gerät verbindet, fragt der Server bei dir nach.',
         },
         {
           title: 'Verschlüsselt zwischen Geräten.',
-          body: 'Verbindungen zwischen Geräten sind mit iroh, einer Open-Source-Netzwerkbibliothek, Ende-zu-Ende-verschlüsselt. Ein verbundenes Gerät kann die Modelle des Servers nutzen, erhält aber nie Zugriff auf die Dateien auf diesem Rechner.',
+          body: 'Verbindungen zwischen Geräten sind mit iroh, einer Open-Source-Netzwerkbibliothek, Ende-zu-Ende-verschlüsselt. Ein verbundenes Gerät kann die Modelle des Servers nutzen, erhält aber nie Zugriff auf die Dateien auf dem Gerät des Servers.',
         },
         {
           title: 'Eigene Modelle mitbringen.',
@@ -740,7 +745,7 @@ const messages: Messages = {
             'Standardmäßig senden die App und der Server Nutzungsdaten, wenn sie eine Verbindung haben. Unterhaltungen, Prompts und Dateien sind nie darin enthalten, und du kannst das Senden unter Settings → Privacy abschalten.',
         },
         {
-          question: 'Kann der Server auf einem Rechner ohne Bildschirm laufen?',
+          question: 'Kann der Server auf einem Gerät ohne Bildschirm laufen?',
           answer:
             'Ja. Installiere Hearthscale Server über die Befehlszeile unter Linux oder Windows, oder führe ihn mit Docker aus.',
         },
@@ -805,12 +810,12 @@ const messages: Messages = {
         {
           question: 'Was ist ein KI-Server für zuhause?',
           answer:
-            'Ein KI-Server für zuhause ist ein Gerät bei dir zuhause, das KI-Modelle für deine anderen Geräte ausführt. So kann ein Laptop Modelle nutzen, die größer sind, als er selbst ausführen könnte. Man nennt ihn auch selbst gehosteten LLM-Server: Ein LLM, ein großes Sprachmodell, ist die Art von Modell hinter einem Chat. Mit Hearthscale kann jedes 64-Bit-Gerät mit Windows oder Linux und Hearthscale Server einer sein, etwa ein Desktop-PC mit starker Grafikkarte, ein Mini-PC oder ein NAS.',
+            'Ein KI-Server für zuhause ist ein Gerät bei dir zuhause, das KI-Modelle für deine anderen Geräte ausführt. So kann ein Laptop Modelle nutzen, die größer sind, als er selbst ausführen könnte. Man nennt ihn auch selbst gehosteten LLM-Server: Ein LLM, ein großes Sprachmodell, ist die Art von Modell hinter einem Chat. Mit Hearthscale kann jedes 64-Bit-Gerät mit Windows oder Linux und Hearthscale Server einer sein, etwa ein Desktop mit starker Grafikkarte, ein Mini-PC oder ein NAS.',
         },
         {
-          question: 'Wie nutze ich ein lokales LLM von einem anderen Computer aus?',
+          question: 'Wie nutze ich ein lokales LLM von einem anderen Gerät aus?',
           answer:
-            'Installiere Hearthscale auf dem anderen Computer. Melde dich auf beiden mit demselben Hearthscale-Account an, oder füge den Server mit der Endpoint-ID aus dem Server-Fenster hinzu und lass das neue Gerät dort zu. Wähle dann in einer Unterhaltung eines der Modelle des Servers, und die Antworten kommen vom Server.',
+            'Installiere Hearthscale auf dem anderen Gerät. Melde dich auf beiden mit demselben Hearthscale-Account an, oder füge den Server mit der Endpoint-ID aus dem Server-Fenster hinzu und lass das neue Gerät dort zu. Wähle dann in einer Unterhaltung eines der Modelle des Servers, und die Antworten kommen vom Server.',
         },
         {
           question: 'Kann ich meinen KI-Server auch unterwegs nutzen?',
@@ -845,15 +850,15 @@ const messages: Messages = {
       ],
     },
     agent: {
-      h1: 'Ein lokaler KI-Agent für deinen Computer.',
+      h1: 'Ein lokaler KI-Agent für dein Gerät.',
       lead: [
         'Lass Ash, einen kostenlosen KI-Agenten, an deinen Dateien, Dokumenten und Code arbeiten.',
-        'Privat, mit einem Modell auf deinem eigenen Computer.',
+        'Privat, mit einem Modell auf deinem eigenen Gerät.',
       ],
       points: [
         {
           title: 'Ein KI-Agent, der lokal läuft.',
-          body: 'Ash nutzt ein Chatmodell, das Tools verwenden kann, etwa um eine Datei zu lesen oder einen Befehl auszuführen. Das Modell läuft auf diesem Computer oder auf einem anderen Gerät mit Hearthscale Server. Mit einem lokalen Modell bleiben deine Prompts und Dateien auf deinen Geräten, und du kannst ohne Internetverbindung arbeiten. Nur Webrecherche und Connectors zu Onlinediensten brauchen eine.',
+          body: 'Ash nutzt ein Chatmodell, das Tools verwenden kann, etwa um eine Datei zu lesen oder einen Befehl auszuführen. Das Modell läuft auf diesem Gerät oder auf einem anderen Gerät mit Hearthscale Server. Mit einem lokalen Modell bleiben deine Prompts und Dateien auf deinen Geräten, und du kannst ohne Internetverbindung arbeiten. Nur Webrecherche und Connectors zu Onlinediensten brauchen eine.',
         },
         {
           title: 'Fragen zu deinen Dateien und Zahlen.',
@@ -903,12 +908,12 @@ const messages: Messages = {
         {
           question: 'Welche Modelle kann Ash nutzen?',
           answer:
-            'Jedes Chatmodell, das Tools verwenden kann: auf diesem Computer, auf einem anderen Gerät mit Hearthscale Server, in Ollama oder LM Studio oder bei einem Cloud-Dienst, den du hinzufügst. In Explore im Server-Fenster zeigt ein Symbol an jedem Modell, ob es Tools verwenden kann. Bei einem Cloud-Dienst geht das, was du sendest, an diesen Dienst.',
+            'Jedes Chatmodell, das Tools verwenden kann: auf diesem Gerät, auf einem anderen Gerät mit Hearthscale Server, in Ollama oder LM Studio oder bei einem Cloud-Dienst, den du hinzufügst. In Explore im Server-Fenster zeigt ein Symbol an jedem Modell, ob es Tools verwenden kann. Bei einem Cloud-Dienst geht das, was du sendest, an diesen Dienst.',
         },
         {
           question: 'Was brauche ich für einen lokalen KI-Agenten?',
           answer:
-            'Windows 10 oder 11 oder Linux auf einem 64-Bit-Computer. Eine Grafikkarte ist optional; mit einer kommen Antworten schneller. Unter Windows braucht die Sandbox für Befehle Windows 11 24H2 mit dem Update vom August 2026 oder neuer. Bei einer älteren Version zeigt Settings → Permissions Not enforced, und Befehle laufen mit deinen eigenen Rechten.',
+            'Windows 10 oder 11 oder Linux auf einem 64-Bit-Gerät. Eine Grafikkarte ist optional; mit einer kommen Antworten schneller. Unter Windows braucht die Sandbox für Befehle Windows 11 24H2 mit dem Update vom August 2026 oder neuer. Bei einer älteren Version zeigt Settings → Permissions Not enforced, und Befehle laufen mit deinen eigenen Rechten.',
         },
         {
           question: 'Funktioniert Ash offline?',
@@ -988,7 +993,7 @@ const messages: Messages = {
       },
       compare: {
         title: 'Dictation im Vergleich.',
-        note: 'Laut den Websites der jeweiligen Anbieter, geprüft am 16. November 2026. Die Spracheingabe ist in Windows enthalten, Wispr Flow läuft auch auf dem Mac und auf Smartphones, und mit Dragon kannst du den Computer auch per Sprache steuern.',
+        note: 'Laut den Websites der jeweiligen Anbieter, geprüft am 16. November 2026. Die Spracheingabe ist in Windows enthalten, Wispr Flow läuft auch auf dem Mac und auf Smartphones, und mit Dragon kannst du das Gerät auch per Sprache steuern.',
         columns: ['Dictation', 'Windows-Spracheingabe', 'Wispr Flow', 'Dragon Professional'],
         rows: [
           {
@@ -997,7 +1002,7 @@ const messages: Messages = {
               'Auf deinem Gerät',
               'Im Onlinedienst von Microsoft',
               'In der Cloud von Wispr',
-              'Auf dem Computer',
+              'Auf dem Gerät',
             ],
           },
           {
@@ -1066,7 +1071,7 @@ const messages: Messages = {
             'Mit Dictation schon: Sobald das Spracherkennungsmodell heruntergeladen ist, kannst du die Internetverbindung trennen. Die Windows-Spracheingabe, die du mit Windows-Taste+H startest, braucht eine Verbindung, weil sie die Online-Spracherkennung von Microsoft nutzt.',
         },
         {
-          question: 'Wie wandle ich am Computer Sprache in Text um?',
+          question: 'Wie wandle ich auf meinem Gerät Sprache in Text um?',
           answer:
             'Halte Strg+Umschalt+Leertaste überall gedrückt, wo du tippen kannst, vom Textverarbeitungsprogramm bis zum Browser oder Terminal, dann sprich und lass los. Ein Passwortfeld wird nie gelesen, und Wörter, die du hineinsprichst, landen nicht in History.',
         },
@@ -1246,7 +1251,7 @@ const messages: Messages = {
         {
           question: 'Was brauche ich dafür?',
           answer:
-            'Windows 10 oder 11 oder Linux auf einem 64-Bit-Computer. Die Einführung bietet die für dein Gerät empfohlenen Modelle an. Notizen von einem Chatmodell unter etwa 4 Milliarden Parametern, einem Maß für die Größe eines Modells, wiederholen oft das Transkript. Wähle also ein größeres, wenn dein Gerät es ausführen kann.',
+            'Windows 10 oder 11 oder Linux auf einem 64-Bit-Gerät. Die Einführung bietet die für dein Gerät empfohlenen Modelle an. Notizen von einem Chatmodell unter etwa 4 Milliarden Parametern, einem Maß für die Größe eines Modells, wiederholen oft das Transkript. Wähle also ein größeres, wenn dein Gerät es ausführen kann.',
         },
         {
           question: 'Gibt es eine Version für den Mac?',
@@ -1258,7 +1263,7 @@ const messages: Messages = {
     imageGenerator: {
       h1: 'Bilder mit lokaler KI erstellen und bearbeiten.',
       lead: [
-        'Beschreibe, was du sehen willst, und das Bild entsteht auf deinem eigenen Computer.',
+        'Beschreibe, was du sehen willst, und das Bild entsteht auf deinem eigenen Gerät.',
         'Kostenlos für Windows und Linux, ohne Credits und ohne Account.',
       ],
       points: [
@@ -1279,12 +1284,12 @@ const messages: Messages = {
           body: 'Nach den ersten Downloads braucht Image studio keine Internetverbindung. Deine Worte und Bilder gehen nur an deine eigenen Hearthscale Server, nie an einen Cloud-Dienst, und die Bilder bleiben im eigenen Ordner von Image studio.',
         },
         {
-          title: 'Sieh, was auf deinem Computer läuft.',
-          body: 'Ein Modell, das zu groß für deinen Computer ist, wird nie empfohlen. Bevor du im Server eine Datei herunterlädst, zeigt eine Markierung darunter, ob deine Grafikkarte das ganze Modell oder einen Teil davon aufnehmen kann oder ob die Datei wahrscheinlich zu groß für deinen Computer ist.',
+          title: 'Sieh, was auf deinem Gerät läuft.',
+          body: 'Ein Modell, das zu groß für dein Gerät ist, wird nie empfohlen. Bevor du im Server eine Datei herunterlädst, zeigt eine Markierung darunter, ob deine Grafikkarte das ganze Modell oder einen Teil davon aufnehmen kann oder ob die Datei wahrscheinlich zu groß für dein Gerät ist.',
         },
         {
-          title: 'Nutze die Grafikkarte eines anderen Computers.',
-          body: 'Bilder entstehen auf diesem Computer oder auf einem Hearthscale Server, den du mit ihm gekoppelt hast. Kopple einen Laptop mit dem Server auf deinem Desktop-PC und erstelle auf dem Laptop Bilder mit der Grafikkarte des Desktop-PCs. Die Verbindung zwischen ihnen ist Ende-zu-Ende-verschlüsselt.',
+          title: 'Nutze die Grafikkarte eines anderen Geräts.',
+          body: 'Bilder entstehen auf diesem Gerät oder auf einem Hearthscale Server, den du mit ihm gekoppelt hast. Kopple einen Laptop mit dem Server auf deinem Desktop und erstelle auf dem Laptop Bilder mit der Grafikkarte des Desktops. Die Verbindung zwischen ihnen ist Ende-zu-Ende-verschlüsselt.',
         },
       ],
       steps: {
@@ -1300,7 +1305,7 @@ const messages: Messages = {
           },
           {
             title: 'Lade ein Modell herunter und wähle Make.',
-            body: 'Wenn du Image studio zum ersten Mal öffnest, lade das für deinen Computer empfohlene Bildmodell herunter. Schreib dann, was du sehen willst, und wähle Make.',
+            body: 'Wenn du Image studio zum ersten Mal öffnest, lade das für dein Gerät empfohlene Bildmodell herunter. Schreib dann, was du sehen willst, und wähle Make.',
           },
         ],
       },
@@ -1309,7 +1314,7 @@ const messages: Messages = {
         {
           question: 'Ist dieser KI-Bildgenerator kostenlos?',
           answer:
-            'Ja. Hearthscale und Image studio sind kostenlos und brauchen keinen Account. Die Bilder entstehen auf deinem eigenen Computer, deshalb gibt es keine Credits zu kaufen und keine Grenze dafür, wie viele du erstellst.',
+            'Ja. Hearthscale und Image studio sind kostenlos und brauchen keinen Account. Die Bilder entstehen auf deinem eigenen Gerät, deshalb gibt es keine Credits zu kaufen und keine Grenze dafür, wie viele du erstellst.',
         },
         {
           question: 'Kann ich KI-Bilder offline erstellen?',
@@ -1344,7 +1349,7 @@ const messages: Messages = {
       ],
     },
     musicGenerator: {
-      h1: 'Musik mit KI erstellen, auf deinem eigenen Computer.',
+      h1: 'Musik mit KI erstellen, auf deinem eigenen Gerät.',
       lead: [
         'Beschreibe einen Song in wenigen Worten und gestalte ihn dann auf Spuren in Music studio.',
         'Kostenlos und offline, ohne Account.',
@@ -1364,15 +1369,15 @@ const messages: Messages = {
         },
         {
           title: 'Einen Song in Stems zerlegen.',
-          body: 'Zieh eine WAV-, MP3-, FLAC-, OGG- oder M4A-Datei auf Music studio, öffne das Menü des Clips und wähle Split into stems. Gesang, Schlagzeug, Bass und der Rest landen auf eigenen Spuren, sodass du den Gesang stummschalten oder allein exportieren kannst. Die Trennung findet auf deinem Computer statt, ohne Minutenlimit, mit dem Trennmodell, das du auf der Seite von Music studio unter Settings → Apps wählst, etwa HTDemucs.',
+          body: 'Zieh eine WAV-, MP3-, FLAC-, OGG- oder M4A-Datei auf Music studio, öffne das Menü des Clips und wähle Split into stems. Gesang, Schlagzeug, Bass und der Rest landen auf eigenen Spuren, sodass du den Gesang stummschalten oder allein exportieren kannst. Die Trennung findet auf deinem Gerät statt, ohne Minutenlimit, mit dem Trennmodell, das du auf der Seite von Music studio unter Settings → Apps wählst, etwa HTDemucs.',
         },
         {
           title: 'ACE-Step 1.5 und andere Musikmodelle ausführen.',
-          body: 'Erstelle Songs mit Modellen wie ACE-Step 1.5, Stable Audio 3 und MiniMax Music 3. In der Auswahl neben Make siehst du, wie viel Speicher jedes Modell braucht, und kannst eines herunterladen, das noch nicht auf deinem Computer ist.',
+          body: 'Erstelle Songs mit Modellen wie ACE-Step 1.5, Stable Audio 3 und MiniMax Music 3. In der Auswahl neben Make siehst du, wie viel Speicher jedes Modell braucht, und kannst eines herunterladen, das noch nicht auf deinem Gerät ist.',
         },
         {
           title: 'Ein lokaler KI-Musikgenerator.',
-          body: 'Songs entstehen mit Musikmodellen auf deinem eigenen Computer oder auf einem Hearthscale Server, den du mit ihm gekoppelt hast, nie in einem Cloud-Dienst. Deine Songs, Versionen und Snippets bleiben in der Datenbank von Music studio auf deinem Computer.',
+          body: 'Songs entstehen mit Musikmodellen auf deinem eigenen Gerät oder auf einem Hearthscale Server, den du mit ihm gekoppelt hast, nie in einem Cloud-Dienst. Deine Songs, Versionen und Snippets bleiben in der Datenbank von Music studio auf deinem Gerät.',
         },
       ],
       steps: {
@@ -1380,11 +1385,11 @@ const messages: Messages = {
         items: [
           {
             title: 'Installiere Hearthscale.',
-            body: 'Lade Hearthscale herunter und installiere es auf deinem Computer mit Windows oder Linux. Hearthscale Server, der die Musikmodelle ausführt, ist enthalten.',
+            body: 'Lade Hearthscale herunter und installiere es auf deinem Gerät mit Windows oder Linux. Hearthscale Server, der die Musikmodelle ausführt, ist enthalten.',
           },
           {
             title: 'Installiere Music studio.',
-            body: 'Such Music studio im Marketplace und wähle Install. Wenn sich Music studio öffnet, wähle Download auf der Karte mit dem Musikmodell, das für deinen Computer empfohlen ist.',
+            body: 'Such Music studio im Marketplace und wähle Install. Wenn sich Music studio öffnet, wähle Download auf der Karte mit dem Musikmodell, das für dein Gerät empfohlen ist.',
           },
           {
             title: 'Beschreibe einen Song und wähle Make.',
@@ -1394,7 +1399,7 @@ const messages: Messages = {
       },
       compare: {
         title: 'Music studio und Suno im Vergleich.',
-        note: 'Suno ist ein Onlinedienst, der im Browser läuft, auch auf dem Mac, und in Apps für iPhone und Android. Mit Music studio entstehen Songs auf deinem eigenen Computer. Die Angaben zu Suno stammen von suno.com, Stand 16. November 2026.',
+        note: 'Suno ist ein Onlinedienst, der im Browser läuft, auch auf dem Mac, und in Apps für iPhone und Android. Mit Music studio entstehen Songs auf deinem eigenen Gerät. Die Angaben zu Suno stammen von suno.com, Stand 16. November 2026.',
         columns: ['Music studio', 'Suno Free', 'Suno Pro'],
         rows: [
           {
@@ -1407,7 +1412,7 @@ const messages: Messages = {
           },
           {
             label: 'Wo Songs entstehen',
-            cells: ['Auf deinem Computer', 'Im Onlinedienst von Suno', 'Im Onlinedienst von Suno'],
+            cells: ['Auf deinem Gerät', 'Im Onlinedienst von Suno', 'Im Onlinedienst von Suno'],
           },
           { label: 'Funktioniert offline', cells: ['Ja', 'Nein', 'Nein'] },
           {
@@ -1439,7 +1444,7 @@ const messages: Messages = {
         {
           question: 'Ist dieser KI-Musikgenerator kostenlos?',
           answer:
-            'Ja. Hearthscale und Music studio kosten nichts und brauchen keinen Account. Es gibt keine Credits zu kaufen: Wie viele Songs du erstellst, begrenzt nur die Zeit, die dein Computer braucht.',
+            'Ja. Hearthscale und Music studio kosten nichts und brauchen keinen Account. Es gibt keine Credits zu kaufen: Wie viele Songs du erstellst, begrenzt nur die Zeit, die dein Gerät braucht.',
         },
         {
           question: 'Kann ich KI-Musik offline erstellen?',
@@ -1449,7 +1454,7 @@ const messages: Messages = {
         {
           question: 'Sind auch Songs mit Gesang möglich?',
           answer:
-            'Ja, mit einem Modell für Gesang, das mehr Speicher braucht, als manche Computer haben. Für Musik ohne Gesang schalte Instrumental ein.',
+            'Ja, mit einem Modell für Gesang, das mehr Speicher braucht, als manche Geräte haben. Für Musik ohne Gesang schalte Instrumental ein.',
         },
         {
           question: 'Darf ich die Songs kommerziell nutzen?',
@@ -1459,7 +1464,7 @@ const messages: Messages = {
         {
           question: 'Gibt es eine kostenlose Open-Source-Alternative zu Suno?',
           answer:
-            'Music studio ist kostenlos, und der Code der App ist Open Source unter der MIT-Lizenz. Songs entstehen mit Musikmodellen, die du herunterlädst, etwa ACE-Step 1.5, auf deinem eigenen Computer statt in einem Onlinedienst. Der Vergleich auf dieser Seite zeigt, wie sich Music studio und Suno unterscheiden.',
+            'Music studio ist kostenlos, und der Code der App ist Open Source unter der MIT-Lizenz. Songs entstehen mit Musikmodellen, die du herunterlädst, etwa ACE-Step 1.5, auf deinem eigenen Gerät statt in einem Onlinedienst. Der Vergleich auf dieser Seite zeigt, wie sich Music studio und Suno unterscheiden.',
         },
         {
           question: 'Kann ich mit Music studio kostenlos den Gesang aus einem Song trennen?',
@@ -1495,11 +1500,11 @@ const messages: Messages = {
         },
         {
           title: 'PDF, Word, Excel, PowerPoint und mehr.',
-          body: 'Hearthscale liest den Text von PDF-, Word-, Excel-, PowerPoint- und OpenDocument-Tabellendateien sowie von Textdateien wie Markdown und CSV. Seiten ohne Text, etwa Scans, werden vom Vision-Modell des Servers auf diesem Computer gelesen, einem Modell, das für Bilder gemacht ist. Fotos und andere Dateien werden nach Name, Ordner, Größe und Datum gefunden.',
+          body: 'Hearthscale liest den Text von PDF-, Word-, Excel-, PowerPoint- und OpenDocument-Tabellendateien sowie von Textdateien wie Markdown und CSV. Seiten ohne Text, etwa Scans, werden vom Vision-Modell des Servers auf diesem Gerät gelesen, einem Modell, das für Bilder gemacht ist. Fotos und andere Dateien werden nach Name, Ordner, Größe und Datum gefunden.',
         },
         {
-          title: 'Ein Ordner oder der ganze Computer.',
-          body: 'Füge einen Ordner hinzu oder alle festen Laufwerke dieses Computers. Hearthscale lässt System- und Programmordner, versteckte Dateien und die Ordner mit Passwörtern und Browserprofilen aus. Ash durchsucht die Orte in deinem Benutzerordner und in den Ordnern, die du anhängst; für einen Ort auf einem anderen Laufwerk wählst du Attach → Search in.',
+          title: 'Ein Ordner oder das ganze Gerät.',
+          body: 'Füge einen Ordner hinzu oder alle festen Laufwerke dieses Geräts. Hearthscale lässt System- und Programmordner, versteckte Dateien und die Ordner mit Passwörtern und Browserprofilen aus. Ash durchsucht die Orte in deinem Benutzerordner und in den Ordnern, die du anhängst; für einen Ort auf einem anderen Laufwerk wählst du Attach → Search in.',
         },
         {
           title: 'Suche nach Bedeutung, ganz ohne Einrichtung.',

@@ -58,7 +58,7 @@ export const en = {
     agent: {
       title: 'Local AI agent for Windows and Linux - Hearthscale',
       description:
-        'Ash is a free local AI agent and personal assistant for your PC. Ask Ash to work on your files, documents and code, with a model on your own computer.',
+        'Ash is a free local AI agent and personal assistant for your device. Ask Ash to work on your files, documents and code, with a model on your own device.',
     },
     dictation: {
       title: 'Offline speech to text for Windows and Linux - Hearthscale',
@@ -73,7 +73,7 @@ export const en = {
     imageGenerator: {
       title: 'Local AI image generator on Windows and Linux - Hearthscale',
       description:
-        'Make and edit pictures on your own computer with Image studio and models such as FLUX, Qwen-Image and Stable Diffusion. Free, offline, no account.',
+        'Make and edit pictures on your own device with Image studio and models such as FLUX, Qwen-Image and Stable Diffusion. Free, offline, no account.',
     },
     musicGenerator: {
       title: 'Free AI music generator for Windows and Linux - Hearthscale',
@@ -86,9 +86,9 @@ export const en = {
         'Ask questions about your PDF, Word, Excel and PowerPoint files on your own device. Each answer names the file and the page. Free and private.',
     },
     run: {
-      title: 'What AI models can my computer run? - Hearthscale',
+      title: 'What AI models can my device run? - Hearthscale',
       description:
-        'Choose your graphics memory and system memory to see the local AI models recommended for your computer, with their speed measured on real computers.',
+        'Choose your graphics memory and system memory to see the local AI models recommended for your device, with their speed measured on real devices.',
     },
   },
   nav: {
@@ -142,9 +142,14 @@ export const en = {
         line: 'Create and edit pictures in Image studio. Try {0}, {1} or any other image model you install.',
         alt: 'Image studio with a picture of the Harbour Street Café made from a description, and the other pictures of the day',
       },
+      dictation: {
+        app: 'Dictation',
+        line: 'Hold a key and speak in any program, and the words appear where you type. Choose the speech model, such as {0} or {1}.',
+        alt: 'Dictation at work: the spoken words appear in a small window at the bottom of the screen, then go where you type',
+      },
       ash: {
         app: 'Ash',
-        line: 'Chat, plan and get work done on your files with Ash. It works with any chat model you choose: {0} and {1} on a PC with a graphics card, or {2} on an {3}.',
+        line: 'Chat, plan and get work done on your files with Ash. It works with any chat model you choose: {0} and {1} on a device with a graphics card, or {2} on an {3}.',
         alt: 'Ash with an opening-day checklist made from the notes in the Café opening folder, beside the projects and conversations',
       },
     },
@@ -196,7 +201,7 @@ export const en = {
       {
         question: 'What do I need to run it?',
         answer:
-          'A 64-bit computer with Windows 10 or 11, or Linux. A graphics card makes models faster, but you don’t need one. The Server shows which models your device can run before you download one.',
+          'A 64-bit device with Windows 10 or 11, or Linux. A graphics card makes models faster, but you don’t need one. The Server shows which models your device can run before you download one.',
       },
       {
         question: 'Can I run any model?',
@@ -415,11 +420,11 @@ export const en = {
     points: [
       {
         title: 'Private LLMs for the whole team.',
-        body: 'Run Hearthscale Server on your most capable machine, and every Windows or Linux computer with Hearthscale uses the models there. Each person works with Ash and the other apps on local models, and nothing goes to a cloud service unless you add one.',
+        body: 'Run Hearthscale Server on your most capable machine, and every Windows or Linux device with Hearthscale uses the models there. Each person works with Ash and the other apps on local models, and nothing goes to a cloud service unless you add one.',
       },
       {
         title: 'On-premises, with or without internet.',
-        body: 'On the same network, computers find the Server through local discovery and connect to it directly, with no account and no internet access. From another network, they connect with the Server’s endpoint id.',
+        body: 'On the same network, devices find the Server through local discovery and connect to it directly, with no account and no internet access. From another network, they connect with the Server’s endpoint id.',
       },
       {
         title: 'Encrypted and approved, device by device.',
@@ -435,7 +440,7 @@ export const en = {
       },
       {
         title: 'Every app in a sandbox.',
-        body: 'Agents and apps act on each person’s own computer, in a sandbox, with access only to the folders that person grants and at the permission level set for each app. On Windows, the sandbox needs Windows 11 24H2 with the August 2026 update.',
+        body: 'Agents and apps act on each person’s own device, in a sandbox, with access only to the folders that person grants and at the permission level set for each app. On Windows, the sandbox needs Windows 11 24H2 with the August 2026 update.',
       },
     ],
     faqNote: 'Frequently asked questions about Hearthscale for business.',
@@ -443,7 +448,7 @@ export const en = {
       {
         question: 'Can we run Hearthscale on-premises without internet access?',
         answer:
-          'Yes. Install Hearthscale, start Hearthscale Server once with a connection so that the Server downloads the runtimes, and download your models. After that, nothing needs the internet, and computers on the same network find the Server through local discovery.',
+          'Yes. Install Hearthscale, start Hearthscale Server once with a connection so that the Server downloads the runtimes, and download your models. After that, nothing needs the internet, and devices on the same network find the Server through local discovery.',
       },
       {
         question: 'Which models can we use?',
@@ -467,15 +472,15 @@ export const en = {
       },
     ],
   },
-  // The page of the models a computer can run: the form and its answer, what
+  // The page of the models a device can run: the form and its answer, what
   // decides which models run, the chat models for the usual graphics memory,
   // how the speeds are measured, and the questions of a visitor who searched
   // for it.
   run: {
-    h1: 'What AI models can your computer run?',
-    lead: 'Choose the memory of your graphics card and of your computer to see the recommended models, with their size and their measured speed.',
+    h1: 'What AI models can your device run?',
+    lead: 'Choose the memory of your graphics card and of your device to see the recommended models, with their size and their measured speed.',
     form: {
-      label: 'Your computer',
+      label: 'Your device',
       graphics: 'Graphics memory',
       none: 'None or integrated graphics',
       memory: 'Memory',
@@ -510,12 +515,12 @@ export const en = {
     },
     // {0} is a number.
     speed: '{0} tokens a second',
-    // {0} is a number of computers, five or more.
-    measured: 'Measured on {0} computers',
+    // {0} is a number of devices, five or more.
+    measured: 'Measured on {0} devices',
     open: 'Open in Hearthscale',
     failed: 'The recommended models could not be loaded. Try again later.',
     explain: {
-      title: 'What decides which models your computer can run',
+      title: 'What decides which models your device can run',
       body: [
         'Memory. While you use a model, its weights, the files you download, stay in memory. A chat model also keeps its context there: the conversation and the files you give it.',
         'A graphics card does the work fastest from its own memory, also called VRAM. Hearthscale Server keeps 512 MB of it for other programs, and a chat model’s context takes 15% of the size of its files, at least 1.5 GB. Where the graphics card cannot hold the whole model, the rest goes to system memory, which is slower.',
@@ -525,8 +530,8 @@ export const en = {
       ],
       more: 'How the Server plans a load',
     },
-    // Each section: the chat models recommended for one computer, filled in
-    // by the browser under words that state that computer.
+    // Each section: the chat models recommended for one device, filled in
+    // by the browser under words that state that device.
     sections: {
       '8-gb': {
         title: 'Chat models for 8 GB of VRAM',
@@ -546,18 +551,18 @@ export const en = {
       },
       'no-graphics-card': {
         title: 'Chat models without a graphics card',
-        body: 'The local LLMs recommended for a computer with no graphics card, or with integrated graphics, and 16 GB of system memory. Half of system memory, 8 GB, holds the model, and the processor does the work.',
+        body: 'The local LLMs recommended for a device with no graphics card, or with integrated graphics, and 16 GB of system memory. Half of system memory, 8 GB, holds the model, and the processor does the work.',
       },
     },
     speeds: {
       title: 'How the speeds are measured',
       body: [
         'Hearthscale Server measures the writing speed of each chat model, and sends the median of the day in a daily performance report while Share usage data is on.',
-        'A speed is shown where at least five computers reported the model in the last 30 days, all with no graphics card, all with graphics memory in the same range (up to 8, 12, 16 or 24 GB, or more), or all with the same graphics card. It is the median of their speeds. A report names no device, so two computers count as different where their processor, system memory or largest graphics device differ. Where fewer computers reported a model, no speed is shown yet.',
+        'A speed is shown where at least five devices reported the model in the last 30 days, all with no graphics card, all with graphics memory in the same range (up to 8, 12, 16 or 24 GB, or more), or all with the same graphics card. It is the median of their speeds. A report names no device, so two devices count as different where their processor, system memory or largest graphics device differ. Where fewer devices reported a model, no speed is shown yet.',
       ],
       more: 'What a daily report holds',
     },
-    faqNote: 'Frequently asked questions about running AI on your computer.',
+    faqNote: 'Frequently asked questions about running AI on your device.',
     faq: [
       {
         question: 'Can I run AI without a graphics card?',
@@ -591,7 +596,7 @@ export const en = {
       },
       {
         question: 'Which systems does Hearthscale run on?',
-        answer: 'A 64-bit computer with Windows 10 or 11, or Linux. macOS is coming soon.',
+        answer: 'A 64-bit device with Windows 10 or 11, or Linux. macOS is coming soon.',
       },
     ],
   },
@@ -605,7 +610,7 @@ export const en = {
   // and the questions a visitor who searched for the page's subject asks.
   landing: {
     offline: {
-      h1: 'Offline AI on your computer.',
+      h1: 'Offline AI on your device.',
       lead: [
         'Download a model once, then use it with no internet connection.',
         'Chat, voice, image, video and music models, on your own device.',
@@ -638,7 +643,7 @@ export const en = {
         {
           question: 'Can I use ChatGPT offline?',
           answer:
-            'No. ChatGPT runs on OpenAI’s servers and needs an internet connection. With Hearthscale, you chat with a model such as Qwen or Gemma on your own computer, with no connection at all.',
+            'No. ChatGPT runs on OpenAI’s servers and needs an internet connection. With Hearthscale, you chat with a model such as Qwen or Gemma on your own device, with no connection at all.',
         },
         {
           question: 'What needs an internet connection?',
@@ -651,7 +656,7 @@ export const en = {
             'Any model that a runtime of Hearthscale Server can run: chat models such as Qwen and Gemma, and models for speech, pictures, music and video. The Server shows which models your device can run before you download one.',
         },
         {
-          question: 'Do I need a powerful computer?',
+          question: 'Do I need a powerful device?',
           answer:
             'No. A graphics card makes models faster, but you don’t need one. Smaller models work on an ordinary laptop.',
         },
@@ -834,9 +839,9 @@ export const en = {
             'A home AI server is a device at home that runs AI models for your other devices, so a laptop can use models larger than it could run itself. It is also called a self-hosted LLM server: an LLM, a large language model, is the kind of model behind a chat. With Hearthscale, any 64-bit Windows or Linux device with Hearthscale Server can be one, such as a desktop with a strong graphics card, a mini PC or a NAS.',
         },
         {
-          question: 'How do I use a local LLM from another computer?',
+          question: 'How do I use a local LLM from another device?',
           answer:
-            'Install Hearthscale on the other computer. Sign in to the same Hearthscale account on both, or add the Server with the endpoint id from the Server window and allow the new device there. Then choose one of the Server’s models in a conversation, and the replies come from the Server.',
+            'Install Hearthscale on the other device. Sign in to the same Hearthscale account on both, or add the Server with the endpoint id from the Server window and allow the new device there. Then choose one of the Server’s models in a conversation, and the replies come from the Server.',
         },
         {
           question: 'Can I use my home AI server away from home?',
@@ -870,15 +875,15 @@ export const en = {
       ],
     },
     agent: {
-      h1: 'A local AI agent for your computer.',
+      h1: 'A local AI agent for your device.',
       lead: [
         'Ask Ash, a free AI agent, to work on your files, documents and code.',
-        'Private, with a model on your own computer.',
+        'Private, with a model on your own device.',
       ],
       points: [
         {
           title: 'An AI agent that runs locally.',
-          body: 'Ash uses a chat model that can use tools, such as reading a file or running a command, on this computer or on another device with Hearthscale Server. With a local model, your prompts and files stay on your devices, and you can work with no internet connection. Only web research and connectors to online services need one.',
+          body: 'Ash uses a chat model that can use tools, such as reading a file or running a command, on this device or on another device with Hearthscale Server. With a local model, your prompts and files stay on your devices, and you can work with no internet connection. Only web research and connectors to online services need one.',
         },
         {
           title: 'Ask about your files and your figures.',
@@ -928,12 +933,12 @@ export const en = {
         {
           question: 'Which models can Ash use?',
           answer:
-            'Any chat model that can use tools: on this computer, on another device with Hearthscale Server, in Ollama or LM Studio, or at a cloud service you add. In Explore, in the Server window, an icon on each model shows whether it can use tools. With a cloud service, what you send goes to that service.',
+            'Any chat model that can use tools: on this device, on another device with Hearthscale Server, in Ollama or LM Studio, or at a cloud service you add. In Explore, in the Server window, an icon on each model shows whether it can use tools. With a cloud service, what you send goes to that service.',
         },
         {
           question: 'What do I need to run a local AI agent?',
           answer:
-            'Windows 10 or 11, or Linux, on a 64-bit computer. A graphics card is optional; with one, replies come faster. On Windows, the command sandbox needs Windows 11 24H2 with the August 2026 update or later. On an older version, Settings → Permissions shows Not enforced, and commands run with your own access.',
+            'Windows 10 or 11, or Linux, on a 64-bit device. A graphics card is optional; with one, replies come faster. On Windows, the command sandbox needs Windows 11 24H2 with the August 2026 update or later. On an older version, Settings → Permissions shows Not enforced, and commands run with your own access.',
         },
         {
           question: 'Does Ash work offline?',
@@ -1012,7 +1017,7 @@ export const en = {
       },
       compare: {
         title: 'How Dictation compares.',
-        note: 'From each maker’s own pages, checked on 16 November 2026. Voice typing comes with Windows, Wispr Flow also runs on Mac and phones, and with Dragon you can also control the computer by voice.',
+        note: 'From each maker’s own pages, checked on 16 November 2026. Voice typing comes with Windows, Wispr Flow also runs on Mac and phones, and with Dragon you can also control the device by voice.',
         columns: ['Dictation', 'Windows voice typing', 'Wispr Flow', 'Dragon Professional'],
         rows: [
           {
@@ -1021,7 +1026,7 @@ export const en = {
               'On your device',
               'On Microsoft’s online service',
               'In Wispr’s cloud',
-              'On the computer',
+              'On the device',
             ],
           },
           {
@@ -1085,7 +1090,7 @@ export const en = {
             'With Dictation, yes: once the speech model is downloaded, you can turn the internet connection off. Windows voice typing, which starts with Windows key+H, needs a connection, because it uses Microsoft’s online speech recognition.',
         },
         {
-          question: 'How do I talk to text on my computer?',
+          question: 'How do I talk to text on my device?',
           answer:
             'Hold Ctrl+Shift+Space wherever you can type, from a word processor to a browser or a terminal, then speak and let go. A password field is never read, and words you speak into one stay out of History.',
         },
@@ -1264,7 +1269,7 @@ export const en = {
         {
           question: 'What do I need to run it?',
           answer:
-            'Windows 10 or 11, or Linux, on a 64-bit computer. The introduction offers the models recommended for your device. Notes from a chat model under about 4 billion parameters, a measure of a model’s size, often repeat the transcript, so choose a larger one if your device can run it.',
+            'Windows 10 or 11, or Linux, on a 64-bit device. The introduction offers the models recommended for your device. Notes from a chat model under about 4 billion parameters, a measure of a model’s size, often repeat the transcript, so choose a larger one if your device can run it.',
         },
         {
           question: 'Is there a version for Mac?',
@@ -1275,7 +1280,7 @@ export const en = {
     imageGenerator: {
       h1: 'Make and edit pictures with local AI.',
       lead: [
-        'Write what you want to see, and the picture is made on your own computer.',
+        'Write what you want to see, and the picture is made on your own device.',
         'Free for Windows and Linux, with no credits and no account.',
       ],
       points: [
@@ -1296,12 +1301,12 @@ export const en = {
           body: 'After the first downloads, Image studio needs no internet connection. Your words and pictures go only to your own Hearthscale Servers, never to a cloud service, and the pictures stay in Image studio’s own folder.',
         },
         {
-          title: 'See what your computer can run.',
-          body: 'A model too large for your computer is never recommended. Before you download a file in the Server, a mark under it shows whether your graphics card can hold all of the model or part of it, or whether the file is likely too large for your computer.',
+          title: 'See what your device can run.',
+          body: 'A model too large for your device is never recommended. Before you download a file in the Server, a mark under it shows whether your graphics card can hold all of the model or part of it, or whether the file is likely too large for your device.',
         },
         {
-          title: 'Use the graphics card of another computer.',
-          body: 'Pictures are made on this computer or on a Hearthscale Server you paired with it. Pair a laptop with the Server on your desktop, and make pictures on the laptop with the desktop’s graphics card. The connection between them is end-to-end encrypted.',
+          title: 'Use the graphics card of another device.',
+          body: 'Pictures are made on this device or on a Hearthscale Server you paired with it. Pair a laptop with the Server on your desktop, and make pictures on the laptop with the desktop’s graphics card. The connection between them is end-to-end encrypted.',
         },
       ],
       steps: {
@@ -1317,7 +1322,7 @@ export const en = {
           },
           {
             title: 'Download a model and choose Make.',
-            body: 'When you first open Image studio, download the image model recommended for your computer. Then write what you want to see and choose Make.',
+            body: 'When you first open Image studio, download the image model recommended for your device. Then write what you want to see and choose Make.',
           },
         ],
       },
@@ -1326,7 +1331,7 @@ export const en = {
         {
           question: 'Is this AI image generator free?',
           answer:
-            'Yes. Hearthscale and Image studio are free and need no account. Pictures are made on your own computer, so there are no credits to buy and no limit on how many you make.',
+            'Yes. Hearthscale and Image studio are free and need no account. Pictures are made on your own device, so there are no credits to buy and no limit on how many you make.',
         },
         {
           question: 'Can I generate AI images offline?',
@@ -1361,7 +1366,7 @@ export const en = {
       ],
     },
     musicGenerator: {
-      h1: 'Make songs with AI, on your own computer.',
+      h1: 'Make songs with AI, on your own device.',
       lead: [
         'Describe a song in a few words, then shape it on tracks in Music studio.',
         'Free and offline, with no account needed.',
@@ -1381,15 +1386,15 @@ export const en = {
         },
         {
           title: 'Split a song into stems.',
-          body: 'Drop a WAV, MP3, FLAC, OGG or M4A file on Music studio, open the clip’s menu and choose Split into stems. The vocals, drums, bass and the rest go on tracks of their own, so you can mute the vocals or export them alone. The split happens on your computer with no minute limit, using the separation model you choose on Music studio’s page in Settings → Apps, such as HTDemucs.',
+          body: 'Drop a WAV, MP3, FLAC, OGG or M4A file on Music studio, open the clip’s menu and choose Split into stems. The vocals, drums, bass and the rest go on tracks of their own, so you can mute the vocals or export them alone. The split happens on your device with no minute limit, using the separation model you choose on Music studio’s page in Settings → Apps, such as HTDemucs.',
         },
         {
           title: 'Run ACE-Step 1.5 and other music models.',
-          body: 'Make songs with models such as ACE-Step 1.5, Stable Audio 3 and MiniMax Music 3. In the picker beside Make, see how much memory each model needs, and download one that is not on your computer yet.',
+          body: 'Make songs with models such as ACE-Step 1.5, Stable Audio 3 and MiniMax Music 3. In the picker beside Make, see how much memory each model needs, and download one that is not on your device yet.',
         },
         {
           title: 'A local AI music generator.',
-          body: 'Songs are made with music models on your own computer, or on a Hearthscale Server you paired with it, never in a cloud service. Your songs, versions and snippets stay in Music studio’s database on your computer.',
+          body: 'Songs are made with music models on your own device, or on a Hearthscale Server you paired with it, never in a cloud service. Your songs, versions and snippets stay in Music studio’s database on your device.',
         },
       ],
       steps: {
@@ -1397,11 +1402,11 @@ export const en = {
         items: [
           {
             title: 'Install Hearthscale.',
-            body: 'Download Hearthscale and install it on your Windows or Linux computer. Hearthscale Server, which runs the music models, comes with it.',
+            body: 'Download Hearthscale and install it on your Windows or Linux device. Hearthscale Server, which runs the music models, comes with it.',
           },
           {
             title: 'Install Music studio.',
-            body: 'Find Music studio in the Marketplace and choose Install. When it opens, choose Download on the card with the music model recommended for your computer.',
+            body: 'Find Music studio in the Marketplace and choose Install. When it opens, choose Download on the card with the music model recommended for your device.',
           },
           {
             title: 'Describe a song and choose Make.',
@@ -1411,14 +1416,14 @@ export const en = {
       },
       compare: {
         title: 'How Music studio compares with Suno.',
-        note: 'Suno is an online service that works in a browser, on a Mac too, and in apps for iPhone and Android. With Music studio, songs are made on your own computer. The facts about Suno come from suno.com on 16 November 2026.',
+        note: 'Suno is an online service that works in a browser, on a Mac too, and in apps for iPhone and Android. With Music studio, songs are made on your own device. The facts about Suno come from suno.com on 16 November 2026.',
         columns: ['Music studio', 'Suno Free', 'Suno Pro'],
         rows: [
           { label: 'Price', cells: ['Free', 'Free', '10 USD a month, or 96 USD a year'] },
           { label: 'Songs', cells: ['No credits or limit', 'Up to 10 a day', '500 a month'] },
           {
             label: 'Where songs are made',
-            cells: ['On your computer', 'In Suno’s online service', 'In Suno’s online service'],
+            cells: ['On your device', 'In Suno’s online service', 'In Suno’s online service'],
           },
           { label: 'Works offline', cells: ['Yes', 'No', 'No'] },
           {
@@ -1446,7 +1451,7 @@ export const en = {
         {
           question: 'Is this AI music generator free?',
           answer:
-            'Yes. Hearthscale and Music studio cost nothing and need no account. There are no credits to buy: the only limit on how many songs you make is the time your computer takes.',
+            'Yes. Hearthscale and Music studio cost nothing and need no account. There are no credits to buy: the only limit on how many songs you make is the time your device takes.',
         },
         {
           question: 'Can I make AI music offline?',
@@ -1456,7 +1461,7 @@ export const en = {
         {
           question: 'Can it make songs with vocals?',
           answer:
-            'Yes, with a model made for singing, which needs more memory than some computers have. For music with no vocals, turn on Instrumental.',
+            'Yes, with a model made for singing, which needs more memory than some devices have. For music with no vocals, turn on Instrumental.',
         },
         {
           question: 'Can I use the songs commercially?',
@@ -1466,7 +1471,7 @@ export const en = {
         {
           question: 'Is there a free, open-source Suno alternative?',
           answer:
-            'Music studio is free, and the code of the app is open source under the MIT licence. Songs are made with music models you download, such as ACE-Step 1.5, on your own computer instead of in an online service. The comparison on this page shows how Music studio and Suno differ.',
+            'Music studio is free, and the code of the app is open source under the MIT licence. Songs are made with music models you download, such as ACE-Step 1.5, on your own device instead of in an online service. The comparison on this page shows how Music studio and Suno differ.',
         },
         {
           question: 'Can I use it as a free vocal splitter?',
@@ -1502,11 +1507,11 @@ export const en = {
         },
         {
           title: 'PDF, Word, Excel, PowerPoint and more.',
-          body: 'Hearthscale reads the text of PDF, Word, Excel, PowerPoint and OpenDocument spreadsheet files, and of text files such as Markdown and CSV. Pages with no text, such as scans, are read by the vision model of the Server on this computer, a model made for pictures. Photos and other files are found by their name, folder, size and date.',
+          body: 'Hearthscale reads the text of PDF, Word, Excel, PowerPoint and OpenDocument spreadsheet files, and of text files such as Markdown and CSV. Pages with no text, such as scans, are read by the vision model of the Server on this device, a model made for pictures. Photos and other files are found by their name, folder, size and date.',
         },
         {
-          title: 'One folder, or the whole computer.',
-          body: 'Add a folder, or every fixed drive of this computer. Hearthscale leaves out system and program folders, hidden files, and the folders that hold passwords and browser profiles. Ash searches the places in your home folder and in the folders you attach; for a place on another drive, choose Attach → Search in.',
+          title: 'One folder, or the whole device.',
+          body: 'Add a folder, or every fixed drive of this device. Hearthscale leaves out system and program folders, hidden files, and the folders that hold passwords and browser profiles. Ash searches the places in your home folder and in the folders you attach; for a place on another drive, choose Attach → Search in.',
         },
         {
           title: 'Search by meaning, with nothing to set up.',

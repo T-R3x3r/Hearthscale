@@ -3,7 +3,7 @@ import type { Messages } from '../locales.ts';
 const messages: Messages = {
   pages: {
     home: {
-      title: 'Hearthscale - 免费的本地 AI 电脑软件',
+      title: 'Hearthscale - 免费的本地 AI 软件',
       description:
         '免费的本地 AI 软件，适用于 Windows 和 Linux，为每个人打造，不只面向开发者。在你的设备上私密运行大模型，以及语音、图像、视频和音乐模型。',
     },
@@ -32,7 +32,7 @@ const messages: Messages = {
       description: '如何联系 Hearthscale。',
     },
     offline: {
-      title: '离线 AI 软件，在电脑上本地运行 - Hearthscale',
+      title: '离线 AI 软件，在设备上本地运行 - Hearthscale',
       description:
         '无需联网即可使用 AI。Hearthscale 在你自己的设备上运行聊天、语音、图像、视频和音乐模型。免费，支持 Windows 和 Linux。',
     },
@@ -52,12 +52,12 @@ const messages: Messages = {
         '在一台设备上运行 AI 模型，在其他所有设备上使用。免费的自建大模型服务器，端到端加密，无需开放端口。',
     },
     agent: {
-      title: '本地 AI 智能体，在你的电脑上运行 - Hearthscale',
+      title: '本地 AI 智能体，在你的设备上运行 - Hearthscale',
       description:
-        'Ash 是一款免费的本地 AI 智能体和个人助理，适用于你的电脑。让 Ash 用你自己电脑上的模型处理你的文件、文档和代码。',
+        'Ash 是一款免费的本地 AI 智能体和个人助理，适用于你的设备。让 Ash 用你自己设备上的模型处理你的文件、文档和代码。',
     },
     dictation: {
-      title: '离线语音转文字，电脑语音输入 - Hearthscale',
+      title: '离线语音转文字与语音输入 - Hearthscale',
       description:
         '适用于 Windows 和 Linux 的语音输入：按住一个键说话，整理好的文字就会出现在任何程序中。在你自己的设备上语音转文字。免费，无需账户。',
     },
@@ -67,12 +67,12 @@ const messages: Messages = {
         '无需机器人入会的 AI 会议记录工具：实时转写通话双方的发言，并生成条理清晰的纪要，全在你自己的设备上完成。免费，适用于 Windows 和 Linux。',
     },
     imageGenerator: {
-      title: '本地 AI 绘图软件，在电脑上生成图片 - Hearthscale',
+      title: '本地 AI 绘图软件，在设备上生成图片 - Hearthscale',
       description:
-        '在你自己的电脑上，用 Image studio 以及 FLUX、Qwen-Image 和 Stable Diffusion 等模型生成和编辑图片。免费、离线，无需账户。',
+        '在你自己的设备上，用 Image studio 以及 FLUX、Qwen-Image 和 Stable Diffusion 等模型生成和编辑图片。免费、离线，无需账户。',
     },
     musicGenerator: {
-      title: '免费 AI 音乐生成软件，在电脑上写歌 - Hearthscale',
+      title: '免费 AI 音乐生成软件，在设备上写歌 - Hearthscale',
       description:
         '用 Music studio 根据几句描述生成歌曲，在多条音轨上混音，还能将任意歌曲分离为分轨。免费且离线可用，支持 Windows 和 Linux。',
     },
@@ -82,9 +82,9 @@ const messages: Messages = {
         '在你自己的设备上，就你的 PDF、Word、Excel 和 PowerPoint 文件提问。每个回答都会注明出自哪个文件、哪一页。免费且私密。',
     },
     run: {
-      title: '本地大模型配置要求：你的电脑能跑什么 - Hearthscale',
+      title: '本地大模型配置要求：你的设备能跑什么 - Hearthscale',
       description:
-        '选择显存和内存容量，查看为你的电脑推荐的本地 AI 模型，以及它们在真实电脑上实测的运行速度。',
+        '选择显存和内存容量，查看为你的设备推荐的本地 AI 模型，以及它们在真实设备上实测的运行速度。',
     },
   },
   nav: {
@@ -134,9 +134,14 @@ const messages: Messages = {
         line: '在 Image studio 中创作和编辑图片。试试 {0}、{1}，或你安装的任何其他图像模型。',
         alt: 'Image studio 中一张根据描述生成的 Harbour Street Café 图片，以及当天生成的其他图片',
       },
+      dictation: {
+        app: 'Dictation',
+        line: '在任何程序中按住一个键说话，文字就会出现在你输入的位置。语音模型由你选择，例如 {0} 或 {1}。',
+        alt: 'Dictation 正在工作：说出的话先显示在屏幕底部的小窗口中，再进入你输入的位置',
+      },
       ash: {
         app: 'Ash',
-        line: '和 Ash 聊天、做计划，基于你的文件完成工作。Ash 可搭配你选择的任何聊天模型：在配有显卡的 PC 上可用 {0} 和 {1}，在 {3} 上可用 {2}。',
+        line: '和 Ash 聊天、做计划，基于你的文件完成工作。Ash 可搭配你选择的任何聊天模型：在配有显卡的设备上可用 {0} 和 {1}，在 {3} 上可用 {2}。',
         alt: 'Ash 根据 Café opening 文件夹中的笔记整理出开业当天的清单，旁边是项目和对话列表',
       },
     },
@@ -187,7 +192,7 @@ const messages: Messages = {
       {
         question: '运行 Hearthscale 需要什么配置？',
         answer:
-          '一台 64 位电脑，系统为 Windows 10、Windows 11 或 Linux。显卡能让模型运行得更快，但不是必需的。在你下载模型之前，Server 会显示你的设备能运行哪些模型。',
+          '一台 64 位设备，系统为 Windows 10、Windows 11 或 Linux。显卡能让模型运行得更快，但不是必需的。在你下载模型之前，Server 会显示你的设备能运行哪些模型。',
       },
       {
         question: '可以运行任何模型吗？',
@@ -390,11 +395,11 @@ const messages: Messages = {
     points: [
       {
         title: '整个团队共用的私有大模型。',
-        body: '在你性能最强的机器上运行 Hearthscale Server，每台装有 Hearthscale 的 Windows 或 Linux 电脑都能使用上面的模型。每个人都可以用 Ash 和其他 App 搭配本地模型工作；除非你添加云服务，否则任何内容都不会发送到云服务。',
+        body: '在你性能最强的机器上运行 Hearthscale Server，每台装有 Hearthscale 的 Windows 或 Linux 设备都能使用上面的模型。每个人都可以用 Ash 和其他 App 搭配本地模型工作；除非你添加云服务，否则任何内容都不会发送到云服务。',
       },
       {
         title: '本地部署，联网或断网均可。',
-        body: '在同一网络中，电脑通过本地发现找到 Server 并直接连接，无需账户，也无需联网。在其他网络中，电脑可以通过 Server 的 endpoint ID 连接。',
+        body: '在同一网络中，设备通过本地发现找到 Server 并直接连接，无需账户，也无需联网。在其他网络中，设备可以通过 Server 的 endpoint ID 连接。',
       },
       {
         title: '逐台设备加密，逐台设备批准。',
@@ -406,11 +411,11 @@ const messages: Messages = {
       },
       {
         title: '按你的方式安装。',
-        body: '在每台桌面电脑上使用安装程序，在没有显示器的服务器上使用一行命令安装，或搭配 NVIDIA、AMD 或 Intel 显卡使用 Docker 镜像。',
+        body: '在每台台式机上使用安装程序，在没有显示器的服务器上使用一行命令安装，或搭配 NVIDIA、AMD 或 Intel 显卡使用 Docker 镜像。',
       },
       {
         title: '每个 App 都在沙盒中运行。',
-        body: '智能体和 App 在每个人自己的电脑上、在沙盒中执行操作，只能访问本人授权的文件夹，并遵循为每个 App 设置的权限级别。在 Windows 上，沙盒需要 Windows 11 24H2，并安装 2026 年 8 月的更新。',
+        body: '智能体和 App 在每个人自己的设备上、在沙盒中执行操作，只能访问本人授权的文件夹，并遵循为每个 App 设置的权限级别。在 Windows 上，沙盒需要 Windows 11 24H2，并安装 2026 年 8 月的更新。',
       },
     ],
     faqNote: '关于企业使用 Hearthscale 的常见问题。',
@@ -418,7 +423,7 @@ const messages: Messages = {
       {
         question: '可以在不联网的环境中本地部署 Hearthscale 吗？',
         answer:
-          '可以。安装 Hearthscale，在联网状态下启动一次 Hearthscale Server，让 Server 下载推理引擎，然后下载你的模型。此后，任何功能都不再需要互联网，同一网络中的电脑会通过本地发现找到 Server。',
+          '可以。安装 Hearthscale，在联网状态下启动一次 Hearthscale Server，让 Server 下载推理引擎，然后下载你的模型。此后，任何功能都不再需要互联网，同一网络中的设备会通过本地发现找到 Server。',
       },
       {
         question: '我们可以使用哪些模型？',
@@ -443,10 +448,10 @@ const messages: Messages = {
     ],
   },
   run: {
-    h1: '你的电脑能运行哪些 AI 模型？',
-    lead: '选择显卡的显存和电脑的内存容量，即可查看推荐的模型，以及它们的大小和实测速度。',
+    h1: '你的设备能运行哪些 AI 模型？',
+    lead: '选择显卡的显存和设备的内存容量，即可查看推荐的模型，以及它们的大小和实测速度。',
     form: {
-      label: '你的电脑',
+      label: '你的设备',
       graphics: '显存',
       none: '无显卡或集成显卡',
       memory: '显存容量',
@@ -478,11 +483,11 @@ const messages: Messages = {
       },
     },
     speed: '每秒 {0} 个 token',
-    measured: '在 {0} 台电脑上实测',
+    measured: '在 {0} 台设备上实测',
     open: '在 Hearthscale 中打开',
     failed: '无法加载推荐的模型。请稍后再试。',
     explain: {
-      title: '你的电脑能运行哪些模型，取决于什么',
+      title: '你的设备能运行哪些模型，取决于什么',
       body: [
         '关键在于显存和内存。使用模型时，模型的权重，也就是你下载的那些文件，会一直留在显存或内存中。聊天模型还会在其中保存上下文：对话内容以及你提供给它的文件。',
         '显卡使用自己的内存，也就是显存（VRAM）时，运行速度最快。Hearthscale Server 会预留 512 MB 显存给其他程序；聊天模型的上下文占用的空间为模型文件大小的 15%，至少 1.5 GB。如果显卡装不下整个模型，其余部分会放入内存，速度较慢。',
@@ -511,18 +516,18 @@ const messages: Messages = {
       },
       'no-graphics-card': {
         title: '没有显卡也能运行的本地大模型',
-        body: '以下是为没有显卡或只有集成显卡、配备 16 GB 内存的电脑推荐的本地大模型。一半的内存，即 8 GB，用于存放模型，由处理器运行。',
+        body: '以下是为没有显卡或只有集成显卡、配备 16 GB 内存的设备推荐的本地大模型。一半的内存，即 8 GB，用于存放模型，由处理器运行。',
       },
     },
     speeds: {
       title: '速度是如何测量的',
       body: [
         'Hearthscale Server 会测量每个聊天模型的生成速度，并在 Share usage data 开启时，通过每日性能报告发送当天的中位数。',
-        '如果过去 30 天内，至少有五台电脑报告了某个模型，并且这些电脑都没有显卡、显存都在同一区间（不超过 8、12、16 或 24 GB，或更大），或者显卡都相同，就会显示速度，即这些电脑速度的中位数。报告不会标明设备，因此只要处理器、内存或显存最大的显卡不同，两台电脑就算作不同的电脑。报告某个模型的电脑不足这个数量时，暂不显示该模型的速度。',
+        '如果过去 30 天内，至少有五台设备报告了某个模型，并且这些设备都没有显卡、显存都在同一区间（不超过 8、12、16 或 24 GB，或更大），或者显卡都相同，就会显示速度，即这些设备速度的中位数。报告不会标明设备，因此只要处理器、内存或显存最大的显卡不同，两台设备就算作不同的设备。报告某个模型的设备不足这个数量时，暂不显示该模型的速度。',
       ],
       more: '每日报告包含哪些内容',
     },
-    faqNote: '关于在电脑上运行 AI 的常见问题。',
+    faqNote: '关于在设备上运行 AI 的常见问题。',
     faq: [
       {
         question: '没有显卡能运行 AI 吗？',
@@ -537,12 +542,12 @@ const messages: Messages = {
       {
         question: '支持 AMD 显卡吗？',
         answer:
-          '支持。在 Windows 和 Linux 上，Hearthscale Server 使用各推理引擎的 Vulkan 版本（如有），在 AMD、Intel 和 NVIDIA 显卡上运行模型。在配有 NVIDIA 显卡的 Windows 电脑上，Server 随后会切换到更快的 CUDA 版本。',
+          '支持。在 Windows 和 Linux 上，Hearthscale Server 使用各推理引擎的 Vulkan 版本（如有），在 AMD、Intel 和 NVIDIA 显卡上运行模型。在配有 NVIDIA 显卡的 Windows 设备上，Server 随后会切换到更快的 CUDA 版本。',
       },
       {
-        question: '笔记本电脑能运行 AI 吗？',
+        question: '笔记本能运行 AI 吗？',
         answer:
-          '可以。集成显卡与系统共用内存，因此只有集成显卡的笔记本电脑，得到的是没有显卡时的推荐。配有独立显卡的笔记本电脑，得到的是适合该显卡显存的推荐。',
+          '可以。集成显卡与系统共用内存，因此只有集成显卡的笔记本，得到的是没有显卡时的推荐。配有独立显卡的笔记本，得到的是适合该显卡显存的推荐。',
       },
       {
         question: '每秒 token 数是什么意思？',
@@ -556,7 +561,7 @@ const messages: Messages = {
       },
       {
         question: 'Hearthscale 支持哪些系统？',
-        answer: '一台 64 位电脑，系统为 Windows 10、Windows 11 或 Linux。macOS 版即将推出。',
+        answer: '一台 64 位设备，系统为 Windows 10、Windows 11 或 Linux。macOS 版即将推出。',
       },
     ],
   },
@@ -568,7 +573,7 @@ const messages: Messages = {
   },
   landing: {
     offline: {
-      h1: '离线 AI，就在你的电脑上。',
+      h1: '离线 AI，就在你的设备上。',
       lead: [
         '模型只需下载一次，之后无需联网即可使用。',
         '聊天、语音、图像、视频和音乐模型，都在你自己的设备上运行。',
@@ -601,7 +606,7 @@ const messages: Messages = {
         {
           question: 'ChatGPT 可以离线使用吗？',
           answer:
-            '不可以。ChatGPT 在 OpenAI 的服务器上运行，需要联网。借助 Hearthscale，你可以与你自己电脑上的 Qwen、Gemma 等模型聊天，完全无需联网。',
+            '不可以。ChatGPT 在 OpenAI 的服务器上运行，需要联网。借助 Hearthscale，你可以与你自己设备上的 Qwen、Gemma 等模型聊天，完全无需联网。',
         },
         {
           question: '哪些操作需要联网？',
@@ -614,9 +619,9 @@ const messages: Messages = {
             'Hearthscale Server 的推理引擎能运行的任何模型都可以：Qwen、Gemma 等聊天模型，以及用于语音、图片、音乐和视频的模型。在你下载模型之前，Server 会显示你的设备能运行哪些模型。',
         },
         {
-          question: '需要高性能电脑吗？',
+          question: '需要高性能设备吗？',
           answer:
-            '不需要。显卡能让模型运行得更快，但不是必需的。较小的模型在普通笔记本电脑上也能运行。',
+            '不需要。显卡能让模型运行得更快，但不是必需的。较小的模型在普通笔记本上也能运行。',
         },
         {
           question: 'Hearthscale 免费吗？',
@@ -763,7 +768,7 @@ const messages: Messages = {
         },
         {
           title: '在任何设备上管理。',
-          body: '在笔记本电脑的 Hearthscale 中打开家用服务器的 Server 窗口，用法与 Server 所在设备上的窗口完全相同：下载、加载和删除模型，以及更换推理引擎的版本。当另一台设备上的 App 需要某个模型时，只有你在 Server 窗口中批准请求后，才会开始下载。',
+          body: '在笔记本的 Hearthscale 中打开家用服务器的 Server 窗口，用法与 Server 所在设备上的窗口完全相同：下载、加载和删除模型，以及更换推理引擎的版本。当另一台设备上的 App 需要某个模型时，只有你在 Server 窗口中批准请求后，才会开始下载。',
         },
       ],
       steps: {
@@ -788,12 +793,12 @@ const messages: Messages = {
         {
           question: '什么是家用 AI 服务器？',
           answer:
-            '家用 AI 服务器是放在家里、为你的其他设备运行 AI 模型的设备，让笔记本电脑也能使用它自己运行不了的大型模型。它也叫自建大模型服务器：大模型即大语言模型（LLM），是聊天背后的那类模型。借助 Hearthscale，任何装有 Hearthscale Server 的 64 位 Windows 或 Linux 设备都可以充当家用 AI 服务器，例如配备强劲显卡的台式机、迷你主机或 NAS。',
+            '家用 AI 服务器是放在家里、为你的其他设备运行 AI 模型的设备，让笔记本也能使用它自己运行不了的大型模型。它也叫自建大模型服务器：大模型即大语言模型（LLM），是聊天背后的那类模型。借助 Hearthscale，任何装有 Hearthscale Server 的 64 位 Windows 或 Linux 设备都可以充当家用 AI 服务器，例如配备强劲显卡的台式机、迷你主机或 NAS。',
         },
         {
-          question: '如何在另一台电脑上使用本地大模型？',
+          question: '如何在另一台设备上使用本地大模型？',
           answer:
-            '在另一台电脑上安装 Hearthscale。在两台电脑上登录同一个 Hearthscale 账户，或使用 Server 窗口中的 endpoint ID 添加 Server，并在 Server 窗口中允许新设备。然后在对话中选择 Server 上的某个模型，回复就会来自 Server。',
+            '在另一台设备上安装 Hearthscale。在两台设备上登录同一个 Hearthscale 账户，或使用 Server 窗口中的 endpoint ID 添加 Server，并在 Server 窗口中允许新设备。然后在对话中选择 Server 上的某个模型，回复就会来自 Server。',
         },
         {
           question: '离开家时也能使用家用 AI 服务器吗？',
@@ -827,15 +832,15 @@ const messages: Messages = {
       ],
     },
     agent: {
-      h1: '本地 AI 智能体，就在你的电脑上。',
+      h1: '本地 AI 智能体，就在你的设备上。',
       lead: [
         '让免费的 AI 智能体 Ash 处理你的文件、文档和代码。',
-        '模型在你自己的电脑上运行，数据保持私密。',
+        '模型在你自己的设备上运行，数据保持私密。',
       ],
       points: [
         {
           title: '在本地运行的 AI 智能体。',
-          body: 'Ash 使用能调用工具（例如读取文件或运行命令）的聊天模型，模型可以在这台电脑上，也可以在另一台装有 Hearthscale Server 的设备上。使用本地模型时，你的提示词和文件都留在你的设备上，你也可以在不联网的情况下工作。只有网络调研和连接在线服务的连接器需要联网。',
+          body: 'Ash 使用能调用工具（例如读取文件或运行命令）的聊天模型，模型可以在这台设备上，也可以在另一台装有 Hearthscale Server 的设备上。使用本地模型时，你的提示词和文件都留在你的设备上，你也可以在不联网的情况下工作。只有网络调研和连接在线服务的连接器需要联网。',
         },
         {
           title: '就你的文件和数字提问。',
@@ -885,12 +890,12 @@ const messages: Messages = {
         {
           question: 'Ash 可以使用哪些模型？',
           answer:
-            '任何能调用工具的聊天模型都可以：在这台电脑上、在另一台装有 Hearthscale Server 的设备上、在 Ollama 或 LM Studio 中，或在你添加的云服务中。在 Server 窗口的 Explore 中，每个模型上的图标会显示它能否调用工具。使用云服务时，你发送的内容会传到该服务。',
+            '任何能调用工具的聊天模型都可以：在这台设备上、在另一台装有 Hearthscale Server 的设备上、在 Ollama 或 LM Studio 中，或在你添加的云服务中。在 Server 窗口的 Explore 中，每个模型上的图标会显示它能否调用工具。使用云服务时，你发送的内容会传到该服务。',
         },
         {
           question: '运行本地 AI 智能体需要什么配置？',
           answer:
-            '一台 64 位电脑，系统为 Windows 10、Windows 11 或 Linux。显卡为可选项，有显卡时回复更快。在 Windows 上，命令沙盒需要 Windows 11 24H2，并安装 2026 年 8 月或之后发布的更新。在更早的版本上，Settings → Permissions 会显示 Not enforced，命令将以你自己的权限运行。',
+            '一台 64 位设备，系统为 Windows 10、Windows 11 或 Linux。显卡为可选项，有显卡时回复更快。在 Windows 上，命令沙盒需要 Windows 11 24H2，并安装 2026 年 8 月或之后发布的更新。在更早的版本上，Settings → Permissions 会显示 Not enforced，命令将以你自己的权限运行。',
         },
         {
           question: 'Ash 能离线使用吗？',
@@ -969,12 +974,12 @@ const messages: Messages = {
       },
       compare: {
         title: 'Dictation 与同类工具对比。',
-        note: '信息来自各厂商自己的页面，核对于 2026 年 11 月 16 日。Windows 语音输入是系统自带的功能，Wispr Flow 还可在 Mac 和手机上运行，使用 Dragon 还可以用语音控制电脑。',
+        note: '信息来自各厂商自己的页面，核对于 2026 年 11 月 16 日。Windows 语音输入是系统自带的功能，Wispr Flow 还可在 Mac 和手机上运行，使用 Dragon 还可以用语音控制设备。',
         columns: ['Dictation', 'Windows 语音输入', 'Wispr Flow', 'Dragon Professional'],
         rows: [
           {
             label: '语音在哪里转为文字',
-            cells: ['在你的设备上', '在 Microsoft 的在线服务中', '在 Wispr 的云端', '在电脑上'],
+            cells: ['在你的设备上', '在 Microsoft 的在线服务中', '在 Wispr 的云端', '在设备上'],
           },
           {
             label: '不联网时',
@@ -1032,7 +1037,7 @@ const messages: Messages = {
             '使用 Dictation 可以：语音模型下载完成后，你就可以断开网络。通过 Windows 徽标键 + H 启动的 Windows 语音输入需要联网，因为它使用 Microsoft 的在线语音识别。',
         },
         {
-          question: '如何在电脑上用语音输入文字？',
+          question: '如何在设备上用语音输入文字？',
           answer:
             '在任何可以输入文字的地方按住 Ctrl+Shift+Space，无论是文字处理软件、浏览器还是终端，然后说话并松开。密码框永远不会被读取，你对着密码框说的话也不会记录到 History 中。',
         },
@@ -1206,7 +1211,7 @@ const messages: Messages = {
         {
           question: '运行它需要什么配置？',
           answer:
-            '一台 64 位电脑，系统为 Windows 10、Windows 11 或 Linux。引导页会推荐适合你设备的模型。参数量是衡量模型大小的指标，参数量低于约 40 亿的聊天模型生成的纪要常常只是重复文字稿，所以如果你的设备能运行，请选择更大的模型。',
+            '一台 64 位设备，系统为 Windows 10、Windows 11 或 Linux。引导页会推荐适合你设备的模型。参数量是衡量模型大小的指标，参数量低于约 40 亿的聊天模型生成的纪要常常只是重复文字稿，所以如果你的设备能运行，请选择更大的模型。',
         },
         {
           question: '有 Mac 版吗？',
@@ -1217,7 +1222,7 @@ const messages: Messages = {
     imageGenerator: {
       h1: '用本地 AI 生成和编辑图片。',
       lead: [
-        '写下你想看到的画面，图片就会在你自己的电脑上生成。',
+        '写下你想看到的画面，图片就会在你自己的设备上生成。',
         '免费，适用于 Windows 和 Linux，无需积分，也无需账户。',
       ],
       points: [
@@ -1238,12 +1243,12 @@ const messages: Messages = {
           body: '完成首次下载后，Image studio 无需联网即可使用。你的描述和图片只会发送到你自己的 Hearthscale Server，绝不会发送到云服务，图片保存在 Image studio 自己的文件夹中。',
         },
         {
-          title: '看看你的电脑能运行什么。',
-          body: '对你的电脑来说过大的模型，永远不会出现在推荐中。在 Server 中下载文件之前，文件下方的标记会显示你的显卡能装下整个模型还是部分模型，或者该文件可能对你的电脑来说过大。',
+          title: '看看你的设备能运行什么。',
+          body: '对你的设备来说过大的模型，永远不会出现在推荐中。在 Server 中下载文件之前，文件下方的标记会显示你的显卡能装下整个模型还是部分模型，或者该文件可能对你的设备来说过大。',
         },
         {
-          title: '借用另一台电脑的显卡。',
-          body: '图片在这台电脑上生成，或在与之配对的 Hearthscale Server 上生成。把笔记本电脑与台式机上的 Server 配对，就能在笔记本电脑上借助台式机的显卡生成图片。两者之间的连接采用端到端加密。',
+          title: '借用另一台设备的显卡。',
+          body: '图片在这台设备上生成，或在与之配对的 Hearthscale Server 上生成。把笔记本与台式机上的 Server 配对，就能在笔记本上借助台式机的显卡生成图片。两者之间的连接采用端到端加密。',
         },
       ],
       steps: {
@@ -1259,7 +1264,7 @@ const messages: Messages = {
           },
           {
             title: '下载模型，然后选择 Make。',
-            body: '首次打开 Image studio 时，下载为你的电脑推荐的图像模型。然后写下你想看到的画面，选择 Make。',
+            body: '首次打开 Image studio 时，下载为你的设备推荐的图像模型。然后写下你想看到的画面，选择 Make。',
           },
         ],
       },
@@ -1268,7 +1273,7 @@ const messages: Messages = {
         {
           question: '这款 AI 绘图工具免费吗？',
           answer:
-            '免费。Hearthscale 和 Image studio 均免费，无需账户。图片在你自己的电脑上生成，所以无需购买积分，生成数量也不受限制。',
+            '免费。Hearthscale 和 Image studio 均免费，无需账户。图片在你自己的设备上生成，所以无需购买积分，生成数量也不受限制。',
         },
         {
           question: '可以离线用 AI 生成图片吗？',
@@ -1278,7 +1283,7 @@ const messages: Messages = {
         {
           question: '需要显卡（GPU）吗？',
           answer:
-            '不需要，但有显卡时生成图片更快。没有显卡时，图片在处理器上生成。在配有 NVIDIA 显卡的 Windows 电脑上，Server 会在后台为该显卡安装更快的版本。',
+            '不需要，但有显卡时生成图片更快。没有显卡时，图片在处理器上生成。在配有 NVIDIA 显卡的 Windows 设备上，Server 会在后台为该显卡安装更快的版本。',
         },
         {
           question: '可以使用哪些图像模型？',
@@ -1303,7 +1308,7 @@ const messages: Messages = {
       ],
     },
     musicGenerator: {
-      h1: '用 AI 写歌，就在你自己的电脑上。',
+      h1: '用 AI 写歌，就在你自己的设备上。',
       lead: [
         '用几句话描述一首歌，然后在 Music studio 中用多条音轨进行编排。',
         '免费，可离线使用，无需账户。',
@@ -1323,15 +1328,15 @@ const messages: Messages = {
         },
         {
           title: '将歌曲分离为分轨。',
-          body: '把 WAV、MP3、FLAC、OGG 或 M4A 文件拖到 Music studio 上，打开片段菜单并选择 Split into stems。人声、鼓、贝斯和其余部分会分别放到各自的音轨上，你可以将人声静音，也可以单独导出人声。分离在你的电脑上完成，不限时长，使用的是你在 Settings → Apps 中 Music studio 页面上选择的分离模型，例如 HTDemucs。',
+          body: '把 WAV、MP3、FLAC、OGG 或 M4A 文件拖到 Music studio 上，打开片段菜单并选择 Split into stems。人声、鼓、贝斯和其余部分会分别放到各自的音轨上，你可以将人声静音，也可以单独导出人声。分离在你的设备上完成，不限时长，使用的是你在 Settings → Apps 中 Music studio 页面上选择的分离模型，例如 HTDemucs。',
         },
         {
           title: '运行 ACE-Step 1.5 等音乐模型。',
-          body: '使用 ACE-Step 1.5、Stable Audio 3 和 MiniMax Music 3 等模型创作歌曲。在 Make 旁边的选择器中，可以查看每个模型需要多少内存，并下载电脑上还没有的模型。',
+          body: '使用 ACE-Step 1.5、Stable Audio 3 和 MiniMax Music 3 等模型创作歌曲。在 Make 旁边的选择器中，可以查看每个模型需要多少内存，并下载设备上还没有的模型。',
         },
         {
           title: '本地 AI 音乐生成工具。',
-          body: '歌曲由你自己电脑上的音乐模型生成，或在与之配对的 Hearthscale Server 上生成，绝不会在云服务中生成。你的歌曲、版本和素材片段都保存在你电脑上 Music studio 的数据库中。',
+          body: '歌曲由你自己设备上的音乐模型生成，或在与之配对的 Hearthscale Server 上生成，绝不会在云服务中生成。你的歌曲、版本和素材片段都保存在你设备上 Music studio 的数据库中。',
         },
       ],
       steps: {
@@ -1339,11 +1344,11 @@ const messages: Messages = {
         items: [
           {
             title: '安装 Hearthscale。',
-            body: '下载 Hearthscale，并安装到你的 Windows 或 Linux 电脑上。运行音乐模型的 Hearthscale Server 随附其中。',
+            body: '下载 Hearthscale，并安装到你的 Windows 或 Linux 设备上。运行音乐模型的 Hearthscale Server 随附其中。',
           },
           {
             title: '安装 Music studio。',
-            body: '在 Marketplace 中找到 Music studio，选择 Install。打开后，在为你的电脑推荐的音乐模型卡片上选择 Download。',
+            body: '在 Marketplace 中找到 Music studio，选择 Install。打开后，在为你的设备推荐的音乐模型卡片上选择 Download。',
           },
           {
             title: '描述一首歌，然后选择 Make。',
@@ -1353,14 +1358,14 @@ const messages: Messages = {
       },
       compare: {
         title: 'Music studio 与 Suno 对比。',
-        note: 'Suno 是一项在线服务，可在浏览器中使用（包括 Mac 上的浏览器），也有 iPhone 和 Android App。使用 Music studio 时，歌曲在你自己的电脑上生成。关于 Suno 的信息来自 2026 年 11 月 16 日的 suno.com。',
+        note: 'Suno 是一项在线服务，可在浏览器中使用（包括 Mac 上的浏览器），也有 iPhone 和 Android App。使用 Music studio 时，歌曲在你自己的设备上生成。关于 Suno 的信息来自 2026 年 11 月 16 日的 suno.com。',
         columns: ['Music studio', 'Suno 免费版', 'Suno Pro'],
         rows: [
           { label: '价格', cells: ['免费', '免费', '每月 10 USD，或每年 96 USD'] },
           { label: '歌曲数量', cells: ['无需积分，不限数量', '每天最多 10 首', '每月 500 首'] },
           {
             label: '歌曲在哪里生成',
-            cells: ['在你的电脑上', '在 Suno 的在线服务中', '在 Suno 的在线服务中'],
+            cells: ['在你的设备上', '在 Suno 的在线服务中', '在 Suno 的在线服务中'],
           },
           { label: '离线可用', cells: ['是', '否', '否'] },
           {
@@ -1384,7 +1389,7 @@ const messages: Messages = {
         {
           question: '这款 AI 音乐生成工具免费吗？',
           answer:
-            '免费。Hearthscale 和 Music studio 不收取任何费用，也无需账户。无需购买积分：你能生成多少首歌，只取决于你的电脑需要多少时间。',
+            '免费。Hearthscale 和 Music studio 不收取任何费用，也无需账户。无需购买积分：你能生成多少首歌，只取决于你的设备需要多少时间。',
         },
         {
           question: '可以离线用 AI 生成音乐吗？',
@@ -1394,7 +1399,7 @@ const messages: Messages = {
         {
           question: '能生成带人声的歌曲吗？',
           answer:
-            '可以，但需要使用专为演唱打造的模型，这类模型所需的内存超出了部分电脑的配置。如果要生成没有人声的音乐，请打开 Instrumental。',
+            '可以，但需要使用专为演唱打造的模型，这类模型所需的内存超出了部分设备的配置。如果要生成没有人声的音乐，请打开 Instrumental。',
         },
         {
           question: '生成的歌曲可以商用吗？',
@@ -1404,7 +1409,7 @@ const messages: Messages = {
         {
           question: '有免费开源的 Suno 替代品吗？',
           answer:
-            'Music studio 免费，App 的代码以 MIT 许可证开源。歌曲由你下载的音乐模型（例如 ACE-Step 1.5）在你自己的电脑上生成，而不是在在线服务中生成。本页的对比表展示了 Music studio 与 Suno 的区别。',
+            'Music studio 免费，App 的代码以 MIT 许可证开源。歌曲由你下载的音乐模型（例如 ACE-Step 1.5）在你自己的设备上生成，而不是在在线服务中生成。本页的对比表展示了 Music studio 与 Suno 的区别。',
         },
         {
           question: '可以把它当作免费的人声分离工具吗？',
@@ -1440,11 +1445,11 @@ const messages: Messages = {
         },
         {
           title: 'PDF、Word、Excel、PowerPoint 等格式。',
-          body: 'Hearthscale 可以读取 PDF、Word、Excel、PowerPoint 和 OpenDocument 电子表格文件中的文字，以及 Markdown 和 CSV 等文本文件。没有文字的页面（例如扫描件）由这台电脑上 Server 的视觉模型读取，视觉模型是一种专为图片设计的模型。照片和其他文件则按名称、文件夹、大小和日期查找。',
+          body: 'Hearthscale 可以读取 PDF、Word、Excel、PowerPoint 和 OpenDocument 电子表格文件中的文字，以及 Markdown 和 CSV 等文本文件。没有文字的页面（例如扫描件）由这台设备上 Server 的视觉模型读取，视觉模型是一种专为图片设计的模型。照片和其他文件则按名称、文件夹、大小和日期查找。',
         },
         {
-          title: '一个文件夹，或整台电脑。',
-          body: '添加一个文件夹，或这台电脑的所有固定磁盘。Hearthscale 会排除系统和程序文件夹、隐藏文件，以及保存密码和浏览器配置文件的文件夹。Ash 会搜索你主文件夹中和你附加的文件夹中的位置；如果要搜索其他磁盘上的位置，请选择 Attach → Search in。',
+          title: '一个文件夹，或整台设备。',
+          body: '添加一个文件夹，或这台设备的所有固定磁盘。Hearthscale 会排除系统和程序文件夹、隐藏文件，以及保存密码和浏览器配置文件的文件夹。Ash 会搜索你主文件夹中和你附加的文件夹中的位置；如果要搜索其他磁盘上的位置，请选择 Attach → Search in。',
         },
         {
           title: '按语义搜索，无需任何设置。',

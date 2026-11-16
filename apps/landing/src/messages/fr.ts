@@ -5,7 +5,7 @@ const messages: Messages = {
     home: {
       title: 'Hearthscale - App d’IA locale gratuite pour Windows et Linux',
       description:
-        'L’app d’IA locale gratuite pour Windows et Linux, pour tous, pas seulement les développeurs. Modèles texte, voix, image, vidéo et musique, privés sur votre PC.',
+        'L’app d’IA locale gratuite pour Windows et Linux, pas seulement pour les développeurs. Modèles texte, voix, image, vidéo et musique, privés sur votre appareil.',
     },
     pricing: {
       title: 'Tarifs - Hearthscale',
@@ -54,7 +54,7 @@ const messages: Messages = {
     agent: {
       title: 'Agent IA local pour Windows et Linux - Hearthscale',
       description:
-        'Ash est un agent IA local et un assistant personnel gratuit pour votre PC. Demandez-lui de travailler sur vos fichiers, documents et code, avec un modèle local.',
+        'Ash est un agent IA local et un assistant personnel gratuit pour votre appareil. Demandez-lui de traiter vos fichiers, documents et code, avec un modèle local.',
     },
     dictation: {
       title: 'Dictée vocale hors ligne pour Windows et Linux - Hearthscale',
@@ -69,10 +69,10 @@ const messages: Messages = {
     imageGenerator: {
       title: 'Générateur d’image IA local, Windows et Linux - Hearthscale',
       description:
-        'Créez et retouchez des images sur votre PC avec Image studio et des modèles comme FLUX, Qwen-Image et Stable Diffusion. Gratuit, hors ligne, sans compte.',
+        'Créez et retouchez des images sur votre appareil avec Image studio et des modèles comme FLUX, Qwen-Image et Stable Diffusion. Gratuit, hors ligne, sans compte.',
     },
     musicGenerator: {
-      title: 'Générateur de musique IA gratuit pour PC - Hearthscale',
+      title: 'Générateur de musique IA gratuit - Hearthscale',
       description:
         'Créez des chansons en quelques mots avec Music studio, mixez-les sur des pistes et séparez tout morceau en stems. Gratuit et hors ligne, sous Windows et Linux.',
     },
@@ -82,9 +82,9 @@ const messages: Messages = {
         'Posez des questions sur vos fichiers PDF, Word, Excel et PowerPoint, sur votre appareil. Chaque réponse indique le fichier et la page. Gratuit et privé.',
     },
     run: {
-      title: 'Quelle IA mon PC peut-il faire tourner ? - Hearthscale',
+      title: 'Quelle IA mon appareil peut-il faire tourner ? - Hearthscale',
       description:
-        'Choisissez la VRAM et la mémoire vive de votre PC pour voir les modèles d’IA locale recommandés, avec leur vitesse mesurée sur de vrais ordinateurs.',
+        'Choisissez la VRAM et la mémoire vive de votre appareil pour voir les modèles d’IA locale recommandés, avec leur vitesse mesurée sur de vrais appareils.',
     },
   },
   nav: {
@@ -134,9 +134,14 @@ const messages: Messages = {
         line: 'Créez et retouchez des images dans Image studio. Essayez {0}, {1} ou tout autre modèle d’image que vous installez.',
         alt: 'Image studio avec une image du Harbour Street Café créée à partir d’une description, et les autres images du jour',
       },
+      dictation: {
+        app: 'Dictation',
+        line: 'Maintenez une touche enfoncée et parlez dans n’importe quel programme : les mots s’affichent là où vous écrivez. Choisissez le modèle de reconnaissance vocale, par exemple {0} ou {1}.',
+        alt: 'Dictation en action : les mots prononcés s’affichent dans une petite fenêtre en bas de l’écran, puis là où vous écrivez',
+      },
       ash: {
         app: 'Ash',
-        line: 'Discutez, planifiez et travaillez sur vos fichiers avec Ash. Ash fonctionne avec le modèle de chat de votre choix : {0} et {1} sur un PC équipé d’une carte graphique, ou {2} sur un {3}.',
+        line: 'Discutez, planifiez et travaillez sur vos fichiers avec Ash. Ash fonctionne avec le modèle de chat de votre choix : {0} et {1} sur un appareil équipé d’une carte graphique, ou {2} sur un {3}.',
         alt: 'Ash avec une liste de tâches pour le jour de l’ouverture, créée à partir des notes du dossier Café opening, à côté des projets et des conversations',
       },
     },
@@ -188,7 +193,7 @@ const messages: Messages = {
       {
         question: 'De quoi ai-je besoin pour l’utiliser ?',
         answer:
-          'Un ordinateur 64 bits sous Windows 10 ou 11, ou sous Linux. Une carte graphique accélère les modèles, mais elle n’est pas indispensable. Avant tout téléchargement, le Server indique quels modèles votre appareil peut exécuter.',
+          'Un appareil 64 bits sous Windows 10 ou 11, ou sous Linux. Une carte graphique accélère les modèles, mais elle n’est pas indispensable. Avant tout téléchargement, le Server indique quels modèles votre appareil peut exécuter.',
       },
       {
         question: 'Puis-je utiliser n’importe quel modèle ?',
@@ -401,11 +406,11 @@ const messages: Messages = {
     points: [
       {
         title: 'Des LLM privés pour toute l’équipe.',
-        body: 'Exécutez Hearthscale Server sur votre machine la plus puissante, et chaque ordinateur Windows ou Linux équipé de Hearthscale utilise ses modèles. Chacun travaille avec Ash et les autres apps sur des modèles locaux, et rien n’est envoyé à un service cloud, sauf si vous en ajoutez un.',
+        body: 'Exécutez Hearthscale Server sur votre machine la plus puissante, et chaque appareil Windows ou Linux équipé de Hearthscale utilise ses modèles. Chacun travaille avec Ash et les autres apps sur des modèles locaux, et rien n’est envoyé à un service cloud, sauf si vous en ajoutez un.',
       },
       {
         title: 'Sur site, avec ou sans internet.',
-        body: 'Sur un même réseau, les ordinateurs trouvent le Server par découverte locale et s’y connectent directement, sans compte ni accès à internet. Depuis un autre réseau, ils se connectent avec l’identifiant du Server (endpoint id).',
+        body: 'Sur un même réseau, les appareils trouvent le Server par découverte locale et s’y connectent directement, sans compte ni accès à internet. Depuis un autre réseau, ils se connectent avec l’identifiant du Server (endpoint id).',
       },
       {
         title: 'Chiffré et approuvé, appareil par appareil.',
@@ -421,7 +426,7 @@ const messages: Messages = {
       },
       {
         title: 'Chaque app dans un bac à sable.',
-        body: 'Les agents et les apps agissent sur l’ordinateur de chaque personne, dans un bac à sable, avec accès aux seuls dossiers que cette personne autorise, et au niveau d’autorisation défini pour chaque app. Sous Windows, le bac à sable nécessite Windows 11 24H2 avec la mise à jour d’août 2026.',
+        body: 'Les agents et les apps agissent sur l’appareil de chaque personne, dans un bac à sable, avec accès aux seuls dossiers que cette personne autorise, et au niveau d’autorisation défini pour chaque app. Sous Windows, le bac à sable nécessite Windows 11 24H2 avec la mise à jour d’août 2026.',
       },
     ],
     faqNote: 'Questions fréquentes sur Hearthscale pour les entreprises.',
@@ -429,7 +434,7 @@ const messages: Messages = {
       {
         question: 'Peut-on utiliser Hearthscale sur site, sans accès à internet ?',
         answer:
-          'Oui. Installez Hearthscale, démarrez Hearthscale Server une fois avec une connexion pour que le Server télécharge les moteurs d’inférence, puis téléchargez vos modèles. Ensuite, plus rien n’a besoin d’internet, et les ordinateurs d’un même réseau trouvent le Server par découverte locale.',
+          'Oui. Installez Hearthscale, démarrez Hearthscale Server une fois avec une connexion pour que le Server télécharge les moteurs d’inférence, puis téléchargez vos modèles. Ensuite, plus rien n’a besoin d’internet, et les appareils d’un même réseau trouvent le Server par découverte locale.',
       },
       {
         question: 'Quels modèles peut-on utiliser ?',
@@ -454,10 +459,10 @@ const messages: Messages = {
     ],
   },
   run: {
-    h1: 'Quels modèles d’IA votre PC peut-il faire tourner ?',
-    lead: 'Choisissez la mémoire de votre carte graphique et celle de votre ordinateur pour voir les modèles recommandés, avec leur taille et leur vitesse mesurée.',
+    h1: 'Quels modèles d’IA votre appareil peut-il faire tourner ?',
+    lead: 'Choisissez la mémoire de votre carte graphique et celle de votre appareil pour voir les modèles recommandés, avec leur taille et leur vitesse mesurée.',
     form: {
-      label: 'Votre ordinateur',
+      label: 'Votre appareil',
       graphics: 'Mémoire graphique',
       none: 'Aucune ou puce graphique intégrée',
       memory: 'Mémoire',
@@ -489,11 +494,11 @@ const messages: Messages = {
       },
     },
     speed: '{0} tokens par seconde',
-    measured: 'Mesuré sur {0} ordinateurs',
+    measured: 'Mesuré sur {0} appareils',
     open: 'Ouvrir dans Hearthscale',
     failed: 'Impossible de charger les modèles recommandés. Réessayez plus tard.',
     explain: {
-      title: 'Ce qui détermine les modèles que votre PC peut faire tourner',
+      title: 'Ce qui détermine les modèles que votre appareil peut faire tourner',
       body: [
         'La mémoire. Pendant que vous utilisez un modèle, ses poids, c’est-à-dire les fichiers que vous téléchargez, restent en mémoire. Un modèle de chat y garde aussi son contexte : la conversation et les fichiers que vous lui donnez.',
         'Une carte graphique travaille le plus vite à partir de sa propre mémoire, aussi appelée VRAM. Hearthscale Server en réserve 512 Mo aux autres programmes, et le contexte d’un modèle de chat occupe 15 % de la taille de ses fichiers, au moins 1,5 Go. Lorsque la carte graphique ne peut pas contenir tout le modèle, le reste va en mémoire vive, qui est plus lente.',
@@ -522,18 +527,18 @@ const messages: Messages = {
       },
       'no-graphics-card': {
         title: 'Modèles de chat sans carte graphique',
-        body: 'Les LLM locaux recommandés pour un ordinateur sans carte graphique, ou avec une puce graphique intégrée, et 16 Go de mémoire vive. La moitié de la mémoire vive, soit 8 Go, contient le modèle, et le processeur fait le travail.',
+        body: 'Les LLM locaux recommandés pour un appareil sans carte graphique, ou avec une puce graphique intégrée, et 16 Go de mémoire vive. La moitié de la mémoire vive, soit 8 Go, contient le modèle, et le processeur fait le travail.',
       },
     },
     speeds: {
       title: 'Comment les vitesses sont mesurées',
       body: [
         'Hearthscale Server mesure la vitesse d’écriture de chaque modèle de chat, et envoie la médiane du jour dans un rapport de performances quotidien tant que Share usage data est activé.',
-        'Une vitesse est affichée lorsqu’au moins cinq ordinateurs ont transmis des rapports sur ce modèle au cours des 30 derniers jours, tous sans carte graphique, tous avec une mémoire graphique dans la même tranche (jusqu’à 8, 12, 16 ou 24 Go, ou plus), ou tous avec la même carte graphique. Il s’agit de la médiane de leurs vitesses. Un rapport n’identifie aucun appareil : deux ordinateurs comptent donc comme différents lorsque leur processeur, leur mémoire vive ou leur plus gros processeur graphique diffèrent. Si moins d’ordinateurs ont transmis des rapports sur un modèle, aucune vitesse n’est encore affichée.',
+        'Une vitesse est affichée lorsqu’au moins cinq appareils ont transmis des rapports sur ce modèle au cours des 30 derniers jours, tous sans carte graphique, tous avec une mémoire graphique dans la même tranche (jusqu’à 8, 12, 16 ou 24 Go, ou plus), ou tous avec la même carte graphique. Il s’agit de la médiane de leurs vitesses. Un rapport n’identifie aucun appareil : deux appareils comptent donc comme différents lorsque leur processeur, leur mémoire vive ou leur plus gros processeur graphique diffèrent. Si moins d’appareils ont transmis des rapports sur un modèle, aucune vitesse n’est encore affichée.',
       ],
       more: 'Ce que contient un rapport quotidien',
     },
-    faqNote: 'Questions fréquentes sur l’IA locale et votre ordinateur.',
+    faqNote: 'Questions fréquentes sur l’IA locale et votre appareil.',
     faq: [
       {
         question: 'Puis-je faire tourner une IA sans carte graphique ?',
@@ -553,7 +558,7 @@ const messages: Messages = {
       {
         question: 'Puis-je faire tourner une IA sur un ordinateur portable ?',
         answer:
-          'Oui. Une puce graphique intégrée partage la mémoire vive : un portable qui en est équipé reçoit donc les recommandations pour un ordinateur sans carte graphique. Un portable doté de sa propre carte graphique reçoit celles qui correspondent à la mémoire de cette carte.',
+          'Oui. Une puce graphique intégrée partage la mémoire vive : un portable qui en est équipé reçoit donc les recommandations pour un appareil sans carte graphique. Un portable doté de sa propre carte graphique reçoit celles qui correspondent à la mémoire de cette carte.',
       },
       {
         question: 'Que signifie « tokens par seconde » ?',
@@ -568,7 +573,7 @@ const messages: Messages = {
       {
         question: 'Sur quels systèmes Hearthscale fonctionne-t-il ?',
         answer:
-          'Un ordinateur 64 bits sous Windows 10 ou 11, ou sous Linux. La version macOS arrive bientôt.',
+          'Un appareil 64 bits sous Windows 10 ou 11, ou sous Linux. La version macOS arrive bientôt.',
       },
     ],
   },
@@ -580,7 +585,7 @@ const messages: Messages = {
   },
   landing: {
     offline: {
-      h1: 'L’IA hors ligne sur votre PC.',
+      h1: 'L’IA hors ligne sur votre appareil.',
       lead: [
         'Téléchargez un modèle une fois, puis utilisez-le sans connexion internet.',
         'Modèles de chat, de voix, d’image, de vidéo et de musique, sur votre appareil.',
@@ -613,7 +618,7 @@ const messages: Messages = {
         {
           question: 'Peut-on utiliser ChatGPT hors ligne ?',
           answer:
-            'Non. ChatGPT s’exécute sur les serveurs d’OpenAI et nécessite une connexion internet. Avec Hearthscale, vous discutez avec un modèle comme Qwen ou Gemma sur votre propre ordinateur, sans aucune connexion.',
+            'Non. ChatGPT s’exécute sur les serveurs d’OpenAI et nécessite une connexion internet. Avec Hearthscale, vous discutez avec un modèle comme Qwen ou Gemma sur votre propre appareil, sans aucune connexion.',
         },
         {
           question: 'Qu’est-ce qui nécessite une connexion internet ?',
@@ -626,7 +631,7 @@ const messages: Messages = {
             'Tout modèle pris en charge par un moteur d’inférence de Hearthscale Server : des modèles de chat comme Qwen et Gemma, et des modèles de parole, d’image, de musique et de vidéo. Avant tout téléchargement, le Server indique quels modèles votre appareil peut exécuter.',
         },
         {
-          question: 'Faut-il un ordinateur puissant ?',
+          question: 'Faut-il un appareil puissant ?',
           answer:
             'Non. Une carte graphique accélère les modèles, mais elle n’est pas indispensable. Les petits modèles fonctionnent sur un ordinateur portable ordinaire.',
         },
@@ -809,9 +814,9 @@ const messages: Messages = {
             'Un serveur IA maison est un appareil, chez vous, qui exécute des modèles d’IA pour vos autres appareils : un ordinateur portable peut ainsi utiliser des modèles plus grands que ceux qu’il pourrait exécuter lui-même. On parle aussi de serveur LLM auto-hébergé : un LLM, ou grand modèle de langage, est le type de modèle qui se trouve derrière un chat. Avec Hearthscale, tout appareil Windows ou Linux 64 bits équipé de Hearthscale Server peut jouer ce rôle, comme un ordinateur de bureau doté d’une carte graphique puissante, un mini PC ou un NAS.',
         },
         {
-          question: 'Comment utiliser un LLM local depuis un autre ordinateur ?',
+          question: 'Comment utiliser un LLM local depuis un autre appareil ?',
           answer:
-            'Installez Hearthscale sur l’autre ordinateur. Connectez-vous au même compte Hearthscale sur les deux, ou ajoutez le Server avec l’identifiant (endpoint id) affiché dans la fenêtre du Server, puis autorisez-y le nouvel appareil. Choisissez ensuite l’un des modèles du Server dans une conversation : les réponses viennent du Server.',
+            'Installez Hearthscale sur l’autre appareil. Connectez-vous au même compte Hearthscale sur les deux, ou ajoutez le Server avec l’identifiant (endpoint id) affiché dans la fenêtre du Server, puis autorisez-y le nouvel appareil. Choisissez ensuite l’un des modèles du Server dans une conversation : les réponses viennent du Server.',
         },
         {
           question: 'Puis-je utiliser mon serveur IA maison hors de chez moi ?',
@@ -846,15 +851,15 @@ const messages: Messages = {
       ],
     },
     agent: {
-      h1: 'Un agent IA local pour votre PC.',
+      h1: 'Un agent IA local pour votre appareil.',
       lead: [
         'Demandez à Ash, un agent IA gratuit, de travailler sur vos fichiers, vos documents et votre code.',
-        'En toute confidentialité, avec un modèle sur votre propre ordinateur.',
+        'En toute confidentialité, avec un modèle sur votre propre appareil.',
       ],
       points: [
         {
           title: 'Un agent IA qui s’exécute en local.',
-          body: 'Ash utilise un modèle de chat capable d’utiliser des outils, par exemple pour lire un fichier ou exécuter une commande, sur cet ordinateur ou sur un autre appareil équipé de Hearthscale Server. Avec un modèle local, vos prompts et vos fichiers restent sur vos appareils, et vous pouvez travailler sans connexion internet. Seules la recherche web et les connecteurs vers des services en ligne en ont besoin.',
+          body: 'Ash utilise un modèle de chat capable d’utiliser des outils, par exemple pour lire un fichier ou exécuter une commande, sur cet appareil ou sur un autre appareil équipé de Hearthscale Server. Avec un modèle local, vos prompts et vos fichiers restent sur vos appareils, et vous pouvez travailler sans connexion internet. Seules la recherche web et les connecteurs vers des services en ligne en ont besoin.',
         },
         {
           title: 'Interrogez vos fichiers et vos chiffres.',
@@ -904,12 +909,12 @@ const messages: Messages = {
         {
           question: 'Quels modèles Ash peut-il utiliser ?',
           answer:
-            'Tout modèle de chat capable d’utiliser des outils : sur cet ordinateur, sur un autre appareil équipé de Hearthscale Server, dans Ollama ou LM Studio, ou chez un service cloud que vous ajoutez. Dans Explore, dans la fenêtre du Server, une icône sur chaque modèle indique s’il peut utiliser des outils. Avec un service cloud, ce que vous envoyez est transmis à ce service.',
+            'Tout modèle de chat capable d’utiliser des outils : sur cet appareil, sur un autre appareil équipé de Hearthscale Server, dans Ollama ou LM Studio, ou chez un service cloud que vous ajoutez. Dans Explore, dans la fenêtre du Server, une icône sur chaque modèle indique s’il peut utiliser des outils. Avec un service cloud, ce que vous envoyez est transmis à ce service.',
         },
         {
           question: 'De quoi ai-je besoin pour utiliser un agent IA local ?',
           answer:
-            'Windows 10 ou 11, ou Linux, sur un ordinateur 64 bits. Une carte graphique est facultative ; avec une carte graphique, les réponses arrivent plus vite. Sous Windows, le bac à sable des commandes nécessite Windows 11 24H2 avec la mise à jour d’août 2026 ou une version ultérieure. Sur une version plus ancienne, Settings → Permissions affiche Not enforced, et les commandes s’exécutent avec vos propres droits d’accès.',
+            'Windows 10 ou 11, ou Linux, sur un appareil 64 bits. Une carte graphique est facultative ; avec une carte graphique, les réponses arrivent plus vite. Sous Windows, le bac à sable des commandes nécessite Windows 11 24H2 avec la mise à jour d’août 2026 ou une version ultérieure. Sur une version plus ancienne, Settings → Permissions affiche Not enforced, et les commandes s’exécutent avec vos propres droits d’accès.',
         },
         {
           question: 'Ash fonctionne-t-il hors ligne ?',
@@ -989,7 +994,7 @@ const messages: Messages = {
       },
       compare: {
         title: 'Dictation face aux autres outils.',
-        note: 'D’après les pages de chaque éditeur, consultées le 16 novembre 2026. La saisie vocale est fournie avec Windows, Wispr Flow fonctionne aussi sur Mac et sur téléphone, et Dragon permet aussi de piloter l’ordinateur à la voix.',
+        note: 'D’après les pages de chaque éditeur, consultées le 16 novembre 2026. La saisie vocale est fournie avec Windows, Wispr Flow fonctionne aussi sur Mac et sur téléphone, et Dragon permet aussi de piloter l’appareil à la voix.',
         columns: ['Dictation', 'Saisie vocale de Windows', 'Wispr Flow', 'Dragon Professional'],
         rows: [
           {
@@ -998,7 +1003,7 @@ const messages: Messages = {
               'Sur votre appareil',
               'Sur le service en ligne de Microsoft',
               'Dans le cloud de Wispr',
-              'Sur l’ordinateur',
+              'Sur l’appareil',
             ],
           },
           {
@@ -1067,7 +1072,7 @@ const messages: Messages = {
             'Avec Dictation, oui : une fois le modèle de reconnaissance vocale téléchargé, vous pouvez couper la connexion internet. La saisie vocale de Windows, qui s’ouvre avec les touches Windows+H, nécessite une connexion, car elle utilise la reconnaissance vocale en ligne de Microsoft.',
         },
         {
-          question: 'Comment dicter du texte sur mon ordinateur ?',
+          question: 'Comment dicter du texte sur mon appareil ?',
           answer:
             'Maintenez Ctrl+Shift+Space partout où vous pouvez écrire, d’un traitement de texte à un navigateur ou un terminal, puis parlez et relâchez. Un champ de mot de passe n’est jamais lu, et les mots que vous y dictez n’apparaissent pas dans History.',
         },
@@ -1247,7 +1252,7 @@ const messages: Messages = {
         {
           question: 'De quoi ai-je besoin pour l’utiliser ?',
           answer:
-            'Windows 10 ou 11, ou Linux, sur un ordinateur 64 bits. L’introduction propose les modèles recommandés pour votre appareil. Les notes rédigées par un modèle de chat de moins de 4 milliards de paramètres environ, une mesure de la taille d’un modèle, reprennent souvent la transcription : choisissez un modèle plus grand si votre appareil peut l’exécuter.',
+            'Windows 10 ou 11, ou Linux, sur un appareil 64 bits. L’introduction propose les modèles recommandés pour votre appareil. Les notes rédigées par un modèle de chat de moins de 4 milliards de paramètres environ, une mesure de la taille d’un modèle, reprennent souvent la transcription : choisissez un modèle plus grand si votre appareil peut l’exécuter.',
         },
         {
           question: 'Existe-t-il une version pour Mac ?',
@@ -1259,7 +1264,7 @@ const messages: Messages = {
     imageGenerator: {
       h1: 'Créez et retouchez des images avec l’IA locale.',
       lead: [
-        'Décrivez ce que vous voulez voir : l’image est créée sur votre propre ordinateur.',
+        'Décrivez ce que vous voulez voir : l’image est créée sur votre propre appareil.',
         'Gratuit pour Windows et Linux, sans crédits ni compte.',
       ],
       points: [
@@ -1280,12 +1285,12 @@ const messages: Messages = {
           body: 'Après les premiers téléchargements, Image studio n’a plus besoin de connexion internet. Vos descriptions et vos images ne sont envoyées qu’à vos propres Hearthscale Servers, jamais à un service cloud, et les images restent dans le dossier d’Image studio.',
         },
         {
-          title: 'Voyez ce que votre ordinateur peut exécuter.',
-          body: 'Un modèle trop grand pour votre ordinateur n’est jamais recommandé. Avant que vous téléchargiez un fichier dans le Server, une indication sous ce fichier montre si votre carte graphique peut contenir tout le modèle ou une partie seulement, ou si le fichier est probablement trop grand pour votre ordinateur.',
+          title: 'Voyez ce que votre appareil peut exécuter.',
+          body: 'Un modèle trop grand pour votre appareil n’est jamais recommandé. Avant que vous téléchargiez un fichier dans le Server, une indication sous ce fichier montre si votre carte graphique peut contenir tout le modèle ou une partie seulement, ou si le fichier est probablement trop grand pour votre appareil.',
         },
         {
-          title: 'Utilisez la carte graphique d’un autre ordinateur.',
-          body: 'Les images sont créées sur cet ordinateur ou sur un Hearthscale Server que vous lui avez associé. Associez un ordinateur portable au Server de votre ordinateur de bureau, et créez des images sur le portable avec la carte graphique de l’ordinateur de bureau. La connexion entre les deux est chiffrée de bout en bout.',
+          title: 'Utilisez la carte graphique d’un autre appareil.',
+          body: 'Les images sont créées sur cet appareil ou sur un Hearthscale Server que vous lui avez associé. Associez un ordinateur portable au Server de votre ordinateur de bureau, et créez des images sur le portable avec la carte graphique de l’ordinateur de bureau. La connexion entre les deux est chiffrée de bout en bout.',
         },
       ],
       steps: {
@@ -1301,7 +1306,7 @@ const messages: Messages = {
           },
           {
             title: 'Téléchargez un modèle et choisissez Make.',
-            body: 'À la première ouverture d’Image studio, téléchargez le modèle d’image recommandé pour votre ordinateur. Décrivez ensuite ce que vous voulez voir et choisissez Make.',
+            body: 'À la première ouverture d’Image studio, téléchargez le modèle d’image recommandé pour votre appareil. Décrivez ensuite ce que vous voulez voir et choisissez Make.',
           },
         ],
       },
@@ -1310,7 +1315,7 @@ const messages: Messages = {
         {
           question: 'Ce générateur d’image IA est-il gratuit ?',
           answer:
-            'Oui. Hearthscale et Image studio sont gratuits et ne nécessitent aucun compte. Les images sont créées sur votre propre ordinateur : il n’y a aucun crédit à acheter et aucune limite au nombre d’images.',
+            'Oui. Hearthscale et Image studio sont gratuits et ne nécessitent aucun compte. Les images sont créées sur votre propre appareil : il n’y a aucun crédit à acheter et aucune limite au nombre d’images.',
         },
         {
           question: 'Peut-on générer des images par IA hors ligne ?',
@@ -1345,7 +1350,7 @@ const messages: Messages = {
       ],
     },
     musicGenerator: {
-      h1: 'Créez des chansons avec l’IA, sur votre ordinateur.',
+      h1: 'Créez des chansons avec l’IA, sur votre appareil.',
       lead: [
         'Décrivez une chanson en quelques mots, puis façonnez-la sur des pistes dans Music studio.',
         'Gratuit et hors ligne, sans compte.',
@@ -1365,15 +1370,15 @@ const messages: Messages = {
         },
         {
           title: 'Séparez une chanson en stems.',
-          body: 'Déposez un fichier WAV, MP3, FLAC, OGG ou M4A sur Music studio, ouvrez le menu du clip et choisissez Split into stems. La voix, la batterie, la basse et le reste vont chacun sur leur propre piste : vous pouvez mettre la voix en sourdine ou l’exporter seule. La séparation se fait sur votre ordinateur, sans limite de minutes, avec le modèle de séparation que vous choisissez sur la page de Music studio dans Settings → Apps, comme HTDemucs.',
+          body: 'Déposez un fichier WAV, MP3, FLAC, OGG ou M4A sur Music studio, ouvrez le menu du clip et choisissez Split into stems. La voix, la batterie, la basse et le reste vont chacun sur leur propre piste : vous pouvez mettre la voix en sourdine ou l’exporter seule. La séparation se fait sur votre appareil, sans limite de minutes, avec le modèle de séparation que vous choisissez sur la page de Music studio dans Settings → Apps, comme HTDemucs.',
         },
         {
           title: 'Exécutez ACE-Step 1.5 et d’autres modèles de musique.',
-          body: 'Créez des chansons avec des modèles comme ACE-Step 1.5, Stable Audio 3 et MiniMax Music 3. Dans le sélecteur à côté de Make, voyez la mémoire nécessaire à chaque modèle, et téléchargez-en un qui n’est pas encore sur votre ordinateur.',
+          body: 'Créez des chansons avec des modèles comme ACE-Step 1.5, Stable Audio 3 et MiniMax Music 3. Dans le sélecteur à côté de Make, voyez la mémoire nécessaire à chaque modèle, et téléchargez-en un qui n’est pas encore sur votre appareil.',
         },
         {
           title: 'Un générateur de musique IA local.',
-          body: 'Les chansons sont créées avec des modèles de musique sur votre propre ordinateur, ou sur un Hearthscale Server que vous lui avez associé, jamais dans un service cloud. Vos chansons, versions et extraits restent dans la base de données de Music studio, sur votre ordinateur.',
+          body: 'Les chansons sont créées avec des modèles de musique sur votre propre appareil, ou sur un Hearthscale Server que vous lui avez associé, jamais dans un service cloud. Vos chansons, versions et extraits restent dans la base de données de Music studio, sur votre appareil.',
         },
       ],
       steps: {
@@ -1381,11 +1386,11 @@ const messages: Messages = {
         items: [
           {
             title: 'Installez Hearthscale.',
-            body: 'Téléchargez Hearthscale et installez-le sur votre ordinateur Windows ou Linux. Hearthscale Server, qui exécute les modèles de musique, est inclus.',
+            body: 'Téléchargez Hearthscale et installez-le sur votre appareil Windows ou Linux. Hearthscale Server, qui exécute les modèles de musique, est inclus.',
           },
           {
             title: 'Installez Music studio.',
-            body: 'Trouvez Music studio dans le Marketplace et choisissez Install. À l’ouverture, choisissez Download sur la fiche du modèle de musique recommandé pour votre ordinateur.',
+            body: 'Trouvez Music studio dans le Marketplace et choisissez Install. À l’ouverture, choisissez Download sur la fiche du modèle de musique recommandé pour votre appareil.',
           },
           {
             title: 'Décrivez une chanson et choisissez Make.',
@@ -1395,7 +1400,7 @@ const messages: Messages = {
       },
       compare: {
         title: 'Music studio face à Suno.',
-        note: 'Suno est un service en ligne qui fonctionne dans un navigateur, y compris sur Mac, et dans des apps pour iPhone et Android. Avec Music studio, les chansons sont créées sur votre propre ordinateur. Les informations sur Suno proviennent de suno.com, au 16 novembre 2026.',
+        note: 'Suno est un service en ligne qui fonctionne dans un navigateur, y compris sur Mac, et dans des apps pour iPhone et Android. Avec Music studio, les chansons sont créées sur votre propre appareil. Les informations sur Suno proviennent de suno.com, au 16 novembre 2026.',
         columns: ['Music studio', 'Suno Free', 'Suno Pro'],
         rows: [
           { label: 'Prix', cells: ['Gratuit', 'Gratuit', '10 USD par mois, ou 96 USD par an'] },
@@ -1406,7 +1411,7 @@ const messages: Messages = {
           {
             label: 'Où les chansons sont créées',
             cells: [
-              'Sur votre ordinateur',
+              'Sur votre appareil',
               'Dans le service en ligne de Suno',
               'Dans le service en ligne de Suno',
             ],
@@ -1437,7 +1442,7 @@ const messages: Messages = {
         {
           question: 'Ce générateur de musique IA est-il gratuit ?',
           answer:
-            'Oui. Hearthscale et Music studio ne coûtent rien et ne nécessitent aucun compte. Il n’y a aucun crédit à acheter : la seule limite au nombre de chansons est le temps que prend votre ordinateur.',
+            'Oui. Hearthscale et Music studio ne coûtent rien et ne nécessitent aucun compte. Il n’y a aucun crédit à acheter : la seule limite au nombre de chansons est le temps que prend votre appareil.',
         },
         {
           question: 'Peut-on créer de la musique avec l’IA hors ligne ?',
@@ -1447,7 +1452,7 @@ const messages: Messages = {
         {
           question: 'Peut-on créer des chansons avec paroles ?',
           answer:
-            'Oui, avec un modèle conçu pour le chant, qui demande plus de mémoire que n’en ont certains ordinateurs. Pour une musique sans chant, activez Instrumental.',
+            'Oui, avec un modèle conçu pour le chant, qui demande plus de mémoire que n’en ont certains appareils. Pour une musique sans chant, activez Instrumental.',
         },
         {
           question: 'Puis-je utiliser les chansons à des fins commerciales ?',
@@ -1457,7 +1462,7 @@ const messages: Messages = {
         {
           question: 'Existe-t-il une alternative gratuite et open source à Suno ?',
           answer:
-            'Music studio est gratuit, et le code de l’app est open source, sous licence MIT. Les chansons sont créées avec des modèles de musique que vous téléchargez, comme ACE-Step 1.5, sur votre propre ordinateur plutôt que dans un service en ligne. Le comparatif de cette page montre ce qui distingue Music studio de Suno.',
+            'Music studio est gratuit, et le code de l’app est open source, sous licence MIT. Les chansons sont créées avec des modèles de musique que vous téléchargez, comme ACE-Step 1.5, sur votre propre appareil plutôt que dans un service en ligne. Le comparatif de cette page montre ce qui distingue Music studio de Suno.',
         },
         {
           question: 'Puis-je l’utiliser pour séparer gratuitement la voix de la musique ?',
@@ -1493,11 +1498,11 @@ const messages: Messages = {
         },
         {
           title: 'PDF, Word, Excel, PowerPoint et plus encore.',
-          body: 'Hearthscale lit le texte des fichiers PDF, Word, Excel, PowerPoint et des feuilles de calcul OpenDocument, ainsi que des fichiers texte comme Markdown et CSV. Les pages sans texte, comme les documents numérisés, sont lues par le modèle de vision du Server de cet ordinateur, un modèle conçu pour les images. Les photos et les autres fichiers sont retrouvés par leur nom, leur dossier, leur taille et leur date.',
+          body: 'Hearthscale lit le texte des fichiers PDF, Word, Excel, PowerPoint et des feuilles de calcul OpenDocument, ainsi que des fichiers texte comme Markdown et CSV. Les pages sans texte, comme les documents numérisés, sont lues par le modèle de vision du Server de cet appareil, un modèle conçu pour les images. Les photos et les autres fichiers sont retrouvés par leur nom, leur dossier, leur taille et leur date.',
         },
         {
-          title: 'Un dossier, ou tout l’ordinateur.',
-          body: 'Ajoutez un dossier, ou tous les disques fixes de cet ordinateur. Hearthscale exclut les dossiers système et de programmes, les fichiers cachés et les dossiers qui contiennent des mots de passe et des profils de navigateur. Ash recherche dans les emplacements de votre dossier personnel et dans les dossiers que vous joignez ; pour un emplacement sur un autre disque, choisissez Attach → Search in.',
+          title: 'Un dossier, ou tout l’appareil.',
+          body: 'Ajoutez un dossier, ou tous les disques fixes de cet appareil. Hearthscale exclut les dossiers système et de programmes, les fichiers cachés et les dossiers qui contiennent des mots de passe et des profils de navigateur. Ash recherche dans les emplacements de votre dossier personnel et dans les dossiers que vous joignez ; pour un emplacement sur un autre disque, choisissez Attach → Search in.',
         },
         {
           title: 'Une recherche par le sens, sans rien à configurer.',

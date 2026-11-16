@@ -52,9 +52,9 @@ const messages: Messages = {
         '在一台裝置上執行 AI 模型，其他所有裝置都能使用。免費的自架 LLM 伺服器，端對端加密，無須開放連接埠。',
     },
     agent: {
-      title: '電腦上的本地 AI Agent｜Hearthscale',
+      title: '裝置上的本地 AI Agent｜Hearthscale',
       description:
-        'Ash 是免費的本地 AI 代理人與個人助理，適用於你的電腦。請 Ash 處理你的檔案、文件和程式碼，模型就在你自己的電腦上執行。',
+        'Ash 是免費的本地 AI 代理人與個人助理，適用於你的裝置。請 Ash 處理你的檔案、文件和程式碼，模型就在你自己的裝置上執行。',
     },
     dictation: {
       title: 'Windows、Linux 離線語音轉文字｜Hearthscale',
@@ -69,7 +69,7 @@ const messages: Messages = {
     imageGenerator: {
       title: 'Windows、Linux 本地 AI 繪圖｜Hearthscale',
       description:
-        '用 Image studio 搭配 FLUX、Qwen-Image、Stable Diffusion 等模型，在自己的電腦上生成和編輯圖片。免費、離線，無須帳號。',
+        '用 Image studio 搭配 FLUX、Qwen-Image、Stable Diffusion 等模型，在自己的裝置上生成和編輯圖片。免費、離線，無須帳號。',
     },
     musicGenerator: {
       title: 'Windows、Linux 免費 AI 作曲｜Hearthscale',
@@ -82,9 +82,9 @@ const messages: Messages = {
         '在你自己的裝置上，用 AI 詢問 PDF、Word、Excel 和 PowerPoint 檔案的內容。每個回答都會註明檔案和頁碼。免費，保有隱私。',
     },
     run: {
-      title: '我的電腦能跑哪些本地 AI 模型？｜Hearthscale',
+      title: '我的裝置能跑哪些本地 AI 模型？｜Hearthscale',
       description:
-        '選擇顯示卡記憶體（VRAM）與系統記憶體，查看推薦給你電腦的本地 AI 模型，以及模型在實際電腦上實測的速度。',
+        '選擇顯示卡記憶體（VRAM）與系統記憶體，查看推薦給你裝置的本地 AI 模型，以及模型在實際裝置上實測的速度。',
     },
   },
   nav: {
@@ -134,9 +134,14 @@ const messages: Messages = {
         line: '在 Image studio 建立和編輯圖片。試試 {0}、{1}，或你安裝的任何其他影像模型。',
         alt: 'Image studio 中依描述生成的 Harbour Street Café 圖片，以及當天的其他圖片',
       },
+      dictation: {
+        app: 'Dictation',
+        line: '在任何程式中按住按鍵說話，文字就會出現在你輸入的地方。語音模型由你選擇，例如 {0} 或 {1}。',
+        alt: 'Dictation 運作中：說出的話先顯示在螢幕底部的小視窗，再進入你輸入的地方',
+      },
       ash: {
         app: 'Ash',
-        line: '用 Ash 聊天、規劃，並運用你的檔案完成工作。可搭配你選擇的任何聊天模型：在配備顯示卡的 PC 上用 {0} 和 {1}，在 {3} 上則用 {2}。',
+        line: '用 Ash 聊天、規劃，並運用你的檔案完成工作。可搭配你選擇的任何聊天模型：在配備顯示卡的裝置上用 {0} 和 {1}，在 {3} 上則用 {2}。',
         alt: 'Ash 依「Café opening」資料夾中的筆記製作出開幕日檢查清單，旁邊是專案與對話',
       },
     },
@@ -187,7 +192,7 @@ const messages: Messages = {
       {
         question: '執行 Hearthscale 需要什麼？',
         answer:
-          '一台搭載 Windows 10 或 11，或是 Linux 的 64 位元電腦。顯示卡能讓模型跑得更快，但並非必要。下載模型之前，Server 會顯示你的裝置能執行哪些模型。',
+          '一台搭載 Windows 10 或 11，或是 Linux 的 64 位元裝置。顯示卡能讓模型跑得更快，但並非必要。下載模型之前，Server 會顯示你的裝置能執行哪些模型。',
       },
       {
         question: '可以執行任何模型嗎？',
@@ -390,11 +395,11 @@ const messages: Messages = {
     points: [
       {
         title: '整個團隊共用的私有 LLM。',
-        body: '在效能最強的機器上執行 Hearthscale Server，每台安裝了 Hearthscale 的 Windows 或 Linux 電腦都會使用上面的模型。每個人都以本地模型搭配 Ash 和其他 App 工作；除非你自行加入雲端服務，否則任何內容都不會送往雲端服務。',
+        body: '在效能最強的機器上執行 Hearthscale Server，每台安裝了 Hearthscale 的 Windows 或 Linux 裝置都會使用上面的模型。每個人都以本地模型搭配 Ash 和其他 App 工作；除非你自行加入雲端服務，否則任何內容都不會送往雲端服務。',
       },
       {
         title: '地端部署，有無網路皆可。',
-        body: '在同一個網路中，電腦會透過區域網路探索找到 Server 並直接連線，不需要帳號，也不需要網際網路。從其他網路連線時，則使用 Server 的 endpoint ID。',
+        body: '在同一個網路中，裝置會透過區域網路探索找到 Server 並直接連線，不需要帳號，也不需要網際網路。從其他網路連線時，則使用 Server 的 endpoint ID。',
       },
       {
         title: '逐台核准，全程加密。',
@@ -406,11 +411,11 @@ const messages: Messages = {
       },
       {
         title: '安裝方式由你決定。',
-        body: '在每台桌上型電腦使用安裝程式，在沒有螢幕的伺服器上使用單行安裝指令，或搭配 NVIDIA、AMD 或 Intel 顯示卡使用 Docker 映像檔。',
+        body: '在每台桌機使用安裝程式，在沒有螢幕的伺服器上使用單行安裝指令，或搭配 NVIDIA、AMD 或 Intel 顯示卡使用 Docker 映像檔。',
       },
       {
         title: '每個 App 都在沙箱中。',
-        body: '代理程式與 App 在每個人自己的電腦上、於沙箱中執行動作，只能存取該使用者授權的資料夾，並依各 App 設定的權限等級運作。在 Windows 上，沙箱需要 Windows 11 24H2，並安裝 2026 年 8 月的更新。',
+        body: '代理程式與 App 在每個人自己的裝置上、於沙箱中執行動作，只能存取該使用者授權的資料夾，並依各 App 設定的權限等級運作。在 Windows 上，沙箱需要 Windows 11 24H2，並安裝 2026 年 8 月的更新。',
       },
     ],
     faqNote: '關於企業使用 Hearthscale 的常見問題。',
@@ -418,7 +423,7 @@ const messages: Messages = {
       {
         question: '可以在沒有網際網路的環境中地端部署 Hearthscale 嗎？',
         answer:
-          '可以。安裝 Hearthscale，在連網狀態下啟動一次 Hearthscale Server，讓 Server 下載執行環境，再下載你的模型。之後一切都不再需要網際網路，同一個網路中的電腦會透過區域網路探索找到 Server。',
+          '可以。安裝 Hearthscale，在連網狀態下啟動一次 Hearthscale Server，讓 Server 下載執行環境，再下載你的模型。之後一切都不再需要網際網路，同一個網路中的裝置會透過區域網路探索找到 Server。',
       },
       {
         question: '可以使用哪些模型？',
@@ -443,10 +448,10 @@ const messages: Messages = {
     ],
   },
   run: {
-    h1: '你的電腦能跑哪些 AI 模型？',
-    lead: '選擇顯示卡和電腦的記憶體容量，即可查看推薦的模型，以及模型的大小和實測速度。',
+    h1: '你的裝置能跑哪些 AI 模型？',
+    lead: '選擇顯示卡和裝置的記憶體容量，即可查看推薦的模型，以及模型的大小和實測速度。',
     form: {
-      label: '你的電腦',
+      label: '你的裝置',
       graphics: '顯示卡記憶體',
       none: '無或內建顯示卡',
       memory: '記憶體容量',
@@ -478,7 +483,7 @@ const messages: Messages = {
       },
     },
     speed: '每秒 {0} 個 token',
-    measured: '在 {0} 台電腦上實測',
+    measured: '在 {0} 台裝置上實測',
     open: '在 Hearthscale 中開啟',
     failed: '無法載入推薦的模型。請稍後再試。',
     explain: {
@@ -511,18 +516,18 @@ const messages: Messages = {
       },
       'no-graphics-card': {
         title: '沒有顯示卡時適用的聊天模型',
-        body: '以下本地 LLM 推薦用於沒有顯示卡或只有內建顯示卡、配備 16 GB 系統記憶體的電腦。一半的系統記憶體，也就是 8 GB，用來存放模型，並由處理器執行運算。',
+        body: '以下本地 LLM 推薦用於沒有顯示卡或只有內建顯示卡、配備 16 GB 系統記憶體的裝置。一半的系統記憶體，也就是 8 GB，用來存放模型，並由處理器執行運算。',
       },
     },
     speeds: {
       title: '速度的測量方式',
       body: [
         'Hearthscale Server 會測量每個聊天模型的生成速度，並在 Share usage data 開啟時，於每日效能報告中傳送當天的中位數。',
-        '如果過去 30 天內，至少有五台電腦回報了某個模型，而且這些電腦都沒有顯示卡、顯示卡記憶體都在同一區間（不超過 8、12、16 或 24 GB，或更大），或顯示卡都相同，就會顯示該模型的速度，也就是這些電腦速度的中位數。報告不會指明是哪台裝置，因此處理器、系統記憶體或最大的 GPU 不同的兩台電腦，會視為不同的電腦。回報某個模型的電腦不足這個數量時，暫不顯示該模型的速度。',
+        '如果過去 30 天內，至少有五台裝置回報了某個模型，而且這些裝置都沒有顯示卡、顯示卡記憶體都在同一區間（不超過 8、12、16 或 24 GB，或更大），或顯示卡都相同，就會顯示該模型的速度，也就是這些裝置速度的中位數。報告不會指明是哪台裝置，因此處理器、系統記憶體或最大的 GPU 不同的兩台裝置，會視為不同的裝置。回報某個模型的裝置不足這個數量時，暫不顯示該模型的速度。',
       ],
       more: '每日報告包含哪些內容',
     },
-    faqNote: '關於在電腦上執行 AI 的常見問題。',
+    faqNote: '關於在裝置上執行 AI 的常見問題。',
     faq: [
       {
         question: '沒有顯示卡可以跑 AI 嗎？',
@@ -537,7 +542,7 @@ const messages: Messages = {
       {
         question: '可以用 AMD 顯示卡跑 AI 嗎？',
         answer:
-          '可以。在 Windows 和 Linux 上，Hearthscale Server 會使用各執行環境的 Vulkan 建置版本（若有提供），在 AMD、Intel 和 NVIDIA 顯示卡上執行模型。在配備 NVIDIA 顯示卡的 Windows 電腦上，Server 隨後會改用速度更快的 CUDA 建置版本。',
+          '可以。在 Windows 和 Linux 上，Hearthscale Server 會使用各執行環境的 Vulkan 建置版本（若有提供），在 AMD、Intel 和 NVIDIA 顯示卡上執行模型。在配備 NVIDIA 顯示卡的 Windows 裝置上，Server 隨後會改用速度更快的 CUDA 建置版本。',
       },
       {
         question: '筆電可以跑 AI 嗎？',
@@ -556,7 +561,7 @@ const messages: Messages = {
       },
       {
         question: 'Hearthscale 可以在哪些系統上執行？',
-        answer: '一台搭載 Windows 10 或 11，或是 Linux 的 64 位元電腦。macOS 版即將推出。',
+        answer: '一台搭載 Windows 10 或 11，或是 Linux 的 64 位元裝置。macOS 版即將推出。',
       },
     ],
   },
@@ -568,7 +573,7 @@ const messages: Messages = {
   },
   landing: {
     offline: {
-      h1: '電腦上的離線 AI。',
+      h1: '裝置上的離線 AI。',
       lead: [
         '模型只要下載一次，之後不連網也能使用。',
         '聊天、語音、影像、影片與音樂模型，都在你自己的裝置上執行。',
@@ -601,7 +606,7 @@ const messages: Messages = {
         {
           question: 'ChatGPT 可以離線使用嗎？',
           answer:
-            '不行。ChatGPT 在 OpenAI 的伺服器上執行，需要網路連線。使用 Hearthscale，你可以和自己電腦上的 Qwen 或 Gemma 等模型聊天，完全不需要網路連線。',
+            '不行。ChatGPT 在 OpenAI 的伺服器上執行，需要網路連線。使用 Hearthscale，你可以和自己裝置上的 Qwen 或 Gemma 等模型聊天，完全不需要網路連線。',
         },
         {
           question: '哪些功能需要網路連線？',
@@ -614,7 +619,7 @@ const messages: Messages = {
             'Hearthscale Server 的執行環境能執行的任何模型都可以：包括 Qwen 和 Gemma 等聊天模型，以及語音、圖片、音樂和影片模型。下載模型之前，Server 會顯示你的裝置能執行哪些模型。',
         },
         {
-          question: '需要高效能的電腦嗎？',
+          question: '需要高效能的裝置嗎？',
           answer: '不需要。顯示卡能讓模型跑得更快，但並非必要。較小的模型在一般筆電上就能運作。',
         },
         {
@@ -787,12 +792,12 @@ const messages: Messages = {
         {
           question: '什麼是家用 AI 伺服器？',
           answer:
-            '家用 AI 伺服器是放在家中、為你其他裝置執行 AI 模型的裝置，讓筆電也能使用它本身跑不動的大型模型。它也稱為自架 LLM 伺服器：LLM（大型語言模型）是聊天背後的那類模型。使用 Hearthscale，任何安裝了 Hearthscale Server 的 64 位元 Windows 或 Linux 裝置都能擔任，例如配備強大顯示卡的桌上型電腦、迷你電腦或 NAS。',
+            '家用 AI 伺服器是放在家中、為你其他裝置執行 AI 模型的裝置，讓筆電也能使用它本身跑不動的大型模型。它也稱為自架 LLM 伺服器：LLM（大型語言模型）是聊天背後的那類模型。使用 Hearthscale，任何安裝了 Hearthscale Server 的 64 位元 Windows 或 Linux 裝置都能擔任，例如配備強大顯示卡的桌機、迷你電腦或 NAS。',
         },
         {
-          question: '如何從另一台電腦使用本地 LLM？',
+          question: '如何從另一台裝置使用本地 LLM？',
           answer:
-            '在另一台電腦上安裝 Hearthscale。在兩台電腦上登入同一個 Hearthscale 帳號，或使用 Server 視窗中的 endpoint ID 加入 Server，並在 Server 視窗中允許新裝置。接著在對話中選擇 Server 的模型，回覆就會來自 Server。',
+            '在另一台裝置上安裝 Hearthscale。在兩台裝置上登入同一個 Hearthscale 帳號，或使用 Server 視窗中的 endpoint ID 加入 Server，並在 Server 視窗中允許新裝置。接著在對話中選擇 Server 的模型，回覆就會來自 Server。',
         },
         {
           question: '出門在外也能使用家用 AI 伺服器嗎？',
@@ -826,15 +831,15 @@ const messages: Messages = {
       ],
     },
     agent: {
-      h1: '電腦上的本地 AI 代理人。',
+      h1: '裝置上的本地 AI 代理人。',
       lead: [
         '請免費的 AI 代理人 Ash 處理你的檔案、文件和程式碼。',
-        '模型就在你自己的電腦上，保有隱私。',
+        '模型就在你自己的裝置上，保有隱私。',
       ],
       points: [
         {
           title: '在本地執行的 AI 代理人。',
-          body: 'Ash 使用能運用工具（例如讀取檔案或執行指令）的聊天模型，模型可以在這台電腦上，也可以在另一台裝有 Hearthscale Server 的裝置上。使用本地模型時，你的提示詞和檔案都留在你的裝置上，不連網也能工作。只有網路研究和連接線上服務的連接器需要網路連線。',
+          body: 'Ash 使用能運用工具（例如讀取檔案或執行指令）的聊天模型，模型可以在這台裝置上，也可以在另一台裝有 Hearthscale Server 的裝置上。使用本地模型時，你的提示詞和檔案都留在你的裝置上，不連網也能工作。只有網路研究和連接線上服務的連接器需要網路連線。',
         },
         {
           title: '詢問你的檔案與數據。',
@@ -884,12 +889,12 @@ const messages: Messages = {
         {
           question: 'Ash 可以使用哪些模型？',
           answer:
-            '任何能運用工具的聊天模型都可以：無論在這台電腦上、在另一台裝有 Hearthscale Server 的裝置上、在 Ollama 或 LM Studio 中，還是在你加入的雲端服務上。在 Server 視窗的 Explore 中，每個模型上的圖示會顯示該模型能否運用工具。使用雲端服務時，你傳送的內容會送到該服務。',
+            '任何能運用工具的聊天模型都可以：無論在這台裝置上、在另一台裝有 Hearthscale Server 的裝置上、在 Ollama 或 LM Studio 中，還是在你加入的雲端服務上。在 Server 視窗的 Explore 中，每個模型上的圖示會顯示該模型能否運用工具。使用雲端服務時，你傳送的內容會送到該服務。',
         },
         {
           question: '執行本地 AI 代理人需要什麼？',
           answer:
-            '一台搭載 Windows 10 或 11，或是 Linux 的 64 位元電腦。顯示卡為選配；有顯示卡時，回覆速度更快。在 Windows 上，指令沙箱需要 Windows 11 24H2，並安裝 2026 年 8 月或之後的更新。在較舊的版本上，Settings → Permissions 會顯示 Not enforced，指令會以你自己的權限執行。',
+            '一台搭載 Windows 10 或 11，或是 Linux 的 64 位元裝置。顯示卡為選配；有顯示卡時，回覆速度更快。在 Windows 上，指令沙箱需要 Windows 11 24H2，並安裝 2026 年 8 月或之後的更新。在較舊的版本上，Settings → Permissions 會顯示 Not enforced，指令會以你自己的權限執行。',
         },
         {
           question: 'Ash 可以離線使用嗎？',
@@ -968,12 +973,12 @@ const messages: Messages = {
       },
       compare: {
         title: 'Dictation 與其他工具的比較。',
-        note: '資料取自各開發商的官方網頁，查核日期為 2026 年 11 月 16 日。語音輸入是 Windows 內建功能，Wispr Flow 也能在 Mac 和手機上執行，而 Dragon 還能讓你用語音控制電腦。',
+        note: '資料取自各開發商的官方網頁，查核日期為 2026 年 11 月 16 日。語音輸入是 Windows 內建功能，Wispr Flow 也能在 Mac 和手機上執行，而 Dragon 還能讓你用語音控制裝置。',
         columns: ['Dictation', 'Windows 語音輸入', 'Wispr Flow', 'Dragon Professional'],
         rows: [
           {
             label: '語音轉成文字的地方',
-            cells: ['在你的裝置上', '在 Microsoft 的線上服務', '在 Wispr 的雲端', '在電腦上'],
+            cells: ['在你的裝置上', '在 Microsoft 的線上服務', '在 Wispr 的雲端', '在裝置上'],
           },
           {
             label: '沒有網路連線時',
@@ -1031,7 +1036,7 @@ const messages: Messages = {
             '使用 Dictation 就可以：語音模型下載完成後，即可中斷網路連線。以 Windows 標誌鍵+H 啟動的 Windows 語音輸入則需要網路連線，因為它使用 Microsoft 的線上語音辨識。',
         },
         {
-          question: '如何在電腦上用說的打字？',
+          question: '如何在裝置上用說的打字？',
           answer:
             '在任何可以輸入文字的地方，從文書處理軟體到瀏覽器或終端機，按住 Ctrl+Shift+Space，說話後放開即可。密碼欄位的內容絕不會被讀取，你在密碼欄位中說出的字詞也不會記錄到 History。',
         },
@@ -1205,7 +1210,7 @@ const messages: Messages = {
         {
           question: '需要什麼才能使用？',
           answer:
-            '一台搭載 Windows 10 或 11，或是 Linux 的 64 位元電腦。介紹畫面會提供推薦給你裝置的模型。參數量（衡量模型大小的指標）低於約 40 億的聊天模型產生的筆記，常會重複逐字稿內容，因此如果你的裝置能執行，請選擇較大的模型。',
+            '一台搭載 Windows 10 或 11，或是 Linux 的 64 位元裝置。介紹畫面會提供推薦給你裝置的模型。參數量（衡量模型大小的指標）低於約 40 億的聊天模型產生的筆記，常會重複逐字稿內容，因此如果你的裝置能執行，請選擇較大的模型。',
         },
         {
           question: '有 Mac 版嗎？',
@@ -1216,7 +1221,7 @@ const messages: Messages = {
     imageGenerator: {
       h1: '用本地 AI 生成與編輯圖片。',
       lead: [
-        '寫下你想看到的畫面，圖片就會在你自己的電腦上生成。',
+        '寫下你想看到的畫面，圖片就會在你自己的裝置上生成。',
         '支援 Windows 與 Linux，免費使用，不需點數，也無須帳號。',
       ],
       points: [
@@ -1237,12 +1242,12 @@ const messages: Messages = {
           body: '完成初次下載後，Image studio 就不需要網路連線。你的文字和圖片只會傳送到你自己的 Hearthscale Server，絕不會傳送到雲端服務，圖片也會留在 Image studio 專屬的資料夾中。',
         },
         {
-          title: '了解你的電腦能執行什麼。',
-          body: '對你的電腦來說太大的模型，絕不會列為推薦。在 Server 中下載檔案之前，檔案下方的標記會顯示你的顯示卡能容納整個模型還是一部分，或是這個檔案對你的電腦來說可能太大。',
+          title: '了解你的裝置能執行什麼。',
+          body: '對你的裝置來說太大的模型，絕不會列為推薦。在 Server 中下載檔案之前，檔案下方的標記會顯示你的顯示卡能容納整個模型還是一部分，或是這個檔案對你的裝置來說可能太大。',
         },
         {
-          title: '使用另一台電腦的顯示卡。',
-          body: '圖片可以在這台電腦上生成，也可以在與它配對的 Hearthscale Server 上生成。將筆電與桌上型電腦上的 Server 配對，就能在筆電上用桌上型電腦的顯示卡生成圖片。兩者之間的連線採端對端加密。',
+          title: '使用另一台裝置的顯示卡。',
+          body: '圖片可以在這台裝置上生成，也可以在與它配對的 Hearthscale Server 上生成。將筆電與桌機上的 Server 配對，就能在筆電上用桌機的顯示卡生成圖片。兩者之間的連線採端對端加密。',
         },
       ],
       steps: {
@@ -1258,7 +1263,7 @@ const messages: Messages = {
           },
           {
             title: '下載模型，然後選擇 Make。',
-            body: '第一次開啟 Image studio 時，下載推薦給你電腦的影像模型。接著寫下你想看到的畫面，然後選擇 Make。',
+            body: '第一次開啟 Image studio 時，下載推薦給你裝置的影像模型。接著寫下你想看到的畫面，然後選擇 Make。',
           },
         ],
       },
@@ -1267,7 +1272,7 @@ const messages: Messages = {
         {
           question: '這個 AI 繪圖工具是免費的嗎？',
           answer:
-            '是的。Hearthscale 和 Image studio 都免費，而且無須帳號。圖片在你自己的電腦上生成，所以不必購買點數，生成數量也沒有限制。',
+            '是的。Hearthscale 和 Image studio 都免費，而且無須帳號。圖片在你自己的裝置上生成，所以不必購買點數，生成數量也沒有限制。',
         },
         {
           question: '可以離線用 AI 生成圖片嗎？',
@@ -1277,7 +1282,7 @@ const messages: Messages = {
         {
           question: '需要顯示卡（GPU）嗎？',
           answer:
-            '不需要，但有顯示卡時生成速度更快。沒有顯示卡時，圖片會在處理器上生成。在配備 NVIDIA 顯示卡的 Windows 電腦上，Server 會在背景為該顯示卡安裝速度更快的建置版本。',
+            '不需要，但有顯示卡時生成速度更快。沒有顯示卡時，圖片會在處理器上生成。在配備 NVIDIA 顯示卡的 Windows 裝置上，Server 會在背景為該顯示卡安裝速度更快的建置版本。',
         },
         {
           question: '可以使用哪些影像模型？',
@@ -1302,7 +1307,7 @@ const messages: Messages = {
       ],
     },
     musicGenerator: {
-      h1: '用 AI 作曲，就在你自己的電腦上。',
+      h1: '用 AI 作曲，就在你自己的裝置上。',
       lead: [
         '用幾個字描述一首歌，再到 Music studio 的音軌上細修。',
         '免費、可離線使用，而且無須帳號。',
@@ -1322,15 +1327,15 @@ const messages: Messages = {
         },
         {
           title: '將歌曲拆分成分軌。',
-          body: '將 WAV、MP3、FLAC、OGG 或 M4A 檔案拖放到 Music studio，開啟片段的選單並選擇 Split into stems。人聲、鼓、貝斯和其他部分會分別放到各自的音軌，讓你可以將人聲靜音或單獨匯出。分離作業在你的電腦上進行，沒有分鐘數限制，使用的是你在 Settings → Apps 的 Music studio 頁面中選擇的分離模型，例如 HTDemucs。',
+          body: '將 WAV、MP3、FLAC、OGG 或 M4A 檔案拖放到 Music studio，開啟片段的選單並選擇 Split into stems。人聲、鼓、貝斯和其他部分會分別放到各自的音軌，讓你可以將人聲靜音或單獨匯出。分離作業在你的裝置上進行，沒有分鐘數限制，使用的是你在 Settings → Apps 的 Music studio 頁面中選擇的分離模型，例如 HTDemucs。',
         },
         {
           title: '執行 ACE-Step 1.5 等音樂模型。',
-          body: '使用 ACE-Step 1.5、Stable Audio 3 和 MiniMax Music 3 等模型創作歌曲。在 Make 旁邊的選擇器中，可以查看每個模型需要多少記憶體，並下載電腦上還沒有的模型。',
+          body: '使用 ACE-Step 1.5、Stable Audio 3 和 MiniMax Music 3 等模型創作歌曲。在 Make 旁邊的選擇器中，可以查看每個模型需要多少記憶體，並下載裝置上還沒有的模型。',
         },
         {
           title: '本地 AI 音樂生成器。',
-          body: '歌曲由你自己電腦上的音樂模型生成，或在與電腦配對的 Hearthscale Server 上生成，絕不會在雲端服務中生成。你的歌曲、版本和素材都保存在你電腦上 Music studio 的資料庫中。',
+          body: '歌曲由你自己裝置上的音樂模型生成，或在與裝置配對的 Hearthscale Server 上生成，絕不會在雲端服務中生成。你的歌曲、版本和素材都保存在你裝置上 Music studio 的資料庫中。',
         },
       ],
       steps: {
@@ -1338,11 +1343,11 @@ const messages: Messages = {
         items: [
           {
             title: '安裝 Hearthscale。',
-            body: '下載 Hearthscale，並安裝在你的 Windows 或 Linux 電腦上。執行音樂模型的 Hearthscale Server 會隨附安裝。',
+            body: '下載 Hearthscale，並安裝在你的 Windows 或 Linux 裝置上。執行音樂模型的 Hearthscale Server 會隨附安裝。',
           },
           {
             title: '安裝 Music studio。',
-            body: '在 Marketplace 中找到 Music studio，然後選擇 Install。開啟後，在推薦給你電腦的音樂模型卡片上選擇 Download。',
+            body: '在 Marketplace 中找到 Music studio，然後選擇 Install。開啟後，在推薦給你裝置的音樂模型卡片上選擇 Download。',
           },
           {
             title: '描述一首歌，然後選擇 Make。',
@@ -1352,14 +1357,14 @@ const messages: Messages = {
       },
       compare: {
         title: 'Music studio 與 Suno 的比較。',
-        note: 'Suno 是線上服務，可在瀏覽器中使用（Mac 也可以），也有 iPhone 和 Android App。使用 Music studio，歌曲會在你自己的電腦上生成。關於 Suno 的資訊取自 2026 年 11 月 16 日的 suno.com。',
+        note: 'Suno 是線上服務，可在瀏覽器中使用（Mac 也可以），也有 iPhone 和 Android App。使用 Music studio，歌曲會在你自己的裝置上生成。關於 Suno 的資訊取自 2026 年 11 月 16 日的 suno.com。',
         columns: ['Music studio', 'Suno 免費版', 'Suno Pro'],
         rows: [
           { label: '價格', cells: ['免費', '免費', '每月 10 USD，或每年 96 USD'] },
           { label: '歌曲數量', cells: ['不需點數，沒有上限', '每天最多 10 首', '每月 500 首'] },
           {
             label: '歌曲在哪裡生成',
-            cells: ['在你的電腦上', '在 Suno 的線上服務', '在 Suno 的線上服務'],
+            cells: ['在你的裝置上', '在 Suno 的線上服務', '在 Suno 的線上服務'],
           },
           { label: '可離線使用', cells: ['是', '否', '否'] },
           {
@@ -1383,7 +1388,7 @@ const messages: Messages = {
         {
           question: '這個 AI 音樂生成器是免費的嗎？',
           answer:
-            '是的。Hearthscale 和 Music studio 完全免費，而且無須帳號。不必購買點數：你能創作多少首歌，唯一的限制是電腦所需的時間。',
+            '是的。Hearthscale 和 Music studio 完全免費，而且無須帳號。不必購買點數：你能創作多少首歌，唯一的限制是裝置所需的時間。',
         },
         {
           question: '可以離線用 AI 創作音樂嗎？',
@@ -1393,7 +1398,7 @@ const messages: Messages = {
         {
           question: '可以製作有人聲的歌曲嗎？',
           answer:
-            '可以，但需要專為歌唱打造的模型，這類模型需要的記憶體比部分電腦所具備的更多。製作沒有人聲的音樂時，請開啟 Instrumental。',
+            '可以，但需要專為歌唱打造的模型，這類模型需要的記憶體比部分裝置所具備的更多。製作沒有人聲的音樂時，請開啟 Instrumental。',
         },
         {
           question: '歌曲可以商用嗎？',
@@ -1403,7 +1408,7 @@ const messages: Messages = {
         {
           question: '有免費、開源的 Suno 替代方案嗎？',
           answer:
-            'Music studio 是免費的，App 的程式碼也以 MIT 授權開源。歌曲是用你下載的音樂模型（例如 ACE-Step 1.5）在你自己的電腦上生成，而不是在線上服務中生成。本頁的比較表列出了 Music studio 與 Suno 的差異。',
+            'Music studio 是免費的，App 的程式碼也以 MIT 授權開源。歌曲是用你下載的音樂模型（例如 ACE-Step 1.5）在你自己的裝置上生成，而不是在線上服務中生成。本頁的比較表列出了 Music studio 與 Suno 的差異。',
         },
         {
           question: '可以當作免費的人聲分離工具嗎？',
@@ -1439,11 +1444,11 @@ const messages: Messages = {
         },
         {
           title: 'PDF、Word、Excel、PowerPoint 等格式。',
-          body: 'Hearthscale 可讀取 PDF、Word、Excel、PowerPoint 和 OpenDocument 試算表檔案的文字，以及 Markdown、CSV 等文字檔。沒有文字的頁面（例如掃描檔），會由這台電腦上 Server 的視覺模型（專為圖片設計的模型）讀取。相片和其他檔案則依名稱、資料夾、大小和日期尋找。',
+          body: 'Hearthscale 可讀取 PDF、Word、Excel、PowerPoint 和 OpenDocument 試算表檔案的文字，以及 Markdown、CSV 等文字檔。沒有文字的頁面（例如掃描檔），會由這台裝置上 Server 的視覺模型（專為圖片設計的模型）讀取。相片和其他檔案則依名稱、資料夾、大小和日期尋找。',
         },
         {
-          title: '一個資料夾，或整台電腦。',
-          body: '加入一個資料夾，或這台電腦的所有固定磁碟機。Hearthscale 會略過系統與程式資料夾、隱藏檔案，以及存放密碼和瀏覽器設定檔的資料夾。Ash 會搜尋你個人資料夾中的位置和你附加的資料夾；若要搜尋其他磁碟機上的位置，請選擇 Attach → Search in。',
+          title: '一個資料夾，或整台裝置。',
+          body: '加入一個資料夾，或這台裝置的所有固定磁碟機。Hearthscale 會略過系統與程式資料夾、隱藏檔案，以及存放密碼和瀏覽器設定檔的資料夾。Ash 會搜尋你個人資料夾中的位置和你附加的資料夾；若要搜尋其他磁碟機上的位置，請選擇 Attach → Search in。',
         },
         {
           title: '依語意搜尋，無須任何設定。',
