@@ -32,6 +32,7 @@ import { GeneralPage } from './pages/General.tsx';
 import { KeybindingsPage } from './pages/Keybindings.tsx';
 import { FileSearchPage } from './pages/FileSearch.tsx';
 import { MemoryPage } from './pages/Memory.tsx';
+import { ModelApiPage } from './pages/ModelApi.tsx';
 import { PermissionsPage } from './pages/Permissions.tsx';
 import { PrivacyPage } from './pages/Privacy.tsx';
 import { SensorsPage } from './pages/Sensors.tsx';
@@ -154,6 +155,8 @@ export function SettingsView(props: {
     <KeybindingsPage />
   ) : props.page === 'providers' ? (
     <ProvidersPage />
+  ) : props.page === 'model-api' ? (
+    <ModelApiPage />
   ) : props.page === 'permissions' ? (
     <PermissionsPage apps={props.apps} reveal={flash} />
   ) : props.page === 'connectors' || connectorOfPage(props.page) !== null ? (

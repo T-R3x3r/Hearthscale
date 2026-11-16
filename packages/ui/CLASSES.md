@@ -468,6 +468,7 @@ a model's name in its picker `hs-picker-row-word`. A list setting uses
 and `hs-model-card`. Selected rows use `aria-pressed="true"`.
 
 Settings grouping: `hs-settings-card` (`SettingsCard`) owns the outer border;
+`hs-settings-cards` (`SettingsCards`) stacks several cards under one section;
 `hs-settings-group` / `hs-settings-group-title` divide its content.
 `hs-settings-note` and `hs-settings-actions` inset descriptions and buttons;
 `hs-setting-controls` holds several things at the end of a row;

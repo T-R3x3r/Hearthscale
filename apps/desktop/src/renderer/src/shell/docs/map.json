@@ -16,6 +16,10 @@
       "path": "app/extend/models",
       "rows": ["device", "add", "add-computer"]
     },
+    "model-api": {
+      "path": "app/extend/coding-tools",
+      "rows": ["settings", "api", "install"]
+    },
     "connectors": {
       "path": "app/extend/connectors",
       "rows": ["install"]

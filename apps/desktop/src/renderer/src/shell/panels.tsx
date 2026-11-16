@@ -6,7 +6,8 @@
  * apps place in a tab as the launcher offers
  * them, the window's web pages and the surface commands an agent drives
  * them with, the source of the views of hosted results and of view
- * surfaces, and the live terminals of a view's terminal slots.
+ * surfaces, and the live terminals of a view's terminal slots and of the
+ * terminal tabs.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ClientError } from '@hearthscale/client';
@@ -377,13 +378,14 @@ export function usePanels({
   );
 
   // A view's terminal slot reaches the person's own shells through the
-  // client, for the view's app; one source per app.
-  const terminals = useMemo(() => new Map<string, TerminalSource>(), []);
-  const terminalSource = (app: string): TerminalSource => {
+  // client for the view's app, and a terminal tab for no app; one source
+  // for each.
+  const terminals = useMemo(() => new Map<string | undefined, TerminalSource>(), []);
+  const terminalSource = (app?: string): TerminalSource => {
     const held = terminals.get(app);
     if (held) return held;
     const made: TerminalSource = {
-      open: (body) => client.terminals.open({ ...body, app }),
+      open: (body) => client.terminals.open({ ...body, ...(app !== undefined && { app }) }),
       stream: (id, onFrame, onGone) => {
         const controller = new AbortController();
         void (async () => {

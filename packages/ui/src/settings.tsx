@@ -111,6 +111,12 @@ export function SettingsCard({ children }: { children: ReactNode }) {
   return <div className="hs-settings-card">{children}</div>;
 }
 
+/** Several cards under one section, one for each thing it lists.
+ *  @category Settings */
+export function SettingsCards({ children }: { children: ReactNode }) {
+  return <div className="hs-settings-cards">{children}</div>;
+}
+
 /** A detail page's lockup: the page's mark beside its name, and a second
  *  line under the name where the page has one. Both lines are clamped to
  *  one line, so the header's height is `max(plate, 22)` without a `sub`

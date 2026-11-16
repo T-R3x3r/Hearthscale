@@ -220,6 +220,36 @@ const FIXED: SettingsHit[] = [
     keywords: 'provider cloud api key endpoint openai openrouter',
   },
   {
+    id: 'settings',
+    page: 'model-api',
+    title: 'Let programs on this device use your models',
+    keywords: 'model api local server port openai anthropic programs tools claude code codex',
+  },
+  {
+    id: 'api',
+    page: 'model-api',
+    title: 'Model API address',
+    keywords: 'model api address url port base copy',
+  },
+  {
+    id: 'model-api-token',
+    page: 'model-api',
+    title: 'Model API token',
+    keywords: 'model api token key secret bearer copy new',
+  },
+  {
+    id: 'model-api-claude',
+    page: 'model-api',
+    title: 'Claude Code',
+    keywords: 'claude code coding tool terminal folder anthropic',
+  },
+  {
+    id: 'model-api-codex',
+    page: 'model-api',
+    title: 'Codex',
+    keywords: 'codex coding tool terminal folder openai',
+  },
+  {
     id: 'roles',
     page: 'providers',
     title: 'Defaults',

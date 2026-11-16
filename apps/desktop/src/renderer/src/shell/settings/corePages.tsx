@@ -11,6 +11,7 @@ export type CorePageId =
   | 'appearance'
   | 'keys'
   | 'providers'
+  | 'model-api'
   | 'permissions'
   | 'connectors'
   | 'memory'
@@ -24,6 +25,7 @@ export const CORE_PAGES: { id: CorePageId; name: string; icon: ReactNode; group:
   { id: 'appearance', name: 'Appearance', icon: <UiIcon name="appearance" />, group: 'General' },
   { id: 'keys', name: 'Keybindings', icon: <UiIcon name="keybindings" />, group: 'General' },
   { id: 'providers', name: 'Providers', icon: <UiIcon name="providers" />, group: 'Platform' },
+  { id: 'model-api', name: 'Model API', icon: <UiIcon name="model-api" />, group: 'Platform' },
   {
     id: 'permissions',
     name: 'Permissions',

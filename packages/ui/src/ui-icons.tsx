@@ -7,6 +7,7 @@
  */
 import type { ComponentType } from 'react';
 import {
+  CodeGlyph,
   FileSearchGlyph,
   GearGlyph,
   KeyboardGlyph,
@@ -26,6 +27,7 @@ export type UiIconName =
   | 'appearance'
   | 'keybindings'
   | 'providers'
+  | 'model-api'
   | 'connectors'
   | 'skills'
   | 'memory'
@@ -41,6 +43,7 @@ const ICONS: Record<UiIconName, ComponentType<GlyphProps>> = {
   appearance: PaletteGlyph,
   keybindings: KeyboardGlyph,
   providers: PackageGlyph,
+  'model-api': CodeGlyph,
   connectors: PlugGlyph,
   skills: SkillsGlyph,
   memory: MemoryGlyph,

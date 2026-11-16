@@ -167,6 +167,10 @@ modals.tsx       the modal over a tab: a view of the tab's app, the view a
                  above it
 slotShells.ts    the shells of each tab's terminal slots, which end with
                  the tab
+terminalTabs.ts  the terminal tabs: the person's own shell in a tab of its
+                 own, started in a folder with a program's command line
+                 typed into it, such as the coding tools Settings, Model
+                 API starts; the shell ends with the tab
 commands.tsx     key chips, bound keys, guest keys, hearthscale:// links
                  from the system, a reply or a view
 menus.tsx        the tile menu, an app's rail plate menu (its quick

@@ -25,6 +25,7 @@ import type {
   CapabilityEntry,
   CaptureChunk,
   CardState,
+  CodingTool,
   CompactResult,
   CompletionDelta,
   CompletionRequest,
@@ -84,6 +85,8 @@ import type {
   ModelInstalled,
   ModelKind,
   ModelCard,
+  ModelApiLaunch,
+  ModelApiState,
   ModelList,
   ModelServer,
   ModelSettings,
@@ -426,9 +429,11 @@ export interface Client {
     file(query: VcsFileQuery, app: string): Promise<VcsFile>;
   };
   terminals: {
+    /** A terminal for an app's window, or with no app one the window
+     *  opens for the person itself. */
     open(body: {
       id: string;
-      app: string;
+      app?: string;
       cwd: string;
       cols: number;
       rows: number;
@@ -559,6 +564,16 @@ export interface Client {
     /** Turns on or off what lets paired computers control this one. */
     setOn(on: boolean): Promise<RemoteState>;
     unpair(endpointId: string): Promise<void>;
+  };
+  modelApi: {
+    state(): Promise<ModelApiState>;
+    /** Turns the model API on or off. */
+    setOn(on: boolean): Promise<ModelApiState>;
+    /** Replaces the token every request carries. */
+    newToken(): Promise<ModelApiState>;
+    /** The program and the arguments that start a coding tool on a model
+     *  the model API serves. */
+    launch(tool: CodingTool, model: string): Promise<ModelApiLaunch>;
   };
   apps: {
     list(): Promise<AppRecord[]>;
@@ -1130,6 +1145,12 @@ export function connect(
       state: () => call('GET', '/remote'),
       setOn: (on) => call('PUT', '/remote', { on }),
       unpair: (endpointId) => act('DELETE', `/remote/paired/${endpointId}`),
+    },
+    modelApi: {
+      state: () => call('GET', '/model-api'),
+      setOn: (on) => call('PUT', '/model-api', { on }),
+      newToken: () => call('POST', '/model-api/token'),
+      launch: (tool, model) => call('GET', `/model-api/launch${query({ tool, model })}`),
     },
     apps: {
       list: () => call('GET', '/apps'),

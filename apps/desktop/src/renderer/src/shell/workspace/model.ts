@@ -29,10 +29,23 @@ export const newTabId = () => crypto.randomUUID().slice(0, 8);
 /** What a tab shows: the launcher; an app's own surface (its chat, its
  *  page or its enable card) on one of its conversations or a new one; a
  *  page of the shell's own; a surface an app places in a tab; a result's
- *  view that moved out of its transcript; or the view of a result the
- *  window got outside any conversation. */
+ *  view that moved out of its transcript; the view of a result the
+ *  window got outside any conversation; or the person's own shell. */
 export type TabContent =
-  { kind: 'launcher' } | AppContent | PageContent | SurfaceContent | ViewContent | ResultContent;
+  | { kind: 'launcher' }
+  | AppContent
+  | PageContent
+  | SurfaceContent
+  | ViewContent
+  | ResultContent
+  | TerminalContent;
+
+/** The person's own shell, started in a folder. The tab's id names the
+ *  shell, which ends with the tab. */
+interface TerminalContent {
+  kind: 'terminal';
+  cwd: string;
+}
 
 /** A surface an app places in a tab, a view or a web page, by its id: the
  *  title and the mark the tab shows, the file a view opened in it, and the
@@ -143,6 +156,9 @@ export type ResultTab = Extract<Tab, { kind: 'result' }>;
 
 /** A tab of a surface an app places in a tab. */
 export type SurfaceTab = Extract<Tab, { kind: 'surface' }>;
+
+/** A tab of the person's own shell. */
+export type TerminalTab = Extract<Tab, { kind: 'terminal' }>;
 
 /** Whether the person can give a tab a title of their own: a surface's
  *  tab, or a conversation that exists. */
@@ -577,6 +593,7 @@ function isPage(value: unknown): value is ShellPage {
 function isTab(value: unknown, id: string): value is Tab {
   if (!isObject(value) || value.id !== id) return false;
   if (value.kind === 'launcher') return true;
+  if (value.kind === 'terminal') return typeof value.cwd === 'string';
   if (value.kind === 'page') {
     return isPage(value.page) && (value.title === null || typeof value.title === 'string');
   }
