@@ -10,6 +10,7 @@ import { battery } from './battery.ts';
 import { windowsDesktop } from './desktop.ts';
 import { folderIcon } from './folder-icon.ts';
 import { regionLocale } from './region.ts';
+import { openTerminal } from './terminal.ts';
 
 let desktop: Desktop | null = null;
 
@@ -119,4 +120,5 @@ export const platform: Platform = {
     desktop ??= windowsDesktop(helper);
     return desktop;
   },
+  openTerminal,
 };

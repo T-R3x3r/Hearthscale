@@ -429,11 +429,9 @@ export interface Client {
     file(query: VcsFileQuery, app: string): Promise<VcsFile>;
   };
   terminals: {
-    /** A terminal for an app's window, or with no app one the window
-     *  opens for the person itself. */
     open(body: {
       id: string;
-      app?: string;
+      app: string;
       cwd: string;
       cols: number;
       rows: number;

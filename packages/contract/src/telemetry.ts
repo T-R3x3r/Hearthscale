@@ -318,7 +318,6 @@ const desktopEvents = [
       'surface',
       'view',
       'result',
-      'terminal',
     ]),
   }),
   settingChanged,

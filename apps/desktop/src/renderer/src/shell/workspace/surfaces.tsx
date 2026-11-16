@@ -4,23 +4,19 @@
  * conversation of an app that places none, or its enable card), a page of
  * the shell's own (Settings, the documentation, the Marketplace, the
  * account), a view or web page an app places in a tab, a result's view in
- * a tab of its own, the view of a quick action's result, the person's own
- * shell, or the launcher; and the mark, the names and the title its lane
- * shows.
+ * a tab of its own, the view of a quick action's result, or the launcher;
+ * and the mark, the names and the title its lane shows.
  */
 import { memo, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import type { AppRecord } from '@hearthscale/contract';
 import {
-  baseName,
   GearGlyph,
   GlobeGlyph,
   HelpGlyph,
-  LiveTerminal,
   MarketGlyph,
   PersonGlyph,
   TabPicture,
-  TerminalGlyph,
   UiIcon,
   ViewFrame,
   type TabDescriptor,
@@ -50,7 +46,6 @@ import {
   type ShellPage,
   type SurfaceTab,
   type Tab,
-  type TerminalTab,
 } from './model.ts';
 
 /** The name and the mark of each page of the shell's own. */
@@ -89,14 +84,6 @@ export function useDescriptor(): (tab: Tab) => TabDescriptor {
         title: 'New tab',
         surface: tab.id,
         blank: true,
-      };
-    }
-    if (tab.kind === 'terminal') {
-      return {
-        app: 'Terminal',
-        mark: (size) => <TerminalGlyph size={size} />,
-        title: baseName(tab.cwd),
-        surface: tab.id,
       };
     }
     if (tab.kind === 'page') {
@@ -358,22 +345,6 @@ function ResultSurface({ tab }: { tab: ResultTab }) {
   );
 }
 
-/** The person's own shell in its tab: the window opens it in the tab's
- *  folder, or attaches to the one already open under the tab's id. */
-function TerminalSurface({ tab }: { tab: TerminalTab }) {
-  const { panels, memory } = useShell();
-  return (
-    <LiveTerminal
-      id={tab.id}
-      cwd={tab.cwd}
-      source={panels.terminalSource()}
-      onQuote={(shell, text) =>
-        memory.addToShelf([{ kind: 'selection', id: crypto.randomUUID(), shell, text }])
-      }
-    />
-  );
-}
-
 /** What a tab draws, over it the modal it holds, and over both the
  *  requests that float over its tile: `front` is whether it is in front of
  *  its tile. */
@@ -402,8 +373,6 @@ export const TabSurface = memo(function TabSurface({
         <AppSurface tab={tab} front={front} history={history} />
       ) : tab.kind === 'page' ? (
         <ShellPageSurface tab={tab} front={front} history={history} />
-      ) : tab.kind === 'terminal' ? (
-        <TerminalSurface tab={tab} />
       ) : (
         <PlacedSurface tab={tab} history={history} />
       )}

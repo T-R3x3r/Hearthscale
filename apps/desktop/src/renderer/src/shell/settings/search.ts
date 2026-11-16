@@ -225,14 +225,16 @@ const FIXED: SettingsHit[] = [
     title: 'Let programs on this device use your models',
     keywords: 'model api local server port openai anthropic programs tools claude code codex',
   },
+  // The address and the token show only while the model API is on, so
+  // their hits land on its switch, which heads their card.
   {
-    id: 'api',
+    id: 'settings',
     page: 'model-api',
     title: 'Model API address',
     keywords: 'model api address url port base copy',
   },
   {
-    id: 'model-api-token',
+    id: 'settings',
     page: 'model-api',
     title: 'Model API token',
     keywords: 'model api token key secret bearer copy new',

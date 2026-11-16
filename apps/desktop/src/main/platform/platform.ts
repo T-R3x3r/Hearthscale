@@ -48,6 +48,32 @@ export interface Desktop {
   windowProcess(window: number): { pid: number; path: string | null } | null;
 }
 
+/** A program the client starts for the person in a terminal app: the
+ *  folder it runs in, the program by its full path with its arguments,
+ *  and the variables it reads. */
+export interface TerminalLaunch {
+  cwd: string;
+  program: string;
+  args: string[];
+  env: Record<string, string>;
+}
+
+/** Why no terminal app opened, and the command line that runs the
+ *  program by hand in one. */
+export interface TerminalRefusal {
+  reason: string;
+  command: string;
+}
+
+/** A launch as one line of a POSIX shell, which fish reads alike: every
+ *  word in single quotes, a quote inside one as `'\''`. */
+export function posixCommand(launch: TerminalLaunch): string {
+  const quoted = (word: string) => `'${word.replaceAll("'", "'\\''")}'`;
+  const env = Object.entries(launch.env).map(([name, value]) => `${name}=${quoted(value)}`);
+  const run = [...env, ...[launch.program, ...launch.args].map(quoted)].join(' ');
+  return `cd ${quoted(launch.cwd)} && ${run}`;
+}
+
 /** A BCP 47 locale with the first day of the week and the hour cycle the
  *  system's settings state, where they state them. */
 export function regionTag(locale: string, firstDay?: string, hourCycle?: string): string {
@@ -243,4 +269,8 @@ export interface Platform {
   /** Other programs, opened at the first call, through the native helper
    *  where the system needs it. */
   desktop(helper: Helper): Desktop;
+  /** Opens the person's default terminal app on the launch's folder, where
+   *  the person's own shell runs the program and stays open once it ends;
+   *  null once one opened, or why none opened here. */
+  openTerminal(launch: TerminalLaunch): Promise<TerminalRefusal | null>;
 }

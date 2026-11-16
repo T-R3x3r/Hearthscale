@@ -9,6 +9,7 @@ import { LOGIN_ARG, type Desktop, type Platform } from '../platform.ts';
 import { killGroup } from '../process-group.ts';
 import { InputAccess } from './input-access.ts';
 import { waylandDesktop } from './wayland.ts';
+import { openTerminal } from './terminal.ts';
 import { onWayland, x11Desktop } from './x11.ts';
 
 /** The desktop session's autostart entry for the client. */
@@ -207,4 +208,5 @@ export const platform: Platform = {
     desktop ??= onWayland() ? waylandDesktop(helper, access()) : x11Desktop();
     return desktop;
   },
+  openTerminal,
 };

@@ -52,6 +52,7 @@ import { readAppearance } from '../shared/preference.ts';
 import { manifestOf, readSheets, type ThemeDir } from '../shared/theme.ts';
 import { covered, onCover, whileDialog, windowAsks } from './cover.ts';
 import { Daemon } from './daemon.ts';
+import { platformDataRoot } from './data-root.ts';
 import { registerEditMenu } from './edit-menu.ts';
 import { registerFiles } from './files.ts';
 import { registerFormPictures } from './form-pictures.ts';
@@ -782,6 +783,18 @@ async function start(): Promise<void> {
     const picked = await whileDialog(dialog.showOpenDialog(win, { properties: ['openDirectory'] }));
     return picked.canceled ? null : (picked.filePaths[0] ?? null);
   });
+  // A program the window starts for the person in the default terminal
+  // app, in a folder. It gets the data root of the platform this window
+  // attaches to as an argument of its shell, since a terminal app whose
+  // shell another process starts passes on no variable of this one.
+  answer('hs:open-terminal', (_event, cwd: string, program: string, args: string[]) =>
+    platform.openTerminal({
+      cwd,
+      program,
+      args,
+      env: { [PLATFORM_NAMES.dataRootVariable]: platformDataRoot() },
+    }),
+  );
   // One file the person picks for a request that asks for a file, by the
   // same consent.
   answer('hs:pick-file', async () => {

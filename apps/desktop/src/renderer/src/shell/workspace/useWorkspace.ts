@@ -13,7 +13,6 @@ import type { Direction, TabDrop, TabName, WorkspaceLayout } from '@hearthscale/
 import { client } from '../../platform.ts';
 import { appTabTitle, onRail, railSurface, type PlatformState } from '../platform.ts';
 import { shellsOf } from '../slotShells.ts';
-import { commandLine, FIRST_SIZE } from '../terminalTabs.ts';
 import { record, tabKind } from '../telemetry.ts';
 import type { TabHistory } from './history.ts';
 import {
@@ -25,7 +24,6 @@ import {
   focusTile,
   makeTab,
   maximize,
-  newTabId,
   viewOf,
   withPath,
   openBeside,
@@ -309,17 +307,6 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     return tab.id;
   };
 
-  /** Opens the person's own shell in a folder, types a program's command
-   *  line into it, and shows it in a terminal tab in front of the focused
-   *  tile. The shell holds the line before the tab draws it at the tab's
-   *  size. */
-  const openTerminal = async (cwd: string, program: string, args: string[]) => {
-    const id = newTabId();
-    const opened = await client.terminals.open({ id, cwd, ...FIRST_SIZE });
-    await client.terminals.write(id, `${commandLine(opened.shell, program, args)}\r`);
-    setState((s) => addTab(s, s.focus, tabOf(id, { kind: 'terminal', cwd })));
-  };
-
   /** Opens a tab in the tile of another tab, in front. */
   const openBy = (beside: string, content: TabContent): string => {
     const tab = makeTab(content);
@@ -409,11 +396,10 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     });
   }, []);
 
-  /** Ends the shells of a tab with it, the shell of a terminal tab and
-   *  those of a view's terminal slots: the tab is the only way back. */
+  /** Ends the shells of a view's terminal slots with their tab: the tab
+   *  is the only way back. */
   const endTerminals = (tab: string) => {
-    const own = stateRef.current.tabs[tab]?.kind === 'terminal' ? [tab] : [];
-    for (const id of [...own, ...shellsOf(tab)]) void client.terminals.close(id).catch(() => {});
+    for (const id of shellsOf(tab)) void client.terminals.close(id).catch(() => {});
   };
 
   /** A split the person makes, by a press or by dropping a tab on a
@@ -490,7 +476,6 @@ export function useWorkspace({ platform }: { platform: PlatformState }) {
     openNear,
     openHere,
     openBy,
-    openTerminal,
     patchSurface,
     drive,
     openPage,

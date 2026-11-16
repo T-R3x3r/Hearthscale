@@ -18,6 +18,7 @@ import type {
 import {
   anchorFrom,
   Button,
+  CopyButton,
   DocGlyph,
   EndpointId,
   FactRow,
@@ -37,7 +38,6 @@ import {
   ToggleRow,
   TrashGlyph,
   UiIcon,
-  useCopy,
   type MenuAnchor,
   type StatusTone,
 } from '@hearthscale/ui';
@@ -423,7 +423,6 @@ export function PermissionsPage({
 function PairedComputers() {
   const [state, setState] = useState<RemoteState | null>(null);
   const [busy, setBusy] = useState(false);
-  const { copied, copy } = useCopy();
   const [notice, setNotice] = useState<string | null>(null);
   const refresh = useCallback(
     () =>
@@ -472,11 +471,7 @@ function PairedComputers() {
             </>
           }
           help="Run hearthscale pair with this id on another device to drive this one from there. You confirm it here. When this device pairs with another, the card there shows this id."
-          value={
-            <Button onClick={(e) => copy(endpointId, e.currentTarget)}>
-              {copied ? 'Copied' : 'Copy'}
-            </Button>
-          }
+          value={<CopyButton text={endpointId} label="Copy the endpoint id" />}
         />
       )}
       {state.problem && <SettingsNote tone="bad">{state.problem}</SettingsNote>}

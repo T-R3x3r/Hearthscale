@@ -60,9 +60,17 @@ src/
                         behind one interface: the product's folder, the
                         programs' names, the caption, a child's process
                         tree, a folder's icon, the system's release, the
-                        senses, the start at sign-in and the reach into
+                        senses, the start at sign-in, the reach into
                         other programs (on Linux, X11 through koffi, and on
-                        Wayland the helper's keys and both selections)
+                        Wayland the helper's keys and both selections), and
+                        the person's default terminal app opened on a
+                        folder for a program, which Settings, Model API
+                        starts the coding tools in (terminal.ts: on Windows
+                        a new console of PowerShell, which Windows hands to
+                        the default terminal app; on Linux the terminal
+                        `xdg-terminal-exec`, `x-terminal-emulator` or the
+                        desktop session names, with every value an argument
+                        of `sh`)
       platform.ts         the interface every OS module implements
       index.ts            the module of the OS the client runs on
       windows/ macos/ linux/
@@ -167,10 +175,6 @@ modals.tsx       the modal over a tab: a view of the tab's app, the view a
                  above it
 slotShells.ts    the shells of each tab's terminal slots, which end with
                  the tab
-terminalTabs.ts  the terminal tabs: the person's own shell in a tab of its
-                 own, started in a folder with a program's command line
-                 typed into it, such as the coding tools Settings, Model
-                 API starts; the shell ends with the tab
 commands.tsx     key chips, bound keys, guest keys, hearthscale:// links
                  from the system, a reply or a view
 menus.tsx        the tile menu, an app's rail plate menu (its quick

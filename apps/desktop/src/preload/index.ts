@@ -23,6 +23,7 @@ import type {
 } from '@hearthscale/contract';
 import type { DaemonState, StreamFrame, StreamOpened } from '../main/daemon.ts';
 import type { LoginState } from '../main/login-start.ts';
+import type { TerminalRefusal } from '../main/platform/platform.ts';
 import type { ServerAppState, ServerTarget } from '../main/server-app.ts';
 import type { UpdateChannel, UpdateState } from '../main/updates.ts';
 import type { CredentialOffer } from '../main/web-credentials.ts';
@@ -331,6 +332,11 @@ const bridge = {
   pickFolder: (): Promise<string | null> => ipcRenderer.invoke('hs:pick-folder'),
   /** The OS file picker for one file; null when the person cancelled. */
   pickFile: (): Promise<string | null> => ipcRenderer.invoke('hs:pick-file'),
+  /** Opens the person's default terminal app in a folder, where their own
+   *  shell runs a program with its arguments and stays open; null once one
+   *  opened, else why none opened and the command line to run by hand. */
+  openTerminal: (cwd: string, program: string, args: string[]): Promise<TerminalRefusal | null> =>
+    ipcRenderer.invoke('hs:open-terminal', cwd, program, args),
   /** The conversations of a ChatGPT or Claude data export the person
    *  picks; null when the person cancelled. */
   readConversationExport: (): Promise<ConversationExport | null> =>

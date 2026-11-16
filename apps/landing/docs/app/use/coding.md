@@ -73,7 +73,7 @@ and its child processes.
 
 ## Use Claude Code or Codex {#claude-code-codex}
 
-Claude Code and Codex can also run on the models of your Hearthscale Servers, in a terminal tab beside the conversation. See [Use Claude Code and Codex with your models](/docs/app/extend/coding-tools).
+Claude Code and Codex can also run on the models of your Hearthscale Servers, in your own terminal app. See [Use Claude Code and Codex with your models](/docs/app/extend/coding-tools).
 
 ## Keep the scope clear
 

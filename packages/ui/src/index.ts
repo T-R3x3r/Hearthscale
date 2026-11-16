@@ -196,7 +196,7 @@ export { shelfKey, type AttachedPart, type ShelfItem } from './chat/shelf.js';
 export { textDraft } from './chat/editor.js';
 export { Kbd } from './Kbd.js';
 export { KeyRecorder } from './KeyRecorder.js';
-export { baseName, percentWords, sizeWords } from './chat/tool-words.js';
+export { percentWords, sizeWords } from './chat/tool-words.js';
 export { TextInput, type TextInputProps } from './TextInput.js';
 export { Lightbox, type LightboxItem, type LightboxProps } from './Lightbox.js';
 export { Meter, type MeterProps } from './Meter.js';
@@ -273,6 +273,7 @@ export type {
 export type { RailApp, RailProps, RailRung } from './rail/types.js';
 export { tokenMs } from './motion/motion.js';
 export { useCopy } from './copy.js';
+export { CopyButton } from './CopyButton.js';
 export { Markdown } from './chat/markdown.js';
 export {
   SettingsBreadcrumbs,

@@ -2,13 +2,15 @@
  * The Model API page: the switch that opens the model API to the programs
  * the person starts on this device, its address and token, the models it
  * serves on each device, and a card for each coding tool, which starts
- * the tool on a model in a folder the person picks, in a terminal tab.
+ * the tool on a model in a folder the person picks, in the default
+ * terminal app.
  */
 import { Fragment, useCallback, useContext, useEffect, useState } from 'react';
 import type { CodingTool, ModelApiModel, ModelApiState } from '@hearthscale/contract';
 import {
   BrandMark,
   Button,
+  CopyButton,
   InfoRow,
   ListRow,
   SettingControls,
@@ -22,11 +24,10 @@ import {
   SettingsSelect,
   ToggleRow,
   spaces,
-  useCopy,
 } from '@hearthscale/ui';
+import type { TerminalRefusal } from '../../../../../main/platform/platform.ts';
 import { client } from '../../../platform.ts';
 import { usePlatformEvent } from '../../../events.ts';
-import { useShell } from '../../context.ts';
 import { settingChanged } from '../../telemetry.ts';
 import { problemWords } from '../../words.ts';
 
@@ -40,16 +41,6 @@ const TOOLS: Record<CodingTool, { name: string; brand: 'claude' | 'codex' }> = {
  *  which change with a new token. */
 const hidden = (token: string) => `••••••••${token.slice(-4)}`;
 
-/** A press that puts a text on the clipboard. */
-function CopyButton({ text, label }: { text: string; label: string }) {
-  const { copied, copy } = useCopy();
-  return (
-    <Button aria-label={label} onClick={(e) => copy(text, e.currentTarget)}>
-      {copied ? 'Copied' : 'Copy'}
-    </Button>
-  );
-}
-
 /** The models in groups by the device whose Server runs them, in the
  *  order the devices first appear. */
 function byDevice(models: ModelApiModel[]): [string, ModelApiModel[]][] {
@@ -60,7 +51,6 @@ function byDevice(models: ModelApiModel[]): [string, ModelApiModel[]][] {
 }
 
 export function ModelApiPage() {
-  const { workspace } = useShell();
   /** Where the page's rows lead in the documentation. */
   const docs = useContext(SettingsDocs);
   const [state, setState] = useState<ModelApiState | null>(null);
@@ -68,14 +58,24 @@ export function ModelApiPage() {
   const [opening, setOpening] = useState<CodingTool | null>(null);
   /** The model the person picked for each tool. */
   const [picked, setPicked] = useState<Partial<Record<CodingTool, string>>>({});
-  /** A request that failed, in words, beside what asked for it. */
+  /** A change the person asked for that failed, in words, beside what
+   *  asked for it. */
   const [notice, setNotice] = useState<{ at: 'api' | CodingTool; words: string } | null>(null);
+  /** Why no terminal app opened for a tool, with the command line that
+   *  starts it by hand. */
+  const [refused, setRefused] = useState<Partial<Record<CodingTool, TerminalRefusal>>>({});
+  /** Why the state did not read, until a read succeeds. */
+  const [unread, setUnread] = useState<string | null>(null);
 
   const refresh = useCallback(
     () =>
-      void client.modelApi
-        .state()
-        .then(setState, (e: unknown) => setNotice({ at: 'api', words: problemWords(e) })),
+      void client.modelApi.state().then(
+        (next) => {
+          setState(next);
+          setUnread(null);
+        },
+        (e: unknown) => setUnread(problemWords(e)),
+      ),
     [],
   );
   useEffect(refresh, [refresh]);
@@ -106,7 +106,11 @@ export function ModelApiPage() {
     setNotice(null);
     try {
       const launch = await client.modelApi.launch(tool, model);
-      await workspace.openTerminal(folder, launch.program, launch.args);
+      const refusal = await window.hearthscale.openTerminal(folder, launch.program, launch.args);
+      setRefused((now) => {
+        const { [tool]: _, ...others } = now;
+        return refusal ? { ...others, [tool]: refusal } : others;
+      });
     } catch (e) {
       setNotice({ at: tool, words: problemWords(e) });
     } finally {
@@ -117,7 +121,8 @@ export function ModelApiPage() {
   const noticeAt = (at: 'api' | CodingTool) =>
     notice?.at === at && <SettingsNote tone="bad">{notice.words}</SettingsNote>;
 
-  if (!state) return noticeAt('api') || null;
+  const unreadNote = unread && <SettingsNote tone="bad">{unread}</SettingsNote>;
+  if (!state) return unreadNote || null;
 
   const flip = () => {
     const on = !state.on;
@@ -156,7 +161,6 @@ export function ModelApiPage() {
         )}
         {state.on && state.token && (
           <InfoRow
-            id="model-api-token"
             title="Token"
             help="Every request carries it, as a bearer token or in the x-api-key header. A new token stops the old one from working."
             value={
@@ -173,6 +177,7 @@ export function ModelApiPage() {
       </SettingsCard>
       {state.problem && <SettingsNote tone="bad">{state.problem}</SettingsNote>}
       {noticeAt('api')}
+      {unreadNote}
 
       {state.models.length === 0 ? (
         <>
@@ -245,13 +250,27 @@ export function ModelApiPage() {
                           ? 'No chat model is ready on your devices.'
                           : model === null
                             ? 'Choose a model first.'
-                            : `Choose a folder, and ${name} starts there in a terminal tab.`
+                            : `Choose a folder, and ${name} starts there in your terminal app.`
                       }
                       onClick={() => model && void open(tool, model)}
                     />
                   </SettingsActions>
                 ) : (
                   <SettingsNote>{name} is not installed on this device.</SettingsNote>
+                )}
+                {refused[tool] && (
+                  <>
+                    <SettingsNote>{`${refused[tool].reason} Run this command in a terminal app.`}</SettingsNote>
+                    <InfoRow
+                      title="Command"
+                      value={
+                        <SettingControls>
+                          <span className="hs-mono">{refused[tool].command}</span>
+                          <CopyButton text={refused[tool].command} label="Copy the command" />
+                        </SettingControls>
+                      }
+                    />
+                  </>
                 )}
               </SettingsCard>
               {noticeAt(tool)}
