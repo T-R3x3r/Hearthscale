@@ -3532,41 +3532,51 @@ impl Registry {
     }
 
     /// Where the model API sends a request for the model of a card, which
-    /// the request named `shown`: its Server's endpoint and the model's id
-    /// there; or why it cannot, in words, which name the device of a Server
-    /// that does not answer.
-    pub(crate) fn serving(&self, id: &str, shown: &str) -> Result<Serving, Unserved> {
+    /// the request named `shown`: its Server's endpoint, the model's id
+    /// there, the words of that Server not answering, which name its
+    /// device, and whether the Server answers and lists the model ready. A
+    /// Server that answers and lists no such model ready refuses it in
+    /// words. One that does not answer is still asked where it has an
+    /// address, since it may be reconnecting, and is away where it has none.
+    pub(crate) fn serving(&self, card: &str, shown: &str) -> Result<Serving, Unserved> {
         let unknown = || Unserved::Unknown(format!("The model API serves no model \"{shown}\"."));
-        let (provider, model) = id.split_once('/').ok_or_else(unknown)?;
+        let (provider, model) = card.split_once('/').ok_or_else(unknown)?;
         let inner = self.lock();
         let state = inner
             .states
             .get(provider)
             .filter(|s| s.record.kind == ProviderKind::Hearthd)
             .ok_or_else(unknown)?;
-        let card = state.cards.iter().find(|c| c.id == id);
-        let listed = match card {
-            Some(card) => card.kind == *CHAT,
-            None => state.vision_rows.iter().any(|row| row.id == model),
-        };
-        if !listed {
-            return Err(unknown());
-        }
         let device = if provider == LOCAL_ENGINE_ID {
             "this device".to_string()
         } else {
             state.record.label.clone()
         };
         let away = format!("The Server on {device} is not reachable.");
-        let endpoint = match (&state.endpoint, state.status) {
-            (Some(endpoint), ProviderStatus::Ready) => endpoint.clone(),
-            _ => return Err(Unserved::Away(away)),
+        let Some(endpoint) = state.endpoint.clone() else {
+            return Err(Unserved::Away(away));
         };
-        if let Some(card) = card.filter(|c| c.state != CardState::Ready) {
-            let why = match card.state {
+        let serving = |ready: bool| Serving {
+            endpoint,
+            model: model.to_string(),
+            away: away.clone(),
+            ready,
+        };
+        if state.status != ProviderStatus::Ready {
+            return Ok(serving(false));
+        }
+        let listed = state.cards.iter().find(|c| c.id == card);
+        let shown_card = match listed {
+            Some(listed) if listed.kind == *CHAT => Some(listed),
+            Some(_) => return Err(unknown()),
+            None if state.vision_rows.iter().any(|row| row.id == model) => None,
+            None => return Err(unknown()),
+        };
+        if let Some(listed) = shown_card.filter(|c| c.state != CardState::Ready) {
+            let why = match listed.state {
                 CardState::Downloading => "it is still downloading".to_string(),
                 CardState::Absent => "it is not downloaded".to_string(),
-                _ => card
+                _ => listed
                     .reason
                     .clone()
                     .unwrap_or_else(|| "its Server cannot run it".into()),
@@ -3575,11 +3585,7 @@ impl Registry {
                 "The model API serves no model \"{shown}\": {why}."
             )));
         }
-        Ok(Serving {
-            endpoint,
-            model: model.to_string(),
-            away,
-        })
+        Ok(serving(true))
     }
 
     /// A search of a Hearthscale Server's Discover: the Hugging Face

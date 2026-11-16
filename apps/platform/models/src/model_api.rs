@@ -1,17 +1,19 @@
 //! The model API: a loopback port of its own, `MODEL_API_PORT`, for the
 //! programs a person starts outside Hearthscale, such as a coding tool.
 //! It is off until the person turns it on; the switch is kept in
-//! `model-api.json`, and the token every request carries in the
-//! platform's keychain, minted at the first turn-on. It serves the chat
-//! models of the Hearthscale Servers this device uses, its own and each
-//! one it reaches over iroh, and inference alone: `GET /v1/models` lists
-//! them, and a chat completion, a message, a token count or a response
-//! goes to the Server of the model it names, with that model's id on the
-//! Server in place of the id it named and every other byte as it came,
-//! and comes back as the Server answered it. The port is held from every
-//! fenced process and app while it listens.
+//! `model-api.json` with every id the model API gave out, and the token
+//! every request carries in the platform's keychain, minted at the first
+//! turn-on. It serves the chat models of the Hearthscale Servers this
+//! device uses, its own and each one it reaches over iroh, and inference
+//! alone: `GET /v1/models` lists them, and a chat completion, a message, a
+//! token count or a response goes to the Server of the model it names,
+//! with that model's id on the Server in place of the id it named and
+//! every other byte as it came, and comes back as the Server answered it.
+//! An id keeps naming its model for as long as the file keeps it, also
+//! while its device is off. The port is held from every fenced process and
+//! app while it listens.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -20,8 +22,8 @@ use authority::http::{body_of, fault, foreign_host, refused};
 use authority::principals::bearer_of;
 use authority::secrets::KeychainStore;
 use axum::Router;
-use axum::body::Bytes;
-use axum::extract::{DefaultBodyLimit, Query, Request, State};
+use axum::body::{Body, Bytes};
+use axum::extract::{Query, Request, State};
 use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -30,6 +32,7 @@ use contract::model_api::{CodingTool, ModelApiLaunch, ModelApiModel, ModelApiSta
 use contract::models::ModelEvent;
 use contract::surface::ErrorCode;
 use fence::hosts::Served;
+use http_body_util::{BodyExt, LengthLimitError, Limited};
 use indexmap::IndexMap;
 use ports::{Log, LogLevel};
 use serde::{Deserialize, Serialize};
@@ -50,8 +53,12 @@ use crate::routes::relayed;
 /// program set up once keeps reaching it.
 pub const MODEL_API_PORT: u16 = 7286;
 
-/// The file of the data root that keeps the switch.
-const SWITCH_FILE: &str = "model-api.json";
+/// The file of the data root that keeps the switch and the ids.
+const KEPT_FILE: &str = "model-api.json";
+
+/// The largest body a request may carry: what a Server reads of one chat
+/// request, its pictures in base64 among it.
+const MAX_BODY: usize = 50 * 1024 * 1024;
 
 /// The account of the token in the platform's keychain.
 const TOKEN_ACCOUNT: &str = "model-api-token";
@@ -66,12 +73,14 @@ const FORWARDED: [&str; 4] = [
 ];
 
 /// Where a request that names a model goes: its Server's endpoint, the
-/// model's id on that Server, and the words of a Server that does not
-/// answer, which name its device.
+/// model's id on that Server, the words of a Server that does not answer,
+/// which name its device, and whether that Server answers and lists the
+/// model ready now.
 pub(crate) struct Serving {
     pub endpoint: Endpoint,
     pub model: String,
     pub away: String,
+    pub ready: bool,
 }
 
 /// Why a request that names a model goes nowhere, in words: no Server
@@ -93,68 +102,43 @@ pub(crate) struct ApiModel {
     pub context_tokens: Option<u64>,
 }
 
-/// Words as an id: lower case, with each run of white space one hyphen.
+/// Words as an id: lower case, each run of characters other than ASCII
+/// letters, digits, `.` and `_` one hyphen, with none at either end.
 fn readable(words: &str) -> String {
-    words
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join("-")
-        .to_lowercase()
+    let mut id = String::new();
+    for c in words.to_lowercase().chars() {
+        if c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '_' {
+            id.push(c);
+        } else if !id.is_empty() && !id.ends_with('-') {
+            id.push('-');
+        }
+    }
+    id.trim_end_matches('-').to_string()
 }
 
-/// Each model with the id the model API names it by: its name readable,
-/// then, for a model on another device, `@` and that device's name
-/// readable. Where models come to the same id, the one whose card id sorts
-/// first keeps it, and each next one takes `-2`, `-3` and on before its
-/// `@`, past every id another model holds, so the same models keep the
-/// same ids.
-fn named(models: Vec<ApiModel>) -> Vec<(String, ApiModel)> {
-    let parts: Vec<(String, String)> = models
-        .iter()
-        .map(|model| {
-            let at = if model.here {
-                String::new()
-            } else {
-                format!("@{}", readable(&model.device))
-            };
-            (readable(&model.name), at)
+/// The id a model the model API names for the first time takes: its name
+/// readable, then, for a model on another device, `@` and that device's
+/// name readable, each made from the card's own id where its words make
+/// none; `-2`, `-3` and on before the `@` where another model holds the id.
+fn new_id(model: &ApiModel, given: &IndexMap<String, String>) -> String {
+    let (provider, own) = model.card.split_once('/').unwrap_or(("", &model.card));
+    let words = |text: &str, otherwise: &str| match readable(text) {
+        id if id.is_empty() => readable(otherwise),
+        id => id,
+    };
+    let name = words(&model.name, own);
+    let at = if model.here {
+        String::new()
+    } else {
+        format!("@{}", words(&model.device, provider))
+    };
+    (1..)
+        .map(|n| match n {
+            1 => format!("{name}{at}"),
+            n => format!("{name}-{n}{at}"),
         })
-        .collect();
-    let bases: Vec<String> = parts
-        .iter()
-        .map(|(name, at)| format!("{name}{at}"))
-        .collect();
-    let mut counts: HashMap<&str, usize> = HashMap::new();
-    for base in &bases {
-        *counts.entry(base).or_default() += 1;
-    }
-    let mut taken: HashSet<String> = bases
-        .iter()
-        .filter(|base| counts[base.as_str()] == 1)
-        .cloned()
-        .collect();
-    let mut ids: Vec<String> = bases
-        .iter()
-        .map(|base| match counts[base.as_str()] {
-            1 => base.clone(),
-            _ => String::new(),
-        })
-        .collect();
-    let mut clashing: Vec<usize> = (0..models.len()).filter(|at| ids[*at].is_empty()).collect();
-    clashing.sort_by(|a, b| models[*a].card.cmp(&models[*b].card));
-    for at in clashing {
-        let (name, device) = &parts[at];
-        let id = (1..)
-            .map(|n| match n {
-                1 => bases[at].clone(),
-                n => format!("{name}-{n}{device}"),
-            })
-            .find(|id| !taken.contains(id))
-            .expect("some number is free");
-        taken.insert(id.clone());
-        ids[at] = id;
-    }
-    ids.into_iter().zip(models).collect()
+        .find(|id| !given.contains_key(id))
+        .expect("some number is free")
 }
 
 /// The program of a coding tool on this device's path, or none.
@@ -162,21 +146,49 @@ pub fn tool_program(tool: CodingTool) -> Option<PathBuf> {
     which::which(tool.program()).ok()
 }
 
-/// `model-api.json`: the one switch.
-#[derive(Serialize, Deserialize)]
-struct Switch {
+/// `model-api.json`: the switch, and each id the model API gave out with
+/// the card it names, in the order they were given.
+#[derive(Default, Serialize, Deserialize)]
+struct Kept {
     on: bool,
+    ids: IndexMap<String, String>,
 }
 
-/// The switch as the file keeps it, off before the person first turns it
-/// on.
-fn read_switch(file: &Path) -> Result<bool, String> {
+/// The file as the data root keeps it: off with no ids before the person
+/// first turns the model API on.
+fn read_kept(file: &Path) -> Result<Kept, String> {
     match std::fs::read(file) {
-        Ok(bytes) => serde_json::from_slice::<Switch>(&bytes)
-            .map(|switch| switch.on)
-            .map_err(|e| format!("{} does not parse: {e}", file.display())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(e) => Err(format!("{} cannot be read: {e}", file.display())),
+        Ok(bytes) => serde_json::from_slice::<Kept>(&bytes)
+            .map_err(|e| format!("The file {} cannot be read: {e}.", file.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Kept::default()),
+        Err(e) => Err(format!("The file {} cannot be read: {e}.", file.display())),
+    }
+}
+
+/// The token as the keychain gave it: none before the first turn-on, the
+/// token, or why the keychain did not give it, which never makes a new one.
+enum Token {
+    Absent,
+    Held(String),
+    Unread(String),
+}
+
+impl Token {
+    fn read(secrets: &KeychainStore) -> Token {
+        match secrets.get(TOKEN_ACCOUNT) {
+            Ok(Some(token)) => Token::Held(token),
+            Ok(None) => Token::Absent,
+            Err(e) => Token::Unread(format!(
+                "The keychain did not give the model API's token: {e}."
+            )),
+        }
+    }
+
+    fn held(&self) -> Option<&str> {
+        match self {
+            Token::Held(token) => Some(token),
+            Token::Absent | Token::Unread(_) => None,
+        }
     }
 }
 
@@ -193,32 +205,33 @@ impl Drop for Listening {
     }
 }
 
-/// The switch and the port that listens while it is on.
+/// The port that listens while the switch is on.
 struct Control {
-    on: bool,
     listening: Option<Listening>,
-    /// Why the port does not listen as the switch says.
+    /// Why the port does not listen as the switch says, or why the model
+    /// API's file or token could not be read.
     problem: Option<String>,
 }
 
 pub(crate) struct ModelApi {
     registry: Arc<Registry>,
     secrets: Arc<KeychainStore>,
-    switch: PathBuf,
+    file: PathBuf,
     log: Arc<dyn Log>,
     emit: Emit,
     control: tokio::sync::Mutex<Control>,
-    /// The token a request must carry; none before the first turn-on.
-    token: Mutex<Option<String>>,
+    kept: Mutex<Kept>,
+    /// The token a request must carry.
+    token: Mutex<Token>,
 }
 
 type Shared = Arc<ModelApi>;
 
 impl ModelApi {
-    /// Reads the switch and the token, and opens the port when the switch
-    /// is on. A switch file that cannot be read keeps the model API off,
-    /// and a port that does not open keeps the switch on; the state says
-    /// why either way.
+    /// Reads the file and the token, and opens the port when the switch
+    /// is on. A file that cannot be read keeps the model API off, a token
+    /// the keychain did not give keeps the port closed, and a port that
+    /// does not open keeps the switch on; the state says why each time.
     pub async fn start(
         registry: Arc<Registry>,
         secrets: Arc<KeychainStore>,
@@ -226,27 +239,31 @@ impl ModelApi {
         log: Arc<dyn Log>,
         emit: Emit,
     ) -> Arc<ModelApi> {
-        let switch = data_root.join(SWITCH_FILE);
-        let (on, problem) = match read_switch(&switch) {
-            Ok(on) => (on, None),
-            Err(words) => {
-                let words = format!("{words}; the model API stays off");
-                log.write("model-api", LogLevel::Error, &words);
-                (false, Some(words))
-            }
-        };
-        let token = secrets.get(TOKEN_ACCOUNT).ok().flatten();
+        let file = data_root.join(KEPT_FILE);
+        let mut problem = None;
+        let kept = read_kept(&file).unwrap_or_else(|words| {
+            let words = format!("{words} The model API stays off.");
+            log.write("model-api", LogLevel::Error, &words);
+            problem = Some(words);
+            Kept::default()
+        });
+        let token = Token::read(&secrets);
+        if let Token::Unread(words) = &token {
+            log.write("model-api", LogLevel::Error, words);
+            problem = problem.or_else(|| Some(words.clone()));
+        }
+        let on = kept.on;
         let api = Arc::new(ModelApi {
             registry,
             secrets,
-            switch,
+            file,
             log,
             emit,
             control: tokio::sync::Mutex::new(Control {
-                on,
                 listening: None,
                 problem,
             }),
+            kept: Mutex::new(kept),
             token: Mutex::new(token),
         });
         if on {
@@ -256,8 +273,8 @@ impl ModelApi {
         api
     }
 
-    /// Opens the port, minting the token first where there is none; what
-    /// stops it is the control's problem.
+    /// Opens the port, minting the token first where the keychain holds
+    /// none; what stops it is the control's problem.
     async fn listen(self: &Arc<Self>, control: &mut Control) {
         let opened = match self.token_or_mint() {
             Ok(()) => self.open().await,
@@ -275,12 +292,21 @@ impl ModelApi {
         }
     }
 
-    /// Mints and keeps the token where the keychain holds none.
+    /// The token, read again where the keychain did not give it before,
+    /// and minted where the keychain answers that it holds none.
     fn token_or_mint(&self) -> Result<(), String> {
-        if locked(&self.token).is_some() {
-            return Ok(());
+        let mut token = locked(&self.token);
+        if let Token::Unread(_) = *token {
+            *token = Token::read(&self.secrets);
         }
-        self.mint()
+        match &*token {
+            Token::Held(_) => Ok(()),
+            Token::Unread(words) => Err(words.clone()),
+            Token::Absent => {
+                drop(token);
+                self.mint()
+            }
+        }
     }
 
     /// A new token in the keychain, in place of the one before.
@@ -288,9 +314,19 @@ impl ModelApi {
         let token = random_hex(32);
         self.secrets
             .set(TOKEN_ACCOUNT, &token)
-            .map_err(|e| format!("the keychain did not keep the token: {e}"))?;
-        *locked(&self.token) = Some(token);
+            .map_err(|e| format!("The keychain did not keep the model API's new token: {e}."))?;
+        *locked(&self.token) = Token::Held(token);
         Ok(())
+    }
+
+    /// Writes the file; a write that fails is logged and answered in words.
+    fn save(&self, kept: &Kept) -> Result<(), String> {
+        let text = serde_json::to_string_pretty(kept).map_err(|e| e.to_string())?;
+        atomic_write(&self.file, format!("{text}\n").as_bytes()).map_err(|e| {
+            let words = format!("The file {} was not written: {e}.", self.file.display());
+            self.log.write("model-api", LogLevel::Error, &words);
+            words
+        })
     }
 
     /// Binds the port and serves it until the listening ends.
@@ -318,9 +354,54 @@ impl ModelApi {
         })
     }
 
-    /// Every model the model API names, with its id there.
+    /// Every model the model API names, in catalogue order, with its id:
+    /// the one it was given before, or a new one, given in the order of the
+    /// cards' ids and kept from then on.
     fn named(&self) -> Vec<(String, ApiModel)> {
-        named(self.registry.api_models())
+        let models = self.registry.api_models();
+        let mut kept = locked(&self.kept);
+        let mut given: HashMap<String, String> = kept
+            .ids
+            .iter()
+            .map(|(id, card)| (card.clone(), id.clone()))
+            .collect();
+        let mut fresh: Vec<&ApiModel> = models
+            .iter()
+            .filter(|model| !given.contains_key(&model.card))
+            .collect();
+        fresh.sort_by(|a, b| a.card.cmp(&b.card));
+        fresh.dedup_by(|a, b| a.card == b.card);
+        for model in &fresh {
+            let id = new_id(model, &kept.ids);
+            kept.ids.insert(id.clone(), model.card.clone());
+            given.insert(model.card.clone(), id);
+        }
+        if !fresh.is_empty() {
+            let _ = self.save(&kept);
+        }
+        drop(kept);
+        models
+            .into_iter()
+            .map(|model| (given[&model.card].clone(), model))
+            .collect()
+    }
+
+    /// The card an id the model API gave out names, or none.
+    fn card_of(&self, id: &str) -> Option<String> {
+        locked(&self.kept).ids.get(id).cloned()
+    }
+
+    /// Whether the model API serves a model by its id now, or why not, in
+    /// words: no such id, or a Server that does not answer, by its device.
+    fn reach(&self, id: &str) -> Result<(), Unserved> {
+        self.named();
+        let card = self
+            .card_of(id)
+            .ok_or_else(|| Unserved::Unknown(format!("The model API serves no model \"{id}\".")))?;
+        match self.registry.serving(&card, id)? {
+            serving if serving.ready => Ok(()),
+            serving => Err(Unserved::Away(serving.away)),
+        }
     }
 
     /// The models the model API serves now, in catalogue order.
@@ -338,20 +419,26 @@ impl ModelApi {
     }
 
     pub async fn state(&self) -> ModelApiState {
-        let control = self.control.lock().await;
-        ModelApiState {
-            on: control.on,
-            address: format!("http://127.0.0.1:{MODEL_API_PORT}"),
-            problem: control.problem.clone(),
-            token: locked(&self.token).clone(),
-            models: self.served(),
-            tools: CodingTool::ALL
+        let tools = tokio::task::spawn_blocking(|| {
+            CodingTool::ALL
                 .into_iter()
                 .map(|tool| ModelApiTool {
                     tool,
                     installed: tool_program(tool).is_some(),
                 })
-                .collect(),
+                .collect()
+        })
+        .await
+        .unwrap_or_default();
+        let models = self.served();
+        let problem = self.control.lock().await.problem.clone();
+        ModelApiState {
+            on: locked(&self.kept).on,
+            address: format!("http://127.0.0.1:{MODEL_API_PORT}"),
+            problem,
+            token: locked(&self.token).held().map(str::to_string),
+            models,
+            tools,
         }
     }
 
@@ -367,12 +454,14 @@ impl ModelApi {
             control.listening = None;
             control.problem = None;
         }
-        control.on = on;
         drop(control);
+        let saved = {
+            let mut kept = locked(&self.kept);
+            kept.on = on;
+            self.save(&kept)
+        };
         (self.emit)(ModelEvent::ApiChanged);
-        let text = serde_json::to_string_pretty(&Switch { on }).map_err(|e| e.to_string())?;
-        atomic_write(&self.switch, format!("{text}\n").as_bytes())
-            .map_err(|e| format!("{}: {e}", self.switch.display()))
+        saved
     }
 
     /// Replaces the token: a request with the one before is refused from
@@ -394,7 +483,7 @@ impl ModelApi {
         )
         .or_else(|| headers.get("x-api-key").and_then(|h| h.to_str().ok()));
         let held = locked(&self.token);
-        match (carried, held.as_deref()) {
+        match (carried, held.held()) {
             (Some(carried), Some(held)) => {
                 Sha256::digest(carried.as_bytes()) == Sha256::digest(held.as_bytes())
             }
@@ -433,6 +522,7 @@ enum Refusal {
     Token,
     Route,
     Body,
+    Size,
     Model,
     Away,
 }
@@ -444,6 +534,7 @@ impl Refusal {
             Refusal::Token => StatusCode::UNAUTHORIZED,
             Refusal::Route | Refusal::Model => StatusCode::NOT_FOUND,
             Refusal::Body => StatusCode::BAD_REQUEST,
+            Refusal::Size => StatusCode::PAYLOAD_TOO_LARGE,
             Refusal::Away => StatusCode::SERVICE_UNAVAILABLE,
         }
     }
@@ -453,7 +544,9 @@ impl Refusal {
             Refusal::Token => ("invalid_request_error", Some("invalid_api_key")),
             Refusal::Model => ("invalid_request_error", Some("model_not_found")),
             Refusal::Away => ("server_error", None),
-            Refusal::Host | Refusal::Route | Refusal::Body => ("invalid_request_error", None),
+            Refusal::Host | Refusal::Route | Refusal::Body | Refusal::Size => {
+                ("invalid_request_error", None)
+            }
         }
     }
 
@@ -463,6 +556,7 @@ impl Refusal {
             Refusal::Token => "authentication_error",
             Refusal::Route | Refusal::Model => "not_found_error",
             Refusal::Body => "invalid_request_error",
+            Refusal::Size => "request_too_large",
             Refusal::Away => "api_error",
         }
     }
@@ -483,7 +577,7 @@ fn rejected(shape: Shape, refusal: Refusal, message: &str) -> Response {
 }
 
 /// The routes of the port, each request admitted by its host and its
-/// token first. A request's body may be as large as its sender makes it.
+/// token first.
 fn routes(api: Shared) -> Router {
     let mut router = Router::new().route("/v1/models", get(models));
     for path in FORWARDED {
@@ -492,7 +586,6 @@ fn routes(api: Shared) -> Router {
     router
         .fallback(unknown)
         .method_not_allowed_fallback(unknown)
-        .layer(DefaultBodyLimit::disable())
         .layer(middleware::from_fn_with_state(api.clone(), admit))
         .with_state(api)
 }
@@ -540,10 +633,22 @@ async fn models(State(api): State<Shared>) -> Response {
 }
 
 /// A request to the Server of the model it names, under the same path,
-/// its answer streamed back as the Server sends it.
-async fn forward(State(api): State<Shared>, uri: Uri, body: Bytes) -> Response {
+/// its answer streamed back as the Server sends it. A body larger than a
+/// Server reads is refused before any of it goes on.
+async fn forward(State(api): State<Shared>, uri: Uri, body: Body) -> Response {
     let path = uri.path();
     let shape = Shape::of(path);
+    let body = match Limited::new(body, MAX_BODY).collect().await {
+        Ok(collected) => collected.to_bytes(),
+        Err(e) if e.downcast_ref::<LengthLimitError>().is_some() => {
+            let words = format!(
+                "The request is larger than a Server reads: its body holds at most {} MiB.",
+                MAX_BODY / (1024 * 1024)
+            );
+            return rejected(shape, Refusal::Size, &words);
+        }
+        Err(_) => return rejected(shape, Refusal::Body, "The body did not arrive whole."),
+    };
     let Ok(mut fields) = serde_json::from_slice::<IndexMap<String, Box<RawValue>>>(&body) else {
         return rejected(shape, Refusal::Body, "The body is not a JSON object.");
     };
@@ -551,13 +656,12 @@ async fn forward(State(api): State<Shared>, uri: Uri, body: Bytes) -> Response {
         .get("model")
         .and_then(|raw| serde_json::from_str::<String>(raw.get()).ok());
     let Some(named) = named else {
-        return rejected(shape, Refusal::Body, "model is required.");
+        return rejected(shape, Refusal::Body, "The request names no model.");
     };
-    let card = api
-        .named()
-        .into_iter()
-        .find(|(id, _)| *id == named)
-        .map(|(_, model)| model.card);
+    let card = api.card_of(&named).or_else(|| {
+        api.named();
+        api.card_of(&named)
+    });
     let Some(card) = card else {
         let words = format!("The model API serves no model \"{named}\".");
         return rejected(shape, Refusal::Model, &words);
@@ -633,11 +737,10 @@ async fn launch(
     let Some(tool) = CodingTool::named(tool) else {
         return refused(ErrorCode::Invalid, format!("no coding tool \"{tool}\""));
     };
-    if !api.served().iter().any(|m| m.id == *model) {
-        return refused(
-            ErrorCode::NotFound,
-            format!("the model API serves no model \"{model}\""),
-        );
+    match api.reach(model) {
+        Ok(()) => {}
+        Err(Unserved::Unknown(words)) => return refused(ErrorCode::NotFound, words),
+        Err(Unserved::Away(words)) => return refused(ErrorCode::Unavailable, words),
     }
     let program = match std::env::current_exe() {
         Ok(program) => program.display().to_string(),

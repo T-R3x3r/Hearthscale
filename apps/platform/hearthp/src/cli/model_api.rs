@@ -14,7 +14,7 @@ use std::io::{IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use contract::model_api::{CodingTool, ModelApiModel, ModelApiState};
+use contract::model_api::{CodingTool, ModelApiLaunch, ModelApiModel, ModelApiState};
 use hyper::Method;
 use models::tool_program;
 use serde_json::json;
@@ -24,8 +24,8 @@ use super::attach::{Target, with_daemon};
 use super::client::Client;
 use super::terminal::printable;
 
-/// The page that says how to install each coding tool.
-const TOOLS_PAGE: &str = "https://hearthscale.com/docs/app/extend/coding-tools";
+/// The section that says how to install each coding tool.
+const INSTALL_PAGE: &str = "https://hearthscale.com/docs/app/extend/coding-tools#install";
 
 /// The provider a Codex started on the model API runs on, defined on its
 /// command line.
@@ -144,10 +144,31 @@ async fn pick(models: &[ModelApiModel]) -> Result<ModelApiModel, String> {
         .ok_or_else(|| format!("no model is numbered \"{}\"", printable(answer)))
 }
 
+/// Why the model API does not serve a model by the id a command names, in
+/// the platform's words: it gave out no such id, or the model's device is
+/// off or does not answer now.
+async fn unserved(client: &Client, tool: CodingTool, id: &str) -> String {
+    let query: String = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("tool", tool.program())
+        .append_pair("model", id)
+        .finish();
+    match client
+        .call::<ModelApiLaunch>(Method::GET, &format!("/model-api/launch?{query}"), None)
+        .await
+    {
+        Err(failure) => printable(&String::from(failure)),
+        Ok(_) => format!(
+            "The model API does not serve \"{}\" now. `hearthscale model-api` lists the models it serves.",
+            printable(id)
+        ),
+    }
+}
+
 /// The model API on, with the address, the token and the model a tool
 /// starts on: the model the command names, else the one the person picks.
 async fn prepared(
     data_root: PathBuf,
+    tool: CodingTool,
     model: Option<String>,
 ) -> Result<(String, String, ModelApiModel), String> {
     with_daemon(&Target::local(data_root), |client| async move {
@@ -164,17 +185,10 @@ async fn prepared(
             .clone()
             .ok_or("the model API holds no token; run `hearthscale model-api new-token`")?;
         let model = match model {
-            Some(id) => state
-                .models
-                .iter()
-                .find(|m| m.id == id)
-                .cloned()
-                .ok_or_else(|| {
-                    format!(
-                        "the model API serves no model \"{}\"; `hearthscale model-api` lists the models",
-                        printable(&id)
-                    )
-                })?,
+            Some(id) => match state.models.iter().find(|m| m.id == id) {
+                Some(model) => model.clone(),
+                None => return Err(unserved(&client, tool, &id).await),
+            },
             None => pick(&state.models).await?,
         };
         Ok((state.address, token, model))
@@ -187,11 +201,60 @@ fn toml_string(value: &str) -> String {
     serde_json::to_string(value).expect("a string serialises")
 }
 
+/// The variables of Claude Code that send its requests elsewhere, name
+/// another model, or carry another credential or header: each one the
+/// person set is kept from it.
+const CLAUDE_KEPT_OUT: [&str; 19] = [
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_CUSTOM_HEADERS",
+    "ANTHROPIC_UNIX_SOCKET",
+    "ANTHROPIC_SMALL_FAST_MODEL",
+    "ANTHROPIC_DEFAULT_MODEL",
+    "ANTHROPIC_CUSTOM_MODEL_OPTION",
+    "CLAUDE_CODE_API_BASE_URL",
+    "CLAUDE_CODE_USE_BEDROCK",
+    "CLAUDE_CODE_USE_VERTEX",
+    "CLAUDE_CODE_USE_FOUNDRY",
+    "CLAUDE_CODE_USE_ANTHROPIC_AWS",
+    "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD",
+    "CLAUDE_CODE_USE_MANTLE",
+    "CLAUDE_CODE_USE_GATEWAY",
+    "CLAUDE_CODE_SUBAGENT_MODEL",
+    "CLAUDE_CODE_SUBAGENT_MODEL_FORCE",
+    "CLAUDE_CODE_WORKFLOW_SUBAGENT_MODEL",
+    "CLAUDE_CODE_AUTO_MODE_MODEL",
+    "CLAUDE_CODE_BG_CLASSIFIER_MODEL",
+];
+
+/// The variables that set Claude Code on the model API and a model of it,
+/// the token aside: the address, the model under every name Claude Code
+/// gives a model, and the model's context as its window.
+fn claude_variables(address: &str, model: &ModelApiModel) -> Vec<(&'static str, String)> {
+    let id = model.id.as_str();
+    let mut set = vec![
+        ("ANTHROPIC_BASE_URL", address.to_string()),
+        ("ANTHROPIC_MODEL", id.to_string()),
+        ("ANTHROPIC_DEFAULT_FABLE_MODEL", id.to_string()),
+        ("ANTHROPIC_DEFAULT_OPUS_MODEL", id.to_string()),
+        ("ANTHROPIC_DEFAULT_SONNET_MODEL", id.to_string()),
+        ("ANTHROPIC_DEFAULT_HAIKU_MODEL", id.to_string()),
+    ];
+    if let Some(tokens) = model.context_tokens {
+        set.push(("CLAUDE_CODE_MAX_CONTEXT_TOKENS", tokens.to_string()));
+    }
+    set
+}
+
 /// The tool's program, set up for the model API: Claude Code by its
-/// environment, Codex by a provider its command line defines and selects.
-/// The person's own Anthropic key is kept from Claude Code, so the token
-/// is the one credential it sends. Each tool takes the model's context as
-/// its window, so it compacts a conversation before the Server refuses it.
+/// environment and the same variables in its `--settings`, whose `env`
+/// wins over the `env` of the person's own settings files, with every
+/// variable that would send it elsewhere left out of the one and empty in
+/// the other; Codex by a provider its command line defines and selects,
+/// which wins over the person's own configuration and profiles. The token
+/// is the one credential each sends, and only the environment carries it:
+/// every user of a device may read a process's arguments. Each tool takes
+/// the model's context as its window, so it compacts a conversation before
+/// the Server refuses it.
 fn command(
     tool: CodingTool,
     program: &Path,
@@ -203,17 +266,21 @@ fn command(
     let id = model.id.as_str();
     match tool {
         CodingTool::Claude => {
-            command
-                .env("ANTHROPIC_BASE_URL", address)
-                .env("ANTHROPIC_AUTH_TOKEN", token)
-                .env_remove("ANTHROPIC_API_KEY")
-                .env("ANTHROPIC_MODEL", id)
-                .env("ANTHROPIC_DEFAULT_OPUS_MODEL", id)
-                .env("ANTHROPIC_DEFAULT_SONNET_MODEL", id)
-                .env("ANTHROPIC_DEFAULT_HAIKU_MODEL", id);
-            if let Some(tokens) = model.context_tokens {
-                command.env("CLAUDE_CODE_MAX_CONTEXT_TOKENS", tokens.to_string());
+            let mut env = serde_json::Map::new();
+            for name in CLAUDE_KEPT_OUT {
+                command.env_remove(name);
+                env.insert(name.into(), json!(""));
             }
+            for (name, value) in claude_variables(address, model) {
+                command.env(name, &value);
+                env.insert(name.into(), json!(value));
+            }
+            command
+                .env("ANTHROPIC_AUTH_TOKEN", token)
+                .arg("--settings")
+                .arg(json!({ "env": env }).to_string())
+                .arg("--model")
+                .arg(id);
         }
         CodingTool::Codex => {
             let provider = format!("model_providers.{CODEX_PROVIDER}");
@@ -243,8 +310,13 @@ fn command(
 }
 
 /// The exit code a command ends with for the tool's: the tool's own where
-/// one byte holds it, else a failure.
+/// one byte holds it; on Unix, 128 and the number of the signal that ended
+/// it, as a shell gives it; else a failure.
 fn exit_code(status: std::process::ExitStatus) -> ExitCode {
+    #[cfg(unix)]
+    if let Some(signal) = std::os::unix::process::ExitStatusExt::signal(&status) {
+        return u8::try_from(128 + signal).map_or(ExitCode::FAILURE, ExitCode::from);
+    }
     match status.code().map(u8::try_from) {
         Some(Ok(code)) => ExitCode::from(code),
         _ => ExitCode::FAILURE,
@@ -260,11 +332,11 @@ pub async fn launch(
     let tool = CodingTool::named(&tool).ok_or(LAUNCH_USAGE)?;
     let program = tool_program(tool).ok_or_else(|| {
         format!(
-            "{} is not installed on this device; to install it, see {TOOLS_PAGE}",
+            "{} is not installed on this device. To install it, see {INSTALL_PAGE}",
             tool_name(tool)
         )
     })?;
-    let (address, token, model) = prepared(data_root, model).await?;
+    let (address, token, model) = prepared(data_root, tool, model).await?;
     let mut child = command(tool, &program, &address, &token, &model)
         .args(&rest)
         .spawn()

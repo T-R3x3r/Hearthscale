@@ -30,12 +30,12 @@ use crate::discovery::describe_holder;
 
 /// What a backup leaves out of the data root, by name: the daemon's
 /// discovery file and lock, its logs, the programs and processes it ran,
-/// the apps' Python environments, made over this computer's Python, the
+/// the apps' Python environments, made over this device's Python, the
 /// Marketplace's staging, the pairings and the switch that lets paired
-/// computers control this one, the switch that opens the model API's port
-/// on this computer, the companion reading, the room memberships
-/// and the inbound
-/// triggers, which hold this computer's keys and secrets, the Server render
+/// devices control this one, the model API's switch, which opens a port on
+/// this device, with the ids it gave out, which name this device's
+/// pairings, the companion reading, the room memberships and the inbound
+/// triggers, which hold this device's keys and secrets, the Server render
 /// jobs it follows, and the log of its sensors' uses.
 const LEFT_OUT: [&str; 17] = [
     DISCOVERY_FILE,

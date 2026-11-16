@@ -28,12 +28,10 @@ Under **Coding tools**, choose a model in the menu on the card of Claude Code or
 
 ### Open a folder
 
-Choose **Open in a folder…** and select your project's folder. A terminal tab opens in that folder, and the tool starts on the model you chose.
+Choose **Open in a folder…** and select your project's folder. Your default terminal app opens in that folder, and the tool starts there on the model you chose.
 
 :::
 ::::
-
-The terminal tab is your own shell: PowerShell on Windows, your login shell on Linux. When the tool ends, the shell stays open in the folder. Closing the tab ends both.
 
 If a tool is not installed, its card says so. Choose **How to install**, or see [Install Claude Code or Codex](#install).
 
@@ -64,7 +62,7 @@ hearthscale launch codex --model qwen3.6-35b-a3b@desk -- exec "Add a README"
 
 The command sets up only the tool it starts:
 
-- **Claude Code** gets `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL` and `CLAUDE_CODE_MAX_CONTEXT_TOKENS` in its environment, and runs without your `ANTHROPIC_API_KEY`.
+- **Claude Code** gets `--model` with the model's id, and `ANTHROPIC_BASE_URL`, `ANTHROPIC_MODEL`, the `ANTHROPIC_DEFAULT_*_MODEL` variables and `CLAUDE_CODE_MAX_CONTEXT_TOKENS`, both in its environment and in an inline `--settings`, which wins over the `env` of your own settings files. Your `ANTHROPIC_API_KEY`, your Bedrock, Vertex AI or Foundry setup, and the other variables that would send its requests elsewhere or name another model do not apply to it. The token goes only in its environment, as `ANTHROPIC_AUTH_TOKEN`, so it never shows in a list of running programs. If the `env` of your own Claude Code settings sets `ANTHROPIC_AUTH_TOKEN`, that token replaces the model API's, and every request fails with 401 and `The request does not carry the model API's token.`
 - **Codex** gets a provider named `hearthscale` through `-c` options, with the Responses API at `http://127.0.0.1:7286/v1`, the model's context as `model_context_window`, the model through `-m`, and the token in `HEARTHSCALE_MODEL_API_TOKEN`.
 
 See the [command reference](/docs/developers/reference/cli#launch) for every message and exit status.
@@ -73,11 +71,11 @@ See the [command reference](/docs/developers/reference/cli#launch) for every mes
 
 The model API serves the chat models of every Hearthscale Server that Hearthscale on this device uses: the Servers on your account, and the Servers you added that allowed this device. See [Models on your other devices](/docs/app/extend/models#computers) and [Add a device](/docs/app/extend/models#add-computer).
 
-A model on this device has an id made from its name, such as `qwen3.5-9b`. A model on another device adds `@` and that device's name, such as `qwen3.6-35b-a3b@desk`. When two models would get the same id, the next one gets `-2`, `-3` and so on before the `@` part.
+A model on this device has an id made from its name, such as `qwen3.5-9b`. A model on another device adds `@` and that device's name, such as `qwen3.6-35b-a3b@desk`. Letters become lower case, and other characters than letters, digits, `.` and `_` become a hyphen. When another model already has an id, the new one gets `-2`, `-3` and so on before the `@` part. A model keeps its id: after a restart, when other models arrive, and when its device gets a new name, so a tool that you set up once keeps the same model.
 
 The tool runs on this device. It reads and changes files here and runs its commands here. Only its requests to the model go to the other device, over the encrypted connection that Hearthscale already uses for that device's models. That device gets no access to this device's files, commands or credentials.
 
-The other device must be on, with its Server running, and reachable from this device. If it is not, each request fails with `The Server on desk is not reachable.` In **Settings → Providers**, the device's row then says **Offline**.
+The other device must be on, with its Server running, and reachable from this device. If it is not, each request fails with `The Server on desk is not reachable.`, and `hearthscale launch` stops with the same words. The model keeps its id while the device is off. In **Settings → Providers**, the device's row then says **Offline**.
 
 ## Install Claude Code or Codex {#install}
 
@@ -95,7 +93,7 @@ A tool started this way sends the model API's token with its requests, not your 
 - **The model must be able to use tools.** Claude Code and Codex work through tool calls, such as reading a file or running a command. In the Server's [Explore](/docs/server/models/explore), an icon on a result shows that the model can use tools.
 - **The model needs a long context, about 64,000 tokens or more.** Both tools send long instructions and the descriptions of their tools with every request.
 
-Memory decides the context. With no **Context length** set, the Server gives a model the longest context at which every layer fits on the graphics card, up to the model's limit. A smaller model, or a smaller quantization of it, leaves room for a longer context. To ask for a longer one, set **Context length** in the model's [Load settings](/docs/server/models/settings#load). The layers that do not fit on the card then go to system memory, which makes the model slower. See [How the Server plans a load](/docs/server/models/memory#plan).
+The context depends on the memory that is free. With no **Context length** set, the Server gives a model the longest context at which every layer fits on the graphics card, up to the model's limit. A smaller model, or a smaller quantization of it, leaves room for a longer context. To ask for a longer one, set **Context length** in the model's [Load settings](/docs/server/models/settings#load). The layers that do not fit on the card then go to system memory, which makes the model slower. See [How the Server plans a load](/docs/server/models/memory#plan).
 
 When a tool starts, Hearthscale gives it the model's context: the context the model is loaded with, or the context its Server plans for it in the memory that is free. The tool then compacts the conversation before it grows past that length. After you change a model's context, start the tool again so that it reads the new length.
 
@@ -148,14 +146,15 @@ curl http://127.0.0.1:7286/v1/chat/completions \
   -d '{"model": "qwen3.5-9b", "messages": [{"role": "user", "content": "Hello!"}]}'
 ```
 
-| Status | What it means, and what to do                                                           |
-| ------ | --------------------------------------------------------------------------------------- |
-| 401    | The request has no token, or not the current one. Copy the token again.                 |
-| 404    | No Server you use has a chat model with this id. Check it against `GET /v1/models`.     |
-| 503    | The Server of the model is not reachable. The message names its device.                 |
-| Other  | The Server's own answer. See [If a request fails](/docs/server/api#if-a-request-fails). |
+| Status | What it means, and what to do                                                                                                               |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 401    | The request has no token, or not the current one. Copy the token again.                                                                     |
+| 404    | The model API has no model with this id. Check it against `GET /v1/models`.                                                                 |
+| 413    | The body is larger than 50 MiB. Send fewer or smaller pictures.                                                                             |
+| 503    | The device of the model is off, or its Server does not answer. The message names the device. Start the device, then send the request again. |
+| Other  | The Server's own answer. See [If a request fails](/docs/server/api#if-a-request-fails).                                                     |
 
-An error has the shape of the route: Anthropic's on `/v1/messages` and `/v1/messages/count_tokens`, OpenAI's `error` object on the others.
+Every error, the Server's own among them, has the shape of the route: Anthropic's on `/v1/messages` and `/v1/messages/count_tokens`, and OpenAI's `error` object on the others.
 
 :::callout{type="warn" title="Keep the token private"}
 Anyone with the token can use your models from this device. Choose **New token** in **Settings → Model API** to stop the old one from working.

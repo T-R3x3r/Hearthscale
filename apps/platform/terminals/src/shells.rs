@@ -144,7 +144,7 @@ struct State {
 
 struct Shell {
     id: String,
-    app: Option<String>,
+    app: String,
     cwd: String,
     shell: String,
     /// The attachment that opened it.
@@ -314,11 +314,10 @@ pub enum Reach {
     Exited,
 }
 
-/// What a window asks to open: a shell for an app, or for the person
-/// itself where it names none.
+/// What a window asks to open.
 pub struct OpenSpec<'a> {
     pub id: &'a str,
-    pub app: Option<&'a str>,
+    pub app: &'a str,
     pub cwd: &'a str,
     pub cols: u16,
     pub rows: u16,
@@ -395,7 +394,7 @@ impl Terminals {
         let input = pair.master.take_writer().map_err(|e| e.to_string())?;
         let shell = Arc::new(Shell {
             id: spec.id.into(),
-            app: spec.app.map(String::from),
+            app: spec.app.into(),
             cwd: spec.cwd.into(),
             shell: shell_name(&path),
             surface: spec.surface.into(),
@@ -525,7 +524,7 @@ impl Terminals {
 
     /// Ends every terminal opened for an app.
     pub fn close_app(&self, app: &str) {
-        for id in self.ids_where(|shell| shell.app.as_deref() == Some(app)) {
+        for id in self.ids_where(|shell| shell.app == app) {
             self.close(&id);
         }
     }

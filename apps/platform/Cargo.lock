@@ -2362,6 +2362,7 @@ dependencies = [
  "tokio-util",
  "toolkit",
  "ureq",
+ "url",
  "uuid",
  "views",
  "windows-sys 0.61.2",

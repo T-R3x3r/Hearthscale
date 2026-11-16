@@ -3855,10 +3855,11 @@ export interface ModelApiState {
 /**
  * One model the model API serves: the id a request names, the name the
  * model shows under, and the name of the device whose Server runs it. The
- * id is the model's name in lower case with each run of white space one
- * hyphen, and for a model on another device `@` and that device's name
- * made the same way; models that come to the same id take `-2`, `-3` and
- * on before the `@`, in the order of their card ids.
+ * id is given the first time the model API names the model and kept from
+ * then on: the model's name in lower case, each run of characters other
+ * than ASCII letters, digits, `.` and `_` one hyphen, and for a model on
+ * another device `@` and that device's name made the same way, with `-2`,
+ * `-3` and on before the `@` where another model holds the id.
  */
 export interface ModelApiModel {
   id: string;
@@ -4996,10 +4997,9 @@ export interface VcsCommit {
 export interface TerminalSnapshot {
   id: string;
   /**
-   * The app whose window the terminal was opened in; none for one a
-   * window opened for the person itself.
+   * The app whose window the terminal was opened in.
    */
-  app?: string;
+  app: string;
   /**
    * The folder the shell started in.
    */

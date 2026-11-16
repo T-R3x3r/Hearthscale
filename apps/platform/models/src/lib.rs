@@ -46,7 +46,7 @@ use crate::model_api::ModelApi;
 use crate::registry::{Registry, RegistryOptions};
 
 /// The loopback ports a person's prompts reach models through on this
-/// computer, the Server's and the model API's with their tokens, by the
+/// device, the Server's and the model API's with their tokens, by the
 /// program's name: no app listens on one.
 pub const PROVIDER_PORTS: [(u16, &str); 4] = [
     (LOOPBACK_PORT, "the Hearthscale Server"),

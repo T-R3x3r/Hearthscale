@@ -153,9 +153,8 @@ pub enum TerminalStatus {
 #[serde(rename_all = "camelCase")]
 pub struct TerminalSnapshot {
     pub id: String,
-    /// The app whose window the terminal was opened in; none for one a
-    /// window opened for the person itself.
-    pub app: Option<String>,
+    /// The app whose window the terminal was opened in.
+    pub app: String,
     /// The folder the shell started in.
     pub cwd: String,
     /// The shell's own name: PowerShell, zsh, bash.

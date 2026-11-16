@@ -84,17 +84,22 @@ models/      the model registry (providers.json, this device's Server, a
              every fenced process, that takes its token from the keychain
              as a bearer token or `x-api-key`, lists the chat models of
              the Hearthscale Servers this device uses at `/v1/models`, each
-             under an id of its own: its name in lower case with each run
-             of white space one hyphen, then, for a model on another
-             device, `@` and that device's name made the same way
-             (`qwen3.5-2b`, `qwen3.5-2b@desk`); models that come to the
-             same id take `-2`, `-3` and on before the `@`, in the order of
-             their card ids, so the same models keep the same ids; it
-             sends `/v1/chat/completions`, `/v1/messages`,
-             `/v1/messages/count_tokens` and `/v1/responses` to the Server
-             of the model a request names, with that model's id there,
+             under an id of its own, and sends `/v1/chat/completions`,
+             `/v1/messages`, `/v1/messages/count_tokens` and
+             `/v1/responses`, a body of at most 50 MiB, to the Server of
+             the model a request names, with that model's id there,
              streaming the answer back as it came; with the routes under
-             `/model-api`, which no view reaches
+             `/model-api`, which no view reaches. A model takes its id the
+             first time the model API names it: its name in lower case,
+             each run of characters other than ASCII letters, digits, `.`
+             and `_` one hyphen, then, for a model on another device, `@`
+             and that device's name made the same way (`qwen3.5-2b`,
+             `qwen3.5-2b@desk`), with `-2`, `-3` and on before the `@`
+             where another model holds the id. `model-api.json` keeps
+             every id with the card it names, so an id names the same
+             model across restarts, new models, reconnects and a device's
+             new name, and a request for a model whose device is off is
+             answered 503 with that device's name
 net/         the connections the platform makes: the HTTP client, over TCP
              or over one iroh connection, and the iroh dialer that reaches
              a peer by its endpoint id from one endpoint per key, which
@@ -135,9 +140,8 @@ files/       the routes under /fs and /vcs: a folder's listing, a file's
              app's mounts
 terminals/   the person's own shell on a pseudo-terminal (portable-pty,
              ConPTY on Windows) and the routes under /terminals: the byte
-             stream with its keepalive and bound queue, a window's open for
-             an app or, naming none, for the person itself, which no view
-             reaches, and a view's open and lines at its app's level
+             stream with its keepalive and bound queue, and a view's open
+             and lines at its app's level
 views/       the views a window hosts: a view's document and what it may
              reach, the instances a window mints, a view's calls with the
              click rule, the resources it reads, writes and watches (assets,
