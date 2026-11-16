@@ -27,4 +27,3 @@ hyper = { version = "1.11.1", features = ["client", "http1"] }
 http-body-util = "0.1.5"
 url = "2.5.8"
 gethostname = "1.1.0"
-which = "6.0.3"

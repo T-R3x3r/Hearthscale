@@ -39,6 +39,7 @@ sensors.workspace = true
 sha2.workspace = true
 indexmap.workspace = true
 url.workspace = true
+which = "6.0.3"
 getrandom.workspace = true
 async-trait.workspace = true
 dunce.workspace = true

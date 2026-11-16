@@ -99,7 +99,11 @@ models/      the model registry (providers.json, this device's Server, a
              every id with the card it names, so an id names the same
              model across restarts, new models, reconnects and a device's
              new name, and a request for a model whose device is off is
-             answered 503 with that device's name
+             answered 503 with that device's name; beside it, in
+             `coding_tools.rs`, the one table of the coding tools
+             `hearthscale launch` starts, with what each one gets: its
+             variables, the variables kept from it and its arguments, the
+             token in its environment alone
 net/         the connections the platform makes: the HTTP client, over TCP
              or over one iroh connection, and the iroh dialer that reaches
              a peer by its endpoint id from one endpoint per key, which
@@ -244,9 +248,9 @@ hearthp/     the binary and the `hearthscale` command: `serve` boots the
              rooms, triggers, render jobs, sensor log, walkthroughs and
              Server start, and without its keychain secrets; `restore
              --replace` puts the profile it replaces aside; `launch`
-             starts Claude Code or Codex in the person's terminal on the
-             model API, set up by its environment and command line alone,
-             so no file of the tool changes; every other
+             starts a coding tool of that table in the person's terminal
+             on the model API, set up by its environment and command line
+             alone, so no file of the tool changes; every other
              command attaches to the running
              daemon through the discovery file and the bootstrap token, or
              with `--on` to a paired device's daemon over iroh as its

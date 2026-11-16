@@ -1681,10 +1681,6 @@ export type AppEffectiveModel = {
     }
 );
 /**
- * A coding tool `hearthscale launch` starts on the model API.
- */
-export type CodingTool = 'claude' | 'codex';
-/**
  * The kinds of model an app's Discover search lists, each a `HubTask` word
  * of the inference contract. Draft weights and upscalers have none.
  */
@@ -3826,9 +3822,10 @@ export interface ModelServer {
 }
 /**
  * `GET /model-api`, `PUT /model-api` and `POST /model-api/token`: the
- * person's switch, the address the programs reach, why the port does not
- * listen as the switch says, the token every request carries, the models
- * it serves now and the coding tools on this device.
+ * person's switch, the address the programs reach, what keeps the model
+ * API from working as the switch says, the token every request carries,
+ * the models it serves now and the coding tools `hearthscale launch`
+ * starts.
  */
 export interface ModelApiState {
   /**
@@ -3841,8 +3838,9 @@ export interface ModelApiState {
    */
   address: string;
   /**
-   * Why the port does not listen while the switch is on, such as
-   * another program that holds it.
+   * Why the port does not listen as the switch says, such as another
+   * program that holds it, or why the model API's file or token could
+   * not be read.
    */
   problem?: string;
   /**
@@ -3873,11 +3871,12 @@ export interface ModelApiModel {
   contextTokens?: number;
 }
 /**
- * A coding tool, and whether its program is on this device's path.
+ * A coding tool `hearthscale launch` starts on the model API: the word
+ * the command takes, and the tool's name.
  */
 export interface ModelApiTool {
-  tool: CodingTool;
-  installed: boolean;
+  tool: string;
+  name: string;
 }
 /**
  * `GET /model-api/launch?tool=<tool>&model=<id>`: what a terminal runs,

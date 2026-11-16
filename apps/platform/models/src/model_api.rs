@@ -14,7 +14,7 @@
 //! app while it listens.
 
 use std::collections::HashMap;
-use std::net::Ipv4Addr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -28,7 +28,7 @@ use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
-use contract::model_api::{CodingTool, ModelApiLaunch, ModelApiModel, ModelApiState, ModelApiTool};
+use contract::model_api::{ModelApiLaunch, ModelApiModel, ModelApiState, ModelApiTool};
 use contract::models::ModelEvent;
 use contract::surface::ErrorCode;
 use fence::hosts::Served;
@@ -39,12 +39,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 use toolkit::files::atomic_write;
 use toolkit::ids::random_hex;
 use toolkit::locked;
 
+use crate::coding_tools::{CODING_TOOLS, coding_tool};
 use crate::openai::{Call, Endpoint, Payload, send};
 use crate::registry::{Emit, Registry};
 use crate::routes::relayed;
@@ -72,15 +74,20 @@ const FORWARDED: [&str; 4] = [
     "/v1/responses",
 ];
 
-/// Where a request that names a model goes: its Server's endpoint, the
-/// model's id on that Server, the words of a Server that does not answer,
-/// which name its device, and whether that Server answers and lists the
-/// model ready now.
+/// Where a request that names a model goes: its Server's endpoint and the
+/// model's id on that Server.
 pub(crate) struct Serving {
     pub endpoint: Endpoint,
     pub model: String,
-    pub away: String,
-    pub ready: bool,
+}
+
+/// What the model API asks of a model's Server: a request goes to the
+/// Server's address also while it does not answer, since it may be
+/// reconnecting; a launch needs a Server that answers now.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Purpose {
+    Request,
+    Launch,
 }
 
 /// Why a request that names a model goes nowhere, in words: no Server
@@ -88,6 +95,11 @@ pub(crate) struct Serving {
 pub(crate) enum Unserved {
     Unknown(String),
     Away(String),
+}
+
+/// The words of an id the model API serves no model by.
+pub(crate) fn no_model(id: &str) -> Unserved {
+    Unserved::Unknown(format!("The model API serves no model \"{id}\"."))
 }
 
 /// A model the model API names, as the registry reads it: its card, its
@@ -141,11 +153,6 @@ fn new_id(model: &ApiModel, given: &IndexMap<String, String>) -> String {
         .expect("some number is free")
 }
 
-/// The program of a coding tool on this device's path, or none.
-pub fn tool_program(tool: CodingTool) -> Option<PathBuf> {
-    which::which(tool.program()).ok()
-}
-
 /// `model-api.json`: the switch, and each id the model API gave out with
 /// the card it names, in the order they were given.
 #[derive(Default, Serialize, Deserialize)]
@@ -157,12 +164,24 @@ struct Kept {
 /// The file as the data root keeps it: off with no ids before the person
 /// first turns the model API on.
 fn read_kept(file: &Path) -> Result<Kept, String> {
+    let unread = |e: &dyn std::fmt::Display| {
+        format!(
+            "The file {} cannot be read: {e}. The model API saves no change to it until it can read it.",
+            file.display()
+        )
+    };
     match std::fs::read(file) {
-        Ok(bytes) => serde_json::from_slice::<Kept>(&bytes)
-            .map_err(|e| format!("The file {} cannot be read: {e}.", file.display())),
+        Ok(bytes) => serde_json::from_slice::<Kept>(&bytes).map_err(|e| unread(&e)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Kept::default()),
-        Err(e) => Err(format!("The file {} cannot be read: {e}.", file.display())),
+        Err(e) => Err(unread(&e)),
     }
+}
+
+/// What the model API holds of its file: the switch and the ids, and,
+/// while the file could not be read, why, so nothing overwrites it.
+struct KeptFile {
+    kept: Kept,
+    unread: Option<String>,
 }
 
 /// The token as the keychain gave it: none before the first turn-on, the
@@ -190,13 +209,48 @@ impl Token {
             Token::Absent | Token::Unread(_) => None,
         }
     }
+
+    fn unread(&self) -> Option<&str> {
+        match self {
+            Token::Unread(words) => Some(words),
+            Token::Absent | Token::Held(_) => None,
+        }
+    }
+}
+
+/// The port's listener, which ends `closed` once the server lets it go.
+struct Watched {
+    listener: TcpListener,
+    _closed: oneshot::Sender<()>,
+}
+
+impl axum::serve::Listener for Watched {
+    type Io = TcpStream;
+    type Addr = SocketAddr;
+
+    async fn accept(&mut self) -> (TcpStream, SocketAddr) {
+        axum::serve::Listener::accept(&mut self.listener).await
+    }
+
+    fn local_addr(&self) -> std::io::Result<SocketAddr> {
+        self.listener.local_addr()
+    }
 }
 
 /// The port while it listens: dropping it stops taking connections, lets
 /// each request under way end, and gives the port back to the fence.
 struct Listening {
     closing: CancellationToken,
+    closed: oneshot::Receiver<()>,
     _served: Served,
+}
+
+impl Listening {
+    /// Stops taking connections and waits until the port is free again.
+    async fn close(mut self) {
+        self.closing.cancel();
+        let _ = (&mut self.closed).await;
+    }
 }
 
 impl Drop for Listening {
@@ -208,8 +262,7 @@ impl Drop for Listening {
 /// The port that listens while the switch is on.
 struct Control {
     listening: Option<Listening>,
-    /// Why the port does not listen as the switch says, or why the model
-    /// API's file or token could not be read.
+    /// Why the port does not listen as the switch says.
     problem: Option<String>,
 }
 
@@ -220,9 +273,12 @@ pub(crate) struct ModelApi {
     log: Arc<dyn Log>,
     emit: Emit,
     control: tokio::sync::Mutex<Control>,
-    kept: Mutex<Kept>,
+    kept: Mutex<KeptFile>,
     /// The token a request must carry.
     token: Mutex<Token>,
+    /// Held while the token is read from the keychain or a new one is
+    /// minted, so the keychain and the token held always agree.
+    minting: Mutex<()>,
 }
 
 type Shared = Arc<ModelApi>;
@@ -240,19 +296,21 @@ impl ModelApi {
         emit: Emit,
     ) -> Arc<ModelApi> {
         let file = data_root.join(KEPT_FILE);
-        let mut problem = None;
-        let kept = read_kept(&file).unwrap_or_else(|words| {
-            let words = format!("{words} The model API stays off.");
-            log.write("model-api", LogLevel::Error, &words);
-            problem = Some(words);
-            Kept::default()
-        });
+        let kept = match read_kept(&file) {
+            Ok(kept) => KeptFile { kept, unread: None },
+            Err(words) => {
+                log.write("model-api", LogLevel::Error, &words);
+                KeptFile {
+                    kept: Kept::default(),
+                    unread: Some(words),
+                }
+            }
+        };
         let token = Token::read(&secrets);
-        if let Token::Unread(words) = &token {
+        if let Some(words) = token.unread() {
             log.write("model-api", LogLevel::Error, words);
-            problem = problem.or_else(|| Some(words.clone()));
         }
-        let on = kept.on;
+        let on = kept.kept.on;
         let api = Arc::new(ModelApi {
             registry,
             secrets,
@@ -261,10 +319,11 @@ impl ModelApi {
             emit,
             control: tokio::sync::Mutex::new(Control {
                 listening: None,
-                problem,
+                problem: None,
             }),
             kept: Mutex::new(kept),
             token: Mutex::new(token),
+            minting: Mutex::new(()),
         });
         if on {
             let mut control = api.control.lock().await;
@@ -295,22 +354,28 @@ impl ModelApi {
     /// The token, read again where the keychain did not give it before,
     /// and minted where the keychain answers that it holds none.
     fn token_or_mint(&self) -> Result<(), String> {
-        let mut token = locked(&self.token);
-        if let Token::Unread(_) = *token {
-            *token = Token::read(&self.secrets);
+        let _minting = locked(&self.minting);
+        if locked(&self.token).unread().is_some() {
+            let read = Token::read(&self.secrets);
+            *locked(&self.token) = read;
         }
-        match &*token {
-            Token::Held(_) => Ok(()),
-            Token::Unread(words) => Err(words.clone()),
-            Token::Absent => {
-                drop(token);
-                self.mint()
-            }
-        }
+        let absent = match &*locked(&self.token) {
+            Token::Held(_) => false,
+            Token::Absent => true,
+            Token::Unread(words) => return Err(words.clone()),
+        };
+        if absent { self.mint_held() } else { Ok(()) }
     }
 
     /// A new token in the keychain, in place of the one before.
     fn mint(&self) -> Result<(), String> {
+        let _minting = locked(&self.minting);
+        self.mint_held()
+    }
+
+    /// A new token, while the minting lock is held: the keychain first,
+    /// then the token every request is checked against.
+    fn mint_held(&self) -> Result<(), String> {
         let token = random_hex(32);
         self.secrets
             .set(TOKEN_ACCOUNT, &token)
@@ -319,9 +384,33 @@ impl ModelApi {
         Ok(())
     }
 
-    /// Writes the file; a write that fails is logged and answered in words.
-    fn save(&self, kept: &Kept) -> Result<(), String> {
-        let text = serde_json::to_string_pretty(kept).map_err(|e| e.to_string())?;
+    /// Reads the file again where it could not be read before, taking its
+    /// ids and keeping the switch as it stands; answers whether the file
+    /// may be written.
+    fn readable(&self, file: &mut KeptFile) -> bool {
+        if file.unread.is_none() {
+            return true;
+        }
+        match read_kept(&self.file) {
+            Ok(read) => {
+                file.kept.ids = read.ids;
+                file.unread = None;
+                true
+            }
+            Err(words) => {
+                file.unread = Some(words);
+                false
+            }
+        }
+    }
+
+    /// Writes the file, never over one that could not be read; a write
+    /// that fails is logged and answered in words.
+    fn save(&self, file: &mut KeptFile) -> Result<(), String> {
+        if !self.readable(file) {
+            return Err(file.unread.clone().unwrap_or_default());
+        }
+        let text = serde_json::to_string_pretty(&file.kept).map_err(|e| e.to_string())?;
         atomic_write(&self.file, format!("{text}\n").as_bytes()).map_err(|e| {
             let words = format!("The file {} was not written: {e}.", self.file.display());
             self.log.write("model-api", LogLevel::Error, &words);
@@ -337,19 +426,25 @@ impl ModelApi {
                 std::io::ErrorKind::AddrInUse => {
                     format!("Another program uses port {MODEL_API_PORT}.")
                 }
-                _ => format!("Port {MODEL_API_PORT} cannot be opened: {e}"),
+                _ => format!("Port {MODEL_API_PORT} cannot be opened: {e}."),
             })?;
         let served = Served::hold(MODEL_API_PORT);
+        let (closed_tx, closed) = oneshot::channel();
+        let watched = Watched {
+            listener,
+            _closed: closed_tx,
+        };
         let closing = CancellationToken::new();
         let until = closing.clone();
         let router = routes(self.clone());
         tokio::spawn(async move {
-            let _ = axum::serve(listener, router)
+            let _ = axum::serve(watched, router)
                 .with_graceful_shutdown(async move { until.cancelled().await })
                 .await;
         });
         Ok(Listening {
             closing,
+            closed,
             _served: served,
         })
     }
@@ -359,8 +454,10 @@ impl ModelApi {
     /// cards' ids and kept from then on.
     fn named(&self) -> Vec<(String, ApiModel)> {
         let models = self.registry.api_models();
-        let mut kept = locked(&self.kept);
-        let mut given: HashMap<String, String> = kept
+        let mut file = locked(&self.kept);
+        self.readable(&mut file);
+        let mut given: HashMap<String, String> = file
+            .kept
             .ids
             .iter()
             .map(|(id, card)| (card.clone(), id.clone()))
@@ -370,38 +467,32 @@ impl ModelApi {
             .filter(|model| !given.contains_key(&model.card))
             .collect();
         fresh.sort_by(|a, b| a.card.cmp(&b.card));
-        fresh.dedup_by(|a, b| a.card == b.card);
         for model in &fresh {
-            let id = new_id(model, &kept.ids);
-            kept.ids.insert(id.clone(), model.card.clone());
+            let id = new_id(model, &file.kept.ids);
+            file.kept.ids.insert(id.clone(), model.card.clone());
             given.insert(model.card.clone(), id);
         }
         if !fresh.is_empty() {
-            let _ = self.save(&kept);
+            let _ = self.save(&mut file);
         }
-        drop(kept);
+        drop(file);
         models
             .into_iter()
             .map(|model| (given[&model.card].clone(), model))
             .collect()
     }
 
-    /// The card an id the model API gave out names, or none.
-    fn card_of(&self, id: &str) -> Option<String> {
-        locked(&self.kept).ids.get(id).cloned()
-    }
-
-    /// Whether the model API serves a model by its id now, or why not, in
-    /// words: no such id, or a Server that does not answer, by its device.
-    fn reach(&self, id: &str) -> Result<(), Unserved> {
-        self.named();
-        let card = self
-            .card_of(id)
-            .ok_or_else(|| Unserved::Unknown(format!("The model API serves no model \"{id}\".")))?;
-        match self.registry.serving(&card, id)? {
-            serving if serving.ready => Ok(()),
-            serving => Err(Unserved::Away(serving.away)),
-        }
+    /// Where a request for a model by its id goes, or why it goes nowhere.
+    fn resolve(&self, id: &str, purpose: Purpose) -> Result<Serving, Unserved> {
+        let card_of = |api: &ModelApi| locked(&api.kept).kept.ids.get(id).cloned();
+        let card = match card_of(self) {
+            Some(card) => card,
+            None => {
+                self.named();
+                card_of(self).ok_or_else(|| no_model(id))?
+            }
+        };
+        self.registry.serving(&card, id, purpose)
     }
 
     /// The models the model API serves now, in catalogue order.
@@ -419,47 +510,48 @@ impl ModelApi {
     }
 
     pub async fn state(&self) -> ModelApiState {
-        let tools = tokio::task::spawn_blocking(|| {
-            CodingTool::ALL
-                .into_iter()
-                .map(|tool| ModelApiTool {
-                    tool,
-                    installed: tool_program(tool).is_some(),
-                })
-                .collect()
-        })
-        .await
-        .unwrap_or_default();
         let models = self.served();
-        let problem = self.control.lock().await.problem.clone();
+        let port = self.control.lock().await.problem.clone();
+        let file = locked(&self.kept).unread.clone();
+        let token = locked(&self.token).unread().map(str::to_string);
         ModelApiState {
-            on: locked(&self.kept).on,
+            on: locked(&self.kept).kept.on,
             address: format!("http://127.0.0.1:{MODEL_API_PORT}"),
-            problem,
+            problem: port.or(file).or(token),
             token: locked(&self.token).held().map(str::to_string),
             models,
-            tools,
+            tools: CODING_TOOLS
+                .iter()
+                .map(|tool| ModelApiTool {
+                    tool: tool.word.to_string(),
+                    name: tool.name.to_string(),
+                })
+                .collect(),
         }
     }
 
-    /// Turns the model API on or off and keeps the switch: on opens the
-    /// port, or tries again where it did not open; off closes it. A switch
-    /// the file did not keep is answered in words after.
+    /// Turns the model API on or off and keeps the switch, all under the
+    /// control lock so the switch saved is the port's: on opens the port,
+    /// or tries again where it did not open; off closes it and waits until
+    /// the port is free. A switch the file did not keep is answered in
+    /// words after.
     pub async fn set_on(self: &Arc<Self>, on: bool) -> Result<(), String> {
         let mut control = self.control.lock().await;
         if on && control.listening.is_none() {
             self.listen(&mut control).await;
         }
         if !on {
-            control.listening = None;
+            if let Some(listening) = control.listening.take() {
+                listening.close().await;
+            }
             control.problem = None;
         }
-        drop(control);
         let saved = {
-            let mut kept = locked(&self.kept);
-            kept.on = on;
-            self.save(&kept)
+            let mut file = locked(&self.kept);
+            file.kept.on = on;
+            self.save(&mut file)
         };
+        drop(control);
         (self.emit)(ModelEvent::ApiChanged);
         saved
     }
@@ -492,7 +584,9 @@ impl ModelApi {
     }
 
     pub async fn close(&self) {
-        self.control.lock().await.listening = None;
+        if let Some(listening) = self.control.lock().await.listening.take() {
+            listening.close().await;
+        }
     }
 }
 
@@ -658,15 +752,7 @@ async fn forward(State(api): State<Shared>, uri: Uri, body: Body) -> Response {
     let Some(named) = named else {
         return rejected(shape, Refusal::Body, "The request names no model.");
     };
-    let card = api.card_of(&named).or_else(|| {
-        api.named();
-        api.card_of(&named)
-    });
-    let Some(card) = card else {
-        let words = format!("The model API serves no model \"{named}\".");
-        return rejected(shape, Refusal::Model, &words);
-    };
-    let serving = match api.registry.serving(&card, &named) {
+    let serving = match api.resolve(&named, Purpose::Request) {
         Ok(serving) => serving,
         Err(Unserved::Unknown(words)) => return rejected(shape, Refusal::Model, &words),
         Err(Unserved::Away(words)) => return rejected(shape, Refusal::Away, &words),
@@ -688,7 +774,7 @@ async fn forward(State(api): State<Shared>, uri: Uri, body: Body) -> Response {
     };
     match send(&serving.endpoint, call).await {
         Ok(answer) => relayed(answer),
-        Err(_) => rejected(shape, Refusal::Away, &serving.away),
+        Err(e) => rejected(shape, Refusal::Away, &e.message),
     }
 }
 
@@ -734,11 +820,11 @@ async fn launch(
     let (Some(tool), Some(model)) = (query.get("tool"), query.get("model")) else {
         return refused(ErrorCode::Invalid, "tool and model are required");
     };
-    let Some(tool) = CodingTool::named(tool) else {
+    let Some(tool) = coding_tool(tool) else {
         return refused(ErrorCode::Invalid, format!("no coding tool \"{tool}\""));
     };
-    match api.reach(model) {
-        Ok(()) => {}
+    match api.resolve(model, Purpose::Launch) {
+        Ok(_) => {}
         Err(Unserved::Unknown(words)) => return refused(ErrorCode::NotFound, words),
         Err(Unserved::Away(words)) => return refused(ErrorCode::Unavailable, words),
     }
@@ -750,7 +836,7 @@ async fn launch(
         program,
         args: vec![
             "launch".into(),
-            tool.program().into(),
+            tool.word.into(),
             "--model".into(),
             model.clone(),
         ],

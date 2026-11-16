@@ -2,6 +2,7 @@
 //! OpenAI v1 client, and the routes under `/models` that serve them.
 
 mod adapters;
+mod coding_tools;
 mod dictation;
 mod embedder;
 mod hearthd;
@@ -31,18 +32,18 @@ use store::assets::AssetStore;
 use store::sessions::SessionStore;
 use tokio::sync::mpsc;
 
+pub use coding_tools::{CODING_TOOLS, CodingTool, coding_tool};
 pub use embedder::{Embedder, PageReader, Passage};
 pub use hearthd::{INFERENCE_FOLDER, LOOPBACK_PORT, ServerAccount, read_inference_token};
 pub use jobs::{JobOrder, Saved};
 pub use listen::{ListenOptions, Tell};
-pub use model_api::{MODEL_API_PORT, tool_program};
 pub use openai::SseFrames;
 pub use registry::Emit;
 pub use registry::InstallCard;
 pub use routes::{completion_of, open_routes, options_refusal, pictures_of, routes};
 
 use crate::jobs::Jobs;
-use crate::model_api::ModelApi;
+use crate::model_api::{MODEL_API_PORT, ModelApi};
 use crate::registry::{Registry, RegistryOptions};
 
 /// The loopback ports a person's prompts reach models through on this

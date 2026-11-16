@@ -9,7 +9,7 @@
 //!   hearthscale cards [<card> <option>|no]               the open cards; answer one
 //!   hearthscale model role <kind> [card]                 read or set the card a kind runs on
 //!   hearthscale model-api [on|off|new-token]             the model API's switch, address, token and models
-//!   hearthscale launch <claude|codex> [--model <id>] [-- <arguments>]
+//!   hearthscale launch <tool> [--model <id>] [-- <arguments>]
 //!                                                        a coding tool in this folder on the model API
 //!   hearthscale level [app] [level] [--confirm]          read or set an app's permission level
 //!   hearthscale account [link|unlink|cancel]             the account link and the account's computers
@@ -70,7 +70,7 @@ use toolkit::paths::resolve;
 use crate::paths::{platform_data_root, shared_root};
 use attach::Target;
 
-pub const USAGE: &str = "usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | cards [<card> <option>|no] | model role <kind> [card] | model-api [on|off|new-token] | launch <claude|codex> [--model <id>] [-- <arguments>] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | app login <app> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox [status] | fsck | backup <file> | restore [--replace] <file> | pair [endpoint id] | unpair <device>>, or --on <device> <command>";
+pub const USAGE: &str = "usage: hearthscale <serve [--data-root <dir>] [--port <n>] [--dev] | stop | doctor | authority | cards [<card> <option>|no] | model role <kind> [card] | model-api [on|off|new-token] | launch <tool> [--model <id>] [-- <arguments>] | level [app] [level] [--confirm] | account [link|unlink|cancel] | connector login <id> | app login <app> | chat <text> | dev [dir] | logs [app] | pack [dir] | publish [dir] | import <dir> | sandbox [status] | fsck | backup <file> | restore [--replace] <file> | pair [endpoint id] | unpair <device>>, or --on <device> <command>";
 
 #[derive(Parser)]
 #[command(

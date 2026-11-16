@@ -1,6 +1,6 @@
 ---
 title: Use Claude Code and Codex with your models
-description: Run Claude Code or Codex on a local model of your Hearthscale Server, on this device or on another of your devices, with one click in Settings or one command.
+description: Run Claude Code or Codex on a local model of your Hearthscale Server, on this device or on another of your devices, from Settings → Model API or with one command.
 ---
 
 Claude Code and Codex can use the local models of your Hearthscale Servers in place of a cloud model. The model can run on this device or on another of your devices, such as a device with a large graphics card while you work on a laptop.
@@ -33,7 +33,7 @@ Choose **Open in a folder…** and select your project's folder. Your default te
 :::
 ::::
 
-If a tool is not installed, its card says so. Choose **How to install**, or see [Install Claude Code or Codex](#install).
+If a tool is not installed, the terminal says so, with a link to [Install Claude Code or Codex](#install).
 
 :::callout{type="info" title="The tools run with your own access"}
 Claude Code and Codex run as your own programs, outside Hearthscale's sandbox and [permission levels](/docs/app/settings/permissions). Their own permission prompts apply.
@@ -63,7 +63,7 @@ hearthscale launch codex --model qwen3.6-35b-a3b@desk -- exec "Add a README"
 The command sets up only the tool it starts:
 
 - **Claude Code** gets `--model` with the model's id, and `ANTHROPIC_BASE_URL`, `ANTHROPIC_MODEL`, the `ANTHROPIC_DEFAULT_*_MODEL` variables and `CLAUDE_CODE_MAX_CONTEXT_TOKENS`, both in its environment and in an inline `--settings`, which wins over the `env` of your own settings files. Your `ANTHROPIC_API_KEY`, your Bedrock, Vertex AI or Foundry setup, and the other variables that would send its requests elsewhere or name another model do not apply to it. The token goes only in its environment, as `ANTHROPIC_AUTH_TOKEN`, so it never shows in a list of running programs. If the `env` of your own Claude Code settings sets `ANTHROPIC_AUTH_TOKEN`, that token replaces the model API's, and every request fails with 401 and `The request does not carry the model API's token.`
-- **Codex** gets a provider named `hearthscale` through `-c` options, with the Responses API at `http://127.0.0.1:7286/v1`, the model's context as `model_context_window`, the model through `-m`, and the token in `HEARTHSCALE_MODEL_API_TOKEN`.
+- **Codex** gets a provider named `hearthscale` through `--config` options, with the Responses API at `http://127.0.0.1:7286/v1`, the model's context as `model_context_window`, the model through `--model`, and the token in `HEARTHSCALE_MODEL_API_TOKEN`. These options win over the provider and the model of your own Codex configuration and profiles.
 
 See the [command reference](/docs/developers/reference/cli#launch) for every message and exit status.
 
@@ -71,11 +71,11 @@ See the [command reference](/docs/developers/reference/cli#launch) for every mes
 
 The model API serves the chat models of every Hearthscale Server that Hearthscale on this device uses: the Servers on your account, and the Servers you added that allowed this device. See [Models on your other devices](/docs/app/extend/models#computers) and [Add a device](/docs/app/extend/models#add-computer).
 
-A model on this device has an id made from its name, such as `qwen3.5-9b`. A model on another device adds `@` and that device's name, such as `qwen3.6-35b-a3b@desk`. Letters become lower case, and other characters than letters, digits, `.` and `_` become a hyphen. When another model already has an id, the new one gets `-2`, `-3` and so on before the `@` part. A model keeps its id: after a restart, when other models arrive, and when its device gets a new name, so a tool that you set up once keeps the same model.
+A model on this device has an id made from its name, such as `qwen3.5-9b`. A model on another device adds `@` and that device's name, such as `qwen3.6-35b-a3b@desk`. Capital letters become lower case. Each run of characters other than the letters a to z, the digits, `.` and `_` becomes one hyphen. When another model already has an id, the new one gets `-2`, `-3` and so on before the `@` part. A model keeps its id: after a restart, when other models arrive, and when its device gets a new name, so a tool that you set up once keeps the same model.
 
 The tool runs on this device. It reads and changes files here and runs its commands here. Only its requests to the model go to the other device, over the encrypted connection that Hearthscale already uses for that device's models. That device gets no access to this device's files, commands or credentials.
 
-The other device must be on, with its Server running, and reachable from this device. If it is not, each request fails with `The Server on desk is not reachable.`, and `hearthscale launch` stops with the same words. The model keeps its id while the device is off. In **Settings → Providers**, the device's row then says **Offline**.
+The other device must be on, with its Server running, and reachable from this device. If it is not, each request fails with `desk does not answer. It may be off, or not on a network this device can reach.`, and `hearthscale launch` stops with the same words. The model keeps its id while the device is off. In **Settings → Providers**, the device's row then says **Offline**.
 
 ## Install Claude Code or Codex {#install}
 
@@ -84,7 +84,7 @@ Hearthscale does not install the tools. Install each one from its maker's instru
 - **Claude Code**: see [Set up Claude Code](https://code.claude.com/docs/en/setup).
 - **Codex**: see [Codex CLI](https://learn.chatgpt.com/docs/codex/cli).
 
-Hearthscale finds each tool by its command, `claude` or `codex`, on your `PATH`. After you install one, open a new terminal before you run `hearthscale launch`. If its card in Settings still says it is not installed, quit Hearthscale from the tray icon and open it again.
+Hearthscale finds each tool by its command, `claude` or `codex`, on your `PATH`. After you install one, open a new terminal before you run `hearthscale launch`, so that the terminal finds the new command.
 
 A tool started this way sends the model API's token with its requests, not your Claude or ChatGPT sign-in, so your plan's usage limits do not apply.
 
@@ -148,13 +148,15 @@ curl http://127.0.0.1:7286/v1/chat/completions \
 
 | Status | What it means, and what to do                                                                                                               |
 | ------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | The body is not a JSON object, or it names no model. The Server also answers 400 for a request it cannot read.                              |
 | 401    | The request has no token, or not the current one. Copy the token again.                                                                     |
+| 403    | The request names a host other than `127.0.0.1` or `localhost`, as a page in a browser can.                                                 |
 | 404    | The model API has no model with this id. Check it against `GET /v1/models`.                                                                 |
 | 413    | The body is larger than 50 MiB. Send fewer or smaller pictures.                                                                             |
 | 503    | The device of the model is off, or its Server does not answer. The message names the device. Start the device, then send the request again. |
 | Other  | The Server's own answer. See [If a request fails](/docs/server/api#if-a-request-fails).                                                     |
 
-Every error, the Server's own among them, has the shape of the route: Anthropic's on `/v1/messages` and `/v1/messages/count_tokens`, and OpenAI's `error` object on the others.
+The model API's own errors have the shape of the route: Anthropic's on `/v1/messages` and `/v1/messages/count_tokens`, and OpenAI's `error` object on the others. The Server's errors have Anthropic's shape on `/v1/messages` and `/v1/messages/count_tokens` and OpenAI's on `/v1/responses`. On `/v1/chat/completions` they have the Server's own shape, `{"error": {"code": …, "message": …}}`.
 
 :::callout{type="warn" title="Keep the token private"}
 Anyone with the token can use your models from this device. Choose **New token** in **Settings → Model API** to stop the old one from working.

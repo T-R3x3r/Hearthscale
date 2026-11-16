@@ -2365,6 +2365,7 @@ dependencies = [
  "url",
  "uuid",
  "views",
+ "which",
  "windows-sys 0.61.2",
  "zip",
 ]
@@ -3725,7 +3726,6 @@ dependencies = [
  "tokio-util",
  "toolkit",
  "url",
- "which",
 ]
 
 [[package]]

@@ -7,36 +7,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_with::skip_serializing_none;
 
-/// A coding tool `hearthscale launch` starts on the model API.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-pub enum CodingTool {
-    /// Claude Code, the program `claude`.
-    Claude,
-    /// Codex CLI, the program `codex`.
-    Codex,
-}
-
-impl CodingTool {
-    pub const ALL: [CodingTool; 2] = [CodingTool::Claude, CodingTool::Codex];
-
-    /// The program's name on the path, which is also the word
-    /// `hearthscale launch` takes.
-    pub fn program(self) -> &'static str {
-        match self {
-            CodingTool::Claude => "claude",
-            CodingTool::Codex => "codex",
-        }
-    }
-
-    /// The tool a word names, or none.
-    pub fn named(word: &str) -> Option<CodingTool> {
-        CodingTool::ALL
-            .into_iter()
-            .find(|tool| tool.program() == word)
-    }
-}
-
 /// One model the model API serves: the id a request names, the name the
 /// model shows under, and the name of the device whose Server runs it. The
 /// id is given the first time the model API names the model and kept from
@@ -57,17 +27,19 @@ pub struct ModelApiModel {
     pub context_tokens: Option<u64>,
 }
 
-/// A coding tool, and whether its program is on this device's path.
+/// A coding tool `hearthscale launch` starts on the model API: the word
+/// the command takes, and the tool's name.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ModelApiTool {
-    pub tool: CodingTool,
-    pub installed: bool,
+    pub tool: String,
+    pub name: String,
 }
 
 /// `GET /model-api`, `PUT /model-api` and `POST /model-api/token`: the
-/// person's switch, the address the programs reach, why the port does not
-/// listen as the switch says, the token every request carries, the models
-/// it serves now and the coding tools on this device.
+/// person's switch, the address the programs reach, what keeps the model
+/// API from working as the switch says, the token every request carries,
+/// the models it serves now and the coding tools `hearthscale launch`
+/// starts.
 #[skip_serializing_none]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 pub struct ModelApiState {
@@ -76,8 +48,9 @@ pub struct ModelApiState {
     pub on: bool,
     /// `http://127.0.0.1:<port>`; the OpenAI routes hang off its `/v1`.
     pub address: String,
-    /// Why the port does not listen while the switch is on, such as
-    /// another program that holds it.
+    /// Why the port does not listen as the switch says, such as another
+    /// program that holds it, or why the model API's file or token could
+    /// not be read.
     pub problem: Option<String>,
     /// None before the model API is first turned on.
     pub token: Option<String>,
