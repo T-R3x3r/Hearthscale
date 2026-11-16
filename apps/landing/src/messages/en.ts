@@ -112,7 +112,7 @@ export const en = {
     more: 'More platforms',
   },
   home: {
-    h1: 'Own your Intelligence.',
+    h1: 'Own your intelligence.',
     lead: [
       'The local AI platform, built for everyone, not just developers.',
       'Text, voice, image, video and music models. Free, private, no setup needed.',

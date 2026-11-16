@@ -11,7 +11,7 @@ import {
 } from '@hearthscale/ui';
 import { Slider } from '@hearthscale/ui/kit';
 import { Fragment, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
-import { Wordmark } from '../Wordmark.tsx';
+import { Wordmark } from './Wordmark.tsx';
 import lightFile from './fonts/hearthscale-rebellion-light.woff2';
 import regularFile from './fonts/hearthscale-rebellion-regular.woff2';
 import boldFile from './fonts/hearthscale-rebellion-bold.woff2';

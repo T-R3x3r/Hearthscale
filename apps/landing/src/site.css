@@ -2,20 +2,6 @@
    Every colour, radius, blur and face is read from `.hs-shell`; this sheet
    only places things and sets the display sizes a marketing page needs. */
 
-@import './brush.css';
-@import './wordmark.css';
-
-/* Hearthscale Rebellion, the brush face of the lockup's name and the home
-   page's headline, cut to the Latin letters. Both wait for it rather than
-   show in another face first. */
-@font-face {
-  font-family: 'Hearthscale Rebellion';
-  font-style: normal;
-  font-weight: 400;
-  font-display: block;
-  src: url('./fonts/hearthscale-rebellion-latin.woff2') format('woff2');
-}
-
 /* The page is drawn at 1.2 times its written sizes, including the ui
    package's own controls. The navigation keeps that scale at every width;
    the content, the footer and the colour field drop to 1 on a narrow
@@ -549,15 +535,6 @@
   font-weight: var(--fw-semi);
   letter-spacing: -0.04em;
   text-wrap: balance;
-}
-
-.site-h1-brush {
-  --paint-delay: 0.1s;
-  font-family: 'Hearthscale Rebellion', var(--font-app);
-  font-size: clamp(60px, calc(8.8vw / var(--z)), 116px);
-  font-weight: 400;
-  line-height: 1.15;
-  letter-spacing: 0;
 }
 
 .site-lead {
@@ -2473,11 +2450,9 @@ button.site-glass-link:disabled {
   margin-left: -15px;
 }
 
-/* The lockup keeps the scale the nav draws it at. */
 .docs-brand {
   display: inline-flex;
   align-items: center;
-  zoom: 1.2;
   color: var(--text);
   text-decoration: none;
 }
@@ -3272,10 +3247,6 @@ button.site-glass-link:disabled {
 @media (max-width: 1100px) {
   .site {
     --z: 1;
-  }
-  /* The footer's lockup keeps the scale the nav draws it at. */
-  .site-footer-brand {
-    zoom: 1.2;
   }
 }
 

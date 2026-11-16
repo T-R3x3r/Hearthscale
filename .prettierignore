@@ -20,6 +20,3 @@ apps/api/src/routes/market.components.json
 # scheme. Formatting them would fork them from the generator's output.
 apps/desktop/resources/themes/
 
-# The brush strokes of the site's Hearthscale Rebellion words, written by
-# `scripts/brush-strokes.py` in `apps/landing`.
-apps/landing/src/brush-strokes.ts

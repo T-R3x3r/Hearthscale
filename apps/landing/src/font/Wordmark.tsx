@@ -1,6 +1,6 @@
 import { Mark } from '@hearthscale/ui';
 
-/** The site's lockup: the mark beside the name in Hearthscale Rebellion. */
+/** The specimen's lockup: the mark beside the name in Hearthscale Rebellion. */
 export function Wordmark() {
   return (
     <div className="hs-lockup">

@@ -3,7 +3,7 @@
    paint; every other colour, radius and face is read from `.hs-shell`, and
    the mark's gold stands in wherever the specimen shows colour. */
 
-@import '../wordmark.css';
+@import './wordmark.css';
 
 /* The typeface in its four weights, whole: every glyph and every form. A
    word in it waits for the face rather than show in another one first. */
