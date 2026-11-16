@@ -42,6 +42,12 @@ repository.
   Supervised card can allow. One check below Bypass all permissions must hold
   the floor.
 
+- **The open port of a dial.** `Dialer::dial` in `apps/platform/net/src/dial.rs`
+  bridges every connection to a loopback port with no token to the other
+  device's Server, so any program of another user on the same device reaches
+  that Server's models. The fence holds the port only from fenced commands. A
+  client that sends its requests over iroh streams directly needs no port.
+
 ## Faults
 
 - **A side button just after a text read.** On Windows, the helper does not
