@@ -103,7 +103,7 @@ Usage data never contains your conversations, prompts, answers, files or file na
 
 While sharing is on, the Server also sends one performance report to hearthscale.com for each day on which a model ran. Reports stay with Hearthscale and do not go to PostHog. A day runs from midnight to midnight in UTC. Hearthscale uses the reports to learn which models run well on which hardware, so it can recommend better models for each device.
 
-The website publishes medians of the writing speeds on [What can I run?](/what-can-i-run): for one model, the median over the computers with the same graphics memory or the same graphics card, only where at least five computers reported the model in the last 30 days. A published figure names no computer and no report.
+The website publishes medians of the writing speeds on [What can I run?](/what-can-i-run): for one model of Hearthscale's catalogue, the median over the computers with no graphics card, with graphics memory in the same range (up to 8, 12, 16 or 24 GB, or more) or with the same graphics card, only where at least five such computers reported the model in the last 30 days. A published figure names no computer and no report.
 
 Each report contains:
 

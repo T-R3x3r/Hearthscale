@@ -102,10 +102,6 @@ export interface ModelsRecommendAnswer {
    *  only once its own planning holds the row with this context, or with more
    *  where the platform asked more of it. */
   contextTokens: number;
-  /** The writing speed of each text model of `kinds` on this computer, in
-   *  tokens a second, as the ranking estimates it from the parameters a token
-   *  uses, by the model's id. A model that states no parameters has none. */
-  estimatedSpeeds: Record<string, number>;
 }
 
 /** The most graphics memory each group of measured speeds holds, in GB, one
@@ -148,12 +144,10 @@ export interface MeasuredSpeed {
   answerPerSecond: number;
 }
 
-/** What `GET /api/models/measured` answers: every measured speed that at
- *  least `leastComputers` computers stand on, from the reports of the last
- *  `days` days, today included. */
+/** What `GET /api/models/measured` answers: every measured speed of a model
+ *  in Hearthscale's catalogue that at least five computers stand on, from
+ *  the reports of the last 30 days, today included. */
 export interface MeasuredSpeedsAnswer {
-  days: number;
-  leastComputers: number;
   speeds: MeasuredSpeed[];
 }
 

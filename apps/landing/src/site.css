@@ -1069,7 +1069,7 @@ button.site-glass-link:disabled {
   margin: 14px 0 0;
   font-size: 13px;
   line-height: 1.5;
-  color: var(--dim);
+  color: var(--mut);
 }
 
 .site-compare-sources a {
@@ -1955,6 +1955,7 @@ button.site-glass-link:disabled {
   font-size: 15.5px;
   font-weight: var(--fw-semi);
   color: var(--text);
+  overflow-wrap: anywhere;
 }
 
 .site-run-name span {
@@ -1977,7 +1978,7 @@ button.site-glass-link:disabled {
 
 .site-run-speed span {
   font-size: 12.5px;
-  color: var(--dim);
+  color: var(--mut);
 }
 
 /* A column of words under its heading, and the models of a section below
@@ -3165,6 +3166,8 @@ button.site-glass-link:disabled {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .site-footer-col strong {
@@ -3273,6 +3276,17 @@ button.site-glass-link:disabled {
   /* The footer's lockup keeps the scale the nav draws it at. */
   .site-footer-brand {
     zoom: 1.2;
+  }
+}
+
+/* Below this width the footer's six columns sit in two rows of three under
+   the lockup, so that no column is too narrow for its longest word. */
+@media (max-width: 1280px) {
+  .site-footer-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .site-footer-brand {
+    grid-column: 1 / -1;
   }
 }
 

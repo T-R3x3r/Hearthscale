@@ -114,8 +114,7 @@ function order(a: RankedRow, b: RankedRow): number {
  * each at the variant its graphics device holds whole, else at the one its
  * processor runs alone, as the same computer with no graphics device would be
  * offered it, its admin floor of graphics memory included. A graphics device
- * never takes away a row the computer would be offered without it, and each
- * text model it offers states its estimated speed. Its first
+ * never takes away a row the computer would be offered without it. Its first
  * install offers the kind's best text model, the small text model
  * that also serves as the utility model, and, unticked, the best image model
  * its graphics device holds whole.
@@ -136,22 +135,16 @@ export function recommend(
     return variant ? [{ row, variant }] : [];
   });
   const kinds: Record<string, OfferedModel[]> = {};
-  const estimatedSpeeds: Record<string, number> = {};
-  const offer = (row: RankedRow, variant: ModelVariant): OfferedModel => {
-    const speed = isText(row.base.role) ? tokensPerSecond(row, variant, ask, ranking) : null;
-    if (speed !== null) estimatedSpeeds[row.id] = speed;
-    return offered(row, variant);
-  };
   for (const { row, variant } of running.sort((a, b) => order(a.row, b.row))) {
     const kind = (kinds[row.kind] ??= []);
-    if (kind.length < ranking.limit) kind.push(offer(row, variant));
+    if (kind.length < ranking.limit) kind.push(offered(row, variant));
   }
 
   const small = ranking.small
     .map((id) => running.find(({ row }) => row.id === id))
     .find((held) => held !== undefined);
   if (small && !kinds.chat?.some((model) => model.id === small.row.id)) {
-    (kinds.chat ??= []).push(offer(small.row, small.variant));
+    (kinds.chat ??= []).push(offered(small.row, small.variant));
   }
   const firstInstall: FirstInstallModel[] = [];
   const big = kinds.chat?.[0];
@@ -163,5 +156,5 @@ export function recommend(
     ({ row, variant }) => row.kind === 'image' && fitOf(row, variant, ask).kind === 'whole',
   );
   if (image) firstInstall.push({ role: 'image', id: image.row.id, ticked: false });
-  return { version, kinds, firstInstall, contextTokens: ranking.contextTokens, estimatedSpeeds };
+  return { version, kinds, firstInstall, contextTokens: ranking.contextTokens };
 }

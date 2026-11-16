@@ -116,8 +116,7 @@ the change.
   files found by a search get the same mark. Beside them, the answer of
   `GET /api/models/measured`, the speeds measured on the Servers' computers,
   and `graphicsGroup`, the group of graphics memory each speed stands for,
-  which the api and the site read alike; the Server reads neither, nor the
-  answer's `estimatedSpeeds`. `reportedModel` in `src/reports.ts` names an
+  which the api and the site read alike; the Server reads neither. `reportedModel` in `src/reports.ts` names an
   offered model as the Server's `reports::identity` names it in a report.
 - **Install reports** (`src/install-reports.ts`): the report of a failed
   installation that the Windows installer sends to

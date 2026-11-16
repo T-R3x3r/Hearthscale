@@ -13,6 +13,9 @@ apps/desktop
 # to its documentation address.
 !apps/desktop/src/renderer/src/shell/docs/map.json
 apps/inference
+# The one inference file the site's build reads: the runtimes a Server
+# installs, which the page of the models a computer can run asks about.
+!apps/inference/engine-set.json
 examples
 tools
 .design-sync

@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   graphicsGroup,
+  reportedModel,
   type MeasuredGraphics,
   type MeasuredSpeed,
   type MeasuredSpeedsAnswer,
@@ -8,18 +9,22 @@ import {
 import { modelPerformance as report } from '@hearthscale/db';
 import { getDb } from '../db/client.js';
 import { REPORT_GPU, leftOutReports, scope } from '../dashboard/scope.js';
+import { loadModels } from './store.js';
 
 /**
  * The writing speeds the site publishes, from the daily performance reports:
- * for each model and quantization, the median over the computers of one
- * graphics group, where at least five computers reported it in the last 30
- * days. The api reads them once an hour, so a request never waits on PostHog,
- * and leaves out the devices the usage dashboard leaves out.
+ * for each model of Hearthscale's catalogue and quantization, the median
+ * over the computers of one graphics group, where at least five computers
+ * reported it in the last 30 days. A model outside the catalogue, such as a
+ * private repository, is never published. The api reads them once an hour, so
+ * a request never waits on PostHog, and leaves out the devices the usage
+ * dashboard leaves out.
  */
 
 const DAYS = 30;
 const LEAST_COMPUTERS = 5;
 const READ_MS = 60 * 60 * 1000;
+const RETRY_MS = 5 * 60 * 1000;
 
 /** The name of a report's largest graphics card of its own, '' for none. */
 const CARD = sql`coalesce((select d->>'name' from jsonb_array_elements(${report.devices}) d
@@ -41,6 +46,13 @@ const median = (values: number[]): number => {
 };
 
 async function readMeasured(): Promise<MeasuredSpeedsAnswer> {
+  const models = await loadModels();
+  if (!models) throw Error('the model data is not read yet');
+  const catalogue = new Set(
+    models.rows.flatMap((row) =>
+      row.variants.map((variant) => reportedModel({ ...row.base, ...variant })),
+    ),
+  );
   const excluded = await leftOutReports(await scope());
   // One row for each model, quantization and computer: a report names no
   // device, so a computer is its processor, memory and largest graphics
@@ -64,6 +76,7 @@ async function readMeasured(): Promise<MeasuredSpeedsAnswer> {
     { model: string; quantization: string; graphics: MeasuredGraphics; speeds: number[] }
   >();
   for (const { model, quantization, card, card_gb, speed } of rows) {
+    if (!catalogue.has(model)) continue;
     const graphics: MeasuredGraphics[] = [graphicsGroup(card_gb)];
     if (card) graphics.push({ kind: 'card', name: card, gb: card_gb });
     for (const group of graphics) {
@@ -82,23 +95,35 @@ async function readMeasured(): Promise<MeasuredSpeedsAnswer> {
       computers: speeds.length,
       answerPerSecond: Math.round(median(speeds) * 10) / 10,
     }));
-  return { days: DAYS, leastComputers: LEAST_COMPUTERS, speeds };
+  return { speeds };
 }
 
-/** Reads the speeds now and once an hour after; the returned function stops
- *  it. A read that fails keeps the speeds read before. */
+/** Reads the speeds now and once an hour after, and five minutes after a read
+ *  that fails, which keeps the speeds read before; the returned function
+ *  stops it. */
 export function startMeasuredSpeeds(): () => void {
   if (!getDb()) return () => undefined;
+  let stopped = false;
+  let timer: NodeJS.Timeout | undefined;
+  const next = (ms: number) => {
+    if (stopped) return;
+    timer = setTimeout(read, ms);
+    timer.unref();
+  };
   const read = () =>
     void readMeasured().then(
       (answer) => {
         held = answer;
+        next(READ_MS);
       },
-      (error: unknown) =>
-        console.error('[models] measured speeds:', error instanceof Error ? error.message : error),
+      (error: unknown) => {
+        console.error('[models] measured speeds:', error instanceof Error ? error.message : error);
+        next(RETRY_MS);
+      },
     );
   read();
-  const timer = setInterval(read, READ_MS);
-  timer.unref();
-  return () => clearInterval(timer);
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
 }

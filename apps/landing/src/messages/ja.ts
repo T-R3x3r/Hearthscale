@@ -82,9 +82,9 @@ const messages: Messages = {
         'PDF、Word、Excel、PowerPointのファイルについて、自分のデバイスでAIに質問できます。回答にはファイル名とページが示されます。無料でプライベート。',
     },
     run: {
-      title: 'What AI models can my computer run? - Hearthscale',
+      title: 'PCで動くローカルLLMは？スペック診断 - Hearthscale',
       description:
-        'Choose your graphics memory and system memory to see the local AI models recommended for your computer, with their speed on real computers.',
+        'グラフィックメモリ（VRAM）とメインメモリを選ぶと、お使いのPCに推奨されるローカルAIモデルを、実際のPCで計測した速度とともに確認できます。',
     },
   },
   nav: {
@@ -261,7 +261,7 @@ const messages: Messages = {
     private: 'プライベートAI',
     airGapped: '閉域網向けAI',
     compare: '比較',
-    run: 'What can I run?',
+    run: '動かせるモデル',
     developers: '開発者',
     build: 'アプリの開発',
     publish: 'アプリの公開',
@@ -393,7 +393,7 @@ const messages: Messages = {
       },
       {
         title: 'デバイスごとに、暗号化と承認。',
-        body: '接続はirohによってエンドツーエンドで暗号化され、新しいデバイスが接続する前には、毎回Serverが確認を求めます。接続したデバイスはモデルを使えますが、Serverを動かしているマシンのファイル、プロセス、認証情報にアクセスすることはできません。',
+        body: '接続はirohによってエンドツーエンドで暗号化され、アカウントにないデバイスは、Serverで承認する必要があります。接続したデバイスはモデルを使えますが、Serverを動かしているマシンのファイル、プロセス、認証情報にアクセスすることはできません。',
       },
       {
         title: 'データは社内に。',
@@ -401,11 +401,11 @@ const messages: Messages = {
       },
       {
         title: '導入方法は自由に。',
-        body: '各デスクトップPCにはインストーラーを、画面のないサーバーにはコマンド1行のインストールを使えます。Dockerイメージは、NVIDIA、AMD、Intelのグラフィックボードで使えます。',
+        body: '各デスクトップPCにはインストーラーを、画面のないサーバーにはコマンド1行のインストールを使えます。NVIDIA、AMD、Intelのグラフィックボードに対応したDockerイメージも使えます。',
       },
       {
         title: 'すべてのアプリをサンドボックスで。',
-        body: 'エージェントやアプリは、一人ひとりのPC上のサンドボックス内で動作します。アクセスできるのは本人が許可したフォルダーだけで、アプリごとに設定した権限レベルに従います。',
+        body: 'エージェントやアプリは、一人ひとりのPC上のサンドボックス内で動作します。アクセスできるのは本人が許可したフォルダーだけで、アプリごとに設定した権限レベルに従います。Windowsでサンドボックスを使うには、2026年8月の更新プログラムを適用したWindows 11 24H2が必要です。',
       },
     ],
     faqNote: '法人向けHearthscaleに関するよくある質問。',
@@ -437,132 +437,122 @@ const messages: Messages = {
       },
     ],
   },
-  // The page of the models a computer can run: the form and its answer, what
-  // decides which models run, the chat models for the usual graphics memory,
-  // how the speeds are measured, and the questions of a visitor who searched
-  // for it.
   run: {
-    h1: 'What AI models can your computer run?',
-    lead: 'Choose the memory of your graphics card and of your computer to see the recommended models, with their size and speed.',
+    h1: 'お使いのPCで動かせるAIモデルは？',
+    lead: 'グラフィックボードのメモリとPCのメモリを選ぶと、推奨されるモデルを、サイズと計測した速度とともに確認できます。',
     form: {
-      label: 'Your computer',
-      graphics: 'Graphics memory',
-      none: 'None or integrated graphics',
-      memory: 'Memory',
-      cards: 'Graphics cards',
-      // {0} is a number.
+      label: 'お使いのPC',
+      graphics: 'グラフィックメモリ（VRAM）',
+      none: 'なし、または内蔵グラフィックス',
+      memory: 'メモリ容量',
+      cards: 'グラフィックボード',
       gigabytes: '{0} GB',
-      // {0} is the name of a graphics card, {1} its memory in gigabytes.
-      card: '{0}, {1}',
-      system: 'System memory',
+      card: '{0}（{1}）',
+      system: 'メインメモリ',
     },
     kinds: {
-      chat: 'Chat models',
-      transcription: 'Transcription models',
-      speech: 'Speech models',
-      image: 'Image models',
-      music: 'Music models',
-      video: 'Video models',
+      chat: 'チャットモデル',
+      transcription: '文字起こしモデル',
+      speech: '音声合成モデル',
+      image: '画像モデル',
+      music: '音楽モデル',
+      video: '動画モデル',
     },
     fit: {
       whole: {
-        label: 'All on the graphics card',
-        tip: 'Your graphics card holds the whole model and room for its work.',
+        label: '全体がグラフィックボードに収まる',
+        tip: 'グラフィックボードに、モデル全体と処理に必要な領域が収まります。',
       },
       part: {
-        label: 'Partly on the graphics card',
-        tip: 'Your graphics card holds part of the model, and the rest is in system memory, which is slower.',
+        label: '一部がグラフィックボードに収まる',
+        tip: 'グラフィックボードにはモデルの一部が収まり、残りはより低速なメインメモリに置かれます。',
       },
       processor: {
-        label: 'On the processor',
-        tip: 'The model is in system memory, and the processor does the work.',
+        label: 'CPUで実行',
+        tip: 'モデルはメインメモリに置かれ、CPUが処理します。',
       },
     },
-    // {0} is a number.
-    speed: '{0} tokens a second',
-    // {0} is a number of computers, five or more.
-    measured: 'Measured on {0} computers',
-    estimated: 'Estimated',
-    open: 'Open in Hearthscale',
-    failed: 'The recommended models could not be loaded. Try again later.',
+    speed: '{0}トークン/秒',
+    measured: '{0}台のPCで計測',
+    open: 'Hearthscaleで開く',
+    failed: '推奨モデルを読み込めませんでした。しばらくしてから、もう一度お試しください。',
     explain: {
-      title: 'What decides which models your computer can run',
+      title: 'ローカルAIの必要スペックは何で決まるか',
       body: [
-        'Memory. While you use a model, its weights, the files you download, stay in memory. A chat model also keeps its context there: the conversation and the files you give it.',
-        'A graphics card does the work fastest from its own memory, also called VRAM. Hearthscale Server keeps 512 MB of it for other programs, and a chat model’s context takes 15% of the size of its files, at least 1.5 GB. Where the graphics card cannot hold the whole model, the rest goes to system memory, which is slower.',
-        'With no graphics card, the processor does the work, and half of system memory is the most a model can use. Integrated graphics share system memory, so they count as no graphics card.',
-        'Quantization stores the weights at lower precision. A smaller quantization needs less memory and disk space, with some loss of quality.',
-        'The models are recommended by the same estimate as the Recommended list of Hearthscale Server. Before it loads a model, the Server plans the memory from what is free at that moment.',
+        '決め手はメモリです。モデルを使っている間、その重み（ダウンロードしたファイル）はメモリに置かれます。チャットモデルは、コンテキスト（会話と、渡したファイル）もメモリに保持します。',
+        'グラフィックボードは、VRAMとも呼ばれる自身のメモリから処理するときに最も高速です。Hearthscale Serverはそのうち512 MBをほかのプログラムのために残し、チャットモデルのコンテキストは、ファイルサイズの15%、最低でも1.5 GBを占めます。グラフィックボードにモデル全体が収まらない場合、残りはより低速なメインメモリに置かれます。',
+        'グラフィックボードがない場合はCPUが処理し、Hearthscaleが推奨するのは、メインメモリの半分に載せられるモデルだけです。内蔵グラフィックスはメインメモリを共有するため、グラフィックボードなしとして扱われます。',
+        '量子化とは、重みを低い精度で保存することです。サイズの小さい量子化ほど、必要なメモリとディスク容量は少なくなりますが、品質は多少落ちます。',
+        '推奨モデルは、Hearthscale ServerのRecommendedと同じ見積もりで選ばれています。Serverはモデルを読み込む前に、その時点の空きメモリをもとにメモリの割り当てを計画します。',
       ],
-      more: 'How the Server plans a load',
+      more: 'Serverが読み込みを計画するしくみ',
     },
-    // Each section: the chat models recommended for one computer, filled in
-    // by the browser under words that state that computer.
     sections: {
       '8-gb': {
-        title: 'Chat models for 8 GB of VRAM',
-        body: 'The local LLMs recommended for a graphics card with 8 GB of memory and 16 GB of system memory. The card holds a chat model of up to 6 GB whole, with room for its context.',
+        title: 'VRAM 8 GBにおすすめのローカルLLM',
+        body: 'VRAM 8 GBのグラフィックボードと、16 GBのメインメモリを搭載したPCに推奨されるローカルLLMです。このグラフィックボードには、最大6 GBのチャットモデルが、コンテキストの領域も含めて丸ごと収まります。',
       },
       '12-gb': {
-        title: 'Chat models for 12 GB of VRAM',
-        body: 'The local LLMs recommended for a graphics card with 12 GB of memory and 32 GB of system memory. The card holds a chat model of up to 10 GB whole, with room for its context.',
+        title: 'VRAM 12 GBにおすすめのローカルLLM',
+        body: 'VRAM 12 GBのグラフィックボードと、32 GBのメインメモリを搭載したPCに推奨されるローカルLLMです。このグラフィックボードには、最大10 GBのチャットモデルが、コンテキストの領域も含めて丸ごと収まります。',
       },
       '16-gb': {
-        title: 'Chat models for 16 GB of VRAM',
-        body: 'The local LLMs recommended for a graphics card with 16 GB of memory and 32 GB of system memory. The card holds a chat model of up to about 13 GB whole, with room for its context.',
+        title: 'VRAM 16 GBにおすすめのローカルLLM',
+        body: 'VRAM 16 GBのグラフィックボードと、32 GBのメインメモリを搭載したPCに推奨されるローカルLLMです。このグラフィックボードには、最大約13 GBのチャットモデルが、コンテキストの領域も含めて丸ごと収まります。',
       },
       '24-gb': {
-        title: 'Chat models for 24 GB of VRAM',
-        body: 'The local LLMs recommended for a graphics card with 24 GB of memory and 64 GB of system memory. The card holds a chat model of up to about 20 GB whole, with room for its context.',
+        title: 'VRAM 24 GBにおすすめのローカルLLM',
+        body: 'VRAM 24 GBのグラフィックボードと、64 GBのメインメモリを搭載したPCに推奨されるローカルLLMです。このグラフィックボードには、最大約20 GBのチャットモデルが、コンテキストの領域も含めて丸ごと収まります。',
       },
       'no-graphics-card': {
-        title: 'Chat models without a graphics card',
-        body: 'The local LLMs recommended for a computer with no graphics card, or with integrated graphics, and 16 GB of system memory. Half of system memory, 8 GB, holds the model, and the processor does the work.',
+        title: 'グラフィックボードなしのPCにおすすめのローカルLLM',
+        body: 'グラフィックボードがない、または内蔵グラフィックスだけで、メインメモリが16 GBのPCに推奨されるローカルLLMです。メインメモリの半分にあたる8 GBにモデルが置かれ、CPUが処理します。',
       },
     },
     speeds: {
-      title: 'How the speeds are measured',
+      title: '速度の計測方法',
       body: [
-        'Hearthscale Server measures the writing speed of each chat model, and sends the median of the day in a daily performance report while Share usage data is on.',
-        'A speed is shown as measured where at least five computers with the same graphics memory, or the same graphics card, reported the model in the last 30 days. It is the median of their speeds. A report names no device, so two computers count as different where their processor, system memory or largest graphics device differ. Elsewhere, the speed is estimated from the size of the model and the memory it is in.',
+        'Hearthscale Serverは各チャットモデルの文章の生成速度を計測し、Share usage dataがオンの間は、その日の中央値を日次のパフォーマンスレポートで送信します。',
+        '過去30日間に5台以上のPCからそのモデルの報告があり、それらのPCがすべてグラフィックボードなし、すべてグラフィックメモリが同じ範囲（8、12、16、24 GBまで、またはそれ以上）、またはすべて同じグラフィックボードである場合に、速度が表示されます。表示されるのは、それらの速度の中央値です。レポートはデバイスを特定しないため、CPU、メインメモリ、最大のグラフィックデバイスのいずれかが異なる2台のPCは、別のPCとして数えられます。報告したPCがそれより少ないモデルには、まだ速度は表示されません。',
       ],
-      more: 'What a daily report holds',
+      more: '日次レポートの内容',
     },
-    faqNote: 'Frequently asked questions about running AI on your computer.',
+    faqNote: 'PCでAIを動かすことに関するよくある質問。',
     faq: [
       {
-        question: 'Can I run AI without a graphics card?',
+        question: 'グラフィックボード（GPU）なしでAIを動かせますか？',
         answer:
-          'Yes. Without a graphics card, the processor does the work in system memory, which is slower. Choose None or integrated graphics above to see the models recommended for your memory.',
+          'はい。グラフィックボードがない場合はCPUがメインメモリ上で処理するため、速度は遅くなります。このページのフォームで「なし、または内蔵グラフィックス」を選ぶと、お使いのメモリに推奨されるモデルが表示されます。',
       },
       {
-        question: 'How much VRAM do I need for a local LLM?',
+        question: 'ローカルLLMに必要なVRAMはどのくらいですか？',
         answer:
-          'Your graphics card must hold the model’s files and its context, which takes 15% of the size of the files and at least 1.5 GB. Hearthscale Server also keeps 512 MB of the card for other programs. So an 8 GB card holds a chat model of up to 6 GB whole, and a 24 GB card one of about 20 GB. Where the card holds less, the rest goes to system memory, which is slower.',
+          'グラフィックボードには、モデルのファイルとコンテキストが収まる必要があります。コンテキストは、ファイルサイズの15%、最低でも1.5 GBを占めます。さらにHearthscale Serverは、グラフィックボードのメモリのうち512 MBをほかのプログラムのために残します。そのため、8 GBのグラフィックボードには最大6 GB、24 GBのグラフィックボードには約20 GBまでのチャットモデルが丸ごと収まります。グラフィックボードに収まらない分は、より低速なメインメモリに置かれます。',
       },
       {
-        question: 'Does it work with AMD graphics cards?',
+        question: 'AMDのグラフィックボードでも使えますか？',
         answer:
-          'Yes. On Windows and Linux, Hearthscale Server runs models on AMD, Intel and NVIDIA graphics cards with the Vulkan build of each runtime. On Windows with an NVIDIA graphics card, the Server then moves to the faster CUDA builds.',
+          'はい。WindowsとLinuxでは、Hearthscale Serverが各ランタイムのVulkanビルド（用意されている場合）を使って、AMD、Intel、NVIDIAのグラフィックボードでモデルを実行します。NVIDIAのグラフィックボードを搭載したWindowsでは、その後、Serverがより高速なCUDAビルドに切り替えます。',
       },
       {
-        question: 'Can I run AI on a laptop?',
+        question: 'ノートPCでもAIを動かせますか？',
         answer:
-          'Yes. Integrated graphics share system memory, so a laptop with integrated graphics gets the recommendations for no graphics card. A laptop with a graphics card of its own gets those for the memory of that card.',
+          'はい。内蔵グラフィックスはメインメモリを共有するため、内蔵グラフィックスのノートPCには、グラフィックボードなしの場合と同じモデルが推奨されます。専用のグラフィックボード（GPU）を搭載したノートPCには、そのメモリ容量に合ったモデルが推奨されます。',
       },
       {
-        question: 'What does tokens a second mean?',
+        question: '「トークン/秒」とは何ですか？',
         answer:
-          'A token is a short piece of text, often part of a word. An answer is written one token at a time, so the tokens a second tell you how fast it appears.',
+          'トークンとはテキストの短い断片で、多くの場合は単語の一部です。回答は1トークンずつ書き出されるため、1秒あたりのトークン数で、回答が表示される速さがわかります。',
       },
       {
-        question: 'Can I run a model that is not on this page?',
+        question: 'このページにないモデルも動かせますか？',
         answer:
-          'Yes. Explore in Hearthscale Server searches all of Hugging Face, and the mark below each file shows whether your graphics card holds it. Any model that a runtime of Hearthscale Server can run is supported.',
+          'はい。Hearthscale ServerのExploreではHugging Face全体を検索でき、各ファイルの下のマークで、グラフィックボードに収まるかどうかを確認できます。Hearthscale Serverのランタイムが対応するモデルなら、どれでも使えます。',
       },
       {
-        question: 'Which systems does Hearthscale run on?',
-        answer: 'A 64-bit computer with Windows 10 or 11, or Linux. macOS is coming soon.',
+        question: 'HearthscaleはどのOSで動作しますか？',
+        answer:
+          'Windows 10または11、あるいはLinuxを搭載した64ビットのPCで動作します。macOS版も近日公開予定です。',
       },
     ],
   },
@@ -607,7 +597,7 @@ const messages: Messages = {
         {
           question: 'ChatGPTはオフラインで使えますか？',
           answer:
-            'いいえ。ChatGPTはOpenAIのサーバーで動いているため、インターネット接続が必要です。Hearthscaleなら、自分のPCで動くQwenやGemmaなどのモデルと、接続なしでチャットできます。',
+            'いいえ。ChatGPTはOpenAIのサーバーで動いているため、インターネット接続が必要です。Hearthscaleなら、自分のPC上のQwenやGemmaなどのモデルと、接続なしでチャットできます。',
         },
         {
           question: 'インターネット接続が必要なのはどんなときですか？',
@@ -671,7 +661,7 @@ const messages: Messages = {
         {
           question: 'ローカルAIは安全ですか？',
           answer:
-            'データはデバイスの中にとどまり、アプリができることはHearthscaleが制限します。すべてのアプリはサンドボックス内で動作し、許可したファイルやフォルダーにしかアクセスできません。権限レベルもアプリごとに設定できます。Serverのモデルを使うデバイスが、Serverを動かしているマシンのファイルにアクセスすることはできません。',
+            'データはデバイスの中にとどまり、アプリができることはHearthscaleが制限します。すべてのアプリはサンドボックス内で動作し、許可したファイルやフォルダーにしかアクセスできません。権限レベルもアプリごとに設定できます。Windowsでサンドボックスを使うには、2026年8月の更新プログラムを適用したWindows 11 24H2が必要です。Serverのモデルを使うデバイスが、Serverを動かしているマシンのファイルにアクセスすることはできません。',
         },
         {
           question: 'クラウドのモデルも使えますか？',
@@ -763,7 +753,7 @@ const messages: Messages = {
         },
         {
           title: 'あらゆる種類のモデルを、1か所に。',
-          body: 'Hearthscale Serverは、すべてのアプリのためにモデルをダウンロードし、読み込んで実行します。チャット、画像認識、文字起こし、音声合成、画像、音楽、動画のモデルに対応しています。ExploreではHugging Faceを検索でき、各ファイルがグラフィックボードに収まるかどうかが表示されます。ランタイム（モデルを実行するプログラム）は、ハードウェアに合ったビルドをServerがインストールします。',
+          body: 'Hearthscale Serverは、すべてのアプリのためにモデルをダウンロードし、読み込んで実行します。チャット、画像認識、文字起こし、音声合成、画像、音楽、動画のモデルに対応しています。ExploreではHugging Faceを検索でき、グラフィックボードに各ファイルを載せられるかどうかが表示されます。ランタイム（モデルを実行するプログラム）は、ハードウェアに合ったビルドをServerがインストールします。',
         },
         {
           title: '画面のない自宅サーバーでも。',
@@ -821,7 +811,7 @@ const messages: Messages = {
         {
           question: '自宅AIサーバーには、どんなスペックが必要ですか？',
           answer:
-            '電源を入れたままにできる、Windows 10または11、あるいはLinuxを搭載した64ビットのデバイスが必要です。スリープ中のデバイスは応答できません。グラフィックボードのメモリが多いほど、より大きなモデルを載せられます。Exploreでは、ダウンロードする前に各ファイルが収まるかどうかを確認できます。グラフィックボードがない場合、モデルはCPUで動作します。',
+            '電源を入れたままにできる、Windows 10または11、あるいはLinuxを搭載した64ビットのデバイスが必要です。スリープ中のデバイスは応答できません。グラフィックボードのメモリが多いほど、より大きなモデルを載せられます。Exploreでは、ダウンロードする前に、グラフィックボードに各ファイルを載せられるかどうかを確認できます。グラフィックボードがない場合、モデルはCPUで動作します。',
         },
         {
           question: 'Hearthscale ServerはMacで使えますか？',
@@ -1337,11 +1327,11 @@ const messages: Messages = {
         },
         {
           title: '曲のどの部分も変更。',
-          body: 'クリップのスタイルを変えたり、一部の小節を作り直したり、曲を延長したり、楽器を追加したりできます。できることは音楽モデルごとに異なり、選んだモデルで使える機能だけが表示されます。チャットモデルがあれば、タイムラインの横に変更内容を入力することもでき、各変更は1回の操作で取り消せます。',
+          body: 'クリップのスタイルを変えたり、一部の小節を作り直したり、クリップを延長したり、楽器を追加したりできます。できることは音楽モデルごとに異なり、選んだモデルで使える機能だけが表示されます。チャットモデルがあれば、タイムラインの横に変更内容を入力することもでき、各変更は1回の操作で取り消せます。',
         },
         {
           title: 'トラックでミックス。',
-          body: 'クリップの移動、ループ、トリミング、カット、フェードができ、トラックごとに音量とパンを設定できます。録音を読み込むことも、カウントイン付きでマイクから録音することもできます。クリップをスニペットとして保存すれば、別の曲にドロップしたとき、その曲のテンポとキーに合わせられます。曲はWAVファイルとして、またはトラックごとに個別のファイルとして書き出せます。',
+          body: 'クリップの移動、ループ、トリミング、カット、フェードができ、トラックごとに音量とパンを設定できます。録音を読み込むことも、カウントイン付きでマイクから録音することもできます。クリップをスニペットとして保存し、別の曲にドロップすると、その曲のテンポとキーで配置されます。曲はWAVファイルとして、またはトラックごとに個別のファイルとして書き出せます。',
         },
         {
           title: '曲をステムに分離。',
@@ -1375,7 +1365,7 @@ const messages: Messages = {
       },
       compare: {
         title: 'Music studioとSunoの比較。',
-        note: 'Sunoは、Macを含むブラウザと、iPhone・Android向けアプリで使えるオンラインサービスです。Music studioでは、曲は自分のPCで作られます。Sunoに関する情報は、2026年11月16日時点のsuno.comに基づいています。',
+        note: 'Sunoは、ブラウザ（Macでも可）と、iPhone・Android向けアプリで使えるオンラインサービスです。Music studioでは、曲は自分のPCで作られます。Sunoに関する情報は、2026年11月16日時点のsuno.comに基づいています。',
         columns: ['Music studio', 'Suno Free', 'Suno Pro'],
         rows: [
           { label: '価格', cells: ['無料', '無料', '月額10 USD、または年額96 USD'] },
@@ -1462,7 +1452,7 @@ const messages: Messages = {
         },
         {
           title: 'PDF、Word、Excel、PowerPointなどに対応。',
-          body: 'HearthscaleはPDF、Word、Excel、PowerPoint、OpenDocumentスプレッドシートのファイルと、MarkdownやCSVなどのテキストファイルの文字を読み取ります。スキャンしたページなど文字データのないページは、このPCのServerにある画像認識モデル（画像を読み取るモデル）で読み取ります。写真やそのほかのファイルは、名前、フォルダー、サイズ、日付で検索できます。',
+          body: 'HearthscaleはPDF、Word、Excel、PowerPoint、OpenDocumentスプレッドシートのファイルと、MarkdownやCSVなどのテキストファイルの文字を読み取ります。スキャンしたページなど文字データのないページは、このPCのServerにある画像認識モデル（画像向けに作られたモデル）で読み取ります。写真やそのほかのファイルは、名前、フォルダー、サイズ、日付で検索できます。',
         },
         {
           title: '1つのフォルダーから、PC全体まで。',
@@ -1470,7 +1460,7 @@ const messages: Messages = {
         },
         {
           title: '設定不要で、意味から検索。',
-          body: '埋め込みモデル（テキストを、その意味を表す数値に変換するモデル）を使うと、語句が完全に一致しなくても、内容から該当箇所を見つけられます。最初の場所を追加すると、Serverが推奨の埋め込みモデルをダウンロードします。グラフィックボードのあるデバイスでは、最適な箇所を上位に並べるリランクモデルもダウンロードします。データベースの設定もコードの記述も必要ありません。',
+          body: '埋め込みモデル（テキストを、その意味を表す数値に変換するモデル）を使うと、語句が完全に一致しなくても、内容から該当箇所を見つけられます。最初の場所を追加すると、Serverが推奨の埋め込みモデルをダウンロードします。グラフィックボードのあるデバイスでは、最適な箇所が上位に来るよう、リランクモデルもダウンロードします。データベースの設定もコードの記述も必要ありません。',
         },
       ],
       steps: {
@@ -1515,7 +1505,7 @@ const messages: Messages = {
         {
           question: 'HearthscaleはローカルでNotebookLMの代わりになりますか？',
           answer:
-            '自分のファイルについての質問なら、なります。NotebookLM（現在の名称はGemini Notebook）はオンラインサービスで、Googleアカウントにログインしてブラウザかモバイルアプリで使い、無料プランでは1つのノートブックに最大50個のソースを追加できます。Hearthscaleでは、File searchがフォルダー全体をその場所のまま、デバイス上で読み取ります。アカウントは必要ありません。Gemini Notebookには音声解説やマインドマップなど、ソースを活用する機能がより多くあり、Macでも使えますが、HearthscaleはまだMacに対応していません。',
+            '自分のファイルについての質問なら、なります。NotebookLM（現在の名称はGemini Notebook）は、Googleアカウントで使うGoogleのオンラインサービスです。Hearthscaleでは、File searchがフォルダー全体をその場所のまま、デバイス上で読み取ります。アカウントは必要ありません。',
         },
         {
           question: 'ファイルの読み取りには、どのくらい時間がかかりますか？',

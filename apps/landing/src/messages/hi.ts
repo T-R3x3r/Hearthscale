@@ -59,7 +59,7 @@ const messages: Messages = {
     dictation: {
       title: 'Windows और Linux पर ऑफ़लाइन वॉइस टाइपिंग - Hearthscale',
       description:
-        'Windows और Linux पर वॉइस टाइपिंग: एक की दबाए रखें, बोलें, और किसी भी प्रोग्राम में साफ़ टेक्स्ट आता है। आपके डिवाइस पर स्पीच टू टेक्स्ट। मुफ़्त, बिना अकाउंट।',
+        'Windows और Linux पर वॉइस टाइपिंग: एक कुंजी दबाए रखें, बोलें, और किसी भी प्रोग्राम में साफ़ टेक्स्ट आता है। आपके डिवाइस पर स्पीच टू टेक्स्ट। मुफ़्त, बिना अकाउंट।',
     },
     meetingNotes: {
       title: 'मीटिंग के लिए मुफ़्त AI नोट टेकर, बिना बॉट के - Hearthscale',
@@ -82,9 +82,9 @@ const messages: Messages = {
         'अपनी PDF, Word, Excel और PowerPoint फ़ाइलों के बारे में अपने ही डिवाइस पर सवाल पूछें। हर जवाब में फ़ाइल और पेज का नाम होता है। मुफ़्त और प्राइवेट।',
     },
     run: {
-      title: 'What AI models can my computer run? - Hearthscale',
+      title: 'मेरा PC कौन-से AI मॉडल चला सकता है? - Hearthscale',
       description:
-        'Choose your graphics memory and system memory to see the local AI models recommended for your computer, with their speed on real computers.',
+        'ग्राफ़िक्स मेमोरी (VRAM) और सिस्टम मेमोरी (RAM) चुनें, और आपके कंप्यूटर के लिए सुझाए गए लोकल AI मॉडल देखें, असली कंप्यूटरों पर मापी गई उनकी स्पीड के साथ।',
     },
   },
   nav: {
@@ -261,7 +261,7 @@ const messages: Messages = {
     private: 'प्राइवेट AI',
     airGapped: 'एयर-गैप्ड AI',
     compare: 'तुलना',
-    run: 'What can I run?',
+    run: 'कौन-से मॉडल चलेंगे?',
     developers: 'डेवलपर्स',
     build: 'ऐप बनाएँ',
     publish: 'पब्लिश करें',
@@ -408,8 +408,8 @@ const messages: Messages = {
         body: 'एक ही नेटवर्क पर कंप्यूटर लोकल डिस्कवरी से Server को ढूँढते हैं और सीधे उससे जुड़ते हैं, बिना अकाउंट और बिना इंटरनेट एक्सेस के। किसी दूसरे नेटवर्क से वे Server की एंडपॉइंट ID से जुड़ते हैं।',
       },
       {
-        title: 'हर डिवाइस एन्क्रिप्टेड, हर डिवाइस मंज़ूर।',
-        body: 'कनेक्शन iroh से एंड-टू-एंड एन्क्रिप्टेड होते हैं, और हर नए डिवाइस के जुड़ने से पहले Server पूछता है। जुड़ा हुआ डिवाइस मॉडल इस्तेमाल कर सकता है, पर Server वाली मशीन की फ़ाइलों, प्रोसेस या क्रेडेंशियल तक उसे कभी पहुँच नहीं मिलती।',
+        title: 'एन्क्रिप्टेड और मंज़ूर, डिवाइस-दर-डिवाइस।',
+        body: 'कनेक्शन iroh से एंड-टू-एंड एन्क्रिप्टेड होते हैं, और जो डिवाइस आपके अकाउंट में नहीं है, उसे Server पर आपकी मंज़ूरी चाहिए। जुड़ा हुआ डिवाइस मॉडल इस्तेमाल कर सकता है, पर Server वाली मशीन की फ़ाइलों, प्रोसेस या क्रेडेंशियल तक उसे कभी पहुँच नहीं मिलती।',
       },
       {
         title: 'आपका डेटा आपके संगठन में ही रहता है।',
@@ -421,7 +421,7 @@ const messages: Messages = {
       },
       {
         title: 'हर ऐप सैंडबॉक्स में।',
-        body: 'एजेंट और ऐप हर व्यक्ति के अपने कंप्यूटर पर, एक सैंडबॉक्स में काम करते हैं। उन्हें सिर्फ़ उन्हीं फ़ोल्डरों तक पहुँच मिलती है जिनकी अनुमति वह व्यक्ति देता है, और वे हर ऐप के लिए तय अनुमति स्तर पर चलते हैं।',
+        body: 'एजेंट और ऐप हर व्यक्ति के अपने कंप्यूटर पर, एक सैंडबॉक्स में काम करते हैं। उन्हें सिर्फ़ उन्हीं फ़ोल्डरों तक पहुँच मिलती है जिनकी अनुमति वह व्यक्ति देता है, और वे हर ऐप के लिए तय अनुमति स्तर पर चलते हैं। Windows पर सैंडबॉक्स के लिए Windows 11 24H2 और अगस्त 2026 का अपडेट चाहिए।',
       },
     ],
     faqNote: 'बिज़नेस के लिए Hearthscale के बारे में अक्सर पूछे जाने वाले सवाल।',
@@ -429,7 +429,7 @@ const messages: Messages = {
       {
         question: 'क्या हम Hearthscale को बिना इंटरनेट एक्सेस के ऑन-प्रिमाइसेस चला सकते हैं?',
         answer:
-          'हाँ। Hearthscale इंस्टॉल करें, Hearthscale Server को एक बार कनेक्शन के साथ शुरू करें ताकि वह अपने रनटाइम डाउनलोड कर ले, और अपने मॉडल डाउनलोड करें। इसके बाद किसी चीज़ के लिए इंटरनेट की ज़रूरत नहीं पड़ती, और एक ही नेटवर्क के कंप्यूटर लोकल डिस्कवरी से Server को ढूँढ लेते हैं।',
+          'हाँ। Hearthscale इंस्टॉल करें, Hearthscale Server को एक बार कनेक्शन के साथ शुरू करें ताकि Server रनटाइम डाउनलोड कर ले, और अपने मॉडल डाउनलोड करें। इसके बाद किसी चीज़ के लिए इंटरनेट की ज़रूरत नहीं पड़ती, और एक ही नेटवर्क के कंप्यूटर लोकल डिस्कवरी से Server को ढूँढ लेते हैं।',
       },
       {
         question: 'हम कौन-से मॉडल इस्तेमाल कर सकते हैं?',
@@ -453,132 +453,121 @@ const messages: Messages = {
       },
     ],
   },
-  // The page of the models a computer can run: the form and its answer, what
-  // decides which models run, the chat models for the usual graphics memory,
-  // how the speeds are measured, and the questions of a visitor who searched
-  // for it.
   run: {
-    h1: 'What AI models can your computer run?',
-    lead: 'Choose the memory of your graphics card and of your computer to see the recommended models, with their size and speed.',
+    h1: 'आपका कंप्यूटर कौन-से AI मॉडल चला सकता है?',
+    lead: 'अपने ग्राफ़िक्स कार्ड और कंप्यूटर की मेमोरी चुनें, और सुझाए गए मॉडल उनके साइज़ और मापी गई स्पीड के साथ देखें।',
     form: {
-      label: 'Your computer',
-      graphics: 'Graphics memory',
-      none: 'None or integrated graphics',
-      memory: 'Memory',
-      cards: 'Graphics cards',
-      // {0} is a number.
+      label: 'आपका कंप्यूटर',
+      graphics: 'ग्राफ़िक्स मेमोरी',
+      none: 'कोई नहीं, या इंटीग्रेटेड ग्राफ़िक्स',
+      memory: 'मेमोरी',
+      cards: 'ग्राफ़िक्स कार्ड',
       gigabytes: '{0} GB',
-      // {0} is the name of a graphics card, {1} its memory in gigabytes.
       card: '{0}, {1}',
-      system: 'System memory',
+      system: 'सिस्टम मेमोरी (RAM)',
     },
     kinds: {
-      chat: 'Chat models',
-      transcription: 'Transcription models',
-      speech: 'Speech models',
-      image: 'Image models',
-      music: 'Music models',
-      video: 'Video models',
+      chat: 'चैट मॉडल',
+      transcription: 'ट्रांसक्रिप्शन मॉडल',
+      speech: 'स्पीच मॉडल',
+      image: 'इमेज मॉडल',
+      music: 'म्यूज़िक मॉडल',
+      video: 'वीडियो मॉडल',
     },
     fit: {
       whole: {
-        label: 'All on the graphics card',
-        tip: 'Your graphics card holds the whole model and room for its work.',
+        label: 'पूरी तरह ग्राफ़िक्स कार्ड पर',
+        tip: 'पूरा मॉडल आपके ग्राफ़िक्स कार्ड में आ जाता है, और उसके काम के लिए जगह भी बचती है।',
       },
       part: {
-        label: 'Partly on the graphics card',
-        tip: 'Your graphics card holds part of the model, and the rest is in system memory, which is slower.',
+        label: 'आंशिक रूप से ग्राफ़िक्स कार्ड पर',
+        tip: 'मॉडल का एक हिस्सा आपके ग्राफ़िक्स कार्ड में आता है, और बाक़ी सिस्टम मेमोरी में रहता है, जो धीमी है।',
       },
       processor: {
-        label: 'On the processor',
-        tip: 'The model is in system memory, and the processor does the work.',
+        label: 'प्रोसेसर पर',
+        tip: 'मॉडल सिस्टम मेमोरी में रहता है, और काम प्रोसेसर करता है।',
       },
     },
-    // {0} is a number.
-    speed: '{0} tokens a second',
-    // {0} is a number of computers, five or more.
-    measured: 'Measured on {0} computers',
-    estimated: 'Estimated',
-    open: 'Open in Hearthscale',
-    failed: 'The recommended models could not be loaded. Try again later.',
+    speed: '{0} टोकन प्रति सेकंड',
+    measured: '{0} कंप्यूटरों पर मापा गया',
+    open: 'Hearthscale में खोलें',
+    failed: 'सुझाए गए मॉडल लोड नहीं हो सके। बाद में फिर कोशिश करें।',
     explain: {
-      title: 'What decides which models your computer can run',
+      title: 'आपका कंप्यूटर कौन-से AI मॉडल चला सकता है, यह किन बातों से तय होता है',
       body: [
-        'Memory. While you use a model, its weights, the files you download, stay in memory. A chat model also keeps its context there: the conversation and the files you give it.',
-        'A graphics card does the work fastest from its own memory, also called VRAM. Hearthscale Server keeps 512 MB of it for other programs, and a chat model’s context takes 15% of the size of its files, at least 1.5 GB. Where the graphics card cannot hold the whole model, the rest goes to system memory, which is slower.',
-        'With no graphics card, the processor does the work, and half of system memory is the most a model can use. Integrated graphics share system memory, so they count as no graphics card.',
-        'Quantization stores the weights at lower precision. A smaller quantization needs less memory and disk space, with some loss of quality.',
-        'The models are recommended by the same estimate as the Recommended list of Hearthscale Server. Before it loads a model, the Server plans the memory from what is free at that moment.',
+        'मेमोरी। जब आप कोई मॉडल इस्तेमाल करते हैं, तो उसके वेट्स, यानी वे फ़ाइलें जो आप डाउनलोड करते हैं, मेमोरी में रहते हैं। चैट मॉडल अपना कॉन्टेक्स्ट भी वहीं रखता है: बातचीत और वे फ़ाइलें जो आप उसे देते हैं।',
+        'ग्राफ़िक्स कार्ड सबसे तेज़ काम अपनी ख़ुद की मेमोरी से करता है, जिसे VRAM भी कहते हैं। Hearthscale Server इसमें से 512 MB दूसरे प्रोग्राम के लिए अलग रखता है, और चैट मॉडल का कॉन्टेक्स्ट उसकी फ़ाइलों के साइज़ का 15% लेता है, कम से कम 1.5 GB। अगर ग्राफ़िक्स कार्ड में पूरा मॉडल नहीं आता, तो बाक़ी हिस्सा सिस्टम मेमोरी में जाता है, जो धीमी है।',
+        'ग्राफ़िक्स कार्ड न हो, तो काम प्रोसेसर करता है, और Hearthscale सिर्फ़ वही मॉडल सुझाता है जिन्हें आधी सिस्टम मेमोरी रख सकती है। इंटीग्रेटेड ग्राफ़िक्स सिस्टम मेमोरी ही शेयर करते हैं, इसलिए उन्हें ऐसे गिना जाता है जैसे ग्राफ़िक्स कार्ड हो ही नहीं।',
+        'क्वांटाइज़ेशन वेट्स को कम सटीकता के साथ स्टोर करता है। छोटे क्वांटाइज़ेशन को कम मेमोरी और डिस्क स्पेस चाहिए, पर क्वालिटी थोड़ी कम हो जाती है।',
+        'मॉडल उसी अनुमान से सुझाए जाते हैं जिससे Hearthscale Server की Recommended सूची बनती है। कोई मॉडल लोड करने से पहले Server उस पल ख़ाली मेमोरी के हिसाब से मेमोरी की योजना बनाता है।',
       ],
-      more: 'How the Server plans a load',
+      more: 'Server मॉडल लोड करने की योजना कैसे बनाता है',
     },
-    // Each section: the chat models recommended for one computer, filled in
-    // by the browser under words that state that computer.
     sections: {
       '8-gb': {
-        title: 'Chat models for 8 GB of VRAM',
-        body: 'The local LLMs recommended for a graphics card with 8 GB of memory and 16 GB of system memory. The card holds a chat model of up to 6 GB whole, with room for its context.',
+        title: '8 GB VRAM के लिए चैट मॉडल',
+        body: '8 GB मेमोरी वाले ग्राफ़िक्स कार्ड और 16 GB सिस्टम मेमोरी के लिए सुझाए गए लोकल LLM। यह कार्ड 6 GB तक का चैट मॉडल पूरा रख सकता है, और साथ में उसके कॉन्टेक्स्ट के लिए जगह भी।',
       },
       '12-gb': {
-        title: 'Chat models for 12 GB of VRAM',
-        body: 'The local LLMs recommended for a graphics card with 12 GB of memory and 32 GB of system memory. The card holds a chat model of up to 10 GB whole, with room for its context.',
+        title: '12 GB VRAM के लिए चैट मॉडल',
+        body: '12 GB मेमोरी वाले ग्राफ़िक्स कार्ड और 32 GB सिस्टम मेमोरी के लिए सुझाए गए लोकल LLM। यह कार्ड 10 GB तक का चैट मॉडल पूरा रख सकता है, और साथ में उसके कॉन्टेक्स्ट के लिए जगह भी।',
       },
       '16-gb': {
-        title: 'Chat models for 16 GB of VRAM',
-        body: 'The local LLMs recommended for a graphics card with 16 GB of memory and 32 GB of system memory. The card holds a chat model of up to about 13 GB whole, with room for its context.',
+        title: '16 GB VRAM के लिए चैट मॉडल',
+        body: '16 GB मेमोरी वाले ग्राफ़िक्स कार्ड और 32 GB सिस्टम मेमोरी के लिए सुझाए गए लोकल LLM। यह कार्ड लगभग 13 GB तक का चैट मॉडल पूरा रख सकता है, और साथ में उसके कॉन्टेक्स्ट के लिए जगह भी।',
       },
       '24-gb': {
-        title: 'Chat models for 24 GB of VRAM',
-        body: 'The local LLMs recommended for a graphics card with 24 GB of memory and 64 GB of system memory. The card holds a chat model of up to about 20 GB whole, with room for its context.',
+        title: '24 GB VRAM के लिए चैट मॉडल',
+        body: '24 GB मेमोरी वाले ग्राफ़िक्स कार्ड और 64 GB सिस्टम मेमोरी के लिए सुझाए गए लोकल LLM। यह कार्ड लगभग 20 GB तक का चैट मॉडल पूरा रख सकता है, और साथ में उसके कॉन्टेक्स्ट के लिए जगह भी।',
       },
       'no-graphics-card': {
-        title: 'Chat models without a graphics card',
-        body: 'The local LLMs recommended for a computer with no graphics card, or with integrated graphics, and 16 GB of system memory. Half of system memory, 8 GB, holds the model, and the processor does the work.',
+        title: 'बिना ग्राफ़िक्स कार्ड के चैट मॉडल',
+        body: 'ऐसे कंप्यूटर के लिए सुझाए गए लोकल LLM जिसमें ग्राफ़िक्स कार्ड नहीं है, या इंटीग्रेटेड ग्राफ़िक्स है, और 16 GB सिस्टम मेमोरी है। आधी सिस्टम मेमोरी, यानी 8 GB, में मॉडल रहता है, और काम प्रोसेसर करता है।',
       },
     },
     speeds: {
-      title: 'How the speeds are measured',
+      title: 'स्पीड कैसे मापी जाती है',
       body: [
-        'Hearthscale Server measures the writing speed of each chat model, and sends the median of the day in a daily performance report while Share usage data is on.',
-        'A speed is shown as measured where at least five computers with the same graphics memory, or the same graphics card, reported the model in the last 30 days. It is the median of their speeds. A report names no device, so two computers count as different where their processor, system memory or largest graphics device differ. Elsewhere, the speed is estimated from the size of the model and the memory it is in.',
+        'Hearthscale Server हर चैट मॉडल के लिखने की स्पीड मापता है, और जब तक Share usage data चालू है, दिन का मीडियन एक रोज़ाना परफ़ॉर्मेंस रिपोर्ट में भेजता है।',
+        'स्पीड तब दिखती है, जब पिछले 30 दिनों में कम से कम पाँच कंप्यूटरों ने उस मॉडल की रिपोर्ट भेजी हो, और वे सभी बिना ग्राफ़िक्स कार्ड वाले हों, सभी की ग्राफ़िक्स मेमोरी एक ही रेंज में हो (8, 12, 16 या 24 GB तक, या उससे ज़्यादा), या सभी में एक ही ग्राफ़िक्स कार्ड हो। यह उनकी स्पीड का मीडियन होता है। रिपोर्ट में किसी डिवाइस का नाम नहीं होता, इसलिए दो कंप्यूटर तब अलग गिने जाते हैं, जब उनका प्रोसेसर, सिस्टम मेमोरी या सबसे बड़ा ग्राफ़िक्स डिवाइस अलग हो। जिस मॉडल की रिपोर्ट इससे कम कंप्यूटरों ने भेजी हो, उसकी स्पीड अभी नहीं दिखती।',
       ],
-      more: 'What a daily report holds',
+      more: 'रोज़ाना रिपोर्ट में क्या होता है',
     },
-    faqNote: 'Frequently asked questions about running AI on your computer.',
+    faqNote: 'अपने कंप्यूटर पर AI चलाने के बारे में अक्सर पूछे जाने वाले सवाल।',
     faq: [
       {
-        question: 'Can I run AI without a graphics card?',
+        question: 'क्या बिना ग्राफ़िक्स कार्ड (GPU) के AI चलाया जा सकता है?',
         answer:
-          'Yes. Without a graphics card, the processor does the work in system memory, which is slower. Choose None or integrated graphics above to see the models recommended for your memory.',
+          'हाँ। ग्राफ़िक्स कार्ड के बिना काम प्रोसेसर करता है, सिस्टम मेमोरी में, और यह धीमा होता है। अपनी मेमोरी के लिए सुझाए गए मॉडल देखने के लिए इस पेज के फ़ॉर्म में “कोई नहीं, या इंटीग्रेटेड ग्राफ़िक्स” चुनें।',
       },
       {
-        question: 'How much VRAM do I need for a local LLM?',
+        question: 'लोकल LLM के लिए कितनी VRAM चाहिए?',
         answer:
-          'Your graphics card must hold the model’s files and its context, which takes 15% of the size of the files and at least 1.5 GB. Hearthscale Server also keeps 512 MB of the card for other programs. So an 8 GB card holds a chat model of up to 6 GB whole, and a 24 GB card one of about 20 GB. Where the card holds less, the rest goes to system memory, which is slower.',
+          'आपके ग्राफ़िक्स कार्ड में मॉडल की फ़ाइलें और उसका कॉन्टेक्स्ट आना चाहिए। कॉन्टेक्स्ट फ़ाइलों के साइज़ का 15% लेता है, कम से कम 1.5 GB। Hearthscale Server कार्ड की 512 MB मेमोरी दूसरे प्रोग्राम के लिए भी अलग रखता है। इसलिए 8 GB का कार्ड 6 GB तक का चैट मॉडल पूरा रख सकता है, और 24 GB का कार्ड लगभग 20 GB का। अगर कार्ड में इससे कम आता है, तो बाक़ी हिस्सा सिस्टम मेमोरी में जाता है, जो धीमी है।',
       },
       {
-        question: 'Does it work with AMD graphics cards?',
+        question: 'क्या यह AMD ग्राफ़िक्स कार्ड के साथ काम करता है?',
         answer:
-          'Yes. On Windows and Linux, Hearthscale Server runs models on AMD, Intel and NVIDIA graphics cards with the Vulkan build of each runtime. On Windows with an NVIDIA graphics card, the Server then moves to the faster CUDA builds.',
+          'हाँ। Windows और Linux पर Hearthscale Server हर रनटाइम के Vulkan बिल्ड से, जहाँ वह उपलब्ध हो, AMD, Intel और NVIDIA ग्राफ़िक्स कार्ड पर मॉडल चलाता है। NVIDIA ग्राफ़िक्स कार्ड वाले Windows कंप्यूटर पर Server इसके बाद ज़्यादा तेज़ CUDA बिल्ड पर चला जाता है।',
       },
       {
-        question: 'Can I run AI on a laptop?',
+        question: 'क्या लैपटॉप पर AI चलाया जा सकता है?',
         answer:
-          'Yes. Integrated graphics share system memory, so a laptop with integrated graphics gets the recommendations for no graphics card. A laptop with a graphics card of its own gets those for the memory of that card.',
+          'हाँ। इंटीग्रेटेड ग्राफ़िक्स सिस्टम मेमोरी शेयर करते हैं, इसलिए इंटीग्रेटेड ग्राफ़िक्स वाले लैपटॉप के लिए वही सुझाव मिलते हैं जो बिना ग्राफ़िक्स कार्ड वाले कंप्यूटर के लिए। जिस लैपटॉप में अपना अलग ग्राफ़िक्स कार्ड है, उसके लिए उस कार्ड की मेमोरी के हिसाब से सुझाव मिलते हैं।',
       },
       {
-        question: 'What does tokens a second mean?',
+        question: 'टोकन प्रति सेकंड का क्या मतलब है?',
         answer:
-          'A token is a short piece of text, often part of a word. An answer is written one token at a time, so the tokens a second tell you how fast it appears.',
+          'टोकन टेक्स्ट का एक छोटा टुकड़ा होता है, अक्सर किसी शब्द का हिस्सा। जवाब एक बार में एक टोकन लिखा जाता है, इसलिए टोकन प्रति सेकंड से पता चलता है कि जवाब कितनी तेज़ी से दिखता है।',
       },
       {
-        question: 'Can I run a model that is not on this page?',
+        question: 'क्या ऐसा मॉडल चलाया जा सकता है जो इस पेज पर नहीं है?',
         answer:
-          'Yes. Explore in Hearthscale Server searches all of Hugging Face, and the mark below each file shows whether your graphics card holds it. Any model that a runtime of Hearthscale Server can run is supported.',
+          'हाँ। Hearthscale Server में Explore पूरे Hugging Face पर खोजता है, और हर फ़ाइल के नीचे का निशान दिखाता है कि वह आपके ग्राफ़िक्स कार्ड में आती है या नहीं। Hearthscale Server का कोई रनटाइम जिस भी मॉडल को चला सके, वह सपोर्टेड है।',
       },
       {
-        question: 'Which systems does Hearthscale run on?',
-        answer: 'A 64-bit computer with Windows 10 or 11, or Linux. macOS is coming soon.',
+        question: 'Hearthscale किन सिस्टम पर चलता है?',
+        answer: 'Windows 10 या 11, या Linux वाला 64-बिट कंप्यूटर। macOS वर्शन जल्द आ रहा है।',
       },
     ],
   },
@@ -623,7 +612,7 @@ const messages: Messages = {
         {
           question: 'क्या ChatGPT ऑफ़लाइन इस्तेमाल किया जा सकता है?',
           answer:
-            'नहीं। ChatGPT, OpenAI के सर्वर पर चलता है और उसके लिए इंटरनेट कनेक्शन चाहिए। Hearthscale के साथ आप Qwen या Gemma जैसे किसी मॉडल से चैट करते हैं, जो आपके अपने कंप्यूटर पर चलता है, बिना किसी कनेक्शन के।',
+            'नहीं। ChatGPT, OpenAI के सर्वर पर चलता है और उसके लिए इंटरनेट कनेक्शन चाहिए। Hearthscale के साथ आप अपने ही कंप्यूटर पर Qwen या Gemma जैसे किसी मॉडल से चैट करते हैं, बिना किसी कनेक्शन के।',
         },
         {
           question: 'किन कामों के लिए इंटरनेट कनेक्शन चाहिए?',
@@ -691,7 +680,7 @@ const messages: Messages = {
         {
           question: 'क्या लोकल AI सुरक्षित है?',
           answer:
-            'आपका डेटा आपके डिवाइस पर रहता है, और Hearthscale यह सीमित रखता है कि ऐप क्या कर सकते हैं। हर ऐप एक सैंडबॉक्स में चलता है और उसे सिर्फ़ उन्हीं फ़ाइलों और फ़ोल्डरों तक पहुँच मिलती है जिनकी अनुमति आप देते हैं, और हर ऐप के लिए अनुमति का स्तर आप तय करते हैं। जो डिवाइस आपके Server के मॉडल इस्तेमाल करता है, उसे उस मशीन की फ़ाइलों तक कभी पहुँच नहीं मिलती।',
+            'आपका डेटा आपके डिवाइस पर रहता है, और Hearthscale यह सीमित रखता है कि ऐप क्या कर सकते हैं। हर ऐप एक सैंडबॉक्स में चलता है और उसे सिर्फ़ उन्हीं फ़ाइलों और फ़ोल्डरों तक पहुँच मिलती है जिनकी अनुमति आप देते हैं, और हर ऐप के लिए अनुमति का स्तर आप तय करते हैं। Windows पर सैंडबॉक्स के लिए Windows 11 24H2 और अगस्त 2026 का अपडेट चाहिए। जो डिवाइस आपके Server के मॉडल इस्तेमाल करता है, उसे उस मशीन की फ़ाइलों तक कभी पहुँच नहीं मिलती।',
         },
         {
           question: 'क्या क्लाउड मॉडल भी इस्तेमाल किए जा सकते हैं?',
@@ -783,7 +772,7 @@ const messages: Messages = {
         },
         {
           title: 'हर तरह के मॉडल, एक ही जगह।',
-          body: 'Hearthscale Server आपके सभी ऐप के लिए मॉडल डाउनलोड करता है, लोड करता है और चलाता है: चैट, विज़न, ट्रांसक्रिप्शन, स्पीच, तस्वीरें, म्यूज़िक और वीडियो। Explore, Hugging Face पर खोजता है और हर फ़ाइल पर दिखाता है कि वह आपके ग्राफ़िक्स कार्ड में आ सकती है या नहीं। Server हर रनटाइम का, यानी मॉडल चलाने वाले प्रोग्राम का, वह बिल्ड इंस्टॉल करता है जो आपके हार्डवेयर के लिए सही है।',
+          body: 'Hearthscale Server आपके सभी ऐप के लिए मॉडल डाउनलोड करता है, लोड करता है और चलाता है: चैट, विज़न, ट्रांसक्रिप्शन, स्पीच, तस्वीरें, म्यूज़िक और वीडियो। Explore, Hugging Face पर खोजता है और हर फ़ाइल पर दिखाता है कि आपका ग्राफ़िक्स कार्ड उसे रख सकता है या नहीं। Server हर रनटाइम का, यानी मॉडल चलाने वाले प्रोग्राम का, वह बिल्ड इंस्टॉल करता है जो आपके हार्डवेयर के लिए सही है।',
         },
         {
           title: 'बिना स्क्रीन वाला होम सर्वर।',
@@ -841,7 +830,7 @@ const messages: Messages = {
         {
           question: 'होम AI सर्वर के लिए कौन-सा हार्डवेयर चाहिए?',
           answer:
-            'Windows 10 या 11, या Linux वाला 64-बिट डिवाइस, जो चालू रहे: स्लीप मोड में गया डिवाइस जवाब नहीं दे सकता। ग्राफ़िक्स कार्ड में जितनी ज़्यादा मेमोरी होगी, उतने बड़े मॉडल उसमें आ सकेंगे, और डाउनलोड से पहले ही Explore हर फ़ाइल पर दिखाता है कि वह आएगी या नहीं। ग्राफ़िक्स कार्ड के बिना मॉडल प्रोसेसर पर चलते हैं।',
+            'Windows 10 या 11, या Linux वाला 64-बिट डिवाइस, जो चालू रहे: स्लीप मोड में गया डिवाइस जवाब नहीं दे सकता। ग्राफ़िक्स कार्ड में जितनी ज़्यादा मेमोरी होगी, वह उतने बड़े मॉडल रख सकेगा, और डाउनलोड से पहले ही Explore हर फ़ाइल पर दिखाता है कि ग्राफ़िक्स कार्ड उसे रख सकता है या नहीं। ग्राफ़िक्स कार्ड के बिना मॉडल प्रोसेसर पर चलते हैं।',
         },
         {
           question: 'क्या Hearthscale Server, Mac पर चलता है?',
@@ -887,7 +876,7 @@ const messages: Messages = {
         },
       ],
       steps: {
-        title: 'इंस्टॉल से पहले काम तक।',
+        title: 'इंस्टॉल से लेकर पहले काम तक।',
         items: [
           {
             title: 'Hearthscale इंस्टॉल करें।',
@@ -949,13 +938,13 @@ const messages: Messages = {
     dictation: {
       h1: 'ऑफ़लाइन काम करने वाली वॉइस टाइपिंग।',
       lead: [
-        'एक की दबाए रखें और बोलें, और टेक्स्ट वहीं आ जाता है जहाँ आप टाइप करते हैं।',
+        'एक कुंजी दबाए रखें और बोलें, और टेक्स्ट वहीं आ जाता है जहाँ आप टाइप करते हैं।',
         'Windows और Linux पर मुफ़्त में बोलकर टाइप करें, आपके अपने डिवाइस पर।',
       ],
       points: [
         {
           title: 'किसी भी प्रोग्राम में बोलकर टाइप करें।',
-          body: 'किसी दस्तावेज़, ईमेल, चैट या टर्मिनल में Ctrl+Shift+Space दबाए रखें और बोलें। छोड़ते ही टेक्स्ट वहाँ आ जाता है जहाँ आप टाइप कर रहे थे। स्ट्रीमिंग स्पीच मॉडल के साथ शब्द बोलते-बोलते ही दिखने लगते हैं। Settings में कोई दूसरा की-कॉम्बिनेशन चुनें, या सिर्फ़ एक की, जैसे Right Ctrl।',
+          body: 'किसी दस्तावेज़, ईमेल, चैट या टर्मिनल में Ctrl+Shift+Space दबाए रखें और बोलें। छोड़ते ही टेक्स्ट वहाँ आ जाता है जहाँ आप टाइप कर रहे थे। स्ट्रीमिंग स्पीच मॉडल के साथ शब्द बोलते-बोलते ही दिखने लगते हैं। Settings में कोई दूसरा की-कॉम्बिनेशन चुनें, या सिर्फ़ एक कुंजी, जैसे Right Ctrl।',
         },
         {
           title: 'ऑफ़लाइन स्पीच टू टेक्स्ट।',
@@ -1001,7 +990,7 @@ const messages: Messages = {
         columns: ['Dictation', 'Windows वॉइस टाइपिंग', 'Wispr Flow', 'Dragon Professional'],
         rows: [
           {
-            label: 'बोली टेक्स्ट में कहाँ बदलती है',
+            label: 'आवाज़ से टेक्स्ट कहाँ बनता है',
             cells: [
               'आपके डिवाइस पर',
               'Microsoft की ऑनलाइन सेवा पर',
@@ -1072,7 +1061,7 @@ const messages: Messages = {
         {
           question: 'क्या Windows 11 पर स्पीच टू टेक्स्ट ऑफ़लाइन काम करता है?',
           answer:
-            'Dictation के साथ, हाँ: स्पीच मॉडल डाउनलोड हो जाने के बाद आप इंटरनेट कनेक्शन बंद कर सकते हैं। Windows की+H से शुरू होने वाली Windows वॉइस टाइपिंग के लिए कनेक्शन चाहिए, क्योंकि वह Microsoft की ऑनलाइन स्पीच रिकग्निशन इस्तेमाल करती है।',
+            'Dictation के साथ, हाँ: स्पीच मॉडल डाउनलोड हो जाने के बाद आप इंटरनेट कनेक्शन बंद कर सकते हैं। Windows कुंजी+H से शुरू होने वाली Windows वॉइस टाइपिंग के लिए कनेक्शन चाहिए, क्योंकि वह Microsoft की ऑनलाइन स्पीच रिकग्निशन इस्तेमाल करती है।',
         },
         {
           question: 'कंप्यूटर पर बोलकर टाइप कैसे करें?',
@@ -1118,7 +1107,7 @@ const messages: Messages = {
         },
         {
           title: 'आपकी मीटिंग के हिसाब से नोट्स।',
-          body: 'लोग जब बोल रहे हों, तब My notes में छोटे-छोटे पॉइंट लिखें, फिर Stop चुनें। आपके पॉइंट और ट्रांसक्रिप्ट, मीटिंग के प्रकार के सेक्शन में नोट्स बन जाते हैं, जैसे वन-ऑन-वन या सेल्स कॉल। आपके अपने शब्द वैसे ही रहते हैं जैसे आपने लिखे थे, और जोड़ी गई हर लाइन के बाद का समय ट्रांसक्रिप्ट का वही पल खोलता है।',
+          body: 'लोग जब बोल रहे हों, तब My notes में छोटे-छोटे पॉइंट लिखें, फिर Stop चुनें। आपके पॉइंट और ट्रांसक्रिप्ट किसी मीटिंग टाइप, जैसे वन-ऑन-वन या सेल्स कॉल, के सेक्शन में नोट्स बन जाते हैं। आपके अपने शब्द वैसे ही रहते हैं जैसे आपने लिखे थे, और जोड़ी गई हर लाइन के बाद का समय ट्रांसक्रिप्ट का वही पल खोलता है।',
         },
         {
           title: 'नामों के साथ लाइव ट्रांसक्रिप्ट।',
@@ -1164,7 +1153,7 @@ const messages: Messages = {
             cells: ['हाँ', 'हाँ, डेस्कटॉप ऐप में', 'हाँ', 'हाँ, डेस्कटॉप ऐप में'],
           },
           {
-            label: 'बोली टेक्स्ट में कहाँ बदलती है',
+            label: 'आवाज़ से टेक्स्ट कहाँ बनता है',
             cells: ['आपके डिवाइस पर', 'क्लाउड में', 'क्लाउड में', 'क्लाउड में'],
           },
           {
@@ -1363,7 +1352,7 @@ const messages: Messages = {
         },
         {
           title: 'गाने का कोई भी हिस्सा बदलें।',
-          body: 'किसी क्लिप की स्टाइल बदलें, उसके कुछ बार दोबारा बनाएँ, उसे लंबा करें या कोई इंस्ट्रूमेंट जोड़ें। हर म्यूज़िक मॉडल अलग-अलग काम कर सकता है, और सिर्फ़ वही विकल्प दिखते हैं जो चुना गया मॉडल कर सकता है। चैट मॉडल के साथ आप टाइमलाइन के बगल में यह भी लिख सकते हैं कि क्या बदलना है, और हर बदलाव को एक ही कदम में वापस ले सकते हैं।',
+          body: 'किसी क्लिप की स्टाइल बदलें, उसके कुछ बार्स दोबारा बनाएँ, उसे लंबा करें या कोई इंस्ट्रूमेंट जोड़ें। हर म्यूज़िक मॉडल अलग-अलग काम कर सकता है, और सिर्फ़ वही विकल्प दिखते हैं जो चुना गया मॉडल कर सकता है। चैट मॉडल के साथ आप टाइमलाइन के बगल में यह भी लिख सकते हैं कि क्या बदलना है, और हर बदलाव को एक ही कदम में वापस ले सकते हैं।',
         },
         {
           title: 'ट्रैक पर मिक्स करें।',
@@ -1492,7 +1481,7 @@ const messages: Messages = {
         },
         {
           title: 'PDF, Word, Excel, PowerPoint और भी बहुत कुछ।',
-          body: 'Hearthscale, PDF, Word, Excel, PowerPoint और OpenDocument स्प्रेडशीट फ़ाइलों का टेक्स्ट पढ़ता है, और Markdown और CSV जैसी टेक्स्ट फ़ाइलों का भी। बिना टेक्स्ट वाले पेज, जैसे स्कैन, इस कंप्यूटर के Server का विज़न मॉडल पढ़ता है, यानी ऐसा मॉडल जो तस्वीरें पढ़ता है। फ़ोटो और दूसरी फ़ाइलें उनके नाम, फ़ोल्डर, साइज़ और तारीख़ से मिलती हैं।',
+          body: 'Hearthscale, PDF, Word, Excel, PowerPoint और OpenDocument स्प्रेडशीट फ़ाइलों का टेक्स्ट पढ़ता है, और Markdown और CSV जैसी टेक्स्ट फ़ाइलों का भी। बिना टेक्स्ट वाले पेज, जैसे स्कैन, इस कंप्यूटर के Server का विज़न मॉडल पढ़ता है, यानी तस्वीरों के लिए बना मॉडल। फ़ोटो और दूसरी फ़ाइलें उनके नाम, फ़ोल्डर, साइज़ और तारीख़ से मिलती हैं।',
         },
         {
           title: 'एक फ़ोल्डर, या पूरा कंप्यूटर।',
@@ -1500,7 +1489,7 @@ const messages: Messages = {
         },
         {
           title: 'मतलब से खोज, बिना किसी सेटअप के।',
-          body: 'एम्बेडिंग मॉडल टेक्स्ट को ऐसी संख्याओं में बदलता है जो उसके मतलब को दर्शाती हैं। इससे सर्च किसी हिस्से को उसकी बात से ढूँढ पाता है, सिर्फ़ उसके हूबहू शब्दों से नहीं। जब आप अपनी पहली जगह जोड़ते हैं, तो आपका Server एक सुझाया गया एम्बेडिंग मॉडल डाउनलोड करता है, और ग्राफ़िक्स कार्ड वाले डिवाइस पर एक रीरैंक मॉडल भी, जो सबसे अच्छे हिस्सों को सबसे ऊपर रखता है। न कोई डेटाबेस सेट अप करना पड़ता है, न कोई कोड लिखना पड़ता है।',
+          body: 'एम्बेडिंग मॉडल टेक्स्ट को ऐसी संख्याओं में बदलता है जो उसके मतलब को दर्शाती हैं। इससे सर्च किसी हिस्से को उसकी बात से ढूँढ पाता है, सिर्फ़ उसके हूबहू शब्दों से नहीं। जब आप अपनी पहली जगह जोड़ते हैं, तो आपका Server एक सुझाया गया एम्बेडिंग मॉडल डाउनलोड करता है, और ग्राफ़िक्स कार्ड वाले डिवाइस पर एक रीरैंक मॉडल भी, ताकि सबसे अच्छे हिस्से सबसे ऊपर आएँ। न कोई डेटाबेस सेट अप करना पड़ता है, न कोई कोड लिखना पड़ता है।',
         },
       ],
       steps: {
@@ -1545,7 +1534,7 @@ const messages: Messages = {
         {
           question: 'क्या Hearthscale, NotebookLM का लोकल विकल्प है?',
           answer:
-            'अपनी फ़ाइलों के बारे में सवालों के लिए, हाँ। NotebookLM, जिसका नाम अब Gemini Notebook है, एक ऑनलाइन सेवा है: आप इसे ब्राउज़र या मोबाइल ऐप में, Google Account में साइन इन करके इस्तेमाल करते हैं, और मुफ़्त प्लान में एक नोटबुक में 50 स्रोत तक जोड़ सकते हैं। Hearthscale के साथ File search पूरे फ़ोल्डर वहीं पढ़ता है जहाँ वे हैं, आपके डिवाइस पर, बिना अकाउंट के। Gemini Notebook स्रोतों के साथ और भी काम करता है, जैसे ऑडियो ओवरव्यू और माइंड मैप, और Mac पर भी चलता है, जो Hearthscale अभी नहीं करता।',
+            'अपनी फ़ाइलों के बारे में सवालों के लिए, हाँ। NotebookLM, जिसका नाम अब Gemini Notebook है, Google की एक ऑनलाइन सेवा है, जिसे आप Google Account के साथ इस्तेमाल करते हैं। Hearthscale के साथ File search पूरे फ़ोल्डर वहीं पढ़ता है जहाँ वे हैं, आपके डिवाइस पर, बिना अकाउंट के।',
         },
         {
           question: 'मेरी फ़ाइलें पढ़ने में कितना समय लगता है?',

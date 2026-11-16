@@ -3,7 +3,7 @@ import type { Messages } from '../locales.ts';
 const messages: Messages = {
   pages: {
     home: {
-      title: 'Hearthscale｜Windows 免費本地 AI 軟體',
+      title: 'Hearthscale｜Windows、Linux 免費本地 AI',
       description:
         '適用於 Windows 與 Linux 的免費本地 AI 軟體，為每個人打造，不只為開發者而生。文字、語音、影像、影片與音樂模型，在你的裝置上保有隱私。',
     },
@@ -52,27 +52,27 @@ const messages: Messages = {
         '在一台裝置上執行 AI 模型，其他所有裝置都能使用。免費的自架 LLM 伺服器，端對端加密，無須開放連接埠。',
     },
     agent: {
-      title: 'Windows 本地 AI Agent｜Hearthscale',
+      title: '電腦上的本地 AI Agent｜Hearthscale',
       description:
         'Ash 是免費的本地 AI 代理人與個人助理，適用於你的電腦。請 Ash 處理你的檔案、文件和程式碼，模型就在你自己的電腦上執行。',
     },
     dictation: {
-      title: 'Windows 離線語音輸入與語音轉文字｜Hearthscale',
+      title: 'Windows、Linux 離線語音轉文字｜Hearthscale',
       description:
         'Windows 與 Linux 的語音輸入：按住按鍵說話，整理好的文字就會出現在任何程式中。在你自己的裝置上語音轉文字。免費，無須帳號。',
     },
     meetingNotes: {
       title: '免費 AI 會議記錄與逐字稿，無須機器人｜Hearthscale',
       description:
-        '無須機器人加入的 AI 會議記錄工具：在你自己的裝置上，即時產生通話雙方的逐字稿和清楚的筆記。免費，支援 Windows 與 Linux。',
+        '無須機器人加入的 AI 會議記錄工具：在你自己的裝置上產生通話雙方的即時逐字稿和清楚的筆記。免費，支援 Windows 與 Linux。',
     },
     imageGenerator: {
-      title: '本地 AI 繪圖軟體，電腦離線生圖｜Hearthscale',
+      title: 'Windows、Linux 本地 AI 繪圖｜Hearthscale',
       description:
         '用 Image studio 搭配 FLUX、Qwen-Image、Stable Diffusion 等模型，在自己的電腦上生成和編輯圖片。免費、離線，無須帳號。',
     },
     musicGenerator: {
-      title: '免費 AI 音樂生成器與 AI 作曲軟體｜Hearthscale',
+      title: 'Windows、Linux 免費 AI 作曲｜Hearthscale',
       description:
         '在 Music studio 輸入幾個字就能創作歌曲，再於音軌上混音，並將任何歌曲拆分成分軌。免費、離線，支援 Windows 與 Linux。',
     },
@@ -82,9 +82,9 @@ const messages: Messages = {
         '在你自己的裝置上，用 AI 詢問 PDF、Word、Excel 和 PowerPoint 檔案的內容。每個回答都會註明檔案和頁碼。免費，保有隱私。',
     },
     run: {
-      title: 'What AI models can my computer run? - Hearthscale',
+      title: '我的電腦能跑哪些本地 AI 模型？｜Hearthscale',
       description:
-        'Choose your graphics memory and system memory to see the local AI models recommended for your computer, with their speed on real computers.',
+        '選擇顯示卡記憶體（VRAM）與系統記憶體，查看推薦給你電腦的本地 AI 模型，以及模型在實際電腦上實測的速度。',
     },
   },
   nav: {
@@ -168,7 +168,7 @@ const messages: Messages = {
       {
         question: '本地 AI 是什麼？',
         answer:
-          '本地 AI 是指在你自己的裝置上執行的 AI 模型，而不是在企業的伺服器上執行。你的提示詞和檔案都留在你身邊，模型不連網也能運作。Hearthscale Server 會為你下載並執行本地模型，並顯示你的裝置能執行哪些模型。',
+          '本地 AI 是指在你自己的裝置上執行的 AI 模型，而不是在某家公司的伺服器上執行。你的提示詞和檔案都留在你身邊，模型不連網也能運作。Hearthscale Server 會為你下載並執行本地模型，並顯示你的裝置能執行哪些模型。',
       },
       {
         question: 'Hearthscale 是什麼？',
@@ -259,7 +259,7 @@ const messages: Messages = {
     private: '私有 AI',
     airGapped: '實體隔離 AI',
     compare: '比較',
-    run: 'What can I run?',
+    run: '我能跑哪些模型？',
     developers: '開發者',
     build: '開發 App',
     publish: '發布',
@@ -398,7 +398,7 @@ const messages: Messages = {
       },
       {
         title: '逐台核准，全程加密。',
-        body: '連線採用 iroh 進行端對端加密，每當有新裝置要連線，Server 都會先詢問。已連線的裝置可以使用模型，但絕對無法存取 Server 所在機器上的檔案、處理程序或憑證。',
+        body: '連線採用 iroh 進行端對端加密，未登入你帳號的裝置需要你在 Server 上核准。已連線的裝置可以使用模型，但絕對無法存取 Server 所在機器上的檔案、處理程序或憑證。',
       },
       {
         title: '資料留在公司內部。',
@@ -410,7 +410,7 @@ const messages: Messages = {
       },
       {
         title: '每個 App 都在沙箱中。',
-        body: '代理程式與 App 在每個人自己的電腦上、於沙箱中執行動作，只能存取該使用者授權的資料夾，並依各 App 設定的權限等級運作。',
+        body: '代理程式與 App 在每個人自己的電腦上、於沙箱中執行動作，只能存取該使用者授權的資料夾，並依各 App 設定的權限等級運作。在 Windows 上，沙箱需要 Windows 11 24H2，並安裝 2026 年 8 月的更新。',
       },
     ],
     faqNote: '關於企業使用 Hearthscale 的常見問題。',
@@ -442,132 +442,121 @@ const messages: Messages = {
       },
     ],
   },
-  // The page of the models a computer can run: the form and its answer, what
-  // decides which models run, the chat models for the usual graphics memory,
-  // how the speeds are measured, and the questions of a visitor who searched
-  // for it.
   run: {
-    h1: 'What AI models can your computer run?',
-    lead: 'Choose the memory of your graphics card and of your computer to see the recommended models, with their size and speed.',
+    h1: '你的電腦能跑哪些 AI 模型？',
+    lead: '選擇顯示卡和電腦的記憶體容量，即可查看推薦的模型，以及模型的大小和實測速度。',
     form: {
-      label: 'Your computer',
-      graphics: 'Graphics memory',
-      none: 'None or integrated graphics',
-      memory: 'Memory',
-      cards: 'Graphics cards',
-      // {0} is a number.
+      label: '你的電腦',
+      graphics: '顯示卡記憶體',
+      none: '無或內建顯示卡',
+      memory: '記憶體容量',
+      cards: '顯示卡',
       gigabytes: '{0} GB',
-      // {0} is the name of a graphics card, {1} its memory in gigabytes.
-      card: '{0}, {1}',
-      system: 'System memory',
+      card: '{0}（{1}）',
+      system: '系統記憶體',
     },
     kinds: {
-      chat: 'Chat models',
-      transcription: 'Transcription models',
-      speech: 'Speech models',
-      image: 'Image models',
-      music: 'Music models',
-      video: 'Video models',
+      chat: '聊天模型',
+      transcription: '語音轉文字模型',
+      speech: '語音合成模型',
+      image: '影像模型',
+      music: '音樂模型',
+      video: '影片模型',
     },
     fit: {
       whole: {
-        label: 'All on the graphics card',
-        tip: 'Your graphics card holds the whole model and room for its work.',
+        label: '完全在顯示卡上',
+        tip: '你的顯示卡能容納整個模型，並保留模型運作所需的空間。',
       },
       part: {
-        label: 'Partly on the graphics card',
-        tip: 'Your graphics card holds part of the model, and the rest is in system memory, which is slower.',
+        label: '部分在顯示卡上',
+        tip: '你的顯示卡能容納模型的一部分，其餘部分放在系統記憶體中，速度較慢。',
       },
       processor: {
-        label: 'On the processor',
-        tip: 'The model is in system memory, and the processor does the work.',
+        label: '在處理器上',
+        tip: '模型放在系統記憶體中，由處理器執行運算。',
       },
     },
-    // {0} is a number.
-    speed: '{0} tokens a second',
-    // {0} is a number of computers, five or more.
-    measured: 'Measured on {0} computers',
-    estimated: 'Estimated',
-    open: 'Open in Hearthscale',
-    failed: 'The recommended models could not be loaded. Try again later.',
+    speed: '每秒 {0} 個 token',
+    measured: '在 {0} 台電腦上實測',
+    open: '在 Hearthscale 中開啟',
+    failed: '無法載入推薦的模型。請稍後再試。',
     explain: {
-      title: 'What decides which models your computer can run',
+      title: '本地 AI 模型的硬體需求',
       body: [
-        'Memory. While you use a model, its weights, the files you download, stay in memory. A chat model also keeps its context there: the conversation and the files you give it.',
-        'A graphics card does the work fastest from its own memory, also called VRAM. Hearthscale Server keeps 512 MB of it for other programs, and a chat model’s context takes 15% of the size of its files, at least 1.5 GB. Where the graphics card cannot hold the whole model, the rest goes to system memory, which is slower.',
-        'With no graphics card, the processor does the work, and half of system memory is the most a model can use. Integrated graphics share system memory, so they count as no graphics card.',
-        'Quantization stores the weights at lower precision. A smaller quantization needs less memory and disk space, with some loss of quality.',
-        'The models are recommended by the same estimate as the Recommended list of Hearthscale Server. Before it loads a model, the Server plans the memory from what is free at that moment.',
+        '關鍵在於記憶體。使用模型時，模型的權重，也就是你下載的檔案，會一直放在記憶體中。聊天模型還會將上下文放在記憶體中，也就是對話內容和你提供的檔案。',
+        '顯示卡使用自己的記憶體（又稱 VRAM）運算時速度最快。Hearthscale Server 會保留其中 512 MB 給其他程式使用，而聊天模型的上下文會占用模型檔案大小的 15%，至少 1.5 GB。顯示卡無法容納整個模型時，其餘部分會放到系統記憶體中，速度較慢。',
+        '沒有顯示卡時，由處理器執行運算，Hearthscale 只推薦一半系統記憶體放得下的模型。內建顯示卡與系統共用記憶體，因此視同沒有顯示卡。',
+        '量化是以較低的精度儲存權重。位元數越低的量化，所需的記憶體和磁碟空間越少，但品質會有些損失。',
+        '這裡的推薦模型，與 Hearthscale Server 的 Recommended 清單採用相同的估算方式。載入模型前，Server 會依據當下可用的記憶體規劃配置。',
       ],
-      more: 'How the Server plans a load',
+      more: 'Server 如何規劃模型載入',
     },
-    // Each section: the chat models recommended for one computer, filled in
-    // by the browser under words that state that computer.
     sections: {
       '8-gb': {
-        title: 'Chat models for 8 GB of VRAM',
-        body: 'The local LLMs recommended for a graphics card with 8 GB of memory and 16 GB of system memory. The card holds a chat model of up to 6 GB whole, with room for its context.',
+        title: '8 GB VRAM 適用的聊天模型',
+        body: '以下本地 LLM 推薦用於 8 GB 記憶體的顯示卡，搭配 16 GB 系統記憶體。顯示卡能完整容納最大 6 GB 的聊天模型，並保留上下文所需的空間。',
       },
       '12-gb': {
-        title: 'Chat models for 12 GB of VRAM',
-        body: 'The local LLMs recommended for a graphics card with 12 GB of memory and 32 GB of system memory. The card holds a chat model of up to 10 GB whole, with room for its context.',
+        title: '12 GB VRAM 適用的聊天模型',
+        body: '以下本地 LLM 推薦用於 12 GB 記憶體的顯示卡，搭配 32 GB 系統記憶體。顯示卡能完整容納最大 10 GB 的聊天模型，並保留上下文所需的空間。',
       },
       '16-gb': {
-        title: 'Chat models for 16 GB of VRAM',
-        body: 'The local LLMs recommended for a graphics card with 16 GB of memory and 32 GB of system memory. The card holds a chat model of up to about 13 GB whole, with room for its context.',
+        title: '16 GB VRAM 適用的聊天模型',
+        body: '以下本地 LLM 推薦用於 16 GB 記憶體的顯示卡，搭配 32 GB 系統記憶體。顯示卡能完整容納最大約 13 GB 的聊天模型，並保留上下文所需的空間。',
       },
       '24-gb': {
-        title: 'Chat models for 24 GB of VRAM',
-        body: 'The local LLMs recommended for a graphics card with 24 GB of memory and 64 GB of system memory. The card holds a chat model of up to about 20 GB whole, with room for its context.',
+        title: '24 GB VRAM 適用的聊天模型',
+        body: '以下本地 LLM 推薦用於 24 GB 記憶體的顯示卡，搭配 64 GB 系統記憶體。顯示卡能完整容納最大約 20 GB 的聊天模型，並保留上下文所需的空間。',
       },
       'no-graphics-card': {
-        title: 'Chat models without a graphics card',
-        body: 'The local LLMs recommended for a computer with no graphics card, or with integrated graphics, and 16 GB of system memory. Half of system memory, 8 GB, holds the model, and the processor does the work.',
+        title: '沒有顯示卡時適用的聊天模型',
+        body: '以下本地 LLM 推薦用於沒有顯示卡或只有內建顯示卡、配備 16 GB 系統記憶體的電腦。一半的系統記憶體，也就是 8 GB，用來存放模型，並由處理器執行運算。',
       },
     },
     speeds: {
-      title: 'How the speeds are measured',
+      title: '速度的測量方式',
       body: [
-        'Hearthscale Server measures the writing speed of each chat model, and sends the median of the day in a daily performance report while Share usage data is on.',
-        'A speed is shown as measured where at least five computers with the same graphics memory, or the same graphics card, reported the model in the last 30 days. It is the median of their speeds. A report names no device, so two computers count as different where their processor, system memory or largest graphics device differ. Elsewhere, the speed is estimated from the size of the model and the memory it is in.',
+        'Hearthscale Server 會測量每個聊天模型的生成速度，並在 Share usage data 開啟時，於每日效能報告中傳送當天的中位數。',
+        '如果過去 30 天內，至少有五台電腦回報了某個模型，而且這些電腦都沒有顯示卡、顯示卡記憶體都在同一區間（不超過 8、12、16 或 24 GB，或更大），或顯示卡都相同，就會顯示該模型的速度，也就是這些電腦速度的中位數。報告不會指明是哪台裝置，因此處理器、系統記憶體或最大的 GPU 不同的兩台電腦，會視為不同的電腦。回報某個模型的電腦不足這個數量時，暫不顯示該模型的速度。',
       ],
-      more: 'What a daily report holds',
+      more: '每日報告包含哪些內容',
     },
-    faqNote: 'Frequently asked questions about running AI on your computer.',
+    faqNote: '關於在電腦上執行 AI 的常見問題。',
     faq: [
       {
-        question: 'Can I run AI without a graphics card?',
+        question: '沒有顯示卡可以跑 AI 嗎？',
         answer:
-          'Yes. Without a graphics card, the processor does the work in system memory, which is slower. Choose None or integrated graphics above to see the models recommended for your memory.',
+          '可以。沒有顯示卡時，由處理器在系統記憶體中執行運算，速度較慢。在本頁的表單中選擇「無或內建顯示卡」，即可查看推薦給你記憶體容量的模型。',
       },
       {
-        question: 'How much VRAM do I need for a local LLM?',
+        question: '本地 LLM 需要多少 VRAM？',
         answer:
-          'Your graphics card must hold the model’s files and its context, which takes 15% of the size of the files and at least 1.5 GB. Hearthscale Server also keeps 512 MB of the card for other programs. So an 8 GB card holds a chat model of up to 6 GB whole, and a 24 GB card one of about 20 GB. Where the card holds less, the rest goes to system memory, which is slower.',
+          '你的顯示卡必須容納模型的檔案和上下文，上下文會占用檔案大小的 15%，至少 1.5 GB。Hearthscale Server 也會保留顯示卡的 512 MB 給其他程式使用。因此，8 GB 的顯示卡能完整容納最大 6 GB 的聊天模型，24 GB 的顯示卡則能容納約 20 GB 的模型。顯示卡容納不下的部分會放到系統記憶體中，速度較慢。',
       },
       {
-        question: 'Does it work with AMD graphics cards?',
+        question: '可以用 AMD 顯示卡跑 AI 嗎？',
         answer:
-          'Yes. On Windows and Linux, Hearthscale Server runs models on AMD, Intel and NVIDIA graphics cards with the Vulkan build of each runtime. On Windows with an NVIDIA graphics card, the Server then moves to the faster CUDA builds.',
+          '可以。在 Windows 和 Linux 上，Hearthscale Server 會使用各執行環境的 Vulkan 建置版本（若有提供），在 AMD、Intel 和 NVIDIA 顯示卡上執行模型。在配備 NVIDIA 顯示卡的 Windows 電腦上，Server 隨後會改用速度更快的 CUDA 建置版本。',
       },
       {
-        question: 'Can I run AI on a laptop?',
+        question: '筆電可以跑 AI 嗎？',
         answer:
-          'Yes. Integrated graphics share system memory, so a laptop with integrated graphics gets the recommendations for no graphics card. A laptop with a graphics card of its own gets those for the memory of that card.',
+          '可以。內建顯示卡與系統共用記憶體，因此配備內建顯示卡的筆電，取得的推薦與沒有顯示卡時相同。配備獨立顯示卡的筆電，則會依該顯示卡的記憶體取得推薦。',
       },
       {
-        question: 'What does tokens a second mean?',
+        question: '「每秒 token 數」是什麼意思？',
         answer:
-          'A token is a short piece of text, often part of a word. An answer is written one token at a time, so the tokens a second tell you how fast it appears.',
+          'Token 是一小段文字，通常是詞的一部分。回答是一次一個 token 逐步寫出的，因此每秒 token 數代表回答出現的速度。',
       },
       {
-        question: 'Can I run a model that is not on this page?',
+        question: '可以執行這個頁面上沒有的模型嗎？',
         answer:
-          'Yes. Explore in Hearthscale Server searches all of Hugging Face, and the mark below each file shows whether your graphics card holds it. Any model that a runtime of Hearthscale Server can run is supported.',
+          '可以。Hearthscale Server 的 Explore 可以搜尋整個 Hugging Face，每個檔案下方的標記會顯示你的顯示卡能否容納該檔案。Hearthscale Server 的執行環境能執行的任何模型都受支援。',
       },
       {
-        question: 'Which systems does Hearthscale run on?',
-        answer: 'A 64-bit computer with Windows 10 or 11, or Linux. macOS is coming soon.',
+        question: 'Hearthscale 可以在哪些系統上執行？',
+        answer: '一台搭載 Windows 10 或 11，或是 Linux 的 64 位元電腦。macOS 版即將推出。',
       },
     ],
   },
@@ -612,7 +601,7 @@ const messages: Messages = {
         {
           question: 'ChatGPT 可以離線使用嗎？',
           answer:
-            '不行。ChatGPT 在 OpenAI 的伺服器上執行，需要網路連線。使用 Hearthscale，你可以和在自己電腦上執行的 Qwen 或 Gemma 等模型聊天，完全不需要網路連線。',
+            '不行。ChatGPT 在 OpenAI 的伺服器上執行，需要網路連線。使用 Hearthscale，你可以和自己電腦上的 Qwen 或 Gemma 等模型聊天，完全不需要網路連線。',
         },
         {
           question: '哪些功能需要網路連線？',
@@ -674,7 +663,7 @@ const messages: Messages = {
         {
           question: '本地 AI 安全嗎？',
           answer:
-            '你的資料留在你的裝置上，而 Hearthscale 會限制 App 能做的事。每個 App 都在沙箱中執行，只能存取你授權的檔案和資料夾，你也可以為每個 App 設定權限等級。使用你 Server 上模型的裝置，絕對無法存取那台機器上的檔案。',
+            '你的資料留在你的裝置上，而 Hearthscale 會限制 App 能做的事。每個 App 都在沙箱中執行，只能存取你授權的檔案和資料夾，你也可以為每個 App 設定權限等級。在 Windows 上，沙箱需要 Windows 11 24H2，並安裝 2026 年 8 月的更新。使用你 Server 上模型的裝置，絕對無法存取那台機器上的檔案。',
         },
         {
           question: '也可以使用雲端模型嗎？',
@@ -747,7 +736,7 @@ const messages: Messages = {
     server: {
       h1: '家用 AI 伺服器，所有裝置共用。',
       lead: [
-        '在效能最強的裝置上執行 AI 模型，再從其他每台裝置使用。',
+        '在效能最強的裝置上執行 AI 模型，其他每台裝置都能使用。',
         '免費、端對端加密，無須開放連接埠。',
       ],
       points: [
@@ -765,7 +754,7 @@ const messages: Messages = {
         },
         {
           title: '各類模型集中一處。',
-          body: 'Hearthscale Server 會為你所有的 App 下載、載入並執行模型：聊天、視覺、語音轉文字、語音、圖片、音樂和影片。Explore 會搜尋 Hugging Face，並標示每個檔案能否放進你顯示卡的記憶體。執行環境是執行模型的程式，Server 會為每種執行環境安裝適合你硬體的建置版本。',
+          body: 'Hearthscale Server 會為你所有的 App 下載、載入並執行模型：聊天、視覺、語音轉文字、語音、圖片、音樂和影片。Explore 會搜尋 Hugging Face，並標示你的顯示卡能否容納每個檔案。執行環境是執行模型的程式，Server 會為每種執行環境安裝適合你硬體的建置版本。',
         },
         {
           title: '沒有螢幕的家用伺服器。',
@@ -823,7 +812,7 @@ const messages: Messages = {
         {
           question: '家用 AI 伺服器需要什麼硬體？',
           answer:
-            '一台搭載 Windows 10 或 11，或是 Linux，並保持開機的 64 位元裝置：進入睡眠的裝置無法回應。顯示卡的記憶體越大，能放進的模型就越大；下載前，Explore 會標示每個檔案能否放進。沒有顯示卡時，模型會在處理器上執行。',
+            '一台搭載 Windows 10 或 11，或是 Linux，並保持開機的 64 位元裝置：進入睡眠的裝置無法回應。顯示卡的記憶體越大，能放進的模型就越大；下載前，Explore 會標示顯示卡能否容納每個檔案。沒有顯示卡時，模型會在處理器上執行。',
         },
         {
           question: 'Hearthscale Server 可以在 Mac 上執行嗎？',
@@ -1450,7 +1439,7 @@ const messages: Messages = {
         },
         {
           title: 'PDF、Word、Excel、PowerPoint 等格式。',
-          body: 'Hearthscale 可讀取 PDF、Word、Excel、PowerPoint 和 OpenDocument 試算表檔案的文字，以及 Markdown、CSV 等文字檔。沒有文字的頁面（例如掃描檔），會由這台電腦上 Server 的視覺模型（能讀取圖片的模型）讀取。相片和其他檔案則依名稱、資料夾、大小和日期尋找。',
+          body: 'Hearthscale 可讀取 PDF、Word、Excel、PowerPoint 和 OpenDocument 試算表檔案的文字，以及 Markdown、CSV 等文字檔。沒有文字的頁面（例如掃描檔），會由這台電腦上 Server 的視覺模型（專為圖片設計的模型）讀取。相片和其他檔案則依名稱、資料夾、大小和日期尋找。',
         },
         {
           title: '一個資料夾，或整台電腦。',
@@ -1458,7 +1447,7 @@ const messages: Messages = {
         },
         {
           title: '依語意搜尋，無須任何設定。',
-          body: '嵌入模型會將文字轉換成代表其意義的數字，讓搜尋能依內容找到段落，而不只是比對完全相同的字詞。加入第一個位置時，你的 Server 會下載推薦的嵌入模型；在配備顯示卡的裝置上，還會下載重新排序（rerank）模型，將最相關的段落排在最前面。你不需要設定資料庫，也不必撰寫程式碼。',
+          body: '嵌入模型會將文字轉換成代表其意義的數字，讓搜尋能依內容找到段落，而不只是比對完全相同的字詞。加入第一個位置時，你的 Server 會下載推薦的嵌入模型；在配備顯示卡的裝置上，還會下載重新排序（rerank）模型，以便最相關的段落排在最前面。你不需要設定資料庫，也不必撰寫程式碼。',
         },
       ],
       steps: {
@@ -1503,7 +1492,7 @@ const messages: Messages = {
         {
           question: 'Hearthscale 可以作為本地版 NotebookLM 的替代方案嗎？',
           answer:
-            '如果是針對你自己檔案的問題，可以。NotebookLM（現已更名為 Gemini Notebook）是線上服務：你需要登入 Google 帳戶，在瀏覽器或行動 App 中使用，免費方案每本筆記本最多可加入 50 個來源。使用 Hearthscale 時，File search 會在你的裝置上直接讀取整個資料夾，無須帳號。Gemini Notebook 能對來源做更多處理，例如語音摘要和心智圖，也能在 Mac 上使用，而 Hearthscale 目前還不支援 Mac。',
+            '如果是針對你自己檔案的問題，可以。NotebookLM（現已更名為 Gemini Notebook）是 Google 的線上服務，需搭配 Google 帳戶使用。使用 Hearthscale 時，File search 會在你的裝置上直接讀取整個資料夾，無須帳號。',
         },
         {
           question: '讀取我的檔案需要多久？',

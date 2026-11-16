@@ -82,9 +82,9 @@ const messages: Messages = {
         'Posez des questions sur vos fichiers PDF, Word, Excel et PowerPoint, sur votre appareil. Chaque réponse indique le fichier et la page. Gratuit et privé.',
     },
     run: {
-      title: 'What AI models can my computer run? - Hearthscale',
+      title: 'Quelle IA mon PC peut-il faire tourner ? - Hearthscale',
       description:
-        'Choose your graphics memory and system memory to see the local AI models recommended for your computer, with their speed on real computers.',
+        'Choisissez la VRAM et la mémoire vive de votre PC pour voir les modèles d’IA locale recommandés, avec leur vitesse mesurée sur de vrais ordinateurs.',
     },
   },
   nav: {
@@ -261,7 +261,7 @@ const messages: Messages = {
     private: 'IA privée',
     airGapped: 'IA en réseau isolé',
     compare: 'Comparatifs',
-    run: 'What can I run?',
+    run: 'Quelle IA pour mon PC ?',
     developers: 'Développeurs',
     build: 'Créer une app',
     publish: 'Publier',
@@ -405,11 +405,11 @@ const messages: Messages = {
       },
       {
         title: 'Sur site, avec ou sans internet.',
-        body: 'Sur un même réseau, les ordinateurs trouvent le Server par découverte locale et s’y connectent directement, sans compte ni accès à internet. Depuis un autre réseau, ils se connectent avec l’identifiant du Server (endpoint ID).',
+        body: 'Sur un même réseau, les ordinateurs trouvent le Server par découverte locale et s’y connectent directement, sans compte ni accès à internet. Depuis un autre réseau, ils se connectent avec l’identifiant du Server (endpoint id).',
       },
       {
         title: 'Chiffré et approuvé, appareil par appareil.',
-        body: 'Les connexions sont chiffrées de bout en bout avec iroh, et le Server demande votre accord avant chaque connexion d’un nouvel appareil. Un appareil connecté peut utiliser les modèles, sans jamais accéder aux fichiers, aux processus ni aux identifiants de la machine qui héberge le Server.',
+        body: 'Les connexions sont chiffrées de bout en bout avec iroh, et un appareil qui n’est pas connecté à votre compte nécessite votre accord sur le Server. Un appareil connecté peut utiliser les modèles, sans jamais accéder aux fichiers, aux processus ni aux identifiants de la machine qui héberge le Server.',
       },
       {
         title: 'Vos données restent en interne.',
@@ -421,7 +421,7 @@ const messages: Messages = {
       },
       {
         title: 'Chaque app dans un bac à sable.',
-        body: 'Les agents et les apps agissent sur l’ordinateur de chaque personne, dans un bac à sable, avec accès aux seuls dossiers que cette personne autorise, et au niveau d’autorisation défini pour chaque app.',
+        body: 'Les agents et les apps agissent sur l’ordinateur de chaque personne, dans un bac à sable, avec accès aux seuls dossiers que cette personne autorise, et au niveau d’autorisation défini pour chaque app. Sous Windows, le bac à sable nécessite Windows 11 24H2 avec la mise à jour d’août 2026.',
       },
     ],
     faqNote: 'Questions fréquentes sur Hearthscale pour les entreprises.',
@@ -429,7 +429,7 @@ const messages: Messages = {
       {
         question: 'Peut-on utiliser Hearthscale sur site, sans accès à internet ?',
         answer:
-          'Oui. Installez Hearthscale, démarrez Hearthscale Server une fois avec une connexion pour qu’il télécharge ses moteurs d’inférence, puis téléchargez vos modèles. Ensuite, plus rien n’a besoin d’internet, et les ordinateurs d’un même réseau trouvent le Server par découverte locale.',
+          'Oui. Installez Hearthscale, démarrez Hearthscale Server une fois avec une connexion pour que le Server télécharge les moteurs d’inférence, puis téléchargez vos modèles. Ensuite, plus rien n’a besoin d’internet, et les ordinateurs d’un même réseau trouvent le Server par découverte locale.',
       },
       {
         question: 'Quels modèles peut-on utiliser ?',
@@ -453,132 +453,122 @@ const messages: Messages = {
       },
     ],
   },
-  // The page of the models a computer can run: the form and its answer, what
-  // decides which models run, the chat models for the usual graphics memory,
-  // how the speeds are measured, and the questions of a visitor who searched
-  // for it.
   run: {
-    h1: 'What AI models can your computer run?',
-    lead: 'Choose the memory of your graphics card and of your computer to see the recommended models, with their size and speed.',
+    h1: 'Quels modèles d’IA votre PC peut-il faire tourner ?',
+    lead: 'Choisissez la mémoire de votre carte graphique et celle de votre ordinateur pour voir les modèles recommandés, avec leur taille et leur vitesse mesurée.',
     form: {
-      label: 'Your computer',
-      graphics: 'Graphics memory',
-      none: 'None or integrated graphics',
-      memory: 'Memory',
-      cards: 'Graphics cards',
-      // {0} is a number.
-      gigabytes: '{0} GB',
-      // {0} is the name of a graphics card, {1} its memory in gigabytes.
+      label: 'Votre ordinateur',
+      graphics: 'Mémoire graphique',
+      none: 'Aucune ou puce graphique intégrée',
+      memory: 'Mémoire',
+      cards: 'Cartes graphiques',
+      gigabytes: '{0} Go',
       card: '{0}, {1}',
-      system: 'System memory',
+      system: 'Mémoire vive',
     },
     kinds: {
-      chat: 'Chat models',
-      transcription: 'Transcription models',
-      speech: 'Speech models',
-      image: 'Image models',
-      music: 'Music models',
-      video: 'Video models',
+      chat: 'Modèles de chat',
+      transcription: 'Modèles de transcription',
+      speech: 'Modèles de synthèse vocale',
+      image: 'Modèles d’image',
+      music: 'Modèles de musique',
+      video: 'Modèles de vidéo',
     },
     fit: {
       whole: {
-        label: 'All on the graphics card',
-        tip: 'Your graphics card holds the whole model and room for its work.',
+        label: 'Entièrement sur la carte graphique',
+        tip: 'Votre carte graphique contient tout le modèle, avec la place nécessaire à son travail.',
       },
       part: {
-        label: 'Partly on the graphics card',
-        tip: 'Your graphics card holds part of the model, and the rest is in system memory, which is slower.',
+        label: 'En partie sur la carte graphique',
+        tip: 'Votre carte graphique contient une partie du modèle, et le reste est en mémoire vive, qui est plus lente.',
       },
       processor: {
-        label: 'On the processor',
-        tip: 'The model is in system memory, and the processor does the work.',
+        label: 'Sur le processeur',
+        tip: 'Le modèle est en mémoire vive, et le processeur fait le travail.',
       },
     },
-    // {0} is a number.
-    speed: '{0} tokens a second',
-    // {0} is a number of computers, five or more.
-    measured: 'Measured on {0} computers',
-    estimated: 'Estimated',
-    open: 'Open in Hearthscale',
-    failed: 'The recommended models could not be loaded. Try again later.',
+    speed: '{0} tokens par seconde',
+    measured: 'Mesuré sur {0} ordinateurs',
+    open: 'Ouvrir dans Hearthscale',
+    failed: 'Impossible de charger les modèles recommandés. Réessayez plus tard.',
     explain: {
-      title: 'What decides which models your computer can run',
+      title: 'Ce qui détermine les modèles que votre PC peut faire tourner',
       body: [
-        'Memory. While you use a model, its weights, the files you download, stay in memory. A chat model also keeps its context there: the conversation and the files you give it.',
-        'A graphics card does the work fastest from its own memory, also called VRAM. Hearthscale Server keeps 512 MB of it for other programs, and a chat model’s context takes 15% of the size of its files, at least 1.5 GB. Where the graphics card cannot hold the whole model, the rest goes to system memory, which is slower.',
-        'With no graphics card, the processor does the work, and half of system memory is the most a model can use. Integrated graphics share system memory, so they count as no graphics card.',
-        'Quantization stores the weights at lower precision. A smaller quantization needs less memory and disk space, with some loss of quality.',
-        'The models are recommended by the same estimate as the Recommended list of Hearthscale Server. Before it loads a model, the Server plans the memory from what is free at that moment.',
+        'La mémoire. Pendant que vous utilisez un modèle, ses poids, c’est-à-dire les fichiers que vous téléchargez, restent en mémoire. Un modèle de chat y garde aussi son contexte : la conversation et les fichiers que vous lui donnez.',
+        'Une carte graphique travaille le plus vite à partir de sa propre mémoire, aussi appelée VRAM. Hearthscale Server en réserve 512 Mo aux autres programmes, et le contexte d’un modèle de chat occupe 15 % de la taille de ses fichiers, au moins 1,5 Go. Lorsque la carte graphique ne peut pas contenir tout le modèle, le reste va en mémoire vive, qui est plus lente.',
+        'Sans carte graphique, le processeur fait le travail, et Hearthscale ne recommande que des modèles que la moitié de la mémoire vive peut contenir. Une puce graphique intégrée partage la mémoire vive : c’est donc comme s’il n’y avait pas de carte graphique.',
+        'La quantification stocke les poids avec une précision moindre. Une quantification plus basse demande moins de mémoire et d’espace disque, avec une certaine perte de qualité.',
+        'Les modèles sont recommandés selon la même estimation que la liste Recommended de Hearthscale Server. Avant de charger un modèle, le Server planifie la mémoire d’après ce qui est libre à ce moment-là.',
       ],
-      more: 'How the Server plans a load',
+      more: 'Comment le Server planifie un chargement',
     },
-    // Each section: the chat models recommended for one computer, filled in
-    // by the browser under words that state that computer.
     sections: {
       '8-gb': {
-        title: 'Chat models for 8 GB of VRAM',
-        body: 'The local LLMs recommended for a graphics card with 8 GB of memory and 16 GB of system memory. The card holds a chat model of up to 6 GB whole, with room for its context.',
+        title: 'Modèles de chat pour 8 Go de VRAM',
+        body: 'Les LLM locaux recommandés pour une carte graphique de 8 Go, avec 16 Go de mémoire vive. La carte peut contenir entièrement un modèle de chat de 6 Go au plus, avec la place nécessaire à son contexte.',
       },
       '12-gb': {
-        title: 'Chat models for 12 GB of VRAM',
-        body: 'The local LLMs recommended for a graphics card with 12 GB of memory and 32 GB of system memory. The card holds a chat model of up to 10 GB whole, with room for its context.',
+        title: 'Modèles de chat pour 12 Go de VRAM',
+        body: 'Les LLM locaux recommandés pour une carte graphique de 12 Go, avec 32 Go de mémoire vive. La carte peut contenir entièrement un modèle de chat de 10 Go au plus, avec la place nécessaire à son contexte.',
       },
       '16-gb': {
-        title: 'Chat models for 16 GB of VRAM',
-        body: 'The local LLMs recommended for a graphics card with 16 GB of memory and 32 GB of system memory. The card holds a chat model of up to about 13 GB whole, with room for its context.',
+        title: 'Modèles de chat pour 16 Go de VRAM',
+        body: 'Les LLM locaux recommandés pour une carte graphique de 16 Go, avec 32 Go de mémoire vive. La carte peut contenir entièrement un modèle de chat d’environ 13 Go au plus, avec la place nécessaire à son contexte.',
       },
       '24-gb': {
-        title: 'Chat models for 24 GB of VRAM',
-        body: 'The local LLMs recommended for a graphics card with 24 GB of memory and 64 GB of system memory. The card holds a chat model of up to about 20 GB whole, with room for its context.',
+        title: 'Modèles de chat pour 24 Go de VRAM',
+        body: 'Les LLM locaux recommandés pour une carte graphique de 24 Go, avec 64 Go de mémoire vive. La carte peut contenir entièrement un modèle de chat d’environ 20 Go au plus, avec la place nécessaire à son contexte.',
       },
       'no-graphics-card': {
-        title: 'Chat models without a graphics card',
-        body: 'The local LLMs recommended for a computer with no graphics card, or with integrated graphics, and 16 GB of system memory. Half of system memory, 8 GB, holds the model, and the processor does the work.',
+        title: 'Modèles de chat sans carte graphique',
+        body: 'Les LLM locaux recommandés pour un ordinateur sans carte graphique, ou avec une puce graphique intégrée, et 16 Go de mémoire vive. La moitié de la mémoire vive, soit 8 Go, contient le modèle, et le processeur fait le travail.',
       },
     },
     speeds: {
-      title: 'How the speeds are measured',
+      title: 'Comment les vitesses sont mesurées',
       body: [
-        'Hearthscale Server measures the writing speed of each chat model, and sends the median of the day in a daily performance report while Share usage data is on.',
-        'A speed is shown as measured where at least five computers with the same graphics memory, or the same graphics card, reported the model in the last 30 days. It is the median of their speeds. A report names no device, so two computers count as different where their processor, system memory or largest graphics device differ. Elsewhere, the speed is estimated from the size of the model and the memory it is in.',
+        'Hearthscale Server mesure la vitesse d’écriture de chaque modèle de chat, et envoie la médiane du jour dans un rapport de performances quotidien tant que Share usage data est activé.',
+        'Une vitesse est affichée lorsqu’au moins cinq ordinateurs ont transmis des rapports sur ce modèle au cours des 30 derniers jours, tous sans carte graphique, tous avec une mémoire graphique dans la même tranche (jusqu’à 8, 12, 16 ou 24 Go, ou plus), ou tous avec la même carte graphique. Il s’agit de la médiane de leurs vitesses. Un rapport n’identifie aucun appareil : deux ordinateurs comptent donc comme différents lorsque leur processeur, leur mémoire vive ou leur plus gros processeur graphique diffèrent. Si moins d’ordinateurs ont transmis des rapports sur un modèle, aucune vitesse n’est encore affichée.',
       ],
-      more: 'What a daily report holds',
+      more: 'Ce que contient un rapport quotidien',
     },
-    faqNote: 'Frequently asked questions about running AI on your computer.',
+    faqNote: 'Questions fréquentes sur l’IA locale et votre ordinateur.',
     faq: [
       {
-        question: 'Can I run AI without a graphics card?',
+        question: 'Puis-je faire tourner une IA sans carte graphique ?',
         answer:
-          'Yes. Without a graphics card, the processor does the work in system memory, which is slower. Choose None or integrated graphics above to see the models recommended for your memory.',
+          'Oui. Sans carte graphique, le processeur fait le travail en mémoire vive, ce qui est plus lent. Dans le formulaire de cette page, choisissez « Aucune ou puce graphique intégrée » pour voir les modèles recommandés pour votre mémoire.',
       },
       {
-        question: 'How much VRAM do I need for a local LLM?',
+        question: 'Combien de VRAM faut-il pour un LLM local ?',
         answer:
-          'Your graphics card must hold the model’s files and its context, which takes 15% of the size of the files and at least 1.5 GB. Hearthscale Server also keeps 512 MB of the card for other programs. So an 8 GB card holds a chat model of up to 6 GB whole, and a 24 GB card one of about 20 GB. Where the card holds less, the rest goes to system memory, which is slower.',
+          'Votre carte graphique doit contenir les fichiers du modèle et son contexte, qui occupe 15 % de la taille des fichiers et au moins 1,5 Go. Hearthscale Server réserve aussi 512 Mo de la carte aux autres programmes. Une carte de 8 Go peut donc contenir entièrement un modèle de chat de 6 Go au plus, et une carte de 24 Go, un modèle d’environ 20 Go. Lorsque la carte ne peut pas tout contenir, le reste va en mémoire vive, qui est plus lente.',
       },
       {
-        question: 'Does it work with AMD graphics cards?',
+        question: 'Est-ce compatible avec les cartes graphiques AMD ?',
         answer:
-          'Yes. On Windows and Linux, Hearthscale Server runs models on AMD, Intel and NVIDIA graphics cards with the Vulkan build of each runtime. On Windows with an NVIDIA graphics card, the Server then moves to the faster CUDA builds.',
+          'Oui. Sous Windows et Linux, Hearthscale Server exécute les modèles sur les cartes graphiques AMD, Intel et NVIDIA avec la version Vulkan de chaque moteur d’inférence qui en propose une. Sous Windows, avec une carte graphique NVIDIA, le Server passe ensuite aux versions CUDA, plus rapides.',
       },
       {
-        question: 'Can I run AI on a laptop?',
+        question: 'Puis-je faire tourner une IA sur un ordinateur portable ?',
         answer:
-          'Yes. Integrated graphics share system memory, so a laptop with integrated graphics gets the recommendations for no graphics card. A laptop with a graphics card of its own gets those for the memory of that card.',
+          'Oui. Une puce graphique intégrée partage la mémoire vive : un portable qui en est équipé reçoit donc les recommandations pour un ordinateur sans carte graphique. Un portable doté de sa propre carte graphique reçoit celles qui correspondent à la mémoire de cette carte.',
       },
       {
-        question: 'What does tokens a second mean?',
+        question: 'Que signifie « tokens par seconde » ?',
         answer:
-          'A token is a short piece of text, often part of a word. An answer is written one token at a time, so the tokens a second tell you how fast it appears.',
+          'Un token est un court fragment de texte, souvent une partie de mot. Une réponse s’écrit un token à la fois : le nombre de tokens par seconde indique donc la vitesse à laquelle elle s’affiche.',
       },
       {
-        question: 'Can I run a model that is not on this page?',
+        question: 'Puis-je exécuter un modèle qui ne figure pas sur cette page ?',
         answer:
-          'Yes. Explore in Hearthscale Server searches all of Hugging Face, and the mark below each file shows whether your graphics card holds it. Any model that a runtime of Hearthscale Server can run is supported.',
+          'Oui. Explore, dans Hearthscale Server, effectue des recherches dans tout Hugging Face, et l’indication sous chaque fichier montre si votre carte graphique peut le contenir. Tout modèle qu’un moteur d’inférence de Hearthscale Server peut exécuter est pris en charge.',
       },
       {
-        question: 'Which systems does Hearthscale run on?',
-        answer: 'A 64-bit computer with Windows 10 or 11, or Linux. macOS is coming soon.',
+        question: 'Sur quels systèmes Hearthscale fonctionne-t-il ?',
+        answer:
+          'Un ordinateur 64 bits sous Windows 10 ou 11, ou sous Linux. La version macOS arrive bientôt.',
       },
     ],
   },
@@ -623,7 +613,7 @@ const messages: Messages = {
         {
           question: 'Peut-on utiliser ChatGPT hors ligne ?',
           answer:
-            'Non. ChatGPT s’exécute sur les serveurs d’OpenAI et nécessite une connexion internet. Avec Hearthscale, vous discutez avec un modèle comme Qwen ou Gemma qui tourne sur votre propre ordinateur, sans aucune connexion.',
+            'Non. ChatGPT s’exécute sur les serveurs d’OpenAI et nécessite une connexion internet. Avec Hearthscale, vous discutez avec un modèle comme Qwen ou Gemma sur votre propre ordinateur, sans aucune connexion.',
         },
         {
           question: 'Qu’est-ce qui nécessite une connexion internet ?',
@@ -691,7 +681,7 @@ const messages: Messages = {
         {
           question: 'L’IA locale est-elle sûre ?',
           answer:
-            'Vos données restent sur votre appareil, et Hearthscale limite ce que les apps peuvent faire. Chaque app s’exécute dans un bac à sable et n’a accès qu’aux fichiers et dossiers que vous lui confiez, et vous choisissez un niveau d’autorisation pour chaque app. Un appareil qui utilise les modèles de votre Server n’a jamais accès aux fichiers de cette machine.',
+            'Vos données restent sur votre appareil, et Hearthscale limite ce que les apps peuvent faire. Chaque app s’exécute dans un bac à sable et n’a accès qu’aux fichiers et dossiers que vous lui confiez, et vous choisissez un niveau d’autorisation pour chaque app. Sous Windows, le bac à sable nécessite Windows 11 24H2 avec la mise à jour d’août 2026. Un appareil qui utilise les modèles de votre Server n’a jamais accès aux fichiers de cette machine.',
         },
         {
           question: 'Puis-je aussi utiliser des modèles cloud ?',
@@ -783,7 +773,7 @@ const messages: Messages = {
         },
         {
           title: 'Tous les types de modèles au même endroit.',
-          body: 'Hearthscale Server télécharge, charge et exécute les modèles de toutes vos apps : chat, vision, transcription, parole, image, musique et vidéo. Explore effectue des recherches sur Hugging Face et indique si chaque fichier tient dans la mémoire de votre carte graphique. Le Server installe la version de chaque moteur d’inférence, le programme qui exécute un modèle, adaptée à votre matériel.',
+          body: 'Hearthscale Server télécharge, charge et exécute les modèles de toutes vos apps : chat, vision, transcription, parole, image, musique et vidéo. Explore effectue des recherches sur Hugging Face et indique si votre carte graphique peut contenir chaque fichier. Le Server installe la version de chaque moteur d’inférence, le programme qui exécute un modèle, adaptée à votre matériel.',
         },
         {
           title: 'Un serveur maison sans écran.',
@@ -841,7 +831,7 @@ const messages: Messages = {
         {
           question: 'De quel matériel un serveur IA maison a-t-il besoin ?',
           answer:
-            'Un appareil 64 bits sous Windows 10 ou 11, ou sous Linux, qui reste allumé : un appareil en veille ne peut pas répondre. Plus la carte graphique a de mémoire, plus les modèles qu’elle peut contenir sont grands, et Explore indique si chaque fichier tient avant que vous le téléchargiez. Sans carte graphique, les modèles s’exécutent sur le processeur.',
+            'Un appareil 64 bits sous Windows 10 ou 11, ou sous Linux, qui reste allumé : un appareil en veille ne peut pas répondre. Plus la carte graphique a de mémoire, plus les modèles qu’elle peut contenir sont grands, et Explore indique si elle peut contenir chaque fichier avant que vous le téléchargiez. Sans carte graphique, les modèles s’exécutent sur le processeur.',
         },
         {
           question: 'Hearthscale Server fonctionne-t-il sur Mac ?',
@@ -1121,7 +1111,7 @@ const messages: Messages = {
         },
         {
           title: 'Des notes à l’image de votre réunion.',
-          body: 'Notez de courts points sous My notes pendant que les participants parlent, puis choisissez Stop. Vos points et la transcription deviennent des notes organisées selon les sections d’un type de réunion, comme un point en tête-à-tête ou un appel commercial. Vos propres mots restent tels que vous les avez écrits, et l’heure indiquée après chaque ligne ajoutée ouvre ce moment de la transcription.',
+          body: 'Notez de courts points sous My notes pendant que les participants parlent, puis choisissez Stop. Vos points et la transcription deviennent des notes organisées selon les sections d’un type de réunion, comme un tête-à-tête ou un appel commercial. Vos propres mots restent tels que vous les avez écrits, et l’heure indiquée après chaque ligne ajoutée ouvre ce moment de la transcription.',
         },
         {
           title: 'Une transcription en direct, avec les noms.',
@@ -1503,7 +1493,7 @@ const messages: Messages = {
         },
         {
           title: 'PDF, Word, Excel, PowerPoint et plus encore.',
-          body: 'Hearthscale lit le texte des fichiers PDF, Word, Excel, PowerPoint et des feuilles de calcul OpenDocument, ainsi que des fichiers texte comme Markdown et CSV. Les pages sans texte, comme les documents numérisés, sont lues par le modèle de vision du Server de cet ordinateur, un modèle qui lit les images. Les photos et les autres fichiers sont retrouvés par leur nom, leur dossier, leur taille et leur date.',
+          body: 'Hearthscale lit le texte des fichiers PDF, Word, Excel, PowerPoint et des feuilles de calcul OpenDocument, ainsi que des fichiers texte comme Markdown et CSV. Les pages sans texte, comme les documents numérisés, sont lues par le modèle de vision du Server de cet ordinateur, un modèle conçu pour les images. Les photos et les autres fichiers sont retrouvés par leur nom, leur dossier, leur taille et leur date.',
         },
         {
           title: 'Un dossier, ou tout l’ordinateur.',
@@ -1511,7 +1501,7 @@ const messages: Messages = {
         },
         {
           title: 'Une recherche par le sens, sans rien à configurer.',
-          body: 'Un modèle d’embedding, qui transforme un texte en nombres représentant son sens, permet de trouver un passage d’après ce qu’il dit, et pas seulement d’après ses mots exacts. Lorsque vous ajoutez votre premier emplacement, votre Server télécharge un modèle d’embedding recommandé et, sur un appareil doté d’une carte graphique, un modèle de reranking, qui place les meilleurs passages en premier. Vous ne configurez aucune base de données et n’écrivez aucun code.',
+          body: 'Un modèle d’embedding, qui transforme un texte en nombres représentant son sens, permet de trouver un passage d’après ce qu’il dit, et pas seulement d’après ses mots exacts. Lorsque vous ajoutez votre premier emplacement, votre Server télécharge un modèle d’embedding recommandé et, sur un appareil doté d’une carte graphique, un modèle de reranking, pour que les meilleurs passages apparaissent en premier. Vous ne configurez aucune base de données et n’écrivez aucun code.',
         },
       ],
       steps: {
@@ -1556,7 +1546,7 @@ const messages: Messages = {
         {
           question: 'Hearthscale est-il une alternative locale à NotebookLM ?',
           answer:
-            'Pour les questions sur vos propres fichiers, oui. NotebookLM, désormais appelé Gemini Notebook, est un service en ligne : vous l’utilisez dans un navigateur ou dans l’app mobile, connecté à un compte Google, et vous pouvez ajouter jusqu’à 50 sources par notebook avec l’offre gratuite. Avec Hearthscale, File search lit des dossiers entiers là où ils se trouvent, sur votre appareil, sans compte. Gemini Notebook offre davantage de fonctions autour des sources, comme les aperçus audio et les cartes mentales, et fonctionne sur Mac, ce qui n’est pas encore le cas de Hearthscale.',
+            'Pour les questions sur vos propres fichiers, oui. NotebookLM, désormais appelé Gemini Notebook, est un service en ligne de Google que vous utilisez avec un compte Google. Avec Hearthscale, File search lit des dossiers entiers là où ils se trouvent, sur votre appareil, sans compte.',
         },
         {
           question: 'Combien de temps la lecture de mes fichiers prend-elle ?',

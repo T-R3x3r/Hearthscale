@@ -1046,7 +1046,7 @@ function Footer({
         <div className="site-footer-col">
           <strong>{m.footer.compare}</strong>
           {Object.values(COMPARE).map(({ path, name }) => (
-            <a key={path} href={path}>
+            <a key={path} href={path} hrefLang="en">
               {name}
             </a>
           ))}
@@ -1843,7 +1843,9 @@ function Steps({
             className="site-step site-glass site-reveal-item"
             style={{ '--delay': `${0.1 * index}s` } as React.CSSProperties}
           >
-            <span className="site-point-mark site-step-number">{index + 1}</span>
+            <span className="site-point-mark site-step-number" aria-hidden="true">
+              {index + 1}
+            </span>
             <h3 className="site-step-title">{title}</h3>
             <p className="site-body">{body}</p>
           </li>
@@ -1866,7 +1868,12 @@ function Compare({ compare }: { compare: NonNullable<LandingWords['compare']> })
     <section className="site-wrap site-compare site-reveal">
       <h2 className="site-section-title site-reveal-item">{compare.title}</h2>
       <p className="site-note site-reveal-item">{compare.note}</p>
-      <div className="site-compare-scroll site-glass site-reveal-item">
+      <div
+        className="site-compare-scroll site-glass site-reveal-item"
+        role="region"
+        aria-label={compare.title}
+        tabIndex={0}
+      >
         <table className="site-compare-table">
           <thead>
             <tr>
@@ -1922,7 +1929,6 @@ const LANDING_ART: {
   },
   dictation: {
     marks: [KeyboardGlyph, OfflineGlyph, EditGlyph, DocGlyph, 'server', TerminalGlyph],
-    slide: 'meeting-notes',
     app: { name: 'Dictation', path: '/marketplace/apps/dictation' },
   },
   meetingNotes: {

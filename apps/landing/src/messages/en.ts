@@ -88,7 +88,7 @@ export const en = {
     run: {
       title: 'What AI models can my computer run? - Hearthscale',
       description:
-        'Choose your graphics memory and system memory to see the local AI models recommended for your computer, with their speed on real computers.',
+        'Choose your graphics memory and system memory to see the local AI models recommended for your computer, with their speed measured on real computers.',
     },
   },
   nav: {
@@ -419,11 +419,11 @@ export const en = {
       },
       {
         title: 'On-premises, with or without internet.',
-        body: 'On the same network, computers find the Server through local discovery and connect to it directly, with no account and no internet access. From another network, they connect with the Server’s endpoint ID.',
+        body: 'On the same network, computers find the Server through local discovery and connect to it directly, with no account and no internet access. From another network, they connect with the Server’s endpoint id.',
       },
       {
         title: 'Encrypted and approved, device by device.',
-        body: 'Connections are end-to-end encrypted with iroh, and the Server asks before each new device connects. A connected device can use the models and never gets access to the files, processes or credentials of the Server’s machine.',
+        body: 'Connections are end-to-end encrypted with iroh, and a device that is not on your account needs your approval on the Server. A connected device can use the models and never gets access to the files, processes or credentials of the Server’s machine.',
       },
       {
         title: 'Your data stays in-house.',
@@ -435,7 +435,7 @@ export const en = {
       },
       {
         title: 'Every app in a sandbox.',
-        body: 'Agents and apps act on each person’s own computer, in a sandbox, with access only to the folders that person grants and at the permission level set for each app.',
+        body: 'Agents and apps act on each person’s own computer, in a sandbox, with access only to the folders that person grants and at the permission level set for each app. On Windows, the sandbox needs Windows 11 24H2 with the August 2026 update.',
       },
     ],
     faqNote: 'Frequently asked questions about Hearthscale for business.',
@@ -443,7 +443,7 @@ export const en = {
       {
         question: 'Can we run Hearthscale on-premises without internet access?',
         answer:
-          'Yes. Install Hearthscale, start Hearthscale Server once with a connection so that it downloads its runtimes, and download your models. After that, nothing needs the internet, and computers on the same network find the Server through local discovery.',
+          'Yes. Install Hearthscale, start Hearthscale Server once with a connection so that the Server downloads the runtimes, and download your models. After that, nothing needs the internet, and computers on the same network find the Server through local discovery.',
       },
       {
         question: 'Which models can we use?',
@@ -473,7 +473,7 @@ export const en = {
   // for it.
   run: {
     h1: 'What AI models can your computer run?',
-    lead: 'Choose the memory of your graphics card and of your computer to see the recommended models, with their size and speed.',
+    lead: 'Choose the memory of your graphics card and of your computer to see the recommended models, with their size and their measured speed.',
     form: {
       label: 'Your computer',
       graphics: 'Graphics memory',
@@ -512,7 +512,6 @@ export const en = {
     speed: '{0} tokens a second',
     // {0} is a number of computers, five or more.
     measured: 'Measured on {0} computers',
-    estimated: 'Estimated',
     open: 'Open in Hearthscale',
     failed: 'The recommended models could not be loaded. Try again later.',
     explain: {
@@ -520,7 +519,7 @@ export const en = {
       body: [
         'Memory. While you use a model, its weights, the files you download, stay in memory. A chat model also keeps its context there: the conversation and the files you give it.',
         'A graphics card does the work fastest from its own memory, also called VRAM. Hearthscale Server keeps 512 MB of it for other programs, and a chat model’s context takes 15% of the size of its files, at least 1.5 GB. Where the graphics card cannot hold the whole model, the rest goes to system memory, which is slower.',
-        'With no graphics card, the processor does the work, and half of system memory is the most a model can use. Integrated graphics share system memory, so they count as no graphics card.',
+        'With no graphics card, the processor does the work, and Hearthscale recommends only models that half of system memory can hold. Integrated graphics share system memory, so they count as no graphics card.',
         'Quantization stores the weights at lower precision. A smaller quantization needs less memory and disk space, with some loss of quality.',
         'The models are recommended by the same estimate as the Recommended list of Hearthscale Server. Before it loads a model, the Server plans the memory from what is free at that moment.',
       ],
@@ -554,7 +553,7 @@ export const en = {
       title: 'How the speeds are measured',
       body: [
         'Hearthscale Server measures the writing speed of each chat model, and sends the median of the day in a daily performance report while Share usage data is on.',
-        'A speed is shown as measured where at least five computers with the same graphics memory, or the same graphics card, reported the model in the last 30 days. It is the median of their speeds. A report names no device, so two computers count as different where their processor, system memory or largest graphics device differ. Elsewhere, the speed is estimated from the size of the model and the memory it is in.',
+        'A speed is shown where at least five computers reported the model in the last 30 days, all with no graphics card, all with graphics memory in the same range (up to 8, 12, 16 or 24 GB, or more), or all with the same graphics card. It is the median of their speeds. A report names no device, so two computers count as different where their processor, system memory or largest graphics device differ. Where fewer computers reported a model, no speed is shown yet.',
       ],
       more: 'What a daily report holds',
     },
@@ -563,7 +562,7 @@ export const en = {
       {
         question: 'Can I run AI without a graphics card?',
         answer:
-          'Yes. Without a graphics card, the processor does the work in system memory, which is slower. Choose None or integrated graphics above to see the models recommended for your memory.',
+          'Yes. Without a graphics card, the processor does the work in system memory, which is slower. In the form on this page, choose None or integrated graphics to see the models recommended for your memory.',
       },
       {
         question: 'How much VRAM do I need for a local LLM?',
@@ -573,7 +572,7 @@ export const en = {
       {
         question: 'Does it work with AMD graphics cards?',
         answer:
-          'Yes. On Windows and Linux, Hearthscale Server runs models on AMD, Intel and NVIDIA graphics cards with the Vulkan build of each runtime. On Windows with an NVIDIA graphics card, the Server then moves to the faster CUDA builds.',
+          'Yes. On Windows and Linux, Hearthscale Server runs models on AMD, Intel and NVIDIA graphics cards with the Vulkan build of each runtime that has one. On Windows with an NVIDIA graphics card, the Server then moves to the faster CUDA builds.',
       },
       {
         question: 'Can I run AI on a laptop?',
@@ -639,7 +638,7 @@ export const en = {
         {
           question: 'Can I use ChatGPT offline?',
           answer:
-            'No. ChatGPT runs on OpenAI’s servers and needs an internet connection. With Hearthscale, you chat with a model such as Qwen or Gemma that runs on your own computer, with no connection at all.',
+            'No. ChatGPT runs on OpenAI’s servers and needs an internet connection. With Hearthscale, you chat with a model such as Qwen or Gemma on your own computer, with no connection at all.',
         },
         {
           question: 'What needs an internet connection?',
@@ -707,7 +706,7 @@ export const en = {
         {
           question: 'Is local AI safe?',
           answer:
-            'Your data stays on your device, and Hearthscale limits what apps can do. Every app runs in a sandbox with access only to the files and folders you grant it, and you set a permission level for each app. A device that uses your Server’s models never gets access to the files on that machine.',
+            'Your data stays on your device, and Hearthscale limits what apps can do. Every app runs in a sandbox with access only to the files and folders you grant it, and you set a permission level for each app. On Windows, the sandbox needs Windows 11 24H2 with the August 2026 update. A device that uses your Server’s models never gets access to the files on that machine.',
         },
         {
           question: 'Can I use cloud models too?',
@@ -799,7 +798,7 @@ export const en = {
         },
         {
           title: 'Every kind of model in one place.',
-          body: 'Hearthscale Server downloads, loads and runs the models for all your apps: chat, vision, transcription, speech, pictures, music and video. Explore searches Hugging Face and marks whether each file fits your graphics card. The Server installs the build of each runtime, the program that runs a model, that suits your hardware.',
+          body: 'Hearthscale Server downloads, loads and runs the models for all your apps: chat, vision, transcription, speech, pictures, music and video. Explore searches Hugging Face and marks whether your graphics card can hold each file. The Server installs the build of each runtime, the program that runs a model, that suits your hardware.',
         },
         {
           title: 'A home server with no screen.',
@@ -857,7 +856,7 @@ export const en = {
         {
           question: 'What hardware does a home AI server need?',
           answer:
-            'A 64-bit device with Windows 10 or 11, or Linux, that stays on: a device that sleeps cannot answer. The more memory the graphics card has, the larger the models that fit on it, and Explore marks whether each file fits before you download it. Without a graphics card, models run on the processor.',
+            'A 64-bit device with Windows 10 or 11, or Linux, that stays on: a device that sleeps cannot answer. The more memory the graphics card has, the larger the models it can hold, and Explore marks whether it can hold each file before you download it. Without a graphics card, models run on the processor.',
         },
         {
           question: 'Does Hearthscale Server run on a Mac?',
@@ -1503,7 +1502,7 @@ export const en = {
         },
         {
           title: 'PDF, Word, Excel, PowerPoint and more.',
-          body: 'Hearthscale reads the text of PDF, Word, Excel, PowerPoint and OpenDocument spreadsheet files, and of text files such as Markdown and CSV. Pages with no text, such as scans, are read by the vision model of the Server on this computer, a model that reads pictures. Photos and other files are found by their name, folder, size and date.',
+          body: 'Hearthscale reads the text of PDF, Word, Excel, PowerPoint and OpenDocument spreadsheet files, and of text files such as Markdown and CSV. Pages with no text, such as scans, are read by the vision model of the Server on this computer, a model made for pictures. Photos and other files are found by their name, folder, size and date.',
         },
         {
           title: 'One folder, or the whole computer.',
@@ -1511,7 +1510,7 @@ export const en = {
         },
         {
           title: 'Search by meaning, with nothing to set up.',
-          body: 'An embedding model, a model that turns text into numbers that stand for what it means, lets a search find a passage by what it says, not only by its exact words. When you add your first place, your Server downloads a recommended embedding model, and on a device with a graphics card a rerank model too, which puts the best passages first. You set up no database and write no code.',
+          body: 'An embedding model, a model that turns text into numbers that stand for what it means, lets a search find a passage by what it says, not only by its exact words. When you add your first place, your Server downloads a recommended embedding model, and on a device with a graphics card a rerank model too, so that the best passages come first. You set up no database and write no code.',
         },
       ],
       steps: {
@@ -1556,7 +1555,7 @@ export const en = {
         {
           question: 'Is Hearthscale a local NotebookLM alternative?',
           answer:
-            'For questions about your own files, yes. NotebookLM, now called Gemini Notebook, is an online service: you use it in a browser or the mobile app, signed in to a Google Account, and add up to 50 sources to a notebook on the free plan. With Hearthscale, File search reads whole folders where they are, on your device, with no account. Gemini Notebook does more with sources, such as audio overviews and mind maps, and works on a Mac, which Hearthscale does not yet.',
+            'For questions about your own files, yes. NotebookLM, now called Gemini Notebook, is an online service from Google that you use with a Google Account. With Hearthscale, File search reads whole folders where they are, on your device, with no account.',
         },
         {
           question: 'How long does it take to read my files?',

@@ -21,8 +21,8 @@ import { useNear } from './near.ts';
  * recommended for it, what decides which models a computer runs, and the
  * chat models recommended for the usual graphics memory, each section under
  * prerendered words and filled in by the browser. A speed is the measured one
- * the api publishes for the model on that graphics, and the estimate of the
- * recommendation otherwise. Nothing here takes the site's reveal: a page
+ * the api publishes for the model on that graphics; a model with none shows
+ * no speed. Nothing here takes the site's reveal: a page
  * module can render again in place of its built HTML, which drops the marks
  * the reveal set on it.
  */
@@ -115,14 +115,13 @@ function useMeasured() {
 const sameGraphics = (a: MeasuredGraphics, b: MeasuredGraphics) =>
   JSON.stringify(a) === JSON.stringify(b);
 
-/** A model's speed on a computer: the first measured one of `groups`, else
- *  the recommendation's estimate; none for a model with neither. */
+/** A model's speed on a computer: the first measured one of `groups`; none
+ *  where no group has one. */
 function speedOf(
   model: OfferedModel,
-  answer: ModelsRecommendAnswer,
   measured: MeasuredSpeedsAnswer | null,
   groups: MeasuredGraphics[],
-): { tokens: number; computers?: number } | null {
+): { tokens: number; computers: number } | null {
   const name = reportedModel(model);
   for (const group of groups) {
     const found = measured?.speeds.find(
@@ -133,19 +132,16 @@ function speedOf(
     );
     if (found) return { tokens: found.answerPerSecond, computers: found.computers };
   }
-  const estimate = answer.estimatedSpeeds[model.id];
-  return estimate === undefined ? null : { tokens: estimate };
+  return null;
 }
 
 function ModelRow({
   model,
-  answer,
   computer,
   measured,
   groups,
 }: {
   model: OfferedModel;
-  answer: ModelsRecommendAnswer;
   computer: Computer;
   measured: MeasuredSpeedsAnswer | null;
   groups: MeasuredGraphics[];
@@ -163,7 +159,7 @@ function ModelRow({
     model.role,
   ).kind;
   const gigabytes = model.files.reduce((sum, file) => sum + file.sizeBytes, 0) / 1024 ** 3;
-  const speed = speedOf(model, answer, measured, groups);
+  const speed = speedOf(model, measured, groups);
   const weights = model.files.find((file) => file.part === 'weights' || file.part === 'archive');
   const link = `hearthscale://model?${new URLSearchParams({
     repo: model.source.repo,
@@ -209,11 +205,7 @@ function ModelRow({
                 }),
               )}
             </strong>
-            <span>
-              {speed.computers === undefined
-                ? words.estimated
-                : fill(words.measured, speed.computers.toLocaleString(lang))}
-            </span>
+            <span>{fill(words.measured, speed.computers.toLocaleString(lang))}</span>
           </>
         )}
       </span>
@@ -251,7 +243,6 @@ function Models({
           <ModelRow
             key={model.id}
             model={model}
-            answer={answer}
             computer={computer}
             measured={measured}
             groups={groups}

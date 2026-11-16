@@ -82,9 +82,9 @@ const messages: Messages = {
         'PDF, Word, Excel, PowerPoint 파일에 관해 내 기기에서 질문하세요. 답변마다 파일과 페이지가 표시됩니다. 무료이며 프라이빗합니다.',
     },
     run: {
-      title: 'What AI models can my computer run? - Hearthscale',
+      title: '로컬 AI 사양 확인과 추천 모델 - Hearthscale',
       description:
-        'Choose your graphics memory and system memory to see the local AI models recommended for your computer, with their speed on real computers.',
+        '그래픽 메모리(VRAM)와 시스템 메모리를 선택해 내 컴퓨터에 추천되는 로컬 AI 모델과 실제 컴퓨터에서 측정한 속도를 확인하세요.',
     },
   },
   nav: {
@@ -261,7 +261,7 @@ const messages: Messages = {
     private: '프라이빗 AI',
     airGapped: '폐쇄망 AI',
     compare: '비교',
-    run: 'What can I run?',
+    run: 'AI 사양 확인',
     developers: '개발자',
     build: '앱 만들기',
     publish: '게시하기',
@@ -393,7 +393,7 @@ const messages: Messages = {
       },
       {
         title: '기기마다 암호화하고, 기기마다 승인합니다.',
-        body: '연결은 iroh로 종단 간 암호화되며, 새 기기를 연결할 때마다 Server에서 먼저 승인을 요청합니다. 연결된 기기는 모델을 사용할 수 있지만, Server가 실행되는 컴퓨터의 파일, 프로세스, 자격 증명에는 절대 접근할 수 없습니다.',
+        body: '연결은 iroh로 종단 간 암호화되며, 내 계정에 없는 기기는 Server에서 직접 승인해야 합니다. 연결된 기기는 모델을 사용할 수 있지만, Server가 실행되는 컴퓨터의 파일, 프로세스, 자격 증명에는 절대 접근할 수 없습니다.',
       },
       {
         title: '데이터는 사내에 머무릅니다.',
@@ -405,7 +405,7 @@ const messages: Messages = {
       },
       {
         title: '모든 앱은 샌드박스 안에서.',
-        body: '에이전트와 앱은 각 사용자의 컴퓨터에 있는 샌드박스 안에서 작동합니다. 그 사용자가 허용한 폴더에만 접근할 수 있으며, 앱마다 설정한 권한 수준이 적용됩니다.',
+        body: '에이전트와 앱은 각 사용자의 컴퓨터에 있는 샌드박스 안에서 작동합니다. 그 사용자가 허용한 폴더에만 접근할 수 있으며, 앱마다 설정한 권한 수준이 적용됩니다. Windows에서 샌드박스를 사용하려면 2026년 8월 업데이트가 적용된 Windows 11 24H2가 필요합니다.',
       },
     ],
     faqNote: '기업용 Hearthscale에 관해 자주 묻는 질문.',
@@ -413,7 +413,7 @@ const messages: Messages = {
       {
         question: '인터넷 연결 없이 Hearthscale을 온프레미스로 운영할 수 있나요?',
         answer:
-          '예. Hearthscale을 설치하고, 인터넷에 연결된 상태로 Hearthscale Server를 한 번 시작해 런타임을 다운로드한 다음, 모델을 다운로드하세요. 그 이후에는 인터넷이 필요한 작업이 없으며, 같은 네트워크의 컴퓨터는 로컬 탐색으로 Server를 찾습니다.',
+          '예. Hearthscale을 설치하고, 인터넷에 연결된 상태로 Hearthscale Server를 한 번 시작해 Server가 런타임을 다운로드하게 한 다음, 모델을 다운로드하세요. 그 이후에는 인터넷이 필요한 작업이 없으며, 같은 네트워크의 컴퓨터는 로컬 탐색으로 Server를 찾습니다.',
       },
       {
         question: '어떤 모델을 사용할 수 있나요?',
@@ -437,132 +437,122 @@ const messages: Messages = {
       },
     ],
   },
-  // The page of the models a computer can run: the form and its answer, what
-  // decides which models run, the chat models for the usual graphics memory,
-  // how the speeds are measured, and the questions of a visitor who searched
-  // for it.
   run: {
-    h1: 'What AI models can your computer run?',
-    lead: 'Choose the memory of your graphics card and of your computer to see the recommended models, with their size and speed.',
+    h1: '내 컴퓨터에서 어떤 AI 모델을 실행할 수 있을까요?',
+    lead: '그래픽 카드와 컴퓨터의 메모리를 선택하면 추천 모델을 크기, 측정된 속도와 함께 확인할 수 있습니다.',
     form: {
-      label: 'Your computer',
-      graphics: 'Graphics memory',
-      none: 'None or integrated graphics',
-      memory: 'Memory',
-      cards: 'Graphics cards',
-      // {0} is a number.
-      gigabytes: '{0} GB',
-      // {0} is the name of a graphics card, {1} its memory in gigabytes.
+      label: '내 컴퓨터',
+      graphics: '그래픽 메모리',
+      none: '없음 또는 내장 그래픽',
+      memory: '메모리',
+      cards: '그래픽 카드',
+      gigabytes: '{0}GB',
       card: '{0}, {1}',
-      system: 'System memory',
+      system: '시스템 메모리',
     },
     kinds: {
-      chat: 'Chat models',
-      transcription: 'Transcription models',
-      speech: 'Speech models',
-      image: 'Image models',
-      music: 'Music models',
-      video: 'Video models',
+      chat: '채팅 모델',
+      transcription: '음성 인식 모델',
+      speech: '음성 합성 모델',
+      image: '이미지 모델',
+      music: '음악 모델',
+      video: '동영상 모델',
     },
     fit: {
       whole: {
-        label: 'All on the graphics card',
-        tip: 'Your graphics card holds the whole model and room for its work.',
+        label: '그래픽 카드에 전부',
+        tip: '그래픽 카드에 모델 전체와 작업에 필요한 공간이 모두 들어갑니다.',
       },
       part: {
-        label: 'Partly on the graphics card',
-        tip: 'Your graphics card holds part of the model, and the rest is in system memory, which is slower.',
+        label: '그래픽 카드에 일부',
+        tip: '그래픽 카드에 모델의 일부가 들어가고, 나머지는 더 느린 시스템 메모리에 올라갑니다.',
       },
       processor: {
-        label: 'On the processor',
-        tip: 'The model is in system memory, and the processor does the work.',
+        label: '프로세서에서',
+        tip: '모델이 시스템 메모리에 올라가고, 프로세서가 작업을 처리합니다.',
       },
     },
-    // {0} is a number.
-    speed: '{0} tokens a second',
-    // {0} is a number of computers, five or more.
-    measured: 'Measured on {0} computers',
-    estimated: 'Estimated',
-    open: 'Open in Hearthscale',
-    failed: 'The recommended models could not be loaded. Try again later.',
+    speed: '초당 {0}토큰',
+    measured: '컴퓨터 {0}대에서 측정',
+    open: 'Hearthscale에서 열기',
+    failed: '추천 모델을 불러오지 못했습니다. 나중에 다시 시도하세요.',
     explain: {
-      title: 'What decides which models your computer can run',
+      title: '실행할 수 있는 모델을 결정하는 요소',
       body: [
-        'Memory. While you use a model, its weights, the files you download, stay in memory. A chat model also keeps its context there: the conversation and the files you give it.',
-        'A graphics card does the work fastest from its own memory, also called VRAM. Hearthscale Server keeps 512 MB of it for other programs, and a chat model’s context takes 15% of the size of its files, at least 1.5 GB. Where the graphics card cannot hold the whole model, the rest goes to system memory, which is slower.',
-        'With no graphics card, the processor does the work, and half of system memory is the most a model can use. Integrated graphics share system memory, so they count as no graphics card.',
-        'Quantization stores the weights at lower precision. A smaller quantization needs less memory and disk space, with some loss of quality.',
-        'The models are recommended by the same estimate as the Recommended list of Hearthscale Server. Before it loads a model, the Server plans the memory from what is free at that moment.',
+        '메모리입니다. 모델을 사용하는 동안에는 모델의 가중치, 즉 다운로드한 파일이 메모리에 머무릅니다. 채팅 모델의 경우 컨텍스트, 즉 대화 내용과 모델에 제공한 파일도 메모리에 머무릅니다.',
+        '그래픽 카드는 VRAM이라고도 하는 자체 메모리에서 작업할 때 가장 빠릅니다. Hearthscale Server는 이 메모리 중 512MB를 다른 프로그램용으로 남겨 두며, 채팅 모델의 컨텍스트는 파일 크기의 15%, 최소 1.5GB를 차지합니다. 그래픽 카드에 모델 전체가 들어가지 않으면 나머지는 더 느린 시스템 메모리에 올라갑니다.',
+        '그래픽 카드가 없으면 프로세서가 작업을 처리하며, Hearthscale은 시스템 메모리의 절반에 올릴 수 있는 모델만 추천합니다. 내장 그래픽은 시스템 메모리를 공유하므로 그래픽 카드가 없는 것으로 간주됩니다.',
+        '양자화는 가중치를 더 낮은 정밀도로 저장하는 방식입니다. 비트 수가 적은 양자화일수록 메모리와 디스크 공간이 적게 들지만, 품질이 어느 정도 떨어집니다.',
+        '이 페이지의 추천 모델은 Hearthscale Server의 Recommended 목록과 같은 추정 방식으로 정해집니다. Server는 모델을 불러오기 전에 그 시점의 여유 메모리를 기준으로 메모리 사용 계획을 세웁니다.',
       ],
-      more: 'How the Server plans a load',
+      more: 'Server가 모델 불러오기를 계획하는 방식',
     },
-    // Each section: the chat models recommended for one computer, filled in
-    // by the browser under words that state that computer.
     sections: {
       '8-gb': {
-        title: 'Chat models for 8 GB of VRAM',
-        body: 'The local LLMs recommended for a graphics card with 8 GB of memory and 16 GB of system memory. The card holds a chat model of up to 6 GB whole, with room for its context.',
+        title: 'VRAM 8GB용 로컬 LLM',
+        body: '그래픽 카드 메모리가 8GB이고 시스템 메모리가 16GB인 컴퓨터에 추천되는 로컬 LLM입니다. 그래픽 카드에는 최대 6GB 크기의 채팅 모델 전체가 컨텍스트 공간과 함께 들어갑니다.',
       },
       '12-gb': {
-        title: 'Chat models for 12 GB of VRAM',
-        body: 'The local LLMs recommended for a graphics card with 12 GB of memory and 32 GB of system memory. The card holds a chat model of up to 10 GB whole, with room for its context.',
+        title: 'VRAM 12GB용 로컬 LLM',
+        body: '그래픽 카드 메모리가 12GB이고 시스템 메모리가 32GB인 컴퓨터에 추천되는 로컬 LLM입니다. 그래픽 카드에는 최대 10GB 크기의 채팅 모델 전체가 컨텍스트 공간과 함께 들어갑니다.',
       },
       '16-gb': {
-        title: 'Chat models for 16 GB of VRAM',
-        body: 'The local LLMs recommended for a graphics card with 16 GB of memory and 32 GB of system memory. The card holds a chat model of up to about 13 GB whole, with room for its context.',
+        title: 'VRAM 16GB용 로컬 LLM',
+        body: '그래픽 카드 메모리가 16GB이고 시스템 메모리가 32GB인 컴퓨터에 추천되는 로컬 LLM입니다. 그래픽 카드에는 최대 약 13GB 크기의 채팅 모델 전체가 컨텍스트 공간과 함께 들어갑니다.',
       },
       '24-gb': {
-        title: 'Chat models for 24 GB of VRAM',
-        body: 'The local LLMs recommended for a graphics card with 24 GB of memory and 64 GB of system memory. The card holds a chat model of up to about 20 GB whole, with room for its context.',
+        title: 'VRAM 24GB용 로컬 LLM',
+        body: '그래픽 카드 메모리가 24GB이고 시스템 메모리가 64GB인 컴퓨터에 추천되는 로컬 LLM입니다. 그래픽 카드에는 최대 약 20GB 크기의 채팅 모델 전체가 컨텍스트 공간과 함께 들어갑니다.',
       },
       'no-graphics-card': {
-        title: 'Chat models without a graphics card',
-        body: 'The local LLMs recommended for a computer with no graphics card, or with integrated graphics, and 16 GB of system memory. Half of system memory, 8 GB, holds the model, and the processor does the work.',
+        title: '그래픽 카드 없이 쓰는 로컬 LLM',
+        body: '그래픽 카드가 없거나 내장 그래픽만 있고 시스템 메모리가 16GB인 컴퓨터에 추천되는 로컬 LLM입니다. 시스템 메모리의 절반인 8GB에 모델이 올라가고, 프로세서가 작업을 처리합니다.',
       },
     },
     speeds: {
-      title: 'How the speeds are measured',
+      title: '속도 측정 방식',
       body: [
-        'Hearthscale Server measures the writing speed of each chat model, and sends the median of the day in a daily performance report while Share usage data is on.',
-        'A speed is shown as measured where at least five computers with the same graphics memory, or the same graphics card, reported the model in the last 30 days. It is the median of their speeds. A report names no device, so two computers count as different where their processor, system memory or largest graphics device differ. Elsewhere, the speed is estimated from the size of the model and the memory it is in.',
+        'Hearthscale Server는 각 채팅 모델의 텍스트 생성 속도를 측정하며, Share usage data가 켜져 있으면 그날의 중앙값을 일일 성능 보고서에 담아 보냅니다.',
+        '최근 30일 동안 컴퓨터 5대 이상이 해당 모델을 보고했고, 그 컴퓨터들이 모두 그래픽 카드가 없거나, 모두 그래픽 메모리가 같은 범위(8, 12, 16 또는 24GB 이하, 또는 그 이상)에 있거나, 모두 같은 그래픽 카드를 쓰는 경우 속도가 표시됩니다. 이 값은 그 컴퓨터들의 속도 중앙값입니다. 보고서는 기기를 특정하지 않으므로, 프로세서, 시스템 메모리, 가장 큰 그래픽 장치 중 하나라도 다르면 서로 다른 컴퓨터로 셉니다. 보고한 컴퓨터가 그보다 적은 모델에는 아직 속도가 표시되지 않습니다.',
       ],
-      more: 'What a daily report holds',
+      more: '일일 보고서에 담기는 내용',
     },
-    faqNote: 'Frequently asked questions about running AI on your computer.',
+    faqNote: '내 컴퓨터에서 AI 실행하기에 관해 자주 묻는 질문.',
     faq: [
       {
-        question: 'Can I run AI without a graphics card?',
+        question: '그래픽 카드 없이 AI를 실행할 수 있나요?',
         answer:
-          'Yes. Without a graphics card, the processor does the work in system memory, which is slower. Choose None or integrated graphics above to see the models recommended for your memory.',
+          '예. 그래픽 카드가 없으면 프로세서가 시스템 메모리에서 작업을 처리하며, 속도는 더 느립니다. 이 페이지의 양식에서 ‘없음 또는 내장 그래픽’을 선택하면 내 메모리에 추천되는 모델을 확인할 수 있습니다.',
       },
       {
-        question: 'How much VRAM do I need for a local LLM?',
+        question: '로컬 LLM에는 VRAM이 얼마나 필요한가요?',
         answer:
-          'Your graphics card must hold the model’s files and its context, which takes 15% of the size of the files and at least 1.5 GB. Hearthscale Server also keeps 512 MB of the card for other programs. So an 8 GB card holds a chat model of up to 6 GB whole, and a 24 GB card one of about 20 GB. Where the card holds less, the rest goes to system memory, which is slower.',
+          '그래픽 카드에 모델 파일과 컨텍스트가 들어가야 하며, 컨텍스트는 파일 크기의 15%, 최소 1.5GB를 차지합니다. 또한 Hearthscale Server가 그래픽 카드 메모리 중 512MB를 다른 프로그램용으로 남겨 둡니다. 따라서 8GB 그래픽 카드에는 최대 6GB, 24GB 그래픽 카드에는 약 20GB 크기의 채팅 모델 전체가 들어갑니다. 그래픽 카드에 다 들어가지 않으면 나머지는 더 느린 시스템 메모리에 올라갑니다.',
       },
       {
-        question: 'Does it work with AMD graphics cards?',
+        question: 'AMD 그래픽 카드에서도 작동하나요?',
         answer:
-          'Yes. On Windows and Linux, Hearthscale Server runs models on AMD, Intel and NVIDIA graphics cards with the Vulkan build of each runtime. On Windows with an NVIDIA graphics card, the Server then moves to the faster CUDA builds.',
+          '예. Windows와 Linux에서 Hearthscale Server는 각 런타임의 Vulkan 빌드(있는 경우)로 AMD, Intel, NVIDIA 그래픽 카드에서 모델을 실행합니다. NVIDIA 그래픽 카드가 있는 Windows에서는 이후 Server가 더 빠른 CUDA 빌드로 전환합니다.',
       },
       {
-        question: 'Can I run AI on a laptop?',
+        question: '노트북에서도 로컬 AI를 실행할 수 있나요?',
         answer:
-          'Yes. Integrated graphics share system memory, so a laptop with integrated graphics gets the recommendations for no graphics card. A laptop with a graphics card of its own gets those for the memory of that card.',
+          '예. 내장 그래픽은 시스템 메모리를 공유하므로, 내장 그래픽만 있는 노트북에는 그래픽 카드가 없는 컴퓨터의 추천 모델이 적용됩니다. 별도 그래픽 카드가 있는 노트북에는 그 그래픽 카드의 메모리를 기준으로 한 추천 모델이 적용됩니다.',
       },
       {
-        question: 'What does tokens a second mean?',
+        question: '초당 토큰 수는 무엇을 뜻하나요?',
         answer:
-          'A token is a short piece of text, often part of a word. An answer is written one token at a time, so the tokens a second tell you how fast it appears.',
+          '토큰은 짧은 텍스트 조각으로, 단어의 일부인 경우가 많습니다. 답변은 토큰 하나씩 작성되므로, 초당 토큰 수를 보면 답변이 얼마나 빨리 나타나는지 알 수 있습니다.',
       },
       {
-        question: 'Can I run a model that is not on this page?',
+        question: '이 페이지에 없는 모델도 실행할 수 있나요?',
         answer:
-          'Yes. Explore in Hearthscale Server searches all of Hugging Face, and the mark below each file shows whether your graphics card holds it. Any model that a runtime of Hearthscale Server can run is supported.',
+          '예. Hearthscale Server의 Explore에서는 Hugging Face 전체를 검색할 수 있으며, 각 파일 아래의 표시로 그래픽 카드에 들어가는지 확인할 수 있습니다. Hearthscale Server의 런타임이 실행할 수 있는 모델이라면 모두 지원됩니다.',
       },
       {
-        question: 'Which systems does Hearthscale run on?',
-        answer: 'A 64-bit computer with Windows 10 or 11, or Linux. macOS is coming soon.',
+        question: 'Hearthscale은 어떤 운영체제에서 실행되나요?',
+        answer:
+          'Windows 10 또는 11, 또는 Linux가 설치된 64비트 컴퓨터에서 실행됩니다. macOS 버전도 곧 제공됩니다.',
       },
     ],
   },
@@ -607,7 +597,7 @@ const messages: Messages = {
         {
           question: 'ChatGPT를 오프라인으로 사용할 수 있나요?',
           answer:
-            '아니요. ChatGPT는 OpenAI의 서버에서 실행되므로 인터넷 연결이 필요합니다. Hearthscale에서는 Qwen이나 Gemma처럼 내 컴퓨터에서 실행되는 모델과 인터넷 연결 없이 대화할 수 있습니다.',
+            '아니요. ChatGPT는 OpenAI의 서버에서 실행되므로 인터넷 연결이 필요합니다. Hearthscale에서는 Qwen이나 Gemma처럼 내 컴퓨터에 있는 모델과 인터넷 연결 없이 대화할 수 있습니다.',
         },
         {
           question: '인터넷 연결이 필요한 작업은 무엇인가요?',
@@ -674,7 +664,7 @@ const messages: Messages = {
         {
           question: '로컬 AI는 안전한가요?',
           answer:
-            '데이터는 내 기기에 머무르며, Hearthscale은 앱이 할 수 있는 작업을 제한합니다. 모든 앱은 샌드박스에서 실행되며 허용한 파일과 폴더에만 접근할 수 있고, 앱마다 권한 수준을 설정할 수 있습니다. 내 Server의 모델을 사용하는 기기는 Server가 실행되는 컴퓨터의 파일에 절대 접근할 수 없습니다.',
+            '데이터는 내 기기에 머무르며, Hearthscale은 앱이 할 수 있는 작업을 제한합니다. 모든 앱은 샌드박스에서 실행되며 허용한 파일과 폴더에만 접근할 수 있고, 앱마다 권한 수준을 설정할 수 있습니다. Windows에서 샌드박스를 사용하려면 2026년 8월 업데이트가 적용된 Windows 11 24H2가 필요합니다. 내 Server의 모델을 사용하는 기기는 Server가 실행되는 컴퓨터의 파일에 절대 접근할 수 없습니다.',
         },
         {
           question: '클라우드 모델도 사용할 수 있나요?',
@@ -766,7 +756,7 @@ const messages: Messages = {
         },
         {
           title: '모든 종류의 모델을 한곳에서.',
-          body: 'Hearthscale Server는 모든 앱에 필요한 모델을 다운로드하고, 불러오고, 실행합니다. 채팅, 이미지 이해, 음성 인식, 음성 합성, 이미지, 음악, 동영상 모델을 모두 다룹니다. Explore에서는 Hugging Face를 검색할 수 있으며, 각 파일이 그래픽 카드에 맞는지 표시됩니다. Server는 하드웨어에 맞는 각 런타임(모델을 실행하는 프로그램)의 빌드를 설치합니다.',
+          body: 'Hearthscale Server는 모든 앱에 필요한 모델을 다운로드하고, 불러오고, 실행합니다. 채팅, 이미지 이해, 음성 인식, 음성 합성, 이미지, 음악, 동영상 모델을 모두 다룹니다. Explore에서는 Hugging Face를 검색할 수 있으며, 그래픽 카드에 각 파일을 올릴 수 있는지 표시됩니다. Server는 하드웨어에 맞는 각 런타임(모델을 실행하는 프로그램)의 빌드를 설치합니다.',
         },
         {
           title: '화면 없는 홈 서버에서도.',
@@ -799,7 +789,7 @@ const messages: Messages = {
         {
           question: '홈 AI 서버란 무엇인가요?',
           answer:
-            '홈 AI 서버는 집에서 다른 기기를 위해 AI 모델을 실행하는 기기입니다. 홈 AI 서버가 있으면 노트북에서도 노트북 자체로는 실행할 수 없는 큰 모델을 사용할 수 있습니다. 개인 AI 서버 또는 셀프 호스팅 LLM 서버라고도 합니다. LLM(대규모 언어 모델)은 채팅의 바탕이 되는 모델입니다. Hearthscale에서는 그래픽 카드 성능이 좋은 데스크톱, 미니 PC, NAS처럼 Hearthscale Server가 설치된 64비트 Windows 또는 Linux 기기라면 무엇이든 홈 AI 서버가 될 수 있습니다.',
+            '홈 AI 서버는 집에서 다른 기기를 위해 AI 모델을 실행하는 기기입니다. 홈 AI 서버가 있으면 노트북에서도 노트북 자체로는 실행할 수 없는 큰 모델을 사용할 수 있습니다. 셀프 호스팅 LLM 서버라고도 합니다. LLM(대규모 언어 모델)은 채팅의 바탕이 되는 모델입니다. Hearthscale에서는 그래픽 카드 성능이 좋은 데스크톱, 미니 PC, NAS처럼 Hearthscale Server가 설치된 64비트 Windows 또는 Linux 기기라면 무엇이든 홈 AI 서버가 될 수 있습니다.',
         },
         {
           question: '다른 컴퓨터에서 로컬 LLM을 사용하려면 어떻게 하나요?',
@@ -824,7 +814,7 @@ const messages: Messages = {
         {
           question: '홈 AI 서버에는 어떤 사양이 필요한가요?',
           answer:
-            'Windows 10, 11 또는 Linux가 설치되어 있고 늘 켜져 있는 64비트 기기가 필요합니다. 절전 모드에 들어간 기기는 응답할 수 없습니다. 그래픽 카드의 메모리가 클수록 더 큰 모델을 올릴 수 있으며, Explore에는 다운로드하기 전에 각 파일이 그래픽 카드에 맞는지 표시됩니다. 그래픽 카드가 없으면 모델은 프로세서에서 실행됩니다.',
+            'Windows 10, 11 또는 Linux가 설치되어 있고 늘 켜져 있는 64비트 기기가 필요합니다. 절전 모드에 들어간 기기는 응답할 수 없습니다. 그래픽 카드의 메모리가 클수록 더 큰 모델을 올릴 수 있으며, Explore에는 다운로드하기 전에 그래픽 카드에 각 파일을 올릴 수 있는지 표시됩니다. 그래픽 카드가 없으면 모델은 프로세서에서 실행됩니다.',
         },
         {
           question: 'Hearthscale Server는 Mac에서 실행되나요?',
@@ -1007,7 +997,7 @@ const messages: Messages = {
             cells: [
               '무료',
               'Windows에 포함',
-              '주간 단어 수 제한이 있는 무료 또는 월 15 USD',
+              '무료(주간 단어 수 제한) 또는 월 15 USD',
               '유료 라이선스',
             ],
           },
@@ -1016,7 +1006,7 @@ const messages: Messages = {
             cells: [
               '없음',
               '“delete that” 같은 편집 명령',
-              'Pro에서 선택한 텍스트 다시 쓰기',
+              '선택한 텍스트 다시 쓰기(Pro)',
               '모든 프로그램용 명령과 매크로',
             ],
           },
@@ -1072,7 +1062,7 @@ const messages: Messages = {
         {
           question: 'Wayland에서도 받아쓰기가 되나요?',
           answer:
-            '예. 키는 X11과 Wayland에서 똑같이 작동합니다. Wayland에서는 앞에 있는 프로그램을 알 수 없으므로, 텍스트 문체가 그 프로그램에 맞춰지지 않습니다.',
+            '예. 키는 X11과 Wayland에서 똑같이 작동합니다. Wayland에서는 현재 사용 중인 프로그램을 알 수 없으므로, 텍스트 문체가 그 프로그램에 맞춰지지 않습니다.',
         },
         {
           question: '받아쓰기 기록은 어디에 보관되나요?',
@@ -1088,7 +1078,7 @@ const messages: Messages = {
     meetingNotes: {
       h1: '봇 없이 기록하는 AI 회의록.',
       lead: [
-        '말하는 그대로 모든 단어를 받아 적고, 회의가 끝나면 깔끔한 회의록을 정리합니다.',
+        '말하는 그대로 모든 단어가 기록되고, 회의가 끝나면 깔끔한 회의록이 정리됩니다.',
         '내 기기에서 작동하는 Windows·Linux용 앱. 무료이며 계정이 필요 없습니다.',
       ],
       points: [
@@ -1344,7 +1334,7 @@ const messages: Messages = {
         },
         {
           title: '노래의 어느 부분이든 바꾸세요.',
-          body: '클립의 스타일을 바꾸고, 일부 마디를 다시 만들고, 길이를 늘이거나 악기를 추가하세요. 음악 모델마다 할 수 있는 작업이 다르며, 선택한 모델이 할 수 있는 작업만 표시됩니다. 채팅 모델이 있으면 타임라인 옆에 바꿀 내용을 입력할 수도 있고, 각 변경 사항을 한 번에 되돌릴 수 있습니다.',
+          body: '클립의 스타일을 바꾸고, 일부 마디를 다시 만들고, 길이를 늘이거나 악기를 추가하세요. 음악 모델마다 할 수 있는 작업이 다르며, 선택한 모델이 할 수 있는 작업만 표시됩니다. 채팅 모델이 있으면 타임라인 옆에 바꿀 내용을 입력할 수도 있고, 각 변경 사항은 실행 취소 한 번으로 되돌릴 수 있습니다.',
         },
         {
           title: '트랙에서 믹스하세요.',
@@ -1469,7 +1459,7 @@ const messages: Messages = {
         },
         {
           title: 'PDF, Word, Excel, PowerPoint 등.',
-          body: 'Hearthscale은 PDF, Word, Excel, PowerPoint, OpenDocument 스프레드시트 파일과 Markdown, CSV 같은 텍스트 파일의 텍스트를 읽습니다. 스캔본처럼 텍스트가 없는 페이지는 이 컴퓨터에 있는 Server의 비전 모델(이미지를 읽는 모델)이 읽습니다. 사진과 기타 파일은 이름, 폴더, 크기, 날짜로 찾습니다.',
+          body: 'Hearthscale은 PDF, Word, Excel, PowerPoint, OpenDocument 스프레드시트 파일과 Markdown, CSV 같은 텍스트 파일의 텍스트를 읽습니다. 스캔본처럼 텍스트가 없는 페이지는 이 컴퓨터에 있는 Server의 비전 모델(이미지용으로 만들어진 모델)이 읽습니다. 사진과 기타 파일은 이름, 폴더, 크기, 날짜로 찾습니다.',
         },
         {
           title: '폴더 하나부터 컴퓨터 전체까지.',
@@ -1477,7 +1467,7 @@ const messages: Messages = {
         },
         {
           title: '설정 없이 의미로 검색하세요.',
-          body: '임베딩 모델은 텍스트를 그 의미를 나타내는 숫자로 바꾸는 모델로, 정확한 단어뿐 아니라 내용으로도 구절을 찾을 수 있게 합니다. 첫 번째 위치를 추가하면 Server가 추천 임베딩 모델을 다운로드하고, 그래픽 카드가 있는 기기에서는 가장 좋은 구절을 앞에 놓는 리랭크 모델도 함께 다운로드합니다. 데이터베이스를 설정하거나 코드를 작성할 필요가 없습니다.',
+          body: '임베딩 모델은 텍스트를 그 의미를 나타내는 숫자로 바꾸는 모델로, 정확한 단어뿐 아니라 내용으로도 구절을 찾을 수 있게 합니다. 첫 번째 위치를 추가하면 Server가 추천 임베딩 모델을 다운로드하고, 그래픽 카드가 있는 기기에서는 가장 좋은 구절이 앞에 오도록 리랭크 모델도 함께 다운로드합니다. 데이터베이스를 설정하거나 코드를 작성할 필요가 없습니다.',
         },
       ],
       steps: {
@@ -1522,7 +1512,7 @@ const messages: Messages = {
         {
           question: 'Hearthscale은 NotebookLM의 로컬 대안인가요?',
           answer:
-            '내 파일에 관한 질문이라면 그렇습니다. NotebookLM(현재 이름은 Gemini Notebook)은 온라인 서비스입니다. Google 계정으로 로그인해 브라우저나 모바일 앱에서 사용하며, 무료 플랜에서는 노트북 하나에 소스를 최대 50개까지 추가할 수 있습니다. Hearthscale에서는 File search가 계정 없이 내 기기에 있는 폴더 전체를 그 자리에서 읽습니다. Gemini Notebook은 오디오 개요, 마인드맵처럼 소스를 활용하는 기능이 더 많고, Hearthscale이 아직 지원하지 않는 Mac에서도 작동합니다.',
+            '내 파일에 관한 질문이라면 그렇습니다. NotebookLM(현재 이름은 Gemini Notebook)은 Google 계정으로 사용하는 Google의 온라인 서비스입니다. Hearthscale에서는 File search가 계정 없이 내 기기에 있는 폴더 전체를 그 자리에서 읽습니다.',
         },
         {
           question: '파일을 읽는 데 얼마나 걸리나요?',
