@@ -10,8 +10,9 @@
 //! with that model's id on the Server in place of the id it named and
 //! every other byte as it came, and comes back as the Server answered it.
 //! An id keeps naming its model for as long as the file keeps it, also
-//! while its device is off. The port is held from every fenced process and
-//! app while it listens.
+//! while its device is off. While the file cannot be read, the model API
+//! stays off and gives no id. The port is held from every fenced process
+//! and app while it listens.
 
 use std::collections::HashMap;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -84,7 +85,6 @@ pub(crate) struct Serving {
 /// What the model API asks of a model's Server: a request goes to the
 /// Server's address also while it does not answer, since it may be
 /// reconnecting; a launch needs a Server that answers now.
-#[derive(Clone, Copy, PartialEq)]
 pub(crate) enum Purpose {
     Request,
     Launch,
@@ -166,7 +166,7 @@ struct Kept {
 fn read_kept(file: &Path) -> Result<Kept, String> {
     let unread = |e: &dyn std::fmt::Display| {
         format!(
-            "The file {} cannot be read: {e}. The model API saves no change to it until it can read it.",
+            "The file {} cannot be read: {e}. The model API stays off until it can read it.",
             file.display()
         )
     };
@@ -178,7 +178,7 @@ fn read_kept(file: &Path) -> Result<Kept, String> {
 }
 
 /// What the model API holds of its file: the switch and the ids, and,
-/// while the file could not be read, why, so nothing overwrites it.
+/// while the file cannot be read, why, so nothing overwrites it.
 struct KeptFile {
     kept: Kept,
     unread: Option<String>,
@@ -285,9 +285,10 @@ type Shared = Arc<ModelApi>;
 
 impl ModelApi {
     /// Reads the file and the token, and opens the port when the switch
-    /// is on. A file that cannot be read keeps the model API off, a token
-    /// the keychain did not give keeps the port closed, and a port that
-    /// does not open keeps the switch on; the state says why each time.
+    /// is on. A file that cannot be read keeps the model API off until it
+    /// is read again, a token the keychain did not give keeps the port
+    /// closed, and a port that does not open keeps the switch on; the
+    /// state says why each time.
     pub async fn start(
         registry: Arc<Registry>,
         secrets: Arc<KeychainStore>,
@@ -384,32 +385,36 @@ impl ModelApi {
         Ok(())
     }
 
-    /// Reads the file again where it could not be read before, taking its
-    /// ids and keeping the switch as it stands; answers whether the file
-    /// may be written.
-    fn readable(&self, file: &mut KeptFile) -> bool {
-        if file.unread.is_none() {
-            return true;
-        }
-        match read_kept(&self.file) {
-            Ok(read) => {
-                file.kept.ids = read.ids;
-                file.unread = None;
-                true
+    /// Reads the file again where it could not be read before: the file
+    /// read gives the switch and the ids, and a switch that is on opens the
+    /// port. Answers the file's words while it still cannot be read.
+    async fn reread(self: &Arc<Self>, control: &mut Control) -> Result<(), String> {
+        let on = {
+            let mut file = locked(&self.kept);
+            if file.unread.is_none() {
+                return Ok(());
             }
-            Err(words) => {
-                file.unread = Some(words);
-                false
+            match read_kept(&self.file) {
+                Ok(read) => {
+                    file.kept = read;
+                    file.unread = None;
+                    file.kept.on
+                }
+                Err(words) => {
+                    file.unread = Some(words.clone());
+                    return Err(words);
+                }
             }
+        };
+        if on {
+            self.listen(control).await;
         }
+        (self.emit)(ModelEvent::ApiChanged);
+        Ok(())
     }
 
-    /// Writes the file, never over one that could not be read; a write
-    /// that fails is logged and answered in words.
-    fn save(&self, file: &mut KeptFile) -> Result<(), String> {
-        if !self.readable(file) {
-            return Err(file.unread.clone().unwrap_or_default());
-        }
+    /// Writes the file; a write that fails is logged and answered in words.
+    fn save(&self, file: &KeptFile) -> Result<(), String> {
         let text = serde_json::to_string_pretty(&file.kept).map_err(|e| e.to_string())?;
         atomic_write(&self.file, format!("{text}\n").as_bytes()).map_err(|e| {
             let words = format!("The file {} was not written: {e}.", self.file.display());
@@ -451,34 +456,36 @@ impl ModelApi {
 
     /// Every model the model API names, in catalogue order, with its id:
     /// the one it was given before, or a new one, given in the order of the
-    /// cards' ids and kept from then on.
+    /// cards' ids and kept from then on. While the file cannot be read, a
+    /// model gets no id and is not named.
     fn named(&self) -> Vec<(String, ApiModel)> {
         let models = self.registry.api_models();
         let mut file = locked(&self.kept);
-        self.readable(&mut file);
         let mut given: HashMap<String, String> = file
             .kept
             .ids
             .iter()
             .map(|(id, card)| (card.clone(), id.clone()))
             .collect();
-        let mut fresh: Vec<&ApiModel> = models
-            .iter()
-            .filter(|model| !given.contains_key(&model.card))
-            .collect();
-        fresh.sort_by(|a, b| a.card.cmp(&b.card));
-        for model in &fresh {
-            let id = new_id(model, &file.kept.ids);
-            file.kept.ids.insert(id.clone(), model.card.clone());
-            given.insert(model.card.clone(), id);
-        }
-        if !fresh.is_empty() {
-            let _ = self.save(&mut file);
+        if file.unread.is_none() {
+            let mut fresh: Vec<&ApiModel> = models
+                .iter()
+                .filter(|model| !given.contains_key(&model.card))
+                .collect();
+            fresh.sort_by(|a, b| a.card.cmp(&b.card));
+            for model in &fresh {
+                let id = new_id(model, &file.kept.ids);
+                file.kept.ids.insert(id.clone(), model.card.clone());
+                given.insert(model.card.clone(), id);
+            }
+            if !fresh.is_empty() {
+                let _ = self.save(&file);
+            }
         }
         drop(file);
         models
             .into_iter()
-            .map(|model| (given[&model.card].clone(), model))
+            .filter_map(|model| Some((given.get(&model.card)?.clone(), model)))
             .collect()
     }
 
@@ -509,9 +516,15 @@ impl ModelApi {
             .collect()
     }
 
-    pub async fn state(&self) -> ModelApiState {
+    /// The state, after the file is read again where it could not be
+    /// read before.
+    pub async fn state(self: &Arc<Self>) -> ModelApiState {
+        let port = {
+            let mut control = self.control.lock().await;
+            let _ = self.reread(&mut control).await;
+            control.problem.clone()
+        };
         let models = self.served();
-        let port = self.control.lock().await.problem.clone();
         let file = locked(&self.kept).unread.clone();
         let token = locked(&self.token).unread().map(str::to_string);
         ModelApiState {
@@ -533,10 +546,11 @@ impl ModelApi {
     /// Turns the model API on or off and keeps the switch, all under the
     /// control lock so the switch saved is the port's: on opens the port,
     /// or tries again where it did not open; off closes it and waits until
-    /// the port is free. A switch the file did not keep is answered in
-    /// words after.
+    /// the port is free. A file that cannot be read changes nothing, and a
+    /// switch the file did not keep is answered in words after.
     pub async fn set_on(self: &Arc<Self>, on: bool) -> Result<(), String> {
         let mut control = self.control.lock().await;
+        self.reread(&mut control).await?;
         if on && control.listening.is_none() {
             self.listen(&mut control).await;
         }
@@ -549,7 +563,7 @@ impl ModelApi {
         let saved = {
             let mut file = locked(&self.kept);
             file.kept.on = on;
-            self.save(&mut file)
+            self.save(&file)
         };
         drop(control);
         (self.emit)(ModelEvent::ApiChanged);
@@ -774,7 +788,14 @@ async fn forward(State(api): State<Shared>, uri: Uri, body: Body) -> Response {
     };
     match send(&serving.endpoint, call).await {
         Ok(answer) => relayed(answer),
-        Err(e) => rejected(shape, Refusal::Away, &e.message),
+        Err(e) => {
+            let words = api
+                .registry
+                .away_from(&e.provider)
+                .filter(|_| e.cause.is_some())
+                .unwrap_or(e.message);
+            rejected(shape, Refusal::Away, &words)
+        }
     }
 }
 

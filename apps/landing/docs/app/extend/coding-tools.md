@@ -75,7 +75,7 @@ A model on this device has an id made from its name, such as `qwen3.5-9b`. A mod
 
 The tool runs on this device. It reads and changes files here and runs its commands here. Only its requests to the model go to the other device, over the encrypted connection that Hearthscale already uses for that device's models. That device gets no access to this device's files, commands or credentials.
 
-The other device must be on, with its Server running, and reachable from this device. If it is not, each request fails with `desk does not answer. It may be off, or not on a network this device can reach.`, and `hearthscale launch` stops with the same words. The model keeps its id while the device is off. In **Settings → Providers**, the device's row then says **Offline**.
+The other device must be on, with its Server running, and reachable from this device. If it is not, each request fails with `desk does not answer. It may be off, or not on a network this device can reach.`, and `hearthscale launch` stops with the same words. The model keeps its id while the device is off. In **Settings → Providers**, the device's row then says **Offline**. If the other device no longer allows this device, the request fails with `desk has not approved this device. Approve it on that device, then check again.`
 
 ## Install Claude Code or Codex {#install}
 
@@ -146,15 +146,15 @@ curl http://127.0.0.1:7286/v1/chat/completions \
   -d '{"model": "qwen3.5-9b", "messages": [{"role": "user", "content": "Hello!"}]}'
 ```
 
-| Status | What it means, and what to do                                                                                                               |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400    | The body is not a JSON object, or it names no model. The Server also answers 400 for a request it cannot read.                              |
-| 401    | The request has no token, or not the current one. Copy the token again.                                                                     |
-| 403    | The request names a host other than `127.0.0.1` or `localhost`, as a page in a browser can.                                                 |
-| 404    | The model API has no model with this id. Check it against `GET /v1/models`.                                                                 |
-| 413    | The body is larger than 50 MiB. Send fewer or smaller pictures.                                                                             |
-| 503    | The device of the model is off, or its Server does not answer. The message names the device. Start the device, then send the request again. |
-| Other  | The Server's own answer. See [If a request fails](/docs/server/api#if-a-request-fails).                                                     |
+| Status | What it means, and what to do                                                                                                                |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | The body is not a JSON object, or it names no model. The Server also answers 400 for a request it cannot read.                               |
+| 401    | The request has no token, or not the current one. Copy the token again.                                                                      |
+| 403    | The request names a host other than `127.0.0.1` or `localhost`, as a page in a browser can.                                                  |
+| 404    | The model API has no model with this id. Check it against `GET /v1/models`.                                                                  |
+| 413    | The body is larger than 50 MiB. Send fewer or smaller pictures.                                                                              |
+| 503    | The device of the model is off, its Server does not answer, or it no longer allows this device. The message names the device and what to do. |
+| Other  | The Server's own answer. See [If a request fails](/docs/server/api#if-a-request-fails).                                                      |
 
 The model API's own errors have the shape of the route: Anthropic's on `/v1/messages` and `/v1/messages/count_tokens`, and OpenAI's `error` object on the others. The Server's errors have Anthropic's shape on `/v1/messages` and `/v1/messages/count_tokens` and OpenAI's on `/v1/responses`. On `/v1/chat/completions` they have the Server's own shape, `{"error": {"code": …, "message": …}}`.
 

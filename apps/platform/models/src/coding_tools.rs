@@ -45,7 +45,7 @@ pub struct CodingTool {
 }
 
 /// Every coding tool `hearthscale launch` starts.
-pub const CODING_TOOLS: [CodingTool; 2] = [
+pub const CODING_TOOLS: &[CodingTool] = &[
     CodingTool {
         word: "claude",
         name: "Claude Code",
@@ -129,25 +129,25 @@ pub fn coding_tool(word: &str) -> Option<&'static CodingTool> {
     CODING_TOOLS.iter().find(|tool| tool.word == word)
 }
 
-/// What a tool starts with: the variables kept from it, the variables it
-/// gets, and the arguments before the person's own.
+/// What a tool starts with besides the variables kept from it: the
+/// variables it gets, and the arguments before the person's own.
 pub struct Launch {
-    pub cleared: &'static [&'static str],
     pub env: Vec<(&'static str, String)>,
     pub args: Vec<String>,
 }
 
 impl CodingTool {
-    /// The tool's start on a model: each value made of its pieces, and
-    /// `127.0.0.1` added to the person's `NO_PROXY` and `no_proxy`, so no
-    /// proxy setting catches a request to the model API.
+    /// The tool's start on a model: each value made of its pieces, and as
+    /// both `NO_PROXY` and `no_proxy` each host of the lists in `no_proxy`,
+    /// the person's values of the two, once, then `127.0.0.1`, so no proxy
+    /// setting catches a request to the model API.
     pub fn launch(
         &self,
         address: &str,
         model: &str,
         context: Option<u64>,
         token: &str,
-        no_proxy: Option<String>,
+        no_proxy: &[String],
     ) -> Launch {
         let made = |parts: &[Part]| -> Option<String> {
             parts
@@ -159,10 +159,14 @@ impl CodingTool {
                     Part::Context => context.map(|tokens| format!("{made}{tokens}")),
                 })
         };
-        let no_proxy = match no_proxy.filter(|value| !value.is_empty()) {
-            Some(value) => format!("{value},127.0.0.1"),
-            None => "127.0.0.1".to_string(),
-        };
+        let mut bypassed: Vec<&str> = Vec::new();
+        let hosts = no_proxy.iter().flat_map(|list| list.split(','));
+        for host in hosts.map(str::trim).chain(["127.0.0.1"]) {
+            if !host.is_empty() && !bypassed.contains(&host) {
+                bypassed.push(host);
+            }
+        }
+        let no_proxy = bypassed.join(",");
         let mut shown: Vec<(&'static str, String)> = self
             .env
             .iter()
@@ -193,10 +197,6 @@ impl CodingTool {
             Value::Token => Some((*name, token.to_string())),
             Value::Parts(_) => None,
         }));
-        Launch {
-            cleared: self.cleared,
-            env,
-            args,
-        }
+        Launch { env, args }
     }
 }

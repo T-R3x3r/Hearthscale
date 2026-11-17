@@ -57,9 +57,10 @@ async fn switched(client: &Client, on: bool) -> Result<ModelApiState, String> {
         .await?)
 }
 
-/// The state as the command prints it: the switch with the address, why
-/// the port does not listen, the token, and each model with its id and
-/// the tokens one request of it may hold.
+/// The state as the command prints it: the switch with the address, or
+/// with why the port does not listen where a problem keeps it closed, the
+/// token, and each model with its id and the tokens one request of it may
+/// hold.
 fn print_state(state: &ModelApiState) {
     match (state.on, &state.problem) {
         (true, Some(problem)) => println!("on, not listening: {}", printable(problem)),
@@ -71,7 +72,9 @@ fn print_state(state: &ModelApiState) {
         println!("token {token}");
     }
     if state.models.is_empty() {
-        println!("no model is ready on a Hearthscale Server this device uses");
+        if state.problem.is_none() {
+            println!("no model is ready on a Hearthscale Server this device uses");
+        }
         return;
     }
     println!("models:");
@@ -208,12 +211,13 @@ fn command(
     token: &str,
     model: &ModelApiModel,
 ) -> tokio::process::Command {
-    let no_proxy = std::env::var("NO_PROXY")
-        .or_else(|_| std::env::var("no_proxy"))
-        .ok();
-    let launch = tool.launch(address, &model.id, model.context_tokens, token, no_proxy);
+    let no_proxy: Vec<String> = ["NO_PROXY", "no_proxy"]
+        .into_iter()
+        .filter_map(|name| std::env::var(name).ok())
+        .collect();
+    let launch = tool.launch(address, &model.id, model.context_tokens, token, &no_proxy);
     let mut command = tokio::process::Command::new(program);
-    for name in launch.cleared {
+    for name in tool.cleared {
         command.env_remove(name);
     }
     command.envs(launch.env).args(launch.args);

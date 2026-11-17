@@ -294,17 +294,15 @@ pub fn publisher_named(owner: &str) -> bool {
 }
 
 /// What a request reads when a provider does not answer, naming it as the
-/// person knows it: this device's Server, a paired Server by its device's
-/// name, or by its label where the record names no device, any other
-/// provider by its label.
+/// person knows it: this device's Server, any other provider by its label.
 fn away_words(record: &Record) -> String {
     if record.id == LOCAL_ENGINE_ID {
         "This device\u{2019}s Hearthscale Server does not answer. Start it, then try again.".into()
-    } else if let Some(remote) = &record.remote {
-        let name = Some(remote.name.as_str())
-            .filter(|name| !name.is_empty())
-            .unwrap_or(&record.label);
-        format!("{name} does not answer. It may be off, or not on a network this device can reach.")
+    } else if record.remote.is_some() {
+        format!(
+            "{} does not answer. It may be off, or not on a network this device can reach.",
+            record.label
+        )
     } else {
         format!("{} does not answer. Try again later.", record.label)
     }
@@ -615,11 +613,7 @@ impl State {
     /// engine closes the same way whether the question was answered no or
     /// never at all.
     fn word_machine(&mut self, close_reason: Option<String>) {
-        let name = self
-            .record
-            .remote
-            .as_ref()
-            .map_or(self.record.label.clone(), |r| r.name.clone());
+        let name = &self.record.label;
         let refused = close_reason.is_some_and(|r| r.contains(NOT_APPROVED));
         if refused {
             self.manages = None;
@@ -1609,11 +1603,8 @@ impl Registry {
             record.apply(fields);
         }
         let endpoint = self.endpoint_for(&record);
-        let message = record
-            .remote
-            .as_ref()
-            .filter(|_| !record.account)
-            .map(|r| format!("Waiting for {} to approve this device.", r.name));
+        let message = (record.remote.is_some() && !record.account)
+            .then(|| format!("Waiting for {} to approve this device.", record.label));
         let state = State {
             serial: self.serials.fetch_add(1, Ordering::Relaxed),
             endpoint,
@@ -2925,15 +2916,16 @@ impl Registry {
     }
 
     pub async fn ask(&self, id: &str) -> Result<(), Error> {
-        let remote = {
+        let (remote, label) = {
             let inner = self.lock();
             let state = inner
                 .states
                 .get(id)
                 .ok_or_else(|| format!("no provider \"{id}\" on this device"))?;
-            state.record.remote.clone().ok_or_else(|| {
+            let remote = state.record.remote.clone().ok_or_else(|| {
                 format!("{} is not a Server on another device", state.record.label)
-            })?
+            })?;
+            (remote, state.record.label.clone())
         };
         let connection = self
             .dialer()
@@ -2942,8 +2934,7 @@ impl Registry {
             .await
             .map_err(|_| {
                 format!(
-                    "{} did not answer. It may be off, or not on a network this device can reach.",
-                    remote.name
+                    "{label} did not answer. It may be off, or not on a network this device can reach."
                 )
             })?;
         if let Ok(mut stream) = connection.open_uni().await {
@@ -3551,7 +3542,7 @@ impl Registry {
             .get(provider)
             .filter(|s| s.record.kind == ProviderKind::Hearthd)
             .ok_or_else(|| no_model(shown))?;
-        let away = || Unserved::Away(away_words(&state.record));
+        let away = || Unserved::Away(state.away().unwrap_or_else(|| away_words(&state.record)));
         let serving = Serving {
             endpoint: state.endpoint.clone().ok_or_else(away)?,
             model: model.to_string(),
@@ -3583,6 +3574,12 @@ impl Registry {
             )));
         }
         Ok(serving)
+    }
+
+    /// Why a provider does not answer, in the words its row states; none
+    /// while its row says it answers.
+    pub(crate) fn away_from(&self, provider: &str) -> Option<String> {
+        self.lock().states.get(provider).and_then(State::away)
     }
 
     /// A search of a Hearthscale Server's Discover: the Hugging Face

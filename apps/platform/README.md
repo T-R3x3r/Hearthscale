@@ -99,7 +99,10 @@ models/      the model registry (providers.json, this device's Server, a
              every id with the card it names, so an id names the same
              model across restarts, new models, reconnects and a device's
              new name, and a request for a model whose device is off is
-             answered 503 with that device's name; beside it, in
+             answered 503 with that device's name; while the file cannot
+             be read, the model API stays off and gives no id, so nothing
+             writes over it, and it reads the file again at each state
+             and switch; beside it, in
              `coding_tools.rs`, the one table of the coding tools
              `hearthscale launch` starts, with what each one gets: its
              variables, the variables kept from it and its arguments, the
