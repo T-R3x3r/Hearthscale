@@ -700,9 +700,12 @@ type RowName = keyof Messages['home']['rows'];
 /** The front page's rows, in their order. */
 const ROWS: RowName[] = ['apps', 'server', 'secure', 'yours'];
 
-/** A picture a row stands beside: a front page row's, or a carousel
- *  slide's. */
-type Picture = RowName | SlideName;
+/** A picture that only a landing page's row stands beside. */
+type PagePictureName = 'model-api';
+
+/** A picture a row stands beside: a front page row's, a carousel slide's,
+ *  or a landing page's own. */
+type Picture = RowName | SlideName | PagePictureName;
 
 /** The grounds' shaders hold still: one frame of each, chosen by eye. */
 const STILL = { speed: 0 } as const;
@@ -804,6 +807,25 @@ const ART: Record<
     height: 1700,
     place: { x: '-12%', y: '12%', w: '104%' },
     alt: (m) => m.home.rows.yours.alt,
+  },
+  'model-api': {
+    ground: (
+      <GrainGradient
+        {...STILL}
+        frame={9000}
+        colorBack="#140a06"
+        colors={['#ff7a3d', '#ffb347', '#7a3cff', '#2a1650']}
+        softness={0.7}
+        intensity={0.35}
+        noise={0.35}
+        shape="blob"
+      />
+    ),
+    shot: 'model-api',
+    width: 1406,
+    height: 1444,
+    place: { x: '6%', y: '6%', w: '96%' },
+    alt: (m) => m.pictures.modelApi,
   },
   'music-studio': {
     ground: (
@@ -1943,7 +1965,7 @@ const LANDING_ART: {
     app: { name: 'Ash', path: '/marketplace/apps/ash' },
   },
   codingTools: {
-    marks: [LockClosedGlyph, 'server', TerminalGlyph, CheckGlyph, BrainGlyph, CodeGlyph],
+    marks: [LockClosedGlyph, 'server', 'model-api', CheckGlyph, BrainGlyph, CodeGlyph],
     slide: 'ash',
     guide: '/docs/app/extend/coding-tools',
   },

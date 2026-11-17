@@ -256,6 +256,10 @@ const messages: Messages = {
   faq: '자주 묻는 질문',
   landingApp: 'Marketplace에서 {0} 보기',
   landingGuide: '전체 가이드 읽기',
+  pictures: {
+    modelApi:
+      'Hearthscale의 Settings → Model API 화면: 모델 API가 켜져 있고, 주소와 토큰, 이 기기의 모델 두 개, 각각 Qwen 3.5 9B로 설정된 Claude Code와 Codex가 보이는 모습',
+  },
   sources: '출처',
   footer: {
     product: '제품',

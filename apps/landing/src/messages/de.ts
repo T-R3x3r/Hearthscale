@@ -256,6 +256,10 @@ const messages: Messages = {
   faq: 'FAQ',
   landingApp: '{0} im Marketplace ansehen',
   landingGuide: 'Vollständige Anleitung lesen',
+  pictures: {
+    modelApi:
+      'Settings → Model API in Hearthscale: Die Modell-API ist eingeschaltet, mit Adresse und Token, zwei Modellen dieses Geräts sowie Claude Code und Codex, beide auf Qwen 3.5 9B eingestellt',
+  },
   sources: 'Quellen',
   footer: {
     product: 'Produkt',

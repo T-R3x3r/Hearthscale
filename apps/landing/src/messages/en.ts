@@ -265,6 +265,10 @@ export const en = {
   // {0} is the name of a Marketplace app.
   landingApp: 'See {0} in the Marketplace',
   landingGuide: 'Read the full guide',
+  pictures: {
+    modelApi:
+      'Settings → Model API in Hearthscale: the model API is on, with its address and token, two models of this device, and Claude Code and Codex, each set to Qwen 3.5 9B',
+  },
   sources: 'Sources',
   footer: {
     product: 'Product',

@@ -254,6 +254,10 @@ const messages: Messages = {
   faq: '常见问题',
   landingApp: '在 Marketplace 中查看 {0}',
   landingGuide: '阅读完整指南',
+  pictures: {
+    modelApi:
+      'Hearthscale 的 Settings → Model API：模型 API 已开启，显示地址和令牌、这台设备上的两个模型，以及都设为 Qwen 3.5 9B 的 Claude Code 和 Codex',
+  },
   sources: '来源',
   footer: {
     product: '产品',
