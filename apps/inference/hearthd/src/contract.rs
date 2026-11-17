@@ -34,18 +34,19 @@ pub struct TokenCount {
 }
 
 /// Every error body the Server answers.
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 pub struct InferenceError {
     pub error: InferenceErrorBody,
 }
 
 /// A `context_overflow` states the tokens the request takes and the window
-/// the model loaded with, or the longest the model reads where the request
-/// is longer than that, where the runtime counts them.
-#[derive(Serialize)]
+/// the model loaded with, the longest the model reads where the request is
+/// longer than that, or the longest that memory holds where a load with
+/// the request's context does not fit, where the runtime counts them.
+#[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InferenceErrorBody {
-    pub code: &'static str,
+    pub code: String,
     pub message: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request_tokens: Option<u64>,

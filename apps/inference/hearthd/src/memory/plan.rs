@@ -33,6 +33,8 @@ pub struct Inputs<'a> {
     pub least_context: u32,
     /// The model's longest context, over all the load's slots.
     pub most_context: Option<u32>,
+    /// The load's slots, which share its context.
+    pub slots: u32,
     /// The context the settings ask for; none lets the plan take the
     /// longest that fits the graphics devices, as the runtime would.
     pub asked: Option<u32>,
@@ -105,9 +107,11 @@ fn graphics(planned: &Planned) -> u64 {
 }
 
 fn fitted(estimate: &Estimate, load: &Load, inputs: &Inputs, name: &str) -> Planned {
-    // A model that states no longest context takes the estimate's own,
-    // which the runtime would take where the devices hold it.
-    let most = inputs.most_context.unwrap_or(estimate.context_tokens);
+    // A model that states no longest context takes the estimate's own for
+    // each slot, as the runtime would where the devices hold it.
+    let most = inputs
+        .most_context
+        .unwrap_or(estimate.context_tokens.saturating_mul(inputs.slots));
     let least = inputs.least_context.min(inputs.asked.unwrap_or(most));
     // What the graphics devices give a load beside the runtime's own memory
     // there once the holders in `gone` have let go.

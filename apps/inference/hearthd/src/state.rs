@@ -73,8 +73,8 @@ pub struct Runtime {
     pub last_frame: Option<Instant>,
     /// Why the last pull or load failed, until the next attempt.
     pub failed: Option<String>,
-    /// What the model's requests have asked of its loads since the Server
-    /// started.
+    /// What the model's requests have asked of the loads that held them
+    /// since the Server started.
     pub asked: Asked,
     /// Raised to stop the running pull at its next chunk, which leaves the
     /// part file for the next pull to carry on from.
@@ -84,7 +84,7 @@ pub struct Runtime {
 /// The context a model's requests ask of its loads, a slot's: `least`, the
 /// most one request must hold, which every load takes or fails; and `wish`,
 /// a prompt longer than the loaded context with room for its answer, which
-/// a load takes where memory holds it.
+/// a load takes where memory holds it now.
 #[derive(Clone, Copy, Default)]
 pub struct Asked {
     pub least: Option<u32>,
@@ -101,11 +101,22 @@ impl Asked {
     }
 }
 
+/// The longest context of one slot that memory holds of a model whose
+/// request asked more, beside the refusal of its load.
+#[derive(Debug)]
+pub struct Holds(pub u32);
+
+impl std::fmt::Display for Holds {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "memory holds {} tokens of context", self.0)
+    }
+}
+
 /// A load config and the settings with what a model's requests asked: the
 /// context the config sets, over all its slots, rises to the wish, from
 /// which a load short of memory takes less; and the shortest context the
 /// Server sizes a load to by itself, a slot's, rises to the least.
-pub fn floored(
+fn floored(
     config: &LoadConfig,
     settings: &crate::settings::Settings,
     asked: Asked,
@@ -739,8 +750,8 @@ impl AppState {
             .and_then(|r| r.context_length)
     }
 
-    /// What a model's requests have asked of its loads since the Server
-    /// started.
+    /// What a model's requests have asked of the loads that held them since
+    /// the Server started.
     pub fn asked(&self, id: &str) -> Asked {
         self.runtime
             .lock()
@@ -1590,13 +1601,17 @@ impl AppState {
         }
     }
 
-    /// Whether a model's own process, or its family's router, ended within
-    /// the time: the router's status stream reports a child that ended a
-    /// moment after the answer the child left unfinished.
+    /// Whether a model's own process, or its family's router, has ended or
+    /// ends within the time, by the router's listing read now and its status
+    /// stream after: the stream reports a child that ended a moment after
+    /// the answer the child left unfinished.
     pub async fn model_ended(&self, kind: &str, model: &str, within: Duration) -> bool {
         let Some(router) = self.routers.lock().await.get(kind).cloned() else {
             return true;
         };
+        if router.refresh().await.is_err() {
+            return true;
+        }
         let deadline = tokio::time::Instant::now() + within;
         loop {
             let changed = router.changed.notified();
@@ -1874,9 +1889,10 @@ impl AppState {
                     let builds = families.get(&m.engine)?.as_ref()?;
                     let args = load::estimate_args(&config, &m, &library_models).ok()?;
                     let estimate = self.reads.surveyed(&m.id, builds, &args)?;
-                    let (config, settings) =
-                        floored(&config, &settings, rt.map(|r| r.asked).unwrap_or_default());
-                    self.memory_plan(&m, &config, &estimate, &snapshot, &holders, &settings)
+                    let asked = rt.map(|r| r.asked).unwrap_or_default();
+                    self.memory_plan(
+                        &m, &config, asked, &estimate, &snapshot, &holders, &settings,
+                    )
                 })
                 .flatten();
                 let streams = config.slots();
@@ -2040,11 +2056,15 @@ impl AppState {
     /// graphics card, refuses it, or has it wait for busy models, and the
     /// wait shows on the model's residency frames until memory comes free.
     /// A load that names a draft the engine did not take is undone and
-    /// refused rather than served without speculation.
+    /// refused rather than served without speculation. What a request
+    /// `asked` joins what the model's earlier requests asked once a load
+    /// holds it; a refused load whose request asked more context than
+    /// memory holds carries [`Holds`].
     pub async fn ensure_loaded(
         self: &Arc<Self>,
         id: &str,
         request: Option<&LoadConfig>,
+        asked: Asked,
     ) -> Result<(LoadConfig, Lease)> {
         let Some(model) = self.model(id) else {
             return Err(fail("model_unknown", format!("no model named {id}")));
@@ -2085,8 +2105,11 @@ impl AppState {
         let mut noted = None;
         loop {
             let freed = self.freed.notified();
-            match self.try_load(&model, request).await? {
-                Attempt::Loaded(loaded) => return Ok(*loaded),
+            match self.try_load(&model, request, asked).await? {
+                Attempt::Loaded(loaded) => {
+                    self.touch(id, |r| r.asked = r.asked.with(asked));
+                    return Ok(*loaded);
+                }
                 Attempt::Wait(reason) => {
                     if since.elapsed() > WAIT_LIMIT {
                         let build = self
@@ -2129,13 +2152,15 @@ impl AppState {
         }
     }
 
-    /// One try at a load under the load and residency locks: the model is
-    /// served as it is, or loaded as the broker decides, or the broker
+    /// One try at a load under the load and residency locks, with what the
+    /// model's requests asked and `more`, what this request asks: the model
+    /// is served as it is, or loaded as the broker decides, or the broker
     /// has it wait.
     async fn try_load(
         self: &Arc<Self>,
         model: &ModelRecord,
         request: Option<&LoadConfig>,
+        more: Asked,
     ) -> Result<Attempt> {
         let _load = self.loads.lock().await;
         let _files = crate::models_folder::hold(self)?;
@@ -2155,7 +2180,7 @@ impl AppState {
             |request| settings.load.with(request),
         );
         let mut prompt = settings.prompt;
-        let asked = self.asked(id);
+        let asked = self.asked(id).with(more);
         if let Some((least, most)) = asked
             .least
             .zip(model.max_context_length)
@@ -2318,21 +2343,25 @@ impl AppState {
             base_mib,
         } = load_plan?;
         let context = |device: &str| contexts.get(device).copied().unwrap_or(0);
-        let (budget, evict, shrunk, room_mib) = match planned.decision {
+        let refused = match planned.decision {
             Decision::Load {
                 budget,
                 evict,
                 shrunk,
                 room_mib,
-            } => (budget, evict, shrunk, room_mib),
+            } => Ok((budget, evict, shrunk, room_mib)),
             Decision::Wait { reason } => return Ok(Attempt::Wait(reason)),
-            Decision::Crowded(crowded) => {
-                let reason = crowded.words(
-                    &label,
-                    &asked
-                        .least
-                        .map_or_else(String::new, crate::memory::context_words),
-                );
+            Decision::Crowded(crowded) => Err(crowded.words(
+                &label,
+                &asked
+                    .least
+                    .map_or_else(String::new, crate::memory::context_words),
+            )),
+            Decision::Refuse { reason } => Err(reason),
+        };
+        let (budget, evict, shrunk, room_mib) = match refused {
+            Ok(load) => load,
+            Err(reason) => {
                 self.journal.note(format!("Refused {label}: {reason}"));
                 let seconds = began.elapsed().as_secs_f64();
                 crate::telemetry::load_finished(
@@ -2342,19 +2371,38 @@ impl AppState {
                     seconds,
                     Err("model_unavailable"),
                 );
-                return Err(fail("model_unavailable", reason));
-            }
-            Decision::Refuse { reason } => {
-                self.journal.note(format!("Refused {label}: {reason}"));
-                let seconds = began.elapsed().as_secs_f64();
-                crate::telemetry::load_finished(
-                    self,
-                    model,
-                    &build,
-                    seconds,
-                    Err("model_unavailable"),
-                );
-                return Err(fail("model_unavailable", reason));
+                let refusal = fail("model_unavailable", reason);
+                // The context that memory holds, with what the request asked
+                // as a wish instead.
+                let holds = match more.least {
+                    Some(_) => self
+                        .plan_load(
+                            model,
+                            &config,
+                            Asked {
+                                least: None,
+                                wish: asked.least,
+                            },
+                            &holders,
+                            replaced.map(|_| id),
+                            &build,
+                            spacing,
+                            None,
+                        )
+                        .await
+                        .ok()
+                        .filter(|plan| {
+                            matches!(
+                                plan.planned.decision,
+                                Decision::Load { .. } | Decision::Wait { .. }
+                            )
+                        }),
+                    None => None,
+                };
+                return Err(match holds {
+                    Some(plan) => refusal.context(Holds(plan.planned.context / config.slots())),
+                    None => refusal,
+                });
             }
         };
         // The runtime opens every device on its list, and on each takes its
@@ -2418,14 +2466,14 @@ impl AppState {
                     words(loaded),
                     words(set)
                 ));
-            } else if loaded < wanted {
+            } else if loaded > set && loaded < wanted {
                 self.journal.note(format!(
                     "Loaded {label} with {} tokens of context, more than the {} it is set to and less than the {} its requests ask for: {short}.",
                     words(loaded),
                     words(set),
                     words(wanted)
                 ));
-            } else if wanted > set {
+            } else if loaded > set {
                 self.journal.note(format!(
                     "Loaded {label} with {} tokens of context, more than the {} it is set to: its requests need {}.",
                     words(loaded),
@@ -3245,14 +3293,17 @@ impl AppState {
         })
     }
 
-    /// The plan of a model's load under a config, from an estimate of it,
-    /// against the memory as it stands, in the catalogue's terms: the
-    /// figures and the words the dashboard and the picker show. None where
-    /// the model's family has no usable build selected.
+    /// The plan of a model's load under a config and what its requests
+    /// `asked`, as a load plans it, from an estimate of it, against the
+    /// memory as it stands, in the catalogue's terms: the figures and the
+    /// words the dashboard and the picker show. None where the model's
+    /// family has no usable build selected.
+    #[allow(clippy::too_many_arguments)]
     pub fn memory_plan(
         &self,
         model: &ModelRecord,
         config: &LoadConfig,
+        asked: Asked,
         estimate: &crate::fit::Estimate,
         snapshot: &crate::memory::probe::Snapshot,
         holders: &[Holder],
@@ -3261,15 +3312,33 @@ impl AppState {
         use crate::memory::plan::Takes;
         // The words stand beside the model's own name wherever they show.
         const SUBJECT: &str = "It";
+        let weigh = |asked| {
+            let (floor, floor_settings) = floored(config, settings, asked);
+            self.planned(
+                model,
+                &floor,
+                estimate,
+                snapshot,
+                holders,
+                &floor_settings,
+                SUBJECT,
+                false,
+            )
+        };
+        let mut weighed = weigh(asked)?;
+        if asked.wish.is_some() && !matches!(weighed.planned.decision, Decision::Load { .. }) {
+            weighed = weigh(Asked {
+                wish: None,
+                ..asked
+            })?;
+        }
         let Weighed {
             planned,
             shape,
             contexts,
             base_mib,
             ..
-        } = self.planned(
-            model, config, estimate, snapshot, holders, settings, SUBJECT, false,
-        )?;
+        } = weighed;
         let limits = crate::memory::limits(settings);
         let need = &planned.need;
         let (graphics_mib, system_mib) = crate::memory::alone(snapshot, &limits, need);
@@ -3369,6 +3438,7 @@ impl AppState {
             most_context: model
                 .max_context_length
                 .map(|most| most.saturating_mul(config.slots())),
+            slots: config.slots(),
             asked: load::asked_context(config, model),
         };
         let planned = crate::memory::plan::plan(estimate, &shape, &inputs, name);
@@ -3436,7 +3506,8 @@ impl AppState {
     }
 
     /// The plan of a load of `model` under `config` and what its requests
-    /// `asked`, beside `holders`, the one `gone` names counted as let go, from
+    /// `asked`, at the wish where the broker loads it now, else at the
+    /// least, beside `holders`, the one `gone` names counted as let go, from
     /// the selected build's fit tool, read again at the planned context
     /// where the plan weighed another length, so the load follows exact
     /// sizes. The tool reads the library's file, or `weights` where given:
@@ -3481,14 +3552,29 @@ impl AppState {
             base_mib,
             checkpoints: config.context_checkpoints,
             spacing,
-            least_context: floor_settings.fit_min_context.saturating_mul(floor.slots()),
+            least_context: floor_settings
+                .fit_min_context
+                .saturating_mul(config.slots()),
             most_context: model
                 .max_context_length
-                .map(|most| most.saturating_mul(floor.slots())),
+                .map(|most| most.saturating_mul(config.slots())),
+            slots: config.slots(),
             asked,
         };
-        let first = inputs(load::asked_context(&floor, model));
+        let mut first = inputs(load::asked_context(&floor, model));
         let mut planned = crate::memory::plan::plan(&estimated, &shape, &first, &label);
+        if asked.wish.is_some() && !matches!(planned.decision, Decision::Load { .. }) {
+            let (floor, _) = floored(
+                config,
+                &settings_now,
+                Asked {
+                    wish: None,
+                    ..asked
+                },
+            );
+            first = inputs(load::asked_context(&floor, model));
+            planned = crate::memory::plan::plan(&estimated, &shape, &first, &label);
+        }
         let limited = planned.limited;
         let held_back = crate::memory::plan::held_back(
             &estimated, &shape, &first, &planned, &label,
@@ -3616,13 +3702,14 @@ impl AppState {
     /// the Server's other models and jobs held back as it loaded goes
     /// through the load once memory may have come free, which loads it again
     /// where it loads larger now. A resident instance that holds the least a
-    /// request asked serves it, short of the wish or not.
+    /// request asked serves it, short of the wish or not. What the request
+    /// asked joins what the model's requests asked once an instance holds
+    /// it.
     pub async fn serve(self: &Arc<Self>, id: &str, asked: Asked) -> Result<Lease> {
         let Some(model) = self.model(id) else {
             return Err(fail("model_unknown", format!("no model named {id}")));
         };
-        if let Some(tokens) = asked.least.max(asked.wish) {
-            self.touch(id, |r| r.asked = r.asked.with(asked));
+        if let Some(tokens) = asked.least {
             self.recommended.hear(self, tokens);
         }
         let jit = self.settings.read().unwrap().jit;
@@ -3632,11 +3719,13 @@ impl AppState {
             self.require_installed(id)?;
             let as_is = self.runtime.lock().unwrap().get(id).is_some_and(|r| {
                 r.asked
+                    .with(asked)
                     .least
                     .is_none_or(|least| r.context_length.is_some_and(|n| n >= least))
                     && !(jit && r.held_back.is_some_and(|held_back| held_back.due()))
             });
             if as_is && self.holds(&model).await {
+                self.touch(id, |r| r.asked = r.asked.with(asked));
                 return Ok(self.lease(id));
             }
         }
@@ -3649,7 +3738,7 @@ impl AppState {
                 ),
             ));
         }
-        let (_, lease) = self.ensure_loaded(id, None).await?;
+        let (_, lease) = self.ensure_loaded(id, None, asked).await?;
         Ok(lease)
     }
 

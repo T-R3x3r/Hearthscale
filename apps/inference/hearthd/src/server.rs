@@ -707,7 +707,10 @@ async fn local_models_load(
     State(state): State<SharedState>,
     Json(req): Json<LoadRequest>,
 ) -> Response {
-    match state.ensure_loaded(&req.id, Some(&req.config)).await {
+    match state
+        .ensure_loaded(&req.id, Some(&req.config), crate::state::Asked::default())
+        .await
+    {
         Ok((resolved, lease)) => {
             let _plan = state.residency.lock().await;
             let pinned = state.set_pinned(&req.id, true);
@@ -1241,15 +1244,23 @@ impl ChatRoute {
     }
 
     /// Whether the request states a system prompt of its own, in its field
-    /// or among its turns.
+    /// or among its turns: a system message that opens the chat, or one
+    /// after its start that has content.
     fn has_system(&self, request: &Map<String, Value>) -> bool {
+        let opening = usize::from(!self.leads(request));
         self.system
             .and_then(|field| request.get(field))
             .is_some_and(|prompt| !prompt.is_null())
             || request
                 .get(self.turns)
                 .and_then(Value::as_array)
-                .is_some_and(|items| items.iter().any(is_system))
+                .is_some_and(|items| {
+                    items.iter().enumerate().any(|(at, item)| {
+                        is_system(item)
+                            && (at < opening
+                                || !content_parts(item.get("content"), self.text).is_empty())
+                    })
+                })
     }
 
     /// Makes each run of system messages after the start of the chat part
@@ -1434,7 +1445,7 @@ impl ChatRoute {
     /// beside Anthropic's type; OpenAI's on Responses. A context overflow
     /// reads as each API states one, on which its clients shorten the
     /// conversation.
-    fn error_body(&self, status: StatusCode, refusal: &Refusal) -> Value {
+    fn error_body(&self, status: StatusCode, refusal: &InferenceErrorBody) -> Value {
         match self.api {
             Api::Chat => json!({ "error": refusal }),
             Api::Anthropic => json!({
@@ -1461,13 +1472,12 @@ impl ChatRoute {
     }
 
     /// An event that ends a stream with a refusal, as the route's API ends
-    /// one, after a blank line that ends whatever the runtime left of an
-    /// event.
-    fn failure(&self, status: StatusCode, refusal: &Refusal) -> String {
+    /// one.
+    fn failure(&self, status: StatusCode, refusal: &InferenceErrorBody) -> String {
         let body = self.error_body(status, refusal);
         match self.api {
-            Api::Chat => format!("\n\ndata: {body}\n\n"),
-            Api::Anthropic => format!("\n\nevent: error\ndata: {body}\n\n"),
+            Api::Chat => format!("data: {body}\n\n"),
+            Api::Anthropic => format!("event: error\ndata: {body}\n\n"),
             Api::Responses => {
                 let failed = json!({
                     "type": "response.failed",
@@ -1479,7 +1489,7 @@ impl ChatRoute {
                         },
                     },
                 });
-                format!("\n\nevent: response.failed\ndata: {failed}\n\n")
+                format!("event: response.failed\ndata: {failed}\n\n")
             }
         }
     }
@@ -1494,25 +1504,11 @@ impl ChatRoute {
             return response;
         }
         let (parts, body) = response.into_parts();
-        let refusal = match axum::body::to_bytes(body, MAX_REQUEST_BYTES).await {
-            Ok(bytes) => {
-                let Some(refusal) = serde_json::from_slice::<Value>(&bytes)
-                    .ok()
-                    .and_then(|body| serde_json::from_value(body.get("error")?.clone()).ok())
-                else {
-                    return Response::from_parts(parts, Body::from(bytes));
-                };
-                refusal
-            }
-            Err(_) => Refusal {
-                code: "engine_failed".to_owned(),
-                message: format!(
-                    "The Server's error is longer than the {} MiB it reads of one.",
-                    MAX_REQUEST_BYTES / (1024 * 1024)
-                ),
-                request_tokens: None,
-                context_tokens: None,
-            },
+        let bytes = axum::body::to_bytes(body, MAX_REQUEST_BYTES)
+            .await
+            .unwrap_or_default();
+        let Ok(InferenceError { error: refusal }) = serde_json::from_slice(&bytes) else {
+            return Response::from_parts(parts, Body::from(bytes));
         };
         if streamed && self.api == Api::Responses && refusal.overflows() {
             return (
@@ -1535,23 +1531,9 @@ pub(crate) async fn shaped(path: &str, response: Response) -> Response {
     }
 }
 
-/// A refusal in the Server's words, as its error body states it: the
-/// contract's code and message, and the sizes of a context overflow where
-/// the runtime counts them.
-#[derive(serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Refusal {
-    code: String,
-    message: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    request_tokens: Option<u64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    context_tokens: Option<u64>,
-}
-
-impl From<&anyhow::Error> for Refusal {
-    fn from(error: &anyhow::Error) -> Refusal {
-        Refusal {
+impl From<&anyhow::Error> for InferenceErrorBody {
+    fn from(error: &anyhow::Error) -> InferenceErrorBody {
+        InferenceErrorBody {
             code: crate::fail::code(error).to_owned(),
             message: crate::fail::message(error),
             request_tokens: None,
@@ -1560,7 +1542,7 @@ impl From<&anyhow::Error> for Refusal {
     }
 }
 
-impl Refusal {
+impl InferenceErrorBody {
     fn overflows(&self) -> bool {
         self.code == "context_overflow"
     }
@@ -1746,13 +1728,26 @@ async fn answer(
     };
     let label = state.label(&record);
     // A prompt longer than the context the model is loaded with loads the
-    // model again, once.
+    // model again, once; the runtime's overflow answer that led to it
+    // stays for a load that memory does not hold.
     let mut asked = crate::state::Asked { least, wish: None };
-    let mut again = true;
+    let mut overflowed = None;
     let (resp, lease) = loop {
         let lease = match state.serve(&model, asked).await {
             Ok(lease) => lease,
-            Err(e) => return refuse(e),
+            Err(e) => {
+                let holds = e.downcast_ref::<crate::state::Holds>().map(|holds| holds.0);
+                return match (overflowed, holds) {
+                    (Some((engine, message)), Some(holds)) => overflow(
+                        &engine,
+                        &label,
+                        message,
+                        record.max_context_length,
+                        Some(holds),
+                    ),
+                    _ => refuse(e),
+                };
+            }
         };
         // llama.cpp takes each request's adapter weights by the order of the load.
         let loras = state.loaded_loras(&model);
@@ -1805,42 +1800,41 @@ async fn answer(
                 .and_then(serde_json::Value::as_u64)
                 .map(|tokens| u32::try_from(tokens).unwrap_or(u32::MAX));
             // The load must hold the prompt and one token of its answer;
-            // the room the answer asks for, up to the model's longest
-            // context, is a wish the load takes where memory holds it, and
-            // an answer that finds less ends at the context. A prompt the
-            // model cannot read at all loads nothing.
+            // the room the answer asks for, up to the longest context the
+            // model states, is a wish the load takes where memory holds it,
+            // and an answer that finds less ends at the context. A prompt
+            // the model cannot read at all loads nothing.
             let most = record.max_context_length.unwrap_or(u32::MAX);
-            if let Some(prompt) = prompt.filter(|prompt| again && *prompt < most) {
-                again = false;
+            if let Some(prompt) = prompt.filter(|prompt| overflowed.is_none() && *prompt < most) {
                 drop(lease);
                 asked = crate::state::Asked {
                     least: Some(prompt.saturating_add(1).max(least.unwrap_or_default())),
-                    wish: Some(prompt.saturating_add(answer_room).min(most)),
+                    wish: record
+                        .max_context_length
+                        .map(|most| prompt.saturating_add(answer_room).min(most)),
                 };
+                overflowed = Some((engine, message));
                 continue;
             }
-            return overflow(&engine, &label, message, record.max_context_length);
+            return overflow(&engine, &label, message, record.max_context_length, None);
         }
         if message == SHARED_OVERFLOW {
             return shared_overflow(&label, state.loaded_context(&model));
         }
         // A model whose process has ended is no longer loaded, and the
         // router refuses a request of it as the request's fault.
-        return if status.is_client_error()
-            && !state
-                .model_ended(&record.engine, &model, std::time::Duration::ZERO)
-                .await
-        {
-            error(status, fail("invalid_request", message))
-        } else if status.is_server_error()
-            && state
-                .model_ended(&record.engine, &model, ENDED_WITHIN)
-                .await
-        {
+        let within = if status.is_server_error() {
+            ENDED_WITHIN
+        } else {
+            std::time::Duration::ZERO
+        };
+        return if state.model_ended(&record.engine, &model, within).await {
             error(
                 StatusCode::BAD_GATEWAY,
                 crate::router::stopped(anyhow::anyhow!(message)),
             )
+        } else if status.is_client_error() {
+            error(status, fail("invalid_request", message))
         } else {
             error(StatusCode::BAD_GATEWAY, fail("engine_failed", message))
         };
@@ -1881,7 +1875,7 @@ async fn answer(
                             } else {
                                 (
                                     StatusCode::BAD_GATEWAY,
-                                    Refusal::from(&fail("engine_failed", words)),
+                                    InferenceErrorBody::from(&fail("engine_failed", words)),
                                 )
                             };
                             bytes.extend_from_slice(route.failure(status, &refusal).as_bytes());
@@ -1894,14 +1888,14 @@ async fn answer(
                     }
                     Ok(None) => (
                         StatusCode::BAD_GATEWAY,
-                        Refusal::from(&crate::router::stopped(anyhow::anyhow!(
+                        InferenceErrorBody::from(&crate::router::stopped(anyhow::anyhow!(
                             "the event stream ended before its closing event"
                         ))),
                     ),
                     Err(_) if !events => return None,
                     Err(e) => (
                         StatusCode::BAD_GATEWAY,
-                        Refusal::from(&crate::router::stopped(e)),
+                        InferenceErrorBody::from(&crate::router::stopped(e)),
                     ),
                 };
                 Some((Ok(route.failure(status, &refusal).into()), None))
@@ -1941,9 +1935,11 @@ struct Timings {
 struct Meter {
     route: &'static ChatRoute,
     events: bool,
-    /// The answer's bytes not read yet: the rest of an event, or the whole
-    /// body of an answer that is not a stream.
+    /// The answer's bytes not read yet: the rest of an event, each line end
+    /// as LF, or the whole body of an answer that is not a stream.
     pending: Vec<u8>,
+    /// Whether the stream's last byte was a CR, whose LF may come next.
+    after_cr: bool,
     closed: bool,
     recorded: bool,
     timings: Option<Timings>,
@@ -1965,6 +1961,7 @@ impl Meter {
             route,
             events,
             pending: Vec::new(),
+            after_cr: false,
             closed: false,
             recorded: false,
             timings: None,
@@ -1974,12 +1971,20 @@ impl Meter {
         }
     }
 
-    /// The whole events a chunk completes, which pass on as they are, up to
-    /// an error event of the runtime's.
+    /// The whole events a chunk completes, which pass on with each line end
+    /// as LF, up to an error event of the runtime's.
     fn feed(&mut self, chunk: axum::body::Bytes) -> Passed {
-        self.pending.extend_from_slice(&chunk);
         if !self.events {
+            self.pending.extend_from_slice(&chunk);
             return Passed::Bytes(chunk);
+        }
+        for &byte in chunk.iter() {
+            match byte {
+                b'\n' if self.after_cr => {}
+                b'\r' => self.pending.push(b'\n'),
+                _ => self.pending.push(byte),
+            }
+            self.after_cr = byte == b'\r';
         }
         let mut passed = Vec::new();
         while let Some(cut) = self.pending.windows(2).position(|pair| pair == b"\n\n") {
@@ -3188,8 +3193,10 @@ async fn local_models_estimate(
         .into_iter()
         .filter(|holder| holder.id != model.id)
         .collect();
-    let (config, settings) = crate::state::floored(&config, &settings, state.asked(&model.id));
-    match state.memory_plan(&model, &config, &estimate, &snapshot, &holders, &settings) {
+    let asked = state.asked(&model.id);
+    match state.memory_plan(
+        &model, &config, asked, &estimate, &snapshot, &holders, &settings,
+    ) {
         Some(plan) => Json(plan).into_response(),
         None => error(
             StatusCode::CONFLICT,
@@ -4186,7 +4193,7 @@ pub(crate) fn error(status: StatusCode, e: anyhow::Error) -> Response {
         status,
         Json(InferenceError {
             error: InferenceErrorBody {
-                code,
+                code: code.to_owned(),
                 message,
                 request_tokens: None,
                 context_tokens: None,
@@ -4200,12 +4207,15 @@ pub(crate) fn error(status: StatusCode, e: anyhow::Error) -> Response {
 /// `context_overflow`, with the runtime's words and the sizes its own
 /// error states, `n_prompt_tokens` and `n_ctx` in llama.cpp's. A request
 /// longer than `most`, the longest context the model reads, states that
-/// context, since no load of the model holds the request.
+/// context, since no load of the model holds the request; one whose load
+/// memory does not hold states `holds`, the longest context of one slot
+/// that memory holds.
 fn overflow(
     engine: &serde_json::Value,
     label: &str,
     message: String,
     most: Option<u32>,
+    holds: Option<u32>,
 ) -> Response {
     let size = |key: &str| {
         engine
@@ -4217,17 +4227,19 @@ fn overflow(
     let longest = most
         .map(u64::from)
         .filter(|most| request_tokens.is_some_and(|request| request >= *most));
-    let context_tokens = longest.or_else(|| size("n_ctx"));
+    let context_tokens = longest.or(holds.map(u64::from)).or_else(|| size("n_ctx"));
     let message = match (request_tokens, context_tokens) {
-        (Some(request), Some(window)) if longest.is_some() => format!(
-            "The request takes {} tokens, more than the {} tokens of context {label} reads at most.",
-            crate::memory::grouped(request),
-            crate::memory::grouped(window)
-        ),
         (Some(request), Some(window)) => format!(
-            "The request takes {} tokens, more than the {} tokens of context {label} is loaded with.",
+            "The request takes {} tokens, more than the {} tokens of context {}.",
             crate::memory::grouped(request),
-            crate::memory::grouped(window)
+            crate::memory::grouped(window),
+            if longest.is_some() {
+                format!("{label} reads at most")
+            } else if holds.is_some() {
+                format!("the memory free holds for {label}")
+            } else {
+                format!("{label} is loaded with")
+            }
         ),
         _ => message,
     };
@@ -4235,7 +4247,7 @@ fn overflow(
         StatusCode::BAD_REQUEST,
         Json(InferenceError {
             error: InferenceErrorBody {
-                code: "context_overflow",
+                code: "context_overflow".to_owned(),
                 message,
                 request_tokens,
                 context_tokens,
@@ -4249,12 +4261,12 @@ fn overflow(
 /// run at once on the model filled the context its slots share.
 fn shared_overflow(label: &str, window: Option<u32>) -> Response {
     let error = filled_error(label, window);
-    (StatusCode::BAD_REQUEST, Json(json!({ "error": error }))).into_response()
+    (StatusCode::BAD_REQUEST, Json(InferenceError { error })).into_response()
 }
 
 /// The `context_overflow` of requests that filled the context a model's
 /// slots share, in words that name the model and its context.
-fn filled_error(label: &str, window: Option<u32>) -> Refusal {
+fn filled_error(label: &str, window: Option<u32>) -> InferenceErrorBody {
     let context = window.map_or_else(
         || "the context".to_owned(),
         |window| {
@@ -4264,7 +4276,7 @@ fn filled_error(label: &str, window: Option<u32>) -> Refusal {
             )
         },
     );
-    Refusal {
+    InferenceErrorBody {
         code: "context_overflow".to_owned(),
         message: format!(
             "The requests that run at once on {label} filled {context} it is loaded with."

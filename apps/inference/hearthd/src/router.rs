@@ -435,7 +435,8 @@ impl Router {
         self.list(true).await
     }
 
-    async fn refresh(&self) -> Result<()> {
+    /// Lists the models again, refreshing the status map.
+    pub async fn refresh(&self) -> Result<()> {
         self.list(false).await
     }
 

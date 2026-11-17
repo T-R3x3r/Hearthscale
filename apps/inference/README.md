@@ -419,12 +419,15 @@ takes the resident instance as it is. A chat prompt the runtime refuses
 as longer than the loaded context loads the model again and runs once
 more: the load must hold the prompt's tokens and one more, the least it
 asks, and takes the room its answer asks, its `max_tokens` or 4,096, up
-to the longest context the model reads, as a wish where memory holds it
-(`state::Asked`); an answer that finds less room ends at the context. A
-prompt longer than the longest context is refused at once. Every later
-load of the model takes at least the least a request asked and rises to
-the wish where memory holds it, so room that memory cannot hold never
-refuses a later request; requests
+to the longest context the model states, as a wish where memory holds it
+now (`state::Asked`); an answer that finds less room ends at the context.
+A prompt longer than the longest context is refused at once, and one that
+memory cannot hold ends in `context_overflow` with the longest context
+memory holds (`state::Holds`), on which a client shortens its
+conversation. What a request asked is kept once a load holds it, and
+every later load of the model plans at the wish kept and, where that
+does not load at once, at the least kept, so room that memory cannot
+hold never refuses or holds up a later request; requests
 that fill the context their slots share end in `context_overflow`, which
 names the model and its context, as llama.cpp's own words do not. Any reload of a resident instance
 unloads it only once the plan that counts its memory as free loads. The
