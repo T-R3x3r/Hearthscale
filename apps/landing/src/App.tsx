@@ -1043,6 +1043,7 @@ function Footer({
           <a href={to('/ai-image-generator')}>{m.footer.imageGenerator}</a>
           <a href={to('/ai-music-generator')}>{m.footer.musicGenerator}</a>
           <a href={to('/local-ai-agent')}>{m.footer.agent}</a>
+          <a href={to('/claude-code-local-models')}>{m.footer.codingTools}</a>
           <a href={to('/chat-with-your-files')}>{m.footer.files}</a>
           <a href={to('/offline-ai')}>{m.footer.offline}</a>
           <a href={to('/private-ai')}>{m.footer.private}</a>
@@ -1801,11 +1802,13 @@ interface LandingWords {
 
 /** What a landing page shows beside its words: what stands for each point,
  *  the carousel slide its top opens on, the Marketplace app its steps
- *  install, and whether its comparison comes before everything else. */
+ *  install, the docs page its steps continue in, and whether its comparison
+ *  comes before everything else. */
 interface LandingArt<Points> {
   marks: Marks<Points>;
   slide?: Slide['name'];
   app?: { name: string; path: string };
+  guide?: string;
   compareFirst?: true;
 }
 
@@ -1829,13 +1832,15 @@ function Points({ points }: { points: readonly (Point & { mark: Glyph })[] }) {
 }
 
 /** The numbered steps from nothing to the job done, then the way to the
- *  app they install. */
+ *  app they install and to the docs page they continue in. */
 function Steps({
   steps,
   app,
+  guide,
 }: {
   steps: NonNullable<LandingWords['steps']>;
   app?: { name: string; path: string };
+  guide?: string;
 }) {
   const { m } = useLocale();
   return (
@@ -1859,6 +1864,11 @@ function Steps({
       {app && (
         <a href={app.path} className="site-glass-link site-reveal-item">
           {fill(m.landingApp, app.name)}
+        </a>
+      )}
+      {guide && (
+        <a href={guide} className="site-glass-link site-reveal-item">
+          {m.landingGuide}
         </a>
       )}
     </section>
@@ -1931,6 +1941,11 @@ const LANDING_ART: {
     marks: [OfflineGlyph, ChartGlyph, FolderGlyph, 'side-by-side', CodeGlyph, 'secure'],
     slide: 'ash',
     app: { name: 'Ash', path: '/marketplace/apps/ash' },
+  },
+  codingTools: {
+    marks: [LockClosedGlyph, 'server', TerminalGlyph, CheckGlyph, BrainGlyph, CodeGlyph],
+    slide: 'ash',
+    guide: '/docs/app/extend/coding-tools',
   },
   dictation: {
     marks: [KeyboardGlyph, OfflineGlyph, EditGlyph, DocGlyph, 'server', TerminalGlyph],
@@ -2026,7 +2041,7 @@ function Landing({
             ),
         )}
       </section>
-      {words.steps && <Steps steps={words.steps} app={art.app} />}
+      {words.steps && <Steps steps={words.steps} app={art.app} guide={art.guide} />}
       <Points
         points={points.flatMap((point) =>
           typeof point.mark === 'string' ? [] : [{ ...point, mark: point.mark }],

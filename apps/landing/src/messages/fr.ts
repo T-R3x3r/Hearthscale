@@ -56,6 +56,11 @@ const messages: Messages = {
       description:
         'Ash est un agent IA local et un assistant personnel gratuit pour votre appareil. Demandez-lui de traiter vos fichiers, documents et code, avec un modèle local.',
     },
+    codingTools: {
+      title: 'Claude Code et Codex en local, gratuitement - Hearthscale',
+      description:
+        'Utilisez Claude Code ou Codex gratuitement avec un modèle local, sur l’un de vos appareils. Une commande sous Windows et Linux, sans modifier les outils.',
+    },
     dictation: {
       title: 'Dictée vocale hors ligne pour Windows et Linux - Hearthscale',
       description:
@@ -250,6 +255,7 @@ const messages: Messages = {
   },
   faq: 'FAQ',
   landingApp: 'Voir {0} dans le Marketplace',
+  landingGuide: 'Lire le guide complet',
   sources: 'Sources',
   footer: {
     product: 'Produit',
@@ -261,12 +267,13 @@ const messages: Messages = {
     imageGenerator: 'Générateur d’image IA',
     musicGenerator: 'Générateur de musique IA',
     agent: 'Agent IA local',
+    codingTools: 'Claude Code en local',
     files: 'Discuter avec vos fichiers',
     offline: 'IA hors ligne',
     private: 'IA privée',
     airGapped: 'IA en réseau isolé',
     compare: 'Comparatifs',
-    run: 'Quelle IA pour mon PC ?',
+    run: 'Quelle IA pour mon appareil ?',
     developers: 'Développeurs',
     build: 'Créer une app',
     publish: 'Publier',
@@ -940,6 +947,99 @@ const messages: Messages = {
           question: 'Ash se souvient-il des choses d’une conversation à l’autre ?',
           answer:
             'Oui, dans un projet. Ash y garde des notes sur votre travail et les lit au début de chaque conversation de ce projet. Consultez, modifiez ou désactivez ces notes dans Settings → Memory.',
+        },
+      ],
+    },
+    codingTools: {
+      h1: 'Claude Code et Codex avec des modèles locaux.',
+      lead: [
+        'Utilisez votre agent de code avec un modèle de cet appareil ou de l’un de vos autres appareils.',
+        'Gratuit, en une seule commande, et votre propre configuration reste inchangée.',
+      ],
+      points: [
+        {
+          title: 'Un modèle local à la place d’un modèle cloud.',
+          body: 'Claude Code et Codex envoient leurs requêtes à un modèle de votre Hearthscale Server, et non à Anthropic ou à OpenAI. Vos prompts, vos fichiers et les réponses du modèle restent sur vos appareils. L’outil envoie le jeton de l’API de modèles, et non vos identifiants Claude ou ChatGPT : les limites d’utilisation de votre abonnement ne s’appliquent donc pas.',
+        },
+        {
+          title: 'Le modèle sur un appareil, l’outil sur un autre.',
+          body: 'Gardez le modèle sur un ordinateur de bureau doté d’une carte graphique puissante, et travaillez sur un ordinateur portable. L’outil lit et modifie les fichiers, et exécute ses commandes, sur l’appareil que vous utilisez. Seules ses requêtes au modèle partent vers l’autre appareil, par la connexion chiffrée que Hearthscale utilise déjà entre vos appareils, sans port à ouvrir. Cet autre appareil n’obtient aucun accès à vos fichiers, à vos commandes ni à vos identifiants.',
+        },
+        {
+          title: 'Depuis Settings, ou en une commande.',
+          body: 'Dans Settings → Model API, choisissez un modèle sur la fiche de Claude Code ou de Codex, puis Open in a folder…, et sélectionnez le dossier de votre projet. Votre application de terminal par défaut s’ouvre dans ce dossier, et l’outil y fonctionne avec ce modèle. Dans un terminal, hearthscale launch claude et hearthscale launch codex font la même chose.',
+        },
+        {
+          title: 'Votre configuration reste inchangée.',
+          body: 'Hearthscale ne modifie aucun fichier de ces deux outils et ne configure que l’outil qu’il lance. Si vous lancez claude ou codex directement, ils conservent votre configuration et votre compte habituels.',
+        },
+        {
+          title: 'Le contexte du modèle, à chaque lancement.',
+          body: 'Au lancement d’un outil, Hearthscale lui transmet le contexte du modèle : celui avec lequel le modèle est chargé, ou celui que le Server du modèle prévoit dans la mémoire libre. L’outil compacte alors une longue conversation avant que le Server ne la refuse.',
+        },
+        {
+          title: 'Pour tout programme qui accepte une URL de base.',
+          body: 'L’API de modèles prend en charge Chat Completions et la Responses API d’OpenAI, ainsi que la Messages API d’Anthropic, à l’adresse http://127.0.0.1:7286, avec un jeton. Tout programme qui vous permet de définir une URL de base pour l’API d’OpenAI ou celle d’Anthropic peut ainsi utiliser vos modèles, tant que Hearthscale est lancé.',
+        },
+      ],
+      steps: {
+        title: 'De l’installation à une première tâche.',
+        items: [
+          {
+            title: 'Installez Hearthscale et un modèle.',
+            body: 'Téléchargez Hearthscale pour Windows ou Linux et suivez les premières étapes. Téléchargez ensuite un modèle de chat capable d’utiliser des outils : dans Explore, dans la fenêtre du Server, une icône sur un résultat indique que le modèle peut utiliser des outils.',
+          },
+          {
+            title: 'Installez Claude Code ou Codex.',
+            body: 'Installez chaque outil en suivant les instructions de son éditeur. Hearthscale trouve chacun d’eux par sa commande, claude ou codex. Après l’installation d’un outil, ouvrez un nouveau terminal.',
+          },
+          {
+            title: 'Lancez l’outil dans votre projet.',
+            body: 'Ouvrez Settings → Model API et activez Let programs on this device use your models. Choisissez un modèle sur la fiche de l’outil, puis Open in a folder…, et sélectionnez le dossier de votre projet. Vous pouvez aussi exécuter hearthscale launch claude dans ce dossier.',
+          },
+        ],
+      },
+      faqNote: 'Questions fréquentes sur Claude Code, Codex et les modèles locaux.',
+      faq: [
+        {
+          question: 'Puis-je utiliser Claude Code avec un modèle local ?',
+          answer:
+            'Oui. Hearthscale Server prend en charge la Messages API d’Anthropic, celle qu’utilise Claude Code. Activez l’API de modèles dans Settings → Model API, puis lancez Claude Code depuis cette page ou avec hearthscale launch claude : ses requêtes sont alors envoyées au modèle que vous choisissez.',
+        },
+        {
+          question: 'Claude Code est-il gratuit avec un modèle local ?',
+          answer:
+            'Hearthscale, Hearthscale Server et l’API de modèles sont gratuits, et un modèle local ne coûte rien par requête. Claude Code envoie le jeton de l’API de modèles, et non vos identifiants Claude : les limites d’utilisation de votre abonnement ne s’appliquent donc pas.',
+        },
+        {
+          question: 'Quel modèle local utiliser avec Claude Code ?',
+          answer:
+            'Un modèle de chat capable d’utiliser des outils, avec un contexte d’environ 64 000 tokens ou plus. Claude Code et Codex fonctionnent par appels d’outils et envoient de longues instructions à chaque requête. Un modèle plus petit, ou une quantification plus légère de ce modèle, laisse de la place pour un contexte plus long sur la même carte graphique.',
+        },
+        {
+          question: 'Puis-je utiliser un modèle d’un autre appareil ?',
+          answer:
+            'Oui. L’API de modèles sert les modèles de chat de chaque Hearthscale Server qu’utilise cet appareil : les Servers de votre compte, et les Servers que vous avez ajoutés et qui ont autorisé cet appareil. L’identifiant d’un modèle situé sur un autre appareil contient le nom de celui-ci, par exemple qwen3.6-35b-a3b@desk. Cet autre appareil doit être allumé, et son Server lancé.',
+        },
+        {
+          question: 'Codex fonctionne-t-il aussi avec des modèles locaux ?',
+          answer:
+            'Oui. Codex utilise la Responses API de l’API de modèles, via un fournisseur nommé hearthscale que hearthscale launch codex transmet sous forme d’options --config. Ces options ne valent que pour ce lancement, et codex lancé directement conserve votre configuration habituelle.',
+        },
+        {
+          question: 'Claude Code envoie-t-il encore quelque chose à Anthropic ?',
+          answer:
+            'Vos prompts, vos fichiers et les réponses du modèle ne sont envoyés qu’à vos Servers. Claude Code effectue toutefois encore quelques requêtes qui lui sont propres, comme les métriques d’utilisation et la recherche de mises à jour. Le guide complet indique les deux réglages qui les désactivent.',
+        },
+        {
+          question: 'Les demandes d’autorisation de Claude Code s’appliquent-elles toujours ?',
+          answer:
+            'Oui. Claude Code et Codex s’exécutent comme vos propres programmes, en dehors du bac à sable et des niveaux d’autorisation de Hearthscale, et leurs propres demandes d’autorisation s’appliquent.',
+        },
+        {
+          question: 'Cela fonctionne-t-il sur Mac ?',
+          answer:
+            'Pas encore. Hearthscale fonctionne sous Windows 10 et 11 et sous Linux, en 64 bits.',
         },
       ],
     },

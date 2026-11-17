@@ -56,6 +56,11 @@ const messages: Messages = {
       description:
         'Ash è un agente AI locale e un assistente personale gratuito per il tuo dispositivo. Chiedigli di lavorare su file, documenti e codice, con un modello locale.',
     },
+    codingTools: {
+      title: 'Claude Code e Codex con modelli locali - Hearthscale',
+      description:
+        'Usa Claude Code o Codex in locale, gratis, con un modello di questo o di un altro tuo dispositivo. Un comando su Windows e Linux, senza modificare i loro file.',
+    },
     dictation: {
       title: 'Dettatura vocale offline per Windows e Linux - Hearthscale',
       description:
@@ -250,6 +255,7 @@ const messages: Messages = {
   },
   faq: 'Domande frequenti',
   landingApp: 'Vedi {0} nel Marketplace',
+  landingGuide: 'Leggi la guida completa',
   sources: 'Fonti',
   footer: {
     product: 'Prodotto',
@@ -261,6 +267,7 @@ const messages: Messages = {
     imageGenerator: 'Generatore di immagini AI',
     musicGenerator: 'Generatore di musica AI',
     agent: 'Agente AI locale',
+    codingTools: 'Claude Code con modelli locali',
     files: 'Chatta con i tuoi file',
     offline: 'AI offline',
     private: 'AI privata',
@@ -940,6 +947,98 @@ const messages: Messages = {
           question: 'Ash ricorda le cose tra una conversazione e l’altra?',
           answer:
             'Sì, in un progetto. Lì Ash tiene delle note sul tuo lavoro e le legge all’inizio di ogni conversazione del progetto. Leggi, modifica o disattiva le note in Settings → Memory.',
+        },
+      ],
+    },
+    codingTools: {
+      h1: 'Claude Code e Codex con modelli locali.',
+      lead: [
+        'Usa il tuo agente di coding con un modello di questo dispositivo, o di un altro dei tuoi.',
+        'Gratis, con un solo comando, e la tua configurazione resta com’è.',
+      ],
+      points: [
+        {
+          title: 'Un modello locale al posto di un modello cloud.',
+          body: 'Claude Code e Codex inviano le richieste a un modello del tuo Hearthscale Server, non ad Anthropic o a OpenAI. I tuoi prompt, i tuoi file e le risposte del modello restano sui tuoi dispositivi. Lo strumento invia il token dell’API dei modelli, non le credenziali del tuo account Claude o ChatGPT, quindi i limiti di utilizzo del tuo piano non si applicano.',
+        },
+        {
+          title: 'Il modello su un dispositivo, lo strumento su un altro.',
+          body: 'Tieni il modello su un desktop con una scheda grafica dotata di molta memoria e lavora su un portatile. Lo strumento legge e modifica i file ed esegue i suoi comandi sul dispositivo su cui lavori. All’altro dispositivo vanno solo le sue richieste al modello, tramite la connessione crittografata che Hearthscale usa già tra i tuoi dispositivi, senza porte da aprire. Quel dispositivo non ha accesso ai tuoi file, ai tuoi comandi o alle tue credenziali.',
+        },
+        {
+          title: 'Da Settings, o con un solo comando.',
+          body: 'In Settings → Model API, scegli un modello nella scheda di Claude Code o di Codex, poi scegli Open in a folder… e seleziona la cartella del tuo progetto. Lì si apre la tua app di terminale predefinita, con lo strumento che usa quel modello. In un terminale, hearthscale launch claude e hearthscale launch codex fanno lo stesso.',
+        },
+        {
+          title: 'La tua configurazione resta com’è.',
+          body: 'Hearthscale non modifica alcun file dei due strumenti e configura solo lo strumento che avvia. Se avvii claude o codex direttamente, usano la configurazione e l’account di sempre.',
+        },
+        {
+          title: 'Il contesto del modello, a ogni avvio.',
+          body: 'Quando uno strumento si avvia, Hearthscale gli passa il contesto del modello: quello con cui il modello è caricato, oppure quello che il suo Server pianifica in base alla memoria libera. Così lo strumento compatta una conversazione lunga prima che il Server la rifiuti.',
+        },
+        {
+          title: 'Per qualsiasi programma con un URL di base.',
+          body: 'L’API dei modelli risponde alle API Chat Completions e Responses di OpenAI e alla Messages API di Anthropic all’indirizzo http://127.0.0.1:7286, con un token. Qualsiasi programma che ti permetta di impostare un URL di base per l’API di OpenAI o per quella di Anthropic può usare i tuoi modelli attraverso di essa, mentre Hearthscale è in esecuzione.',
+        },
+      ],
+      steps: {
+        title: 'Dall’installazione al primo compito.',
+        items: [
+          {
+            title: 'Installa Hearthscale e un modello.',
+            body: 'Scarica Hearthscale per Windows o Linux e segui i primi passaggi. Poi scarica un modello di chat in grado di usare strumenti: in Explore, nella finestra del Server, un’icona su un risultato indica che il modello può usare strumenti.',
+          },
+          {
+            title: 'Installa Claude Code o Codex.',
+            body: 'Installa ciascuno strumento seguendo le istruzioni del suo sviluppatore. Hearthscale trova ognuno tramite il suo comando, claude o codex. Dopo averne installato uno, apri un nuovo terminale.',
+          },
+          {
+            title: 'Avvia lo strumento nel tuo progetto.',
+            body: 'Apri Settings → Model API e attiva Let programs on this device use your models. Scegli un modello nella scheda dello strumento, poi Open in a folder…, e seleziona la cartella del tuo progetto. Oppure esegui hearthscale launch claude in quella cartella.',
+          },
+        ],
+      },
+      faqNote: 'Domande frequenti su Claude Code, Codex e i modelli locali.',
+      faq: [
+        {
+          question: 'Claude Code può usare un modello locale?',
+          answer:
+            'Sì. Hearthscale Server risponde alla Messages API di Anthropic, quella che usa Claude Code. Attiva Settings → Model API, poi avvia Claude Code da quella pagina o con hearthscale launch claude, e le sue richieste vanno al modello che scegli.',
+        },
+        {
+          question: 'Claude Code è gratis con un modello locale?',
+          answer:
+            'Hearthscale, Hearthscale Server e l’API dei modelli sono gratuiti, e un modello locale non costa nulla per richiesta. Claude Code invia il token dell’API dei modelli, non le credenziali del tuo account Claude, quindi i limiti di utilizzo del tuo piano non si applicano.',
+        },
+        {
+          question: 'Quale modello locale usare con Claude Code?',
+          answer:
+            'Un modello di chat in grado di usare strumenti, con un contesto di circa 64.000 token o più. Claude Code e Codex lavorano tramite chiamate agli strumenti e inviano istruzioni lunghe a ogni richiesta. Un modello più piccolo, o una sua quantizzazione più bassa, lascia spazio a un contesto più lungo sulla stessa scheda grafica.',
+        },
+        {
+          question: 'Posso usare un modello su un altro dispositivo?',
+          answer:
+            'Sì. L’API dei modelli offre i modelli di chat di ogni Hearthscale Server che questo dispositivo usa: i Server del tuo account e quelli che hai aggiunto e che hanno autorizzato questo dispositivo. Un modello su un altro dispositivo ha un id con il nome di quel dispositivo, come qwen3.6-35b-a3b@desk. Quel dispositivo deve essere acceso, con il suo Server in esecuzione.',
+        },
+        {
+          question: 'Anche Codex funziona con i modelli locali?',
+          answer:
+            'Sì. Codex usa la Responses API dell’API dei modelli, tramite un provider chiamato hearthscale che hearthscale launch codex passa come opzioni --config. Le opzioni valgono solo per quell’esecuzione, e codex avviato direttamente mantiene la tua configurazione di sempre.',
+        },
+        {
+          question: 'Claude Code invia ancora qualcosa ad Anthropic?',
+          answer:
+            'I tuoi prompt, i tuoi file e le risposte del modello vanno solo ai tuoi Server. Claude Code fa comunque alcune richieste proprie, come le metriche di utilizzo e il controllo degli aggiornamenti. La guida completa indica le due impostazioni che le disattivano.',
+        },
+        {
+          question: 'Le richieste di autorizzazione di Claude Code restano attive?',
+          answer:
+            'Sì. Claude Code e Codex vengono eseguiti come programmi tuoi, fuori dalla sandbox e dai livelli di autorizzazione di Hearthscale, e restano attive le loro richieste di autorizzazione.',
+        },
+        {
+          question: 'Funziona su Mac?',
+          answer: 'Non ancora. Hearthscale funziona su Windows 10 e 11 e su Linux, a 64 bit.',
         },
       ],
     },

@@ -56,6 +56,11 @@ const messages: Messages = {
       description:
         'Ash 是免費的本地 AI 代理人與個人助理，適用於你的裝置。請 Ash 處理你的檔案、文件和程式碼，模型就在你自己的裝置上執行。',
     },
+    codingTools: {
+      title: 'Claude Code 搭配本地模型使用｜Hearthscale',
+      description:
+        '用本地模型免費執行 Claude Code 或 Codex，模型可以在這台裝置上，也可以在你的其他裝置上。Windows 與 Linux 只需一行指令，不會更動兩項工具的檔案。',
+    },
     dictation: {
       title: 'Windows、Linux 離線語音轉文字｜Hearthscale',
       description:
@@ -248,6 +253,7 @@ const messages: Messages = {
   },
   faq: '常見問題',
   landingApp: '在 Marketplace 查看 {0}',
+  landingGuide: '閱讀完整指南',
   sources: '資料來源',
   footer: {
     product: '產品',
@@ -259,6 +265,7 @@ const messages: Messages = {
     imageGenerator: 'AI 繪圖',
     musicGenerator: 'AI 音樂生成',
     agent: '本地 AI 代理人',
+    codingTools: 'Claude Code 搭配本地模型',
     files: '與檔案對話',
     offline: '離線 AI',
     private: '私有 AI',
@@ -919,6 +926,98 @@ const messages: Messages = {
           question: 'Ash 能記住不同對話之間的內容嗎？',
           answer:
             '可以，在專案中。Ash 會在專案中記下關於你工作的筆記，並在該專案每次對話開始時讀取。你可以在 Settings → Memory 中查看、編輯或關閉這些筆記。',
+        },
+      ],
+    },
+    codingTools: {
+      h1: 'Claude Code 與 Codex，搭配本地模型。',
+      lead: [
+        '讓程式開發代理人使用這台裝置上的模型，或你其他裝置上的模型。',
+        '免費，只需一行指令，你自己的設定維持不變。',
+      ],
+      points: [
+        {
+          title: '以本地模型取代雲端模型。',
+          body: 'Claude Code 與 Codex 會把請求傳送到你的 Hearthscale Server 上的模型，而不是傳給 Anthropic 或 OpenAI。你的提示詞、檔案和模型的回答都留在你的裝置上。工具傳送的是模型 API 的權杖，而非你的 Claude 或 ChatGPT 登入資訊，因此不受你方案的用量限制。',
+        },
+        {
+          title: '模型在一台裝置上，工具在另一台。',
+          body: '把模型放在配備強大顯示卡的桌機上，在筆電上工作。工具會在你工作的裝置上讀取和變更檔案，並執行指令。只有傳給模型的請求會送到另一台裝置，經由 Hearthscale 原本就在你的裝置之間使用的加密連線，無須開放連接埠。那台裝置無法存取你的檔案、指令或憑證。',
+        },
+        {
+          title: '從設定開啟，或只用一行指令。',
+          body: '在 Settings → Model API 中，於 Claude Code 或 Codex 的卡片上選擇模型，再選擇 Open in a folder…，並選取你的專案資料夾。你預設的終端機應用程式會在該資料夾開啟，工具使用的就是這個模型。在終端機中，hearthscale launch claude 與 hearthscale launch codex 也能做到同樣的事。',
+        },
+        {
+          title: '你自己的設定維持不變。',
+          body: 'Hearthscale 不會更動這兩項工具的任何檔案，只會設定由 Hearthscale 啟動的工具。單獨啟動 claude 或 codex 時，它們會沿用你平常的設定和帳號。',
+        },
+        {
+          title: '每次啟動，都提供模型的上下文長度。',
+          body: '工具啟動時，Hearthscale 會把模型的上下文長度告訴工具：也就是模型載入時的上下文長度，或 Server 依可用記憶體規劃的上下文長度。這樣一來，工具就會在 Server 拒絕之前，先壓縮過長的對話。',
+        },
+        {
+          title: '適用於任何可設定 base URL 的程式。',
+          body: '模型 API 在 http://127.0.0.1:7286 上回應 OpenAI 的 Chat Completions 和 Responses API，以及 Anthropic 的 Messages API，並需使用權杖。任何能為其中一種 API 設定 base URL 的程式，都能在 Hearthscale 執行期間，透過模型 API 使用你的模型。',
+        },
+      ],
+      steps: {
+        title: '從安裝到第一個任務。',
+        items: [
+          {
+            title: '安裝 Hearthscale 和模型。',
+            body: '下載 Windows 或 Linux 版 Hearthscale，並依照初始步驟操作。接著下載能運用工具的聊天模型：在 Server 視窗的 Explore 中，搜尋結果上的圖示表示該模型能運用工具。',
+          },
+          {
+            title: '安裝 Claude Code 或 Codex。',
+            body: '請依照各工具開發商的說明安裝。Hearthscale 會依指令名稱 claude 或 codex 找到各工具。安裝之後，請開啟新的終端機。',
+          },
+          {
+            title: '在你的專案中啟動工具。',
+            body: '開啟 Settings → Model API，並開啟 Let programs on this device use your models。在工具的卡片上選擇模型，再選擇 Open in a folder…，並選取你的專案資料夾。或者，在該資料夾中執行 hearthscale launch claude。',
+          },
+        ],
+      },
+      faqNote: '關於 Claude Code、Codex 與本地模型的常見問題。',
+      faq: [
+        {
+          question: 'Claude Code 可以使用本地模型嗎？',
+          answer:
+            '可以。Hearthscale Server 會回應 Claude Code 所使用的 Anthropic Messages API。在 Settings → Model API 中開啟模型 API，再從該頁面或用 hearthscale launch claude 啟動 Claude Code，它的請求就會送到你選擇的模型。',
+        },
+        {
+          question: 'Claude Code 搭配本地模型是免費的嗎？',
+          answer:
+            'Hearthscale、Hearthscale Server 和模型 API 都是免費的，本地模型的每個請求也不需任何費用。Claude Code 傳送的是模型 API 的權杖，而非你的 Claude 登入資訊，因此不受你方案的用量限制。',
+        },
+        {
+          question: 'Claude Code 該搭配哪個本地模型？',
+          answer:
+            '請選擇能運用工具、上下文長度約 64,000 個 token 以上的聊天模型。Claude Code 與 Codex 透過工具呼叫來工作，每個請求都會送出很長的指示。較小的模型，或同一模型較小的量化版本，能在同一張顯示卡上留出更長上下文的空間。',
+        },
+        {
+          question: '可以使用另一台裝置上的模型嗎？',
+          answer:
+            '可以。模型 API 會提供這台裝置所使用的每個 Hearthscale Server 上的聊天模型：包括你帳號中的 Server，以及你加入且已允許這台裝置的 Server。另一台裝置上的模型，其 ID 會帶有該裝置的名稱，例如 qwen3.6-35b-a3b@desk。那台裝置必須開機，且 Server 正在執行。',
+        },
+        {
+          question: 'Codex 也能搭配本地模型嗎？',
+          answer:
+            '可以。Codex 會使用模型 API 的 Responses API，透過名為 hearthscale 的供應商連線，這個供應商由 hearthscale launch codex 以 --config 選項傳入。這些選項只套用於該次執行，單獨啟動的 codex 會維持你平常的設定。',
+        },
+        {
+          question: 'Claude Code 還會傳送任何資料給 Anthropic 嗎？',
+          answer:
+            '你的提示詞、檔案和模型的回答只會送到你的 Server。Claude Code 仍會發出一些自己的請求，例如使用量指標和更新檢查。完整指南說明了關閉這些請求的兩項設定。',
+        },
+        {
+          question: 'Claude Code 的權限確認提示仍然適用嗎？',
+          answer:
+            '是的。Claude Code 與 Codex 以你自己的程式身分執行，不受 Hearthscale 的沙箱與權限等級約束，並適用它們自己的權限確認提示。',
+        },
+        {
+          question: '可以在 Mac 上使用嗎？',
+          answer: '目前還不行。Hearthscale 可在 64 位元的 Windows 10、11 與 Linux 上執行。',
         },
       ],
     },

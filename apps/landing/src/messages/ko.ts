@@ -56,6 +56,11 @@ const messages: Messages = {
       description:
         'Ash는 내 기기에서 쓰는 무료 로컬 AI 에이전트이자 개인 비서입니다. 내 기기의 모델로 파일, 문서, 코드 작업을 Ash에게 맡기세요.',
     },
+    codingTools: {
+      title: '로컬 LLM으로 Claude Code - Hearthscale',
+      description:
+        'Claude Code나 Codex를 이 기기나 다른 기기의 로컬 LLM으로 무료로 쓰세요. Windows·Linux에서 명령 한 줄이며 도구 파일은 그대로입니다.',
+    },
     dictation: {
       title: '오프라인 음성 텍스트 변환 프로그램 - Hearthscale',
       description:
@@ -250,6 +255,7 @@ const messages: Messages = {
   },
   faq: '자주 묻는 질문',
   landingApp: 'Marketplace에서 {0} 보기',
+  landingGuide: '전체 가이드 읽기',
   sources: '출처',
   footer: {
     product: '제품',
@@ -261,6 +267,7 @@ const messages: Messages = {
     imageGenerator: 'AI 이미지 생성',
     musicGenerator: 'AI 음악 생성',
     agent: '로컬 AI 에이전트',
+    codingTools: '로컬 모델로 Claude Code 쓰기',
     files: '파일과 대화하기',
     offline: '오프라인 AI',
     private: '프라이빗 AI',
@@ -923,6 +930,99 @@ const messages: Messages = {
           question: 'Ash는 대화가 바뀌어도 내용을 기억하나요?',
           answer:
             '예, 프로젝트 안에서는 기억합니다. Ash는 프로젝트에 작업 관련 메모를 남기고, 그 프로젝트에서 대화를 시작할 때마다 메모를 읽습니다. 메모는 Settings → Memory에서 읽고, 편집하고, 끌 수 있습니다.',
+        },
+      ],
+    },
+    codingTools: {
+      h1: '로컬 LLM으로 쓰는 Claude Code와 Codex.',
+      lead: [
+        '이 기기나 내 다른 기기의 모델로 코딩 에이전트를 실행하세요.',
+        '무료이며 명령 한 줄이면 되고, 기존 설정은 그대로 유지됩니다.',
+      ],
+      points: [
+        {
+          title: '클라우드 모델 대신 로컬 모델로.',
+          body: 'Claude Code와 Codex는 Anthropic이나 OpenAI가 아니라 내 Hearthscale Server의 모델로 요청을 보냅니다. 프롬프트, 파일, 모델의 답변은 내 기기에 머무릅니다. 도구는 Claude나 ChatGPT 로그인 정보가 아니라 모델 API의 토큰을 보내므로, 내 요금제의 사용량 한도가 적용되지 않습니다.',
+        },
+        {
+          title: '모델은 한 기기에, 도구는 다른 기기에.',
+          body: '그래픽 카드 성능이 좋은 데스크톱에 모델을 두고 노트북에서 작업하세요. 도구는 내가 작업하는 기기에서 파일을 읽고 변경하며 명령을 실행합니다. 다른 기기로 가는 것은 모델에 보내는 요청뿐입니다. 요청은 Hearthscale이 내 기기 사이에서 이미 사용하는 암호화된 연결을 거치므로, 포트를 열 필요가 없습니다. 그 기기는 내 파일, 명령, 자격 증명에 접근할 수 없습니다.',
+        },
+        {
+          title: '설정에서, 또는 명령 한 줄로.',
+          body: 'Settings → Model API에서 Claude Code나 Codex 카드의 모델을 선택한 다음, Open in a folder…를 선택하고 프로젝트 폴더를 고르세요. 그 폴더에서 기본 터미널 앱이 열리고, 해당 모델로 도구가 시작됩니다. 터미널에서는 hearthscale launch claude와 hearthscale launch codex로 같은 작업을 할 수 있습니다.',
+        },
+        {
+          title: '기존 설정은 그대로.',
+          body: 'Hearthscale은 두 도구의 파일을 변경하지 않으며, Hearthscale이 시작하는 도구만 설정합니다. claude나 codex를 따로 시작하면 평소 설정과 계정을 그대로 사용합니다.',
+        },
+        {
+          title: '시작할 때마다 모델의 컨텍스트 길이를 전달합니다.',
+          body: '도구가 시작되면 Hearthscale이 도구에 모델의 컨텍스트 길이를 알려 줍니다. 모델을 불러올 때 설정된 컨텍스트 길이, 또는 Server가 여유 메모리에 맞춰 계획한 컨텍스트 길이입니다. 그래서 도구는 Server가 거부하기 전에 긴 대화를 압축합니다.',
+        },
+        {
+          title: 'base URL을 설정할 수 있는 모든 프로그램에.',
+          body: '모델 API는 http://127.0.0.1:7286에서 토큰을 받아 OpenAI의 Chat Completions 및 Responses API와 Anthropic의 Messages API에 응답합니다. 두 API 중 하나의 base URL을 설정할 수 있는 프로그램이라면, Hearthscale이 실행되는 동안 모델 API를 통해 내 모델을 사용할 수 있습니다.',
+        },
+      ],
+      steps: {
+        title: '설치부터 첫 작업까지.',
+        items: [
+          {
+            title: 'Hearthscale과 모델을 설치하세요.',
+            body: 'Windows 또는 Linux용 Hearthscale을 다운로드하고 처음 안내에 따라 진행하세요. 그런 다음 도구를 사용할 수 있는 채팅 모델을 다운로드하세요. Server 창의 Explore에서는 도구를 사용할 수 있는 모델의 검색 결과에 아이콘이 표시됩니다.',
+          },
+          {
+            title: 'Claude Code나 Codex를 설치하세요.',
+            body: '각 도구를 제작사의 안내에 따라 설치하세요. Hearthscale은 claude 또는 codex라는 명령으로 각 도구를 찾습니다. 도구를 설치한 뒤에는 새 터미널을 여세요.',
+          },
+          {
+            title: '프로젝트에서 도구를 시작하세요.',
+            body: 'Settings → Model API를 열고 Let programs on this device use your models를 켜세요. 도구 카드에서 모델을 선택한 다음 Open in a folder…를 선택하고 프로젝트 폴더를 고르세요. 또는 그 폴더에서 hearthscale launch claude를 실행하세요.',
+          },
+        ],
+      },
+      faqNote: 'Claude Code, Codex, 로컬 모델에 관해 자주 묻는 질문.',
+      faq: [
+        {
+          question: 'Claude Code에서 로컬 LLM을 쓸 수 있나요?',
+          answer:
+            '예. Hearthscale Server는 Claude Code가 사용하는 Anthropic의 Messages API에 응답합니다. Settings → Model API를 켠 다음, 그 페이지에서 또는 hearthscale launch claude로 Claude Code를 시작하면 요청이 내가 선택한 모델로 전달됩니다.',
+        },
+        {
+          question: '로컬 모델을 쓰면 Claude Code는 무료인가요?',
+          answer:
+            'Hearthscale, Hearthscale Server, 모델 API는 무료이며, 로컬 모델은 요청당 비용이 들지 않습니다. Claude Code는 Claude 로그인 정보가 아니라 모델 API의 토큰을 보내므로, 내 요금제의 사용량 한도가 적용되지 않습니다.',
+        },
+        {
+          question: 'Claude Code에는 어떤 로컬 모델을 써야 하나요?',
+          answer:
+            '도구를 사용할 수 있고 컨텍스트 길이가 약 64,000토큰 이상인 채팅 모델을 사용하세요. Claude Code와 Codex는 도구 호출로 작업하며, 요청할 때마다 긴 지침을 보냅니다. 더 작은 모델이나 같은 모델의 더 작은 양자화 버전을 쓰면, 같은 그래픽 카드에서 더 긴 컨텍스트를 확보할 수 있습니다.',
+        },
+        {
+          question: '다른 기기의 모델도 쓸 수 있나요?',
+          answer:
+            '예. 모델 API는 이 기기가 사용하는 모든 Hearthscale Server의 채팅 모델을 제공합니다. 내 계정의 Server와, 직접 추가한 Server 중 이 기기를 허용한 Server가 여기에 해당합니다. 다른 기기에 있는 모델의 ID에는 qwen3.6-35b-a3b@desk처럼 그 기기의 이름이 붙습니다. 그 기기가 켜져 있고 Server가 실행 중이어야 합니다.',
+        },
+        {
+          question: 'Codex도 로컬 모델로 쓸 수 있나요?',
+          answer:
+            '예. Codex는 모델 API의 Responses API를 사용하며, hearthscale launch codex가 --config 옵션으로 전달하는 hearthscale이라는 공급자를 거칩니다. 이 옵션은 그 실행에만 적용되며, codex를 따로 시작하면 평소 구성을 그대로 사용합니다.',
+        },
+        {
+          question: 'Claude Code는 여전히 Anthropic에 무언가를 보내나요?',
+          answer:
+            '프롬프트, 파일, 모델의 답변은 내 Server로만 전달됩니다. 다만 Claude Code는 사용량 지표 전송과 업데이트 확인처럼 자체 요청을 일부 보냅니다. 전체 가이드에서 이를 끄는 두 가지 설정을 확인할 수 있습니다.',
+        },
+        {
+          question: 'Claude Code의 권한 확인 요청은 그대로 적용되나요?',
+          answer:
+            '예. Claude Code와 Codex는 Hearthscale의 샌드박스와 권한 수준 밖에서 내 프로그램으로 실행되며, 각 도구의 권한 확인 요청이 적용됩니다.',
+        },
+        {
+          question: 'Mac에서도 작동하나요?',
+          answer:
+            '아직은 작동하지 않습니다. Hearthscale은 64비트 Windows 10, 11과 Linux에서 실행됩니다.',
         },
       ],
     },

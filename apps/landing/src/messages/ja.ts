@@ -56,6 +56,11 @@ const messages: Messages = {
       description:
         'Ashは、デバイスで使える無料のローカルAIエージェント兼パーソナルアシスタントです。ファイル、文書、コードの作業を、自分のデバイス上のモデルでAshに任せられます。',
     },
+    codingTools: {
+      title: 'Claude CodeをローカルLLMで - Hearthscale',
+      description:
+        'Claude CodeやCodexを、このデバイスやほかのデバイスのローカルLLMで無料で実行。Windows・Linuxでコマンド1つ。どちらのツールのファイルも変更しません。',
+    },
     dictation: {
       title: 'オフラインで使える音声入力ソフト - Hearthscale',
       description:
@@ -250,6 +255,7 @@ const messages: Messages = {
   },
   faq: 'よくある質問',
   landingApp: 'Marketplaceで{0}を見る',
+  landingGuide: '詳しいガイドを読む',
   sources: '出典',
   footer: {
     product: '製品',
@@ -261,6 +267,7 @@ const messages: Messages = {
     imageGenerator: '画像生成AI',
     musicGenerator: '音楽生成AI',
     agent: 'ローカルAIエージェント',
+    codingTools: 'Claude CodeをローカルLLMで',
     files: 'ファイルにAIで質問',
     offline: 'オフラインAI',
     private: 'プライベートAI',
@@ -920,6 +927,99 @@ const messages: Messages = {
           question: 'Ashは会話をまたいで内容を覚えていますか？',
           answer:
             'はい、プロジェクトの中であれば。Ashはプロジェクトでの作業についてメモを残し、そのプロジェクトの各会話の始めにメモを読みます。メモの確認、編集、オフはSettings → Memoryで行えます。',
+        },
+      ],
+    },
+    codingTools: {
+      h1: 'Claude CodeとCodexを、ローカルLLMで。',
+      lead: [
+        'コーディングエージェントを、このデバイスのモデルでも、ほかのデバイスのモデルでも動かせます。',
+        '無料で、コマンドは1つ。いつもの設定もそのままです。',
+      ],
+      points: [
+        {
+          title: 'クラウドモデルの代わりに、ローカルモデルを。',
+          body: 'Claude CodeとCodexは、AnthropicやOpenAIではなく、自分のHearthscale Serverのモデルにリクエストを送ります。プロンプト、ファイル、モデルの回答は、自分のデバイスにとどまります。ツールが送るのはモデルAPIのトークンで、ClaudeやChatGPTのサインイン情報ではないため、契約中のプランの利用上限は適用されません。',
+        },
+        {
+          title: 'モデルは1台に、ツールは別の1台に。',
+          body: '高性能なグラフィックボードを搭載したデスクトップにモデルを置き、作業はノートPCで行えます。ツールがファイルを読み取って変更し、コマンドを実行するのは、作業中のデバイスです。もう一方のデバイスに届くのは、モデルへのリクエストだけです。リクエストは、Hearthscaleがデバイス間ですでに使っている暗号化された接続を通るため、ポート開放も必要ありません。もう一方のデバイスは、ファイル、コマンド、認証情報にはアクセスできません。',
+        },
+        {
+          title: '設定画面から、またはコマンド1つで。',
+          body: 'Settings → Model APIで、Claude CodeかCodexのカードでモデルを選び、Open in a folder…を選んでプロジェクトのフォルダーを選択します。そのフォルダーで既定のターミナルアプリが開き、ツールがそのモデルで起動します。ターミナルでは、hearthscale launch claudeとhearthscale launch codexで同じことができます。',
+        },
+        {
+          title: 'いつもの設定は、そのまま。',
+          body: 'Hearthscaleはどちらのツールのファイルも変更せず、設定するのはHearthscaleから起動したツールだけです。claudeやcodexを単体で起動すれば、いつもの設定とアカウントのまま使えます。',
+        },
+        {
+          title: '起動のたびに、モデルのコンテキスト長を。',
+          body: 'ツールが起動すると、Hearthscaleはモデルのコンテキスト長をツールに渡します。モデルを読み込んだときのコンテキスト長か、空いているメモリに合わせてServerが見積もるコンテキスト長です。そのため、ツールは長い会話を、Serverに拒否される前に圧縮します。',
+        },
+        {
+          title: 'ベースURLを設定できるプログラムなら、どれでも。',
+          body: 'モデルAPIは、http://127.0.0.1:7286で、OpenAIのChat CompletionsとResponses API、AnthropicのMessages APIに応答します。利用にはトークンが必要です。どちらかのAPIのベースURLを設定できるプログラムなら、Hearthscaleの起動中は、モデルAPIを通じて自分のモデルを使えます。',
+        },
+      ],
+      steps: {
+        title: 'インストールから最初のタスクまで。',
+        items: [
+          {
+            title: 'Hearthscaleとモデルをインストール。',
+            body: 'Windows版またはLinux版のHearthscaleをダウンロードし、最初の手順に従います。次に、ツールを使えるチャットモデルをダウンロードします。ServerウインドウのExploreでは、ツールを使えるモデルの検索結果にアイコンが表示されます。',
+          },
+          {
+            title: 'Claude CodeかCodexをインストール。',
+            body: '各ツールは、提供元の手順に従ってインストールします。Hearthscaleは、claudeまたはcodexというコマンド名で各ツールを見つけます。インストールしたら、新しいターミナルを開いてください。',
+          },
+          {
+            title: 'プロジェクトでツールを起動。',
+            body: 'Settings → Model APIを開き、Let programs on this device use your modelsをオンにします。ツールのカードでモデルを選んでOpen in a folder…を選び、プロジェクトのフォルダーを選択します。または、そのフォルダーでhearthscale launch claudeを実行します。',
+          },
+        ],
+      },
+      faqNote: 'Claude Code、Codex、ローカルモデルに関するよくある質問。',
+      faq: [
+        {
+          question: 'Claude CodeでローカルLLMは使えますか？',
+          answer:
+            'はい。Hearthscale Serverは、Claude Codeが使うAnthropicのMessages APIに応答します。Settings → Model APIでモデルAPIをオンにし、そのページかhearthscale launch claudeでClaude Codeを起動すると、リクエストは選んだモデルに送られます。',
+        },
+        {
+          question: 'ローカルLLMなら、Claude Codeは無料で使えますか？',
+          answer:
+            'Hearthscale、Hearthscale Server、モデルAPIは無料で、ローカルモデルにはリクエストごとの費用がかかりません。Claude Codeが送るのはモデルAPIのトークンで、Claudeのサインイン情報ではないため、契約中のプランの利用上限は適用されません。',
+        },
+        {
+          question: 'Claude Codeには、どのローカルモデルを使えばよいですか？',
+          answer:
+            'ツールを使えるチャットモデルのうち、コンテキスト長が約64,000トークン以上のものを選んでください。Claude CodeとCodexはツール呼び出しで作業し、リクエストのたびに長い指示を送るためです。小さめのモデルや、同じモデルのサイズの小さい量子化版を選ぶと、同じグラフィックボードでも、より長いコンテキスト長を確保できます。',
+        },
+        {
+          question: '別のデバイスのモデルも使えますか？',
+          answer:
+            'はい。モデルAPIは、このデバイスが使っているすべてのHearthscale Serverのチャットモデルを提供します。対象は、自分のアカウントのServerと、追加したServerのうちこのデバイスを許可したものです。別のデバイスのモデルのIDには、qwen3.6-35b-a3b@deskのように、そのデバイスの名前が付きます。そのデバイスの電源が入っていて、Serverが動作している必要があります。',
+        },
+        {
+          question: 'CodexもローカルLLMで使えますか？',
+          answer:
+            'はい。Codexは、モデルAPIのResponses APIを使います。接続先は、hearthscale launch codexが--configオプションとして渡す、hearthscaleという名前のプロバイダーです。このオプションはその実行にだけ適用され、codexを単体で起動したときは、いつもの設定のまま使えます。',
+        },
+        {
+          question: 'Claude Codeは、それでもAnthropicに何かを送信しますか？',
+          answer:
+            'プロンプト、ファイル、モデルの回答が送られるのは、自分のServerだけです。ただし、Claude Codeは、利用状況の計測やアップデートの確認など、独自のリクエストも送ります。詳しいガイドでは、これらをオフにする2つの設定を紹介しています。',
+        },
+        {
+          question: 'Claude Codeの権限の確認は、そのまま適用されますか？',
+          answer:
+            'はい。Claude CodeとCodexはユーザー自身のプログラムとして、Hearthscaleのサンドボックスや権限レベルの外で動作し、それぞれの権限の確認が適用されます。',
+        },
+        {
+          question: 'Macで使えますか？',
+          answer:
+            '現時点では使えません。Hearthscaleは、64ビット版のWindows 10・11とLinuxで動作します。',
         },
       ],
     },

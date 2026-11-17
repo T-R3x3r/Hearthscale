@@ -49,6 +49,7 @@ export const PAGES: {
   { page: 'airGapped', path: '/air-gapped-ai', file: 'air-gapped-ai' },
   { page: 'server', path: '/server', file: 'server' },
   { page: 'agent', path: '/local-ai-agent', file: 'local-ai-agent' },
+  { page: 'codingTools', path: '/claude-code-local-models', file: 'claude-code-local-models' },
   { page: 'dictation', path: '/dictation', file: 'dictation' },
   { page: 'meetingNotes', path: '/ai-meeting-notes', file: 'ai-meeting-notes' },
   { page: 'imageGenerator', path: '/ai-image-generator', file: 'ai-image-generator' },
