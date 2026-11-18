@@ -258,9 +258,9 @@ ${[
 `,
 );
 
-// llms.txt: the site's pages, then the documentation, each with its
-// Markdown mirror; llms-full.txt: the same pages' whole Markdown in one
-// file.
+// llms.txt: the site's pages, the blog's posts, then the documentation, each
+// with its Markdown mirror; llms-full.txt: the same pages' whole Markdown in
+// one file.
 const intro = `# Hearthscale
 
 > ${en.pages.home.description}
@@ -296,9 +296,13 @@ ${english
   })
   .join('\n')}
 
+## Blog
+
+${posts.map((post) => `- [${post.title}](${ORIGIN}${post.path}): ${post.description}`).join('\n')}
+
 ## Documentation
 
-Every page below is also plain Markdown at its address with \`.md\` appended; \`${ORIGIN}/docs/manifest.json\` lists the pages and their headings, and \`${ORIGIN}/llms-full.txt\` holds the site's pages and every documentation page in one file.
+Every page below is also plain Markdown at its address with \`.md\` appended; \`${ORIGIN}/docs/manifest.json\` lists the pages and their headings, and \`${ORIGIN}/llms-full.txt\` holds the site's pages, the blog's posts and every documentation page in one file.
 ${documentation}
 `;
 writeFileSync(new URL('llms.txt', dist), llms);
@@ -312,7 +316,11 @@ Every page below is plain Markdown at its address with \`.md\` appended. [Everyt
 ${documentation}
 `,
 );
-const whole = new Set([...english.map(({ path }) => path), ...docsPages.map(({ path }) => path)]);
+const whole = new Set([
+  ...english.map(({ path }) => path),
+  ...posts.map(({ path }) => path),
+  ...docsPages.map(({ path }) => path),
+]);
 writeFileSync(
   new URL('llms-full.txt', dist),
   [
