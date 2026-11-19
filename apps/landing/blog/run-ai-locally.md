@@ -12,7 +12,7 @@ This guide shows what you need, how to tell which models your device can run, an
 
 - **A 64-bit device with Windows 10 or 11, or Linux.** Hearthscale for Windows on Arm is in beta. There, models run on the processor, and image, music and video are off.
 - **Enough memory for the model.** A model stays in memory while you use it: in the graphics card's own memory, called VRAM, or in system memory. [The next section](#memory) shows how much a model takes.
-- **A graphics card, if you have one.** A graphics card makes models faster, but you don't need one. NVIDIA, AMD and Intel graphics cards work.
+- **A graphics card, if you have one.** A graphics card makes models faster, but you don't need one: see [Run a local LLM without a GPU](/blog/local-ai-without-gpu). NVIDIA, AMD and Intel graphics cards work.
 - **Disk space for the models.** A model takes as much space on disk as its files: a few gigabytes for a small chat model, 20 GB or more for a large one.
 - **An internet connection, once,** to install Hearthscale and download the models.
 
@@ -100,7 +100,7 @@ You need a connection only to install Hearthscale, to start it for the first tim
 
 On Windows and Linux, Hearthscale Server installs the Vulkan build of each runtime that has one. Vulkan runs on NVIDIA, AMD and Intel graphics cards. On Windows with an NVIDIA graphics card, the Server then moves each runtime to its faster CUDA build in the background. If the Vulkan build cannot run on the device, for example because it has no Vulkan driver, the Server installs the runtime's CPU build.
 
-To choose another build yourself, open **Runtime** in Hearthscale Server and choose it in the runtime's **Acceleration** menu. See [Runtimes and builds](/docs/server/runtime).
+To choose another build yourself, open **Runtime** in Hearthscale Server and choose it in the runtime's **Acceleration** menu. See [Runtimes and builds](/docs/server/runtime). How fast each Radeon card is, and whether Vulkan or ROCm is faster on it, is in [Run local AI on an AMD GPU](/blog/local-ai-amd-gpu).
 
 ## More than chat {#apps}
 

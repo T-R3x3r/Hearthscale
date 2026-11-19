@@ -2005,12 +2005,14 @@ const COMPARE_ART: {
     marks: ['ash', LaptopGlyph, 'image-studio', PlayGlyph, LockClosedGlyph, GlobeGlyph],
     slide: 'ash',
     app: { name: 'Ash', path: '/marketplace/apps/ash' },
+    guide: '/blog/ollama-vs-lm-studio',
     compareFirst: true,
   },
   compareLmStudio: {
     marks: [FolderGlyph, ImageGlyph, 'music-studio', PairedGlyph, 'secure'],
     slide: 'image-studio',
     app: { name: 'Ash', path: '/marketplace/apps/ash' },
+    guide: '/blog/ollama-vs-lm-studio',
     compareFirst: true,
   },
   compareCowork: {

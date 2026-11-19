@@ -70,7 +70,7 @@ For GGUF models, Ollama and LM Studio both run llama.cpp. On the same device, th
 - **The build of the runtime.** CUDA on NVIDIA, and ROCm or Vulkan on AMD and other graphics cards. Each app brings its own build of llama.cpp. In LM Studio, you manage the runtime packs with **Ctrl+Shift+R** on Windows and Linux. Builds differ in the models and graphics cards they support well, so update both apps before you compare them.
 - **The quantization.** A Q4_K_M file is smaller than the Q8_0 file of the same model, and usually faster.
 
-To compare the two on your device, load the same model at the same quantization, set the same context length, keep the whole model on the graphics card, and send the same prompt. Then compare the tokens per second of each reply. On a Mac with Apple silicon, both also run models with MLX, Apple's framework for machine learning.
+To compare the two on your device, load the same model at the same quantization, set the same context length, keep the whole model on the graphics card, and send the same prompt. Then compare the tokens per second of each reply. On a Mac with Apple silicon, both also run models with MLX, Apple's framework for machine learning. For the speeds of AMD graphics cards with Vulkan and ROCm, see [Run local AI on an AMD GPU](/blog/local-ai-amd-gpu); for processors with no graphics card, see [Run a local LLM without a GPU](/blog/local-ai-without-gpu).
 
 ## For coding tools and agents {#coding}
 
