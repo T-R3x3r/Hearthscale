@@ -6,14 +6,14 @@
  * for readers that ask for text; writes each locale's missing-page as
  * `404.html`, with no canonical address and no indexing, and the English one
  * as `404.md`; writes `pages.json`, the pages the api serves by address;
- * writes each picture under `shots/` and `docs/images/` at the
- * smaller widths the pages name; writes the sitemap, a site page dated today and a docs page
- * the day it was last committed; and writes the files agents read: the
- * `llms.txt` of the site and of the documentation, `llms-full.txt` and the
- * agent skills index. Then it checks every link it wrote, and every target of
- * the desktop client's Help map, and fails the build on any that resolves
- * to nothing. Runs after `vite build` has produced
- * `dist/` and the build-time render bundle in the temp folder of
+ * writes each picture under `shots/` and `docs/images/` at the smaller
+ * widths the pages name; writes the sitemap, a post dated the day it was
+ * published and a docs page the day it was last committed; and writes the
+ * files agents read: the `llms.txt` of the site and of the documentation,
+ * `llms-full.txt` and the agent skills index. Then it checks every link it
+ * wrote, and every target of the desktop client's Help map, and fails the
+ * build on any that resolves to nothing. Runs after `vite build` has
+ * produced `dist/` and the build-time render bundle in the temp folder of
  * `ssr-dir.mjs`.
  */
 import { createHash } from 'node:crypto';
@@ -83,8 +83,6 @@ const shell = readFileSync(new URL('index.html', dist), 'utf8').replace(
 );
 const mount = '<div id="root"></div>';
 if (!shell.includes(mount)) throw new Error('index.html has no empty root to fill');
-/** The day of the build, which dates every site page. */
-const today = new Date().toISOString().slice(0, 10);
 
 /** The ids a link's `#` can land on, by page address: every id of a site
  *  page, and the headings of a docs page. */
@@ -132,7 +130,7 @@ for (const locale of locales) {
       index ? withStructuredData(doc, structuredData(page, at, locale, m)) : doc,
     );
     if (frame) continue;
-    const text = markdown(html, { ...head, date: today });
+    const text = markdown(html, head);
     writeFileSync(new URL(`${folder}${file}.md`, dist), text);
     twins.push({ source: `${folder}${file}.md`, path: at, text });
     served.push({ path: at, file: `${folder}${file}` });
@@ -238,20 +236,21 @@ Every page is also Markdown at its address with \`.md\` appended.
 `,
 );
 
-// The sitemap dates a site page today, the day it was built, a post the day
-// it was published, and a docs page the day it was last committed.
+// The sitemap dates a post the day it was published and a docs page the day
+// it was last committed. A site page carries no date: the words of every page
+// in a locale share one messages file, so no commit dates a single page.
 writeFileSync(
   new URL('sitemap.xml', dist),
   `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${[
-  ...listed.map(({ path }) => [path, today]),
+  ...listed.map(({ path }) => [path]),
   ...posts.map((post) => [post.path, post.date]),
   ...docsPages.map((page) => [page.path, page.lastModified.slice(0, 10)]),
 ]
   .map(
     ([path, date]) =>
-      `  <url>\n    <loc>${ORIGIN}${path}</loc>\n    <lastmod>${date}</lastmod>\n  </url>`,
+      `  <url>\n    <loc>${ORIGIN}${path}</loc>\n${date ? `    <lastmod>${date}</lastmod>\n` : ''}  </url>`,
   )
   .join('\n')}
 </urlset>
@@ -499,12 +498,12 @@ function escape(text) {
     .replace(/"/g, '&quot;');
 }
 
-/** The page as Markdown: a front matter of its title, description,
- *  address and date, then its headings, questions, paragraphs, list items,
- *  commands and standalone links, in order. A link inside a paragraph keeps
- *  its address, code and bold keep their marks, and a link drawn as a button
- *  is a line of its own. */
-function markdown(html, { title, description, path, date }) {
+/** The page as Markdown: a front matter of its title, description and
+ *  address, then its headings, questions, paragraphs, list items, commands
+ *  and standalone links, in order. A link inside a paragraph keeps its
+ *  address, code and bold keep their marks, and a link drawn as a button is
+ *  a line of its own. */
+function markdown(html, { title, description, path }) {
   const absolute = (href) => (href.startsWith('/') ? ORIGIN + href : href);
   const text = (fragment) =>
     fragment
@@ -527,7 +526,6 @@ function markdown(html, { title, description, path, date }) {
     `title: ${JSON.stringify(title)}`,
     `description: ${JSON.stringify(description)}`,
     `canonical: ${ORIGIN}${path}`,
-    `last-updated: ${date}`,
     '---',
     '',
   ];
