@@ -46,6 +46,35 @@ export function postAt(pathname: string): Post | undefined {
   return posts.find((post) => post.path === clean);
 }
 
+/** The posts a page sends its reader on to, by their slugs, as glass cards
+ *  with each post's title and description. */
+export function Guides({ slugs }: { slugs: readonly string[] }) {
+  const guides = slugs.map((slug) => {
+    const post = posts.find((candidate) => candidate.slug === slug);
+    if (!post) throw new Error(`blog: no post at blog/${slug}.md`);
+    return post;
+  });
+  return (
+    <section className="site-wrap site-guides site-reveal">
+      <h2 className="site-section-title site-reveal-item">Guides</h2>
+      <div className="site-guides-list">
+        {guides.map(({ slug, path, title, description }, index) => (
+          <article
+            key={slug}
+            className="site-guide site-glass site-reveal-item"
+            style={{ '--delay': `${0.1 * index}s` } as React.CSSProperties}
+          >
+            <h3 className="site-guide-title">
+              <a href={path}>{title}</a>
+            </h3>
+            <p className="site-body">{description}</p>
+          </article>
+        ))}
+      </div>
+    </section>
+  );
+}
+
 /** The list of posts at `/blog`, or one post at its own address. */
 export function Blog({ path }: { path: string }) {
   const post = postAt(path);

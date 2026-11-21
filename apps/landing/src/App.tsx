@@ -7,6 +7,7 @@ import {
   Fragment,
   Suspense,
   lazy,
+  memo,
   useEffect,
   useRef,
   useState,
@@ -102,6 +103,7 @@ const MODULES = {
 const Docs = lazy(() => MODULES.docs().then((m) => ({ default: m.Docs })));
 const Changelog = lazy(() => MODULES.changelog().then((m) => ({ default: m.Changelog })));
 const Blog = lazy(() => MODULES.blog().then((m) => ({ default: m.Blog })));
+const Guides = lazy(() => MODULES.blog().then((m) => ({ default: m.Guides })));
 const Account = lazy(() => MODULES.account().then((m) => ({ default: m.Account })));
 const Publishing = lazy(() => MODULES.publishing().then((m) => ({ default: m.Publishing })));
 const Marketplace = lazy(() => MODULES.marketplace().then((m) => ({ default: m.Marketplace })));
@@ -2029,6 +2031,33 @@ const COMPARE_ART: {
   },
 };
 
+/** The blog's posts that a page sends its reader on to, by their slugs.
+ *  The posts are in English, so only the English page lists them. */
+const GUIDES: Partial<Record<Page, readonly string[]>> = {
+  offline: ['run-ai-locally', 'local-ai-without-gpu'],
+  private: ['run-ai-locally'],
+  airGapped: ['run-ai-locally'],
+  server: ['run-ai-locally'],
+  codingTools: ['ollama-vs-lm-studio'],
+  dictation: ['transcribe-audio-to-text'],
+  meetingNotes: ['transcribe-audio-to-text'],
+  musicGenerator: ['remove-vocals-from-a-song'],
+  run: ['run-ai-locally', 'local-ai-amd-gpu', 'local-ai-without-gpu'],
+};
+
+/** The guides of a page, which stay the server's HTML until the blog's
+ *  module arrives. The component reads no context and skips the updates of
+ *  the page around it: an update that reaches it before the module makes
+ *  React drop that HTML and draw the guides again, out of the reveal's
+ *  reach. */
+const PageGuides = memo(function PageGuides({ slugs }: { slugs: readonly string[] }) {
+  return (
+    <Suspense>
+      <Guides slugs={slugs} />
+    </Suspense>
+  );
+});
+
 /** What stands for each point of the Enterprise page. */
 const ENTERPRISE_MARKS: Glyphs<typeof en.enterprise.points> = [
   ServerGlyph,
@@ -2040,13 +2069,16 @@ const ENTERPRISE_MARKS: Glyphs<typeof en.enterprise.points> = [
 ];
 
 /** A landing page of one subject: the points with a picture as rows, the
- *  steps, the other points as cards, the comparison, and the questions. */
+ *  steps, the other points as cards, the comparison, the guides, and the
+ *  questions. */
 function Landing({
+  guides,
   words,
   art,
   scheme,
   os,
 }: {
+  guides: readonly string[] | undefined;
   words: LandingWords;
   art: LandingArt<readonly Point[]>;
   scheme: Scheme;
@@ -2072,6 +2104,7 @@ function Landing({
         )}
       />
       {!art.compareFirst && words.compare && <Compare compare={words.compare} />}
+      {guides && <PageGuides slugs={guides} />}
       <Faq note={words.faqNote} questions={words.faq} />
       <Close os={os} />
     </>
@@ -2097,7 +2130,8 @@ function App({
   scheme: Scheme;
   onScheme: (scheme: Scheme) => void;
 }) {
-  const { m, to } = useLocale();
+  const { locale, m, to } = useLocale();
+  const guides = locale === 'en' ? GUIDES[page] : undefined;
   const [os] = useState<Os | null>(visitorOs);
   // The Marketplace's bar, stuck under the floating nav, joins it.
   const [joined, setJoined] = useState(false);
@@ -2141,10 +2175,22 @@ function App({
           </>
         )}
         {isLanding(page) && (
-          <Landing words={m.landing[page]} art={LANDING_ART[page]} scheme={scheme} os={os} />
+          <Landing
+            guides={guides}
+            words={m.landing[page]}
+            art={LANDING_ART[page]}
+            scheme={scheme}
+            os={os}
+          />
         )}
         {isCompare(page) && (
-          <Landing words={COMPARE[page].words} art={COMPARE_ART[page]} scheme={scheme} os={os} />
+          <Landing
+            guides={guides}
+            words={COMPARE[page].words}
+            art={COMPARE_ART[page]}
+            scheme={scheme}
+            os={os}
+          />
         )}
         {page === 'pricing' && <Pricing />}
         {page === 'download' && <Download />}
@@ -2160,6 +2206,7 @@ function App({
         </Suspense>
         {page === 'run' && (
           <>
+            {guides && <PageGuides slugs={guides} />}
             <Faq note={m.run.faqNote} questions={m.run.faq} />
             <Close os={os} />
           </>

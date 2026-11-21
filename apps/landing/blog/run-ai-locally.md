@@ -107,7 +107,7 @@ To choose another build yourself, open **Runtime** in Hearthscale Server and cho
 The same Server runs models for speech, pictures and music. Install the apps for them from the Marketplace:
 
 - [Dictation](/dictation): hold a key and speak in any program, and the words appear where you type.
-- [Meeting notes](/ai-meeting-notes): a transcript and clear notes of every meeting, with no bot in the call.
+- [Meeting notes](/ai-meeting-notes): a transcript and clear notes of every meeting, with no bot in the call, and of [any recording](/blog/transcribe-audio-to-text).
 - [Image studio](/ai-image-generator): make and edit pictures with models such as FLUX and Qwen-Image.
 - [Music studio](/ai-music-generator): make songs from a few words, and split any song into stems to [remove the vocals](/blog/remove-vocals-from-a-song).
 
