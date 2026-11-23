@@ -2041,6 +2041,7 @@ const GUIDES: Partial<Record<Page, readonly string[]>> = {
   codingTools: ['ollama-vs-lm-studio'],
   dictation: ['transcribe-audio-to-text'],
   meetingNotes: ['transcribe-audio-to-text'],
+  imageGenerator: ['local-ai-image-generator'],
   musicGenerator: ['remove-vocals-from-a-song'],
   run: ['run-ai-locally', 'local-ai-amd-gpu', 'local-ai-without-gpu'],
 };
