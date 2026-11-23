@@ -110,8 +110,9 @@ export const PAGES: {
     page: 'blog',
     path: '/blog',
     file: 'blog',
-    title: 'Blog - Hearthscale',
-    description: 'News from Hearthscale.',
+    title: 'Local AI guides - Hearthscale Blog',
+    description:
+      'Guides to running AI on your own Windows or Linux device: local LLMs with or without a GPU, Ollama and LM Studio, offline transcription and more.',
   },
   {
     page: 'privacy',

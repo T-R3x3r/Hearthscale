@@ -60,6 +60,9 @@ export function docs() {
 /** The blog's posts, for the build to write one by one. */
 export { posts } from './Blog.tsx';
 
+/** The releases of the changelog, for the build to date the page by. */
+export { RELEASES as releases } from './Changelog.tsx';
+
 /** The pages, the locales and their words, the page at an address, and the
  *  smaller widths the pages name for each picture, for the build to write
  *  and check each from. */

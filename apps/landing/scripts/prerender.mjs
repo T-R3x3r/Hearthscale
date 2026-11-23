@@ -8,7 +8,8 @@
  * as `404.md`; writes `pages.json`, the pages the api serves by address;
  * writes each picture under `shots/` and `docs/images/` at the smaller
  * widths the pages name; writes the sitemap, a post dated the day it was
- * published and a docs page the day it was last committed; and writes the
+ * published, a docs page the day it was last committed, and the blog and the
+ * changelog the day of their newest entry; and writes the
  * files agents read: the `llms.txt` of the site and of the documentation,
  * `llms-full.txt` and the agent skills index. Then it checks every link it
  * wrote, and every target of the desktop client's Help map, and fails the
@@ -37,6 +38,7 @@ const {
   messages,
   docs,
   posts,
+  releases,
   LOCALES,
   pageAt,
   PAGES,
@@ -236,15 +238,17 @@ Every page is also Markdown at its address with \`.md\` appended.
 `,
 );
 
-// The sitemap dates a post the day it was published and a docs page the day
-// it was last committed. A site page carries no date: the words of every page
-// in a locale share one messages file, so no commit dates a single page.
+// The sitemap dates a post the day it was published, a docs page the day it
+// was last committed, and the blog and the changelog the day of their newest
+// entry. Any other site page carries no date: the words of every page in a
+// locale share one messages file, so no commit dates a single page.
+const newest = { '/blog': posts[0]?.date, '/changelog': releases[0]?.date };
 writeFileSync(
   new URL('sitemap.xml', dist),
   `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${[
-  ...listed.map(({ path }) => [path]),
+  ...listed.map(({ path }) => [path, newest[path]]),
   ...posts.map((post) => [post.path, post.date]),
   ...docsPages.map((page) => [page.path, page.lastModified.slice(0, 10)]),
 ]

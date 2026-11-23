@@ -32,7 +32,7 @@ function highlightsOf(top: string): { name: string; body: string }[] {
 }
 
 /** The releases, the newest first. */
-const RELEASES = Object.entries(FILES)
+export const RELEASES = Object.entries(FILES)
   .map(([file, source]) => {
     const { data, body } = parseFrontMatter(source);
     const version = file.slice(file.lastIndexOf('/') + 1, -'.md'.length);
