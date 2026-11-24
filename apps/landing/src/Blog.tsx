@@ -18,16 +18,23 @@ export interface Post {
   description: string;
   /** The day it was published, as an ISO date. */
   date: string;
+  /** The day its content last changed, as an ISO date. */
+  updated?: string;
   body: string;
 }
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 /** The posts, the newest first. */
 export const posts: Post[] = Object.entries(FILES)
   .map(([file, source]) => {
     const { data, body } = parseFrontMatter(source);
     const slug = file.slice(file.lastIndexOf('/') + 1, -'.md'.length);
-    if (!data.title || !data.description || !/^\d{4}-\d{2}-\d{2}$/.test(data.date ?? '')) {
+    if (!data.title || !data.description || !ISO_DAY.test(data.date ?? '')) {
       throw new Error(`blog: ${file} needs a title, a description and a date`);
+    }
+    if (data.updated !== undefined && !ISO_DAY.test(data.updated)) {
+      throw new Error(`blog: ${file} has an update day that is no date`);
     }
     return {
       slug,
@@ -35,6 +42,7 @@ export const posts: Post[] = Object.entries(FILES)
       title: data.title,
       description: data.description,
       date: data.date as string,
+      updated: data.updated,
       body,
     };
   })
@@ -89,6 +97,11 @@ export function Blog({ path }: { path: string }) {
         <h1 className="site-tier-title">{post.title}</h1>
         <p className="site-post-date">
           <Day date={post.date} />
+          {post.updated && (
+            <>
+              , updated <Day date={post.updated} />
+            </>
+          )}
         </p>
         <DocsMarkdown source={post.body} />
       </article>

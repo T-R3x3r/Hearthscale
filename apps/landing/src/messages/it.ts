@@ -1381,7 +1381,7 @@ const messages: Messages = {
         },
         {
           title: 'Esegui Stable Diffusion e FLUX in locale.',
-          body: 'Hearthscale Server esegue, tra le altre, le famiglie di modelli di immagini Stable Diffusion, FLUX, Qwen-Image e Z-Image, con modelli come FLUX.3 Image Klein e Qwen-Image 2.1. Scegli un modello nel selettore sotto il prompt, oppure cerca dal Server su Hugging Face, il sito dove si condividono i modelli aperti. Confronta da due a quattro modelli con le stesse parole, uno accanto all’altro, per scegliere quello che preferisci.',
+          body: 'Hearthscale Server esegue, tra le altre, le famiglie di modelli di immagini Stable Diffusion, FLUX, Qwen-Image e Z-Image, con modelli come FLUX 3 Image Klein e Qwen-Image 2.1. Scegli un modello nel selettore sotto il prompt, oppure cerca dal Server su Hugging Face, il sito dove si condividono i modelli aperti. Confronta da due a quattro modelli con le stesse parole, uno accanto all’altro, per scegliere quello che preferisci.',
         },
         {
           title: 'Un generatore di immagini AI offline.',

@@ -149,6 +149,8 @@ export function structuredData(
           description: post.description,
           url: `${ORIGIN}${post.path}`,
           datePublished: post.date,
+          dateModified: post.updated ?? post.date,
+          author: { '@type': 'Organization', name: 'Hearthscale', url: ORIGIN },
           isPartOf: { '@id': `${ORIGIN}/#website` },
           publisher: { '@id': `${ORIGIN}/#organization` },
         })

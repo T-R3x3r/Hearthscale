@@ -543,7 +543,7 @@ const SLIDES: Slide[] = [
     name: 'image-studio',
     key: 'imageStudio',
     models: [
-      { brand: 'bfl', name: 'FLUX.3 Image Klein' },
+      { brand: 'bfl', name: 'FLUX 3 Image Klein' },
       { brand: 'qwen', name: 'Qwen-Image 2.1' },
     ],
   },
@@ -2043,7 +2043,7 @@ const GUIDES: Partial<Record<Page, readonly string[]>> = {
   meetingNotes: ['transcribe-audio-to-text'],
   imageGenerator: ['local-ai-image-generator'],
   musicGenerator: ['remove-vocals-from-a-song'],
-  run: ['run-ai-locally', 'local-ai-amd-gpu', 'local-ai-without-gpu'],
+  run: ['run-ai-locally', 'local-ai-amd-gpu', 'local-ai-intel-gpu', 'local-ai-without-gpu'],
 };
 
 /** The guides of a page, which stay the server's HTML until the blog's

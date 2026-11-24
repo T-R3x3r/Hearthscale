@@ -1376,7 +1376,7 @@ const messages: Messages = {
         },
         {
           title: 'Stable Diffusion और FLUX को लोकल रूप से चलाएँ।',
-          body: 'Hearthscale Server, Stable Diffusion, FLUX, Qwen-Image और Z-Image समेत कई इमेज मॉडल परिवार चलाता है, और इनमें FLUX.3 Image Klein और Qwen-Image 2.1 जैसे मॉडल शामिल हैं। प्रॉम्प्ट के नीचे पिकर में मॉडल चुनें, या Server से Hugging Face पर खोजें, जो वह साइट है जहाँ ओपन मॉडल शेयर किए जाते हैं। एक ही शब्दों पर दो से चार मॉडल की अगल-बगल तुलना करें, और जो पसंद आए, उसे चुनें।',
+          body: 'Hearthscale Server, Stable Diffusion, FLUX, Qwen-Image और Z-Image समेत कई इमेज मॉडल परिवार चलाता है, और इनमें FLUX 3 Image Klein और Qwen-Image 2.1 जैसे मॉडल शामिल हैं। प्रॉम्प्ट के नीचे पिकर में मॉडल चुनें, या Server से Hugging Face पर खोजें, जो वह साइट है जहाँ ओपन मॉडल शेयर किए जाते हैं। एक ही शब्दों पर दो से चार मॉडल की अगल-बगल तुलना करें, और जो पसंद आए, उसे चुनें।',
         },
         {
           title: 'ऑफ़लाइन AI इमेज जनरेटर।',

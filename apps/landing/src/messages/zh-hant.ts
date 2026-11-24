@@ -1338,7 +1338,7 @@ const messages: Messages = {
         },
         {
           title: '在本地執行 Stable Diffusion 與 FLUX。',
-          body: 'Hearthscale Server 可執行 Stable Diffusion、FLUX、Qwen-Image 和 Z-Image 等影像模型系列，包括 FLUX.3 Image Klein 和 Qwen-Image 2.1 等模型。你可以在提示詞下方的選擇器中選擇模型，或從 Server 搜尋 Hugging Face（分享開放模型的網站）。用相同的文字並排比較兩到四個模型，選出你喜歡的那一個。',
+          body: 'Hearthscale Server 可執行 Stable Diffusion、FLUX、Qwen-Image 和 Z-Image 等影像模型系列，包括 FLUX 3 Image Klein 和 Qwen-Image 2.1 等模型。你可以在提示詞下方的選擇器中選擇模型，或從 Server 搜尋 Hugging Face（分享開放模型的網站）。用相同的文字並排比較兩到四個模型，選出你喜歡的那一個。',
         },
         {
           title: '離線 AI 繪圖工具。',

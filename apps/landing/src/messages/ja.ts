@@ -1357,7 +1357,7 @@ const messages: Messages = {
         },
         {
           title: 'Stable DiffusionとFLUXをローカルで。',
-          body: 'Hearthscale Serverは、Stable Diffusion、FLUX、Qwen-Image、Z-Imageなどの画像モデルファミリーに対応し、FLUX.3 Image KleinやQwen-Image 2.1といったモデルを実行できます。プロンプトの下にある選択メニューでモデルを選ぶことも、オープンモデルが共有されているサイトであるHugging FaceをServerから検索することもできます。同じプロンプトで2〜4個のモデルを並べて比較し、気に入ったモデルを選べます。',
+          body: 'Hearthscale Serverは、Stable Diffusion、FLUX、Qwen-Image、Z-Imageなどの画像モデルファミリーに対応し、FLUX 3 Image KleinやQwen-Image 2.1といったモデルを実行できます。プロンプトの下にある選択メニューでモデルを選ぶことも、オープンモデルが共有されているサイトであるHugging FaceをServerから検索することもできます。同じプロンプトで2〜4個のモデルを並べて比較し、気に入ったモデルを選べます。',
         },
         {
           title: 'オフラインで使える画像生成AI。',

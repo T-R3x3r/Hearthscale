@@ -1354,7 +1354,7 @@ const messages: Messages = {
         },
         {
           title: 'Stable Diffusion과 FLUX를 로컬에서 실행하세요.',
-          body: 'Hearthscale Server는 Stable Diffusion, FLUX, Qwen-Image, Z-Image 등의 이미지 모델 계열을 실행하며, FLUX.3 Image Klein, Qwen-Image 2.1 같은 모델을 지원합니다. 프롬프트 아래의 선택기에서 모델을 고르거나, Server에서 오픈 모델을 공유하는 사이트인 Hugging Face를 검색하세요. 같은 문장으로 2~4개 모델을 나란히 비교해 마음에 드는 모델을 고를 수 있습니다.',
+          body: 'Hearthscale Server는 Stable Diffusion, FLUX, Qwen-Image, Z-Image 등의 이미지 모델 계열을 실행하며, FLUX 3 Image Klein, Qwen-Image 2.1 같은 모델을 지원합니다. 프롬프트 아래의 선택기에서 모델을 고르거나, Server에서 오픈 모델을 공유하는 사이트인 Hugging Face를 검색하세요. 같은 문장으로 2~4개 모델을 나란히 비교해 마음에 드는 모델을 고를 수 있습니다.',
         },
         {
           title: '오프라인 AI 이미지 생성기.',

@@ -104,7 +104,7 @@ To try ROCm on Linux, open **Runtime** in Hearthscale Server, choose **ROCm** in
 
 A desktop with a Radeon card can serve its models to your laptop. Run Hearthscale Server on the desktop, and every other device with Hearthscale can use the models there, end-to-end encrypted, with no port to open. See [Hearthscale Server](/server). Coding tools can use them too: see [Claude Code and Codex with local models](/claude-code-local-models).
 
-No graphics card in the device you have? See [Local AI without a GPU](/blog/local-ai-without-gpu). Hearthscale also works with Ollama and LM Studio: see [Hearthscale and Ollama](/compare/ollama), [Hearthscale and LM Studio](/compare/lm-studio) and [Ollama vs LM Studio](/blog/ollama-vs-lm-studio).
+No graphics card in the device you have? See [Local AI without a GPU](/blog/local-ai-without-gpu). An Intel card? See [Run local AI on an Intel Arc GPU](/blog/local-ai-intel-gpu). Hearthscale also works with Ollama and LM Studio: see [Hearthscale and Ollama](/compare/ollama), [Hearthscale and LM Studio](/compare/lm-studio) and [Ollama vs LM Studio](/blog/ollama-vs-lm-studio).
 
 [Download Hearthscale](/download) for Windows or Linux. Hearthscale is free, and you need no account.
 

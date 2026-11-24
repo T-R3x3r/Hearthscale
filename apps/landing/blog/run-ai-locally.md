@@ -100,7 +100,7 @@ You need a connection only to install Hearthscale, to start it for the first tim
 
 On Windows and Linux, Hearthscale Server installs the Vulkan build of each runtime that has one. Vulkan runs on NVIDIA, AMD and Intel graphics cards. On Windows with an NVIDIA graphics card, the Server then moves each runtime to its faster CUDA build in the background. If the Vulkan build cannot run on the device, for example because it has no Vulkan driver, the Server installs the runtime's CPU build.
 
-To choose another build yourself, open **Runtime** in Hearthscale Server and choose it in the runtime's **Acceleration** menu. See [Runtimes and builds](/docs/server/runtime). How fast each Radeon card is, and whether Vulkan or ROCm is faster on it, is in [Run local AI on an AMD GPU](/blog/local-ai-amd-gpu).
+To choose another build yourself, open **Runtime** in Hearthscale Server and choose it in the runtime's **Acceleration** menu. See [Runtimes and builds](/docs/server/runtime). How fast each Radeon card is, and whether Vulkan or ROCm is faster on it, is in [Run local AI on an AMD GPU](/blog/local-ai-amd-gpu). [Run local AI on an Intel Arc GPU](/blog/local-ai-intel-gpu) has the same for Intel's cards, with Vulkan and SYCL.
 
 ## More than chat {#apps}
 

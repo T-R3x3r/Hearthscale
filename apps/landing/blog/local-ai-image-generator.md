@@ -83,7 +83,7 @@ When the graphics card has no room for the text encoder and the VAE beside its w
 
 ## AMD, Intel or NVIDIA graphics {#graphics-cards}
 
-Hearthscale Server first installs the Vulkan build of stable-diffusion.cpp, which runs on NVIDIA, AMD and Intel graphics cards, and on the integrated graphics of many processors. On Windows with an NVIDIA graphics card, the Server then installs the faster CUDA build in the background. For an AMD graphics card, see [Run local AI on an AMD GPU](/blog/local-ai-amd-gpu), which compares Vulkan and ROCm for chat models.
+Hearthscale Server first installs the Vulkan build of stable-diffusion.cpp, which runs on NVIDIA, AMD and Intel graphics cards, and on the integrated graphics of many processors. On Windows with an NVIDIA graphics card, the Server then installs the faster CUDA build in the background. For an AMD graphics card, see [Run local AI on an AMD GPU](/blog/local-ai-amd-gpu), which compares Vulkan and ROCm for chat models, and for an Intel one, [Run local AI on an Intel Arc GPU](/blog/local-ai-intel-gpu).
 
 ## How long a picture takes {#speed}
 

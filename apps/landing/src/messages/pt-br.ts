@@ -1365,7 +1365,7 @@ const messages: Messages = {
         },
         {
           title: 'Rode Stable Diffusion e FLUX localmente.',
-          body: 'O Hearthscale Server roda as famílias de modelos de imagem Stable Diffusion, FLUX, Qwen-Image e Z-Image, entre outras, com modelos como FLUX.3 Image Klein e Qwen-Image 2.1. Escolha um modelo no seletor abaixo do prompt ou pesquise, a partir do Server, no Hugging Face, o site onde modelos abertos são compartilhados. Compare de dois a quatro modelos com o mesmo texto, lado a lado, para escolher o que você prefere.',
+          body: 'O Hearthscale Server roda as famílias de modelos de imagem Stable Diffusion, FLUX, Qwen-Image e Z-Image, entre outras, com modelos como FLUX 3 Image Klein e Qwen-Image 2.1. Escolha um modelo no seletor abaixo do prompt ou pesquise, a partir do Server, no Hugging Face, o site onde modelos abertos são compartilhados. Compare de dois a quatro modelos com o mesmo texto, lado a lado, para escolher o que você prefere.',
         },
         {
           title: 'Um gerador de imagens com IA offline.',

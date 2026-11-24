@@ -1397,7 +1397,7 @@ export const en = {
         },
         {
           title: 'Run Stable Diffusion and FLUX locally.',
-          body: 'Hearthscale Server runs the image model families Stable Diffusion, FLUX, Qwen-Image and Z-Image, among others, with models such as FLUX.3 Image Klein and Qwen-Image 2.1. Choose a model in the picker under the prompt, or search Hugging Face, the site where open models are shared, from the Server. Compare two to four models on the same words, side by side, to choose the one you like.',
+          body: 'Hearthscale Server runs the image model families Stable Diffusion, FLUX, Qwen-Image and Z-Image, among others, with models such as FLUX 3 Image Klein and Qwen-Image 2.1. Choose a model in the picker under the prompt, or search Hugging Face, the site where open models are shared, from the Server. Compare two to four models on the same words, side by side, to choose the one you like.',
         },
         {
           title: 'An offline AI image generator.',

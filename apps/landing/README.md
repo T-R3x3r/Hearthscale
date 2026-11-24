@@ -9,7 +9,8 @@ Marketplace's two pages are frames: the build writes `marketplace.html` and
 catalogue on every request. The changelog lives in changelog/: one Markdown file
 per release, named by its version, with a date in front matter, and `release.yml`
 takes the release's notes from it. Blog posts live in blog/: one Markdown file
-each, with a title, a description and a date in front matter.
+each, with a title, a description and a date in front matter, and an
+`updated` date once its content changes.
 
 Run pnpm --filter @hearthscale/landing dev for the local site on port 5175.
 Run pnpm --filter @hearthscale/landing build for HTML, Markdown twins, the help
