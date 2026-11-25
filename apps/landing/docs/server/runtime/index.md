@@ -5,7 +5,7 @@ description: The programs that run your models, and how to install, switch and u
 
 A runtime is the program that runs a model. The first time it starts, Server installs a build of each runtime that this device can run. Open **Runtime** to see and change them.
 
-On Windows and Linux x64, Server first installs the Vulkan build of a runtime that has one. If that build cannot run on this device, for example because it has no Vulkan driver, Server removes it and installs the runtime's CPU build. The chat runtime starts as soon as its own build is installed, so chat does not wait for the other downloads. On Windows with an NVIDIA graphics card, Server then moves each runtime to its faster CUDA build in the background. See [faster builds](#faster).
+On Windows and Linux x64, Server first installs the Vulkan build of a runtime that has one. On Linux with an NVIDIA graphics card, Server first installs the CUDA build of llama.cpp. If a build cannot run on this device, for example because it has no Vulkan driver, Server removes it and installs the next one: the Vulkan build after the CUDA build, and the CPU build after the Vulkan build. The chat runtime starts as soon as its own build is installed, so chat does not wait for the other downloads. On Windows with an NVIDIA graphics card, Server then moves each runtime to its faster CUDA build in the background. See [faster builds](#faster).
 
 :::figure{caption="Runtime. Each card is one runtime, with the tasks and file formats it runs and the build in use."}
 ![The Runtime page with llama.cpp and stable-diffusion.cpp cards, each Active, with Acceleration, Build and Forks.](/docs/images/server-runtime.jpg)
