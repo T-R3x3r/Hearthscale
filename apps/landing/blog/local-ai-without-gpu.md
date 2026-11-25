@@ -3,6 +3,7 @@ title: Run a local LLM without a GPU
 description: 'No graphics card? Run a local LLM on your processor on Windows or Linux: how fast common processors are, which models to choose, and why memory speed matters.'
 date: 2026-11-19
 updated: 2026-11-24
+guides: run-ai-locally, local-ai-intel-gpu, ollama-vs-lm-studio
 ---
 
 You can run a local LLM without a graphics card (GPU), on the processor (CPU) alone. llama.cpp, the program behind many local AI apps, Hearthscale among them, runs language models on either. The replies come more slowly than on a graphics card, but a recent processor writes the reply of a 7B or 8B model at about 10 tokens per second, a few words every second.
@@ -147,7 +148,7 @@ Install Ash from the Marketplace, choose the model at the bottom right of the co
 
 If another device in your home has a graphics card, let it do the work. Run Hearthscale Server on that device, and your laptop with no graphics card uses its models, end-to-end encrypted, with no port to open. The replies then come at the speed of that graphics card. See [Hearthscale Server](/server).
 
-Have a graphics card from AMD or Intel? See [Run local AI on an AMD GPU](/blog/local-ai-amd-gpu) and [Run local AI on an Intel Arc GPU](/blog/local-ai-intel-gpu). Hearthscale also works with Ollama and LM Studio: see [Hearthscale and Ollama](/compare/ollama), [Hearthscale and LM Studio](/compare/lm-studio) and [Ollama vs LM Studio](/blog/ollama-vs-lm-studio). Everything on this page works with no internet connection once the model is on your device: see [Offline AI](/offline-ai).
+Have a graphics card? See [Local LLMs on NVIDIA GPUs](/blog/local-ai-nvidia-gpu), [Run local AI on an AMD GPU](/blog/local-ai-amd-gpu) and [Run local AI on an Intel Arc GPU](/blog/local-ai-intel-gpu). Hearthscale also works with Ollama and LM Studio: see [Hearthscale and Ollama](/compare/ollama), [Hearthscale and LM Studio](/compare/lm-studio) and [Ollama vs LM Studio](/blog/ollama-vs-lm-studio). Everything on this page works with no internet connection once the model is on your device: see [Offline AI](/offline-ai).
 
 [Download Hearthscale](/download) for Windows or Linux. Hearthscale is free, and you need no account.
 

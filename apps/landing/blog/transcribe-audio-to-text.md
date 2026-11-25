@@ -2,6 +2,7 @@
 title: How to transcribe audio to text for free, offline
 description: Turn a recording, an interview or a voice memo into text on your own device, with Whisper or Parakeet. Free and offline, with no minute limit and no account, on Windows and Linux.
 date: 2026-11-21
+guides: remove-vocals-from-a-song, local-ai-without-gpu, run-ai-locally
 ---
 
 To transcribe audio to text, you need a speech recognition model: a model trained on many hours of speech and the words said in it. With such a model, a recording becomes text. Whisper, from OpenAI, and Parakeet, from NVIDIA, are two that you can download and run yourself.

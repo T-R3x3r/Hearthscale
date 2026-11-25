@@ -2,6 +2,7 @@
 title: Ollama vs LM Studio on Windows and Linux
 description: Ollama or LM Studio? Compare the two free apps for local AI on Windows and Linux, with the app, the models, speed, the API, other devices and the licence.
 date: 2026-11-19
+guides: run-ai-locally, local-ai-nvidia-gpu, local-ai-without-gpu
 ---
 
 Ollama and LM Studio both run open-weight language models on your own device, both are free, and both run the GGUF model files of llama.cpp. They are made for different work. Ollama is a model server that you use mostly from the command line and from other programs, with a small chat app on Windows and macOS. LM Studio is a desktop app to find, try and serve models, with the same full interface on Windows, Linux and macOS.
@@ -70,7 +71,7 @@ For GGUF models, Ollama and LM Studio both run llama.cpp. On the same device, th
 - **The build of the runtime.** CUDA on NVIDIA, and ROCm or Vulkan on AMD and other graphics cards. Each app brings its own build of llama.cpp. In LM Studio, you manage the runtime packs with **Ctrl+Shift+R** on Windows and Linux. Builds differ in the models and graphics cards they support well, so update both apps before you compare them.
 - **The quantization.** A Q4_K_M file is smaller than the Q8_0 file of the same model, and usually faster.
 
-To compare the two on your device, load the same model at the same quantization, set the same context length, keep the whole model on the graphics card, and send the same prompt. Then compare the tokens per second of each reply. On a Mac with Apple silicon, both also run models with MLX, Apple's framework for machine learning. For the speeds of AMD graphics cards with Vulkan and ROCm, see [Run local AI on an AMD GPU](/blog/local-ai-amd-gpu); for Intel Arc, see [Run local AI on an Intel Arc GPU](/blog/local-ai-intel-gpu); for processors with no graphics card, see [Run a local LLM without a GPU](/blog/local-ai-without-gpu).
+To compare the two on your device, load the same model at the same quantization, set the same context length, keep the whole model on the graphics card, and send the same prompt. Then compare the tokens per second of each reply. On a Mac with Apple silicon, both also run models with MLX, Apple's framework for machine learning. For the speeds of NVIDIA graphics cards with CUDA and Vulkan, see [Local LLMs on NVIDIA GPUs](/blog/local-ai-nvidia-gpu); for AMD graphics cards with Vulkan and ROCm, see [Run local AI on an AMD GPU](/blog/local-ai-amd-gpu); for Intel Arc, see [Run local AI on an Intel Arc GPU](/blog/local-ai-intel-gpu); for processors with no graphics card, see [Run a local LLM without a GPU](/blog/local-ai-without-gpu).
 
 ## For coding tools and agents {#coding}
 

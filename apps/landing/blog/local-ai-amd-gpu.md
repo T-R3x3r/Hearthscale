@@ -2,6 +2,7 @@
 title: 'Run local AI on an AMD GPU: Vulkan or ROCm?'
 description: Run local LLMs on an AMD Radeon graphics card on Windows and Linux. See how fast each card is with llama.cpp, and whether Vulkan or ROCm is faster.
 date: 2026-11-19
+guides: run-ai-locally, local-ai-nvidia-gpu, local-ai-image-generator
 ---
 
 An AMD Radeon graphics card (GPU) runs local AI models well, on Windows and on Linux. llama.cpp, the program behind many local AI apps, Hearthscale among them, reaches a Radeon card in two ways: through Vulkan, which runs on every recent Radeon card with the driver it already has, and through ROCm, AMD's own platform for computing on its graphics cards.
@@ -57,7 +58,7 @@ Vulkan also runs on more cards. AMD's ROCm compatibility matrix lists the Radeon
 
 The speed of text generation follows a card's memory bandwidth more than its maker. The RX 7800 XT generated 118 tokens per second, the GeForce RTX 3060 with CUDA 76, and the RTX 4060 Ti 64. NVIDIA cards read prompts faster than AMD cards that write at a similar speed: 3,395 tokens per second on the RTX 4060 Ti against 1,167 on the RX 7600, and 2,138 on the RTX 3060 against 1,051 on the RX 6700 XT.
 
-The amount of memory decides which models fit at all. A 16 GB Radeon card holds models that an 8 GB GeForce card cannot hold whole.
+The amount of memory decides which models fit at all. A 16 GB Radeon card holds models that an 8 GB GeForce card cannot hold whole. [Local LLMs on NVIDIA GPUs](/blog/local-ai-nvidia-gpu) has the speeds of 34 GeForce cards, with CUDA and Vulkan.
 
 ## How much memory you need {#memory}
 

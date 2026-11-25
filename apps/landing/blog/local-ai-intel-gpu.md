@@ -2,6 +2,7 @@
 title: 'Run local AI on an Intel Arc GPU: Vulkan or SYCL?'
 description: Run local LLMs on an Intel Arc graphics card or Intel integrated graphics, on Windows and Linux. See how fast each card is with llama.cpp, and when SYCL is faster.
 date: 2026-11-24
+guides: run-ai-locally, local-ai-without-gpu, local-ai-image-generator
 ---
 
 An Intel Arc graphics card (GPU) runs local AI models on Windows and on Linux, and so do the Arc graphics inside Intel's Core Ultra processors. llama.cpp, the program behind many local AI apps, Hearthscale among them, reaches them in three ways: through Vulkan, which needs only the graphics driver; through SYCL, part of Intel's oneAPI; and through OpenVINO, Intel's own AI toolkit.
@@ -31,7 +32,7 @@ The table shows llama.cpp with Vulkan, all of a 7B model at 4 bits (Llama 2 7B, 
 | Arc Pro B50   | 16 GB  | 46         | 1,186  | Windows, May 2026   |
 | Arc A750      | 8 GB   | 43         | 1,076  | Linux, Nov 2025     |
 
-Every card here writes faster than you read. For comparison, the same test gives 76 and 2,138 on a GeForce RTX 3060 with CUDA, and 71 and 2,845 on a Radeon RX 9060 XT with Vulkan. So an Arc B580 writes about as fast as those two and reads prompts more slowly. [Run local AI on an AMD GPU](/blog/local-ai-amd-gpu) has ten Radeon cards.
+Every card here writes faster than you read. For comparison, the same test gives 76 and 2,138 on a GeForce RTX 3060 with CUDA, and 71 and 2,845 on a Radeon RX 9060 XT with Vulkan. So an Arc B580 writes about as fast as those two and reads prompts more slowly. [Run local AI on an AMD GPU](/blog/local-ai-amd-gpu) has ten Radeon cards, and [Local LLMs on NVIDIA GPUs](/blog/local-ai-nvidia-gpu) the GeForce cards.
 
 A larger model writes more slowly. To write each token, the card reads the whole model from its memory, so a model twice the size writes at about half the speed. By this rule, a 14B model at 4 bits would write about 35 tokens per second on an Arc B580.
 

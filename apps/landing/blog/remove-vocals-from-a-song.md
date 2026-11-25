@@ -2,6 +2,7 @@
 title: How to remove vocals from a song for free, offline
 description: Remove the vocals from any song, or split it into vocals, drums, bass and more, on your own device. Free and offline, with no minute limit, on Windows and Linux.
 date: 2026-11-20
+guides: transcribe-audio-to-text, local-ai-image-generator, run-ai-locally
 ---
 
 To remove the vocals from a song, you split it into stems: one track for the vocals, and others for the drums, the bass and the rest. The split is done with a separation model: a model trained on songs whose stems are known, to tell the vocals and each instrument apart. Mute the vocals and you have an instrumental, or a karaoke version. Keep the vocals alone and you have an acapella.

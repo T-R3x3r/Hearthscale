@@ -2,6 +2,7 @@
 title: How to run an AI image generator locally, free and offline
 description: Make and edit pictures with AI on your own Windows or Linux device, free and offline. Which models to choose, how much graphics memory you need, and how long a picture takes.
 date: 2026-11-23
+guides: local-ai-nvidia-gpu, local-ai-amd-gpu, remove-vocals-from-a-song
 ---
 
 An AI image generator turns a few words into a picture. With an online generator, the model runs on the service's servers, and you pay with credits or wait for a daily limit. You can run open image models such as Z-Image Turbo, FLUX.2 klein and Qwen-Image on your own device instead: free, with no limit, and with no internet connection once they are downloaded.
@@ -83,7 +84,7 @@ When the graphics card has no room for the text encoder and the VAE beside its w
 
 ## AMD, Intel or NVIDIA graphics {#graphics-cards}
 
-Hearthscale Server first installs the Vulkan build of stable-diffusion.cpp, which runs on NVIDIA, AMD and Intel graphics cards, and on the integrated graphics of many processors. On Windows with an NVIDIA graphics card, the Server then installs the faster CUDA build in the background. For an AMD graphics card, see [Run local AI on an AMD GPU](/blog/local-ai-amd-gpu), which compares Vulkan and ROCm for chat models, and for an Intel one, [Run local AI on an Intel Arc GPU](/blog/local-ai-intel-gpu).
+Hearthscale Server first installs the Vulkan build of stable-diffusion.cpp, which runs on NVIDIA, AMD and Intel graphics cards, and on the integrated graphics of many processors. On Windows with an NVIDIA graphics card, the Server then installs the faster CUDA build in the background. [Local LLMs on NVIDIA GPUs](/blog/local-ai-nvidia-gpu) compares the two for chat models, card by card. For an AMD graphics card, see [Run local AI on an AMD GPU](/blog/local-ai-amd-gpu), which compares Vulkan and ROCm for chat models, and for an Intel one, [Run local AI on an Intel Arc GPU](/blog/local-ai-intel-gpu).
 
 ## How long a picture takes {#speed}
 

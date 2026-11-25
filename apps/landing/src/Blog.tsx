@@ -20,6 +20,8 @@ export interface Post {
   date: string;
   /** The day its content last changed, as an ISO date. */
   updated?: string;
+  /** The posts that it sends its reader on to, by their slugs. */
+  guides: string[];
   body: string;
 }
 
@@ -30,8 +32,8 @@ export const posts: Post[] = Object.entries(FILES)
   .map(([file, source]) => {
     const { data, body } = parseFrontMatter(source);
     const slug = file.slice(file.lastIndexOf('/') + 1, -'.md'.length);
-    if (!data.title || !data.description || !ISO_DAY.test(data.date ?? '')) {
-      throw new Error(`blog: ${file} needs a title, a description and a date`);
+    if (!data.title || !data.description || !data.guides || !ISO_DAY.test(data.date ?? '')) {
+      throw new Error(`blog: ${file} needs a title, a description, a date and guides`);
     }
     if (data.updated !== undefined && !ISO_DAY.test(data.updated)) {
       throw new Error(`blog: ${file} has an update day that is no date`);
@@ -43,6 +45,7 @@ export const posts: Post[] = Object.entries(FILES)
       description: data.description,
       date: data.date as string,
       updated: data.updated,
+      guides: data.guides.split(',').map((guide) => guide.trim()),
       body,
     };
   })
@@ -56,7 +59,7 @@ export function postAt(pathname: string): Post | undefined {
 
 /** The posts a page sends its reader on to, by their slugs, as glass cards
  *  with each post's title and description. */
-export function Guides({ slugs }: { slugs: readonly string[] }) {
+export function Guides({ title = 'Guides', slugs }: { title?: string; slugs: readonly string[] }) {
   const guides = slugs.map((slug) => {
     const post = posts.find((candidate) => candidate.slug === slug);
     if (!post) throw new Error(`blog: no post at blog/${slug}.md`);
@@ -64,16 +67,16 @@ export function Guides({ slugs }: { slugs: readonly string[] }) {
   });
   return (
     <section className="site-wrap site-guides site-reveal">
-      <h2 className="site-section-title site-reveal-item">Guides</h2>
+      <h2 className="site-section-title site-reveal-item">{title}</h2>
       <div className="site-guides-list">
-        {guides.map(({ slug, path, title, description }, index) => (
+        {guides.map(({ slug, path, title: name, description }, index) => (
           <article
             key={slug}
             className="site-guide site-glass site-reveal-item"
             style={{ '--delay': `${0.1 * index}s` } as React.CSSProperties}
           >
             <h3 className="site-guide-title">
-              <a href={path}>{title}</a>
+              <a href={path}>{name}</a>
             </h3>
             <p className="site-body">{description}</p>
           </article>
@@ -88,23 +91,26 @@ export function Blog({ path }: { path: string }) {
   const post = postAt(path);
   if (post) {
     return (
-      <article className="site-wrap site-log site-post">
-        <nav className="site-post-path" aria-label="Path">
-          <a href="/blog">Blog</a>
-          <ChevronRightGlyph size={14} />
-          <span>{post.title}</span>
-        </nav>
-        <h1 className="site-tier-title">{post.title}</h1>
-        <p className="site-post-date">
-          <Day date={post.date} />
-          {post.updated && (
-            <>
-              , updated <Day date={post.updated} />
-            </>
-          )}
-        </p>
-        <DocsMarkdown source={post.body} />
-      </article>
+      <>
+        <article className="site-wrap site-log site-post">
+          <nav className="site-post-path" aria-label="Path">
+            <a href="/blog">Blog</a>
+            <ChevronRightGlyph size={14} />
+            <span>{post.title}</span>
+          </nav>
+          <h1 className="site-tier-title">{post.title}</h1>
+          <p className="site-post-date">
+            <Day date={post.date} />
+            {post.updated && (
+              <>
+                , updated <Day date={post.updated} />
+              </>
+            )}
+          </p>
+          <DocsMarkdown source={post.body} />
+        </article>
+        <Guides title="More guides" slugs={post.guides} />
+      </>
     );
   }
   return (

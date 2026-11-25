@@ -2,6 +2,7 @@
 title: How to run AI locally on Windows and Linux
 description: Run a local LLM and other AI models on your own device, for free. See what you need, how much memory a model takes, and every step to your first offline chat.
 date: 2026-11-18
+guides: local-ai-nvidia-gpu, local-ai-without-gpu, ollama-vs-lm-studio
 ---
 
 Local AI means AI models that run on your own device instead of on a company's servers. You download a model once. After that, your prompts and files stay on your device, the model works with no internet connection, and a request has no cost.
@@ -98,9 +99,9 @@ You need a connection only to install Hearthscale, to start it for the first tim
 
 ## Graphics cards from NVIDIA, AMD and Intel {#graphics}
 
-On Windows and Linux, Hearthscale Server installs the Vulkan build of each runtime that has one. Vulkan runs on NVIDIA, AMD and Intel graphics cards. On Windows with an NVIDIA graphics card, the Server then moves each runtime to its faster CUDA build in the background. If the Vulkan build cannot run on the device, for example because it has no Vulkan driver, the Server installs the runtime's CPU build.
+On Windows and Linux, Hearthscale Server installs the Vulkan build of each runtime that has one. Vulkan runs on NVIDIA, AMD and Intel graphics cards. On Windows with an NVIDIA graphics card, the Server then moves each runtime to its faster CUDA build in the background. On Linux with an NVIDIA graphics card, llama.cpp runs with CUDA from the start. If the Vulkan build cannot run on the device, for example because it has no Vulkan driver, the Server installs the runtime's CPU build.
 
-To choose another build yourself, open **Runtime** in Hearthscale Server and choose it in the runtime's **Acceleration** menu. See [Runtimes and builds](/docs/server/runtime). How fast each Radeon card is, and whether Vulkan or ROCm is faster on it, is in [Run local AI on an AMD GPU](/blog/local-ai-amd-gpu). [Run local AI on an Intel Arc GPU](/blog/local-ai-intel-gpu) has the same for Intel's cards, with Vulkan and SYCL.
+To choose another build yourself, open **Runtime** in Hearthscale Server and choose it in the runtime's **Acceleration** menu. See [Runtimes and builds](/docs/server/runtime). How fast each GeForce card is, and whether CUDA or Vulkan is faster on it, is in [Local LLMs on NVIDIA GPUs](/blog/local-ai-nvidia-gpu). [Run local AI on an AMD GPU](/blog/local-ai-amd-gpu) has the same for Radeon cards, with Vulkan and ROCm, and [Run local AI on an Intel Arc GPU](/blog/local-ai-intel-gpu) for Intel's cards, with Vulkan and SYCL.
 
 ## More than chat {#apps}
 

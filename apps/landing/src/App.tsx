@@ -2043,14 +2043,38 @@ const GUIDES: Partial<Record<Page, readonly string[]>> = {
   meetingNotes: ['transcribe-audio-to-text'],
   imageGenerator: ['local-ai-image-generator'],
   musicGenerator: ['remove-vocals-from-a-song'],
-  run: ['run-ai-locally', 'local-ai-amd-gpu', 'local-ai-intel-gpu', 'local-ai-without-gpu'],
+  run: ['local-ai-nvidia-gpu', 'local-ai-amd-gpu', 'local-ai-intel-gpu', 'local-ai-without-gpu'],
 };
 
-/** The guides of a page, which stay the server's HTML until the blog's
- *  module arrives. The component reads no context and skips the updates of
- *  the page around it: an update that reaches it before the module makes
- *  React drop that HTML and draw the guides again, out of the reveal's
+/** What a module of its own draws of a page, which stays the server's HTML
+ *  until the module arrives. The component reads no context and skips the
+ *  updates of the page around it: an update that reaches it before the
+ *  module makes React drop that HTML and draw it again, out of the reveal's
  *  reach. */
+const PageModule = memo(function PageModule({
+  page,
+  path,
+  onStuck,
+}: {
+  page: Page;
+  path: string;
+  onStuck: (stuck: boolean) => void;
+}) {
+  return (
+    <Suspense>
+      {page === 'changelog' && <Changelog />}
+      {page === 'blog' && <Blog path={path} />}
+      {page === 'account' && <Account />}
+      {page === 'link' && <DeviceLink path={path} />}
+      {page === 'publishing' && <Publishing />}
+      {page === 'marketplace' && <Marketplace path={path} onStuck={onStuck} />}
+      {page === 'marketplace-entry' && <MarketplaceEntry path={path} />}
+      {page === 'run' && <Run />}
+    </Suspense>
+  );
+});
+
+/** The guides of a page, from the blog's module. */
 const PageGuides = memo(function PageGuides({ slugs }: { slugs: readonly string[] }) {
   return (
     <Suspense>
@@ -2195,16 +2219,8 @@ function App({
         )}
         {page === 'pricing' && <Pricing />}
         {page === 'download' && <Download />}
-        <Suspense>
-          {page === 'changelog' && <Changelog />}
-          {page === 'blog' && <Blog path={path} />}
-          {page === 'account' && <Account />}
-          {page === 'link' && <DeviceLink path={path} />}
-          {page === 'publishing' && <Publishing />}
-          {page === 'marketplace' && <Marketplace path={path} onStuck={setJoined} />}
-          {page === 'marketplace-entry' && <MarketplaceEntry path={path} />}
-          {page === 'run' && <Run />}
-        </Suspense>
+        <PageModule page={page} path={path} onStuck={setJoined} />
+        {page === 'blog' && <Close os={os} />}
         {page === 'run' && (
           <>
             {guides && <PageGuides slugs={guides} />}

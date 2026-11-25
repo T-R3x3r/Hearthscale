@@ -2274,9 +2274,14 @@ button.site-glass-link:disabled {
   }
 }
 
-/* One post: a narrower column, under the path back to the blog. */
+/* One post: a narrower column, under the path back to the blog, with more
+   guides after it. */
 .site-post {
   width: min(640px, calc(100% - 48px));
+}
+
+.site-post + .site-guides {
+  padding-top: 0;
 }
 
 .site-post-path {
