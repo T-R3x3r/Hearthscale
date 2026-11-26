@@ -564,7 +564,7 @@ const messages: Messages = {
       {
         question: 'क्या यह AMD ग्राफ़िक्स कार्ड के साथ काम करता है?',
         answer:
-          'हाँ। Windows और Linux पर Hearthscale Server हर रनटाइम के Vulkan बिल्ड से, जहाँ वह उपलब्ध हो, AMD, Intel और NVIDIA ग्राफ़िक्स कार्ड पर मॉडल चलाता है। NVIDIA ग्राफ़िक्स कार्ड वाले Windows डिवाइस पर Server इसके बाद ज़्यादा तेज़ CUDA बिल्ड पर चला जाता है।',
+          'हाँ। Windows और Linux पर Hearthscale Server हर रनटाइम के Vulkan बिल्ड से, जहाँ वह उपलब्ध हो, AMD और Intel ग्राफ़िक्स कार्ड पर मॉडल चलाता है। Linux पर Server, AMD ग्राफ़िक्स कार्ड के लिए llama.cpp का ROCm बिल्ड भी इंस्टॉल कर सकता है।',
       },
       {
         question: 'क्या लैपटॉप पर AI चलाया जा सकता है?',

@@ -548,7 +548,7 @@ const messages: Messages = {
       {
         question: 'AMDのグラフィックボードでも使えますか？',
         answer:
-          'はい。WindowsとLinuxでは、Hearthscale Serverが各ランタイムのVulkanビルド（用意されている場合）を使って、AMD、Intel、NVIDIAのグラフィックボードでモデルを実行します。NVIDIAのグラフィックボードを搭載したWindowsでは、その後、Serverがより高速なCUDAビルドに切り替えます。',
+          'はい。WindowsとLinuxでは、Hearthscale Serverが各ランタイムのVulkanビルド（用意されている場合）を使って、AMDとIntelのグラフィックボードでモデルを実行します。LinuxではServerが、AMDのグラフィックボード向けにllama.cppのROCmビルドをインストールすることもできます。',
       },
       {
         question: 'ノートPCでもAIを動かせますか？',

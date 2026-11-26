@@ -588,7 +588,7 @@ export const en = {
       {
         question: 'Does it work with AMD graphics cards?',
         answer:
-          'Yes. On Windows and Linux, Hearthscale Server runs models on AMD, Intel and NVIDIA graphics cards with the Vulkan build of each runtime that has one. On Windows with an NVIDIA graphics card, the Server then moves to the faster CUDA builds.',
+          'Yes. On Windows and Linux, Hearthscale Server runs models on AMD and Intel graphics cards with the Vulkan build of each runtime that has one. On Linux, the Server can also install the ROCm build of llama.cpp for AMD graphics cards.',
       },
       {
         question: 'Can I run AI on a laptop?',

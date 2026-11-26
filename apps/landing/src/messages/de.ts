@@ -564,7 +564,7 @@ const messages: Messages = {
       {
         question: 'Funktioniert das mit AMD-Grafikkarten?',
         answer:
-          'Ja. Unter Windows und Linux führt Hearthscale Server Modelle auf Grafikkarten von AMD, Intel und NVIDIA aus, mit dem Vulkan-Build jeder Runtime, die einen hat. Unter Windows mit einer NVIDIA-Grafikkarte wechselt der Server danach zu den schnelleren CUDA-Builds.',
+          'Ja. Unter Windows und Linux führt Hearthscale Server Modelle auf Grafikkarten von AMD und Intel aus, mit dem Vulkan-Build jeder Runtime, die einen hat. Unter Linux kann der Server für AMD-Grafikkarten auch den ROCm-Build von llama.cpp installieren.',
       },
       {
         question: 'Läuft lokale KI auch auf einem Laptop?',

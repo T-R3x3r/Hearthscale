@@ -548,7 +548,7 @@ const messages: Messages = {
       {
         question: 'AMD 그래픽 카드에서도 작동하나요?',
         answer:
-          '예. Windows와 Linux에서 Hearthscale Server는 각 런타임의 Vulkan 빌드(있는 경우)로 AMD, Intel, NVIDIA 그래픽 카드에서 모델을 실행합니다. NVIDIA 그래픽 카드가 있는 Windows에서는 이후 Server가 더 빠른 CUDA 빌드로 전환합니다.',
+          '예. Windows와 Linux에서 Hearthscale Server는 각 런타임의 Vulkan 빌드(있는 경우)로 AMD와 Intel 그래픽 카드에서 모델을 실행합니다. Linux에서는 Server가 AMD 그래픽 카드용 llama.cpp ROCm 빌드를 설치할 수도 있습니다.',
       },
       {
         question: '노트북에서도 로컬 AI를 실행할 수 있나요?',

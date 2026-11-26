@@ -557,7 +557,7 @@ const messages: Messages = {
       {
         question: 'Funciona com placas de vídeo AMD?',
         answer:
-          'Sim. No Windows e no Linux, o Hearthscale Server roda modelos em placas de vídeo AMD, Intel e NVIDIA com a build Vulkan de cada runtime que tenha uma. No Windows com uma placa de vídeo NVIDIA, o Server depois passa para as builds CUDA, que são mais rápidas.',
+          'Sim. No Windows e no Linux, o Hearthscale Server roda modelos em placas de vídeo AMD e Intel com a build Vulkan de cada runtime que tenha uma. No Linux, o Server também pode instalar a build ROCm do llama.cpp para placas de vídeo AMD.',
       },
       {
         question: 'Posso rodar IA em um notebook?',

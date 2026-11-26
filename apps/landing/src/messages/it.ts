@@ -564,7 +564,7 @@ const messages: Messages = {
       {
         question: 'Funziona con le schede grafiche AMD?',
         answer:
-          'Sì. Su Windows e Linux, Hearthscale Server esegue i modelli su schede grafiche AMD, Intel e NVIDIA con la versione Vulkan di ogni runtime che ne ha una. Su Windows con una scheda grafica NVIDIA, il Server passa poi alle versioni CUDA, più veloci.',
+          'Sì. Su Windows e Linux, Hearthscale Server esegue i modelli su schede grafiche AMD e Intel con la versione Vulkan di ogni runtime che ne ha una. Su Linux, il Server può anche installare la versione ROCm di llama.cpp per le schede grafiche AMD.',
       },
       {
         question: 'Posso usare l’AI in locale su un portatile?',

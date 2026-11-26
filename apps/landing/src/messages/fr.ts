@@ -564,7 +564,7 @@ const messages: Messages = {
       {
         question: 'Est-ce compatible avec les cartes graphiques AMD ?',
         answer:
-          'Oui. Sous Windows et Linux, Hearthscale Server exécute les modèles sur les cartes graphiques AMD, Intel et NVIDIA avec la version Vulkan de chaque moteur d’inférence qui en propose une. Sous Windows, avec une carte graphique NVIDIA, le Server passe ensuite aux versions CUDA, plus rapides.',
+          'Oui. Sous Windows et Linux, Hearthscale Server exécute les modèles sur les cartes graphiques AMD et Intel avec la version Vulkan de chaque moteur d’inférence qui en propose une. Sous Linux, le Server peut aussi installer la version ROCm de llama.cpp pour les cartes graphiques AMD.',
       },
       {
         question: 'Puis-je faire tourner une IA sur un ordinateur portable ?',

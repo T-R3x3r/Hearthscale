@@ -553,7 +553,7 @@ const messages: Messages = {
       {
         question: '可以用 AMD 顯示卡跑 AI 嗎？',
         answer:
-          '可以。在 Windows 和 Linux 上，Hearthscale Server 會使用各執行環境的 Vulkan 建置版本（若有提供），在 AMD、Intel 和 NVIDIA 顯示卡上執行模型。在配備 NVIDIA 顯示卡的 Windows 裝置上，Server 隨後會改用速度更快的 CUDA 建置版本。',
+          '可以。在 Windows 和 Linux 上，Hearthscale Server 會使用各執行環境的 Vulkan 建置版本（若有提供），在 AMD 和 Intel 顯示卡上執行模型。在 Linux 上，Server 也能為 AMD 顯示卡安裝 llama.cpp 的 ROCm 建置版本。',
       },
       {
         question: '筆電可以跑 AI 嗎？',

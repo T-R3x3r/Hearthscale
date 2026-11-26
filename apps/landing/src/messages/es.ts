@@ -564,7 +564,7 @@ const messages: Messages = {
       {
         question: '¿Funciona con tarjetas gráficas AMD?',
         answer:
-          'Sí. En Windows y Linux, Hearthscale Server ejecuta modelos en tarjetas gráficas AMD, Intel y NVIDIA con la compilación Vulkan de cada runtime que la tenga. En Windows con una tarjeta gráfica NVIDIA, el Server pasa después a las compilaciones CUDA, que son más rápidas.',
+          'Sí. En Windows y Linux, Hearthscale Server ejecuta modelos en tarjetas gráficas AMD e Intel con la compilación Vulkan de cada runtime que la tenga. En Linux, el Server también puede instalar la compilación ROCm de llama.cpp para tarjetas gráficas AMD.',
       },
       {
         question: '¿Puedo ejecutar IA en un portátil?',

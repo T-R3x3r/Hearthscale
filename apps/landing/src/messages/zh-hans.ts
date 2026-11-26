@@ -553,7 +553,7 @@ const messages: Messages = {
       {
         question: '支持 AMD 显卡吗？',
         answer:
-          '支持。在 Windows 和 Linux 上，Hearthscale Server 使用各推理引擎的 Vulkan 版本（如有），在 AMD、Intel 和 NVIDIA 显卡上运行模型。在配有 NVIDIA 显卡的 Windows 设备上，Server 随后会切换到更快的 CUDA 版本。',
+          '支持。在 Windows 和 Linux 上，Hearthscale Server 使用各推理引擎的 Vulkan 版本（如有），在 AMD 和 Intel 显卡上运行模型。在 Linux 上，Server 还可以为 AMD 显卡安装 llama.cpp 的 ROCm 版本。',
       },
       {
         question: '笔记本能运行 AI 吗？',
