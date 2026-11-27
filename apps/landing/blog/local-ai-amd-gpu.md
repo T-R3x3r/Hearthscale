@@ -144,7 +144,7 @@ The amount of memory decides which models fit at all. A 16 GB Radeon card holds 
 | 24 GB  | RX 7900 XTX                                          | 20 GB, about 32B                      | Qwen 3.8 27B (17.5 GB)                                |
 | 32 GB  | AI PRO R9700                                         | 27 GB, about 44B                      | Qwen 3.8 27B (17.5 GB)                                |
 
-The same model comes in several sizes, at more or fewer bits for each parameter, so a model can be in two rows. The recommended models are those of 26 November 2026. To see the current ones, choose the memory of your card on [What AI models can your device run?](/what-can-i-run)
+The same model comes in several sizes, at more or fewer bits for each parameter, so a model can be in two rows. To choose between the files of one model, see [GGUF quantization explained](/blog/gguf-quantization). The recommended models are those of 26 November 2026. To see the current ones, choose the memory of your card on [What AI models can your device run?](/what-can-i-run)
 
 A model also needs memory for its context, the conversation and the files you give it, so it needs more than the size of its files. [How much memory a model needs](/blog/run-ai-locally#memory) explains the numbers.
 

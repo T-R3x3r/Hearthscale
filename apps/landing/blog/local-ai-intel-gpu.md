@@ -109,7 +109,7 @@ Integrated graphics share system memory, so they don't let you run a larger mode
 | 24 GB  | Pro B60       | 20 GB                                 | 32B                               |
 | 32 GB  | Pro B70       | 27 GB                                 | 44B                               |
 
-A model also needs memory for its context, the conversation and the files you give it, so it needs more than the size of its files. [How much memory a model needs](/blog/run-ai-locally#memory) explains the numbers. To see the models recommended for your card, choose its memory on [What AI models can your device run?](/what-can-i-run)
+A model also needs memory for its context, the conversation and the files you give it, so it needs more than the size of its files. [How much memory a model needs](/blog/run-ai-locally#memory) explains the numbers. To choose between the files of one model, see [GGUF quantization explained](/blog/gguf-quantization). To see the models recommended for your card, choose its memory on [What AI models can your device run?](/what-can-i-run)
 
 ## Run your first model on an Intel card {#steps}
 

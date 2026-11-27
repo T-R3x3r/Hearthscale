@@ -24,7 +24,7 @@ A chat model, also called an LLM (large language model), keeps two things in mem
 - **Its weights**, the files you download.
 - **Its context**: the conversation and the files you give it. The recommendations count 15% of the size of the model's files for the context, and at least 1.5 GB.
 
-Most local models come quantized: their weights are stored at lower precision, such as 4 or 8 bits for each parameter. A smaller quantization needs less memory and disk space, with some loss of quality. At 4 bits, as in the common Q4_K_M files, a model's files take about 0.6 GB for each billion parameters, so the files of a 9B model take about 5.5 GB. At 8 bits (Q8_0), they take about 1.1 GB for each billion.
+Most local models come quantized: their weights are stored at lower precision, such as 4 or 8 bits for each parameter. A smaller quantization needs less memory and disk space, with some loss of quality. At 4 bits, as in the common Q4_K_M files, a model's files take about 0.6 GB for each billion parameters, so the files of a 9B model take about 5.5 GB. At 8 bits (Q8_0), they take about 1.1 GB for each billion. To choose between them, see [GGUF quantization explained](/blog/gguf-quantization).
 
 A graphics card does the work fastest from its own memory. Hearthscale Server keeps 512 MB of it for other programs. Where the card cannot hold the whole model, the rest goes to system memory, which is slower.
 

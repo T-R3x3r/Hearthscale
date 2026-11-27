@@ -20,7 +20,7 @@ With **Transcription**, a second menu sets the languages a model must support. *
 Under **Download options**:
 
 1. Keep **Original repository**, or choose a converted version under **Download source**.
-2. Choose a file. Quantization stores model weights at lower precision. A smaller quantization needs less memory and disk space, with some loss of quality.
+2. Choose a file. Quantization stores model weights at lower precision. A smaller quantization needs less memory and disk space, with some loss of quality. To choose one, see [GGUF quantization explained](/blog/gguf-quantization).
 3. Read the mark below the file. Hover over it to see the sizes used in the estimate.
    - Green **Full GPU offload possible**: your graphics card holds the whole model and room for its work.
    - Blue **Partial GPU offload possible**: part of the model runs on the graphics card and the rest in system memory.

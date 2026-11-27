@@ -129,7 +129,7 @@ llama.cpp offers builds for both. On one RTX 5060 Ti under Windows in May 2026, 
 | 24 GB  | RTX 4090, 3090                                  | 20 GB, about 32B                      | Qwen 3.8 27B (17.5 GB)                     |
 | 32 GB  | RTX 5090                                        | 27 GB, about 44B                      | Qwen 3.8 27B (17.5 GB)                     |
 
-The same model comes in several sizes, at more or fewer bits for each parameter, so Gemma 4 12B is in two rows. The recommended models are those of 25 November 2026. To see the current ones, choose the memory of your card on [What AI models can your device run?](/what-can-i-run)
+The same model comes in several sizes, at more or fewer bits for each parameter, so Gemma 4 12B is in two rows. To choose between the files of one model, see [GGUF quantization explained](/blog/gguf-quantization). The recommended models are those of 25 November 2026. To see the current ones, choose the memory of your card on [What AI models can your device run?](/what-can-i-run)
 
 A model also needs memory for its context, the conversation and the files you give it, so it needs more than the size of its files. [How much memory a model needs](/blog/run-ai-locally#memory) explains the numbers.
 
