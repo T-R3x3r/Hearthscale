@@ -159,7 +159,7 @@ To see the models recommended for your memory, with their sizes, choose your gra
 
 While a model works, it keeps the context in its KV cache, in memory beside the weights. A long context can take several gigabytes. llama.cpp stores the cache at 16 bits unless you set another type, and the `q8_0` type takes 8.5 bits, about half the memory. In tests by a llama.cpp developer, an 8-bit cache changed the perplexity less than a 5- or 4-bit one.
 
-In Hearthscale Server, the cache types are among the **Memory and cache options** of a model's **Load** tab. A quantized V cache needs flash attention. See [Model settings](/docs/server/models/settings#load).
+In Hearthscale Server, the cache types are among the **Memory and cache options** of a model's **Load** tab. A quantized V cache needs flash attention. See [Model settings](/docs/server/models/settings#load). How much memory a long context takes differs by model: [the context of a coding agent](/blog/local-llm-for-coding#context) compares eight models.
 
 ## Choose a quantization in Hearthscale {#hearthscale}
 

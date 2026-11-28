@@ -2038,12 +2038,19 @@ const GUIDES: Partial<Record<Page, readonly string[]>> = {
   private: ['run-ai-locally'],
   airGapped: ['run-ai-locally'],
   server: ['run-ai-locally'],
-  codingTools: ['ollama-vs-lm-studio'],
+  agent: ['local-llm-for-coding'],
+  codingTools: ['local-llm-for-coding', 'ollama-vs-lm-studio'],
   dictation: ['transcribe-audio-to-text'],
   meetingNotes: ['transcribe-audio-to-text'],
   imageGenerator: ['local-ai-image-generator'],
   musicGenerator: ['remove-vocals-from-a-song'],
-  run: ['local-ai-nvidia-gpu', 'local-ai-amd-gpu', 'local-ai-intel-gpu', 'local-ai-without-gpu'],
+  run: [
+    'local-ai-nvidia-gpu',
+    'local-ai-amd-gpu',
+    'local-ai-intel-gpu',
+    'local-ai-without-gpu',
+    'local-llm-for-coding',
+  ],
 };
 
 /** What a module of its own draws of a page, which stays the server's HTML

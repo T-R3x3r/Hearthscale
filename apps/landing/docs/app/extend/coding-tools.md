@@ -97,6 +97,8 @@ The context depends on the memory that is free. With no **Context length** set, 
 
 When a tool starts, Hearthscale gives it the model's context: the context the model is loaded with, or the context its Server plans for it in the memory that is free. The tool then compacts the conversation before it grows past that length. After you change a model's context, start the tool again so that it reads the new length.
 
+To compare models for coding, with their scores on independent tests and the memory of their context for each size of graphics card, see [Best local LLM for coding](/blog/local-llm-for-coding).
+
 ## What Claude Code still sends to Anthropic {#anthropic}
 
 Your prompts, your files and the model's answers go only to your Servers. Claude Code still makes some requests of its own: usage metrics, reports you send with `/feedback`, session quality surveys, its update checks, and a safety check that sends Anthropic the host name of each address its WebFetch tool opens.

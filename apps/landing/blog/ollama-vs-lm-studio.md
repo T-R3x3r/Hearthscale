@@ -85,7 +85,7 @@ Ollama's API answers on port 11434 in Ollama's own format, as OpenAI's Chat Comp
 
 **LM Studio** serves the same kinds of API on port 1234: its own REST API, OpenAI-compatible routes with Responses, and Anthropic's Messages API at `/v1/messages`. To use Claude Code, set `ANTHROPIC_BASE_URL` to `http://localhost:1234`. On a server with no desktop, run `llmster`, LM Studio's headless daemon, with `lms daemon up` and `lms server start`.
 
-With either app, set the context to at least 64,000 tokens for a coding agent, as Ollama's guide advises, and choose a model that your memory holds with that context.
+With either app, set the context to at least 64,000 tokens for a coding agent, as Ollama's guide advises, and choose a model that your memory holds with that context. [Best local LLM for coding](/blog/local-llm-for-coding) compares the models and the memory of their context.
 
 ## Use your models from other devices {#other-devices}
 

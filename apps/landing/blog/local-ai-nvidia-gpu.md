@@ -185,7 +185,7 @@ The same card runs more than chat. On Windows, Hearthscale Server also moves sta
 
 ## Use the card from your other devices {#other-devices}
 
-A desktop with a GeForce card can serve its models to your laptop. Run Hearthscale Server on the desktop, and every other device with Hearthscale can use the models there, end-to-end encrypted, with no port to open. On a home server with an NVIDIA card, [run Hearthscale Server in Docker](/docs/cli/start/docker) with `--gpus all`. See [Hearthscale Server](/server). Coding tools can use the models too: see [Claude Code and Codex with local models](/claude-code-local-models).
+A desktop with a GeForce card can serve its models to your laptop. Run Hearthscale Server on the desktop, and every other device with Hearthscale can use the models there, end-to-end encrypted, with no port to open. On a home server with an NVIDIA card, [run Hearthscale Server in Docker](/docs/cli/start/docker) with `--gpus all`. See [Hearthscale Server](/server). Coding tools can use the models too: see [Claude Code and Codex with local models](/claude-code-local-models) and [Best local LLM for coding](/blog/local-llm-for-coding).
 
 Ollama and LM Studio also run models on NVIDIA cards. Ollama needs driver version 550 or newer, and 570 or newer for a GTX 10 card or an older one. Hearthscale works with both: see [Hearthscale and Ollama](/compare/ollama), [Hearthscale and LM Studio](/compare/lm-studio) and [Ollama vs LM Studio](/blog/ollama-vs-lm-studio). No graphics card in the device you have? See [Run a local LLM without a GPU](/blog/local-ai-without-gpu).
 

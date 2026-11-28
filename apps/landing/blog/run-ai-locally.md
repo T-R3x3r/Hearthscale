@@ -131,7 +131,7 @@ reply = client.chat.completions.create(
 print(reply.choices[0].message.content)
 ```
 
-`GET /v1/models` lists the ids of your downloaded models. Every route is in [Use the OpenAI-compatible API](/docs/server/api). To run Claude Code or Codex on a local model, see [Claude Code and Codex with local models](/claude-code-local-models).
+`GET /v1/models` lists the ids of your downloaded models. Every route is in [Use the OpenAI-compatible API](/docs/server/api). To run Claude Code or Codex on a local model, see [Claude Code and Codex with local models](/claude-code-local-models), and to choose the model, [Best local LLM for coding](/blog/local-llm-for-coding).
 
 ## Local AI or cloud AI {#cloud}
 
