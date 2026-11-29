@@ -2029,6 +2029,12 @@ const COMPARE_ART: {
     app: { name: 'Ash', path: '/marketplace/apps/ash' },
     compareFirst: true,
   },
+  compareWisprFlow: {
+    marks: [CheckGlyph, OfflineGlyph, TerminalGlyph, EditGlyph, 'server', LaptopGlyph],
+    slide: 'dictation',
+    app: { name: 'Dictation', path: '/marketplace/apps/dictation' },
+    compareFirst: true,
+  },
 };
 
 /** The blog's posts that a page sends its reader on to, by their slugs.
@@ -2041,6 +2047,7 @@ const GUIDES: Partial<Record<Page, readonly string[]>> = {
   agent: ['local-llm-for-coding'],
   codingTools: ['local-llm-for-coding', 'ollama-vs-lm-studio'],
   dictation: ['transcribe-audio-to-text'],
+  compareWisprFlow: ['transcribe-audio-to-text'],
   meetingNotes: ['transcribe-audio-to-text'],
   imageGenerator: ['local-ai-image-generator'],
   musicGenerator: ['remove-vocals-from-a-song'],

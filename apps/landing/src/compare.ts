@@ -674,6 +674,152 @@ export const COMPARE = {
       ],
     },
   },
+  compareWisprFlow: {
+    path: '/compare/wispr-flow',
+    name: 'Wispr Flow',
+    title: 'Free Wispr Flow alternative for Windows and Linux - Hearthscale',
+    description:
+      'Hold a key, speak, and get clean text in any program, transcribed on your own device, offline and with no word limit. Free for Windows and Linux.',
+    words: {
+      h1: 'A free Wispr Flow alternative that works offline.',
+      lead: [
+        'Hold a key and speak, and clean text appears wherever you type.',
+        'Your speech becomes text on your own device, with no word limit, on Windows and Linux.',
+      ],
+      points: [
+        {
+          title: 'Free, with no word limit.',
+          body: 'Wispr Flow’s free plan covers 2,000 words a week, and unlimited words take Pro, at 15 USD a month, or 12 USD a month billed yearly. Dictation and Hearthscale are free, with no account and no weekly limit. One dictation ends after 10 minutes, or after 60 seconds of silence, and its text then goes to History.',
+        },
+        {
+          title: 'Speech to text on your own device.',
+          body: 'Wispr Flow’s data controls state that transcription always occurs in the cloud, and that the audio is deleted once it is transcribed, unless Dictation cloud storage is on. With Dictation, Hearthscale Server runs the speech model on your device, so you can dictate with no internet connection. The sound stays in memory until the next text appears, and a cloud model is used only if you choose one.',
+        },
+        {
+          title: 'A Wispr Flow alternative for Linux.',
+          body: 'Wispr Flow has apps for Mac, Windows, iPhone and Android, and the downloads page of Wispr Flow asks Linux users to vote for a native app. Dictation works on 64-bit Linux, on X11 and Wayland. The first time, enter your password to give Hearthscale access to the keyboard. The text goes in through the clipboard, which is restored a moment later.',
+        },
+        {
+          title: 'Clean text in the style of each program.',
+          body: 'As in Wispr Flow, filler words come out, punctuation is fixed, and the style suits the program you write in. In Dictation, Clean up does this with a chat model on your device, for a chat, an email or a coding tool, and keeps your last correction when you say a word such as “sorry”. With no chat model, sounds such as “um” and “uh” are still taken out.',
+        },
+        {
+          title: 'Choose your speech model.',
+          body: 'Wispr Flow supports more than 100 languages. In Dictation, you choose your languages and then a speech model for them, such as Parakeet for 25 European languages, or Whisper for 99 languages. Each row shows a grade from A to F for the errors, and how long 30 seconds of speech took on reference hardware.',
+        },
+        {
+          title: 'Where Wispr Flow is ahead.',
+          body: 'Wispr Flow runs on Mac and on phones, and Hearthscale is for Windows 10 and 11 and 64-bit Linux. In Wispr Flow, snippets expand a spoken shortcut into an address or a bio, Command Mode on Pro rewrites selected text from a spoken instruction, and a team can share its dictionary and snippets. Dictation has a dictionary, but no snippets and no voice commands.',
+        },
+      ],
+      steps: {
+        title: 'Switch from Wispr Flow in three steps.',
+        items: [
+          {
+            title: 'Install Hearthscale.',
+            body: 'Download Hearthscale for Windows 10 or 11, or Linux. It is free, needs no account, and comes with Hearthscale Server, which runs the speech model.',
+          },
+          {
+            title: 'Install Dictation and a model.',
+            body: 'In the Marketplace, choose Dictation, then Install. Download the speech model that the introduction offers for your language, and a chat model for clean up if you want one.',
+          },
+          {
+            title: 'Bring your words and keys.',
+            body: 'In Settings → Apps → Dictation, add the names and terms from your Wispr Flow dictionary, and choose the keys you are used to, or one key alone, such as Right Ctrl. Then hold the keys, speak, and let go.',
+          },
+        ],
+      },
+      compare: {
+        title: 'Dictation and Wispr Flow.',
+        note: 'Facts about Wispr Flow come from wisprflow.ai, Wispr Flow’s help centre and Google Play. Checked on 29 November 2026.',
+        columns: ['Dictation', 'Wispr Flow'],
+        rows: [
+          { label: 'Where speech becomes text', cells: ['On your device', 'In Wispr’s cloud'] },
+          { label: 'With no internet connection', cells: ['Works', 'Does not work'] },
+          { label: 'Systems', cells: ['Windows and Linux', 'Mac, Windows, iPhone and Android'] },
+          {
+            label: 'Price',
+            cells: [
+              'Free, with no word limit',
+              'Free for 2,000 words a week; Pro 15 USD a month, or 12 USD billed yearly',
+            ],
+          },
+          {
+            label: 'Clean up in the style of each program',
+            cells: ['Yes, with a chat model on your device', 'Yes'],
+          },
+          {
+            label: 'Dictionary and snippets',
+            cells: ['Dictionary', 'Both, shared with a team on Pro'],
+          },
+          { label: 'Voice commands', cells: ['No', 'Command Mode, on Pro'] },
+          { label: 'Languages', cells: ['Those of the model: 99 with Whisper', 'More than 100'] },
+          {
+            label: 'Your recordings',
+            cells: [
+              'Kept in memory until the text appears',
+              'Deleted once transcribed, unless cloud storage is on',
+            ],
+          },
+          { label: 'Open source', cells: ['Dictation: yes (MIT). Hearthscale: no', 'No'] },
+        ],
+        sources: [
+          { label: 'Wispr Flow', url: 'https://wisprflow.ai/' },
+          { label: 'Wispr Flow: Pricing', url: 'https://wisprflow.ai/pricing' },
+          { label: 'Wispr Flow: Downloads', url: 'https://wisprflow.ai/downloads' },
+          { label: 'Wispr Flow: Data controls', url: 'https://wisprflow.ai/data-controls' },
+          { label: 'Wispr Flow: Privacy', url: 'https://wisprflow.ai/privacy' },
+          {
+            label: 'Wispr Flow: How to use Command Mode',
+            url: 'https://docs.wisprflow.ai/articles/4816967992-how-to-use-command-mode',
+          },
+          { label: 'Wispr Flow: Terms of service', url: 'https://wisprflow.ai/terms' },
+          {
+            label: 'Wispr Flow on Google Play',
+            url: 'https://play.google.com/store/apps/details?id=com.wispr.flowapp',
+          },
+        ],
+      },
+      faqNote: 'Frequently asked questions about Dictation and Wispr Flow.',
+      faq: [
+        {
+          question: 'Is there a free Wispr Flow alternative for Windows?',
+          answer:
+            'Yes. Dictation is free, and so is Hearthscale, with no account and no weekly word limit. Hold Ctrl+Shift+Space in any program, speak and let go, and the text appears where you were typing. Both work on Windows 10 and 11.',
+        },
+        {
+          question: 'Is there a Wispr Flow alternative for Linux?',
+          answer:
+            'Yes. Wispr Flow has no Linux app, and the downloads page of Wispr Flow asks for votes for one. Dictation works on 64-bit Linux, on X11 and Wayland, with the same keys as on Windows.',
+        },
+        {
+          question: 'Does Wispr Flow work offline?',
+          answer:
+            'No. Wispr Flow transcribes your speech in the cloud, so it needs an internet connection. With Dictation, once the speech model is downloaded, you can turn the connection off and keep dictating.',
+        },
+        {
+          question: 'Is Wispr Flow free?',
+          answer:
+            'Up to 2,000 words a week. Wispr Flow’s free plan has no end date, and Pro, with no word limit, costs 15 USD a month, or 12 USD a month billed yearly. Dictation has no word limit and no paid plan.',
+        },
+        {
+          question: 'Is there an open-source Wispr Flow alternative?',
+          answer:
+            'Dictation is open source under the MIT licence. It runs in Hearthscale, which is free but not open source, and the speech models run in Hearthscale Server on your device.',
+        },
+        {
+          question: 'Do I need a graphics card for Dictation?',
+          answer:
+            'No. Hearthscale Server runs Whisper models on the processor. A graphics card makes the clean up with a chat model faster.',
+        },
+        {
+          question: 'Does Dictation run on a Mac, an iPhone or Android?',
+          answer:
+            'Not yet. Hearthscale is for Windows 10 and 11 and for 64-bit Linux. Wispr Flow runs on Mac, Windows, iPhone and Android.',
+        },
+      ],
+    },
+  },
 } as const;
 
 /** The name of one of the comparison pages. */
