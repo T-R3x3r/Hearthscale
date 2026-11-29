@@ -5,22 +5,17 @@ date: 2026-11-25
 guides: run-ai-locally, local-ai-amd-gpu, local-ai-image-generator
 ---
 
-An NVIDIA GeForce graphics card (GPU) runs local AI models fast, on Windows and on Linux. llama.cpp, the program behind many local AI apps, Hearthscale among them, reaches a GeForce card in two ways: through CUDA, NVIDIA's own platform for computing on its graphics cards, and through Vulkan, which runs on the cards of every maker.
+An NVIDIA GeForce graphics card (GPU) runs local AI models fast, on Windows and on Linux, and CUDA is the backend to use. llama.cpp, the engine inside many local AI apps, including Hearthscale, can reach a GeForce card in two ways: through CUDA, NVIDIA's own platform for computing on its graphics cards, or through Vulkan, which runs on the cards of every maker. On the same device, llama.cpp processed prompts 11 to 56 percent faster with CUDA than with Vulkan on every RTX card compared here, while generation speeds were close. The full comparison is under [CUDA or Vulkan](#cuda-or-vulkan).
 
-This guide shows how fast each GeForce card generates text, how a model with 20 billion parameters runs on 8 to 24 GB, whether CUDA or Vulkan is faster, and how to run your first model on an NVIDIA card. The [sources](#sources) of every number are at the end.
+Memory decides which models a card holds, and the speed of that memory decides how fast they generate. A card with 8 GB holds models of up to about 9 billion parameters at 4 bits, and one with 16 GB about 20 billion; [How much memory you need](#memory) lists the models for each card. Almost any GeForce card is fast enough for a 7B or 8B model: an RTX 3060 generates about 76 tokens per second with one, and even a GTX 1060 manages 28.
 
-## The short answer {#short-answer}
-
-- **Use CUDA.** On the same device, llama.cpp with CUDA read prompts 11 to 56 percent faster than with Vulkan on every RTX card compared here. In writing, the two are close. See [CUDA or Vulkan](#cuda-or-vulkan).
-- **Memory decides which models fit, and its speed decides how fast they write.** A card with 8 GB holds models of up to about 9 billion parameters at 4 bits, and one with 16 GB about 20 billion. See [the models for each card](#memory).
-- **Almost any GeForce card is fast enough for a 7B or 8B model.** An RTX 3060 writes about 76 tokens per second with such a model, and a GTX 1060 still writes 28.
-- **A mixture-of-experts model runs on a small card too.** With part of gpt-oss-20b in system memory, a laptop with an RTX 4060 and 8 GB wrote 42 tokens per second. See [a 20B model](#20b).
+You can run a mixture-of-experts model on a small card too. With part of gpt-oss-20b in system memory, a laptop with an RTX 4060 and 8 GB generated 42 tokens per second, as [a 20B model on 8 to 24 GB](#20b) shows. The speeds are results that people posted for llama.cpp, and [the sources](#sources) at the end link to each one.
 
 ## How fast each GeForce card is {#speed}
 
-Text generation is how fast a model writes its reply. Prompt processing is how fast it reads what you send, such as a long document. Both are in tokens per second; a token is a word or a piece of a word.
+Generation speed is how quickly a reply appears. Prompt processing is how quickly the card works through what you send it, such as a long document. Both are counted in tokens per second, where a token is a word or a piece of a word.
 
-The table shows llama.cpp with CUDA, all of a 7B model at 4 bits (Llama 2 7B, Q4_0, 3.56 GiB) on the graphics card, in tokens per second, rounded. Where llama.cpp's CUDA results have no such card, the row shows the result with Vulkan and says so.
+The table shows llama.cpp with CUDA and a 7B model at 4 bits (Llama 2 7B, Q4_0, 3.56 GiB), loaded entirely on the graphics card. Speeds are in tokens per second, rounded. A few cards are missing from llama.cpp's CUDA results, so their rows show the result with Vulkan and say so.
 
 | Graphics card           | Memory | Generation | Prompt |
 | ----------------------- | ------ | ---------- | ------ |
@@ -53,7 +48,7 @@ The table shows llama.cpp with CUDA, all of a 7B model at 4 bits (Llama 2 7B, Q4
 | RTX 3050                | 6 GB   | 37         | 1,147  |
 | GTX 1060                | 6 GB   | 28         | 417    |
 
-Laptops have their own versions of these cards, and the power that a laptop gives its card changes the speed:
+Laptops have their own versions of these cards, and how much power a laptop gives the card changes the speed.
 
 | Graphics card      | Memory | Generation | Prompt |
 | ------------------ | ------ | ---------- | ------ |
@@ -64,15 +59,17 @@ Laptops have their own versions of these cards, and the power that a laptop give
 | GTX 1660 Ti Mobile | 6 GB   | 46         | 520    |
 | RTX 4050 Laptop    | 6 GB   | 44         | 1,726  |
 
-The results come from different devices and different builds of llama.cpp, so small differences mean little. Three things they show:
+These results come from different devices and different builds of llama.cpp, so don't read much into small differences.
 
-- **A newer card is not always the faster one.** To write each token, the card reads the whole model from its memory, so the speed follows the memory. An RTX 3090 writes faster than an RTX 5070, and an RTX 3060 faster than an RTX 4060 Ti, because their memory is faster. In reading prompts, which follows the processor of the card more than its memory, the newer cards are level or ahead.
-- **A larger model writes more slowly.** A model twice the size writes at about half the speed. By this rule, a 14B model at 4 bits would write about 45 tokens per second on an RTX 5060 Ti.
-- **Flash attention helps.** It makes llama.cpp read prompts 5 to 23 percent faster on the RTX cards of the scoreboard, and changes the writing by less than 4 percent.
+A newer card is not always the faster one. To generate each token, the card reads the whole model from its memory, so generation speed follows the speed of that memory. An RTX 3090 generates faster than an RTX 5070, and an RTX 3060 faster than an RTX 4060 Ti, because their memory is faster. Prompt processing depends more on the card's processor than on its memory, and there the newer cards are level or ahead.
+
+For the same reason, a larger model generates more slowly. A model twice the size runs at about half the speed, so by this rule a 14B model at 4 bits would generate about 45 tokens per second on an RTX 5060 Ti.
+
+Flash attention helps with prompts. For the RTX cards on the scoreboard, it makes llama.cpp process prompts 5 to 23 percent faster, and it changes generation speed by less than 4 percent.
 
 ## A 20B model on 8, 12, 16 and 24 GB {#20b}
 
-gpt-oss-20b is a mixture-of-experts model: it has about 21 billion parameters, and only a part of them computes each token. Its files take 11.3 GiB, so it fits a card with 16 GB. The table shows llama.cpp with CUDA and flash attention, with a prompt of 2,048 tokens.
+gpt-oss-20b is a mixture-of-experts model. It has about 21 billion parameters, but only part of them computes each token. Its files take 11.3 GiB, so a card with 16 GB holds the whole model. The table shows llama.cpp with CUDA and flash attention, with a prompt of 2,048 tokens.
 
 | Graphics card   | Memory | Generation | Prompt |
 | --------------- | ------ | ---------- | ------ |
@@ -86,13 +83,13 @@ gpt-oss-20b is a mixture-of-experts model: it has about 21 billion parameters, a
 | RTX 4060 Ti     | 16 GB  | 91         | 3,982  |
 | RTX 4060 Laptop | 8 GB   | 42         | 1,642  |
 
-On the laptop, the experts of 14 layers stayed in system memory (DDR5-5200, with a Core i7-14700HX). On an RTX 3060 with 12 GB and a Ryzen 7 5700X, with the experts of two layers in system memory and a context of 16,384 tokens, llama.cpp's server began its replies at 64 tokens per second.
+On the RTX 4060 laptop, the experts of 14 layers stayed in system memory (DDR5-5200, with a Core i7-14700HX). In another result, on an RTX 3060 with 12 GB and a Ryzen 7 5700X, llama.cpp's server started replies at 64 tokens per second, with the experts of two layers in system memory and a context of 16,384 tokens.
 
-A long conversation writes more slowly than a new one. On a Tesla V100 with 16 GB, gpt-oss-20b wrote 116 tokens per second with nothing in its context, 90 with 8,192 tokens in it, and 60 with 32,768.
+Generation slows down as a conversation grows. On a Tesla V100 with 16 GB, gpt-oss-20b generated 116 tokens per second with an empty context, 90 with 8,192 tokens in it, and 60 with 32,768.
 
 ## CUDA or Vulkan {#cuda-or-vulkan}
 
-Each row compares the two on one card in one device, with the 7B model above, as generation and prompt in tokens per second. The RTX 3080 and RTX 4090 ran with flash attention, the others without.
+Each row compares the two backends on one card in one device, with the 7B model from the first table. A cell gives generation and then prompt processing, in tokens per second. The RTX 3080 and RTX 4090 ran with flash attention, and the others without.
 
 | Graphics card                   | CUDA           | Vulkan        |
 | ------------------------------- | -------------- | ------------- |
@@ -105,20 +102,19 @@ Each row compares the two on one card in one device, with the 7B model above, as
 | RTX 3060, Windows, June 2025    | 68 and 2,020   | 65 and 1,682  |
 | RTX 5070 Ti, Windows, May 2025  | 149 and 6,870  | 136 and 6,214 |
 
-With CUDA, the RTX cards read prompts 11 to 56 percent faster, which helps when you give a model long documents or a coding tool sends it whole files. In writing, CUDA was up to 22 percent faster in 2025, and the gap has closed since. In the results on llama.cpp's two scoreboards, from different devices, Vulkan wrote 1 to 4 percent faster than CUDA on the RTX 3090, 4090, 5060 Ti and 5080, and CUDA wrote 10 percent faster on the RTX 5090. CUDA read prompts 8 to 36 percent faster on all five.
+With CUDA, the RTX cards processed prompts 11 to 56 percent faster, and the GTX 1070 84 percent faster. That matters when you give a model long documents, or when a coding tool sends it whole files.
 
-Vulkan has two advantages:
+Generation speeds are close. On the GTX 1070, both backends generated at the same speed. CUDA was up to 22 percent faster in 2025, but the gap has closed since then. On llama.cpp's two scoreboards, where the results come from different devices, Vulkan generated 1 to 4 percent faster than CUDA on the RTX 3090, 4090, 5060 Ti and 5080, and CUDA was 10 percent faster on the RTX 5090. CUDA still processed prompts 8 to 36 percent faster on all five.
 
-- **The download is smaller.** In llama.cpp b12387, the Vulkan build for Windows is 38 MB, and the CUDA build with NVIDIA's libraries is 711 MB.
-- **It runs on cards of every maker, also together.** With Vulkan, one person ran gpt-oss-20b on an RTX 5070 with 12 GB and an older Radeon RX 6600 XT in one device, at 96 tokens per second, against about 30 to 40 with part of the model on the processor.
-
-On the GTX 1070, the two wrote at the same speed, and CUDA read prompts 84 percent faster.
+Vulkan has two advantages of its own. The download is smaller: in llama.cpp b12387, the Vulkan build for Windows is 38 MB, and the CUDA build with NVIDIA's libraries is 711 MB. Vulkan also runs on the cards of every maker, and on cards of different makers together. With Vulkan, one person ran gpt-oss-20b on an RTX 5070 with 12 GB and an older Radeon RX 6600 XT in one device, at 96 tokens per second, against about 30 to 40 with part of the model on the processor.
 
 ### CUDA 12 or CUDA 13 {#cuda-12-or-13}
 
-llama.cpp offers builds for both. On one RTX 5060 Ti under Windows in May 2026, with the same release of llama.cpp and flash attention, the CUDA 13.1 build wrote 96 tokens per second and read 4,427, and the CUDA 12.4 build 95 and 4,430. Either one is fine for text.
+llama.cpp publishes builds for both, and either is fine for text. On one RTX 5060 Ti under Windows in May 2026, with the same release of llama.cpp and flash attention, the CUDA 13.1 build generated 96 tokens per second and processed prompts at 4,427, and the CUDA 12.4 build at 95 and 4,430.
 
 ## How much memory you need {#memory}
+
+The memory on the card sets the largest model it holds whole.
 
 | Memory | GeForce cards                                   | The largest chat model it holds whole | Recommended chat models, for example       |
 | ------ | ----------------------------------------------- | ------------------------------------- | ------------------------------------------ |
@@ -129,13 +125,13 @@ llama.cpp offers builds for both. On one RTX 5060 Ti under Windows in May 2026, 
 | 24 GB  | RTX 4090, 3090                                  | 20 GB, about 32B                      | Qwen 3.8 27B (17.5 GB)                     |
 | 32 GB  | RTX 5090                                        | 27 GB, about 44B                      | Qwen 3.8 27B (17.5 GB)                     |
 
-The same model comes in several sizes, at more or fewer bits for each parameter, so Gemma 4 12B is in two rows. To choose between the files of one model, see [GGUF quantization explained](/blog/gguf-quantization). The recommended models are those of 25 November 2026. To see the current ones, choose the memory of your card on [What AI models can your device run?](/what-can-i-run)
+Gemma 4 12B appears in two rows because a model comes in several sizes, with more or fewer bits for each parameter. To choose between the files of one model, see [GGUF quantization explained](/blog/gguf-quantization). The recommended models are those of 25 November 2026. For the current ones, choose the memory of your card on [What AI models can your device run?](/what-can-i-run)
 
-A model also needs memory for its context, the conversation and the files you give it, so it needs more than the size of its files. [How much memory a model needs](/blog/run-ai-locally#memory) explains the numbers.
+A model needs more memory than the size of its files, because the context (the conversation and the files you give it) takes memory too. [How much memory a model needs](/blog/run-ai-locally#memory) explains the numbers.
 
 ## NVIDIA, AMD or Intel {#nvidia-amd-intel}
 
-One card of each maker for each size of memory, as generation and prompt in tokens per second with the 7B model above: the GeForce cards with CUDA, the Radeon and Arc cards with Vulkan.
+The table puts one card from each maker side by side at each memory size, with the same 7B model. The GeForce cards ran with CUDA, and the Radeon and Arc cards with Vulkan. A cell gives generation and prompt processing in tokens per second.
 
 | Memory | NVIDIA                     | AMD                        | Intel                   |
 | ------ | -------------------------- | -------------------------- | ----------------------- |
@@ -144,54 +140,56 @@ One card of each maker for each size of memory, as generation and prompt in toke
 | 12 GB  | RTX 3060: 76 and 2,138     | RX 6700 XT: 84 and 1,051   | Arc B580: 70 and 621    |
 | 8 GB   | RTX 4060 Ti: 64 and 3,395  | RX 7600: 58 and 1,167      | Arc A750: 43 and 1,076  |
 
-The GeForce cards read prompts faster in every row. In writing, the memory of the card counts more than its maker. [Run local AI on an AMD GPU](/blog/local-ai-amd-gpu) and [on an Intel Arc GPU](/blog/local-ai-intel-gpu) have more cards.
+The GeForce card processes prompts fastest in every row. For generation, the memory of a card counts for more than who made it. [Run local AI on an AMD GPU](/blog/local-ai-amd-gpu) and [on an Intel Arc GPU](/blog/local-ai-intel-gpu) cover more cards.
 
 ## Run your first model on an NVIDIA card {#steps}
+
+The steps below use Hearthscale.
 
 ::::steps
 :::step
 
 ### Update the graphics driver
 
-On Windows, install the current NVIDIA driver. It includes Vulkan. On Linux, install NVIDIA's own driver, which most distributions offer. You need no CUDA Toolkit: Hearthscale Server installs the CUDA libraries that llama.cpp needs.
+On Windows, install the current NVIDIA driver, which includes Vulkan. On Linux, install NVIDIA's own driver, which most distributions offer. You don't need the CUDA Toolkit, because Hearthscale Server installs the CUDA libraries that llama.cpp needs.
 
 :::
 :::step
 
 ### Install Hearthscale
 
-[Download Hearthscale](/download) for Windows or Linux and follow the first steps. Hearthscale is free, and you need no account.
+[Download Hearthscale](/download) for Windows or Linux and follow the first steps. Hearthscale is free, and there is no account to create.
 
 :::
 :::step
 
 ### Run a model
 
-Download a recommended model when setup offers one, or later from the model picker, and ask a question. [How to run AI locally on Windows and Linux](/blog/run-ai-locally#steps) has every step.
+When setup offers a recommended model, download it, or choose one later from the model picker. Then ask a question. [How to run AI locally on Windows and Linux](/blog/run-ai-locally#steps) goes through every step.
 
-On Windows, Hearthscale Server first installs the small Vulkan build of llama.cpp, so you can start at once, and then moves to the CUDA build in the background. On Linux, it installs the CUDA build first.
+On Windows, Hearthscale Server first installs the small Vulkan build of llama.cpp so you can start right away, and then switches to the CUDA build in the background. On Linux, it installs the CUDA build from the start.
 
 :::
 :::step
 
 ### Check the build
 
-Open **Runtime** in Hearthscale Server. The **Acceleration** menu of the llama.cpp card shows the builds for your device. To change between CUDA and Vulkan, choose one there, and then choose **Install**. See [Runtimes and builds](/docs/server/runtime#build).
+Open **Runtime** in Hearthscale Server. On the llama.cpp card, the **Acceleration** menu lists the builds for your device. To switch between CUDA and Vulkan, choose one there and then choose **Install**. See [Runtimes and builds](/docs/server/runtime#build).
 
 :::
 ::::
 
-The same card runs more than chat. On Windows, Hearthscale Server also moves stable-diffusion.cpp, for pictures and video, and audio.cpp, for music and stems, to their CUDA builds. On Linux, they run with Vulkan. transcribe.cpp and NeMo-Speech.cpp, for speech, run with Vulkan on both. So the card also works for [Image studio](/ai-image-generator), [Music studio](/ai-music-generator), [Dictation](/dictation) and [Meeting notes](/ai-meeting-notes). To choose an image model for your card, see [How to run an AI image generator locally](/blog/local-ai-image-generator).
+Chat is not the only use for the card. On Windows, Hearthscale Server also moves stable-diffusion.cpp (pictures and video) and audio.cpp (music and stems) to their CUDA builds, and on Linux both run with Vulkan. The speech engines, transcribe.cpp and NeMo-Speech.cpp, run with Vulkan on both systems. So the same card also works for [Image studio](/ai-image-generator), [Music studio](/ai-music-generator), [Dictation](/dictation) and [Meeting notes](/ai-meeting-notes). To choose an image model for your card, see [How to run an AI image generator locally](/blog/local-ai-image-generator).
 
 ## Use the card from your other devices {#other-devices}
 
-A desktop with a GeForce card can serve its models to your laptop. Run Hearthscale Server on the desktop, and every other device with Hearthscale can use the models there, end-to-end encrypted, with no port to open. On a home server with an NVIDIA card, [run Hearthscale Server in Docker](/docs/cli/start/docker) with `--gpus all`. See [Hearthscale Server](/server). Coding tools can use the models too: see [Claude Code and Codex with local models](/claude-code-local-models) and [Best local LLM for coding](/blog/local-llm-for-coding).
+A desktop with a GeForce card can serve models to your laptop. Run Hearthscale Server on the desktop, and every other device with Hearthscale can use the models there, end-to-end encrypted and with no port to open. For a home server with an NVIDIA card, [run Hearthscale Server in Docker](/docs/cli/start/docker) with `--gpus all`. See [Hearthscale Server](/server). Coding tools can use the same models: see [Claude Code and Codex with local models](/claude-code-local-models) and [Best local LLM for coding](/blog/local-llm-for-coding).
 
-Ollama and LM Studio also run models on NVIDIA cards. Ollama needs driver version 550 or newer, and 570 or newer for a GTX 10 card or an older one. Hearthscale works with both: see [Hearthscale and Ollama](/compare/ollama), [Hearthscale and LM Studio](/compare/lm-studio) and [Ollama vs LM Studio](/blog/ollama-vs-lm-studio). No graphics card in the device you have? See [Run a local LLM without a GPU](/blog/local-ai-without-gpu).
+Ollama and LM Studio also run models on NVIDIA cards. Ollama needs driver version 550 or newer, or 570 or newer for a GTX 10 card or anything older. Hearthscale works with both: see [Hearthscale and Ollama](/compare/ollama), [Hearthscale and LM Studio](/compare/lm-studio) and [Ollama vs LM Studio](/blog/ollama-vs-lm-studio). If the device in front of you has no graphics card, see [Run a local LLM without a GPU](/blog/local-ai-without-gpu).
 
 ## Sources {#sources}
 
-Read on 25 November 2026. The speeds are results that people posted in llama.cpp's own benchmark discussions, `llama-bench` with Llama 2 7B Q4_0 at `pp512` and `tg128`, without flash attention unless the text says so. The 14B estimate is an example of the bandwidth rule, not a result.
+Accessed 25 November 2026. The speeds are results that people posted in llama.cpp's own benchmark discussions, measured with `llama-bench` on Llama 2 7B Q4_0 at `pp512` and `tg128`, and without flash attention unless the text says otherwise. The 14B estimate is an example of the bandwidth rule, not a result.
 
 - llama.cpp, [Performance of llama.cpp on Nvidia CUDA](https://github.com/ggml-org/llama.cpp/discussions/15013): the scoreboard for the first two tables, and the results of [RTX 3080 Ti](https://github.com/ggml-org/llama.cpp/discussions/15013#discussioncomment-15371721), [RTX 5060](https://github.com/ggml-org/llama.cpp/discussions/15013#discussioncomment-17364014), [RTX 3050](https://github.com/ggml-org/llama.cpp/discussions/15013#discussioncomment-17647599), [RTX 3080 Laptop](https://github.com/ggml-org/llama.cpp/discussions/15013#discussioncomment-15321427), [RTX 3070 Laptop](https://github.com/ggml-org/llama.cpp/discussions/15013#discussioncomment-14705424), [RTX 4060 Laptop](https://github.com/ggml-org/llama.cpp/discussions/15013#discussioncomment-15767585), [GTX 1660 Ti Mobile](https://github.com/ggml-org/llama.cpp/discussions/15013#discussioncomment-14124877), and [CUDA 12.4 and 13.1](https://github.com/ggml-org/llama.cpp/discussions/15013#discussioncomment-16868218) on one RTX 5060 Ti.
 - llama.cpp, [Performance of llama.cpp with Vulkan](https://github.com/ggml-org/llama.cpp/discussions/10879): the scoreboard for the rows with Vulkan, the Radeon and Arc cards.
