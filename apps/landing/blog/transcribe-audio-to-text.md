@@ -9,13 +9,13 @@ To transcribe audio to text, you need a speech recognition model: a model traine
 
 With an online transcription service, you upload your recording, and the free plan limits what you can transcribe. This guide shows how to transcribe on your own device with Meeting notes, a free app for Hearthscale on Windows and Linux: with no cloud service, no account and no limit on minutes or files. It also compares the speech models on public tests, and the other ways to transcribe. The [sources](#sources) of every number are at the end.
 
-## The short answer {#short-answer}
+## TL;DR {#tldr}
 
 - **Open the recording in Meeting notes.** Choose **Transcribe a recording**, pick the sound file, then choose **Transcribe**. You get a transcript with the time of each line, and notes of what was said. See [the steps](#steps).
 - **Choose Parakeet or Whisper.** On the Hugging Face Open ASR Leaderboard, Parakeet TDT 0.6B v3 had about 7 word errors in every 100 English words, and Whisper large-v3 about 8. Parakeet v3 supports 25 European languages, and Whisper 99. See [Which speech model to choose](#models).
 - **It costs nothing and works offline.** Once Hearthscale, Meeting notes and the models are on your device, you can turn the internet connection off. The recording stays on your device.
 
-## Transcribe a recording, step by step {#steps}
+## How to transcribe a recording {#steps}
 
 ### Install Hearthscale and Meeting notes
 
@@ -40,7 +40,7 @@ Names of people and companies, and jargon, are hard to hear. Add them to **Words
 
 Each meeting is a folder of Markdown files on your device. The sound is not kept.
 
-## Which speech model to choose {#models}
+## Which model should you use? {#models}
 
 The Hugging Face Open ASR Leaderboard tests speech models on the same recordings and counts their word error rate (WER): the share of the words that are wrong, missing or added, against what was said. The lower it is, the better. The board removes punctuation and capitals before it counts. Its English average covers nine test sets: seven public ones, such as AMI, Earnings22 and SPGISpeech, and two private sets of scripted and conversational speech. These are models that Hearthscale Server can run, from version 1.16.2 of the board, of 20 November 2026:
 
@@ -79,7 +79,7 @@ These test sets are of read speech, so do not compare them with the English aver
 
 The smaller a Whisper model, the less memory it needs, and the more errors its text has. On the board's version of 13 June 2026, with other test sets than the tables above, the English-only Whisper models had these word error rates: medium.en 8.66%, small.en 9.24%, base.en 11.1% and tiny.en 13.78%, against 7.95% for Whisper large-v3.
 
-## Graphics card or processor {#hardware}
+## Do you need a GPU? {#hardware}
 
 You don't need a graphics card to transcribe. Hearthscale Server runs Whisper models with whisper.cpp on the processor. These are the sizes that whisper.cpp states for its models:
 
@@ -97,7 +97,7 @@ Hearthscale Server runs a Parakeet, Qwen3-ASR or Nemotron model with NeMo-Speech
 
 A recording can be any length. Where the engine cannot hear it whole, Hearthscale Server cuts it into parts. A longer recording needs more memory, and one too long for the memory free fails before it starts.
 
-## Other ways to transcribe {#compare}
+## Other transcription tools {#compare}
 
 You can also transcribe with Buzz, a free app for Whisper, or with an online service such as TurboScribe or Otter.
 
@@ -114,7 +114,7 @@ You can also transcribe with Buzz, a free app for Whisper, or with an online ser
 - **TurboScribe** uses Whisper, online. On the free plan, you upload one file at a time, and your files wait longer than those of paid plans.
 - **Otter Basic** counts recordings and imported files in one pool of 300 minutes a month. Otter transcribes English, Spanish, French, German, Japanese and Chinese.
 
-## Transcribe from your own programs {#api}
+## Using the API {#api}
 
 Hearthscale Server transcribes through an OpenAI-compatible API too. Send a multipart form with `model` and `file` to `POST /v1/audio/transcriptions`, with the token from **API & access** in the Server window:
 

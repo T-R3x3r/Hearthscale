@@ -17,7 +17,7 @@ This guide shows what you need, how to tell which models your device can run, an
 - **Disk space for the models.** A model takes as much space on disk as its files: a few gigabytes for a small chat model, 20 GB or more for a large one.
 - **An internet connection, once,** to install Hearthscale and download the models.
 
-## How much memory a model needs {#memory}
+## How much memory do you need? {#memory}
 
 A chat model, also called an LLM (large language model), keeps two things in memory while you use it:
 
@@ -46,7 +46,7 @@ To see the models recommended for your memory, with their sizes, choose your gra
 ![Explore with Qwen3 0.6B selected, its Q8_0 file of 610 MB, a Download button and Full GPU offload possible.](/docs/images/server-explore.jpg)
 :::
 
-## Run your first model, step by step {#steps}
+## Getting started {#steps}
 
 ::::steps
 :::step
@@ -91,19 +91,19 @@ In Ash, click the model's name at the bottom right of the composer. A model that
 :::
 ::::
 
-## Try it with no internet connection {#offline}
+## Try it offline {#offline}
 
 Turn off Wi-Fi or unplug the network cable, and ask Ash another question. The reply comes from the model on your device.
 
 You need a connection only to install Hearthscale, to start it for the first time, when Hearthscale Server downloads the runtimes for your device, and to download models, apps and updates. A runtime is the program that runs a model, such as llama.cpp. Web research, connectors to online services and cloud models need a connection too. Everything else works offline. See [Offline AI](/offline-ai).
 
-## Graphics cards from NVIDIA, AMD and Intel {#graphics}
+## NVIDIA, AMD and Intel cards {#graphics}
 
 On Windows and Linux, Hearthscale Server installs the Vulkan build of each runtime that has one. Vulkan runs on NVIDIA, AMD and Intel graphics cards. On Windows with an NVIDIA graphics card, the Server then moves each runtime to its faster CUDA build in the background. On Linux with an NVIDIA graphics card, llama.cpp runs with CUDA from the start. If the Vulkan build cannot run on the device, for example because it has no Vulkan driver, the Server installs the runtime's CPU build.
 
 To choose another build yourself, open **Runtime** in Hearthscale Server and choose it in the runtime's **Acceleration** menu. See [Runtimes and builds](/docs/server/runtime). How fast each GeForce card is, and whether CUDA or Vulkan is faster on it, is in [Local LLMs on NVIDIA GPUs](/blog/local-ai-nvidia-gpu). [Run local AI on an AMD GPU](/blog/local-ai-amd-gpu) has the same for Radeon cards, with Vulkan and ROCm, and [Run local AI on an Intel Arc GPU](/blog/local-ai-intel-gpu) for Intel's cards, with Vulkan and SYCL.
 
-## More than chat {#apps}
+## Speech, pictures and music {#apps}
 
 The same Server runs models for speech, pictures and music. Install the apps for them from the Marketplace:
 
@@ -112,11 +112,11 @@ The same Server runs models for speech, pictures and music. Install the apps for
 - [Image studio](/ai-image-generator): make and edit pictures with models such as FLUX and Qwen-Image, on [the graphics card you have](/blog/local-ai-image-generator#memory).
 - [Music studio](/ai-music-generator): make songs from a few words, and split any song into stems to [remove the vocals](/blog/remove-vocals-from-a-song).
 
-## Use the models of another device {#other-devices}
+## Using models from another device {#other-devices}
 
 A laptop can use the models of a stronger device. Run Hearthscale Server on the device with the strongest graphics card, and every other device with Hearthscale can use the models there. The connection is end-to-end encrypted, and you open no port on your router. On the same network, you need no account and no internet. The Server asks you before each new device connects. See [Hearthscale Server](/server).
 
-## Use local models from your own programs {#api}
+## Using the API {#api}
 
 Hearthscale Server has an OpenAI-compatible API, with Chat Completions and Responses, and Anthropic's Messages API. A program that lets you set a base URL can use your local models. Open **API & access** in the Server to copy the address and the token, and use the token as the API key:
 
@@ -133,7 +133,7 @@ print(reply.choices[0].message.content)
 
 `GET /v1/models` lists the ids of your downloaded models. Every route is in [Use the OpenAI-compatible API](/docs/server/api). To run Claude Code or Codex on a local model, see [Claude Code and Codex with local models](/claude-code-local-models), and to choose the model, [Best local LLM for coding](/blog/local-llm-for-coding).
 
-## Local AI or cloud AI {#cloud}
+## Local vs cloud AI {#cloud}
 
 |                        | Local AI                       | Cloud AI                              |
 | ---------------------- | ------------------------------ | ------------------------------------- |
@@ -145,7 +145,7 @@ print(reply.choices[0].message.content)
 
 You can use both. In Hearthscale, add a cloud service in **Settings → Providers**, and choose in each conversation where its model runs.
 
-## If a model is slow or does not load {#problems}
+## Troubleshooting {#problems}
 
 - **Replies come slowly.** Replies come more slowly when part of a model is in system memory. Choose a smaller model, or a smaller quantization of it, so that your graphics card holds the whole model. **Loaded** in Hearthscale Server shows how much of each model is in graphics memory and in system memory.
 - **The Server refuses to load a model.** The refusal names the limit that stops it and what to change, such as closing other programs. See [Loaded models and memory](/docs/server/models/memory#plan).

@@ -9,14 +9,14 @@ An Intel Arc graphics card (GPU) runs local AI models on Windows and on Linux, a
 
 This guide shows how fast each Arc card generates text, which of the three to use on your system, and how to run your first model on an Intel card. The [sources](#sources) of every number are at the end.
 
-## The short answer {#short-answer}
+## TL;DR {#tldr}
 
 - **On Windows, start with Vulkan.** It needs only the driver. On an Arc A770 under Windows, in November 2025, Vulkan wrote 18 percent faster than SYCL and read prompts 33 percent faster.
-- **On Linux, Vulkan is simpler and SYCL is faster.** On three Arc cards under Linux, SYCL wrote 19 to 49 percent faster than Vulkan. It needs Intel's oneAPI packages as well as the driver. See [Vulkan or SYCL](#vulkan-or-sycl).
+- **On Linux, Vulkan is simpler and SYCL is faster.** On three Arc cards under Linux, SYCL wrote 19 to 49 percent faster than Vulkan. It needs Intel's oneAPI packages as well as the driver. See [Vulkan vs SYCL](#vulkan-or-sycl).
 - **Memory decides how large a model the card can hold.** An Arc B580 with 12 GB holds models of up to about 16 billion parameters at 4 bits, and an Arc Pro B70 with 32 GB holds models of up to about 44 billion.
 - **Skip guides that install IPEX-LLM.** Intel has archived that project. See [IPEX-LLM, Ollama and the NPU](#other-ways).
 
-## How fast each Intel Arc card is {#speed}
+## How fast is each Arc card? {#speed}
 
 Text generation is how fast a model writes its reply. Prompt processing is how fast it reads what you send, such as a long document. Both are in tokens per second; a token is a word or a piece of a word.
 
@@ -38,7 +38,7 @@ A larger model writes more slowly. To write each token, the card reads the whole
 
 The rule also gives a ceiling: the memory bandwidth of the card divided by the size of the model. For this model, the ceiling is 159 tokens per second on an Arc Pro B70 (608 GB per second), 119 on an Arc B580 (456) and 147 on an Arc A770 (560). The B70 reaches 71 percent of it, the B580 59 percent and the A770 36 percent, so the B580 writes faster than the A770, which has more bandwidth.
 
-## Vulkan or SYCL {#vulkan-or-sycl}
+## Vulkan vs SYCL {#vulkan-or-sycl}
 
 Each row compares Vulkan and SYCL on one card in one device, with the same model and test, as generation and prompt in tokens per second.
 
@@ -98,7 +98,7 @@ Integrated graphics share system memory, so they don't let you run a larger mode
 
 **The NPU** in a Core Ultra processor is not used by Vulkan or SYCL. llama.cpp's OpenVINO build can use it, and is tested on Core Ultra series 2 and series 3 processors. Its documentation calls performance, accuracy checks and model coverage work in progress, says to set a small context on the NPU, and lists Gemma 4 12B as a model that does not run on the NPU of a Core Ultra series 2. Hearthscale runs models on the graphics card, the integrated graphics or the processor.
 
-## How much memory you need {#memory}
+## How much VRAM do you need? {#memory}
 
 | Memory | Arc cards     | The largest chat model it holds whole | Parameters at 4 bits, up to about |
 | ------ | ------------- | ------------------------------------- | --------------------------------- |
@@ -111,7 +111,7 @@ Integrated graphics share system memory, so they don't let you run a larger mode
 
 A model also needs memory for its context, the conversation and the files you give it, so it needs more than the size of its files. [How much memory a model needs](/blog/run-ai-locally#memory) explains the numbers. To choose between the files of one model, see [GGUF quantization explained](/blog/gguf-quantization). To see the models recommended for your card, choose its memory on [What AI models can your device run?](/what-can-i-run)
 
-## Run your first model on an Intel card {#steps}
+## Getting started {#steps}
 
 ::::steps
 :::step
@@ -148,7 +148,7 @@ The same card runs more than chat. Hearthscale Server installs the Vulkan builds
 
 Hearthscale Server installs no SYCL or OpenVINO build. To use one under Linux, start llama.cpp's own server, `llama-server`, and add its address in Hearthscale: choose **Settings → Providers → Add a service** and then **Another service**, and set its context window, which chat needs. See [Add a service](/docs/app/extend/models#add).
 
-## Use the card from your other devices {#other-devices}
+## Using the card from another device {#other-devices}
 
 A desktop with an Arc card can serve its models to your laptop. Run Hearthscale Server on the desktop, and every other device with Hearthscale can use the models there, end-to-end encrypted, with no port to open. On a home server or a NAS with an Intel card, [run Hearthscale Server in Docker](/docs/cli/start/docker). See [Hearthscale Server](/server). Coding tools can use the models too: see [Claude Code and Codex with local models](/claude-code-local-models).
 

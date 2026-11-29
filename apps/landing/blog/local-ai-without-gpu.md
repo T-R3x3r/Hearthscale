@@ -10,7 +10,7 @@ You can run a local LLM without a graphics card (GPU), on the processor (CPU) al
 
 This guide shows how fast common processors are, why the speed of your memory matters more than the number of cores, and which models to choose. The [sources](#sources) of every number are at the end.
 
-## The short answer {#short-answer}
+## TL;DR {#tldr}
 
 - **A desktop processor writes about 9 to 14 tokens per second** with a 7B or 8B model at 4 bits. A laptop processor writes about 8 to 13.
 - **A smaller model is faster.** A 3B or 4B model writes about twice as fast as an 8B model.
@@ -18,7 +18,7 @@ This guide shows how fast common processors are, why the speed of your memory ma
 - **Reading a long prompt takes time.** A processor reads about 20 to 300 tokens per second, so a document of 4,000 tokens takes from about 15 seconds to a few minutes before the reply starts.
 - **Integrated graphics help most with prompts.** On the same chip, llama.cpp with Vulkan on integrated graphics read prompts 2 to 5.5 times as fast as the processor alone. Radeon graphics also wrote 1.4 to 1.9 times as fast.
 
-## How fast common processors are {#speed}
+## How fast is a CPU? {#speed}
 
 Text generation is how fast a model writes its reply. Prompt processing is how fast it reads what you send. Both are in tokens per second; a token is a word or a piece of a word.
 
@@ -54,7 +54,7 @@ The next two tables are from LocalScore, a benchmark that people run on their ow
 
 Results differ from device to device, with the memory in each one. The four results of the Ryzen 7 9700X range from 9.0 to 12.2 tokens per second.
 
-## Why memory speed matters {#memory-speed}
+## Memory bandwidth {#memory-speed}
 
 To write each token, the processor reads the whole model from memory. So the speed of the memory, its bandwidth, limits the speed of the reply more than the number of cores. The creator of llama.cpp puts it plainly: text generation "is mostly dependent on the memory bandwidth."
 
@@ -103,7 +103,7 @@ Integrated graphics share system memory, so they don't let you run a larger mode
 
 Many recent chips also have a neural processor (NPU). llama.cpp's CPU and Vulkan builds don't use it. Its OpenVINO build can use an Intel NPU: see [IPEX-LLM, Ollama and the NPU](/blog/local-ai-intel-gpu#other-ways). Hearthscale runs models on the graphics card, the integrated graphics or the processor.
 
-## Which models to choose {#models}
+## Which models should you use? {#models}
 
 On a device with no graphics card, Hearthscale recommends only models that half of system memory can hold, so the system and your other programs keep the rest.
 
@@ -118,7 +118,7 @@ A model also needs memory for its context, the conversation and the files you gi
 
 For quick replies, choose a model of 4B or less, or a mixture-of-experts model. For better answers that come more slowly, choose a 7B to 9B model. To see the models recommended for your memory, choose **None or integrated graphics** on [What AI models can your device run?](/what-can-i-run)
 
-## Run your first model on the processor {#steps}
+## Getting started {#steps}
 
 ::::steps
 :::step
@@ -144,7 +144,7 @@ Install Ash from the Marketplace, choose the model at the bottom right of the co
 :::
 ::::
 
-## Use a model on another device {#other-devices}
+## Using a model on another device {#other-devices}
 
 If another device in your home has a graphics card, let it do the work. Run Hearthscale Server on that device, and your laptop with no graphics card uses its models, end-to-end encrypted, with no port to open. The replies then come at the speed of that graphics card. See [Hearthscale Server](/server).
 

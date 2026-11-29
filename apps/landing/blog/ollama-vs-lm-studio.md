@@ -7,16 +7,16 @@ guides: run-ai-locally, local-ai-nvidia-gpu, local-ai-without-gpu
 
 Ollama and LM Studio both run open-weight language models on your own device, both are free, and both run the GGUF model files of llama.cpp. They are made for different work. Ollama is a model server that you use mostly from the command line and from other programs, with a small chat app on Windows and macOS. LM Studio is a desktop app to find, try and serve models, with the same full interface on Windows, Linux and macOS.
 
-This guide compares the two on Windows and Linux. Every fact comes from the projects' own pages, read on 19 November 2026, for Ollama 0.40.16 and LM Studio 0.4.28. The [sources](#sources) are at the end. Hearthscale, which publishes this guide, is a free app that works with both: see [You don't have to choose](#both).
+This guide compares the two on Windows and Linux. Every fact comes from the projects' own pages, read on 19 November 2026, for Ollama 0.40.16 and LM Studio 0.4.28. The [sources](#sources) are at the end. Hearthscale, which publishes this guide, is a free app that works with both: see [Using both with Hearthscale](#both).
 
-## The short answer {#short-answer}
+## TL;DR {#tldr}
 
 - **Choose Ollama** for open-source software under the MIT licence, an install on Windows with no administrator rights, and one command, `ollama launch`, that sets up a coding tool such as Claude Code or Codex with your local models.
 - **Choose LM Studio** for a full desktop app on Linux as well as on Windows, a search of Hugging Face inside the app, MCP servers in your chats, and API tokens that protect the server on your network.
 
 For speed, neither is faster in every case. See [Which is faster?](#speed)
 
-## Ollama and LM Studio side by side {#table}
+## At a glance {#table}
 
 |                 | Ollama                                                                        | LM Studio                                                                                      |
 | --------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -34,7 +34,7 @@ For speed, neither is faster in every case. See [Which is faster?](#speed)
 | Cloud models    | Ollama's cloud: a price per token, or plans from 20 USD a month               | US-hosted models with Bionic+, for 20 USD a month                                              |
 | Version checked | 0.40.16, 9 November 2026                                                      | 0.4.28, 31 October 2026                                                                        |
 
-## The app {#app}
+## The desktop app {#app}
 
 **Ollama's app** runs on Windows and macOS. In it, you download models, chat with them, and drag text and PDF files into a conversation. Ollama installs with no administrator rights, in your home folder. Download `OllamaSetup.exe`, or run this in PowerShell:
 
@@ -73,7 +73,7 @@ For GGUF models, Ollama and LM Studio both run llama.cpp. On the same device, th
 
 To compare the two on your device, load the same model at the same quantization, set the same context length, keep the whole model on the graphics card, and send the same prompt. Then compare the tokens per second of each reply. On a Mac with Apple silicon, both also run models with MLX, Apple's framework for machine learning. For the speeds of NVIDIA graphics cards with CUDA and Vulkan, see [Local LLMs on NVIDIA GPUs](/blog/local-ai-nvidia-gpu); for AMD graphics cards with Vulkan and ROCm, see [Run local AI on an AMD GPU](/blog/local-ai-amd-gpu); for Intel Arc, see [Run local AI on an Intel Arc GPU](/blog/local-ai-intel-gpu); for processors with no graphics card, see [Run a local LLM without a GPU](/blog/local-ai-without-gpu).
 
-## For coding tools and agents {#coding}
+## Coding tools and agents {#coding}
 
 **In Ollama**, one command sets up a coding tool: `ollama launch` configures and starts Claude Code, Codex, OpenCode and other tools with Ollama's models, and assistants such as OpenClaw and Hermes Agent:
 
@@ -87,17 +87,17 @@ Ollama's API answers on port 11434 in Ollama's own format, as OpenAI's Chat Comp
 
 With either app, set the context to at least 64,000 tokens for a coding agent, as Ollama's guide advises, and choose a model that your memory holds with that context. [Best local LLM for coding](/blog/local-llm-for-coding) compares the models and the memory of their context.
 
-## Use your models from other devices {#other-devices}
+## Using your models from other devices {#other-devices}
 
 **Ollama** listens only at `127.0.0.1` until you set the `OLLAMA_HOST` environment variable. Its local API has no authentication, so any device that reaches the port can use your models.
 
 **LM Studio** has **Serve on Local Network**, which makes the server listen on your network. By default, it accepts requests with no token. Since version 0.4.0, you can require an API token for every request. LM Link, a preview, connects your devices through a private network built on Tailscale. It needs an LM Studio account, and the free plan covers up to 5 devices.
 
-## Licence and use at work {#licence}
+## Licence and commercial use {#licence}
 
 Ollama is open source under the MIT licence. LM Studio is proprietary, and free at home and at work since 8 July 2025. Its terms allow personal use and internal business use. LM Studio's `lms` command and its SDKs are MIT-licensed.
 
-## You don't have to choose {#both}
+## Using both with Hearthscale {#both}
 
 [Hearthscale](/) is a free app for Windows and Linux that runs AI models on your own device. It works with Ollama and LM Studio:
 

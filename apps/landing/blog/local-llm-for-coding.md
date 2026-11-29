@@ -9,22 +9,22 @@ A coding agent such as Claude Code, Codex or OpenCode can work with an open-weig
 
 This guide shows how the local models score on independent coding tests, which model and file fit your graphics memory with the context an agent needs, how long a long prompt takes, and how to start Claude Code or Codex on a local model. The [sources](#sources) of every number are at the end.
 
-## The short answer {#short-answer}
+## TL;DR {#tldr}
 
 - **On 24 GB, start with Qwen 3.8 27B.** On Artificial Analysis' index, it scored 20.1, level with Inkling 2 Mini and above every other model that fits a 24 GB card with a long context. It also solved 79.8 percent of Terminal-Bench 2.1. Its 4-bit file takes 17.5 GB, and a context of 65,536 tokens 4.3 GB more.
-- **On 32 GB, Nanbeige4.3-33B scored highest of the local models on Terminal-Bench 4.1.** It solved 29.3 percent, against 5.6 for Qwen 3.8 27B. Its context takes much more memory: 7.4 GB at 65,536 tokens with an 8-bit cache, beside a file of 20.8 GB. See [the context takes memory too](#context).
+- **On 32 GB, Nanbeige4.3-33B scored highest of the local models on Terminal-Bench 4.1.** It solved 29.3 percent, against 5.6 for Qwen 3.8 27B. Its context takes much more memory: 7.4 GB at 65,536 tokens with an 8-bit cache, beside a file of 20.8 GB. See [how much memory the context takes](#context).
 - **On 16 GB, take Qwen 3.6 35B-A3B at 3 bits.** Its file takes 13.2 GB, and it solved 44.9 percent of Terminal-Bench 2.1, against 13.9 for gpt-oss-20b, which fits the same card.
 - **On 8 to 12 GB, take Qwen 3.5 9B.** It takes 5.7 GB and solved 29.2 percent of Terminal-Bench 2.1, but 0.5 percent of 4.1. Give it small changes that are easy to check.
 - **Cloud models are far ahead on hard tasks.** On Terminal-Bench 4.1, four current cloud models solved 59 to 65 percent, and the local models 0 to 29. See [local or cloud](#local-or-cloud).
 
-## What a coding agent needs from a model {#needs}
+## What does a coding agent need? {#needs}
 
 - **Tool calls.** The agent reads files, edits them and runs commands through tool calls, so the model must be made to use tools. In Explore, in the Hearthscale Server window, an icon on a result shows that the model can use tools.
 - **A long context.** Ollama's guides ask for a context of at least 64,000 tokens for Claude Code, Codex and OpenCode, and LM Studio's guide for more than about 25,000 for Claude Code. The agent sends its instructions and the descriptions of its tools with every request, and the conversation grows with each file it reads.
-- **Memory for that context.** The context needs memory beside the model's file, from about 1 GB to 14 GB at 65,536 tokens, depending on the model. See [the context takes memory too](#context).
-- **Fast prompt reading.** Before the model writes its first word, it reads the whole request, often 20,000 tokens or more. See [how long the agent waits](#speed).
+- **Memory for that context.** The context needs memory beside the model's file, from about 1 GB to 14 GB at 65,536 tokens, depending on the model. See [how much memory the context takes](#context).
+- **Fast prompt reading.** Before the model writes its first word, it reads the whole request, often 20,000 tokens or more. See [prompt processing speed](#speed).
 
-## How the local models score {#scores}
+## Benchmark scores {#scores}
 
 Artificial Analysis tests models independently, each model with the same agent and settings. Three of its tests are about code:
 
@@ -70,7 +70,7 @@ The SWE-bench team ran many models with one small agent, mini-SWE-agent, on 500 
 
 Mistral's own model card gives Devstral Small 2 68.0 percent on the same test, with its own setup. A score that a model's maker reports is often higher than the same test run by others, so compare models on one independent board.
 
-## Which model for your graphics memory {#memory}
+## Models by VRAM {#memory}
 
 The table gives one model for each size of graphics memory, with its 4-bit file and the memory of a context of 65,536 tokens, the length that Ollama's guides ask for.
 
@@ -87,11 +87,11 @@ A model also needs some working memory beside the two. The Server's **Load** tab
 
 Other models for each size:
 
-- **12 GB with 32 GB of system memory**: Qwen 3.6 35B-A3B, with part of its experts in system memory. It writes more slowly than on a 16 GB card. See [a model in system memory](#system-memory).
+- **12 GB with 32 GB of system memory**: Qwen 3.6 35B-A3B, with part of its experts in system memory. It writes more slowly than on a 16 GB card. See [offloading to system memory](#system-memory).
 - **24 GB**: Inkling 2 Mini, with a file of 16.6 GB (UD-Q4_K_M), which needs llama.cpp b12549 or later. See [run a coding agent](#steps). Devstral Small 2 fits too (14.3 GB), but its context takes 10.7 GB at 65,536 tokens.
-- **96 to 128 GB of system memory**, such as a Ryzen AI Max+ 395 with 128 GB: Ling-3.2-air (80.4 GB at Q4_K_M, 71.1 GB at IQ4_XS), which has the highest index of these local models, or Qwen 3.5 122B-A10B (76.5 GB). See [a model in system memory](#system-memory).
+- **96 to 128 GB of system memory**, such as a Ryzen AI Max+ 395 with 128 GB: Ling-3.2-air (80.4 GB at Q4_K_M, 71.1 GB at IQ4_XS), which has the highest index of these local models, or Qwen 3.5 122B-A10B (76.5 GB). See [offloading to system memory](#system-memory).
 
-### The context takes memory too {#context}
+### How much memory does the context take? {#context}
 
 For each token of its context, a model keeps a key and a value in every layer with full attention. The memory per token is 2 × those layers × the key-value heads × the size of a head × 2 bytes, at 16 bits. The table above is computed this way from each model's published configuration, for 65,536 tokens.
 
@@ -112,7 +112,7 @@ The Qwen 3.5, 3.6 and 3.8 models use a cheaper kind of attention in three of eve
 
 An 8-bit cache takes about half this memory, for a small loss of quality. Choose it on the model's **Load** tab, under **Memory and cache options**. A quantized V cache needs flash attention. See [Load settings](/docs/server/models/settings#load) and the [KV cache](/blog/gguf-quantization#kv-cache).
 
-## How long the agent waits {#speed}
+## Prompt processing speed {#speed}
 
 A coding agent's first request in a session holds its instructions, the descriptions of its tools and your task: often 20,000 tokens or more. The model reads all of it before it writes. Later requests repeat that start, and llama.cpp reuses the part it has already read where it can, so they begin sooner.
 
@@ -130,7 +130,7 @@ The table shows gpt-oss-20b, all of it on the graphics card, reading a prompt of
 
 The results come from different devices and builds of llama.cpp: the two newest results are faster than the RTX 5090 of August 2025. A model with more active parameters reads and writes more slowly. For more cards, see [Local LLMs on NVIDIA GPUs](/blog/local-ai-nvidia-gpu), [on an AMD GPU](/blog/local-ai-amd-gpu) and [on an Intel Arc GPU](/blog/local-ai-intel-gpu).
 
-### A model in system memory {#system-memory}
+### Offloading to system memory {#system-memory}
 
 A mixture-of-experts model can keep part of its experts in system memory and the rest on the graphics card. Prompts and writing are then slower, but a model larger than the card's memory runs:
 
@@ -141,7 +141,7 @@ A mixture-of-experts model can keep part of its experts in system memory and the
 
 On the Server's **Load** tab, **Advanced** holds the placement of a mixture-of-experts model. Keep its default unless the model needs another.
 
-## Run a coding agent on a local model {#steps}
+## Getting started {#steps}
 
 ::::steps
 :::step
@@ -184,7 +184,7 @@ A model that is newer than your build of llama.cpp may not load. Hearthscale 0.5
 
 The model can run on another of your devices: keep it on a desktop with a large graphics card, and work on your laptop. The tool reads and changes files on the laptop, and only its requests to the model go to the desktop. See [Claude Code and Codex with local models](/claude-code-local-models). In Hearthscale itself, [Ash](/local-ai-agent) works on a repository with the same models.
 
-## Local or cloud {#local-or-cloud}
+## Local vs cloud {#local-or-cloud}
 
 - **A local model keeps your code on your devices and costs nothing per request.** It also works with no internet connection, and the usage limits of a cloud plan do not apply.
 - **A cloud model solves far more hard tasks.** On Terminal-Bench 4.1, the four cloud models in the table solved 59 to 65 percent and the best local model 29. On FrontierCode-AA 2.0, they scored 44 to 49 percent and the best local model 15.

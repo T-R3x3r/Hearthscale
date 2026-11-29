@@ -9,13 +9,13 @@ To remove the vocals from a song, you split it into stems: one track for the voc
 
 Online vocal removers need an internet connection, and many limit what you can split for free. This guide shows how to do it on your own device with Music studio, a free app for Hearthscale on Windows and Linux: with no cloud service, no account and no limit on minutes or songs. It also compares the separation models and the other ways to remove vocals. The [sources](#sources) of every fact about them are at the end.
 
-## The short answer {#short-answer}
+## TL;DR {#tldr}
 
 - **Split the song into stems, then mute or export the vocals.** In Music studio, open the song, open the clip's menu and choose **Split into stems**. Each stem goes on a track of its own. See [the steps](#steps).
 - **Choose HTDemucs for four stems:** vocals, drums, bass and the rest. HTDemucs 6 stems also has guitar and piano, and Mel-Band RoFormer is made for the vocals. See [Which separation model to choose](#models).
 - **It costs nothing and works offline.** Once Hearthscale, Music studio and the model are on your device, you can turn the internet connection off. Every split happens on your device.
 
-## Remove the vocals, step by step {#steps}
+## How to remove vocals {#steps}
 
 ### Install Hearthscale and Music studio
 
@@ -41,7 +41,7 @@ Open the clip's menu and choose **Split into stems**. The vocals, drums, bass an
 
 Each stem is a clip like any other: you can move, loop, trim and fade it, and set its track's volume and pan. Save a stem as a snippet, such as a drum loop, and drop it into another song in that song's tempo and key. With Music studio, you can also make songs from a few words: see [AI music generator](/ai-music-generator).
 
-## Which separation model to choose {#models}
+## Which model should you use? {#models}
 
 Hearthscale Server offers three separation models, all three under the MIT licence.
 
@@ -57,7 +57,7 @@ Hearthscale Server offers three separation models, all three under the MIT licen
 
 No split is perfect on every song. To find the best result for a song, split it with two models and listen to both.
 
-## How good is the split {#quality}
+## How good is the split? {#quality}
 
 Separation models are compared by their SDR (signal-to-distortion ratio) on the MUSDB HQ test set, 50 songs whose stems are known. SDR is in decibels: the higher it is, the closer each stem is to the real one. These are the overall SDRs that the Demucs authors give for the four stems:
 
@@ -75,7 +75,7 @@ The fine-tuned HT Demucs is four models in one, one for each stem, and a split t
 
 An SDR is an average over many songs. On one song, a stem can sound better or worse than the number says, so trust your ears.
 
-## Other ways to remove vocals {#compare}
+## Other vocal removers {#compare}
 
 You can also remove vocals with Ultimate Vocal Remover, a free app, or with an online service such as vocalremover.org, LALAL.AI or Moises.
 
@@ -95,13 +95,13 @@ You can also remove vocals with Ultimate Vocal Remover, a free app, or with an o
 - **LALAL.AI** counts the minutes as the length of the file times the number of stem types. Its Pro plan, 13.50 EUR a month billed yearly, adds processing on the device in its desktop app.
 - **Moises** has a free tier with a limited number of uploads each month.
 
-## Graphics card or processor {#hardware}
+## Do you need a GPU? {#hardware}
 
 You don't need a graphics card to split songs. Hearthscale Server runs the separation models with audio.cpp, which has builds for graphics cards and for the processor alone. On Windows and Linux, the Server installs the Vulkan build, which runs on NVIDIA, AMD and Intel graphics cards. On Windows with an NVIDIA card, it moves to the faster CUDA build in the background. A graphics card makes each split faster.
 
 Hearthscale for Windows on Arm has music turned off, and Hearthscale doesn't run on macOS yet.
 
-## Split songs from your own programs {#api}
+## Using the API {#api}
 
 Hearthscale Server splits songs through its API too. Send the file to `POST /control/uploads`, then send a job to `POST /control/renders` with `kind` set to `separation`, the `model`, the `priority`, and an `input` with the upload as `audio`. The file must be a 44.1 kHz PCM WAV recording, mono or stereo, of any length. Name the stems to keep in `stems`, such as `["vocals"]`, or leave it out to keep them all. When the job is done, read one WAV for each stem, such as `vocals.wav`. See [Follow a job's progress](/docs/server/api/media#jobs).
 

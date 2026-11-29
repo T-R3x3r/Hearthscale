@@ -9,14 +9,14 @@ An AI image generator turns a few words into a picture. With an online generator
 
 This guide shows how to make and edit pictures on your own device with Image studio, a free app for Hearthscale on Windows and Linux. It shows which models to choose for your graphics card, how long a picture takes, and the other ways to run image models locally. The [sources](#sources) of every number are at the end.
 
-## The short answer {#short-answer}
+## TL;DR {#tldr}
 
 - **Install Hearthscale and Image studio, then choose Make.** Download the image model recommended for your device when you first open Image studio. Hearthscale Server installs the program that runs it. See [the steps](#steps).
 - **Start with Z-Image Turbo or FLUX.2 klein 4B.** Both are licensed under Apache 2.0, which allows commercial use, and their files at 4 bits take 3.68 GB and 2.46 GB. See [Which model to choose](#models).
 - **A graphics card with 4 GB of memory can be enough.** The documentation of stable-diffusion.cpp, the program that runs image models in Hearthscale, states that Z-Image runs on graphics cards with 4 GB. More memory lets you use larger models. See [Graphics memory](#memory).
 - **It costs nothing and works offline.** There are no credits and no daily limit, and you need no account. Your words and pictures stay on your own devices.
 
-## Make your first picture, step by step {#steps}
+## Getting started {#steps}
 
 ### Install Hearthscale and Image studio
 
@@ -32,7 +32,7 @@ Describe the picture and choose **Make**. Pick its shape and size, and a style s
 
 ![Image studio with a picture of the Harbour Street Café made from a description, and the other pictures of the day](/shots/hero-image-studio-light.webp)
 
-## Edit a photo with words {#edit}
+## Editing photos {#edit}
 
 Open a photo of your own, or a picture you made, and say what to change, such as the season or the light.
 
@@ -45,7 +45,7 @@ Open a photo of your own, or a picture you made, and say what to change, such as
 
 To change the style of the pictures, add a LoRA adapter compatible with the model, which you download in the Server as you download a model. Each picture in your library holds its prompt and settings, which other image tools can read. To leave them out, turn off **Save the prompt and settings in each picture** in **Settings → Apps → Image studio**.
 
-## Which model to choose {#models}
+## Which model should you use? {#models}
 
 stable-diffusion.cpp reads a model from a GGUF file, at a precision such as 4 or 8 bits for each weight. A 4-bit file is about half the size of an 8-bit one. The table lists models from Qwen, Tongyi-MAI, Black Forest Labs and Krea, the newest last, with the steps a picture takes.
 
@@ -71,7 +71,7 @@ Each model also needs a text encoder, a language model that reads your words, an
 
 Apache 2.0 allows commercial use. The FLUX Non-Commercial License and the Qwen Research License allow no commercial use of the model, although the FLUX licence lets you use the pictures for any purpose, commercial ones included, within its terms. The FLUX Kommunity License allows commercial pictures only for users with less than US$5 million in yearly revenue, and the Krea 2 Community License allows any commercial use only for those with less than US$1 million. Where a model's licence limits commercial use, a note in the model picker of Image studio names that licence. Read the licence on the model's Hugging Face page before you sell or publish a picture.
 
-## How much graphics memory you need {#memory}
+## How much VRAM do you need? {#memory}
 
 A picture comes fastest when the graphics card holds the whole model. As a rule of thumb, choose a model whose file is smaller than your graphics memory. Before you download a file in the Server, a mark under it shows whether your graphics card can hold all of the model or part of it, or whether the file is likely too large for your device.
 
@@ -82,11 +82,11 @@ A picture comes fastest when the graphics card holds the whole model. As a rule 
 
 When the graphics card has no room for the text encoder and the VAE beside its work, they stay in system memory. A larger picture needs more memory and more time. The Server can draw a picture in tiles to need less graphics memory.
 
-## AMD, Intel or NVIDIA graphics {#graphics-cards}
+## AMD, Intel and NVIDIA cards {#graphics-cards}
 
 Hearthscale Server first installs the Vulkan build of stable-diffusion.cpp, which runs on NVIDIA, AMD and Intel graphics cards, and on the integrated graphics of many processors. On Windows with an NVIDIA graphics card, the Server then installs the faster CUDA build in the background. [Local LLMs on NVIDIA GPUs](/blog/local-ai-nvidia-gpu) compares the two for chat models, card by card. For an AMD graphics card, see [Run local AI on an AMD GPU](/blog/local-ai-amd-gpu), which compares Vulkan and ROCm for chat models, and for an Intel one, [Run local AI on an Intel Arc GPU](/blog/local-ai-intel-gpu).
 
-## How long a picture takes {#speed}
+## How long does a picture take? {#speed}
 
 Image models are limited by computation, where chat models are limited by the speed of memory. A contributor to stable-diffusion.cpp puts it this way: "Diffusion models are mostly bottlenecked by the compute power, reducing the size of the model doesn't help that much, unlike with LLMs which are mostly bottlenecked by the memory bandwidth." So the speed of your graphics card matters most, and a 4-bit file is not much faster than an 8-bit one.
 
@@ -111,7 +111,7 @@ Without a graphics card, pictures are made on the processor, and they take much 
 
 You can also use the graphics card of another device. Pictures are made on this device or on a Hearthscale Server you paired with it. Pair your laptop with the Server on your desktop, and make pictures on the laptop with the desktop's graphics card. The connection between them is end-to-end encrypted, with no port to open. See [Hearthscale Server](/server).
 
-## Other ways to run image models locally {#compare}
+## ComfyUI, Forge and other tools {#compare}
 
 | Program      | Systems                                | Graphics                                                | Install                                        | How you work                      | Latest release      |
 | ------------ | -------------------------------------- | ------------------------------------------------------- | ---------------------------------------------- | --------------------------------- | ------------------- |
@@ -130,7 +130,7 @@ You can also use the graphics card of another device. Pictures are made on this 
 
 With Image studio, there is no Python to install and no graph to build: Hearthscale Server installs the program for your graphics card, and the same Server runs your chat, speech and music models.
 
-## Make pictures from your own programs {#api}
+## Using the API {#api}
 
 Hearthscale Server makes pictures through its local API too. Send `model`, `prompt` and `size` to `POST /v1/images/generations`, with the token from **API & access** in the Server window:
 

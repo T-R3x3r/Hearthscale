@@ -10,15 +10,15 @@ An AMD Radeon graphics card (GPU) runs local AI models well, on Windows and on L
 
 This guide shows how fast each Radeon card generates text, how a model with 20 billion parameters runs on them, which of Vulkan and ROCm is faster, what a Ryzen AI Max runs, which models each card holds, and how to run your first model on an AMD card. The [sources](#sources) of every number are at the end.
 
-## The short answer {#short-answer}
+## TL;DR {#tldr}
 
-- **Use Vulkan.** In llama.cpp's public benchmark results, Vulkan generated text faster than ROCm in almost every comparison on the same device, by up to 23 percent. See [Vulkan or ROCm](#vulkan-or-rocm).
+- **Use Vulkan.** In llama.cpp's public benchmark results, Vulkan generated text faster than ROCm in almost every comparison on the same device, by up to 23 percent. See [Vulkan vs ROCm](#vulkan-or-rocm).
 - **Memory decides which models fit, and its speed decides how fast they write.** A card with 8 GB holds models of up to about 9 billion parameters at 4 bits, and one with 16 GB about 20 billion. See [the models for each card](#memory).
 - **Almost every Radeon card since 2017 runs a 7B or 8B model.** An RX 6600 writes about 50 tokens per second with such a model, faster than you read, and an RX 580 still writes 39.
 - **A 16 GB card runs a mixture-of-experts model of 20 billion parameters fast.** gpt-oss-20b wrote 174 tokens per second on an RX 9070 XT. See [a 20B model](#20b).
 - **A Ryzen AI Max+ 395 with 128 GB runs models that no Radeon card holds.** gpt-oss-120b, with files of 59 GiB, wrote 53 tokens per second on one. See [Ryzen AI Max](#ryzen-ai-max).
 
-## How fast each AMD card is {#speed}
+## How fast is each Radeon card? {#speed}
 
 Text generation is how fast a model writes its reply. Prompt processing is how fast it reads what you send, such as a long document. Both are in tokens per second; a token is a word or a piece of a word.
 
@@ -68,7 +68,7 @@ The results come from different devices and different builds of llama.cpp, so sm
 
 With Vulkan, flash attention made most of these cards write a little faster, by up to 10 percent, and a few up to 5 percent slower. Its effect on prompts was larger: the RX 7600 XT read them 22 percent faster with it, and the RX 9070 10 percent more slowly.
 
-## A 20B model on Radeon cards {#20b}
+## gpt-oss-20b on Radeon cards {#20b}
 
 gpt-oss-20b is a mixture-of-experts model: it has about 21 billion parameters, and only a part of them computes each token. Its files take 11.3 GiB, so it fits a card with 16 GB. The table shows the results that people posted for llama.cpp with flash attention and a prompt of 2,048 tokens.
 
@@ -88,7 +88,7 @@ A card with 8 GB cannot hold the whole model, but it can run it with the experts
 
 Long prompts are read more slowly. On an RX 7900 XT with ROCm, gpt-oss-20b read 4,252 tokens per second of a prompt of 2,048 tokens, and 2,099 of a prompt of 32,768 tokens.
 
-## Vulkan or ROCm {#vulkan-or-rocm}
+## Vulkan vs ROCm {#vulkan-or-rocm}
 
 Each row compares the text generation of Vulkan and ROCm on one device, with the 7B model above, in tokens per second.
 
@@ -104,7 +104,7 @@ Vulkan wrote faster on each of these cards, by 6 to 23 percent. On an RX 7900 XT
 
 Vulkan also runs on more cards. AMD's ROCm compatibility matrix lists the Radeon RX 9000 cards and the RX 7900 XTX, 7900 XT, 7900 GRE, 7800 XT, 7700 XT, 7700 and 7600. It lists no RX 6000 card and not the RX 7600 XT. Vulkan runs on all of them, with the driver you already have, and on the RX 5000, Vega and RX 500 cards in the table above.
 
-## Ryzen AI Max and Radeon graphics in a processor {#ryzen-ai-max}
+## Ryzen AI Max and integrated graphics {#ryzen-ai-max}
 
 The Radeon graphics in a Ryzen processor have no memory of their own: they use system memory. The Radeon 8060S in a Ryzen AI Max+ 395 is the fastest of them: AMD gives it 40 graphics cores and a 256-bit LPDDR5X memory interface.
 
@@ -127,13 +127,13 @@ The owner of the Framework Desktop writes that under Linux the graphics can use 
 
 Hearthscale's recommendations count integrated graphics as no graphics card, so they list the models that half of system memory holds. To run a larger model, find it on the Server's **Explore** page: the mark under each file says whether it fits your device. See [Find and download models](/docs/server/models/explore). For other processors without a graphics card, see [Run a local LLM without a GPU](/blog/local-ai-without-gpu).
 
-## AMD or NVIDIA for local AI {#amd-or-nvidia}
+## AMD vs NVIDIA {#amd-or-nvidia}
 
 The speed of text generation follows a card's memory bandwidth more than its maker. The RX 7800 XT generated 118 tokens per second, the GeForce RTX 3060 with CUDA 76, and the RTX 4060 Ti 64. NVIDIA cards read prompts faster than AMD cards that write at a similar speed: 3,395 tokens per second on the RTX 4060 Ti against 1,167 on the RX 7600, and 2,138 on the RTX 3060 against 1,051 on the RX 6700 XT.
 
 The amount of memory decides which models fit at all. A 16 GB Radeon card holds models that an 8 GB GeForce card cannot hold whole. [Local LLMs on NVIDIA GPUs](/blog/local-ai-nvidia-gpu) has the speeds of 34 GeForce cards, with CUDA and Vulkan, and compares one card of each maker for each size of memory.
 
-## How much memory you need {#memory}
+## How much VRAM do you need? {#memory}
 
 | Memory | Radeon cards                                         | The largest chat model it holds whole | Recommended chat models, for example                  |
 | ------ | ---------------------------------------------------- | ------------------------------------- | ----------------------------------------------------- |
@@ -148,7 +148,7 @@ The same model comes in several sizes, at more or fewer bits for each parameter,
 
 A model also needs memory for its context, the conversation and the files you give it, so it needs more than the size of its files. [How much memory a model needs](/blog/run-ai-locally#memory) explains the numbers.
 
-## Run your first model on an AMD card {#steps}
+## Getting started {#steps}
 
 ::::steps
 :::step
@@ -178,7 +178,7 @@ The same card runs more than chat. Hearthscale Server installs the Vulkan builds
 
 To try ROCm on Linux, open **Runtime** in Hearthscale Server, choose **ROCm** in the **Acceleration** menu of the llama.cpp card, and choose **Install**. It installs llama.cpp's build for ROCm 10.0. If the ROCm build cannot run on your card, llama.cpp keeps its Vulkan build, and the card says why. See [Runtimes and builds](/docs/server/runtime#build).
 
-## Use the card from your other devices {#other-devices}
+## Using the card from another device {#other-devices}
 
 A desktop with a Radeon card can serve its models to your laptop. Run Hearthscale Server on the desktop, and every other device with Hearthscale can use the models there, end-to-end encrypted, with no port to open. See [Hearthscale Server](/server). Coding tools can use them too: see [Claude Code and Codex with local models](/claude-code-local-models).
 

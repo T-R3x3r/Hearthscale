@@ -9,14 +9,14 @@ A GGUF file holds a language model for llama.cpp, the program behind many local 
 
 This guide explains what the names mean, shows what each quantization costs in quality and size, and helps you choose the file to download. The [sources](#sources) of every number are at the end.
 
-## The short answer {#short-answer}
+## TL;DR {#tldr}
 
 - **Start with Q4_K_M.** It takes less than a third of the space of the original 16-bit model. On Llama 3.1 8B, its average over five benchmarks was 69.15, against 69.47 for the 16-bit model. See [what each quantization costs](#quality).
 - **Take Q5_K_M or Q6_K when your graphics card holds the file whole.** They are closer still to the original, for about a sixth and a third more memory than Q4_K_M.
 - **Q8_0 is almost the original, but larger and slower.** It is about 1.7 times the size of Q4_K_M. On the device of llama.cpp's own table, Llama 3.1 8B wrote 51 tokens per second at Q8_0 and 72 at Q4_K_M.
 - **Below 4 bits, the loss grows quickly.** On a math test, Q4_K_M lost 0.2 points and Q3_K_S lost 9.3. If you need a 3-bit file, take Q3_K_M or Q3_K_L, made with an [importance matrix](#imatrix).
 
-## What a GGUF file is {#what-is-gguf}
+## What is GGUF? {#what-is-gguf}
 
 GGUF is the file format of llama.cpp and of GGML, the library it is built on. One file holds everything a program needs to load the model: the weights, and metadata such as the architecture, the tokenizer and the chat template. Programs map the file straight into memory, so it loads fast. GGUF replaced the older GGML, GGMF and GGJT files.
 
@@ -24,7 +24,7 @@ Models are first published in other formats, mostly as safetensors files with 16
 
 The file name follows a convention: the model, its size, the version and the encoding. A large model comes in shards, named `00001-of-00003` and so on, and you need all of them. A file whose name starts with `mmproj` is a vision projector, the part that lets a model read pictures. llama.cpp's guide advises keeping projectors at 16 or 8 bits: they are small, and their quality affects every answer about a picture.
 
-## What quantization does {#what-is-quantization}
+## What is quantization? {#what-is-quantization}
 
 A model's weights are numbers, and the original model stores each one in 16 bits. Quantization stores them in fewer bits. The weights are cut into blocks, and each block keeps one shared scale and a small whole number for each weight. Q8_0, for example, keeps blocks of 32 weights with 8 bits each and a 16-bit scale, which comes to 8.5 bits per weight.
 
@@ -36,7 +36,7 @@ Fewer bits change three things:
 
 Reading a prompt changes less. On the same device, Llama 3.1 8B read 822 tokens per second at Q4_K_M and 865 at Q8_0.
 
-## The names, decoded {#names}
+## What does Q4_K_M mean? {#names}
 
 - **Q and a number:** quantized, with about that many bits for most weights. Q4 is about 4 bits, and Q8 about 8.
 - **K:** a k-quant, the family that llama.cpp added in June 2023. Its blocks are grouped in super-blocks of 256 weights, which store the blocks' scales in fewer bits.
@@ -70,7 +70,7 @@ The table shows each common type on Llama 3.1 8B, from llama.cpp's own documenta
 
 From Q8_0 down to Q4_K_S, each step gives a smaller file and faster writing. Below that, the perplexity grows faster than the file shrinks, and writing gets no faster.
 
-## What each quantization costs in quality {#quality}
+## How much quality do you lose? {#quality}
 
 Perplexity measures how well a model predicts a known text; the lower, the better. It is a quick test, but it does not show everything: two files with the same perplexity can do differently on a task. A study from January 2026 tested Llama 3.1 8B Instruct in each common quantization, on math (GSM8K), knowledge (MMLU), following instructions (IFEval) and two more benchmarks, all with llama.cpp.
 
@@ -95,7 +95,7 @@ What the numbers show:
 - **The format matters, not only the bits.** Q3_K_M and Q3_K_L lost much less than Q3_K_S. Q4_0, the old format, averaged 1.2 points below Q4_K_S at the same size.
 - **These are the results of one model with 8 billion parameters.** Other models may lose more or less, so treat the numbers as a guide, not as a rule.
 
-## The importance matrix (imatrix) {#imatrix}
+## What is an imatrix? {#imatrix}
 
 An importance matrix records which weights matter most while a model reads a sample of text. `llama-imatrix` makes one, and `llama-quantize --imatrix` uses it to round the important weights more carefully. The result is an ordinary GGUF file of the same type and size, and every program that runs GGUF runs it. Some repositories hold the importance matrix itself, a file with `imatrix` in its name. You don't need it to run the model.
 
@@ -114,7 +114,7 @@ When llama.cpp added the importance matrix to every k-quant, its author measured
 
 The importance matrix helps most at the lowest bits. At 3 bits and below, choose a file made with one. The model card usually says whether the files were.
 
-## Q4_K_M, IQ4_XS, UD-Q4_K_XL or QAT {#4-bit}
+## Q4_K_M vs IQ4_XS vs UD-Q4_K_XL {#4-bit}
 
 Most models come in several 4-bit files. These are the sizes of two current models, from their repositories on Hugging Face:
 
@@ -136,7 +136,7 @@ Most models come in several 4-bit files. These are the sizes of two current mode
 
 A vision model also needs its projector: 0.92 GB at 16 bits for Qwen3.5 9B, and 0.18 GB for Gemma 4 12B.
 
-## Which file to download {#choose}
+## Which quantization should you use? {#choose}
 
 Replies come fastest when your graphics card holds the whole file, with room for the context: the conversation and the files you give it. Hearthscale's recommendations count 15 percent of the file size for the context, and at least 1.5 GB, and Hearthscale Server keeps 512 MB of graphics memory for other programs. By that rule, for the model file alone:
 
@@ -155,13 +155,13 @@ To choose:
 
 To see the models recommended for your memory, with their sizes, choose your graphics card and system memory on [What AI models can your device run?](/what-can-i-run)
 
-## The context can be quantized too {#kv-cache}
+## Quantizing the KV cache {#kv-cache}
 
 While a model works, it keeps the context in its KV cache, in memory beside the weights. A long context can take several gigabytes. llama.cpp stores the cache at 16 bits unless you set another type, and the `q8_0` type takes 8.5 bits, about half the memory. In tests by a llama.cpp developer, an 8-bit cache changed the perplexity less than a 5- or 4-bit one.
 
 In Hearthscale Server, the cache types are among the **Memory and cache options** of a model's **Load** tab. A quantized V cache needs flash attention. See [Model settings](/docs/server/models/settings#load). How much memory a long context takes differs by model: [the context of a coding agent](/blog/local-llm-for-coding#context) compares eight models.
 
-## Choose a quantization in Hearthscale {#hearthscale}
+## Downloading a quantization in Hearthscale {#hearthscale}
 
 In Hearthscale Server, open **Explore**. **Recommended** lists the models recommended for this device, with the files of each model. Choose a model, then a file under **Download options**. The mark below the file shows whether your graphics card holds the whole model (**Full GPU offload possible**) or part of it (**Partial GPU offload possible**), or whether the file is likely too large for the device. Hover over the mark to see the sizes used in the estimate.
 
