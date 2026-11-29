@@ -820,7 +820,7 @@ const messages: Messages = {
         {
           question: 'Server에서 로컬 LLM API를 쓸 수 있나요?',
           answer:
-            '예. Server가 실행되는 기기의 다른 프로그램은 API & access의 토큰으로 http://127.0.0.1:7283/v1의 OpenAI 호환 API를 통해 모델을 사용할 수 있습니다. 이 주소는 해당 기기에서만 작동하므로, 다른 기기에서는 Hearthscale을 통해 Server를 사용합니다. 이 API는 Chat Completions를 제공하며, OpenAI의 Responses API는 제공하지 않습니다.',
+            '예. Server가 실행되는 기기의 다른 프로그램은 API & access의 토큰으로 http://127.0.0.1:7283/v1의 OpenAI 호환 API를 통해 모델을 사용할 수 있습니다. 이 주소는 해당 기기에서만 작동하므로, 다른 기기에서는 Hearthscale을 통해 Server를 사용합니다. 이 API는 OpenAI의 Chat Completions 및 Responses API와 Anthropic의 Messages API에 응답합니다.',
         },
         {
           question: 'Docker에서 Server를 실행할 수 있나요?',

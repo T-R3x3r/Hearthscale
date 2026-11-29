@@ -817,7 +817,7 @@ const messages: Messages = {
         {
           question: 'ServerにはローカルLLMのAPIがありますか？',
           answer:
-            'はい。Serverを動かしているデバイス上のほかのプログラムは、API & accessのトークンを使って、OpenAI互換API（http://127.0.0.1:7283/v1）からモデルを使えます。このアドレスはそのデバイス上でしか使えないため、ほかのデバイスはHearthscaleを通じてServerを使います。APIが提供するのはChat Completionsで、OpenAIのResponses APIには対応していません。',
+            'はい。Serverを動かしているデバイス上のほかのプログラムは、API & accessのトークンを使って、OpenAI互換API（http://127.0.0.1:7283/v1）からモデルを使えます。このアドレスはそのデバイス上でしか使えないため、ほかのデバイスはHearthscaleを通じてServerを使います。APIは、OpenAIのChat CompletionsとResponses API、AnthropicのMessages APIに応答します。',
         },
         {
           question: 'ServerはDockerで動かせますか？',

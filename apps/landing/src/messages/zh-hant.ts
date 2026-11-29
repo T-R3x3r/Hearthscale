@@ -818,7 +818,7 @@ const messages: Messages = {
         {
           question: 'Server 有本地 LLM API 嗎？',
           answer:
-            '有。Server 所在裝置上的其他程式，可以透過相容 OpenAI 的 API（http://127.0.0.1:7283/v1），搭配 API & access 中的權杖使用模型。這個位址只在該裝置上有效，因此其他裝置要透過 Hearthscale 使用 Server。此 API 提供 Chat Completions，不提供 OpenAI 的 Responses API。',
+            '有。Server 所在裝置上的其他程式，可以透過相容 OpenAI 的 API（http://127.0.0.1:7283/v1），搭配 API & access 中的權杖使用模型。這個位址只在該裝置上有效，因此其他裝置要透過 Hearthscale 使用 Server。此 API 回應 OpenAI 的 Chat Completions 和 Responses API，以及 Anthropic 的 Messages API。',
         },
         {
           question: '可以用 Docker 執行 Server 嗎？',

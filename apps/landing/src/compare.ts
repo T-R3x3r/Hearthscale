@@ -84,10 +84,7 @@ export const COMPARE = {
           },
           {
             label: 'API',
-            cells: [
-              'OpenAI-compatible, no Responses API',
-              'Ollama, OpenAI- and Anthropic-compatible',
-            ],
+            cells: ['OpenAI- and Anthropic-compatible', 'Ollama, OpenAI- and Anthropic-compatible'],
           },
           { label: 'Cloud models', cells: ['Add a cloud service', 'Ollama’s cloud models'] },
         ],

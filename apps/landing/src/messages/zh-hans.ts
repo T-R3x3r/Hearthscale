@@ -819,7 +819,7 @@ const messages: Messages = {
         {
           question: 'Server 提供本地大模型 API 吗？',
           answer:
-            '提供。Server 所在设备上的其他程序可以通过 http://127.0.0.1:7283/v1 上与 OpenAI 兼容的 API 使用模型，令牌可在 API & access 中获取。该地址仅在这台设备上有效，因此其他设备需通过 Hearthscale 使用 Server。该 API 提供 Chat Completions，不提供 OpenAI 的 Responses API。',
+            '提供。Server 所在设备上的其他程序可以通过 http://127.0.0.1:7283/v1 上与 OpenAI 兼容的 API 使用模型，令牌可在 API & access 中获取。该地址仅在这台设备上有效，因此其他设备需通过 Hearthscale 使用 Server。该 API 响应 OpenAI 的 Chat Completions 和 Responses API，以及 Anthropic 的 Messages API。',
         },
         {
           question: '可以在 Docker 中运行 Server 吗？',

@@ -837,7 +837,7 @@ const messages: Messages = {
         {
           question: '¿El Server tiene una API de LLM local?',
           answer:
-            'Sí. Otros programas del dispositivo del Server pueden usar los modelos a través de una API compatible con OpenAI en http://127.0.0.1:7283/v1, con el token de API & access. La dirección solo funciona en ese dispositivo, así que los demás dispositivos usan el Server a través de Hearthscale. La API ofrece Chat Completions, no la Responses API de OpenAI.',
+            'Sí. Otros programas del dispositivo del Server pueden usar los modelos a través de una API compatible con OpenAI en http://127.0.0.1:7283/v1, con el token de API & access. La dirección solo funciona en ese dispositivo, así que los demás dispositivos usan el Server a través de Hearthscale. La API es compatible con Chat Completions y la Responses API de OpenAI y con la Messages API de Anthropic.',
         },
         {
           question: '¿Puedo ejecutar el Server en Docker?',
