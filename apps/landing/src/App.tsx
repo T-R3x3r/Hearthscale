@@ -2050,7 +2050,7 @@ const GUIDES: Partial<Record<Page, readonly string[]>> = {
   compareWisprFlow: ['transcribe-audio-to-text'],
   meetingNotes: ['transcribe-audio-to-text'],
   imageGenerator: ['local-ai-image-generator'],
-  musicGenerator: ['remove-vocals-from-a-song'],
+  musicGenerator: ['local-ai-music-generator', 'remove-vocals-from-a-song'],
   run: [
     'local-ai-nvidia-gpu',
     'local-ai-amd-gpu',
