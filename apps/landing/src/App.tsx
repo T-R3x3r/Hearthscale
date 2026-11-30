@@ -465,12 +465,12 @@ function Nav({
                 {m.nav.marketplace}
               </a>
               <div className="site-nav-more">
-                <a href="/docs" data-current={page === 'changelog' || page === 'blog'}>
+                <a href="/docs/app" data-current={page === 'changelog' || page === 'blog'}>
                   {m.nav.resources}
                 </a>
                 <div className="site-nav-more-menu">
                   <div className="hs-menu hs-menu-surface">
-                    <a href="/docs">{m.nav.docs}</a>
+                    <a href="/docs/app">{m.nav.docs}</a>
                     <a href="/changelog" data-current={page === 'changelog'}>
                       {m.nav.changelog}
                     </a>
@@ -1083,7 +1083,7 @@ function Footer({
         </div>
         <div className="site-footer-col">
           <strong>{m.footer.developers}</strong>
-          <a href="/docs">{m.nav.docs}</a>
+          <a href="/docs/app">{m.nav.docs}</a>
           <a href="/docs/developers">{m.footer.build}</a>
           <a href="/account/publishing">{m.footer.publish}</a>
           <a href="https://github.com/T-R3x3r/hearthscale-releases">GitHub</a>
