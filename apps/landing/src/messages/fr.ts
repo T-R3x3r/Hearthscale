@@ -615,16 +615,42 @@ const messages: Messages = {
           body: 'Vos conversations, vos fichiers et vos enregistrements ne sont jamais envoyés à un service cloud pour obtenir une réponse. Ils restent sur votre appareil.',
         },
         {
+          title: 'Découvrez ce que votre appareil peut exécuter.',
+          body: 'Avant que vous téléchargiez un modèle, Hearthscale Server indique la mémoire qu’il nécessite et si votre carte graphique peut le contenir entièrement. Les cartes graphiques NVIDIA, AMD et Intel sont prises en charge, et sans carte graphique, le processeur fait le travail.',
+        },
+        {
           title: 'Partagez vos modèles sur votre réseau.',
           body: 'Exécutez Hearthscale Server sur votre appareil le plus puissant, et vos autres appareils pourront utiliser ses modèles. Sur un même réseau, aucun compte ni accès à internet n’est nécessaire.',
         },
       ],
+      steps: {
+        title: 'Du téléchargement à l’IA hors ligne.',
+        items: [
+          {
+            title: 'Installez Hearthscale.',
+            body: 'Téléchargez Hearthscale et installez-le sur votre appareil Windows ou Linux. Hearthscale Server, qui exécute les modèles, est inclus.',
+          },
+          {
+            title: 'Téléchargez vos modèles.',
+            body: 'Installez Ash depuis le Marketplace pour discuter, ainsi que toute autre app de votre choix, comme Dictation ou Image studio. Choisissez les modèles recommandés pour votre appareil et téléchargez-les tant que vous êtes encore en ligne.',
+          },
+          {
+            title: 'Coupez la connexion.',
+            body: 'Désactivez le Wi-Fi ou débranchez le câble réseau, puis posez une question à Ash. La réponse vient du modèle présent sur votre appareil.',
+          },
+        ],
+      },
       faqNote: 'Questions fréquentes sur l’IA hors ligne.',
       faq: [
         {
           question: 'Hearthscale fonctionne-t-il sans connexion internet ?',
           answer:
             'Oui. Une fois Hearthscale et un modèle installés, vous pouvez couper la connexion. Vos conversations, vos apps et vos modèles continuent de fonctionner.',
+        },
+        {
+          question: 'Existe-t-il une application d’IA hors ligne pour Windows ?',
+          answer:
+            'Oui. Hearthscale fonctionne sous Windows 10 et 11 et sous Linux 64 bits. Une fois vos modèles téléchargés, vous pouvez discuter, dicter, transcrire des enregistrements et créer des images et de la musique sans connexion internet.',
         },
         {
           question: 'Peut-on utiliser ChatGPT hors ligne ?',
@@ -642,9 +668,19 @@ const messages: Messages = {
             'Tout modèle pris en charge par un moteur d’inférence de Hearthscale Server : des modèles de chat comme Qwen et Gemma, et des modèles de parole, d’image, de musique et de vidéo. Avant tout téléchargement, le Server indique quels modèles votre appareil peut exécuter.',
         },
         {
+          question: 'Combien de mémoire faut-il pour un modèle d’IA hors ligne ?',
+          answer:
+            'Un modèle de chat a besoin de mémoire pour ses fichiers et pour la conversation. En 4 bits, les fichiers occupent environ 0,6 Go par milliard de paramètres : une carte graphique de 8 Go peut donc contenir entièrement un modèle de chat d’environ 9 milliards de paramètres. Sans carte graphique, avec 16 Go de mémoire vive, le processeur exécute un modèle de 8 Go au plus.',
+        },
+        {
           question: 'Faut-il un appareil puissant ?',
           answer:
             'Non. Une carte graphique accélère les modèles, mais elle n’est pas indispensable. Les petits modèles fonctionnent sur un ordinateur portable ordinaire.',
+        },
+        {
+          question: 'Peut-on créer des images et de la musique hors ligne ?',
+          answer:
+            'Oui. Installez Image studio ou Music studio depuis le Marketplace, et téléchargez un modèle pour chacune tant que vous êtes en ligne. Ensuite, vous créez et modifiez des images et des chansons sur votre appareil, sans connexion.',
         },
         {
           question: 'Hearthscale est-il gratuit ?',

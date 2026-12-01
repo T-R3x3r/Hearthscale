@@ -1955,7 +1955,10 @@ function Compare({ compare }: { compare: NonNullable<LandingWords['compare']> })
 const LANDING_ART: {
   [Name in keyof typeof en.landing]: LandingArt<(typeof en.landing)[Name]['points']>;
 } = {
-  offline: { marks: [OfflineGlyph, AppsGlyph, LockClosedGlyph, 'server'] },
+  offline: {
+    marks: [OfflineGlyph, AppsGlyph, LockClosedGlyph, GraphicsGlyph, 'server'],
+    guide: '/blog/run-ai-locally',
+  },
   private: { marks: [LockClosedGlyph, PersonGlyph, 'secure', PairedGlyph] },
   airGapped: { marks: [OfflineGlyph, 'server', LockClosedGlyph, DeviceGlyph, ShieldGlyph] },
   server: {
@@ -2040,7 +2043,12 @@ const COMPARE_ART: {
 /** The blog's posts that a page sends its reader on to, by their slugs.
  *  The posts are in English, so only the English page lists them. */
 const GUIDES: Partial<Record<Page, readonly string[]>> = {
-  offline: ['run-ai-locally', 'local-ai-without-gpu'],
+  offline: [
+    'run-ai-locally',
+    'local-ai-without-gpu',
+    'local-ai-image-generator',
+    'transcribe-audio-to-text',
+  ],
   private: ['run-ai-locally'],
   airGapped: ['run-ai-locally'],
   server: ['run-ai-locally'],

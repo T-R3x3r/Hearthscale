@@ -603,16 +603,42 @@ const messages: Messages = {
           body: '你的對話、檔案與錄音絕不會傳送到雲端服務來取得回覆，而是留在你的裝置上。',
         },
         {
+          title: '查看你的裝置能執行哪些模型。',
+          body: '下載模型之前，Hearthscale Server 會顯示模型需要多少記憶體，以及你的顯示卡能否完整容納。NVIDIA、AMD 和 Intel 顯示卡都能使用；沒有顯示卡時，由處理器執行運算。',
+        },
+        {
           title: '在區域網路中共用模型。',
           body: '在你效能最強的裝置上執行 Hearthscale Server，其他裝置就能使用上面的模型。在同一個網路中，不需要帳號，也不需要網際網路。',
         },
       ],
+      steps: {
+        title: '從下載到離線使用。',
+        items: [
+          {
+            title: '安裝 Hearthscale。',
+            body: '下載 Hearthscale，並安裝在你的 Windows 或 Linux 裝置上。執行模型的 Hearthscale Server 會隨附安裝。',
+          },
+          {
+            title: '下載模型。',
+            body: '從 Marketplace 安裝用來聊天的 Ash，以及你想要的其他 App，例如 Dictation 或 Image studio。選擇推薦給你裝置的模型，趁著仍有網路連線時下載。',
+          },
+          {
+            title: '中斷網路連線。',
+            body: '關閉 Wi-Fi 或拔除網路線，然後向 Ash 提問。回答來自你裝置上的模型。',
+          },
+        ],
+      },
       faqNote: '關於離線 AI 的常見問題。',
       faq: [
         {
           question: 'Hearthscale 不連網也能使用嗎？',
           answer:
             '可以。安裝好 Hearthscale 和模型後，就能中斷網路連線，聊天、App 與模型都會照常運作。',
+        },
+        {
+          question: '有適用於 Windows 的離線 AI 軟體嗎？',
+          answer:
+            '有。Hearthscale 可在 Windows 10、11 與 64 位元 Linux 上執行。下載好模型後，不需網路連線也能聊天、語音輸入、把錄音轉成逐字稿，以及製作圖片和音樂。',
         },
         {
           question: 'ChatGPT 可以離線使用嗎？',
@@ -630,8 +656,18 @@ const messages: Messages = {
             'Hearthscale Server 的執行環境能執行的任何模型都可以：包括 Qwen 和 Gemma 等聊天模型，以及語音、圖片、音樂和影片模型。下載模型之前，Server 會顯示你的裝置能執行哪些模型。',
         },
         {
+          question: '離線 AI 模型需要多少記憶體？',
+          answer:
+            '聊天模型的檔案和對話都需要占用記憶體。以 4 位元量化計算，每 10 億個參數的檔案約占 0.6 GB，因此 8 GB 的顯示卡能完整容納約 90 億個參數的聊天模型。如果沒有顯示卡，系統記憶體為 16 GB，則由處理器執行最大 8 GB 的模型。',
+        },
+        {
           question: '需要高效能的裝置嗎？',
           answer: '不需要。顯示卡能讓模型跑得更快，但並非必要。較小的模型在一般筆電上就能運作。',
+        },
+        {
+          question: '可以離線製作圖片和音樂嗎？',
+          answer:
+            '可以。從 Marketplace 安裝 Image studio 或 Music studio，並在連網時為每個 App 下載一個模型。之後，不需網路連線，也能在你的裝置上製作和編輯圖片與歌曲。',
         },
         {
           question: 'Hearthscale 是免費的嗎？',

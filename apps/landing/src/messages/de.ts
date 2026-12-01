@@ -615,16 +615,42 @@ const messages: Messages = {
           body: 'Für eine Antwort werden deine Unterhaltungen, Dateien und Aufnahmen nie an einen Cloud-Dienst gesendet. Sie bleiben auf deinem Gerät.',
         },
         {
+          title: 'Sieh, was dein Gerät ausführen kann.',
+          body: 'Bevor du ein Modell herunterlädst, zeigt Hearthscale Server, wie viel Speicher es braucht und ob deine Grafikkarte es vollständig fasst. Grafikkarten von NVIDIA, AMD und Intel werden unterstützt, und ohne Grafikkarte übernimmt der Prozessor die Arbeit.',
+        },
+        {
           title: 'Modelle im Netzwerk teilen.',
           body: 'Führe Hearthscale Server auf deinem leistungsstärksten Gerät aus, und deine anderen Geräte können die Modelle dort nutzen. Im selben Netzwerk brauchst du weder Account noch Internetzugang.',
         },
       ],
+      steps: {
+        title: 'Vom Download zur Offline-KI.',
+        items: [
+          {
+            title: 'Installiere Hearthscale.',
+            body: 'Lade Hearthscale herunter und installiere es auf deinem Gerät mit Windows oder Linux. Hearthscale Server, der die Modelle ausführt, ist enthalten.',
+          },
+          {
+            title: 'Lade deine Modelle herunter.',
+            body: 'Installiere Ash aus dem Marketplace, um zu chatten, und jede weitere App, die du möchtest, etwa Dictation oder Image studio. Wähle die Modelle, die für dein Gerät empfohlen sind, und lade sie herunter, solange du noch online bist.',
+          },
+          {
+            title: 'Trenne die Verbindung.',
+            body: 'Schalte das WLAN aus oder zieh das Netzwerkkabel ab und stell Ash dann eine Frage. Die Antwort kommt vom Modell auf deinem Gerät.',
+          },
+        ],
+      },
       faqNote: 'Häufige Fragen zu Offline-KI.',
       faq: [
         {
           question: 'Funktioniert Hearthscale ohne Internetverbindung?',
           answer:
             'Ja. Sobald Hearthscale und ein Modell installiert sind, kannst du die Verbindung trennen. Deine Chats, Apps und Modelle funktionieren weiter.',
+        },
+        {
+          question: 'Gibt es eine Offline-KI-App für Windows?',
+          answer:
+            'Ja. Hearthscale läuft unter Windows 10 und 11 und unter 64-Bit-Linux. Sobald deine Modelle heruntergeladen sind, kannst du ohne Internetverbindung chatten, diktieren, Aufnahmen transkribieren und Bilder und Musik erstellen.',
         },
         {
           question: 'Kann ich ChatGPT offline nutzen?',
@@ -642,9 +668,19 @@ const messages: Messages = {
             'Jedes Modell, das eine Runtime von Hearthscale Server ausführen kann: Chatmodelle wie Qwen und Gemma sowie Modelle für Sprache, Bilder, Musik und Video. Der Server zeigt dir, welche Modelle auf deinem Gerät laufen können, bevor du eines herunterlädst.',
         },
         {
+          question: 'Wie viel Speicher braucht ein Offline-KI-Modell?',
+          answer:
+            'Ein Chatmodell braucht Speicher für seine Dateien und für die Unterhaltung. Bei 4 Bit belegen die Dateien etwa 0,6 GB pro Milliarde Parameter, eine Grafikkarte mit 8 GB fasst also ein Chatmodell mit etwa 9 Milliarden Parametern vollständig. Ohne Grafikkarte und mit 16 GB Arbeitsspeicher führt der Prozessor ein Modell bis 8 GB aus.',
+        },
+        {
           question: 'Brauche ich ein leistungsstarkes Gerät?',
           answer:
             'Nein. Eine Grafikkarte macht Modelle schneller, ist aber nicht nötig. Kleinere Modelle laufen auch auf einem gewöhnlichen Laptop.',
+        },
+        {
+          question: 'Kann ich offline Bilder und Musik erstellen?',
+          answer:
+            'Ja. Installiere Image studio oder Music studio aus dem Marketplace und lade für jede App ein Modell herunter, solange du online bist. Danach erstellst und bearbeitest du Bilder und Songs auf deinem Gerät, ganz ohne Verbindung.',
         },
         {
           question: 'Ist Hearthscale kostenlos?',

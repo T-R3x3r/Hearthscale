@@ -608,16 +608,42 @@ const messages: Messages = {
           body: 'Suas conversas, arquivos e gravações nunca são enviados a um serviço na nuvem para gerar uma resposta. Eles ficam no seu dispositivo.',
         },
         {
+          title: 'Veja o que o seu dispositivo consegue rodar.',
+          body: 'Antes de você baixar um modelo, o Hearthscale Server mostra de quanta memória ele precisa e se a sua placa de vídeo comporta o modelo inteiro. Placas de vídeo NVIDIA, AMD e Intel funcionam, e sem placa de vídeo o processador faz o trabalho.',
+        },
+        {
           title: 'Compartilhe modelos na sua rede.',
           body: 'Rode o Hearthscale Server no seu dispositivo mais potente, e seus outros dispositivos poderão usar os modelos que estão nele. Na mesma rede, você não precisa de conta nem de acesso à internet.',
         },
       ],
+      steps: {
+        title: 'Do download à IA offline.',
+        items: [
+          {
+            title: 'Instale o Hearthscale.',
+            body: 'Baixe o Hearthscale e instale no seu dispositivo com Windows ou Linux. O Hearthscale Server, que roda os modelos, vem junto.',
+          },
+          {
+            title: 'Baixe seus modelos.',
+            body: 'Instale o Ash pelo Marketplace para conversar, além de qualquer outro app que você quiser, como o Dictation ou o Image studio. Escolha os modelos recomendados para o seu dispositivo e baixe-os enquanto ainda estiver online.',
+          },
+          {
+            title: 'Desligue a conexão.',
+            body: 'Desligue o Wi-Fi ou desconecte o cabo de rede e depois faça uma pergunta ao Ash. A resposta vem do modelo no seu dispositivo.',
+          },
+        ],
+      },
       faqNote: 'Perguntas frequentes sobre IA offline.',
       faq: [
         {
           question: 'O Hearthscale funciona sem conexão com a internet?',
           answer:
             'Sim. Depois de instalar o Hearthscale e um modelo, você pode desligar a conexão. Seus chats, apps e modelos continuam funcionando.',
+        },
+        {
+          question: 'Existe um app de IA offline para Windows?',
+          answer:
+            'Sim. O Hearthscale roda no Windows 10 e 11 e no Linux de 64 bits. Depois de baixar seus modelos, você pode conversar, ditar, transcrever gravações e criar imagens e músicas sem conexão com a internet.',
         },
         {
           question: 'Posso usar o ChatGPT offline?',
@@ -635,9 +661,19 @@ const messages: Messages = {
             'Qualquer modelo que um runtime do Hearthscale Server consiga rodar: modelos de chat como Qwen e Gemma, e modelos de fala, imagem, música e vídeo. O Server mostra quais modelos seu dispositivo consegue rodar antes de você baixar um.',
         },
         {
+          question: 'De quanta memória um modelo de IA offline precisa?',
+          answer:
+            'Um modelo de chat precisa de memória para os arquivos dele e para a conversa. Em 4 bits, os arquivos ocupam cerca de 0,6 GB por bilhão de parâmetros, então uma placa de vídeo de 8 GB comporta por inteiro um modelo de chat de cerca de 9 bilhões de parâmetros. Sem placa de vídeo e com 16 GB de memória RAM, o processador roda um modelo de até 8 GB.',
+        },
+        {
           question: 'Preciso de um dispositivo potente?',
           answer:
             'Não. Uma placa de vídeo deixa os modelos mais rápidos, mas não é obrigatória. Modelos menores funcionam em um notebook comum.',
+        },
+        {
+          question: 'Posso criar imagens e músicas offline?',
+          answer:
+            'Sim. Instale o Image studio ou o Music studio pelo Marketplace e baixe um modelo para cada um enquanto estiver online. Depois disso, você cria e edita imagens e músicas no seu dispositivo, sem conexão.',
         },
         {
           question: 'O Hearthscale é gratuito?',
