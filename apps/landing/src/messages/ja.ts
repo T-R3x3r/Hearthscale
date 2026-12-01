@@ -1479,11 +1479,12 @@ const messages: Messages = {
       },
       compare: {
         title: 'Music studioとSunoの比較。',
-        note: 'Sunoは、ブラウザ（Macでも可）と、iPhone・Android向けアプリで使えるオンラインサービスです。Music studioでは、曲は自分のデバイスで作られます。Sunoに関する情報は、2026年11月16日時点のsuno.comに基づいています。',
+        note: 'Sunoは、ブラウザ（Macでも可）と、iPhone・Android向けアプリで使えるオンラインサービスです。Music studioでは、曲は自分のデバイスで作られます。Sunoに関する情報は、2026年12月1日時点のsuno.comに基づいています。',
         columns: ['Music studio', 'Suno Free', 'Suno Pro'],
         rows: [
           { label: '価格', cells: ['無料', '無料', '月額10 USD、または年額96 USD'] },
-          { label: '曲数', cells: ['クレジットも上限もなし', '1日最大10曲', '月500曲'] },
+          { label: '曲の生成クレジット', cells: ['不要', '1日50クレジット', '月2,500クレジット'] },
+          { label: '曲のダウンロード', cells: ['書き出しは無制限', 'なし', '月20曲'] },
           {
             label: '曲が作られる場所',
             cells: ['自分のデバイス', 'Sunoのオンラインサービス', 'Sunoのオンラインサービス'],

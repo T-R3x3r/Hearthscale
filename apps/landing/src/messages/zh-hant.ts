@@ -1460,11 +1460,12 @@ const messages: Messages = {
       },
       compare: {
         title: 'Music studio 與 Suno 的比較。',
-        note: 'Suno 是線上服務，可在瀏覽器中使用（Mac 也可以），也有 iPhone 和 Android App。使用 Music studio，歌曲會在你自己的裝置上生成。關於 Suno 的資訊取自 2026 年 11 月 16 日的 suno.com。',
+        note: 'Suno 是線上服務，可在瀏覽器中使用（Mac 也可以），也有 iPhone 和 Android App。使用 Music studio，歌曲會在你自己的裝置上生成。關於 Suno 的資訊取自 2026 年 12 月 1 日的 suno.com。',
         columns: ['Music studio', 'Suno 免費版', 'Suno Pro'],
         rows: [
           { label: '價格', cells: ['免費', '免費', '每月 10 USD，或每年 96 USD'] },
-          { label: '歌曲數量', cells: ['不需點數，沒有上限', '每天最多 10 首', '每月 500 首'] },
+          { label: '歌曲點數', cells: ['不需點數', '每天 50 點', '每月 2,500 點'] },
+          { label: '歌曲下載', cells: ['匯出不受限制', '無', '每月 20 首'] },
           {
             label: '歌曲在哪裡生成',
             cells: ['在你的裝置上', '在 Suno 的線上服務', '在 Suno 的線上服務'],

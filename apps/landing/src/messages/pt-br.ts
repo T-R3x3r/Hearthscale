@@ -1487,11 +1487,18 @@ const messages: Messages = {
       },
       compare: {
         title: 'Como o Music studio se compara ao Suno.',
-        note: 'O Suno é um serviço online que funciona no navegador, também no Mac, e em apps para iPhone e Android. Com o Music studio, as músicas são criadas no seu próprio dispositivo. Os dados sobre o Suno foram consultados no suno.com em 16 de novembro de 2026.',
+        note: 'O Suno é um serviço online que funciona no navegador, também no Mac, e em apps para iPhone e Android. Com o Music studio, as músicas são criadas no seu próprio dispositivo. Os dados sobre o Suno foram consultados no suno.com em 1º de dezembro de 2026.',
         columns: ['Music studio', 'Suno Free', 'Suno Pro'],
         rows: [
           { label: 'Preço', cells: ['Grátis', 'Grátis', '10 USD por mês, ou 96 USD por ano'] },
-          { label: 'Músicas', cells: ['Sem créditos nem limite', 'Até 10 por dia', '500 por mês'] },
+          {
+            label: 'Créditos para músicas',
+            cells: ['Não são necessários', '50 por dia', '2.500 por mês'],
+          },
+          {
+            label: 'Downloads de músicas',
+            cells: ['Exportação sem limite', 'Nenhum', '20 por mês'],
+          },
           {
             label: 'Onde as músicas são criadas',
             cells: ['No seu dispositivo', 'No serviço online do Suno', 'No serviço online do Suno'],

@@ -1498,13 +1498,17 @@ const messages: Messages = {
       },
       compare: {
         title: 'Music studio frente a Suno.',
-        note: 'Suno es un servicio en línea que funciona en un navegador, también en Mac, y en apps para iPhone y Android. Con Music studio, las canciones se crean en tu propio dispositivo. Los datos sobre Suno proceden de suno.com, consultado el 16 de noviembre de 2026.',
+        note: 'Suno es un servicio en línea que funciona en un navegador, también en Mac, y en apps para iPhone y Android. Con Music studio, las canciones se crean en tu propio dispositivo. Los datos sobre Suno proceden de suno.com, consultado el 1 de diciembre de 2026.',
         columns: ['Music studio', 'Suno Free', 'Suno Pro'],
         rows: [
           { label: 'Precio', cells: ['Gratis', 'Gratis', '10 USD al mes o 96 USD al año'] },
           {
-            label: 'Canciones',
-            cells: ['Sin créditos ni límite', 'Hasta 10 al día', '500 al mes'],
+            label: 'Créditos para canciones',
+            cells: ['No se necesitan', '50 al día', '2500 al mes'],
+          },
+          {
+            label: 'Descargas de canciones',
+            cells: ['Exportación sin límite', 'Ninguna', '20 al mes'],
           },
           {
             label: 'Dónde se crean las canciones',
