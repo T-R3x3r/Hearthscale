@@ -2045,12 +2045,13 @@ const COMPARE_ART: {
 const GUIDES: Partial<Record<Page, readonly string[]>> = {
   offline: [
     'run-ai-locally',
+    'run-gpt-oss-locally',
     'local-ai-without-gpu',
     'local-ai-image-generator',
     'transcribe-audio-to-text',
   ],
-  private: ['run-ai-locally'],
-  airGapped: ['run-ai-locally'],
+  private: ['run-ai-locally', 'run-gpt-oss-locally'],
+  airGapped: ['run-ai-locally', 'run-gpt-oss-locally'],
   server: ['run-ai-locally'],
   agent: ['local-llm-for-coding'],
   codingTools: ['local-llm-for-coding', 'ollama-vs-lm-studio'],

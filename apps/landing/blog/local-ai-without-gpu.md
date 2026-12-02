@@ -3,7 +3,7 @@ title: Run a local LLM without a GPU
 description: 'No graphics card? Run a local LLM on your processor on Windows or Linux: how fast common processors are, which models to choose, and why memory speed matters.'
 date: 2026-11-19
 updated: 2026-11-24
-guides: run-ai-locally, local-ai-intel-gpu, ollama-vs-lm-studio
+guides: run-ai-locally, local-ai-intel-gpu, ollama-vs-lm-studio, run-gpt-oss-locally
 ---
 
 You can run a local LLM without a graphics card (GPU), on the processor (CPU) alone. llama.cpp, the program behind many local AI apps, Hearthscale among them, runs language models on either. The replies come more slowly than on a graphics card, but a recent processor writes the reply of a 7B or 8B model at about 10 tokens per second, a few words every second.
