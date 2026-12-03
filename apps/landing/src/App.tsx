@@ -2061,6 +2061,7 @@ const GUIDES: Partial<Record<Page, readonly string[]>> = {
   imageGenerator: ['local-ai-image-generator'],
   musicGenerator: ['local-ai-music-generator', 'remove-vocals-from-a-song'],
   run: [
+    'best-local-llm',
     'local-ai-nvidia-gpu',
     'local-ai-amd-gpu',
     'local-ai-intel-gpu',
