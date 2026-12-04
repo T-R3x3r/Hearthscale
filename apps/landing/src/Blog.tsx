@@ -86,6 +86,11 @@ export function Guides({ title = 'Guides', slugs }: { title?: string; slugs: rea
   );
 }
 
+/** The three newest posts as glass cards. */
+export function NewestGuides() {
+  return <Guides slugs={posts.slice(0, 3).map(({ slug }) => slug)} />;
+}
+
 /** The list of posts at `/blog`, or one post at its own address. */
 export function Blog({ path }: { path: string }) {
   const post = postAt(path);

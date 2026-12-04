@@ -3,7 +3,7 @@ title: 'Run local AI on an AMD GPU: Vulkan or ROCm?'
 description: Run local LLMs on an AMD Radeon graphics card on Windows and Linux. See how fast each card is with llama.cpp, and whether Vulkan or ROCm is faster.
 date: 2026-11-19
 updated: 2026-11-26
-guides: best-local-llm, run-ai-locally, local-ai-nvidia-gpu, local-ai-image-generator, run-gpt-oss-locally
+guides: llama-cpp-windows, best-local-llm, run-ai-locally, local-ai-nvidia-gpu, local-ai-image-generator, run-gpt-oss-locally
 ---
 
 An AMD Radeon graphics card (GPU) runs local AI models well, on Windows and on Linux. llama.cpp, the program behind many local AI apps, Hearthscale among them, reaches a Radeon card in two ways: through Vulkan, which runs on every recent Radeon card with the driver it already has, and through ROCm, AMD's own platform for computing on its graphics cards.

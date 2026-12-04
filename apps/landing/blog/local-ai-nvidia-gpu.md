@@ -2,7 +2,7 @@
 title: 'Local LLMs on NVIDIA GPUs: RTX benchmarks, CUDA or Vulkan'
 description: How fast each GeForce RTX and GTX card runs a local LLM with llama.cpp, CUDA against Vulkan, gpt-oss-20b on 8 to 24 GB, and the models that each card holds.
 date: 2026-11-25
-guides: best-local-llm, run-ai-locally, local-ai-amd-gpu, local-ai-image-generator, run-gpt-oss-locally
+guides: llama-cpp-windows, best-local-llm, run-ai-locally, local-ai-amd-gpu, local-ai-image-generator, run-gpt-oss-locally
 ---
 
 An NVIDIA GeForce graphics card (GPU) runs local AI models fast, on Windows and on Linux. llama.cpp, the program behind many local AI apps, Hearthscale among them, reaches a GeForce card in two ways: through CUDA, NVIDIA's own platform for computing on its graphics cards, and through Vulkan, which runs on the cards of every maker.

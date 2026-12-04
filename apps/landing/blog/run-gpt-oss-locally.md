@@ -2,7 +2,7 @@
 title: 'gpt-oss-20b and 120b: VRAM, speed and how to run them offline'
 description: "ChatGPT runs on OpenAI's servers, but you can run OpenAI's open-weight gpt-oss models offline on your own device: the VRAM each needs, published speeds, scores and the setup."
 date: 2026-12-02
-guides: best-local-llm, local-ai-nvidia-gpu, local-ai-amd-gpu, local-llm-for-coding
+guides: llama-cpp-windows, best-local-llm, local-ai-nvidia-gpu, local-ai-amd-gpu, local-llm-for-coding
 ---
 
 ChatGPT runs on OpenAI's servers, and the ChatGPT apps send each message there. The models behind ChatGPT are not published, so ChatGPT itself cannot run without an internet connection.

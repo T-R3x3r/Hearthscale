@@ -104,6 +104,7 @@ const Docs = lazy(() => MODULES.docs().then((m) => ({ default: m.Docs })));
 const Changelog = lazy(() => MODULES.changelog().then((m) => ({ default: m.Changelog })));
 const Blog = lazy(() => MODULES.blog().then((m) => ({ default: m.Blog })));
 const Guides = lazy(() => MODULES.blog().then((m) => ({ default: m.Guides })));
+const NewestGuides = lazy(() => MODULES.blog().then((m) => ({ default: m.NewestGuides })));
 const Account = lazy(() => MODULES.account().then((m) => ({ default: m.Account })));
 const Publishing = lazy(() => MODULES.publishing().then((m) => ({ default: m.Publishing })));
 const Marketplace = lazy(() => MODULES.marketplace().then((m) => ({ default: m.Marketplace })));
@@ -2057,6 +2058,8 @@ const GUIDES: Partial<Record<Page, readonly string[]>> = {
   codingTools: ['local-llm-for-coding', 'ollama-vs-lm-studio'],
   dictation: ['transcribe-audio-to-text'],
   compareWisprFlow: ['transcribe-audio-to-text'],
+  compareOllama: ['ollama-vs-lm-studio', 'llama-cpp-windows'],
+  compareLmStudio: ['ollama-vs-lm-studio', 'llama-cpp-windows'],
   meetingNotes: ['transcribe-audio-to-text'],
   imageGenerator: ['local-ai-image-generator'],
   musicGenerator: ['local-ai-music-generator', 'remove-vocals-from-a-song'],
@@ -2103,6 +2106,15 @@ const PageGuides = memo(function PageGuides({ slugs }: { slugs: readonly string[
   return (
     <Suspense>
       <Guides slugs={slugs} />
+    </Suspense>
+  );
+});
+
+/** The newest guides, from the blog's module. */
+const HomeGuides = memo(function HomeGuides() {
+  return (
+    <Suspense>
+      <NewestGuides />
     </Suspense>
   );
 });
@@ -2219,6 +2231,7 @@ function App({
             <Hero scheme={scheme} os={os} h1={m.home.h1} lead={m.home.lead} />
             <Statement />
             <Rows scheme={scheme} />
+            {locale === 'en' && <HomeGuides />}
             <Faq note={m.home.faqNote} questions={m.home.faq} />
             <Close os={os} />
           </>

@@ -2,7 +2,7 @@
 title: 'Run local AI on an Intel Arc GPU: Vulkan or SYCL?'
 description: Run local LLMs on an Intel Arc graphics card or Intel integrated graphics, on Windows and Linux. See how fast each card is with llama.cpp, and when SYCL is faster.
 date: 2026-11-24
-guides: run-ai-locally, local-ai-without-gpu, local-ai-image-generator
+guides: llama-cpp-windows, run-ai-locally, local-ai-without-gpu, local-ai-image-generator
 ---
 
 An Intel Arc graphics card (GPU) runs local AI models on Windows and on Linux, and so do the Arc graphics inside Intel's Core Ultra processors. llama.cpp, the program behind many local AI apps, Hearthscale among them, reaches them in three ways: through Vulkan, which needs only the graphics driver; through SYCL, part of Intel's oneAPI; and through OpenVINO, Intel's own AI toolkit.

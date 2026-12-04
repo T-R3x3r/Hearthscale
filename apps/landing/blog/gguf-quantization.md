@@ -2,7 +2,7 @@
 title: 'GGUF quantization explained: Q4_K_M, Q5_K_M or Q8_0'
 description: 'What GGUF is, what Q4_K_M, Q5_K_M, Q8_0, IQ4_XS and imatrix mean, how much quality and memory each quantization costs, and which file to download.'
 date: 2026-11-27
-guides: best-local-llm, run-ai-locally, local-ai-nvidia-gpu, local-ai-without-gpu
+guides: llama-cpp-windows, best-local-llm, run-ai-locally, local-ai-nvidia-gpu, local-ai-without-gpu
 ---
 
 A GGUF file holds a language model for llama.cpp, the program behind many local AI apps, Hearthscale among them. A name such as `Qwen3.5-9B-Q4_K_M.gguf` also says how the model's weights are stored: `Q4_K_M` is the quantization, the number of bits kept for each weight and the way they are packed. The quantization decides how much memory and disk space a model takes, how fast it writes, and how much of its quality is lost.
