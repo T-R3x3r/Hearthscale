@@ -2,7 +2,7 @@
 title: How to run AI locally on Windows and Linux
 description: Run a local LLM and other AI models on your own device, for free. See what you need, how much memory a model takes, and every step to your first offline chat.
 date: 2026-11-18
-guides: best-local-llm, local-ai-nvidia-gpu, local-ai-without-gpu, ollama-vs-lm-studio, run-gpt-oss-locally
+guides: best-local-llm, local-ai-nvidia-gpu, local-ai-without-gpu, ollama-vs-lm-studio, open-webui-windows, run-gpt-oss-locally
 ---
 
 Local AI means AI models that run on your own device instead of on a company's servers. You download a model once. After that, your prompts and files stay on your device, the model works with no internet connection, and a request has no cost.

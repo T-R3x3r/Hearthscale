@@ -2,7 +2,7 @@
 title: 'How to install llama.cpp on Windows: CUDA, Vulkan or CPU'
 description: 'Install llama.cpp on Windows with PowerShell, winget or a release zip, choose the CUDA, Vulkan, ROCm or CPU build for your graphics card, and run your first model.'
 date: 2026-12-04
-guides: best-local-llm, local-ai-nvidia-gpu, gguf-quantization, local-ai-amd-gpu
+guides: open-webui-windows, best-local-llm, local-ai-nvidia-gpu, gguf-quantization, local-ai-amd-gpu
 ---
 
 llama.cpp is an open-source inference engine, written in C and C++ and published under the MIT licence, that runs language models in the GGUF format. Many local AI apps are built on it, Hearthscale among them. On Windows, llama.cpp has no installer of the usual kind. The project publishes a PowerShell install script, a winget package and a zip archive for each kind of graphics card, and the build you install decides whether a model runs on an NVIDIA card through CUDA, on any recent graphics card through Vulkan, or on the processor alone.
