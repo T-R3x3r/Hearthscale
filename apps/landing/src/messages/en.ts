@@ -1383,7 +1383,12 @@ export const en = {
         {
           question: 'Does it work with Zoom, Microsoft Teams and Google Meet?',
           answer:
-            'Yes, and with any other call program, in a browser or as an app. The sound is taken from your own device, not from the call service.',
+            'Yes, and with Webex, Zoho Meeting, Jitsi Meet, Slack huddles, Discord, WhatsApp and any other call program, in a browser or as an app. The sound is taken from your own device, not from the call service.',
+        },
+        {
+          question: 'Does it work for meetings in person, lectures and phone calls?',
+          answer:
+            'Yes. In a room, the microphone of your device records everyone who speaks near it, so a meeting in person or a lecture works like a call. A phone call is heard in full when you make it with a call program on your device. With a call on a separate phone, only what the microphone of your device hears is recorded.',
         },
         {
           question: 'Do I need consent to record a meeting?',

@@ -1324,7 +1324,12 @@ const messages: Messages = {
         {
           question: '可以搭配 Zoom、Microsoft Teams 和 Google Meet 使用嗎？',
           answer:
-            '可以，其他任何通話程式也都適用，無論是在瀏覽器中還是以 App 形式使用。聲音是從你自己的裝置擷取，而不是從通話服務取得。',
+            '可以。Webex、Zoho Meeting、Jitsi Meet、Slack、Discord、WhatsApp 等其他任何通話程式也都適用，無論是在瀏覽器中還是以 App 形式使用。聲音是從你自己的裝置擷取，而不是從通話服務取得。',
+        },
+        {
+          question: '實體會議、講座和電話也能使用嗎？',
+          answer:
+            '可以。在同一個空間裡，你的裝置的麥克風會錄下附近每位說話的人，因此實體會議或講座也能像通話一樣記錄。用裝置上的通話程式打電話時，對方的聲音也會完整收錄。用另一支電話通話時，只會錄下裝置麥克風聽到的聲音。',
         },
         {
           question: '錄製會議需要取得同意嗎？',

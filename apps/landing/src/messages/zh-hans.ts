@@ -1325,7 +1325,12 @@ const messages: Messages = {
         {
           question: '支持 Zoom、Microsoft Teams 和 Google Meet 吗？',
           answer:
-            '支持，其他任何通话软件也支持，无论是在浏览器中使用还是作为 App 使用。声音取自你自己的设备，而不是通话服务。',
+            '支持。Webex、Zoho Meeting、Jitsi Meet、Slack、Discord、WhatsApp 等其他任何通话软件也都支持，无论是在浏览器中使用还是作为 App 使用。声音取自你自己的设备，而不是通话服务。',
+        },
+        {
+          question: '线下会议、讲座和电话也能用吗？',
+          answer:
+            '可以。在同一个房间里，你的设备的麦克风会录下附近每个说话的人，所以线下会议或讲座也能像通话一样记录。用设备上的通话软件打电话时，对方的声音也会完整收录。用另一部电话通话时，只会录下设备麦克风听到的声音。',
         },
         {
           question: '录制会议需要征得同意吗？',

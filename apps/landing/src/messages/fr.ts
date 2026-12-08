@@ -1367,7 +1367,13 @@ const messages: Messages = {
         {
           question: 'Est-ce compatible avec Zoom, Microsoft Teams et Google Meet ?',
           answer:
-            'Oui, ainsi qu’avec toute autre application d’appel, dans un navigateur ou en tant qu’app. Le son est capté sur votre propre appareil, et non depuis le service d’appel.',
+            'Oui, ainsi qu’avec Webex, Zoho Meeting, Jitsi Meet, les huddles Slack, Discord, WhatsApp et toute autre application d’appel, dans un navigateur ou en tant qu’app. Le son est capté sur votre propre appareil, et non depuis le service d’appel.',
+        },
+        {
+          question:
+            'Est-ce adapté aux réunions en présentiel, aux cours et aux appels téléphoniques ?',
+          answer:
+            'Oui. Dans une salle, le microphone de votre appareil enregistre toutes les personnes qui parlent à proximité : une réunion en présentiel ou un cours fonctionne donc comme un appel. Un appel téléphonique est capté en entier lorsque vous le passez avec une application d’appel sur votre appareil. Pour un appel sur un téléphone séparé, seul ce qu’entend le microphone de votre appareil est enregistré.',
         },
         {
           question: 'Faut-il un consentement pour enregistrer une réunion ?',

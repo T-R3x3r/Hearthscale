@@ -1366,7 +1366,12 @@ const messages: Messages = {
         {
           question: 'Funktioniert das mit Zoom, Microsoft Teams und Google Meet?',
           answer:
-            'Ja, und mit jedem anderen Programm für Anrufe, im Browser oder als App. Der Ton kommt von deinem eigenen Gerät, nicht vom Dienst des Anrufs.',
+            'Ja, und mit Webex, Zoho Meeting, Jitsi Meet, Slack-Huddles, Discord, WhatsApp und jedem anderen Programm für Anrufe, im Browser oder als App. Der Ton kommt von deinem eigenen Gerät, nicht vom Dienst des Anrufs.',
+        },
+        {
+          question: 'Funktioniert das auch bei Präsenzmeetings, Vorlesungen und Telefonaten?',
+          answer:
+            'Ja. In einem Raum nimmt das Mikrofon deines Geräts alle auf, die in seiner Nähe sprechen, deshalb funktioniert ein Meeting vor Ort oder eine Vorlesung wie ein Call. Ein Telefonat wird vollständig erfasst, wenn du es mit einem Programm für Anrufe auf deinem Gerät führst. Bei einem Anruf auf einem separaten Telefon wird nur aufgenommen, was das Mikrofon deines Geräts hört.',
         },
         {
           question: 'Brauche ich eine Einwilligung, um ein Meeting aufzunehmen?',

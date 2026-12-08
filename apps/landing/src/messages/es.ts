@@ -1361,7 +1361,12 @@ const messages: Messages = {
         {
           question: '¿Funciona con Zoom, Microsoft Teams y Google Meet?',
           answer:
-            'Sí, y con cualquier otro programa de llamadas, en un navegador o como app. El audio se toma de tu propio dispositivo, no del servicio de llamadas.',
+            'Sí, y con Webex, Zoho Meeting, Jitsi Meet, las huddles de Slack, Discord, WhatsApp y cualquier otro programa de llamadas, en un navegador o como app. El audio se toma de tu propio dispositivo, no del servicio de llamadas.',
+        },
+        {
+          question: '¿Funciona en reuniones presenciales, clases y llamadas telefónicas?',
+          answer:
+            'Sí. En una sala, el micrófono de tu dispositivo graba a todas las personas que hablan cerca, así que una reunión presencial o una clase funciona como una llamada. Una llamada telefónica se capta completa cuando la haces con un programa de llamadas en tu dispositivo. Si la llamada es en otro teléfono, solo se graba lo que oye el micrófono de tu dispositivo.',
         },
         {
           question: '¿Necesito consentimiento para grabar una reunión?',
