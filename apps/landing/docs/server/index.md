@@ -18,7 +18,7 @@ With the desktop app, as a standalone app, or on a device with no screen.
 :::card{title="Run your first model" href="/docs/server/start/first-model" icon="chat-3-line"}
 Download a model and try it.
 :::
-:::card{title="Use the OpenAI-compatible API" href="/docs/server/api" icon="code-s-slash-line"}
+:::card{title="Use the OpenAI-compatible API with local models" href="/docs/server/api" icon="code-s-slash-line"}
 Use the OpenAI-compatible local API.
 :::
 :::card{title="Share with another device" href="/docs/server/sharing" icon="link"}

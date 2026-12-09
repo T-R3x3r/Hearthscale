@@ -2,7 +2,7 @@
 title: 'Best local LLM for 8, 12, 16, 24 and 32 GB of VRAM'
 description: 'Which open-weight model to run on a graphics card with 8 to 32 GB of VRAM: independent scores, the file and context each card holds, and published speeds.'
 date: 2026-12-03
-guides: local-llm-for-coding, gguf-quantization, local-ai-nvidia-gpu, local-ai-amd-gpu
+guides: local-llm-for-coding, opencode-local-model, gguf-quantization, local-ai-nvidia-gpu, local-ai-amd-gpu
 ---
 
 A local LLM runs at full speed when your graphics card (GPU) holds all of it in its own memory, the VRAM: the model's file, the context of the conversation and some working memory. The best model for a card is therefore the highest-scoring model whose file and context the card can hold. The scores differ between models of the same size, and so does the context: for each token, K2 Horizon 7B needs 4.5 times as much memory as Qwen 3.5 9B.

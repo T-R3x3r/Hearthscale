@@ -2,7 +2,7 @@
 title: 'How to install Open WebUI on Windows without Docker'
 description: 'Install Open WebUI on Windows with uv, pip or the desktop app instead of Docker, and connect it to local models from Ollama, llama.cpp, LM Studio or Hearthscale.'
 date: 2026-12-07
-guides: llama-cpp-windows, ollama-vs-lm-studio, best-local-llm, run-ai-locally
+guides: llama-cpp-windows, opencode-local-model, ollama-vs-lm-studio, best-local-llm, run-ai-locally
 ---
 
 Open WebUI is a self-hosted web interface for chatting with AI models, with accounts for several people, documents, web search and tools. It has no models of its own: it connects to Ollama, and to any server that answers OpenAI's Chat Completions API, such as llama.cpp, LM Studio or a cloud provider. Its documentation recommends Docker for most installs, and its Docker instructions for Windows use Docker Desktop with WSL 2. The same documentation states that a native Windows install with pip, uv or Conda suits personal use.

@@ -38,6 +38,6 @@ If the Server refuses the load, the model's row shows why and what to do. See [L
 
 ## Use the model
 
-In the desktop app, choose the model in a conversation's model picker. For another application on this device, see [Use the OpenAI-compatible API](/docs/server/api).
+In the desktop app, choose the model in a conversation's model picker. For another application on this device, see [Use the OpenAI-compatible API with local models](/docs/server/api).
 
 Next: [find and download more models](/docs/server/models/explore).

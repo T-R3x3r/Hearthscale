@@ -2,7 +2,7 @@
 title: 'Best local LLM for coding: which model for 8 to 32 GB of VRAM'
 description: 'Which open-weight model to run Claude Code, Codex or OpenCode on: independent benchmark scores, the memory of each file and its context, the wait for a long prompt, and the setup.'
 date: 2026-11-28
-guides: best-local-llm, local-ai-nvidia-gpu, gguf-quantization, ollama-vs-lm-studio
+guides: opencode-local-model, best-local-llm, local-ai-nvidia-gpu, gguf-quantization, ollama-vs-lm-studio
 ---
 
 A coding agent such as Claude Code, Codex or OpenCode can work with an open-weight model on your own graphics card (GPU) in place of a cloud model. Your code then stays on your devices, and a request costs nothing. The agent works through tool calls, sends long instructions with every request and reads whole files, so it asks more of a model and of the graphics memory (VRAM) than a chat does.

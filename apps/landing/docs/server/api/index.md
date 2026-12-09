@@ -1,6 +1,6 @@
 ---
-title: Use the OpenAI-compatible API
-description: Use Server's local models from another application through an OpenAI-compatible API on your own device.
+title: Use the OpenAI-compatible API with local models
+description: Use your local models in other applications through the Server's API, with OpenAI's Chat Completions and Responses APIs and Anthropic's Messages API.
 ---
 
 Server provides an OpenAI-compatible API, with Chat Completions and Responses, and Anthropic's Messages API. You can use your local models in applications that support one of these APIs and let you set a custom base URL. Open **API & access** to copy the address and the token.
@@ -22,6 +22,8 @@ In an application made for Anthropic's Messages API, set the base URL to `http:/
 The address works only on this device. To use the models from another device, see [Other devices](/docs/server/sharing).
 
 A model's id is not the name the Server window shows. `GET /v1/models` lists the ids of downloaded models, excluding draft weights and incomplete downloads.
+
+[OpenCode with a local model](/blog/opencode-local-model#hearthscale) and [How to install Open WebUI on Windows without Docker](/blog/open-webui-windows#connect) show the setup of two such applications.
 
 ## Send a request
 
