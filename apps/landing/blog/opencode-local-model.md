@@ -2,7 +2,7 @@
 title: 'OpenCode with a local model: Ollama, LM Studio and llama.cpp'
 description: 'Set up OpenCode 2 with a local model from Ollama, LM Studio, llama.cpp or Hearthscale: the opencode.json config, the 64k context it needs, and the common errors.'
 date: 2026-12-09
-guides: local-llm-for-coding, best-local-llm, llama-cpp-windows, ollama-vs-lm-studio
+guides: claude-code-local-model, local-llm-for-coding, best-local-llm, llama-cpp-windows, ollama-vs-lm-studio
 ---
 
 OpenCode is an open source coding agent that runs in a terminal, as a desktop app or in a browser. It reads and edits the files of your project and runs commands through tool calls, and it has no model of its own. OpenCode 2 finds the models of Ollama, LM Studio and vLLM on your own device without setup, and you add any other server that answers OpenAI's API, such as llama.cpp's `llama-server` or Hearthscale, in its configuration file.

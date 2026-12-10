@@ -2,7 +2,7 @@
 title: Ollama vs LM Studio on Windows and Linux
 description: Ollama or LM Studio? Compare the two free apps for local AI on Windows and Linux, with the app, the models, speed, the API, other devices and the licence.
 date: 2026-11-19
-guides: opencode-local-model, open-webui-windows, llama-cpp-windows, run-ai-locally, local-ai-nvidia-gpu, local-ai-without-gpu
+guides: opencode-local-model, claude-code-local-model, open-webui-windows, llama-cpp-windows, run-ai-locally, local-ai-nvidia-gpu, local-ai-without-gpu
 ---
 
 Ollama and LM Studio both run open-weight language models on your own device, both are free, and both run the GGUF model files of llama.cpp. They are made for different work. Ollama is a model server that you use mostly from the command line and from other programs, with a small chat app on Windows and macOS. LM Studio is a desktop app to find, try and serve models, with the same full interface on Windows, Linux and macOS.

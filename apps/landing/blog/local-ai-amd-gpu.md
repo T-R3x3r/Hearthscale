@@ -1,6 +1,6 @@
 ---
-title: 'Run local AI on an AMD GPU: Vulkan or ROCm?'
-description: Run local LLMs on an AMD Radeon graphics card on Windows and Linux. See how fast each card is with llama.cpp, and whether Vulkan or ROCm is faster.
+title: 'Run local AI on an AMD GPU: Radeon benchmarks, Vulkan vs ROCm'
+description: Run local LLMs on a Radeon card on Windows and Linux. See the speed of 28 Radeon cards and the Ryzen AI Max in llama.cpp, and whether Vulkan or ROCm is faster.
 date: 2026-11-19
 updated: 2026-11-26
 guides: llama-cpp-windows, best-local-llm, run-ai-locally, local-ai-nvidia-gpu, local-ai-image-generator, run-gpt-oss-locally
