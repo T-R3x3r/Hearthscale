@@ -76,6 +76,11 @@ const messages: Messages = {
       description:
         'Crea y edita imágenes en tu propio dispositivo con Image studio y modelos como FLUX, Qwen-Image y Stable Diffusion. Gratis, sin internet y sin cuenta.',
     },
+    imageEditor: {
+      title: 'Editor de imágenes IA gratis y sin internet - Hearthscale',
+      description:
+        'Edita fotos con IA en tu propio dispositivo: elimina objetos, texto o el fondo, cambia una parte, extiende y amplía. Gratis, sin internet y sin cuenta.',
+    },
     musicGenerator: {
       title: 'Generador de música con IA gratis - Hearthscale',
       description:
@@ -259,6 +264,8 @@ const messages: Messages = {
   pictures: {
     modelApi:
       'Settings → Model API en Hearthscale: la API de modelos está activada, con su dirección y su token, dos modelos de este dispositivo, y Claude Code y Codex, cada uno con Qwen 3.5 9B',
+    imageEditor:
+      'Image studio con una imagen abierta: encima, las herramientas para marcarla o extenderla, y debajo, las palabras que dicen qué cambiar',
   },
   sources: 'Fuentes',
   footer: {
@@ -269,6 +276,7 @@ const messages: Messages = {
     dictation: 'Dictado por voz',
     meetingNotes: 'Notas de reuniones con IA',
     imageGenerator: 'Imágenes con IA',
+    imageEditor: 'Editor de imágenes con IA',
     musicGenerator: 'Música con IA',
     agent: 'Agente de IA local',
     codingTools: 'Claude Code en local',
@@ -1480,6 +1488,108 @@ const messages: Messages = {
           question: '¿Puedo usar las imágenes con fines comerciales?',
           answer:
             'Depende de la licencia del modelo con el que creaste la imagen. Algunas licencias permiten el uso comercial y otras lo limitan. Cuando la licencia de un modelo limita el uso comercial, una nota en el selector de modelos indica esa licencia. Lee la licencia en la página del modelo en Hugging Face antes de vender o publicar una imagen.',
+        },
+        {
+          question: '¿Funciona en Linux o en Mac?',
+          answer:
+            'En Linux, sí. En Mac, todavía no. Hearthscale funciona en Windows 10 y 11 y en Linux de 64 bits, e Image studio funciona en ambos, salvo en la versión de Windows on Arm, donde la imagen, la música y el video están desactivados.',
+        },
+      ],
+    },
+    imageEditor: {
+      h1: 'Edita fotos con IA, en tu propio dispositivo.',
+      lead: [
+        'Di qué quieres cambiar, o marca una parte y di qué va ahí.',
+        'Gratis para Windows y Linux, sin créditos y sin cuenta.',
+      ],
+      points: [
+        {
+          title: 'Edita una foto con palabras.',
+          body: 'Abre una foto tuya, o una imagen que hayas creado, y escribe qué quieres cambiar, como «una noche de tormenta con olas altas». La imagen cambiada se guarda en tu biblioteca junto a la original. Elige Before and after y desliza una línea sobre la imagen para comparar las dos.',
+        },
+        {
+          title: 'Cambia una parte y conserva el resto.',
+          body: 'Marca una parte con el pincel o con un recuadro, en hasta cuatro colores, y di qué va en cada color. Una sola pulsación cambia las zonas una tras otra, y cada píxel fuera de las marcas se queda como estaba. Soft edge funde el cambio con la imagen, e Invert marca todo lo que no has marcado.',
+        },
+        {
+          title: 'Elimina objetos, texto y fondos.',
+          body: 'Para eliminar algo, como un desconocido en la playa, márcalo y no escribas nada. Con un modelo hecho para editar, una sola pulsación elimina todo el texto, la interfaz de un juego o de una app, o el fondo, y deja el motivo principal sobre un blanco liso.',
+        },
+        {
+          title: 'Añade algo de otra foto.',
+          body: 'Con un modelo hecho para editar, añade imágenes a las que se refieran tus palabras: la foto de una camisa para una persona que has marcado, o de una lámpara para un rincón vacío. Añádelas a toda la imagen o a una sola zona marcada.',
+        },
+        {
+          title: 'Extiende y amplía una foto.',
+          body: 'Extiende una imagen más allá de sus bordes, por los lados que elijas, para convertir un retrato en un fondo de pantalla ancho. Enlarge crea una copia más grande y nítida con un modelo de escalado como Real-ESRGAN. Si no tienes ninguno, descarga el recomendado para tu dispositivo.',
+        },
+        {
+          title: 'Elige un modelo hecho para editar.',
+          body: 'Modelos como FLUX.2 klein, FLUX.1 Kontext, Qwen-Image-Edit y Qwen-Image 2.1 están hechos para editar. Elige uno en el selector que hay bajo el prompt, o busca más en Hugging Face, el sitio donde se comparten los modelos abiertos. En un portátil, puedes usar la tarjeta gráfica de otro dispositivo que hayas vinculado con él.',
+        },
+        {
+          title: 'Un editor de fotos con IA sin internet.',
+          body: 'Después de las primeras descargas, Image studio no necesita conexión a internet. Tus fotos y tus palabras solo van a tus propios Hearthscale Server, nunca a un servicio en la nube, así que no hay colas ni límite diario.',
+        },
+      ],
+      steps: {
+        title: 'Tu primera edición en tres pasos.',
+        items: [
+          {
+            title: 'Instala Hearthscale.',
+            body: 'Descarga Hearthscale para Windows 10 u 11, o Linux de 64 bits, y ábrelo. Hearthscale Server viene incluido e instala los programas que ejecutan los modelos de imagen, así que no hay nada que configurar. El primer inicio necesita conexión a internet.',
+          },
+          {
+            title: 'Instala Image studio y un modelo.',
+            body: 'Abre Image studio en el Marketplace y elige Install. Después, elige Get more models en el selector de modelos y descarga un modelo hecho para editar, como FLUX.2 klein 4B.',
+          },
+          {
+            title: 'Abre una foto y di qué quieres cambiar.',
+            body: 'Elige Open a picture junto al prompt. Escribe qué quieres cambiar, como «Quita la bicicleta de la pared», y elige Change the picture. Con Save as… guardas el resultado donde quieras.',
+          },
+        ],
+      },
+      faqNote: 'Preguntas frecuentes sobre editar fotos con IA local.',
+      faq: [
+        {
+          question: '¿Este editor de imágenes con IA es gratis?',
+          answer:
+            'Sí. Hearthscale e Image studio son gratis y no requieren cuenta. Las fotos se editan en tu propio dispositivo, así que no hay créditos que comprar ni límite de cambios.',
+        },
+        {
+          question: '¿Puedo editar fotos con IA sin internet?',
+          answer:
+            'Sí. Solo necesitas conexión a internet para instalar Hearthscale e Image studio y para descargar modelos. Después, desconéctate: la edición sigue funcionando.',
+        },
+        {
+          question: '¿Se suben mis fotos a internet?',
+          answer:
+            'No. Una foto solo va a Hearthscale Server en tu propio dispositivo, o al Server de otro dispositivo que hayas vinculado con él, a través de una conexión con cifrado de extremo a extremo. Image studio guarda una copia en su propia carpeta, y la foto que abriste no cambia.',
+        },
+        {
+          question: '¿Cómo elimino una persona o un objeto de una foto?',
+          answer:
+            'Abre la foto en Image studio y pinta sobre la persona o el objeto con el pincel, o traza un recuadro alrededor. No escribas nada para esa zona y elige Remove 1 area.',
+        },
+        {
+          question: '¿Cómo quito el fondo de una foto?',
+          answer:
+            'Abre la foto, elige un modelo hecho para editar, como FLUX.2 klein, y después Remove the background. El motivo principal se queda, sobre un fondo blanco liso, no transparente.',
+        },
+        {
+          question: '¿Hay una alternativa gratuita y local al relleno generativo de Photoshop?',
+          answer:
+            'Sí. En Image studio, marca una parte de una foto y di qué va ahí: solo cambia esa parte, en tu propio dispositivo. Image studio es gratis, y el código de la app es abierto, con licencia MIT. Los cambios se hacen con modelos de IA; no hay capas ni herramientas de color, como en un editor de fotos completo.',
+        },
+        {
+          question: '¿Qué archivos de imagen puedo abrir?',
+          answer:
+            'PNG, JPEG y WebP. Una foto se abre como una copia de un megapíxel aproximadamente como máximo, por ejemplo de 1024 × 1024, el tamaño para el que están hechos los modelos de imagen, y cada imagen se guarda como archivo PNG. Para ampliarla, elige Enlarge.',
+        },
+        {
+          question: '¿Necesito una tarjeta gráfica (GPU)?',
+          answer:
+            'No, pero con una las imágenes tardan menos. Sin tarjeta gráfica, las imágenes se crean en el procesador. En Windows con una tarjeta gráfica NVIDIA, el Server instala en segundo plano una compilación más rápida para esa tarjeta.',
         },
         {
           question: '¿Funciona en Linux o en Mac?',

@@ -76,6 +76,11 @@ const messages: Messages = {
       description:
         'Image studio와 FLUX·Qwen-Image·Stable Diffusion 등으로 내 기기에서 이미지를 생성·편집하세요. 무료, 오프라인, 계정 불필요.',
     },
+    imageEditor: {
+      title: '무료 로컬 AI 이미지 편집 프로그램 - Hearthscale',
+      description:
+        '내 기기에서 AI로 사진을 편집하세요. 사물, 텍스트, 배경을 지우고, 일부만 바꾸고, 확대하세요. 무료, 오프라인, 계정 불필요.',
+    },
     musicGenerator: {
       title: '무료 AI 음악 생성·작곡 프로그램 - Hearthscale',
       description:
@@ -259,6 +264,8 @@ const messages: Messages = {
   pictures: {
     modelApi:
       'Hearthscale의 Settings → Model API 화면: 모델 API가 켜져 있고, 주소와 토큰, 이 기기의 모델 두 개, 각각 Qwen 3.5 9B로 설정된 Claude Code와 Codex가 보이는 모습',
+    imageEditor:
+      '이미지를 연 Image studio: 위에는 영역을 표시하거나 확장하는 도구, 아래에는 바꿀 내용을 적은 문장',
   },
   sources: '출처',
   footer: {
@@ -269,6 +276,7 @@ const messages: Messages = {
     dictation: '음성 받아쓰기',
     meetingNotes: 'AI 회의록',
     imageGenerator: 'AI 이미지 생성',
+    imageEditor: 'AI 이미지 편집',
     musicGenerator: 'AI 음악 생성',
     agent: '로컬 AI 에이전트',
     codingTools: '로컬 모델로 Claude Code 쓰기',
@@ -1458,6 +1466,108 @@ const messages: Messages = {
           question: '만든 이미지를 상업적으로 사용할 수 있나요?',
           answer:
             '이미지를 만든 모델의 라이선스에 따라 다릅니다. 상업적 사용을 허용하는 라이선스도 있고, 제한하는 라이선스도 있습니다. 모델 라이선스가 상업적 사용을 제한하는 경우, 모델 선택기의 안내에 그 라이선스 이름이 표시됩니다. 이미지를 판매하거나 공개하기 전에 모델의 Hugging Face 페이지에서 라이선스를 읽어 보세요.',
+        },
+        {
+          question: 'Linux나 Mac에서도 작동하나요?',
+          answer:
+            'Linux에서는 작동하지만, Mac에서는 아직 작동하지 않습니다. Hearthscale은 Windows 10, 11과 64비트 Linux에서 실행되며, Image studio는 두 운영체제 모두에서 작동합니다. 단, 이미지, 음악, 동영상 기능이 꺼져 있는 Windows on Arm 빌드는 예외입니다.',
+        },
+      ],
+    },
+    imageEditor: {
+      h1: 'AI로 사진을 편집하세요. 내 기기에서.',
+      lead: [
+        '바꿀 내용을 입력하거나, 일부분을 표시하고 그 자리에 들어갈 내용을 입력하세요.',
+        'Windows·Linux에서 무료이며, 크레딧도 계정도 필요 없습니다.',
+      ],
+      points: [
+        {
+          title: '글로 사진을 편집하세요.',
+          body: '직접 찍은 사진이나 만든 이미지를 열고, “높은 파도가 치는 폭풍우의 밤”처럼 바꿀 내용을 입력하세요. 바뀐 이미지는 원본과 나란히 보관함에 추가됩니다. Before and after를 선택하고 이미지 위에서 선을 밀어 전후를 비교하세요.',
+        },
+        {
+          title: '일부만 바꾸고, 나머지는 그대로.',
+          body: '브러시나 상자로 최대 네 가지 색의 영역을 표시하고, 색마다 들어갈 내용을 입력하세요. 한 번만 누르면 영역이 차례로 바뀌고, 표시한 영역 밖은 픽셀 하나까지 그대로 유지됩니다. Soft edge를 쓰면 바뀐 부분이 이미지에 자연스럽게 섞이고, Invert를 쓰면 표시하지 않은 곳이 모두 표시됩니다.',
+        },
+        {
+          title: '사물, 텍스트, 배경을 지우세요.',
+          body: '해변에 찍힌 낯선 사람처럼 지우고 싶은 것이 있으면, 그 부분을 표시하고 아무것도 입력하지 마세요. 편집용 모델을 사용하면 한 번만 눌러 모든 텍스트, 게임이나 앱의 인터페이스, 또는 배경을 지울 수 있습니다. 배경을 지우면 주된 피사체만 흰 바탕에 남습니다.',
+        },
+        {
+          title: '다른 사진의 요소를 더하세요.',
+          body: '편집용 모델을 사용하면 문장에서 참조할 이미지를 추가할 수 있습니다. 예를 들어 표시한 사람에게 입힐 셔츠 사진이나 빈 구석에 놓을 램프 사진을 추가하세요. 이미지 전체에도, 표시한 영역 하나에도 추가할 수 있습니다.',
+        },
+        {
+          title: '사진을 확장하고 확대하세요.',
+          body: '원하는 쪽으로 이미지를 가장자리 너머까지 확장해 세로 사진을 넓은 배경화면으로 만드세요. Enlarge를 선택하면 Real-ESRGAN 같은 업스케일 모델로 더 크고 선명한 사본이 만들어집니다. 업스케일 모델이 없으면 내 기기에 맞는 추천 모델을 다운로드하세요.',
+        },
+        {
+          title: '편집용 모델을 선택하세요.',
+          body: 'FLUX.2 klein, FLUX.1 Kontext, Qwen-Image-Edit, Qwen-Image 2.1 같은 모델은 편집용으로 만들어졌습니다. 프롬프트 아래의 선택기에서 고르거나, 오픈 모델을 공유하는 사이트인 Hugging Face에서 더 찾아보세요. 노트북에서는 페어링한 다른 기기의 그래픽 카드를 사용할 수 있습니다.',
+        },
+        {
+          title: '오프라인 AI 사진 편집기.',
+          body: '처음 다운로드를 마친 뒤에는 Image studio에 인터넷 연결이 필요 없습니다. 사진과 입력한 문장은 내 Hearthscale Server로만 전송되고 클라우드 서비스로는 절대 전송되지 않으므로, 대기열도 하루 사용 한도도 없습니다.',
+        },
+      ],
+      steps: {
+        title: '세 단계로 첫 사진 편집하기.',
+        items: [
+          {
+            title: 'Hearthscale을 설치하세요.',
+            body: 'Windows 10, 11 또는 64비트 Linux용 Hearthscale을 다운로드하고 여세요. 함께 설치되는 Hearthscale Server가 이미지 모델을 실행하는 프로그램을 설치하므로, 따로 따라야 할 설정 과정이 없습니다. 처음 시작할 때는 인터넷 연결이 필요합니다.',
+          },
+          {
+            title: 'Image studio와 모델을 설치하세요.',
+            body: 'Marketplace에서 Image studio를 열고 Install을 선택하세요. 그런 다음 모델 선택기에서 Get more models를 선택하고, FLUX.2 klein 4B 같은 편집용 모델을 다운로드하세요.',
+          },
+          {
+            title: '사진을 열고 바꿀 내용을 입력하세요.',
+            body: '프롬프트 옆의 Open a picture를 선택하세요. “벽 옆의 자전거 지우기”처럼 바꿀 내용을 입력하고 Change the picture를 선택하세요. Save as…로 결과를 원하는 곳에 저장할 수 있습니다.',
+          },
+        ],
+      },
+      faqNote: '로컬 AI 사진 편집에 관해 자주 묻는 질문.',
+      faq: [
+        {
+          question: '이 AI 이미지 편집 프로그램은 무료인가요?',
+          answer:
+            '예. Hearthscale과 Image studio는 무료이며 계정이 필요 없습니다. 사진은 내 기기에서 편집되므로 구입할 크레딧도, 편집 횟수 제한도 없습니다.',
+        },
+        {
+          question: '오프라인에서 AI로 사진을 편집할 수 있나요?',
+          answer:
+            '예. 인터넷 연결은 Hearthscale과 Image studio를 설치하고 모델을 다운로드할 때만 필요합니다. 그다음에는 연결을 끊어도 편집이 계속 작동합니다.',
+        },
+        {
+          question: '내 사진이 업로드되나요?',
+          answer:
+            '아니요. 사진은 내 기기의 Hearthscale Server나 페어링한 다른 기기의 Server로만 전송되며, 기기 사이의 연결은 종단 간 암호화됩니다. 사본은 Image studio 전용 폴더에 저장되고, 원본 사진은 바뀌지 않습니다.',
+        },
+        {
+          question: '사진에서 사람이나 사물을 지우려면 어떻게 하나요?',
+          answer:
+            'Image studio에서 사진을 열고, 지울 사람이나 사물을 브러시로 칠하거나 상자로 둘러싸세요. 그 영역에는 아무것도 입력하지 말고 Remove 1 area를 선택하세요.',
+        },
+        {
+          question: '사진 배경을 지우려면 어떻게 하나요?',
+          answer:
+            '사진을 열고 FLUX.2 klein 같은 편집용 모델을 고른 다음 Remove the background를 선택하세요. 주된 피사체가 남고 배경은 흰색이 됩니다. 투명해지지는 않습니다.',
+        },
+        {
+          question: 'Photoshop 생성형 채우기를 대신할 무료 로컬 프로그램이 있나요?',
+          answer:
+            '예. Image studio에서 사진의 일부분을 표시하고 그 자리에 들어갈 내용을 입력하면, 내 기기에서 그 부분만 바뀝니다. Image studio는 무료이며, 앱의 코드는 MIT 라이선스의 오픈 소스입니다. 편집은 AI 모델로 이루어지며, 전문 사진 편집 프로그램에 있는 레이어나 색상 도구는 없습니다.',
+        },
+        {
+          question: '어떤 이미지 파일을 열 수 있나요?',
+          answer:
+            'PNG, JPEG, WebP입니다. 사진은 최대 약 1메가픽셀(예: 이미지 모델에 알맞은 크기인 1024 × 1024)의 사본으로 열리고, 모든 이미지는 PNG 파일로 저장됩니다. 더 크게 만들려면 Enlarge를 선택하세요.',
+        },
+        {
+          question: '그래픽 카드(GPU)가 필요한가요?',
+          answer:
+            '아니요. 하지만 그래픽 카드가 있으면 이미지가 더 빨리 만들어집니다. 그래픽 카드가 없으면 프로세서에서 이미지가 만들어집니다. NVIDIA 그래픽 카드가 있는 Windows에서는 Server가 그 그래픽 카드용 더 빠른 빌드를 백그라운드에서 설치합니다.',
         },
         {
           question: 'Linux나 Mac에서도 작동하나요?',

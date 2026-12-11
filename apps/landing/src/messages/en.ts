@@ -80,6 +80,11 @@ export const en = {
       description:
         'Make and edit pictures on your own device with Image studio and models such as FLUX, Qwen-Image and Stable Diffusion. Free, offline, no account.',
     },
+    imageEditor: {
+      title: 'Offline AI image editor for Windows and Linux - Hearthscale',
+      description:
+        'Edit photos with AI on your own device: remove objects, text or the background, change any part, extend and enlarge. Free, offline, with no account.',
+    },
     musicGenerator: {
       title: 'Free AI music generator for Windows and Linux - Hearthscale',
       description:
@@ -268,6 +273,8 @@ export const en = {
   pictures: {
     modelApi:
       'Settings → Model API in Hearthscale: the model API is on, with its address and token, two models of this device, and Claude Code and Codex, each set to Qwen 3.5 9B',
+    imageEditor:
+      'Image studio with a picture open: above it, the tools that mark or extend it, and under it, the words that say what to change',
   },
   sources: 'Sources',
   footer: {
@@ -278,6 +285,7 @@ export const en = {
     dictation: 'Dictation',
     meetingNotes: 'AI meeting notes',
     imageGenerator: 'AI image generator',
+    imageEditor: 'AI image editor',
     musicGenerator: 'AI music generator',
     agent: 'Local AI agent',
     codingTools: 'Claude Code on local models',
@@ -1501,6 +1509,108 @@ export const en = {
           question: 'Can I use the pictures commercially?',
           answer:
             'That depends on the licence of the model you made the picture with. Some licences allow commercial use and some limit it. Where a model’s licence limits commercial use, a note in the model picker names that licence. Read the licence on the model’s Hugging Face page before you sell or publish a picture.',
+        },
+        {
+          question: 'Does it work on Linux or Mac?',
+          answer:
+            'On Linux, yes. On a Mac, not yet. Hearthscale runs on Windows 10 and 11 and on 64-bit Linux, and Image studio works on both, except in the Windows on Arm build, where image, music and video are off.',
+        },
+      ],
+    },
+    imageEditor: {
+      h1: 'Edit photos with AI, on your own device.',
+      lead: [
+        'Say what to change, or mark a part and say what goes there.',
+        'Free for Windows and Linux, with no credits and no account.',
+      ],
+      points: [
+        {
+          title: 'Edit a photo with words.',
+          body: 'Open a photo of your own, or a picture you made, and write what to change, such as “a stormy night with high waves”. The changed picture joins your library beside the original. Choose Before and after, and slide a line across the picture to compare the two.',
+        },
+        {
+          title: 'Change one part, and keep the rest.',
+          body: 'Mark a part with the brush or a box, in up to four colours, and say what goes in each colour. One press changes each area in turn, and every pixel outside the marks stays as it was. Soft edge blends the change into the picture, and Invert marks everything you have not marked.',
+        },
+        {
+          title: 'Remove objects, text and backgrounds.',
+          body: 'To remove something, such as a stranger on the beach, mark it and write nothing. With a model made for editing, one press removes all the text, the interface of a game or an app, or the background, which leaves the main subject on plain white.',
+        },
+        {
+          title: 'Add something from another photo.',
+          body: 'With a model made for editing, add pictures for your words to refer to: a photo of a shirt for a person you marked, or of a lamp for an empty corner. Add them to the whole picture or to one marked area.',
+        },
+        {
+          title: 'Extend and enlarge a photo.',
+          body: 'Extend a picture past its edges on the sides you pick, to turn a portrait into a wide desktop picture. Enlarge makes a larger, sharper copy with an upscale model, such as Real-ESRGAN. If you have none, download the one recommended for your device.',
+        },
+        {
+          title: 'Choose a model made for editing.',
+          body: 'Models such as FLUX.2 klein, FLUX.1 Kontext, Qwen-Image-Edit and Qwen-Image 2.1 are made for editing. Choose one in the picker under the prompt, or find more on Hugging Face, the site where open models are shared. On a laptop, you can use the graphics card of another device you paired with it.',
+        },
+        {
+          title: 'An offline AI photo editor.',
+          body: 'After the first downloads, Image studio needs no internet connection. Your photos and your words go only to your own Hearthscale Servers, never to a cloud service, so there is no queue and no daily limit.',
+        },
+      ],
+      steps: {
+        title: 'Your first edit in three steps.',
+        items: [
+          {
+            title: 'Install Hearthscale.',
+            body: 'Download Hearthscale for Windows 10 or 11, or 64-bit Linux, and open it. Hearthscale Server comes with it and installs the programs that run image models, so there is no setup to follow. The first start needs an internet connection.',
+          },
+          {
+            title: 'Install Image studio and a model.',
+            body: 'Open Image studio in the Marketplace and choose Install. Then choose Get more models in the model picker, and download a model made for editing, such as FLUX.2 klein 4B.',
+          },
+          {
+            title: 'Open a photo and say what to change.',
+            body: 'Choose Open a picture beside the prompt. Write what to change, such as “Remove the bicycle by the wall”, and choose Change the picture. Save as… puts the result wherever you like.',
+          },
+        ],
+      },
+      faqNote: 'Frequently asked questions about editing photos with local AI.',
+      faq: [
+        {
+          question: 'Is this AI image editor free?',
+          answer:
+            'Yes. Hearthscale and Image studio are free and need no account. Photos are edited on your own device, so there are no credits to buy and no limit on how many changes you make.',
+        },
+        {
+          question: 'Can I edit photos with AI offline?',
+          answer:
+            'Yes. You need an internet connection only to install Hearthscale and Image studio and to download models. Then turn the connection off: editing keeps working.',
+        },
+        {
+          question: 'Are my photos uploaded?',
+          answer:
+            'No. A photo goes only to Hearthscale Server on your own device, or to the Server of another device you paired with it, over an end-to-end encrypted connection. Image studio keeps a copy in its own folder, and the photo you opened does not change.',
+        },
+        {
+          question: 'How do I remove a person or an object from a photo?',
+          answer:
+            'Open the photo in Image studio, and paint over the person or the object with the brush, or draw a box around it. Write nothing for that area, and choose Remove 1 area.',
+        },
+        {
+          question: 'How do I remove the background from a photo?',
+          answer:
+            'Open the photo, choose a model made for editing, such as FLUX.2 klein, and choose Remove the background. The main subject stays, on a plain white background, not a transparent one.',
+        },
+        {
+          question: 'Is there a free, local alternative to Photoshop’s Generative Fill?',
+          answer:
+            'Yes. In Image studio, mark a part of a photo and say what goes there: only that part changes, on your own device. Image studio is free, and the code of the app is open source under the MIT licence. Changes are made with AI models; there are no layers or colour tools, as a full photo editor has.',
+        },
+        {
+          question: 'Which picture files can I open?',
+          answer:
+            'PNG, JPEG and WebP. A photo opens as a copy of at most about one megapixel, such as 1024 × 1024, the size image models are made for, and every picture is saved as a PNG file. To make it larger, choose Enlarge.',
+        },
+        {
+          question: 'Do I need a graphics card (GPU)?',
+          answer:
+            'No, but pictures take less time with one. Without a graphics card, pictures are made on the processor. On Windows with an NVIDIA graphics card, the Server installs a faster build for that card in the background.',
         },
         {
           question: 'Does it work on Linux or Mac?',

@@ -76,6 +76,11 @@ const messages: Messages = {
       description:
         '在你自己的设备上，用 Image studio 以及 FLUX、Qwen-Image 和 Stable Diffusion 等模型生成和编辑图片。免费、离线，无需账户。',
     },
+    imageEditor: {
+      title: '本地 AI 修图软件，免费离线编辑图片 - Hearthscale',
+      description:
+        '在自己的设备上用 AI 修图：去除物体、文字或背景，修改局部，扩展和放大图片。免费、离线，无需账户。',
+    },
     musicGenerator: {
       title: '免费 AI 音乐生成软件，在设备上写歌 - Hearthscale',
       description:
@@ -257,6 +262,8 @@ const messages: Messages = {
   pictures: {
     modelApi:
       'Hearthscale 的 Settings → Model API：模型 API 已开启，显示地址和令牌、这台设备上的两个模型，以及都设为 Qwen 3.5 9B 的 Claude Code 和 Codex',
+    imageEditor:
+      '在 Image studio 中打开的图片：上方是标记和扩展图片的工具，下方是说明要修改什么的文字',
   },
   sources: '来源',
   footer: {
@@ -267,6 +274,7 @@ const messages: Messages = {
     dictation: '语音输入',
     meetingNotes: 'AI 会议纪要',
     imageGenerator: 'AI 绘图',
+    imageEditor: 'AI 修图',
     musicGenerator: 'AI 音乐生成',
     agent: '本地 AI 智能体',
     codingTools: 'Claude Code 接入本地模型',
@@ -1443,6 +1451,108 @@ const messages: Messages = {
           question: '生成的图片可以商用吗？',
           answer:
             '这取决于你生成图片时所用模型的许可证。有些许可证允许商业用途，有些则有限制。如果某个模型的许可证限制商业用途，模型选择器中会有一条注释注明该许可证。出售或发布图片前，请在该模型的 Hugging Face 页面上阅读许可证。',
+        },
+        {
+          question: '支持 Linux 或 Mac 吗？',
+          answer:
+            '支持 Linux，暂不支持 Mac。Hearthscale 可在 Windows 10、Windows 11 和 64 位 Linux 上运行，Image studio 在这两个系统上都能使用，但 Windows on Arm 版除外，该版本中的图像、音乐和视频功能已关闭。',
+        },
+      ],
+    },
+    imageEditor: {
+      h1: '用 AI 修图，就在你自己的设备上。',
+      lead: [
+        '说出要修改的地方，或标出一个区域，说明那里要放什么。',
+        '免费，适用于 Windows 和 Linux，无需积分，也无需账户。',
+      ],
+      points: [
+        {
+          title: '用文字编辑照片。',
+          body: '打开你自己的照片或你生成的图片，写下要修改的内容，例如“巨浪滔天的暴风雨之夜”。修改后的图片会与原图一起保存在图库中。选择 Before and after，在图片上滑动分隔线，即可对比修改前后的效果。',
+        },
+        {
+          title: '只改局部，其余不变。',
+          body: '用画笔或方框标出区域，最多可用四种颜色，并分别说明每种颜色处要放什么。按一下，各个区域就会依次修改，标记以外的每个像素都保持不变。Soft edge 让修改自然融入图片，Invert 则会标出所有未标记的部分。',
+        },
+        {
+          title: '去除物体、文字和背景。',
+          body: '要去除某样东西，例如海滩上的路人，标出它，什么都不用写。使用专为编辑打造的模型时，按一下即可去除所有文字、游戏或应用的界面，或者背景；去除背景后，主体会留在纯白背景上。',
+        },
+        {
+          title: '加入另一张照片中的元素。',
+          body: '使用专为编辑打造的模型时，你可以添加图片供文字引用：给标出的人物换上某张照片中的衬衫，或在空着的角落放上某张照片中的台灯。图片可以用于整张图，也可以只用于一个标记区域。',
+        },
+        {
+          title: '扩展和放大照片。',
+          body: '选择要扩展的方向，把图片延伸到边缘之外，例如将竖幅照片变成宽幅桌面壁纸。Enlarge 使用 Real-ESRGAN 等放大模型，生成更大、更清晰的版本。如果你还没有放大模型，可以下载为你的设备推荐的模型。',
+        },
+        {
+          title: '选择专为编辑打造的模型。',
+          body: 'FLUX.2 klein、FLUX.1 Kontext、Qwen-Image-Edit 和 Qwen-Image 2.1 等模型专为编辑打造。在提示词下方的选择器中选择一个，或在 Hugging Face（分享开放模型的网站）上查找更多。在笔记本上，你还可以使用与之配对的另一台设备的显卡。',
+        },
+        {
+          title: '离线 AI 修图工具。',
+          body: '完成首次下载后，Image studio 无需联网即可使用。你的照片和文字只会发送到你自己的 Hearthscale Server，绝不会发送到云服务，因此无需排队，也没有每日次数限制。',
+        },
+      ],
+      steps: {
+        title: '三步完成第一次修图。',
+        items: [
+          {
+            title: '安装 Hearthscale。',
+            body: '下载适用于 Windows 10、Windows 11 或 64 位 Linux 的 Hearthscale 并打开。Hearthscale Server 随附其中，并会安装运行图像模型的程序，你无需按步骤进行任何设置。首次启动需要联网。',
+          },
+          {
+            title: '安装 Image studio 和模型。',
+            body: '在 Marketplace 中打开 Image studio，然后选择 Install。接着在模型选择器中选择 Get more models，下载专为编辑打造的模型，例如 FLUX.2 klein 4B。',
+          },
+          {
+            title: '打开照片，说出要修改什么。',
+            body: '选择提示词旁的 Open a picture。写下要修改的内容，例如“去掉墙边的自行车”，然后选择 Change the picture。选择 Save as…，即可将结果保存到任意位置。',
+          },
+        ],
+      },
+      faqNote: '关于使用本地 AI 修图的常见问题。',
+      faq: [
+        {
+          question: '这款 AI 修图软件免费吗？',
+          answer:
+            '免费。Hearthscale 和 Image studio 均免费，无需账户。照片在你自己的设备上编辑，所以无需购买积分，修改次数也不受限制。',
+        },
+        {
+          question: '可以离线用 AI 修图吗？',
+          answer:
+            '可以。只有安装 Hearthscale 和 Image studio 以及下载模型时才需要联网。之后断开网络，修图仍可正常进行。',
+        },
+        {
+          question: '我的照片会上传吗？',
+          answer:
+            '不会。照片只会发送到你自己设备上的 Hearthscale Server，或通过端到端加密的连接发送到与之配对的另一台设备上的 Server。副本保存在 Image studio 自己的文件夹中，你打开的原照片不会改变。',
+        },
+        {
+          question: '如何去除照片中的人物或物体？',
+          answer:
+            '在 Image studio 中打开照片，用画笔涂抹要去除的人物或物体，或用方框框住。该区域什么都不用写，然后选择 Remove 1 area。',
+        },
+        {
+          question: '如何去除照片背景？',
+          answer:
+            '打开照片，选择专为编辑打造的模型（例如 FLUX.2 klein），然后选择 Remove the background。主体会保留下来，背景变为纯白，而不是透明。',
+        },
+        {
+          question: '有没有可替代 Photoshop 生成式填充的免费本地工具？',
+          answer:
+            '有。在 Image studio 中标出照片的一个区域，说明那里要放什么，只有该区域会改变，而且就在你自己的设备上完成。Image studio 免费，应用代码以 MIT 许可证开源。所有修改都通过 AI 模型完成，没有专业修图软件中的图层和调色工具。',
+        },
+        {
+          question: '可以打开哪些图片文件？',
+          answer:
+            'PNG、JPEG 和 WebP。照片会以最大约一百万像素的副本打开（例如 1024 × 1024，这是图像模型适用的尺寸），所有图片都保存为 PNG 文件。要放大图片，请选择 Enlarge。',
+        },
+        {
+          question: '需要显卡（GPU）吗？',
+          answer:
+            '不需要，但有显卡时生成图片更快。没有显卡时，图片在处理器上生成。在配有 NVIDIA 显卡的 Windows 设备上，Server 会在后台为该显卡安装更快的版本。',
         },
         {
           question: '支持 Linux 或 Mac 吗？',

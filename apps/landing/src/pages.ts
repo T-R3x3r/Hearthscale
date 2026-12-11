@@ -53,6 +53,7 @@ export const PAGES: {
   { page: 'dictation', path: '/dictation', file: 'dictation' },
   { page: 'meetingNotes', path: '/ai-meeting-notes', file: 'ai-meeting-notes' },
   { page: 'imageGenerator', path: '/ai-image-generator', file: 'ai-image-generator' },
+  { page: 'imageEditor', path: '/ai-image-editor', file: 'ai-image-editor' },
   { page: 'musicGenerator', path: '/ai-music-generator', file: 'ai-music-generator' },
   { page: 'files', path: '/chat-with-your-files', file: 'chat-with-your-files' },
   { page: 'run', path: '/what-can-i-run', file: 'what-can-i-run' },

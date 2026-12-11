@@ -32,6 +32,7 @@ import {
   DocGlyph,
   DownloadGlyph,
   EditGlyph,
+  ExpandGlyph,
   FolderGlyph,
   GlobeGlyph,
   GraphicsGlyph,
@@ -43,6 +44,7 @@ import {
   SplitGlyph,
   TerminalGlyph,
   ThisDeviceGlyph,
+  TrashGlyph,
   TuneGlyph,
   IconButton,
   CloseGlyph,
@@ -704,7 +706,7 @@ type RowName = keyof Messages['home']['rows'];
 const ROWS: RowName[] = ['apps', 'server', 'secure', 'yours'];
 
 /** A picture that only a landing page's row stands beside. */
-type PagePictureName = 'model-api';
+type PagePictureName = 'model-api' | 'image-editor';
 
 /** A picture a row stands beside: a front page row's, a carousel slide's,
  *  or a landing page's own. */
@@ -829,6 +831,26 @@ const ART: Record<
     height: 1444,
     place: { x: '6%', y: '6%', w: '96%' },
     alt: (m) => m.pictures.modelApi,
+  },
+  'image-editor': {
+    ground: (
+      <StaticMeshGradient
+        colors={['#9be7ff', '#2f7bff', '#7a3cff', '#0e1a3a']}
+        positions={63}
+        waveX={0.5}
+        waveXShift={0.2}
+        waveY={0.6}
+        waveYShift={0.4}
+        mixing={0.6}
+        grainMixer={0.2}
+        grainOverlay={0.2}
+      />
+    ),
+    shot: 'image-editor',
+    width: 1620,
+    height: 1494,
+    place: { x: '7%', y: '8%', w: '108%' },
+    alt: (m) => m.pictures.imageEditor,
   },
   'music-studio': {
     ground: (
@@ -1066,6 +1088,7 @@ function Footer({
           <a href={to('/dictation')}>{m.footer.dictation}</a>
           <a href={to('/ai-meeting-notes')}>{m.footer.meetingNotes}</a>
           <a href={to('/ai-image-generator')}>{m.footer.imageGenerator}</a>
+          <a href={to('/ai-image-editor')}>{m.footer.imageEditor}</a>
           <a href={to('/ai-music-generator')}>{m.footer.musicGenerator}</a>
           <a href={to('/local-ai-agent')}>{m.footer.agent}</a>
           <a href={to('/claude-code-local-models')}>{m.footer.codingTools}</a>
@@ -1990,6 +2013,19 @@ const LANDING_ART: {
     slide: 'image-studio',
     app: { name: 'Image studio', path: '/marketplace/apps/image-studio' },
   },
+  imageEditor: {
+    marks: [
+      'image-editor',
+      EditGlyph,
+      TrashGlyph,
+      ImageGlyph,
+      ExpandGlyph,
+      BrainGlyph,
+      OfflineGlyph,
+    ],
+    slide: 'image-studio',
+    app: { name: 'Image studio', path: '/marketplace/apps/image-studio' },
+  },
   musicGenerator: {
     marks: ['music-studio', EditGlyph, TuneGlyph, SplitGlyph, PlayGlyph, ThisDeviceGlyph],
     slide: 'music-studio',
@@ -2080,6 +2116,7 @@ const GUIDES: Partial<Record<Page, readonly string[]>> = {
   ],
   meetingNotes: ['transcribe-audio-to-text'],
   imageGenerator: ['local-ai-image-generator'],
+  imageEditor: ['local-ai-image-generator'],
   musicGenerator: ['local-ai-music-generator', 'remove-vocals-from-a-song'],
   run: [
     'best-local-llm',

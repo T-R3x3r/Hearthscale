@@ -76,6 +76,11 @@ const messages: Messages = {
       description:
         'Créez et retouchez des images sur votre appareil avec Image studio et des modèles comme FLUX, Qwen-Image et Stable Diffusion. Gratuit, hors ligne, sans compte.',
     },
+    imageEditor: {
+      title: 'Retouche photo IA gratuite et hors ligne - Hearthscale',
+      description:
+        'Retouchez vos photos avec l’IA sur votre appareil : supprimez un objet, du texte ou l’arrière-plan, modifiez une partie, agrandissez. Gratuit, hors ligne.',
+    },
     musicGenerator: {
       title: 'Générateur de musique IA gratuit - Hearthscale',
       description:
@@ -259,6 +264,8 @@ const messages: Messages = {
   pictures: {
     modelApi:
       'Settings → Model API dans Hearthscale : l’API de modèles est activée, avec son adresse et son jeton, deux modèles de cet appareil, et Claude Code et Codex, chacun réglé sur Qwen 3.5 9B',
+    imageEditor:
+      'Image studio avec une image ouverte : au-dessus, les outils pour la marquer ou la prolonger, et en dessous, les mots qui disent ce qui doit changer',
   },
   sources: 'Sources',
   footer: {
@@ -269,6 +276,7 @@ const messages: Messages = {
     dictation: 'Dictée vocale',
     meetingNotes: 'Notes de réunion IA',
     imageGenerator: 'Générateur d’image IA',
+    imageEditor: 'Retouche photo IA',
     musicGenerator: 'Générateur de musique IA',
     agent: 'Agent IA local',
     codingTools: 'Claude Code en local',
@@ -1487,6 +1495,109 @@ const messages: Messages = {
           question: 'Puis-je utiliser les images à des fins commerciales ?',
           answer:
             'Cela dépend de la licence du modèle avec lequel vous avez créé l’image. Certaines licences autorisent l’usage commercial, d’autres le limitent. Lorsque la licence d’un modèle limite l’usage commercial, une note dans le sélecteur de modèle indique cette licence. Lisez la licence sur la page Hugging Face du modèle avant de vendre ou de publier une image.',
+        },
+        {
+          question: 'Est-ce que cela fonctionne sous Linux ou sur Mac ?',
+          answer:
+            'Sous Linux, oui. Sur Mac, pas encore. Hearthscale fonctionne sous Windows 10 et 11 et sous Linux 64 bits, et Image studio fonctionne sur les deux, sauf dans la version Windows on Arm, où l’image, la musique et la vidéo sont désactivées.',
+        },
+      ],
+    },
+    imageEditor: {
+      h1: 'Retouchez vos photos avec l’IA, sur votre appareil.',
+      lead: [
+        'Dites ce qui doit changer, ou marquez une partie et dites ce qui doit y figurer.',
+        'Gratuit pour Windows et Linux, sans crédits ni compte.',
+      ],
+      points: [
+        {
+          title: 'Retouchez une photo avec des mots.',
+          body: 'Ouvrez l’une de vos photos, ou une image que vous avez créée, et décrivez ce qui doit changer, par exemple « une nuit de tempête avec de hautes vagues ». L’image modifiée rejoint votre bibliothèque, à côté de l’original. Choisissez Before and after et faites glisser une ligne sur l’image pour comparer les deux.',
+        },
+        {
+          title: 'Modifiez une partie, gardez le reste.',
+          body: 'Marquez une partie au pinceau ou avec un cadre, en quatre couleurs au maximum, et dites ce qui doit figurer dans chaque couleur. Un seul clic modifie les zones l’une après l’autre, et chaque pixel hors des marques reste inchangé. Soft edge fond la modification dans l’image, et Invert marque tout ce que vous n’avez pas marqué.',
+        },
+        {
+          title: 'Supprimez un objet, du texte ou l’arrière-plan.',
+          body: 'Pour supprimer un élément, comme un inconnu sur la plage, marquez-le et n’écrivez rien. Avec un modèle conçu pour la retouche, un seul clic supprime tout le texte, l’interface d’un jeu ou d’une app, ou l’arrière-plan, pour ne garder que le sujet principal sur un fond blanc uni.',
+        },
+        {
+          title: 'Ajoutez un élément d’une autre photo.',
+          body: 'Avec un modèle conçu pour la retouche, ajoutez des images auxquelles votre description se réfère : la photo d’une chemise pour une personne que vous avez marquée, ou d’une lampe pour un coin vide. Ajoutez-les à toute l’image ou à une seule zone marquée.',
+        },
+        {
+          title: 'Prolongez et agrandissez une photo.',
+          body: 'Prolongez une image au-delà de ses bords, des côtés que vous choisissez, pour faire d’un portrait un large fond d’écran. Enlarge crée une copie plus grande et plus nette avec un modèle d’agrandissement comme Real-ESRGAN. Si vous n’en avez pas, téléchargez celui qui est recommandé pour votre appareil.',
+        },
+        {
+          title: 'Choisissez un modèle conçu pour la retouche.',
+          body: 'Des modèles comme FLUX.2 klein, FLUX.1 Kontext, Qwen-Image-Edit et Qwen-Image 2.1 sont conçus pour la retouche. Choisissez-en un dans le sélecteur sous le prompt, ou trouvez-en d’autres sur Hugging Face, le site où sont partagés les modèles ouverts. Sur un portable, vous pouvez utiliser la carte graphique d’un autre appareil que vous lui avez associé.',
+        },
+        {
+          title: 'Un éditeur d’image IA hors ligne.',
+          body: 'Après les premiers téléchargements, Image studio n’a plus besoin de connexion internet. Vos photos et vos descriptions ne sont envoyées qu’à vos propres Hearthscale Servers, jamais à un service cloud : il n’y a ni file d’attente ni limite quotidienne.',
+        },
+      ],
+      steps: {
+        title: 'Votre première retouche en trois étapes.',
+        items: [
+          {
+            title: 'Installez Hearthscale.',
+            body: 'Téléchargez Hearthscale pour Windows 10 ou 11, ou pour Linux 64 bits, et ouvrez-le. Hearthscale Server est inclus et installe les programmes qui exécutent les modèles d’image : aucune configuration n’est à suivre. Le premier démarrage nécessite une connexion internet.',
+          },
+          {
+            title: 'Installez Image studio et un modèle.',
+            body: 'Ouvrez Image studio dans le Marketplace et choisissez Install. Choisissez ensuite Get more models dans le sélecteur de modèle, et téléchargez un modèle conçu pour la retouche, comme FLUX.2 klein 4B.',
+          },
+          {
+            title: 'Ouvrez une photo et dites ce qui doit changer.',
+            body: 'Choisissez Open a picture à côté du prompt. Décrivez ce qui doit changer, par exemple « Supprime le vélo contre le mur », puis choisissez Change the picture. Save as… enregistre le résultat où vous voulez.',
+          },
+        ],
+      },
+      faqNote: 'Questions fréquentes sur la retouche photo avec l’IA locale.',
+      faq: [
+        {
+          question: 'Cet éditeur d’image IA est-il gratuit ?',
+          answer:
+            'Oui. Hearthscale et Image studio sont gratuits et ne nécessitent aucun compte. Les photos sont retouchées sur votre propre appareil : il n’y a aucun crédit à acheter et aucune limite au nombre de retouches.',
+        },
+        {
+          question: 'Peut-on retoucher des photos avec l’IA hors ligne ?',
+          answer:
+            'Oui. Une connexion internet n’est nécessaire que pour installer Hearthscale et Image studio, et pour télécharger des modèles. Coupez ensuite la connexion : la retouche continue de fonctionner.',
+        },
+        {
+          question: 'Mes photos sont-elles envoyées sur internet ?',
+          answer:
+            'Non. Une photo n’est envoyée qu’à Hearthscale Server sur votre propre appareil, ou au Server d’un autre appareil que vous lui avez associé, par une connexion chiffrée de bout en bout. Image studio en garde une copie dans son propre dossier, et la photo que vous avez ouverte reste inchangée.',
+        },
+        {
+          question: 'Comment supprimer une personne ou un objet d’une photo ?',
+          answer:
+            'Ouvrez la photo dans Image studio et peignez sur la personne ou l’objet avec le pinceau, ou tracez un cadre autour. N’écrivez rien pour cette zone et choisissez Remove 1 area.',
+        },
+        {
+          question: 'Comment supprimer l’arrière-plan d’une photo ?',
+          answer:
+            'Ouvrez la photo, choisissez un modèle conçu pour la retouche, comme FLUX.2 klein, puis choisissez Remove the background. Le sujet principal reste, sur un fond blanc uni et non transparent.',
+        },
+        {
+          question:
+            'Existe-t-il une alternative gratuite et locale au remplissage génératif de Photoshop ?',
+          answer:
+            'Oui. Dans Image studio, marquez une partie d’une photo et dites ce qui doit y figurer : seule cette partie change, sur votre propre appareil. Image studio est gratuit, et le code de l’app est open source sous licence MIT. Les retouches sont faites avec des modèles d’IA ; il n’y a ni calques ni outils de couleur, comme dans un éditeur photo complet.',
+        },
+        {
+          question: 'Quels fichiers image puis-je ouvrir ?',
+          answer:
+            'PNG, JPEG et WebP. Une photo s’ouvre sous forme de copie d’environ un mégapixel au maximum, par exemple 1024 × 1024, la taille pour laquelle les modèles d’image sont conçus, et chaque image est enregistrée au format PNG. Pour l’agrandir, choisissez Enlarge.',
+        },
+        {
+          question: 'Faut-il une carte graphique (GPU) ?',
+          answer:
+            'Non, mais les images sont plus rapides à créer avec une carte graphique. Sans carte graphique, les images sont créées sur le processeur. Sous Windows, avec une carte graphique NVIDIA, le Server installe en arrière-plan une version plus rapide pour cette carte.',
         },
         {
           question: 'Est-ce que cela fonctionne sous Linux ou sur Mac ?',

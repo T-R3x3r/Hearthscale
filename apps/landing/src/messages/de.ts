@@ -76,6 +76,11 @@ const messages: Messages = {
       description:
         'Erstelle und bearbeite KI-Bilder auf deinem Gerät, mit Image studio und Modellen wie FLUX, Qwen-Image und Stable Diffusion. Kostenlos, offline, ohne Account.',
     },
+    imageEditor: {
+      title: 'KI-Bildbearbeitung, lokal und kostenlos – Hearthscale',
+      description:
+        'Bearbeite Fotos mit KI auf deinem Gerät: Objekte, Text oder Hintergrund entfernen, Teile ändern, erweitern, hochskalieren. Kostenlos, offline, ohne Account.',
+    },
     musicGenerator: {
       title: 'Kostenloser KI-Musikgenerator für dein Gerät – Hearthscale',
       description:
@@ -259,6 +264,8 @@ const messages: Messages = {
   pictures: {
     modelApi:
       'Settings → Model API in Hearthscale: Die Modell-API ist eingeschaltet, mit Adresse und Token, zwei Modellen dieses Geräts sowie Claude Code und Codex, beide auf Qwen 3.5 9B eingestellt',
+    imageEditor:
+      'Image studio mit einem geöffneten Bild: darüber die Werkzeuge zum Markieren und Erweitern, darunter die Worte, die sagen, was sich ändern soll',
   },
   sources: 'Quellen',
   footer: {
@@ -269,6 +276,7 @@ const messages: Messages = {
     dictation: 'Diktieren',
     meetingNotes: 'KI-Meeting-Notizen',
     imageGenerator: 'KI-Bildgenerator',
+    imageEditor: 'KI-Bildbearbeitung',
     musicGenerator: 'KI-Musikgenerator',
     agent: 'Lokaler KI-Agent',
     codingTools: 'Claude Code lokal',
@@ -1485,6 +1493,109 @@ const messages: Messages = {
           question: 'Darf ich die Bilder kommerziell nutzen?',
           answer:
             'Das hängt von der Lizenz des Modells ab, mit dem du das Bild erstellt hast. Manche Lizenzen erlauben die kommerzielle Nutzung, andere schränken sie ein. Wo die Lizenz eines Modells die kommerzielle Nutzung einschränkt, nennt ein Hinweis in der Modellauswahl diese Lizenz. Lies die Lizenz auf der Hugging-Face-Seite des Modells, bevor du ein Bild verkaufst oder veröffentlichst.',
+        },
+        {
+          question: 'Funktioniert das unter Linux oder auf dem Mac?',
+          answer:
+            'Unter Linux ja, auf dem Mac noch nicht. Hearthscale läuft unter Windows 10 und 11 und unter 64-Bit-Linux, und Image studio funktioniert auf beiden, außer im Build für Windows on Arm, in dem Bild, Musik und Video deaktiviert sind.',
+        },
+      ],
+    },
+    imageEditor: {
+      h1: 'Fotos mit KI bearbeiten, auf deinem eigenen Gerät.',
+      lead: [
+        'Sag, was sich ändern soll, oder markiere einen Teil und sag, was dorthin soll.',
+        'Kostenlos für Windows und Linux, ohne Credits und ohne Account.',
+      ],
+      points: [
+        {
+          title: 'Fotos mit Worten bearbeiten.',
+          body: 'Öffne ein eigenes Foto oder ein Bild, das du erstellt hast, und schreib, was sich ändern soll, etwa „eine stürmische Nacht mit hohen Wellen“. Das geänderte Bild kommt neben dem Original in deine Bibliothek. Wähle Before and after und schieb eine Linie über das Bild, um beide zu vergleichen.',
+        },
+        {
+          title: 'Ändere einen Teil und behalte den Rest.',
+          body: 'Markiere einen Teil mit dem Pinsel oder einem Rahmen, in bis zu vier Farben, und sag für jede Farbe, was dorthin soll. Mit einem Klick werden die Bereiche nacheinander geändert, und jeder Pixel außerhalb der Markierungen bleibt, wie er war. Soft edge lässt die Änderung weich ins Bild übergehen, und Invert markiert alles, was du nicht markiert hast.',
+        },
+        {
+          title: 'Objekte, Text und Hintergrund entfernen.',
+          body: 'Um etwas zu entfernen, etwa einen Fremden am Strand, markiere es und schreib nichts dazu. Mit einem Modell für die Bildbearbeitung entfernt ein Klick den gesamten Text, die Oberfläche eines Spiels oder einer App oder den Hintergrund, sodass das Hauptmotiv auf reinem Weiß steht.',
+        },
+        {
+          title: 'Füge etwas aus einem anderen Foto ein.',
+          body: 'Mit einem Modell für die Bildbearbeitung kannst du Bilder hinzufügen, auf die sich deine Worte beziehen: das Foto eines Hemds für eine markierte Person oder einer Lampe für eine leere Ecke. Füge sie dem ganzen Bild oder einem markierten Bereich hinzu.',
+        },
+        {
+          title: 'Fotos erweitern und hochskalieren.',
+          body: 'Erweitere ein Bild an den Seiten, die du wählst, über seine Ränder hinaus, und mach so aus einem Hochformat ein breites Hintergrundbild. Enlarge erstellt eine größere, schärfere Kopie mit einem Upscale-Modell wie Real-ESRGAN. Hast du noch keines, lade das für dein Gerät empfohlene herunter.',
+        },
+        {
+          title: 'Wähle ein Modell für die Bildbearbeitung.',
+          body: 'Modelle wie FLUX.2 klein, FLUX.1 Kontext, Qwen-Image-Edit und Qwen-Image 2.1 sind für die Bildbearbeitung gemacht. Wähle eines in der Auswahl unter dem Prompt, oder finde weitere auf Hugging Face, der Website, auf der offene Modelle geteilt werden. Auf einem Laptop kannst du die Grafikkarte eines anderen Geräts nutzen, das du mit ihm gekoppelt hast.',
+        },
+        {
+          title: 'Eine KI-Bildbearbeitung, die offline funktioniert.',
+          body: 'Nach den ersten Downloads braucht Image studio keine Internetverbindung. Deine Fotos und Worte gehen nur an deine eigenen Hearthscale Server, nie an einen Cloud-Dienst, deshalb gibt es keine Warteschlange und kein Tageslimit.',
+        },
+      ],
+      steps: {
+        title: 'In drei Schritten zum ersten bearbeiteten Foto.',
+        items: [
+          {
+            title: 'Installiere Hearthscale.',
+            body: 'Lade Hearthscale für Windows 10 oder 11 oder für 64-Bit-Linux herunter und öffne es. Hearthscale Server ist enthalten und installiert die Programme, die Bildmodelle ausführen, du musst also nichts einrichten. Der erste Start braucht eine Internetverbindung.',
+          },
+          {
+            title: 'Installiere Image studio und ein Modell.',
+            body: 'Öffne Image studio im Marketplace und wähle Install. Wähle dann in der Modellauswahl Get more models und lade ein Modell für die Bildbearbeitung herunter, etwa FLUX.2 klein 4B.',
+          },
+          {
+            title: 'Öffne ein Foto und sag, was sich ändern soll.',
+            body: 'Wähle Open a picture neben dem Prompt. Schreib, was sich ändern soll, etwa „Entferne das Fahrrad an der Wand“, und wähle Change the picture. Mit Save as… speicherst du das Ergebnis, wo du willst.',
+          },
+        ],
+      },
+      faqNote: 'Häufige Fragen zur Bildbearbeitung mit lokaler KI.',
+      faq: [
+        {
+          question: 'Ist diese KI-Bildbearbeitung kostenlos?',
+          answer:
+            'Ja. Hearthscale und Image studio sind kostenlos und brauchen keinen Account. Fotos werden auf deinem eigenen Gerät bearbeitet, deshalb gibt es keine Credits zu kaufen und keine Grenze dafür, wie viel du änderst.',
+        },
+        {
+          question: 'Kann ich Bilder mit KI offline bearbeiten?',
+          answer:
+            'Ja. Eine Internetverbindung brauchst du nur, um Hearthscale und Image studio zu installieren und Modelle herunterzuladen. Danach kannst du die Verbindung trennen: Die Bearbeitung funktioniert weiter.',
+        },
+        {
+          question: 'Werden meine Fotos hochgeladen?',
+          answer:
+            'Nein. Ein Foto geht nur an Hearthscale Server auf deinem eigenen Gerät oder, über eine Ende-zu-Ende-verschlüsselte Verbindung, an den Server eines anderen Geräts, das du mit ihm gekoppelt hast. Image studio behält eine Kopie im eigenen Ordner, und das geöffnete Foto bleibt unverändert.',
+        },
+        {
+          question: 'Wie entferne ich eine Person oder ein Objekt aus einem Foto?',
+          answer:
+            'Öffne das Foto in Image studio und übermale die Person oder das Objekt mit dem Pinsel, oder zieh einen Rahmen darum. Schreib für diesen Bereich nichts und wähle Remove 1 area.',
+        },
+        {
+          question: 'Wie entferne ich den Hintergrund eines Fotos?',
+          answer:
+            'Öffne das Foto, wähle ein Modell für die Bildbearbeitung wie FLUX.2 klein und dann Remove the background. Das Hauptmotiv bleibt, auf einem rein weißen, nicht auf einem transparenten Hintergrund.',
+        },
+        {
+          question:
+            'Gibt es eine kostenlose, lokale Alternative zum generativen Füllen in Photoshop?',
+          answer:
+            'Ja. Markiere in Image studio einen Teil eines Fotos und sag, was dorthin soll: Nur dieser Teil ändert sich, auf deinem eigenen Gerät. Image studio ist kostenlos, und der Code der App ist Open Source unter der MIT-Lizenz. Bilder werden mit KI-Modellen geändert; Ebenen und Farbwerkzeuge wie in einem vollwertigen Bildbearbeitungsprogramm gibt es nicht.',
+        },
+        {
+          question: 'Welche Bilddateien kann ich öffnen?',
+          answer:
+            'PNG, JPEG und WebP. Ein Foto wird als Kopie mit höchstens etwa einem Megapixel geöffnet, zum Beispiel 1024 × 1024, der Größe, für die Bildmodelle gemacht sind, und jedes Bild wird als PNG-Datei gespeichert. Mit Enlarge machst du es größer.',
+        },
+        {
+          question: 'Brauche ich eine Grafikkarte (GPU)?',
+          answer:
+            'Nein, aber mit einer geht es schneller. Ohne Grafikkarte entstehen die Bilder auf dem Prozessor. Unter Windows mit einer NVIDIA-Grafikkarte installiert der Server im Hintergrund einen schnelleren Build für diese Karte.',
         },
         {
           question: 'Funktioniert das unter Linux oder auf dem Mac?',

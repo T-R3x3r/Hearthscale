@@ -76,6 +76,11 @@ const messages: Messages = {
       description:
         'Crea e modifica immagini sul tuo dispositivo con Image studio e modelli come FLUX, Qwen-Image e Stable Diffusion. Gratis, offline, senza account.',
     },
+    imageEditor: {
+      title: 'Editor di immagini AI gratis e offline - Hearthscale',
+      description:
+        'Modifica le foto con l’AI sul tuo dispositivo: rimuovi oggetti, testo o sfondo, cambia una parte, estendi e ingrandisci. Gratis, offline, senza account.',
+    },
     musicGenerator: {
       title: 'Generatore musica AI gratis su Windows e Linux - Hearthscale',
       description:
@@ -259,6 +264,8 @@ const messages: Messages = {
   pictures: {
     modelApi:
       'Settings → Model API in Hearthscale: l’API dei modelli è attiva, con indirizzo e token, due modelli di questo dispositivo, e Claude Code e Codex, entrambi impostati su Qwen 3.5 9B',
+    imageEditor:
+      'Image studio con un’immagine aperta: sopra, gli strumenti per segnarla o estenderla, e sotto, le parole che dicono cosa cambiare',
   },
   sources: 'Fonti',
   footer: {
@@ -269,6 +276,7 @@ const messages: Messages = {
     dictation: 'Dettatura vocale',
     meetingNotes: 'AI per le riunioni',
     imageGenerator: 'Generatore di immagini AI',
+    imageEditor: 'Editor di immagini AI',
     musicGenerator: 'Generatore di musica AI',
     agent: 'Agente AI locale',
     codingTools: 'Claude Code con modelli locali',
@@ -1485,6 +1493,109 @@ const messages: Messages = {
           question: 'Posso usare le immagini a scopo commerciale?',
           answer:
             'Dipende dalla licenza del modello con cui hai creato l’immagine. Alcune licenze consentono l’uso commerciale e altre lo limitano. Se la licenza di un modello limita l’uso commerciale, una nota nel selettore dei modelli indica quella licenza. Leggi la licenza nella pagina Hugging Face del modello prima di vendere o pubblicare un’immagine.',
+        },
+        {
+          question: 'Funziona su Linux o su Mac?',
+          answer:
+            'Su Linux sì. Su Mac, non ancora. Hearthscale funziona su Windows 10 e 11 e su Linux a 64 bit, e Image studio funziona su entrambi, tranne nella versione per Windows on Arm, dove immagini, musica e video sono disattivati.',
+        },
+      ],
+    },
+    imageEditor: {
+      h1: 'Modifica le foto con l’AI, sul tuo dispositivo.',
+      lead: [
+        'Di’ cosa cambiare, oppure segna una parte e di’ cosa ci va.',
+        'Gratis per Windows e Linux, senza crediti e senza account.',
+      ],
+      points: [
+        {
+          title: 'Modifica una foto a parole.',
+          body: 'Apri una tua foto, o un’immagine che hai creato, e scrivi cosa cambiare, come “una notte di tempesta con onde alte”. L’immagine modificata si aggiunge alla tua libreria, accanto all’originale. Scegli Before and after e fai scorrere una linea sull’immagine per confrontare le due.',
+        },
+        {
+          title: 'Cambia una parte e lascia il resto.',
+          body: 'Segna una parte con il pennello o con un riquadro, in quattro colori al massimo, e di’ cosa va in ogni colore. Con un clic le aree cambiano una dopo l’altra, e ogni pixel fuori dai segni resta com’era. Soft edge sfuma la modifica nell’immagine, e Invert segna tutto ciò che non hai segnato.',
+        },
+        {
+          title: 'Rimuovi oggetti, testo e sfondo.',
+          body: 'Per rimuovere qualcosa, come un estraneo sulla spiaggia, segna quella parte e non scrivere nulla. Con un modello pensato per la modifica, basta un clic per rimuovere tutto il testo, l’interfaccia di un gioco o di un’app, oppure lo sfondo, lasciando il soggetto principale su un bianco uniforme.',
+        },
+        {
+          title: 'Aggiungi qualcosa da un’altra foto.',
+          body: 'Con un modello pensato per la modifica, aggiungi immagini a cui le tue parole fanno riferimento: la foto di una camicia per una persona che hai segnato, o di una lampada per un angolo vuoto. Aggiungile a tutta l’immagine o a una sola area segnata.',
+        },
+        {
+          title: 'Estendi e ingrandisci una foto.',
+          body: 'Estendi un’immagine oltre i bordi, sui lati che scegli, per trasformare un ritratto in un ampio sfondo per il desktop. Enlarge crea una copia più grande e nitida con un modello di upscaling come Real-ESRGAN. Se non ne hai, scarica quello consigliato per il tuo dispositivo.',
+        },
+        {
+          title: 'Scegli un modello pensato per la modifica.',
+          body: 'Modelli come FLUX.2 klein, FLUX.1 Kontext, Qwen-Image-Edit e Qwen-Image 2.1 sono pensati per la modifica. Scegline uno nel selettore sotto il prompt, oppure trovane altri su Hugging Face, il sito dove si condividono i modelli aperti. Su un portatile, puoi usare la scheda grafica di un altro dispositivo associato.',
+        },
+        {
+          title: 'Un editor di foto AI offline.',
+          body: 'Dopo i primi download, Image studio non richiede una connessione a internet. Le tue foto e le tue parole vanno solo ai tuoi Hearthscale Server, mai a un servizio cloud, quindi non ci sono code né limiti giornalieri.',
+        },
+      ],
+      steps: {
+        title: 'La tua prima modifica in tre passaggi.',
+        items: [
+          {
+            title: 'Installa Hearthscale.',
+            body: 'Scarica Hearthscale per Windows 10 o 11, oppure Linux a 64 bit, e aprilo. Hearthscale Server è incluso e installa i programmi che eseguono i modelli di immagini, quindi non c’è nulla da configurare. Il primo avvio richiede una connessione a internet.',
+          },
+          {
+            title: 'Installa Image studio e un modello.',
+            body: 'Apri Image studio nel Marketplace e scegli Install. Poi scegli Get more models nel selettore dei modelli, e scarica un modello pensato per la modifica, come FLUX.2 klein 4B.',
+          },
+          {
+            title: 'Apri una foto e di’ cosa cambiare.',
+            body: 'Scegli Open a picture accanto al prompt. Scrivi cosa cambiare, come “Togli la bicicletta vicino al muro”, e scegli Change the picture. Con Save as… salvi il risultato dove vuoi.',
+          },
+        ],
+      },
+      faqNote: 'Domande frequenti sulla modifica delle foto con l’AI in locale.',
+      faq: [
+        {
+          question: 'Questo editor di immagini AI è gratis?',
+          answer:
+            'Sì. Hearthscale e Image studio sono gratuiti e non richiedono un account. Le foto vengono modificate sul tuo dispositivo, quindi non ci sono crediti da acquistare né limiti al numero di modifiche.',
+        },
+        {
+          question: 'Posso modificare le foto con l’AI offline?',
+          answer:
+            'Sì. La connessione a internet serve solo per installare Hearthscale e Image studio e per scaricare i modelli. Poi puoi disattivarla: la modifica delle foto continua a funzionare.',
+        },
+        {
+          question: 'Le mie foto vengono caricate su internet?',
+          answer:
+            'No. Una foto va solo a Hearthscale Server sul tuo dispositivo, oppure al Server di un altro dispositivo associato, con una connessione crittografata end-to-end. Image studio ne conserva una copia nella propria cartella, e la foto che hai aperto non cambia.',
+        },
+        {
+          question: 'Come si rimuove una persona o un oggetto da una foto?',
+          answer:
+            'Apri la foto in Image studio e passa il pennello sulla persona o sull’oggetto, oppure traccia un riquadro intorno. Non scrivere nulla per quell’area e scegli Remove 1 area.',
+        },
+        {
+          question: 'Come si rimuove lo sfondo da una foto?',
+          answer:
+            'Apri la foto, scegli un modello pensato per la modifica, come FLUX.2 klein, e poi Remove the background. Il soggetto principale resta, su uno sfondo bianco uniforme, non trasparente.',
+        },
+        {
+          question:
+            'Esiste un’alternativa gratuita e locale al riempimento generativo di Photoshop?',
+          answer:
+            'Sì. In Image studio, segna una parte di una foto e di’ cosa ci va: cambia solo quella parte, sul tuo dispositivo. Image studio è gratis, e il codice dell’app è open source con licenza MIT. Le modifiche si fanno con modelli AI: non ci sono livelli né strumenti per il colore, come in un editor di foto completo.',
+        },
+        {
+          question: 'Quali file di immagine posso aprire?',
+          answer:
+            'PNG, JPEG e WebP. Una foto si apre come copia di circa un megapixel al massimo, per esempio 1024 × 1024, la dimensione per cui sono pensati i modelli di immagini, e ogni immagine viene salvata come file PNG. Per ingrandirla, scegli Enlarge.',
+        },
+        {
+          question: 'Serve una scheda grafica (GPU)?',
+          answer:
+            'No, ma con una scheda grafica le immagini richiedono meno tempo. Senza scheda grafica, le immagini vengono create sul processore. Su Windows con una scheda grafica NVIDIA, il Server installa in background una versione più veloce per quella scheda.',
         },
         {
           question: 'Funziona su Linux o su Mac?',
