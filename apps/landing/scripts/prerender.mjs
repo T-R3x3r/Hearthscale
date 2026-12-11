@@ -510,15 +510,18 @@ function escape(text) {
 }
 
 /** The page as Markdown: a front matter of its title, description and
- *  address, then its headings, questions, paragraphs, list items, commands
- *  and standalone links, in order. A link inside a paragraph keeps its
- *  address, code and bold keep their marks, and a link drawn as a button is
- *  a line of its own. */
+ *  address, then its headings, questions, paragraphs, list items, tables,
+ *  commands and standalone links, in order. A link inside a paragraph keeps
+ *  its address, code and bold keep their marks, a link drawn as a button is
+ *  a line of its own, and parts that only the stylesheet sets apart get a
+ *  space between them. */
 function markdown(html, { title, description, path }) {
   const absolute = (href) => (href.startsWith('/') ? ORIGIN + href : href);
   const text = (fragment) =>
     fragment
       .replace(/<br\s*\/?>/g, '\n')
+      .replace(/<\/(a|span)>(?=<(?:a|span)\b)/g, '</$1> ')
+      .replace(/<small\b/g, ' <small')
       .replace(
         /<a\b[^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/gs,
         (_, href, inner) => `[${inner.replace(/<[^>]+>/g, '').trim()}](${absolute(href)})`,
@@ -532,6 +535,24 @@ function markdown(html, { title, description, path }) {
       .replace(/&quot;/g, '"')
       .replace(/&#x27;/g, "'")
       .trim();
+  const code = (inner) => `\`\`\`\n${text(inner.replace(/<\/?code\b[^>]*>/g, ''))}\n\`\`\``;
+  const table = (inner) => {
+    const [head, ...rows] = [...inner.matchAll(/<tr\b[^>]*>(.*?)<\/tr>/gs)].map(([, row]) =>
+      [...row.matchAll(/<(th|td)\b[^>]*>(.*?)<\/\1>/gs)].map(([, , cell]) =>
+        text(cell).replace(/\n/g, ' ').replace(/\|/g, '\\|'),
+      ),
+    );
+    return [head, head.map(() => '---'), ...rows]
+      .map((cells) => `| ${cells.join(' | ')} |`)
+      .join('\n');
+  };
+  const item = (inner) =>
+    text(
+      inner
+        .replace(/<span\b[^>]*aria-hidden="true"[^>]*>[^<]*<\/span>/g, '')
+        .replace(/<h3\b[^>]*>(.*?)<\/h3>/gs, '<strong>$1</strong> '),
+    );
+  const read = { pre: code, table, li: item };
   const lines = [
     '---',
     `title: ${JSON.stringify(title)}`,
@@ -541,16 +562,13 @@ function markdown(html, { title, description, path }) {
     '',
   ];
   let inList = false;
-  for (const match of html.matchAll(/<(h1|h2|h3|summary|p|li|pre|a)\b([^>]*)>(.*?)<\/\1>/gs)) {
+  for (const match of html.matchAll(
+    /<(h1|h2|h3|summary|p|li|pre|table|a)\b([^>]*)>(.*?)<\/\1>/gs,
+  )) {
     const [, tag, attributes, inner] = match;
     if (tag === 'a' && !/class="[^"]*(?:hs-button|site-glass-link)/.test(attributes)) continue;
     if (tag === 'a' && /href="#"/.test(attributes)) continue;
-    const body =
-      tag === 'a'
-        ? text(match[0])
-        : tag === 'pre'
-          ? `\`\`\`\n${text(inner.replace(/<\/?code\b[^>]*>/g, ''))}\n\`\`\``
-          : text(inner);
+    const body = (read[tag] ?? text)(tag === 'a' ? match[0] : inner);
     if (!body) continue;
     if (inList && tag !== 'li') lines.push('');
     inList = tag === 'li';
@@ -562,9 +580,10 @@ function markdown(html, { title, description, path }) {
       p: '',
       li: '- ',
       pre: '',
+      table: '',
       a: '',
     }[tag];
-    lines.push(mark + (tag === 'p' || tag === 'pre' ? body : body.replace(/\n/g, ' ')));
+    lines.push(mark + (['p', 'pre', 'table'].includes(tag) ? body : body.replace(/\n/g, ' ')));
     if (!inList) lines.push('');
   }
   if (inList) lines.push('');
