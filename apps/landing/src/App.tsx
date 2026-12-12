@@ -2090,7 +2090,12 @@ const GUIDES: Partial<Record<Page, readonly string[]>> = {
   private: ['run-ai-locally', 'run-gpt-oss-locally'],
   airGapped: ['run-ai-locally', 'run-gpt-oss-locally'],
   server: ['run-ai-locally'],
-  agent: ['local-llm-for-coding', 'claude-code-local-model', 'opencode-local-model'],
+  agent: [
+    'openclaw-local-model',
+    'local-llm-for-coding',
+    'claude-code-local-model',
+    'opencode-local-model',
+  ],
   codingTools: [
     'claude-code-local-model',
     'local-llm-for-coding',
@@ -2100,8 +2105,10 @@ const GUIDES: Partial<Record<Page, readonly string[]>> = {
   ],
   dictation: ['transcribe-audio-to-text'],
   compareWisprFlow: ['transcribe-audio-to-text'],
+  compareOpenclaw: ['openclaw-local-model', 'local-llm-for-coding', 'best-local-llm'],
   compareOllama: [
     'open-webui-windows',
+    'openclaw-local-model',
     'claude-code-local-model',
     'opencode-local-model',
     'ollama-vs-lm-studio',

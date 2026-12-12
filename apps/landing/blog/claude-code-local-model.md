@@ -2,7 +2,7 @@
 title: 'Claude Code with a local model: Ollama, LM Studio and llama.cpp'
 description: 'Run Claude Code on a local model from Ollama, LM Studio, llama.cpp or Hearthscale: the environment variables, the context it needs, and the common errors.'
 date: 2026-12-10
-guides: local-llm-for-coding, opencode-local-model, best-local-llm, llama-cpp-windows, ollama-vs-lm-studio
+guides: local-llm-for-coding, opencode-local-model, openclaw-local-model, best-local-llm, llama-cpp-windows, ollama-vs-lm-studio
 ---
 
 Claude Code is Anthropic's coding agent for the terminal. It reads and edits the files of your project and runs commands through tool calls, and it sends every request to Anthropic's Messages API. Ollama, LM Studio and llama.cpp's `llama-server` answer that API on your own device, so Claude Code can run on a local model: you set `ANTHROPIC_BASE_URL` to the address of the server and start Claude Code with the name of the model. Your prompts and files then go to your own server, and the requests use no Claude plan or API credits.
