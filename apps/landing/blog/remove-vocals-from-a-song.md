@@ -2,6 +2,7 @@
 title: How to remove vocals from a song for free, offline
 description: Remove the vocals from any song, or split it into vocals, drums, bass and more, on your own device. Free and offline, with no minute limit, on Windows and Linux.
 date: 2026-11-20
+updated: 2026-12-12
 guides: local-ai-music-generator, transcribe-audio-to-text, run-ai-locally
 ---
 
@@ -79,18 +80,18 @@ An SDR is an average over many songs. On one song, a stem can sound better or wo
 
 You can also remove vocals with Ultimate Vocal Remover, a free app, or with an online service such as vocalremover.org, LALAL.AI or Moises.
 
-|                            | Music studio                                  | Ultimate Vocal Remover 5.6                  | vocalremover.org            | LALAL.AI Starter                                        |
-| -------------------------- | --------------------------------------------- | ------------------------------------------- | --------------------------- | ------------------------------------------------------- |
-| Price                      | Free                                          | Free                                        | Free                        | Free; Lite 6.75 EUR a month, billed yearly              |
-| Where the split happens    | On your device                                | On your device                              | Online                      | On LALAL.AI's servers                                   |
-| Limit                      | None                                          | None                                        | Not stated                  | 10 minutes, counted once for each stem; files to 200 MB |
-| Stems                      | Vocals, drums, bass, other; guitar and piano  | Depends on the model: VR, MDX-Net or Demucs | Vocals and the instrumental | Vocals, instrumental, drums, bass and more              |
-| Works offline              | Yes                                           | Yes                                         | No                          | No                                                      |
-| Systems                    | Windows and Linux                             | Windows, macOS, and Linux from source       | Browser                     | Browser, desktop and phone apps                         |
-| Graphics cards             | NVIDIA, AMD and Intel, or the processor alone | NVIDIA from the GTX 1060 6GB; AMD limited   | None needed                 | None needed                                             |
-| Also makes and mixes songs | Yes                                           | No                                          | No                          | No                                                      |
+|                            | Music studio                                  | Ultimate Vocal Remover 6                                                         | vocalremover.org            | LALAL.AI Starter                                        |
+| -------------------------- | --------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------- | ------------------------------------------------------- |
+| Price                      | Free                                          | Free                                                                             | Free                        | Free; Lite 6.75 EUR a month, billed yearly              |
+| Where the split happens    | On your device                                | On your device                                                                   | Online                      | On LALAL.AI's servers                                   |
+| Limit                      | None                                          | None                                                                             | Not stated                  | 10 minutes, counted once for each stem; files to 200 MB |
+| Stems                      | Vocals, drums, bass, other; guitar and piano  | Depends on the model: Roformer, MDX-Net, VR, Demucs and more                     | Vocals and the instrumental | Vocals, instrumental, drums, bass and more              |
+| Works offline              | Yes                                           | Yes                                                                              | No                          | No                                                      |
+| Systems                    | Windows and Linux                             | Windows; macOS and Linux later                                                   | Browser                     | Browser, desktop and phone apps                         |
+| Graphics cards             | NVIDIA, AMD and Intel, or the processor alone | NVIDIA from the GTX 900 series, AMD Radeon and Intel Arc, or the processor alone | None needed                 | None needed                                             |
+| Also makes and mixes songs | Yes                                           | Mixes stems; makes no songs                                                      | No                          | No                                                      |
 
-- **Ultimate Vocal Remover** (UVR) is open source under the MIT licence. Version 5.6 came out in September 2023, and its developer has announced UVR6 for Windows on 11 December 2026, with macOS and Linux after it. Most of its models were trained by its own developers.
+- **Ultimate Vocal Remover** (UVR) is open source under the MIT licence. UVR6, a rewrite of the app, came out for Windows on 11 December 2026. It runs newer model architectures such as BS-Roformer and Mel-Band Roformer beside MDX-Net, VR and Demucs, and it lets you listen to the stems and mix them before you save them. The installer for NVIDIA cards is about 1.8 GB. A version for macOS follows, then one for Linux; until then, version 5.6 of September 2023 is the one for those systems. Its Download Center holds models from across the community.
 - **vocalremover.org** works in the browser and gives you two tracks: a karaoke version and the isolated vocals.
 - **LALAL.AI** counts the minutes as the length of the file times the number of stem types. Its Pro plan, 13.50 EUR a month billed yearly, adds processing on the device in its desktop app.
 - **Moises** has a free tier with a limited number of uploads each month.
@@ -111,11 +112,11 @@ New to local AI? Start with [How to run AI locally on Windows and Linux](/blog/r
 
 ## Sources {#sources}
 
-Read on 20 November 2026.
+Read on 20 November 2026; Ultimate Vocal Remover read again on 12 December 2026.
 
 - Demucs: [the README](https://github.com/facebookresearch/demucs/blob/main/README.md), with the comparison of SDRs, the models and the notes on the 6-stem model; the paper [Hybrid Transformers for Music Source Separation](https://arxiv.org/abs/2211.08553); [the fork its author maintains](https://github.com/adefossez/demucs), with the [checkpoint of HTDemucs](https://github.com/adefossez/demucs/blob/main/demucs/remote/htdemucs.yaml) and of [HT Demucs, fine-tuned](https://github.com/adefossez/demucs/blob/main/demucs/remote/htdemucs_ft.yaml).
 - audio.cpp: [the separation models](https://github.com/0xShug0/audio.cpp/blob/v0.9.5/docs/audio_tools.md) and [the GGUF files and their licences](https://huggingface.co/audio-cpp/audio.cpp-gguf).
-- Ultimate Vocal Remover: [the README](https://github.com/Anjok07/ultimatevocalremovergui), [releases](https://github.com/Anjok07/ultimatevocalremovergui/releases) and [the UVR6 announcement](https://github.com/Anjok07/ultimatevocalremovergui/issues/2399).
+- Ultimate Vocal Remover: [the README](https://github.com/Anjok07/ultimatevocalremovergui), [releases](https://github.com/Anjok07/ultimatevocalremovergui/releases) and [the release of UVR6](https://github.com/Anjok07/ultimatevocalremovergui/releases/tag/v6.0.0).
 - [vocalremover.org](https://vocalremover.org/).
 - LALAL.AI: [plans and questions](https://www.lalal.ai/pricing/).
 - Moises: [pricing and questions](https://moises.ai/pricing/).
